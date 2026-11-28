@@ -97,6 +97,13 @@ bool function_7af40(s_type_99af70 const *address);
 // let the address share ECX with it. Forms: `if (!(byte)output) result = !result;` 14 (the if-form's code, callers
 // lost); `result |= !(byte)output;` 26 (the sete form's code); the result started from the 0x7af40 test, cleared and
 // set again under the length test 43 (117 B); both cases as returns 49 (111 B).
+// M3 lane 3 r323 (fast screen with 0x7af40, 0x783d0, 0x784a0, 0x7ab60, 0x7acc0, 0x7acf0; if-form 14, address EDX).
+// Ledger on the if-form: the address 30 against the inlined counter 31, whose latch also references the hoisted bound 8
+// as a second candidate. On the if-form: the byte swap's shifts by 8 spelled `/ 0x100` and `* 0x100` 14 (same code, the
+// bound stays its own candidate); 0x7af40's ipv6 loop over a `word const *` base 14 (propagated); 0x7af40's index
+// initialised at its top 46 (115 B, 0x7af40 25). The result started from the 0x7af40 call, cleared under it and set by
+// the low-byte test 43 (117 B); the sete-form tail as `result = (byte)output ? result : true;` 14 (the if-form's code,
+// callers lost). All restored.
 // @retail 0x7aec0
 bool function_07aec0(s_type_99af70 const *address, dword *ipv4_address)
 {

@@ -1209,6 +1209,15 @@ void function_2640c0(long object_index, s_object_motion_view *result);
 // the exits unmoved), with the copy in the last arm 85; the copy declared first 87 (the NULL arm is then threaded and
 // EBX reused), between the actor and squad lookups 87, first with the first lookup on it 87; the squad ternary as
 // `== NONE ? NULL : squad_get(...)` 20, with the copy in the last arm 85. Body unchanged.
+// M3 lane 16 r202 (fast screens with 0x263ed0 and 0x25c9d0, MATCH; control 12): the copy at the top of the last arm with
+// the first lookup on it 84; the copy declared (uninitialised) at the join and assigned at the top of the last arm 84;
+// the failed second lookup's `result = 0` arm first (`if (!local_3)`) 71. Diagnostics with the copy in the last arm:
+// a dead `local_3 = NULL` initialiser at the join 84, a dead `result = 0;` there 84 (the NULL arm is threaded in
+// each: dead stores are gone before the threading). Re-measured: the parameter updated in place 101 (the parameter
+// then takes EDI from the entry and arg_2 moves to ECX); `short result = 0` with the chain nested under
+// `!(local_1 && local_1->flag1)` 17 (`xor ebx, ebx` at the top, `mov ax, bx` at the zero exit), with `else result = 0;`
+// for the failed second lookup 50 (arg_0 then arrives in EBX and arg_2 on the stack). A forced-ranking search on this
+// body (40 builds of picks, priorities and cuts) finds nothing below 12: the exit order is block layout.
 // @retail 0x25cb60
 short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *arg_4, long arg_5, short arg_6)
 {
