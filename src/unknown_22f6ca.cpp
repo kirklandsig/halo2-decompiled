@@ -410,6 +410,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // the later forwarding makes it the `mov eax, esi` copy; the text loop's push finds EAX live and takes ECX in both builds.
 // Forms: the block-18 element pointer declared once ahead of its loop 23; the block-18 inner counter zeroed at its
 // declaration 23 (both the same code); the flag as `function_22f0ff(...) != false` 141 (419 B).
+// M3 lane 2 r164 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator view: every block weighs
+// 1 here, and the screen's model-loop pieces stay uncoloured (weighted cost <= 0); matched 0x22facd keeps the copy (`mov
+// ecx, esi`) in its model loop, where the model stays in EAX. Forms: the text loop's null test as `if (!text) continue;`
+// 23; the model loop's as `if (!model) continue;` 23; that with `long i = 0;` above the pane lookup 25; both loops with
+// `continue` 23; the text and model loops each on their own for-scoped counter, both at once, 23 (the 23s the same code).
+// All restored.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

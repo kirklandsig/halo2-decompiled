@@ -1878,6 +1878,18 @@ bool function_108530(long device_index, long name)
 // (al 47, callers MATCH). Separate local for `target` 131 (callers 31/13), `duration` 128 (18/24), `ramp_down_time` 139
 // (26/28), `ramp_up_time` 136 (26/28); `motion->start = motion->position` readback 142 (26/28); moving `position` and
 // `cruise_velocity = 0.0f` ahead of halves 142 (26/28); retail-order inner block with shared cruise store 170 (19/34).
+// M3 lane 15 r159 (reduced-image screens with 0x108600/0x108670, both MATCH each run; control 116, aligned 71). The
+// declared place of the two register parameters (motion, the initial velocity) among the five stack floats, eight
+// orders: 116 each (same code; measured only, the 0x108600 call belongs to a contributor). The cruise velocity stored
+// once from a conditional expression, with the arms the other way round, or through a local set by that expression
+// 116/116/116 (same code but the second, aligned 74); the quotient by the duration as the local's initialiser with the
+// denominator arm assigning over it 99 (aligned 85: another block layout, not retail's); the result kept in `delta`
+// 116. The ramp-down zero clamp as `<=` or with the zero on the left and the minimum as `>=` 116 each; the minimum on
+// `duration - ramp_up_time` written twice 131; the ramp-down as one pin between zero and `remaining` 134. LEAD, not
+// kept (a statement moved, and the minimum then stands after the pins where retail has it before them): the ramp-down
+// minimum moved below the two pins 95 (aligned 70); the clamp piece then gets no register, as in retail (its
+// references are too far apart for the allocator's 14), so that register and not the store order is what the opening
+// needs. Body unchanged.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)

@@ -2825,6 +2825,11 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // clears 10; the inverse declared with the centre ahead of the loop 528 (2232 B); the centre copied by memcpy 2; the
 // centre set through real_point3d_set from the origin's members 449 (2203 B); a short stuck count without the casts
 // 199 (201 without the centre forms). Diagnostic: the centre zero-initialised 449.
+// M3 lane 13 r170 (fast with 0x1ca690 and 0xf8eb0; control 29, 0xf8eb0 1013 at 4682/4682 B). Without the held 0x1ca690
+// short-parameter change this body cannot match (its call setup and the early exit's branch target follow from it), so
+// only natural forms were measured: the random seed read through the global at each use 395; the damage scale through
+// the projectile's own field 29 (same code); the stuck count typed `short` with the casts dropped 29 (same code); the
+// definition's count named for the inverse 29 (same code); the flag set ahead of the entry locals 40.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

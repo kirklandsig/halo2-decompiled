@@ -550,6 +550,10 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // pair pointer 11; device, entry and pair loops all that way 520 (1823 B). One loop-scoped index shifts the numbers by
 // 0, 6, 10 or 16 depending on the loop, all twelve by 142; the direct device loop moves the walk to 98 but the group
 // pair to 1834 (no fit), the direct entry loop keeps their distance (160/212).
+// M3 lane 16 r202 (fast screens with 0x198540 and 0x85e70 MATCH; control 3): the entries call's block as
+// `record->groups[i] + 78 + j * 8` 3, as `&record->groups[i][78] + j * 8` 3; the group entry's counters named for the
+// call 3; the first call as `&record->groups[i][0], 45, &group->first[0]` 3; the second as `record->groups[i] + 45,
+// 32, &group->second[0]` 3 (the same code each).
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {

@@ -3926,6 +3926,9 @@ bool g_55e6bc;
 // MiniMax A (11-06, run 52): no new form, no lower score (87) - retail sums the three products in
 // source order and pops esi after the matrix loop, ours sums them rotated and pops esi early.
 
+// score 17 (was 87): left: the far plane's load (retail before the near multiply, into xmm2) and three middle
+// products whose factors load the other way round (columns 0, 2 and 3). Earlier first lines (merged here): 10 (was 87);
+// 10 (was 17).
 // MiniMax E (11-16): no new form, no lower score (17): the near and far plane values still load in the other order, and MSVC canonicalises the multiply's operands, so the source order does not reach the three products.
 // MiniMax C (11-15): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one; measured this round, swapping the two factors of a product leaves the code unchanged, the three products written as one expression score 25, and the near plane's factor swapped leaves 17, so the operand choice is not the source's to make; the last test split into two nested tests measures 17 as well, and a permuter run with annealing (900 s) left the body at 17, its best variant holding the constant 4 in a local, which measures 19 here and is a form the rules do not allow.
 // MiniMax B (11-13): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one.
@@ -3958,7 +3961,7 @@ bool g_55e6bc;
 // the row-relative factor where retail loads the fixed one; a run of the source permuter over this body (30 tries) found
 // nothing below 17.
 // MiniMax I (11-15): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one; a permuter run (600 s, --anneal) reached 8 only by exchanging the two clip-plane arguments and by a local holding the constant 4, so it was reverted (retail's own code stores the scaled near plane in the first plane slot).
-// MiniMax I (11-15): score 10 (was 17): the near and far planes are each read into a local of
+// MiniMax I (11-15): 10 (was 17), not kept: the near and far planes are each read into a local of
 // their own before the depth-clip call, so the far plane's load lands in xmm2 at the branch join
 // where retail takes it and both plane stores match retail's; what still differs is that retail
 // loads the far plane just before the near-plane multiply and this build loads it just after it,
@@ -3968,7 +3971,7 @@ bool g_55e6bc;
 // product's two factors does not follow the source, and the far plane's load only lands before
 // the near-plane multiply if the near factor is split into a local of its own, which the rules
 // do not allow.
-// score 10 (was 87): the matrix base, the row base, the advancing cursor and the row counter sit
+// An earlier first line, 10 (was 87): the matrix base, the row base, the advancing cursor and the row counter sit
 // in the registers retail uses, each row's three products are summed in the source order, and the
 // near and far planes are now computed into locals of their own, so the far plane's load lands at
 // the branch join where retail takes it; what is left is that retail loads the far plane just
@@ -4050,6 +4053,24 @@ bool g_55e6bc;
 // scale computed first 108; the output default as a ternary 10; the near plane scaled in an if 107; the far local
 // first 18. On main's body: the near product with the global first 17; the matrix defaulted by an if 19; the output
 // default first 24; the output default as a ternary 17.
+// M3 lane 13 r170 (fast; control 17). Reading: retail loads the far plane ahead of every device store here, in
+// 0x404b0 and in the matched 0x15720, while this build sinks it past the near store (0x404b0 too); retail never forms
+// either plane global's address, so its source took the address and folded it (with the globals address-exposed a
+// store through the device pointer may alias them). Diagnostic: 0x15720 reading the planes through pointers to the
+// globals gives 8 here but drops 0x15720's unused parameters (5) and moves 0x13630 (26). Forms (pointers to shared
+// globals: match only): pointers to both plane globals read at the call 6 (the far load then retail's; left only the
+// three middle products; all 19 matched readers of the two globals stay matched), the far pointer first 6, only the far
+// pointer 10, references in place of the pointers 6 (far only 10), a two-pointer array 6; on the 6 form: the near
+// factor's operands swapped 6, the pointers at the top 6, the output default as a ternary 6, the matrix defaulted by an
+// if 8, the output default first 13, one accumulator per column 6, the accumulator at function scope 6, each column a
+// single sum (the compiler orders the terms: columns 0 and 3 then sum k, i, j / k, j, i as retail) 14 (the same with
+// the terms in any source order); stores as `*out++` 991, indexed 170, through a per-row pointer 943. Diagnostics on
+// the 6 form (float parentheses, not kept): one pair on each product 6-10, on the scale 16/16/12, the scale pairs
+// crossed with one product pair 6-22; unused locals 0-7 inert. The depth-clip call through the SDK's static device
+// wrapper (the file's own idiom) 17 (same code). Diagnostic with the address taken outside this body (main's body
+// here): 8; with float parentheses round the scale 4 (only the middle products of columns 0 and 3 left), two or three
+// pairs 18/14; on that 4, one more pair on any product 6-10, two 10-22. Lead: the address taken by real code elsewhere
+// (the plane globals' writers) plus one expression node ahead of the loop.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
@@ -6007,6 +6028,19 @@ void __stdcall function_352e0(long target, bool multiple);
 long function_35510(long format);
 void function_1bd50(void *state);
 
+// MATCH (204 B). Two things, and it needs both:
+// (1) The fallback is a call of its own in the else arm, the two-call form the notes below already give for retail. The
+//     word load of g_4858b8 (`xor eax, eax; mov ax, word ptr [0x4858b8]`) and the `push 0` ahead of the branch come
+//     from it. Alone it measures 20: the fallback's word goes to ECX (`xor ecx, ecx; mov cx, ...; push ecx`), so the
+//     two arms push different registers and only `mov al, 1; call` is shared.
+// (2) The definition's shader tag is read through `definition` in the test and again in the lookup, with no local for
+//     it. The compiler hands EAX, ECX and EDX to expression temporaries in turn. A pointer that is used once
+//     (`definition`, only to load the tag) is such a temporary: it took the first turn, EAX, and left ECX for the
+//     fallback's word. Used twice it is a register variable (it is given EAX, the same code) and takes no turn, so
+//     the fallback's word is the first temporary and gets EAX; both arms then push EAX and the pushes merge as in
+//     retail. Alone (one call, masked fallback) it measures 13, the same bytes as before.
+// Measured in the reduced image: the body before 13; (1) alone 20 with either arm first; (2) alone 13; both together
+// match with either arm first. Full build: only this function moves.
 // MiniMax E (11-16): no new form, no lower score (13): the fallback index is still loaded as a masked dword where retail loads a word, and the shared global g_4858b8's declared type is not this lane's to change.
 // MiniMax D (11-14): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an
 // xor (xor eax, eax; mov ax, word ptr [0x4858b8]) where this build loads the long global g_4858b8 and masks it, so the
@@ -6059,8 +6093,8 @@ void function_1bd50(void *state);
 // belongs to a shared declaration this lane may not change; re-measured at 13 (206 bytes, against retail's 204).
 // BLOCKED-BY the shared global's declaration.
 // MiniMax R (11-15): no new form, no lower score (13): the fallback index is still loaded as a dword and masked where retail loads a word and widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; every narrowing of the shared global g_4858b8 measured this round widens to movzx or movsx as soon as the value passes through a 32-bit local.
-// score 13 (was 15): the fallback index is masked rather than narrowed to a word, so the load
-// is a dword and the mask; retail loads the word directly and keeps the element argument's
+// Earlier at 13 (was 15): the fallback index was masked rather than narrowed to a word, so the load
+// was a dword and the mask; retail loads the word directly and keeps the element argument's
 // push before the branch.
 // MiniMax D (11-06): no new form, no lower score: the fallback's load is a masked dword load where
 // retail widens a word with an xor, because g_4858b8 is a long in this file.
@@ -6098,10 +6132,9 @@ void function_1c0d0(long tag, long stage)
     if (tag != NONE)
     {
         byte *definition = g_4e3b44[tag & 0xffff].bytes;
-        long shader_tag = *(long *)(definition + 4);
-        if (shader_tag != NONE)
+        if (*(long *)(definition + 4) != NONE)
         {
-            byte *shader = g_4e3b44[shader_tag & 0xffff].bytes;
+            byte *shader = g_4e3b44[*(long *)(definition + 4) & 0xffff].bytes;
             bool changed = false;
             if ((shader[0xe] & 1) && stage == 15)
             {
@@ -6122,9 +6155,10 @@ void function_1c0d0(long tag, long stage)
             }
             if (changed)
             {
-                long target = g_4858b4;
-                if (target == NONE) target = g_4858b8 & 0xffff;
-                function_14bc0((short)target, 0, true);
+                if (g_4858b4 != NONE)
+                    function_14bc0((short)g_4858b4, 0, true);
+                else
+                    function_14bc0((short)g_4858b8, 0, true);
                 g_4670bc = true;
                 function_16b10((s_render_reset_state *)g_485b48);
             }

@@ -1980,6 +1980,10 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // as one block 908 (2752 B); the allowed imbalance read once into a local 975 (2648 B: retail calls it twice); the
 // machine id array declared before the player loop 871 (same code); the group test through the summary's group
 // array 931 (2716 B).
+// M3 lane 4 r274 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0; control 871): `available`
+// computed ahead of the type-5 scan 866 (2784 B, 0x73530 8); `adding_group` declared beside `result` at the top 881;
+// the histogram declared bare and cleared by memset 892 (2764 B); teams and team size in one declaration 871 (same
+// code); the first two together 874 (2796 B, 0x73530 8). Body unchanged; still the link's inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
