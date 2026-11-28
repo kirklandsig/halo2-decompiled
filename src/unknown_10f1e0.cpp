@@ -3280,6 +3280,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
 // declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
 // restored.
+// M3 lane 14 r169 (h2m fast with 0x114520 and 0x20ba00; control 16): the fallback lookup tested as `index == NONE && (index =
+// ...) == NONE` 16 (same code); no request-priority local (`(short)priority` at the query and the store) with the out value
+// in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
+// ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
+// ahead of the delay 23. All restored.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

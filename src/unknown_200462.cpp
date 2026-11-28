@@ -431,6 +431,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // half extents first 12 (same code); the half extents as one point2f 12; the edges as an s_float_rect then the quad
 // 37 (aggregate-initialised 37); the repeated corners copied from earlier corners 28; a stepped centre local with
 // the closing step from it 87 (852 B); the half height after the step 18 (re-measured). All restored.
+// M3 lane 14 r169 (h2m fast with 0x2008fc 0x200891, both MATCH; control 14; on the sprite pointer form, 12): the allocator
+// ranks the half height (first pass) and the stepped x's piece (second pass) both 162, nine reference units in the one
+// block of 18 candidates, neither live elsewhere; the half height wins the tie. Forms: corner [2]'s x sum written half
+// width first 14 on main, 12 on the pointer form, corner [1]'s so 12, corner [2]'s x copied from corner [1] 12 (all the
+// same code: the sums are canonicalised); the half height computed ahead of the half width 24; the pulse call after
+// the half extents 53. All restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
