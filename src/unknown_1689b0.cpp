@@ -717,7 +717,6 @@ extern short g_47d8e0;
 extern byte *g_4ed280;
 #include "cluster_marks_storage.h"
 #include "instance_marks_storage.h"
-s_instance_marks_storage g_instance_marks_storage;
 extern s_bsp3d *g_4e033c;
 
 static inline long collision_leaf_cluster(long leaf_index)
@@ -1416,9 +1415,9 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
     return result;
 }
 
-// score 23 (was 170): retail keeps the world mask as a dword (`mov eax, dword; mov ebx, eax; and ebx, 1`, later
-// `test ebx, ebx`) where ours loads a byte into bl, and retail loads the instance tick global into edx before the
-// instance loop (reloading it after the call) where ours loads it at the loop top.
+// score 4 (was 23): retail keeps the world mask as a dword (`mov eax, dword; mov ebx, eax; and ebx, 1`, later
+// `test ebx, ebx`) where ours loads a byte into bl. (At 23 retail also loaded the instance tick global into edx before
+// the instance loop, reloading it after the call, where ours loaded it at the loop top; fixed in r202, below.)
 // Round 67 (m3 lane 13, plain): the leaf loop as a plain for over the hit count field 186 (873 bytes, frame 0x1014);
 // with the cluster-reference step taking the pool and reading its size and data once 165 (890); with the instance loop
 // as a plain for over a long instance indexed `(short)instance` 115; with the object mark index named 23 (885). On 23:
@@ -1496,6 +1495,21 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // store). The cluster table merged with the instance block while the cluster flag and tick stay an object of their
 // own: 34 here, 0x14a6d0 124, 0x1697c0 421. Forms on main's model: the cluster mark through an element pointer used
 // for the test and the store 23 (same code); the leaf's cluster as a short 157.
+// M3 lane 16 r202 (fast screens over this file's markers and over every marker of the eight files that use the two mark
+// headers, control 23; plain check over those 101 markers). Kept: the instance marks declared as members of the
+// cluster marks' object, after the cluster table (one flat object for 0x4e7410 to 0x4e8c20), 4, every other marker
+// unchanged. A store into an array member is taken to reach only the members at or above the array, so the cluster
+// mark's store reaches the instance stamp only when the stamp sits above it in the same object; the stamp's value is
+// then confined to each instance walk (loaded ahead of it and again after the call, as retail does). Round 256's
+// nested two-member object did the same here but moved four other functions. Diagnostics on main's model (reverted):
+// an instance-table store ahead of the instance loop 222, an instance-flag store after the cluster mark 32 (the stamp
+// stays in the loop in both). On the kept model: the world mask as a dword 22 (mask in EDI, BSP pointer in EBX), as a
+// long 22; the dword mask with the BSP global read at the cluster entry (no bsp local) 22, with the bsp local declared
+// in the instance block 22, with the instance index declared outside its loop 22, with the found test written
+// `test_world != 0` 22; `flags & 1` at both uses with no mask local 22. Reading (dword mask): the allocator ranks the
+// mask 44 (entry block, cost 6 x 8 candidates) above the BSP pointer 22 and gives it EDI, EBX scoring 4000 higher as
+// the last free register of the flags candidate; the mask given EBX, or the pointer ranked first, is a byte match
+// (forced decisions); the mask ranked anywhere from 35 to 49 is not.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

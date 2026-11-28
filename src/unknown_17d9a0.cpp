@@ -342,6 +342,12 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // 439, `for` clipping loop 444, plain `inline` on `decal_add_adjacent_17dd80` 792 (out of line). Caching
 // `s_decal_vertex_17dd80 *out_v = &output->vertices[output->vertex_count++]` scores 323 at 1767/1799 B only via
 // diff alignment (retail reloads `output->vertex_count` at each field store and increments it last).
+// M3 lane 1 r181 (fast screen with 0x22bbca and the file's matched functions, all MATCH; body unchanged). This frame keeps
+// slot creation order (size, then slot references, then when a slot reaches its count); retail's order (count, face,
+// iteration, the mode index temp, other_count) needs the iteration slot at four or more references, and ours has three
+// because the counter stays in EDX from the latch into the loop top, where retail reads its slot twice: the frame
+// follows that allocation, not a declaration. Tried: the increment last in the body 388; a vertices base local 433
+// (1821 B); an edges base local 416 (1805 B); the next edge first at the latch 387; copy, next edge, increment 387.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1261,6 +1267,10 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // vector3f_add_scaled) / 247 (with c_type_47f957), fixing world.unknown24=-1 placement; vector3f_add_scaled + vector3f_scale
 // in neighbour loop 245 (same neighbour XMM code); decal_placement_copy(out, in) 319-356 (breaks 0x17ed70 at 42, confirming
 // (in, out) is retail's parameter order). Body unchanged.
+// M3 lane 1 r181 (fast screen with the file's matched functions, 0x22bbca, 0x17a8a0 and 0x23aad0, all MATCH; it reads 363
+// here as in the full build; body unchanged): the seed XORed high word first 363, with the constant first 363, from the
+// point's components read as dwords 363 (all the same code); the neighbour loop's mesh lookup inside the hit block 416
+// (1761 B); the neighbour record's -1 initialiser just before its collision query 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

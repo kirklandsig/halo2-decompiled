@@ -926,6 +926,10 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // and the order does not follow the spelling); the ratio clamp against `1.0f` 365 (1717 B, first difference +0xab);
 // the arccosine clamp against `1.0f`/`-1.0f` 385 (1692 B); both 398 (1685 B); the facing test against `0.0f`
 // re-measured 361 (1740 B).
+// M3 lane 4 r274 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305): both near-arm sine selections
+// with the condition inverted 307; the near rows' x value named beside `turned_y` 305; the near arm's cosine, sine and
+// turned y declared together at its top 305, with the named x row 305; the side flag written `1 == local_7` 305 (same
+// code each). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

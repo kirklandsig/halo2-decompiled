@@ -1078,6 +1078,10 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // previous_up as a const copy 45 (same code); `advance` declared just ahead of the player block 343 (1261 B, the
 // prologue and registers move); the two alias pointers declared command first 45 (same code); `right` declared at
 // function scope 45 (same code). Body unchanged.
+// M3 lane 4 r274 (fast screen with 0x1f0870 and 0x130f60; control 45). The else arm's facing built in a local vector and
+// copied once 186 (1290 B), with its k row first 188; re-measured on this base: previous_up taken by memcpy 45, a
+// player-state pointer local for the previous_up copy 45, the else arm's cosine declared at function scope 45 (the
+// same code each). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

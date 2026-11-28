@@ -443,6 +443,11 @@ PRIVATE inline bool score_team_present(long team)
 // slot, like the separate scratch); a null first argument 181; the criteria pointer as the first argument 201 (737 B).
 // Retail reading: retail's sort_4byte never reads its first stack argument (it pops it with `ret 0xc`), so a match
 // needs a sorter whose first parameter is kept at the call but is neither read nor address-exposed.
+// M3 lane 11 r181 (fast screen with both sorters; control 4): both sorters' first parameter as a const pointee (with a
+// const pointer to it in place of the address-taking local) 4 (same code); the fallback parameter const-qualified 4
+// (same code); each sorter handed its own context's address as the first argument 47. Sorter diagnostics: the scratch
+// read through the first parameter into a dead local 200 and a reference bound to its pointee 200 (both drop the
+// argument, like the dead by-value copy), so only an address or a call argument keeps the parameter.
 // @retail 0x23f3e0
 void function_23f3e0(s_score_display *display, long mode, bool fallback)
 {
