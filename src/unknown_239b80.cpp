@@ -1144,6 +1144,12 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // diagnostic own-parameter volatile reads for `current` and the top test 123 (the test becomes movsx + cmp; reverted);
 // `if (classifier != 2) return hull_count;` ahead of the block 230; the departure as `left_start = left_start ||
 // points2d_differ(...)` 155. Body unchanged.
+// M3 lane 11 r181 (fast screen with 0x239d50, 0x239b80 and 0x239cb0; control 144; body unchanged): the departure flag as a
+// `byte` 264 (762 B, 0x239d50 80, as the bool); with memcpy for the compaction 256 (767 B, 0x239d50 matches); that with one
+// hull counter (`while ((short)hull_count < count)`, the index store then `hull_count++`) 204 (784 B, frame 0x14); on it
+// `short hull_count` 245 (751 B), the departure as `if (!left_start) left_start = points2d_differ(...)` 203. Ranking read
+// on the 204 form: the count's last piece takes EBX (rank 32) and every hull-count piece has a weighted cost at or below
+// zero, so the hull count never gets the register retail caches it in at the loop head.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

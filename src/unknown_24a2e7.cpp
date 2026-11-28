@@ -588,6 +588,13 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // test and the conversion with the indexed terminator 90 (184 B). Diagnostic (reverted): the index's address passed to
 // an inline helper inside the found block, on main with the indexed terminator 84 and on lane 10 r119's lead 39 (same
 // code each: the address folds before the sharing is decided). Body unchanged.
+// M3 lane 4 r274 (fast screen with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67). Lane 10 r119's
+// two-member lead rebuilt 39 (204 B); on it a file-local forceinline `&entries[i]` accessor for the arm's entry, for the
+// plain name or for the terminator 39 each (the accessor folds); `result` declared ahead of the items call 37 (204 B:
+// prologue, loop and arm then retail's; left: i in ECX during the scan and the arm's `i * 0x248` kept in EBX for the
+// terminator, where retail keeps i in EBX and multiplies again; held as a patch, grouping and declaration move are
+// match-only). On the 37 form: the whole arm indexed under `if (append && name[0])` 62 (207 B), the entry pointer
+// formed inside that arm 50 (205 B), formed ahead of the combined test 77 (192 B). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

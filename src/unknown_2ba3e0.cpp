@@ -262,6 +262,16 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // push products named, then vector3f_scale + vector3f_add 47; vector3f_add_scaled straight into the velocity with the
 // product as its scale 61 (647 B); the clock read through a const reference to the globals record 46 (same code); the
 // wind cell index as `short` 59 (647 B); the time as converted ticks, then `time *= rate` 46.
+// M3 lane 7 r242 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, MATCH throughout; round 171's form rebuilt 7 at 665
+// B). Rank reading (pass 2): the amount ranks as symbol 197 and wind i/j/k as 202/206/210; with the product passed as
+// the scale argument the helper's scale is 200; retail needs wind.i below the scale and wind.j, wind.k above it. Forms
+// on round 171's form: the scale product passed as the argument 7; the existing externally linked `__forceinline` scale
+// of 0x10af20's file through a declaration (as 0x1c20f0's file calls it) 7 (same ranks after the link-time inline); a
+// pointer to the wind vector passed only to the scale 29 (the pointer is folded before the sort, wind ranks 207-211,
+// and the velocity's i add then takes the delta first); the scaled amount written as a product in each row 41 (677 B:
+// the product flattens to wind x amount x push). Reading: an offset-0 load through a pointer whose symbol is 0 mod 8
+// would rank below the amount and the offset loads of j and k above it (retail's split), but the address of the local
+// is always folded first, so no form here reaches it.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {

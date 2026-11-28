@@ -1310,6 +1310,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `(word)block_index` 217; the block index tested through the pointer and then read into a local for both uses
 // (0x12c990's own idiom) 212. Without the getter reorder: the priority arm, fallback switch and mixed read 191;
 // those without the repeated arm (`if (!restricted) { ... }`) 191; 0x12c990's idiom on main 193.
+// M3 lane 7 r242 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0,
+// all MATCH; control 193). Allocator reading: the bitmap (14 references over the whole body) is coloured last, after a
+// cost recount, with only ESI free; of the result's webs only the getter block's is coloured (EBP), the rest live in
+// memory, and no zero candidate exists after the load call. Forms: `waited` initialised false 193; the loaded test
+// written `!= NULL` with a braced arm 193; the physical blocks named once per pass 193; the shared-texture wait test as
+// `!= NULL` and `== 0` 193 (all the same code); the fallback switch setting `failed` for the single exit re-measured
+// 191 (663 B).
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -1099,6 +1099,11 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // unfolded lo/hi family (25 trials, all 0x1eb6f0 MATCH): unfolding + 3.f then + 0.5f / - 0.5f via est eliminates the
 // hoisted xorps xmm6, giving xmm7=3.0f, xmm6=0.5f, and local xorps throughout (ternary cap 618 at 2861 B, al=497,
 // mk=167; + dot3f 0.866 test 725, mk=157; vector3f_add off/on identical 697/726, avoiding 0x24cf66). Body unchanged.
+// M3 lane 7 r242 (reduced-image screen with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567): the
+// 12/8 factor named ahead of t at all three clamps 718 (2855 B; 0x1eb6f0 22); both activation lengths through the
+// existing i, k, j dot helper of vector_products.h 669 (2874 B); both direction refreshes through
+// vector3d_from_points3d 678 (2872 B); the impulse through vector3f_scale 613 (2893 B); the capped length as one
+// conditional expression 567 (same code).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

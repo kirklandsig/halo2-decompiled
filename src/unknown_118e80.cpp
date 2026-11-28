@@ -1382,6 +1382,14 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // re-measured, the member passed as the force 43 (1035 B). Retail's force shares the dead definition pointer's cell
 // (+0x14) and is pushed as a whole dword with no widening, which a `long` formal cannot give. Still BLOCKED-BY 0x1c4b00
 // (its bool formal; three of its declarations sit in other lanes' files this round).
+// M3 lane 5 r259 (H2M_FAST with 0x119bc0, 0x1c4b00, 0x119020, 0x119c10 and 0xb7740, all MATCH each run; control 14):
+// 0x1c4b00's bool formal at its definition and all 14 declaring files (its `(byte)` tests dropped; 0x1c4b00 MATCH) with
+// the member store kept 90 (1038 B), without the member store 40 (the force now in retail's +0x14 cell, pushed whole;
+// left: the object pointer in ECX where retail has EAX, and the copy's j/k loads); that with round 263's file-local
+// (index, linear, angular) velocity writer 6 (only the j load before `add eax, 0x88` left), the writer without its pool
+// copy 6, through a destination pointer local 6, copying component by component 101 (1051 B: SSE moves); a two-use
+// pointer to the move output's velocity for the copy and the 0x1c4b00 argument 40 with the bool formal, 14 without.
+// Still BLOCKED-BY 0x1ec690 (a stub) for the copy's j load; the bool formal alone raises this function.
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {

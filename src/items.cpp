@@ -1060,6 +1060,11 @@ struct s_item_collision_bsp
 // 0.05f - distance / delta vector 244; commuted offset * n, pos += n * offset, early offset decl, i/j/k or j/k/i locals,
 // coeff-first, and z/y/x marker locals 235-236. Left: offset still takes the mulss LHS (+2 movaps) while plane transform
 // lacks retail's movaps xmm5, xmm2 (-1 insn).
+// M3 lane 1 r181 (fast screen, 0x10d710 and 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 unchanged; body unchanged): retail loads
+// plane j, k, up.i, left.i, plane i, left.j into xmm2/4/0/1/3/6 and multiplies left.i*j ahead of up.i*k; ours puts plane
+// k/j in xmm3/4 and plane i in xmm5. Tried: the existing matrix_transform_vector for the normal 192 (the tree turns to
+// (forward + left) + up); each row as one forward/left/up expression 192; rows accumulated left, up, forward 191 (plane
+// j loads first, colours still differ); products written plane first 190; the normal's components named j, k, i 190.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1528,6 +1533,14 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // (on main 177); separate align local (direct / item_dot / refs / const one & two / outer side+transform / old-only / 1-3 phase
 // probes) 173 (831 B, j,i,k dot folds facing->k into mulss; + j,i,k scale 170 at 848 B); rot ptr + align 176 (831 B, k,i,j);
 // non-const transform4x3f *m + align 171/175 (fr=0xb8).
+// M3 lane 1 r181 (fast screen, 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 MATCH; body unchanged). Operand ranks of the alignment
+// dot: facing->i ranks by its pointer's symbol, facing->j and facing->k by their numbering (levels 2 and 4, always two
+// apart), so the products sort i, k, j whatever the source order (six term orders, operands swapped and dot3f give the
+// same ranks). Only the marker call's result test and the two default tests ahead of the dot move the levels (one node
+// each); the item tests do not. Retail's j, i, k with facing->k loaded needs j at level 6 and k at 2 or 4, which no
+// shift gives. Tried: both default tests after the dot 184 (862 B; j, i, k but facing->k folded), the position
+// default after it 166 (851 B), an early return on the marker call 130, ternary defaults 130, the flag test through the
+// bit-0 field 130 (same code).
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {

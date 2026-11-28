@@ -311,6 +311,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // g_43e8d8[1][6] / inline size getter / long const index / pre-initialized result+created with 2-arm assign all 99
 // (77); D3DDevice::CreatePalette with FAILED/SUCCEEDED + 2-arm tail 87 at 42 B (77, spurious HRESULT padding, not
 // kept); if (out) guard 96 (33 B); index >= 0 ternary guard 95 (34 B). CreatePalette2 stays out of line in every form.
+// M3 lane 7 r242 (reduced-image screen with 0x1d3f0; control 99 (77)): the SDK's status-returning entry tested for
+// failure and both arms setting the result and flag 87 at 42 B (77); the failure test with an early `*out = NULL;
+// return false;` 87 (77); the success test with the result and flag preset and one arm 78 at 50 B (72: the gain is the
+// status code's `setne; dec; test 0x8007000e` padding, not retail's code); the device-pointer C entry with the failure
+// test 87 (77); the size named as the SDK's palette-size type after the result and flag declarations 99 (77). Reading:
+// the out-of-line library copy here already holds the allocation override folded to the default allocator (as retail's
+// inlined body), and the matched 0x158f0/0x159b0/0x15a60 get the texture call inlined from a library member the build
+// links as an object, while the palette member is the one pulled from the library; the call is kept out of line by the
+// link-wide inlining limit, not by this source (blocked by the build's library member handling).
 // @retail 0x15b10
 bool function_015b10(
 	long index,

@@ -986,6 +986,14 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // texture calls through the plain device export instead of the scoped wrapper 467 (2157 B), the first Begin through it
 // 446 (2196 B: the inlining changes); the last quad's centre bound as two `real const &` in place of the two pointers 2
 // (same code). The two reloads stay swapped.
+// M3 lane 8 r250 (fast screen with 0x254490 4 and 0x254200 MATCH; control 2). Back-end trace re-read: the float split pass
+// marks the three colour reads, the zero, the offset size, the depth constant (73) and the lower coordinate (75); the
+// first four draw the free numbers 69, 5, 12 and 48, so the constant and the coordinate draw fresh numbers 78 and 79 in
+// candidate order and the reloads follow; any change in the free list keeps the constant first, so retail's order needs
+// the coordinate numbered below the constant (the numbers follow neither the source order nor the creation order: the
+// constant is created later). Forms: the offset size as an if/else 2, preset to 42 and set to 32 under the test 94
+// (2258 B); the alpha kept as a long 133; every `arg_1 * 0.5f` written `0.5f * arg_1` 2; the upper sums written
+// `0.5f + arg_1 * 0.5f` 2. The two reloads stay swapped.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {

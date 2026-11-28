@@ -434,6 +434,13 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // with the result restated after the clear 173 (977 B: the block is no longer threaded into the exit); the equal arm
 // setting a separate lost-target flag and the post-if block clearing and then storing the result 173 (977 B), the
 // result stored first there 173.
+// m3 lane 5 r259 (H2M_FAST with 0x1e1f20, control 12): the frame packer's density sort over our slot list (in creation
+// order: the offset temporary's slot with the 0x262b40 result, then the bool output, then the prop node) reproduces our
+// layout; with the same reference counts retail's layout follows if the bool output's slot is created ahead of the offset
+// temporary's, which needs the bool output's second reference (the 0x2626b0 argument) ahead of the temporary's reload in
+// the equal arm. Tried: the equal arm as `if (equal && !flag) ... else if (equal)` 12; the equal arm's inner arms swapped
+// with the test negated 29; the bool output passed to 0x261280 through a pointer local 12, read back through it for
+// 0x2626b0 as well 12; the equal arm's actor clear followed by its own scratch release and `return false` 261 (958 B).
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
