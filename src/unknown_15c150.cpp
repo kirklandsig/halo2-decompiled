@@ -291,6 +291,18 @@ PRIVATE __forceinline byte *transition_statistics(s_mp_globals *globals)
 	return result;
 }
 
+// MATCH (796 B). Two forms, and it needs both:
+// 1. The first loop reads the mode as the second loop and the team block do: `bool flag = g_4e6948->flag1128`, passed
+//    as `flag != 0` (the #1579 form below).
+// 2. The team block reads the team byte through a pointer of its own (`team_byte`). A read through the named pointer
+//    is not merged with the guard's reads of `*(char *)(player + 0xc0)`, so the byte is read again after the
+//    statistics lookup (`movsx ecx, byte [ebp+0xc0]`) as in retail. Every form that spells the field out there keeps
+//    the guard's byte (`movsx ecx, cl`), and so do, in small test programs of the same shape, a plain copy of
+//    `player`, an inline accessor taking `player`, the block or the guard as an inline function and a `char` local.
+// Measured in the reduced image (this function alone changed): the body before 53; 1 alone 123; 2 alone 121; both
+// MATCH, also with the pointer used only for the score and the 0x23f360 argument, with the guard and the shift
+// reading the byte unsigned, and with the team block's flag as a local of its own.
+// Earlier at 53:
 // Roasted-Codes (draft #1579, released 2026-11-27; fast reduced-image checks unless stated, from the unchanged 53 at
 // 796 of 796 bytes): the first mode read into `bool flag = g_4e6948->flag1128` and passed as `flag != 0` 123 at 796 B
 // (the player path agrees through 0x15c83b apart from branch displacements, despite the worse score); on that base a
@@ -320,10 +332,8 @@ void function_15c6f0()
 					long index = (salt << 16) | i;
 					byte *statistics = transition_statistics(globals);
 					short score = *(short *)(statistics + (index & 0xffff) * 0x1c + 6);
-					long mode = 0;
-					if (g_4e6948->flag1128)
-						mode = 1;
-					long value = function_23f260(index, NONE, mode) / 2;
+					bool flag = g_4e6948->flag1128;
+					long value = function_23f260(index, NONE, flag != 0) / 2;
 					game_results_set_player_score(i, score, (short)value);
 					if (!(player[2] & 2))
 					{
@@ -337,13 +347,14 @@ void function_15c6f0()
 					}
 					if (*(char *)(player + 0xc0) != NONE && !((word)teams & (1 << *(char *)(player + 0xc0))))
 					{
+						char const *team_byte = (char const *)(player + 0xc0);
 						globals = g_4e9ae8;
 						statistics = transition_statistics(globals);
-						score = *(short *)(statistics + 0x1c6 + *(char *)(player + 0xc0) * 0x12);
-						bool flag = g_4e6948->flag1128;
-						value = function_23f360(*(char *)(player + 0xc0), flag != 0) / 2;
-						game_results_set_team_score(*(char *)(player + 0xc0), score, (char)value);
-						teams |= 1 << *(char *)(player + 0xc0);
+						score = *(short *)(statistics + 0x1c6 + *team_byte * 0x12);
+						flag = g_4e6948->flag1128;
+						value = function_23f360(*team_byte, flag != 0) / 2;
+						game_results_set_team_score(*team_byte, score, (char)value);
+						teams |= 1 << *team_byte;
 					}
 				}
 			}

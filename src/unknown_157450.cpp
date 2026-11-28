@@ -6262,6 +6262,12 @@ void __stdcall function_d6bc0(long object_index);
 // flag recipe 178 (853 B), on the flag + field-test form 177 (854 B); on main the countdown decremented in the field
 // (`if (--entries[i].value04 == 0)` under `if (entries[i].value04 > 0)`, no countdown local) 29 (same code); the flag +
 // field-test form with no loop-top index local (the field read at each use) 172 (same code).
+// M3 lane 3 r323 (fast with 0x15c150 MATCH; base 29; flag recipe re-measured 21, its field-test form 173 at 857 B):
+// the schedule block inside `do { } while (false)` with each failing case as `continue` 7 (869 B: the failing cases
+// fall into the countdown as in retail, a disguised jump, not kept; left the index test on the local and case 1 in
+// CL); that with the field index test 172 (858 B, `entries` coloured in pass 4 at 8 and given EDI), with the test on
+// the object pointer 204 (852 B); the zero test inside the do-while as `if (value04 != 0) break;` 7 (same code), with
+// the field test 172. Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {

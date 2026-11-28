@@ -846,6 +846,10 @@ struct s_227af0
 // M3 lane 3 r320 (h2m fast; control 4): the threshold test as `!(length >= 0.001f)` 313 (1692 B); with the constant
 // on the left 4; `normal` as a const pointer 4; the else-if test as `(!impact->unknowne || !unknown)` 4; the two unused
 // normalize results cast to void 4 (all four the same code).
+// Roasted-Codes (claimed and returned 2026-11-28; control 4 at 1708 B, first difference +424): normal as a vector3f
+// value copied from up and passed by address to all three calls 486 (1783 B, frame 0x7c -> 0x8c); value copies of
+// the global axis just before the second call and of the forward vector just before the third, normal left a
+// pointer, 410 (1777 B, frame 0x88).
 // M3 lane 7 r240 (fast screen; control 4). Rank reading: the first operand's offset-0 reads rank at the `normal`
 // symbol's level (2) in all three calls and the axis loads at 0, 1 and 7 (forward); the second call needs its axis read
 // at or under the normal's offset read, the third needs `forward->j` (level 4) at or under `normal->i`. Diagnostic grids
@@ -2447,6 +2451,10 @@ s_impact_component_iterator g_5021bc;
 // creation tests as one condition 162; the second find's result named, with the component_b test in a ternary 162,
 // on the 164 form 164; the make-room's rigid body read from the impact data 162; the second find compared with NONE
 // 162 (all the same code or register-neutral).
+// Roasted-Codes (claimed and returned 2026-11-28; control 162 at 672 B, first difference +28, frame 0x4c): the
+// impact data and the output index grouped in a record local to the body 163 (685 B, first difference +2, frame
+// 0x50); the second component and the impact data grouped in a request record, the component lookup stored into it,
+// 208 (687 B, first difference +2, frame 0x50).
 // @retail 0x226ce0
 void function_226ce0(void)
 {
