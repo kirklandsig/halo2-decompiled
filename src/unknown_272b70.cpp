@@ -2470,14 +2470,28 @@ long function_276dd0(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline bool function_276381(long arg_0, s_unit_request *arg_1)
+/* sends a unit a request of type 0x24 with every other field clear; the request is this helper's own local
+   (see the note at 0x276380) */
+PRIVATE inline bool function_276381(long unit_index)
 {
-	arg_1->type = 0x24;
-	return function_e6900(arg_0, arg_1);
+	s_unit_request request;
+	memset(&request, 0, sizeof(request));
+	request.type = 0x24;
+	return function_e6900(unit_index, &request);
 }
 
 /* whether an actor an ai index names runs the command script named */
-// score 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// MATCH (105 B). The request is the helper's own local, and the unit index is the helper's argument, so the index is
+// read outside the block that declares the request. Retail's order is the same instructions as before with the unit
+// load free to sit among the request's zero stores; the earlier body kept every zero store behind that load.
+// Why: the scheduler orders a load against the stores of an escaped local only when the load's alias group lists that
+// local, and (measured with small test programs, `h2m trace --order` prints the group of every load) a load's group
+// lists the escaped locals whose declaring block is open where its base pointer is formed. Read in the request's own
+// block, the unit load listed the request (lane 12's "memory edge" below); read as the argument of the inline that
+// owns the request, it lists nothing. Measured in the reduced image with 0x272b70, 0xe6900 and 0x1ac270 matched each
+// run: the body before 7; the request in a nested block of its own inside this function, the helper unchanged,
+// MATCH; this form MATCH; this form with the helper `__forceinline` MATCH.
+// Earlier at 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
 // Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 7 at 105 B, first difference +25; the
 // forms below are check.py --fast runs on reduced images, so their scores are diagnostic): the actor named through
 // actor_datum_get, the request cleared, then actor->unit_index passed 16 (+17; the actor pool's data load then waits
@@ -2503,10 +2517,7 @@ bool function_276380(long ai_index)
 	long actor_index = function_272b70(ai_index);
 	if (actor_index != NONE)
 	{
-		long unit_index = actor_datum_get(actor_index)->unit_index;
-		s_unit_request request;
-		memset(&request, 0, sizeof(request));
-		result = function_276381(unit_index, &request);
+		result = function_276381(actor_datum_get(actor_index)->unit_index);
 	}
 	return result;
 }
