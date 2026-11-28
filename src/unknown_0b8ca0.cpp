@@ -843,6 +843,14 @@ static __forceinline transform4x3f const *object_node_matrix_bdef0(byte const *o
 // offset pointer first with the transform stored through the object instead of the output pointer 35 (737 B).
 // On this body (radius local): the offset pointer first 17 (the x row becomes retail's; only the radius held in xmm0
 // is left), with the component index at each use 17, with the flag folded 41.
+// M3 lane 3 r323 (fast screen with 0xb8600 MATCH; control 17, the radius at both uses re-measured 29). Ledger on the
+// both-uses form: the definition 102 (entry +24 n12, transform head +48 n8, radius row +10 n5, radius test +2 n1,
+// secondary arm +32 n4, flags test +4 n2, -18 live-only) against the index web 99 (entry +96 n12, transform head +16
+// n8, -13); a forced-ranking search over 21 decisions again finds only the definition in EBX (2 left, the x row's
+// operand order). Forms, all with the radius at both uses: the flags bit tested as `flags & 0x1000` 104 (other code); a
+// `real *` output pointer for the bounds-radius store beside output_center 29; the physics flag set false in an
+// explicit else instead of the initialiser 29; centre and radius chosen by two ternaries on the flag bit 99; `active`
+// through the flag8 bit field 29. All restored.
 // @retail 0xbdef0
 bool __stdcall function_bdef0(long object_index)
 {
