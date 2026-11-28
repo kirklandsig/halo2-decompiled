@@ -4235,6 +4235,12 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // `sounds` reload 8; the pool assigned inside the datum lookup's first argument 8. The sound pointer named at the loop
 // top and used by the start test 157 (561 B); the owner test written `sound_index != voice->sound_index` 9; the voice
 // as `g_4e6378 + voice_index` 8 (same code). Body unchanged.
+// M3 lane 12 r202 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8).
+// Matched 0x128020 has retail's latch (its pool load after the next-index ternary) from a while loop with the pool
+// reread ahead of the advance and at the loop top. Forms: `case 1: break;` 49; the loop as a while with the advance at
+// its end and `case 1: break;` 49; that with `case 1` jumping to a label ahead of the advance 8 (same code); the loop
+// top reading the playback through `sounds->data` 29 (the pool takes ESI); that with `sounds = g_4e637c;` at the loop
+// top 8 (same code). Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

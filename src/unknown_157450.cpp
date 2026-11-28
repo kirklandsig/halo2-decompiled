@@ -1098,6 +1098,15 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // again after the loop), with a plain present 130 (374 B), uncast 130; `*team_mask = *team_mask | present_teams;` with a
 // plain present 130, with the volatile one 130; a plain present declared first (ahead of the globals pointer) with the
 // uncast one-expression store 63 (384 B), with `(word)(present_teams | old_team_mask)` 63. Body unchanged.
+// M3 lane 12 r202 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Operand ranks of the change block's OR on
+// main: the present side (cast 0x30215, uncast volatile load 0xd9) sorts ahead of the mask's widening (0x9c); leaf ranks
+// follow declaration order. Forms: the volatile present with the mask declared after it and the uncast OR into the dword
+// local 24 (the OR now sorts the mask first, but the volatile load is not folded: present is loaded into EDX ahead of the
+// mask's movzx); the same with a plain present 63 (384 B, present takes EDI and its register becomes the OR's
+// destination); a plain present with the mask declared last and the in-place `old_team_mask |= present_teams;` 63; that
+// with the volatile present 77 (the mask is reloaded as a dword, as retail, but present stays the OR's destination); the
+// volatile present, the mask declared last and the one-expression `(word)(old_team_mask | present_teams)` store 77.
+// Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
