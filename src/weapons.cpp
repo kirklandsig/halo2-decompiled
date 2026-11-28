@@ -1896,254 +1896,15 @@ static inline bool unit_dual_wielding(long unit_index)
 
 /* puts a weapon away: resets its triggers and barrels, and plays its
    put-away animation (state 10) */
-// score 17 (was 17): three early lookup operand orders; tail keeps header data in EBP and
-// uses ECX for the holder offset with a late default and AL result, retail ECX data and EDX/DL selection.
-// Round 2 (w2A): retail's lookups 1-3 and the tail are offset-first (`[esi+eax+8]`) and lookup 4 (the animation/inventory
-// test) is data-first; ours is data-first at 1-3 and offset-first at the tail. All of 1-4 share one class: a
-// `long weapon_offset = (weapon_index & 0xffff) * 12; ... *(s_weapon **)(weapon_offset + (byte *)g_4e0300->data + 8)`
-// at lookup 1 flips 1-3 and the tail to retail's order but also lookup 4 (15); writing lookup 4 data-first flips
-// 1-3 back (59, 43 with every lookup spelled out); lookup 4 through an own offset local, a separate getter or
-// `& 0xffff` twice did not split it (all 15). The tail's slot read written retail's way (`long w = NONE; if (slot
-// != NONE) w = unit->weapon_indices[slot];`, also via the weapon_inventory_unit_get helper) gives retail's
-// branchless `or edx,-1` shape but shows 41, because retail also keeps data in ECX (ours reuses EBP, pool) and
-// copies it (`mov eax,ecx`) before the unit lookup. Without the `volatile` the whole compare block is dropped (176,
-// 489 bytes): retail keeps a dead byte store into the `immediate` slot (esp+0x1c). Assigning `immediate` itself 175.
-// Shared data with result-first selection 43; typed holder headers 43; pool local 43;
-// existing weapon getter at every lookup with result-first selection 41; result first 41;
-// split comparison declaration 41; nested holder index 41; mixed pool/data locals 41;
-// function-scope holder pointer 41; existing object-header getter 41.
-// Permuter, 25 minutes (11-05): nothing below 17.
-// M3 lane 6 r196 (fast with 0xc9d00, which matched each time; plain where noted): the block after the barrel loop is
-// 0x1058b0's body for state 10, and the `volatile` compare is 0xc9d00 expanded for type 10 (its `first` flag is the dead
-// byte store into the `immediate` slot). `function_c9d00(put_away->unit_index, weapon_index, 10)` in place of the
-// volatile block 27 (plain 27, 532 B): every line from the b7360 call on is retail's (`mov eax, ecx`, `or edx, -1`,
-// `sete dl`), but the weapon offset and the pool pointer swap ESI and EBP and the animation pointer and the weapon-kind name EDI and ESI. Not
-// kept (above 17). On it: weapon_get_102e10 at lookups 1, 2, 3, every pair, all three, the put-away and the animation
-// lookups 27 each; 0xcd660 called for the dual-wield test 106 (511 B: its /Ob1 file is never expanded); 0x1058b0's text
-// mirrored (the lookup-3 pointer reassigned for the re-fetch) 27, with the animation lookup named 27; the holder through
-// weapon_inventory_unit_get 27; a trigger pointer from a fresh lookup 137 (533 B); `result` declared first 27; the
-// animation pointer after the weapon-kind name 185 (570 B); the dual-wield helper with a result flag 27; the holder helper without
-// its NONE test 27; per-loop counters 27; `result = true` ahead of the ticks store 49. The whole block as a call to
-// 0x1058b0(weapon, 10, immediate) 117 (503 B: LTCG expands it with retail's tail, 0x101f20 and 0xcd660 stay calls). On
-// this body, weapon_get_102e10 at lookups 1-3 15 (they take retail's offset-first order, lookup 4 flips). The permuter
-// cannot search the 0xc9d00 form (its reduced image scores it 80, the full image 27).
-// M3 lane 9 r143 (fast, plain where noted; a reduced-link LTCG screen of this file reproduced the fast build): the 0xc9d00
-// call in place of the `volatile` block re-measured 27; on it `bool result = false;` declared first in the body 4 (every
-// register then retail's; left: lookups 1, 2, 3 and the put-away lookup data-first, retail offset-first); with
-// weapon_get_102e10 at the first lookup as well 2 (plain 2: lookups 1-3 take retail's order, the animation-test lookup
-// flips with them, the put-away lookup stays data-first). Not kept: the declaration move carries the gain (without it 27).
-// On the 2 form, no change: the getter at every other subset of lookups (31), the holder and dual-wield helpers with a
-// pool copy, the getter, a result flag or no NONE test, the tail through the holder helper, the put-away pointer reusing
-// `current`, the animation test named, through a pool copy or through the getter; dead initialised locals 1-16 change
-// nothing on either form. Diagnostics: only a named `weapon_index & 0xffff` local at the first lookup flips the order
-// (the getter's local order is irrelevant); 0xc9d00 written with UNIT_GET at both uses or a header-array local in place
-// of its pool copy (scratch copies of its file, which is not ours this round) gives the put-away lookup retail's
-// offset-first order but drops retail's `mov eax, ecx` copy (13). The permuter cannot search this form (reduced 48, full 2).
-// M3 lane 11 r129 (fast with 0xc9d00, MATCH each time), on lane 9 r143's 2 form re-measured (2: the animation-test lookup
-// offset-first where retail is data-first, the put-away lookup data-first where retail is offset-first; the two always
-// flip together): the put-away written out at each use 2; the tail through the holder helper's result 2; the holder
-// helper through a header pointer without its NONE test 2, with a named index and headers local 2, through the getter 2;
-// the dual-wield helper with a result flag 2, a headers local 2, a named index 2, a header pointer 2; the animation test
-// through a header pointer 2, through the getter 2; the put-away through the getter 2; the put-away pointer declared at
-// the top (either side of `result`) 2, at the top of the gate block 2; `long i` declared first 2. Retail's 0xc9d00 is
-// data-first standalone and the put-away flip follows its pool-copy form (r143), so the lead stays in its file. Also on
-// the 2 form: the put-away read through a pool copy local 2, through a headers local 2; one pool copy for the animation
-// test and the put-away 219 (593 bytes).
-// M3 lane 3 r271 (fast with 0xc9d00, 0x1058b0 and 0xfff40 in the image, all matched each time; the five weapon lookups'
-// address orders are written O for offset-first and D for data-first: retail O O O D O with the `mov eax, ecx` copy): the
-// 0xc9d00-call form with `result` at the top re-measured 4 (D D D D D), with weapon_get_102e10 at the first lookup 2
-// (O O O O D). The flip of lookups 1-4 comes from any one-use local in the first lookup's statement, not from the masked
-// index: a one-use pool copy there (`s_record_pool *objects = g_4e0300;` read once) 2, a one-use offset local written on
-// either side of the data 2/2. The same locals used at two lookups 4 (D D D D D): the pool copy at lookups 1 and 2, that
-// with own copies at lookups 3 and 5, the offset local reused at lookup 2 or 5; the offset local at the animation test or
-// at every lookup 34 (534 B). Written operand order never counts: a lookup spelled offset-first with no local at lookup
-// 1 or 5 of the 4 form, or at the animation test or lookup 5 of the 2 form, same code. On the 2 form, no change (2): the
-// getter at lookups 1 and 5, at all five; lookup 5 or the animation test through a one-use pool copy; the animation test
-// through a one-use header-array local; `result` declared after the definition (the order of 0x1058b0 and 0x105c20),
-// `i` declared first, the put-away pointer, `current` or the definition declared bare at the top. Worse: one pool copy at
-// the top for lookups 1, 2, 3 and 5 182 (564 B: the copy takes EBX and its data address is strength-reduced); the trigger
-// loop through a trigger pointer from a fresh lookup 131 on the 4 form, 130 on the 2 form (533 B); a pool copy shared by
-// the animation test and a written-out holder lookup 200 (579 B); the dual-wield helper through a twice-used pool copy
-// 200 (579 B, diagnostic); the animation test through `current` 185 (576 B). The permuter on the 2 form with 0xc9d00,
-// 0x1058b0 and 0xfff40 as context: 19 tries in 600 s (its reduced image is 542 files), nothing below 2. Matched 0x101490
-// has retail's offset-first trigger loop beside data-first lookups only through its `volatile` pool read, so that
-// lookup is a separate expression there. Left: what keeps the animation test's lookup data-first and the put-away lookup
-// offset-first (with the copy for 0xc9d00's pool copy) once the others are offset-first.
-// M3 lane 16 r163 (fast with 0xc9d00, MATCH each time), on the 2 form re-measured (2): the holder unit declared ahead of
-// the weapon class 121 (540 B); the existing 0x101f20 for the holder lookup 51 (533 B, it stays a call); lookup 3 after
-// the b7360 call 119 (525 B); per-loop counters in the two loops 2 (same code); a trigger pointer in the reset loop 130.
-// M3 lane 14 r133 (fast with 0xc9d00 and 0x1058b0, both matched each time; control 17): the 0xc9d00-call forms rebuilt
-// 27 / 4 (`result` first) / 2 (and weapon_get_102e10 at lookup 1, O O O O D). On the 2 form: the trigger loop through an
-// inline (weapon index, trigger index) clear helper 2 (same code); both reset loops through one inline helper taking the
-// definition 253 (425 B); the trigger loop through a trigger element pointer 130 (533 B); the unit index declared first
-// in the animation block 121 (540 B); the weapon-kind value declared before the animation pointer 2 (same code); that
-// value as one ternary initialiser on the dual-wield test 39. In our build lookups 1-4 always share one order and the
-// put-away lookup takes its own (main D D D D O, the 2 form O O O O D); retail's lookup 4 is the odd one.
-// M3 lane 2 r126 (fast with 0xc9d00, MATCH each time), on lane 9 r143's 2 form rebuilt (2): the put-away lookup through a
-// reference-bound header array 14 (533 B: the lookup takes retail's offset-first order, but 0xc9d00's data load is then
-// no longer shared and the `mov eax, ecx` copy is lost), through a named header local re-bound by a const reference 14;
-// the put-away pointer bound to a const reference 49 (537 B), re-bound by a const reference 2; the animation test
-// through a reference-bound header array 31 (534 B, still offset-first), through a named header local re-bound by a
-// const reference 31, through a const-reference-bound pointer 2, through a named pointer re-bound by a const reference 2;
-// the 0xb7360 call ahead of the lookup-3 pointer 119 (525 B); a reference-bound header array at lookup 1 in place of the
-// getter 21; both helpers `__forceinline` 2; the existing weapon_get_owner_unit_index in place of the holder helper 2
-// (same code; on main's body 17, same code); redundant parens around the animation test, the put-away NONE test, the
-// gate's state read, the 0xc9d00 argument, the holder call or the animation-pointer sum 2 each (same code).
-// M3 lane 3 r296 (H2M_FAST with 0xc9d00 and 0x1058b0, both MATCH each time): the 2 form rebuilt (2: lookup 4
-// `[esi+ecx+8]` where retail has `[ecx+esi+8]`, the put-away lookup the reverse). On the 0xc9d00-call form: early returns
-// in place of `result` (gate `if (!immediate && !replaceable) return false;`, `return true`) 121 (520 B); `result`
-// declared bare and assigned false in an else arm 121 (520 B), with weapon_get_102e10 at lookup 1 121. On the 2 form:
-// the animation test and the holder helper both through weapon_get_102e10 2; the put-away pointer `s_weapon const *` 2;
-// renames of the put-away pointer, `current` and `weapon` 2 each (inert).
-// M3 lane 4 r249 (h2m fast with 0xc9d00 and 0x1058b0, MATCH each time), on the 2 form rebuilt (2): the holder helper's
-// weapon read as `(&headers[index])->weapon` (0x101f20's spelling) 2; the weapon-kind value set in an if/else with no
-// initialiser 39; the holder and dual-wield tests in one inline helper taking the weapon index 2; the definition read
-// through a second weapon lookup 2 (the 2s the same code); the animation test's index cast to short before the mask 104
-// (545 B, the offset is no longer shared).
-// M3 lane 1 r157 (h2m fast with 0xc9d00 and 0x1058b0, both MATCH each time; control 17). Rebuilt: the 2 form (0xc9d00 call,
-// `result` first, weapon_get_102e10 at lookup 1) 2, the two rows left being base/index swaps (animation-test lookup `[esi +
-// ecx + 8]` for retail's `[ecx + esi + 8]`, put-away lookup the reverse), and the plain 0xc9d00-call form 27. Retail's own
-// 0x1058b0 and 0xc9d00 are data-first at every lookup, and retail's `mov eax, ecx` here is 0xc9d00's `mov eax, [pool +
-// 0x44]` forwarded from the put-away lookup's register, so retail's put-away data load is a single-use load when the
-// lookup is formed. On the 2 form, a file-local inline accessor returning the pool's header array as a one-pointer
-// aggregate by value (the form that matched 0x151b80): at the put-away lookup 14 (533 B: that lookup takes retail's `[esi
-// + eax + 8]`, but its data goes to EAX and 0xc9d00's load stays a second load, no copy); at the animation-test lookup
-// 206 (583 B, an 8-byte frame); at both 207 (584 B); at lookup 3 19 (533 B); at lookup 1 in place of the getter 20; at all
-// five 135 (551 B); in the dual-wield helper 201 (579 B). Pool-copy spellings (`s_record_pool *objects = g_4e0300;`
-// read once) in the dual-wield helper 2, that with a result flag as 0xcd660 has it 2, in the holder helper 2, in both 2
-// (all the same code). The state block as a call to the existing 0x1058b0 (`if (function_1058b0(weapon_index, 10,
-// immediate))`) re-measured 117 (503 B: 0x101f20 and 0xcd660 stay calls, every lookup data-first), with
-// weapon_get_102e10 at lookup 1 151 (525 B), that with `result` first 151. Diagnostic (a forced-inline file-local twin
-// of 0x1058b0's body with its own weapon index, state and force parameters, reverted): with the getter and `result`
-// first 2 (the 2 form's code), `result` after the loops 27, the result taken straight from the twin 49 (534 B), no
-// getter 27; so inlined formals do not move the two lookups either. Diagnostic on 0xc9d00's own lookups (a scratch edit of
-// its file, restored at once; the file is another lane's this round), with the 2 form here: its first unit read, both
-// reads, or both with no pool copy through a by-value header-array accessor 78 (540 B) each, and 0xc9d00 itself 83 and
-// 0x1058b0 49 with them, so 0xc9d00's reads are plain and the by-value form is not what separates its data load.
-// M3 lane 13 r145 (h2m fast with 0xc9d00 and 0x1058b0, MATCH each time; control 17; the 0xc9d00-call form rebuilt 27, with
-// `result` first 4, with weapon_get_102e10 at lookup 1 as well 2): on the 2 form one, two or three redundant parenthesis
-// pairs around the b7360 argument, the lookup-3 initialiser, the gate's state read or the animation test's lookup 2 each
-// (twelve forms, same code: the address operand orders ignore parens). Diagnostics on the 2 form: the dual-wield test
-// removed 116 (501 B) or the whole holder test removed 239 (421 B) leave lookup 4 offset-first and the put-away lookup
-// data-first, so lookup 4's order does not come from its data load being shared with the unit lookups. On the
-// 0xc9d00-call form the put-away pointer as `current` reassigned 27 (same code); the 0xc9d00 call's unit argument read
-// again through the getter 67 (on the 2 form 42).
-// M3 lane 14 r149 (h2m fast with 0xc9d00 and 0x1058b0, MATCH each time; control 17; the 2 form rebuilt 2): on the 2 form,
-// lookup 4 indexed by `(word)weapon_index` 104 (545 B, the offset is no longer shared); the put-away lookup indexed so 58
-// (536 B); the animation test as `NONE != ...` 2; the put-away NONE test as `NONE != put_away->unit_index` 2; the
-// dual-wield test written in the condition through WEAPON_UNIT_GET with no helper 2 (the 2s the same code).
-// M3 lane 14 r150 (h2m fast with 0xc9d00 and 0x1058b0, MATCH each time; control 17; the 2 form rebuilt 2, O O O O D against
-// retail's O O O D O). A two-use pool local (`s_record_pool *objects = g_4e0300;` in the gate block) is the first form
-// that gives the animation-test lookup retail's `[ecx + esi + 8]` at 532 B: with a named animation-test pointer through it
-// (the holder's two fields read through that pointer) and the dual-wield unit looked up through it as well 2, but the two
-// rows left are then lookup 3 and the put-away lookup, both data-first (O O D D D): a macro lookup whose pool load is
-// followed by a pool local's own load of the global takes that local as its pool and goes data-first, which is also what
-// 0xc9d00's pool copy does to the put-away lookup in every 0xc9d00-call form. On that form: the local declared after or
-// ahead of the b7360 call 2 (same code), at the function's top 197 (576 B); `result` after lookup 3 27, no getter at lookup
-// 1 4 (D D D D D), both 27; the getter at lookup 3, at the put-away lookup, at both 2 (same code); a second macro lookup
-// beside lookup 3 for the gate's state read 2 (same code: equal lookups fold to one), a second one at the put-away test or
-// for 0xc9d00's unit argument 42. Lookup 3 keeps its order only when another macro lookup follows the local: the test
-// through the local with the holder helper as is 206 (583 B: lookup 3 O, lookup 4 D, but the helper's lookup is repeated
-// through a `mov edx, ecx` copy and the frame grows), the test and the holder each through the local with the dual-wield
-// helper as is 200 (579 B). The local used once (the dual-wield helper as is) 2, and a two-use header-array local in its
-// place 2 (both the 2 form's code: they are forwarded). Diagnostics: the three helpers as functions of another unit that
-// the link-time inliner expands 2 (the 2 form's code, so the order is not set per unit); the existing 0xbf5a0 for the
-// animation test 106 (547 B, it stays a call). Left: a form that puts only the animation-test group on a pool local
-// without that local, or 0xc9d00's, taking over the lookups ahead of them.
-// M3 lane 7 r223 (h2m fast; control 17): the reassociation order reads each lookup as ADD(offset, pool data, 8), a
-// CSE temp ranked by its value-table number and a single-use data load ranked above every temp; on every 0xc9d00-call
-// form the put-away lookup's reloaded data is used once (0xc9d00's own load stays a separate value, later forwarded as
-// `mov eax, ecx`), so it stays data-first. Tried: weapon_get_102e10 at every subset of the six weapon lookups (63 forms
-// on this body) 15 with lookup 1 in the subset, 17 without; that with `result` declared first 15; that with the put-away
-// re-fetch assigned to `weapon` 152 (526 B). Diagnostics (reverted): on the 2 form a dead holder-unit lookup ahead of
-// the 0xc9d00 call 42; 0xc9d00's second read through UNIT_GET (its own file) 41, with 0xc9d00 at 131.
-// M3 lane 14 r152 (h2m fast with 0xc9d00 and 0x1058b0, MATCH unless said; control 17; rebuilt: the 2 form 2, the plain
-// 0xc9d00-call form 27, that with `result` first 4). What sets the five address orders, read from the operand ranking:
-// each lookup is one sum (offset, pool data, 8) laid out in descending rank. The shared offset is an optimizer
-// temporary ranked by where its entry falls in the function's intermediate-code storage. A data load whose address
-// `pool + 0x44` is shared by two loads with a kill between them (lookups 1 and 2 round the trigger loop, 3 and 4 round
-// the 0xb7360 call) takes a fixed low rank; a data value used twice (lookup 4 and the dual-wield unit) is a temporary
-// of its own; a single-use load through the pool global (the put-away lookup of every 0xc9d00-call form) ranks above
-// every temporary, so that lookup is data-first whatever the others do. On the `result`-first form the offset
-// temporary is made ahead of lookup 4's data (lookup 4 data-first as retail) but ranks just below the fixed rank
-// (lookups 1-3 data-first); any one-use local in the first lookup's statement (the 2 form's getter, a pool copy, an
-// offset local: 2 each, the same ranks) lowers the fixed rank but makes the offset temporary after lookup 4's data.
-// Diagnostic, not source: 128 or more dead initialised locals (here or in an inlined helper) move the temporaries
-// 0x100 entries up and leave 1 (only the put-away lookup's order; 256 on the plain form 27); 1-112 change nothing
-// (entries come in blocks of 0x40), nor do uninitialised locals, the sizes of other functions, of the function
-// compiled before this one or of a called callee, or 300 file-level globals. So retail's body carries about 230 or
-// more further entries of intermediate code than ours when its temporaries are made, and its put-away data load shares
-// its address with another load. Forms on the 2 form unless said: the tail through the holder helper's result 2 (the
-// put-away offset is still the shared temporary: inline parameters are substituted); the getter at all five lookups 2,
-// with the 128 locals 2; an unused holder-unit lookup ahead of the 0xc9d00 call 42 (re-measured: no shared data value,
-// the code shifts); the real 0x101f20 and 0xcd660 in place of the two file-local twins with their /Ob1 files made
-// expandable (diagnostic on two contributor files, restored at once) 27, the same code as the twins' plain form, and
-// the whole state block as `if (function_1058b0(weapon_index, 10, immediate))` 27, with `result` first 4 (the same
-// code again, at retail's 532 B: retail's block is that call expanded, and what keeps it from being written so is
-// only that the two helpers' /Ob1 files are never expanded; with them expandable 0x101690 58 and 0x1058b0 78 expand
-// them where retail calls). 0xc9d00's own reads (its file, ours): the first hand through the existing 0xcbd50 with
-// plain unit lookups 41 (0xc9d00 131, 348 B), both hands through its pool copy 2 (0xc9d00 120), the first plain and
-// the second through the pool copy 41 (131), the second-hand test computed ahead of the first 33 (84): only the
-// present spelling keeps 0xc9d00. The pool global compared before and after the animation call survives (fast and
-// plain): that call counts as writing the pool global, so the put-away lookup's address is not shared with lookup 4's.
-// Also on the 2 form: the put-away lookup through a const reference bound to the pool's data field itself 2 (same
-// code: the reference is folded back and the load stays single-use); 0xc9d00's unreachable tail shortened or lengthened
-// (scratch copies of its file) 2, and with the 128-local probe 4 instead of 1: an inlined callee's dead code counts
-// toward the entries, so the probe sits right at a block boundary. Diagnostic: with 0xc9d00 called for type 3 (its
-// second-hand reads then live) the put-away data becomes a shared temporary and that lookup turns offset-first; for
-// type 10 those reads are removed before the sharing pass, so they cannot be what gives retail its order.
-// M3 lane 12 r189 (reduced-image screen with 0xc9d00, 0x1058b0 and 0xfff40, MATCH each time; control 17; rebuilt: the 2
-// form 2, the `result`-first 0xc9d00-call form 4). Operand ranks read per form: every expression node is numbered in
-// program order, two apart. The pool data load takes a number X at its first reading and X+4 for the reading lookup 4
-// shares with the dual-wield unit; an unshared reading ranks by X's low three bits alone. With the macro at lookup 1 the
-// mask and the offset are numbered just ahead of the data (offset X-2, under the shared X+4: lookup 4 D as retail) but
-// X is 4 mod 8, above the offset (lookups 1-3 D); with a one-use local at lookup 1 the data is numbered first (X 0 mod
-// 8: lookups 1-3 O) and the offset last (X+8: lookup 4 O). Lookup 1 on the `result`-first form through a one-use
-// header-array local, a one-use masked index, a one-use header pointer or a one-use pool copy 2 each (the 2 form's
-// code). Diagnostic (reverted): on the `result`-first form with the macro at lookup 1, a one-use local at the top
-// holding two expression nodes of the weapon index and read at the very end gives O O O D D, all of lookups 1-4
-// retail's; one node D D D D D (X 6 mod 8), four nodes X 4 mod 8 again, and the two nodes placed after lookup 1 change
-// nothing. An unused local at the top initialised with a shift of the index, that narrowed, or that masked 4 each
-// (unused expressions are dropped before the numbering). So retail evaluates two (or three) more live expression nodes
-// ahead of the first lookup's data load; the put-away lookup's data is a load seen once (the pool global is read again
-// after the animation call) and stays D in every form here.
-// M3 lane 3 r310 (fast screen with 0xc9d00, 0x1058b0, 0xfff40, 0x103e60 and 0xb7360, MATCH each time; control 17). On
-// main's body, the `volatile` compare's tail: the compare's sides swapped 17; the slot ternary negated (`slot == NONE
-// ? NONE : ...`) 17; the holder's unit index named for the unit lookup 17 (all the same code); the slot read at both
-// uses with no local 26; the slot as `long` 47 (527 B).
-// M3 lane 6 r246 (h2m fast with 0xc9d00, 0xfff40 and 0x1058b0, MATCH each time; control 17), on main's body: the
-// definition read through its own weapon lookup 17; `bool result = false;` declared first 17 (both the same code); the
-// replaceable test reading the state through a fresh lookup 206 (581 B); the volatile compare's slot selection named
-// as a `long` with the slot field read at each use 26; the barrel loop on its own `short` counter passed straight 110
-// (535 B). BLOCKED-BY 0x101f20 and 0xcd660 (retail expands both inside its copy of 0x1058b0 here; their files are
-// built /Ob1, so the call form keeps them as calls).
-// M3 lane 14 r160 (fast screen with 0xc9d00, 0x1058b0 and 0xfff40, MATCH each time; control 17), on main's body: the trigger
-// reset through the outer `weapon` pointer 156 (521 B); the trigger index without its `(short)` cast 46 (535 B); the
-// ticks store through a fresh lookup 148 (539 B), through `current` 150 (542 B); the gate's state read through a fresh
-// lookup 206 (581 B); the barrel call's index without its cast 17 (same code).
-// M3 lane 3 r316 (fast screen with 0xc9d00, 0x1058b0 and 0xfff40, MATCH each time; control 17), on main's body: the
-// trigger reset through the file's existing weapon_clear_trigger (its definition moved ahead of this function) 129,
-// with its own `short` counter 131; the `volatile` block as the 0xc9d00 call 27 (listed, re-measured), with the
-// helper 137 (533 B); the animation pointer formed from the first `weapon` pointer as 0x1058b0 does 188 (578 B).
-// M3 lane 13 r167 (fast screen with 0xc9d00, 0x1058b0 and 0xfff40, MATCH each time; control 17), on main's body: the two
-// animation_set tests merged into one `||` condition 17 (same code); the `volatile` compare through the existing 0xcbd50
-// with the unit's current slot 43; weapon_get_102e10 at lookup 1 15 (lookups 1-3 retail's, the animation-test lookup
-// flips, the tail unchanged), at lookups 1-3 15 (not kept: two points); that with the `volatile` block as the 0xc9d00
-// call 27. Retail's tail is 0x1058b0's expansion with 0x101f20 and 0xcd660 inside: BLOCKED-BY 0x101f20 and 0xcd660.
-// M3 lane 11 r178 (fast screen with 0xc9d00, 0x1058b0 and 0xfff40, MATCH each time; control 17; the 2 form rebuilt 2):
-// the state block as `if (function_1058b0(weapon_index, 10, immediate)) { ticks; result = true; }` 117 (503 B: the
-// two helpers stay calls), as `bool result = function_1058b0(...); if (result) ticks;` 112 (508 B), as an early return
-// on that call 117 (503 B); on main's body `bool result = false;` first 17 (same code), that with weapon_get_102e10 at
-// lookup 1 15 (the getter's listed 15). Body unchanged.
-// M3 lane 15 r157 (fast screen with 0xc9d00, 0x1058b0 and 0xfff40, MATCH each time; control 17), on main's body: the
-// put-away guard as nested ifs 17; the definition pointer to const 17; the holder's unit index named for the unit
-// lookup and its two reads 17 (the three the same code); the weapon class chosen by a conditional expression 52 (first
-// +0xc: the class constant is set up ahead of the trigger loop), with the state arms unbraced as well 52. Body
-// unchanged; still BLOCKED-BY 0x101f20 and 0xcd660 (retail expands both here; their files are built /Ob1).
+/* The animation block reads the holder and its two weapon slots through one
+   copy of the object pool, and the holder check is 0xc9d00's text for state 10
+   with its own pool copy, its dead comparison kept as before; where each pool
+   copy is read sets which operand of the lookups after it comes first. */
 // @retail 0x100130
 bool __stdcall function_100130(long weapon_index, bool immediate)
 {
-	s_weapon *weapon = WEAPON_GET(weapon_index);
+	bool result = false;
+	s_weapon *weapon = weapon_get_102e10(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	long i;
 
@@ -2157,19 +1918,25 @@ bool __stdcall function_100130(long weapon_index, bool immediate)
 	for (i = 0; i < definition->barrel_count; i++)
 		function_103e60(weapon_index, (short)i);
 
+	s_record_pool *objects = g_4e0300;
 	s_weapon *current = WEAPON_GET(weapon_index);
-	bool result = false;
 
 	function_b7360(weapon_index);
 	if (immediate || weapon_state_replaceable(current->state, 10))
 	{
-		if (WEAPON_GET(weapon_index)->animation_state_offset != NONE)
+		s_weapon *animated = ((s_weapon_header *)objects->data)[weapon_index & 0xffff].weapon;
+
+		if (animated->animation_state_offset != NONE)
 		{
 			s_animation_state *animation = (s_animation_state *)((byte *)current + current->animation_state_offset);
 			long weapon_class = 0x7000001;
-			long unit_index = weapon_inventory_unit_get(weapon_index);
+			long unit_index = NONE;
 
-			if (unit_index != NONE && unit_dual_wielding(unit_index))
+			if (TEST_FIELD_BIT(animated->in_inventory) && animated->unit_index != NONE)
+				unit_index = animated->unit_index;
+			if (unit_index != NONE &&
+				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_slot != NONE &&
+				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->other_weapon_slot != NONE)
 				weapon_class = 0x400054b;
 			if (animation->animation_set(0x7000101, weapon_class, 0x7000001, 0x8000025, 0x82, 0x3f))
 			{
@@ -2182,14 +1949,17 @@ bool __stdcall function_100130(long weapon_index, bool immediate)
 			}
 		}
 
+		s_record_pool *units = g_4e0300;
 		s_weapon *put_away = WEAPON_GET(weapon_index);
 
 		if (TEST_FIELD_BIT(put_away->in_inventory) && put_away->unit_index != NONE)
 		{
-			s_weapon_unit *unit = WEAPON_UNIT_GET(put_away->unit_index);
-			short slot = unit->current_weapon_slot;
-			volatile bool is_current = weapon_index ==
-				(slot != NONE ? unit->weapon_indices[slot] : NONE);
+			short slot = ((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->current_weapon_slot;
+			long current_weapon_index = NONE;
+
+			if (slot != NONE)
+				current_weapon_index = ((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->weapon_indices[slot];
+			volatile bool is_current = weapon_index == current_weapon_index;
 		}
 		weapon->state_ticks = first_person_weapon_animation_ticks(weapon_index, 0x8000025, 1);
 		result = true;
