@@ -1058,6 +1058,13 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // `index` 70 (same code); one `behind`/`in_front` pair for both plane-test calls at the top of the outer loop 109. On
 // this body: the else arm's bit test as `== 0` 11; `found == false` 11; the duplicate compare with the index first 12;
 // the shared pair 50.
+// M3 lane 16 r202 (fast screens with 0x163c80 and 0x163d20, MATCH; control 11, the late store plus the named index rebuilt
+// 70). Ledger on the late store: the zero-extended index 216 (loop head +128 at n8, call block +56 at n7, duplicate
+// search +96 at n6, minus 64) against the centre 204 (call block +112 at n7, plane test +120 at n5 with data, the
+// centre, the shared false and the two output bools, minus 8 and 20). Forms on the late store: the search's `index =
+// k` without the cast 70; the duplicate branch reading `data->lists[3]` at each use (no list local) 70; the instance
+// as `current_bsp->instances + instance_index` 70; the three call bools declared at the top of the not-marked branch
+// 70; the instance index declared after the bsp local 70 (the same code each). Body unchanged (11).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

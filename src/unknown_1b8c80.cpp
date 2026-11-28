@@ -610,6 +610,14 @@ PRIVATE __forceinline void function_1b9201(long arg_0, vector3f *arg_1)
 // pointer with `for (; ...)` 11 (the zero still its own EAX web). A forced-ranking search on the 6 guard form: the
 // guard block's zero piece ranks 4 and takes EAX, but ranking it at 0 or -1 still gives 6, so the zero has to join
 // the index's web (it does only when the index's 0 is defined in an earlier block). All restored.
+// M3 lane 3 r323 (fast; control 8). Reading on the guard forms: with the index set ahead of the flags test the zero
+// piece starts in the flags block, where AL holds the constant 1, so EAX is busy and the zero shares the index's EBP
+// (7); with the index in the guard block the zero piece starts there, EAX is free and the index counts as
+// interfering, so the zero takes EAX (6). Retail needs the zero piece to start in the guard block and still share
+// EBP. A forced-ranking search over 72 decisions on the 7 form found nothing below 7. Forms with `if
+// (tag->seat_count > 0)` around the scan (match-only): `short i = 0;` as the function's first statement 33, after
+// `bool result = false;` 33, at the outer if's top 7; on the 7 form the guard as `i < tag->seat_count` 14, the seat
+// declared and cleared beside the index ahead of the flags test 14. All restored.
 // @retail 0x1b9200
 bool function_1b9200(long object_index, long prop_index)
 {

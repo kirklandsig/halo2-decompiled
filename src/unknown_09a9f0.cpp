@@ -1195,6 +1195,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // 77 (160 B); the header flag test positive with the clearing arm first 33; `char result` 23 (180 B); the header test
 // through a named header pointer 8 (same code). On retail's plain shape (77) the whole header address is one shared
 // value (`lea ecx, [ecx + edx*4]`, then `[ecx + 2]` and `[ecx + 8]`) and f takes EBP for the body. Body unchanged.
+// M3 lane 8 r250 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, re-measured 77 at 160 B). On R, through the existing getters of the slot handler header
+// (included ahead of this function): the header test through `object_header_get` 77, that with the object read through
+// `object_get` 77; the store and attach through 0xbb780 with the header test through `object_header_get` 77; the
+// creation result stored by a chained assignment (`long object_index = entity->object_index = v29(...)`) 77 (all the
+// same code as R: the getters' pool lookups merge like the macro's). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
