@@ -462,6 +462,20 @@ void function_19c6d0(s_record_pool *data, long key0)
 // iterator with direct return inside for 65; on s_flagged_keys::push(long) (51): 1u<< / div-mod-32 non-forced helpers
 // outlined 82 (368 B), early-NONE return helper 47 (398 B, folds add edi,[ebx+0x44] while still hoisting edi),
 // data_iterator_next_calling 170 (350 B, breaks 0x19c190), for-loop datum walk 242 (476 B, breaks 0x19c190).
+// andrewnakas (#1617, 11-28; reduced image with stand-in headers, only this function changed; control 65): the walk's
+// one difference left is the scan's bound. Retail compares [ebx+0x38] in the guard and loads it again at the latch (mov
+// ecx, [ebx+0x38]; inc eax; cmp eax, ecx) with the bitmap pointer in EDX. Of about 200 retail scan loops of this shape,
+// ten reload the bound at the latch: 0x16b840 in plain source (all seven registers busy there), and 0x6b800, 0x6b890,
+// 0x123680, 0x12c530, 0x12d0a0, 0x12ddd0, 0x1fb6f0 and 0x1fb760 through main's older volatile iterator copies. A
+// file-local copy of that iterator with a volatile high_water_index read gives 14; with the flagged key also read into
+// a named local ahead of the count it is a MATCH (the local declared first or after index). Not kept: a new volatile
+// copy of an existing helper is reverted, and the key local is match-only. Other steps: record_pool_iterator_step
+// called directly 92, data_iterator_next_calling 169; on the volatile copy, elements[count++] = key with the key local
+// 152, a push(long) method with elements[count++] 152 (taking const long & 152), a push(long) method with the
+// three-statement body MATCH. Reading: the key's second read was a scratch temporary; as a named local it takes no turn
+// in the eax/ecx/edx rotation, so the later temporaries move to retail's (edx at qsort, ecx then edx in loop 2, eax at
+// sort_4byte). A compiler read/write barrier inside the scan gives the per-step bound read but also reloads the bitmap
+// pointer each step, which retail does not. A plain-source form that reloads the bound would land.
 struct s_flagged_keys
 {
 	long count;
