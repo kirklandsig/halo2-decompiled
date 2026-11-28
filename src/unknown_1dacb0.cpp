@@ -1852,6 +1852,11 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // declared first in the do body 980 (2837 B), declared after the lookup call 1011 (2837 B); the three outputs declared
 // ahead of the iterator 812 (same code); the lookup under `if (weapon_type_entry)` with `while (weapon_type_entry &&
 // result.index == NONE)` 812 (same code). Body unchanged.
+// M3 lane 11 r181 (fast screen, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH;
+// control 812 each; body unchanged). On lane GB r4's lead (the found-flag loop and an early `return result;` when nothing
+// is found, re-measured 750 at 2825 B): the flag declared first in the block 750, the iterator declared after the three
+// outputs 750 (same code each); the early exit testing the flag instead of the result's index 1056 (2871 B); both of the
+// first and third 1037 (2855 B). On main: the entry pointer declared at function scope 812 (same code).
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -2615,6 +2620,11 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 // declared first in the do body 980 (2837 B), declared after the lookup call 1011 (2837 B); the three outputs declared
 // ahead of the iterator 812 (same code); the lookup under `if (weapon_type_entry)` with `while (weapon_type_entry &&
 // result.index == NONE)` 812 (same code). Body unchanged.
+// M3 lane 11 r181 (fast screen, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH;
+// control 812 each; body unchanged). On lane GB r4's lead (the found-flag loop and an early `return result;` when nothing
+// is found, re-measured 750 at 2825 B): the flag declared first in the block 750, the iterator declared after the three
+// outputs 750 (same code each); the early exit testing the flag instead of the result's index 1056 (2871 B); both of the
+// first and third 1037 (2855 B). On main: the entry pointer declared at function scope 812 (same code).
 // @retail 0x1dbc80
 c_type_709360 s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
