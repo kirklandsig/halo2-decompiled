@@ -2478,6 +2478,14 @@ PRIVATE __forceinline bool function_276381(long arg_0, s_unit_request *arg_1)
 
 /* whether an actor an ai index names runs the command script named */
 // score 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 7 at 105 B, first difference +25; the
+// forms below are check.py --fast runs on reduced images, so their scores are diagnostic): the actor named through
+// actor_datum_get, the request cleared, then actor->unit_index passed 16 (+17; the actor pool's data load then waits
+// behind all eight clear stores, where retail loads it early); the uninitialised request declared at function scope
+// after the result's initialisation 7 (+25, the same schedule); the admitted-actor arm as a guarded do-while(false)
+// that breaks on a NONE actor 272 of 300 B (+14; more callee code is inlined); the two outgoing values in a record
+// local to the body, the unit field assigned before the memset, 30 of 109 B (+2; the frame grows from 0x20 to 0x24 and
+// the address-against-clear schedule stays).
 // DL209: Byte/char/short/long results born after actor lookup, constant false or actor-admission
 // produced: 28/29/28/29/28/37/28/34. All remove the saved BL lifetime and regress; original result
 // restored.

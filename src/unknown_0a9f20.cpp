@@ -66,6 +66,10 @@ extern real g_47f05c;
 // destruction, against retail's order. Retail saves the hit to a stack byte, passes the capsule in ECX and calls the
 // matched base destructor 0xdc370; this image calls a generated cleanup with the object in ESI and the hit in BL.
 // Moving the inlining boundary of that cleanup is untested.
+// Roasted-Codes (claimed again 2026-11-28, returned the same day; no new compile): reversing the near distance's
+// component order (z, y, x to x, y, z) changes the float result, so it was set aside before compiling: summed in single
+// precision, the squared components of the delta (1, 1, 4096) give 16777216 one way and 16777218 the other, which flips
+// the `sum > 4096*4096` test.
 // @retail 0xa9f70
 long __stdcall function_a9f70(long object_index, long mode, point3f const *position)
 {
