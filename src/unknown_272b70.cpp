@@ -2481,6 +2481,13 @@ PRIVATE __forceinline bool function_276381(long arg_0, s_unit_request *arg_1)
 // DL209: Byte/char/short/long results born after actor lookup, constant false or actor-admission
 // produced: 28/29/28/29/28/37/28/34. All remove the saved BL lifetime and regress; original result
 // restored.
+// M3 lane 12 r201 (fast screen with 0x272b70/0xe6900, both MATCH; control 7). Scheduler reading: the unit load keeps a
+// memory edge ahead of the first zero store (a load before frame stores of the escaping request), so the lookup chain
+// inherits the store chain's height (the mask ranks 36 against the zeroing xor's 29) and is emitted first; retail's
+// interleaving fits the same instructions with no such edge. The matched 0x1ac270 (lookup, then clear) keeps that edge in
+// retail too. Forms: the clear ahead of the lookup re-measured 16 (the pool's data load then waits for every store); that
+// through the slot handlers' actor view 16; the lookup through that view in place 7 (same code); the clear first with the
+// type store and the 0xe6900 call written out 16, through the actor view 16; the request initialised `= {0}` 28.
 // @retail 0x276380
 bool function_276380(long ai_index)
 {
