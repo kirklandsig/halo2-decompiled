@@ -469,6 +469,21 @@ struct s_2fd90_projection
 // stable base. A fixed two-component plane-scaling loop (reduced image) 102 at 1279 B, 105 on the member-accumulator
 // base: it puts i before j and worsens the prefix and output stores, where retail wants j first with the reciprocal
 // as the destination. A whole-image permuter run from the 191 form (141 tries) found nothing lower.
+// M3 lane 5 r259 (H2M_FAST; plain where noted): right through the existing cross3f of the forward and up vectors and
+// backward through the externally linked vector3f_negate of src/unknown_0b7740.cpp 122 at +0x28a in the plain check,
+// 0x1c4590 and 0x24cf66 still matched; through the header's vector3f_negate_ab instead the same 122, but the plain check
+// then loses 0x1c4590 (0 -> 5) and 0x24cf66 (0 -> 2) (a new header-helper instance in this file). Held under the layout
+// flipper rule (which of the two helpers is called would be chosen by the flippers), so main's hand-written right and
+// backward stay. On the 122 form the allocator ranks right.i, j and k equal (164) and colours them in creation order;
+// retail's colours need right.i coloured last, which cross3f gives. It still differs from +0x28a: the bounds copy and
+// the half sizes interleave in another order, the near-plane block's colours and its sum's operand order (retail keeps
+// plane.d as the destination), and the scaling block. Also tried: right through cross3f alone 216 (colours retail's,
+// three products load the other operand first), with the `f` pointer as cross3f's first operand 204, `f` for both
+// crosses 288 (1258 B), named `forward` for both 288; with 1-7 unused initialised locals (diagnostic) 202, 198, 194, 194,
+// 194, 196, 198; that with 1-3 redundant parentheses on backward's first negation 194 each; the vector3f_negate_ab form
+// with 1-7 unused locals (diagnostic) 122, 122, 124, 126, 146, 140, 126. On the 122 form: the near-plane else arm's
+// zeroes as two statements 126, chained j first 126; plane.d's last two products written plane first 122 (same code);
+// the cutting plane read k, j, i 128; the fabs sum written i then j 121.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -877,6 +892,11 @@ inline void point2f_set(point2f *point, real x, real y);
 // if-wrap 529; real bitmap phase with floor((double)phase) 572/554 (fr=0xa8); real_point3d_set relative 533; x = scale * x
 // 529; one_minus_t local 529; 0>pin+1-t on 513 513; max+subeq on 513 546; diag same-TU far/near getters 558; diag 3-subss
 // far-near mix 518 (420 on 513, exact 3 subss).
+// M3 lane 5 r259 (H2M_FAST with 0x25a10, 0x22bbca, 0x17d9a0, 0x28580 and 0xb7740; control 513, 2718 B): retail's three
+// far - near subtractions need three distinct expressions (round 36's diagnostic mixes a global into each operand of the
+// span's ternary); natural spellings keep one. The span's ternary on the globals with the step on the locals 545; the
+// step on the globals 545; the span as an if-assigned local 542; the step as `/ 4` 513; the step's clamp written
+// constant-first like the others 513 (same code; all at 2718 B).
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {

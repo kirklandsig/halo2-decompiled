@@ -3051,6 +3051,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // the state view `local_2` declared first 429 (same code); both first 465; `local_30` declared after the flag 429.
 // Reading: retail loads the result-pointer global after the state flag's `or` in cases 6 and 21, where ours hoists it
 // to the case's top, and keeps case 6's two flag ORs as two stores (the first result forwarded in DL).
+// M3 lane 11 r181 (fast screen with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130; control 429; body unchanged): retail's jump
+// table lays the case blocks out in this body's source order (case 13's entry is the shared return-1 block after case
+// 0). Case 4's dot through dot3f with the state's facing first and no copy 611 (2400 B, exchanged at +0x9); an
+// explicit `default: break;` 429 (same code); case 21 placed after case 20 522 (2440 B), case 6 there 516 (2432 B),
+// case 18 there 522 (2436 B).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

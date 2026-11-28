@@ -1112,6 +1112,12 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // (cursor + inverse) + (collection + 4), still not retail's (collection + inverse) + cursor; lead only, a one-point
 // gain from a steering local), just after the conflict test 27 (same code), at the else arm's top 320 (1089 B); on
 // main's order the block-named players local 35, named ahead of the slot search 33. All restored.
+// M3 lane 2 r164 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each time; control 28): diagnostic, not kept:
+// `collection` formed from a volatile read of the watcher parameter (a load node as the base) 314 (1080 B: the watcher
+// leaves its register everywhere and the key still adds inverse + cursor first); the occupied key as `(collection->players
+// + update->player_index)->key` 28 (same code: the stored index is forwarded); the occupied record's index stored first
+// with the key copy sized by `sizeof(t_player_key)` 30; the swap test nested (`slot != NONE`, then `slot != i`) 28; the
+// occupied key read through a block-scoped const view of the collection 28 (both the same code). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

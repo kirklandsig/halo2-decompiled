@@ -401,6 +401,17 @@ static inline void *function_xc5914d(long thread_index, short size)
 // the pointer's address stored to a global, the copy at the top 83 (287 B), after the second allocation 118 (302 B),
 // after the third 118 (302 B); a 600 s permuter run on the null-first body, 50 tries, best 74 only with volatile
 // qualifiers on the frame reference and the result (not usable), plain variants 79 at best.
+// M3 lane 2 r164 (fast screen with 0x2099f0, which stays matched; control 12). Allocator view: volatile-free, the first
+// allocation's inline result temporary stands for the pointer and the fail path's result over the whole body (one
+// candidate, B1..B7, four references, EAX) and the result variable is left only in the evaluated arm (the NULL); in the
+// kept body the temporary is B1-only (EBX) and the result its own B1..B7 candidate (EAX), as in retail, so retail's
+// pointer acts as an uncoloured memory variable whose first load is still there for the forwarding after allocation.
+// Forms: the pointer advanced in the arm (`arguments += argument_index;` passed to the call), volatile-free, 95 (266 B);
+// the result copy read through a non-volatile cast of the volatile home's address 71 (277 B: forwarded before
+// allocation, so the temporary takes EAX and the frame load folds; a cast-of-own-address form, not keepable); the home
+// declared `long *const volatile` 12 (same code); the frame allocator written with a short offset local (`offset =
+// frame->size; frame->size = offset + size; return frame->data + offset;`) 41. Diagnostic: the volatile on the result in
+// place of the pointer 81 (277 B). All restored.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
