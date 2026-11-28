@@ -5213,6 +5213,11 @@ void function_1cf50();
 // extent hoisted into locals (199), hs/hc before the colour write (344), c/d hoisted above the first vertex (391).
 // Permuter (25 min on #1066, about 610 variants): 195 only with vertex-data arguments swapped and float-to-int
 // truncations; not kept.
+// Roasted-Codes (returned 2026-11-28, #9; reduced checker, control reproduced at 199/1586 B): the rotated basis as two
+// point2f values (right = { width * cosine, width * sine }, up = { height * sine, height * cosine }) with a/b/c/d formed
+// from them, the four products' operand order and every call kept, 289 (1583 B, same first difference); screen and
+// extent as the two arrays of one owned record (extent first), every use qualified and nothing else changed, 199 with the
+// same 1600 native bytes. Neither gives retail's sine read twice from its parameter slot while the cosine stays live.
 // @retail 0x484b0
 void __stdcall function_484b0(point3f const *point, real depth, real width, real height, real cosine, real sine, dword color)
 {
