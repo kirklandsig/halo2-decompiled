@@ -4229,6 +4229,12 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // expression with no `mode` local 50 (the short local is what gives retail's `movsx eax, ax; sub eax, 0` dispatch);
 // the flag4 test first as `if (...) continue;` with the switch on the promotion entry's mode field alone 65; the
 // readiness call tested without the byte cast 9, with a bool cast 9.
+// M3 lane 8 r250 (fast screen, control 8). On main's body the pool load stays ahead of the next-index ternary however the
+// advance is spelled, so it is moved there by the optimizer, not by the statement order: the start index computed into a
+// `long start` in the for-increment ahead of the pool read 8; the advance reading the global at both calls with no
+// `sounds` reload 8; the pool assigned inside the datum lookup's first argument 8. The sound pointer named at the loop
+// top and used by the start test 157 (561 B); the owner test written `sound_index != voice->sound_index` 9; the voice
+// as `g_4e6378 + voice_index` 8 (same code). Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
