@@ -1941,6 +1941,13 @@ long function_1e4a10(long index);
 // 8 (same code); the accumulator's flag through bit_vector_set 8 (same code); both 7; the stun ticks through
 // real_to_long with the first, the second or both setters 7 / 7 / 7, alone 7 (re-measured); slot_handler.h included
 // with nothing else changed 8. No combination below 7; all restored.
+// M3 lane 16 r202 (fast screen, control 8). Reading: the reloads after each call are equal-priority loads in the call's
+// scheduling region, emitted in the order the split inserted them (ascending piece number); the split takes the
+// candidates in number order (inverse, maximum, shield, scaled shield, body, then zero, 1.0f, 0.0001f) and hands out
+// the seven pooled numbers 37, 35, 34, 31, 30, 29, 28 (body takes two, the zero 28), then 44 up. Forms: the scaled
+// shield damage as its own local declared at the function top 28, right after the shield damage 28, at the top of the
+// else-if block 28 (it takes the inverse's stack home each time); the shield default's zero written as integer 0 8;
+// the shield damage declared (uninitialised) above the body damage 8. All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -3374,6 +3381,10 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 // team code then comes first, its exits still not-enemy first); the zero-scale store arm with its own return 5; the
 // state read into a `long mode` local (0x20f040's spelling) 5; a positive ally flag tested false 74 (487 B); the team
 // logic in an explicit else of the engine test 5.
+// M3 lane 4 r273 (fast screen with 0xdb210 and 0xd8cb0; control 5): the enemy flag as one ternary 66 (491 B); the
+// allegiance call tested `== false` 5; its result named first and negated 5; the no-team return as the team test's
+// else arm with the not-enemy path falling to the final return 5; the team read inside the test's block (the test on
+// the field) 5. All but the ternary give the same bytes. Body unchanged.
 // @retail 0xd9b60
 real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_index, bool *friendly)
 {

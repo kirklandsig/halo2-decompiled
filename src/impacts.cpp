@@ -846,6 +846,10 @@ struct s_227af0
 // M3 lane 3 r320 (h2m fast; control 4): the threshold test as `!(length >= 0.001f)` 313 (1692 B); with the constant
 // on the left 4; `normal` as a const pointer 4; the else-if test as `(!impact->unknowne || !unknown)` 4; the two unused
 // normalize results cast to void 4 (all four the same code).
+// Roasted-Codes (claimed and returned 2026-11-28; control 4 at 1708 B, first difference +424): normal as a vector3f
+// value copied from up and passed by address to all three calls 486 (1783 B, frame 0x7c -> 0x8c); value copies of
+// the global axis just before the second call and of the forward vector just before the third, normal left a
+// pointer, 410 (1777 B, frame 0x88).
 // M3 lane 7 r240 (fast screen; control 4). Rank reading: the first operand's offset-0 reads rank at the `normal`
 // symbol's level (2) in all three calls and the axis loads at 0, 1 and 7 (forward); the second call needs its axis read
 // at or under the normal's offset read, the third needs `forward->j` (level 4) at or under `normal->i`. Diagnostic grids
@@ -854,6 +858,13 @@ struct s_227af0
 // same two products wrong; file-local cross copies with a returned pointer, one or two unused locals, or the i component
 // stored without its local, 4 each. Forms: `normal` pointing at the impact's own normal 325 (1714 B), with `up` in the
 // third call 327; the cross block in its own braces 4.
+// M3 lane 13 r170 (fast; control 4). Rank reading (pass 2): the axis parameter's offset-0 read ranks at symbol level 0
+// in the first call, 1 in the second and 7 in the third (forward); the second call's `a.j` (node level 0) needs the axis
+// read at level 0, the third call's `forward->j` (node level 4) needs level 0. Forms: the header's direct-store cross
+// helper for the third call 24, for the first call 24, for the second 26 (the stores then interleave with the loads); the
+// last normalize through the header's inline copy 5; the matrix copy through the rotation member 4 (same code).
+// Diagnostics (not kept): an unused local inside the fallback block 4, ahead of the third call 4 (inline symbols do not
+// move with the function's locals); float parentheses round the length call in the test 10.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2427,6 +2438,23 @@ s_impact_component_iterator g_5021bc;
 // 162; reset component = NULL 180 (688 B); == NONE ternary 163; c4 + data first + material deref 164; out-of-line
 // record_pool_iterator_step 298 (564 B); 2-use inner component_index 151 (fr=0x50, 675 B, component still ESI; not kept);
 // data at for scope 182 (681 B); while (count <= 0x20) 162; constraint_count local 194.
+// M3 lane 11 r180 (fast screen with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560 MATCH; control 162; the
+// count ternary with the impact pointer re-measured 164). Colouring order on that 164 form: constraint 584 (EDI,
+// 432 of it from its six reads in the impact-data block, cost 2 x weight 4 x nine candidates each), impact index 328
+// (EBX), the component 208 (ESI, it prefers ESI as 0x1d1c10's argument register), component_b 180 (EBP). Retail's
+// four registers (constraint EDI, impact index EBX, component_b ESI, component EBP) are this order with only the
+// last two exchanged, so the inner loop needs component_b above the component and nothing else.
+// A forced-ranking search over 16 priority decisions: the impact index ranked above the constraint puts the component in EBP but
+// rotates the other three (42 left, a permutation that is not retail's); the remaining decisions change nothing. The
+// outer walk differs separately: retail holds the pool in EDX, the high-water count in EDI and the bitmap in ESI,
+// where the bitmap pointer (32) is coloured here before the pool (26) and takes EDX. Forms: the impact test and the
+// creation tests as one condition 162; the second find's result named, with the component_b test in a ternary 162,
+// on the 164 form 164; the make-room's rigid body read from the impact data 162; the second find compared with NONE
+// 162 (all the same code or register-neutral).
+// Roasted-Codes (claimed and returned 2026-11-28; control 162 at 672 B, first difference +28, frame 0x4c): the
+// impact data and the output index grouped in a record local to the body 163 (685 B, first difference +2, frame
+// 0x50); the second component and the impact data grouped in a request record, the component lookup stored into it,
+// 208 (687 B, first difference +2, frame 0x50).
 // @retail 0x226ce0
 void function_226ce0(void)
 {

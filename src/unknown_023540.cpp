@@ -2806,6 +2806,13 @@ dword __cdecl function_131fc0(real alpha);
 // helper calls at inline depth 1 788 (2024 B); `real const inverse_height` with the bottom pair as `source[3] / size.y`
 // 72 or `source[3] * (1.0f / size.y)` 72 (1735 B, two homes again); the bottom coordinate bound to a const reference
 // 4 (same code); a named copy of it 433 (1725 B). Body unchanged.
+// M3 lane 14 r168 (h2m fast), at 14: renames that reverse the two dimensions' name order (`awidth`, `size_x`/`size_y`,
+// `horizontal_size`/`vertical_size`, `u_extent`/`v_extent`) 14 each (same code: these homes follow first definition,
+// not names); the point2f size form re-measured 4 (field stores or brace initialiser alike). Reading on it (operand
+// ranks): the four v products rank source[2] and source[3] at the same level (two leaves of one period, 0x14008) with
+// inverse_height just below (0x12940), so all four load the coordinate first; retail's bottom pair needs source[3]
+// one level lower than source[2], so something between the second and third vertex counts differently in retail.
+// Diagnostic: one to three redundant paren pairs round the second vertex's u quotient 4 each (no shift). All restored.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -4490,6 +4497,13 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // selector 937; the selector folded into the shifted local, `(dword)(small ? 5 : 4) << 24`, 976 (4840 B); both as
 // `dword` 9 (same code); the shifted local as a copy then `<<= 24` 9 (same code: folded); the selector as `4 +
 // small` 961. The reload pairs are placed in ascending piece order (the constant's piece first). Body unchanged.
+// M3 lane 4 r273 (h2m fast; control 9): the stage-one input words built with the SDK's combiner-input macro this body
+// already uses for stages 4, 5 and 7 (no shifted local) 4, with stage two's alpha word so too 4 (the shift then
+// matches, but it is the shift written at both uses: not kept); on that 4 form the alpha selector inside the macro
+// 947 (4840 B), both selectors inside the macros 975 (4840 B), the whole/fraction clamp as two statements 4. Reading:
+// the float split pass splits the span (defined at the reciprocal) ahead of the 1.0f constant and hands out free
+// numbers 116, 115, 107, 72, 78, 97, 94, 96, 85, 86, so the span's long piece is 115 and the constant's 96; the span's
+// first piece would need the fourth free number or later. Body unchanged.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

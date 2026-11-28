@@ -3567,6 +3567,18 @@ bool function_128c0(s_128c0_settings const *settings)
     }
     return result;
 }
+// score 60 (was 62): the locked rectangle is now used directly (no pointer to the whole local) and each row's
+// address is computed from its index, which is the form retail's strength-reduced row loop comes from (row offset
+// from top * pitch, plus pitch per row; the left edge and the pointer read again each row). Still differs: retail
+// ORs the flag into the pointer in memory and reads the pointer and the pitch from the frame every row, with the
+// pointer homed below the pitch (two scalar homes ordered by use count, not the platform's rectangle layout); ours
+// ORs in a register and folds the pointer into the row address before the loop, so the source pointer and the row
+// offset trade EBX/EBP and the body is 383 bytes. Tried (M3 lane 15 r158): the surface local renamed to sort before
+// or after the platform call's own locals 62/62 (same code); the rectangle used directly with the running row
+// pointer 63 (399 B); with a running row offset added to the pointer each row 67 (399 B); on the kept form, pixels
+// stored by index 71, the source indexed by `y * width + x` 69, the left edge added at the store 74 (403 B), the
+// whole address written at the store 119 (406 B), the lock through the surface's method wrapper or the C wrapper
+// 60/60 (same code). The older notes below are in the order they were written.
 // MiniMax R (11-17): no new form, no lower score (62): retail keeps the locked pBits in memory where this build holds it in a register, and the XDK's D3DLOCKED_RECT has Pitch before pBits while retail has pBits first, so the inlined lock's slot order cannot be reproduced from this source.
 // MiniMax C (11-17): no new form, no lower score (62): retail's own call is the XDK's D3D::PixelJar::FindSurfaceWithinTexture with five out-pointers, so I called that directly (with the XDK's D3D::BlockOnResource before it) and passed the pixel pointer as a void* so that the 0xf0000000 flag is set in memory as in retail: that form matches retail's shape (the flag in memory, the pointer reloaded from the frame in every row, the row base advanced by the pitch) but measures 81 to 88, because this build gives the void* local and its byte cast an extra frame slot, so the five out-pointers and the description sit four bytes above retail's; the macro form stands.
 // MiniMax E (11-16): no new form tried this round, no lower score (62): the locked rectangle's pointer and pitch still sit in the
@@ -3630,15 +3642,15 @@ bool function_128c0(s_128c0_settings const *settings)
 // pointer's row offset 61, the rectangle used directly 63, the components in retail's order 82), and
 // the pointer's slot stays above the pitch slot in every one of them.
 // MiniMax I (11-15): no new form, no lower score (62): retail still keeps the locked rectangle's pointer at [esp+0xc] and its pitch at [esp+0x10] and ORs the 0xf0000000 flag into the pointer in memory, where this build keeps the pitch at [esp+0xc], the pointer at [esp+0x10] and sets the flag in a register; the locked rectangle's field order comes from the XDK's own layout.
-// score 62 (was 62): this round's fields read straight off the locked rectangle (63) and the row
+// Earlier (62, was 62): this round's fields read straight off the locked rectangle (63) and the row
 // kept as an offset instead of a pointer (67) both score worse; the rectangle still sits four
 // bytes lower than retail's and the pitch slot stays below the pointer slot.
-// score 62 (was 62): retail's locked rectangle keeps the pointer at [esp+0xc] and the pitch at
+// Earlier (62, was 62): retail's locked rectangle keeps the pointer at [esp+0xc] and the pitch at
 // [esp+0x10] and sets the 0xf0000000 flag in memory at the pointer, ours keeps the pitch at
 // [esp+0xc] and the pointer at [esp+0x10] and sets the flag in a register; the row counter and
 // the surface pointer sit four bytes lower than retail's (at [esp+0x10] and [esp+0x14]), and the
 // description is at [esp+0x24] in both.
-// score 62 (was 62): this round found no gain - our frame slots for the locked rectangle sit four bytes
+// Earlier (62, was 62): this round found no gain - our frame slots for the locked rectangle sit four bytes
 // lower than retail's, and retail builds each row from a running pointer while we recompute it from
 // the row base.
 // MiniMax C (11-08): no new form, no lower score.
@@ -3652,7 +3664,7 @@ bool function_128c0(s_128c0_settings const *settings)
 // where this build has the pitch first (the locked-rectangle type in the XDK header fixes that order), and retail still sets the 0xf0000000 flag
 // in memory while this build holds the pointer in a register; reading the fields straight off the locked rectangle measures 63, so the pointer
 // form stands.
-// score 62 (was 62): our frame slots for the locked rectangle sit four bytes lower than retail's,
+// Earlier (62, was 62): our frame slots for the locked rectangle sit four bytes lower than retail's,
 // so the surface pointer and the LockRect arguments are stored at other offsets; we hold pBits in a
 // register and set the flag there, where retail sets it in memory and keeps the pointer in the frame;
 // our loop hoists the left edge and counts the destination pointer up, where retail loads the left
@@ -3688,25 +3700,23 @@ void function_13d80()
         if (description.Size == description.Width * description.Height * 4)
         {
             D3DLOCKED_RECT locked;
-            D3DLOCKED_RECT *locked_result = &locked;
-            D3DSurface_LockRect(surface, locked_result, NULL, 0);
-            locked_result->pBits = (void *)((dword)locked_result->pBits | 0xf0000000);
-            if (locked_result->pBits)
+            D3DSurface_LockRect(surface, &locked, NULL, 0);
+            locked.pBits = (void *)((dword)locked.pBits | 0xf0000000);
+            if (locked.pBits)
             {
                 long width = (short)(g_5093c0.second >> 16) - (short)(g_5093c0.first >> 16);
                 long height = (short)g_5093c0.second - (short)g_5093c0.first;
                 byte const *source = (byte const *)g_5093c8;
-                byte *row = (byte *)locked_result->pBits + (short)g_5093c0.first * locked_result->Pitch;
                 for (long y = 0; y < height; ++y)
                 {
-                    dword *pixel = (dword *)row + (short)(g_5093c0.first >> 16);
+                    dword *pixel = (dword *)((byte *)locked.pBits + ((short)g_5093c0.first + y) * locked.Pitch) +
+                        (short)(g_5093c0.first >> 16);
                     for (long x = 0; x < width; ++x)
                     {
                         long value = source[x] * g_5093cc;
                         byte level = (byte)(value < 0 ? 0 : value > 255 ? 255 : value);
                         *pixel++ = (((((dword)level << 8) | level) << 8 | level) << 8) | level;
                     }
-                    row += locked_result->Pitch;
                     source += width;
                 }
             }
@@ -3916,6 +3926,9 @@ bool g_55e6bc;
 // MiniMax A (11-06, run 52): no new form, no lower score (87) - retail sums the three products in
 // source order and pops esi after the matrix loop, ours sums them rotated and pops esi early.
 
+// score 17 (was 87): left: the far plane's load (retail before the near multiply, into xmm2) and three middle
+// products whose factors load the other way round (columns 0, 2 and 3). Earlier first lines (merged here): 10 (was 87);
+// 10 (was 17).
 // MiniMax E (11-16): no new form, no lower score (17): the near and far plane values still load in the other order, and MSVC canonicalises the multiply's operands, so the source order does not reach the three products.
 // MiniMax C (11-15): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one; measured this round, swapping the two factors of a product leaves the code unchanged, the three products written as one expression score 25, and the near plane's factor swapped leaves 17, so the operand choice is not the source's to make; the last test split into two nested tests measures 17 as well, and a permuter run with annealing (900 s) left the body at 17, its best variant holding the constant 4 in a local, which measures 19 here and is a form the rules do not allow.
 // MiniMax B (11-13): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one.
@@ -3948,7 +3961,7 @@ bool g_55e6bc;
 // the row-relative factor where retail loads the fixed one; a run of the source permuter over this body (30 tries) found
 // nothing below 17.
 // MiniMax I (11-15): no new form, no lower score (17): the far clip plane is still loaded after the near-plane multiply here and into xmm2 before it in retail, and three of the four middle products still load the row-relative factor where retail loads the fixed one; a permuter run (600 s, --anneal) reached 8 only by exchanging the two clip-plane arguments and by a local holding the constant 4, so it was reverted (retail's own code stores the scaled near plane in the first plane slot).
-// MiniMax I (11-15): score 10 (was 17): the near and far planes are each read into a local of
+// MiniMax I (11-15): 10 (was 17), not kept: the near and far planes are each read into a local of
 // their own before the depth-clip call, so the far plane's load lands in xmm2 at the branch join
 // where retail takes it and both plane stores match retail's; what still differs is that retail
 // loads the far plane just before the near-plane multiply and this build loads it just after it,
@@ -3958,7 +3971,7 @@ bool g_55e6bc;
 // product's two factors does not follow the source, and the far plane's load only lands before
 // the near-plane multiply if the near factor is split into a local of its own, which the rules
 // do not allow.
-// score 10 (was 87): the matrix base, the row base, the advancing cursor and the row counter sit
+// An earlier first line, 10 (was 87): the matrix base, the row base, the advancing cursor and the row counter sit
 // in the registers retail uses, each row's three products are summed in the source order, and the
 // near and far planes are now computed into locals of their own, so the far plane's load lands at
 // the branch join where retail takes it; what is left is that retail loads the far plane just
@@ -4040,6 +4053,24 @@ bool g_55e6bc;
 // scale computed first 108; the output default as a ternary 10; the near plane scaled in an if 107; the far local
 // first 18. On main's body: the near product with the global first 17; the matrix defaulted by an if 19; the output
 // default first 24; the output default as a ternary 17.
+// M3 lane 13 r170 (fast; control 17). Reading: retail loads the far plane ahead of every device store here, in
+// 0x404b0 and in the matched 0x15720, while this build sinks it past the near store (0x404b0 too); retail never forms
+// either plane global's address, so its source took the address and folded it (with the globals address-exposed a
+// store through the device pointer may alias them). Diagnostic: 0x15720 reading the planes through pointers to the
+// globals gives 8 here but drops 0x15720's unused parameters (5) and moves 0x13630 (26). Forms (pointers to shared
+// globals: match only): pointers to both plane globals read at the call 6 (the far load then retail's; left only the
+// three middle products; all 19 matched readers of the two globals stay matched), the far pointer first 6, only the far
+// pointer 10, references in place of the pointers 6 (far only 10), a two-pointer array 6; on the 6 form: the near
+// factor's operands swapped 6, the pointers at the top 6, the output default as a ternary 6, the matrix defaulted by an
+// if 8, the output default first 13, one accumulator per column 6, the accumulator at function scope 6, each column a
+// single sum (the compiler orders the terms: columns 0 and 3 then sum k, i, j / k, j, i as retail) 14 (the same with
+// the terms in any source order); stores as `*out++` 991, indexed 170, through a per-row pointer 943. Diagnostics on
+// the 6 form (float parentheses, not kept): one pair on each product 6-10, on the scale 16/16/12, the scale pairs
+// crossed with one product pair 6-22; unused locals 0-7 inert. The depth-clip call through the SDK's static device
+// wrapper (the file's own idiom) 17 (same code). Diagnostic with the address taken outside this body (main's body
+// here): 8; with float parentheses round the scale 4 (only the middle products of columns 0 and 3 left), two or three
+// pairs 18/14; on that 4, one more pair on any product 6-10, two 10-22. Lead: the address taken by real code elsewhere
+// (the plane globals' writers) plus one expression node ahead of the loop.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
@@ -5029,6 +5060,17 @@ bool function_45ce0(short index, byte *out, short part, short transform_index)
 
 __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 
+// score 67 (was 67): retail is 8 bytes longer because it pushes the eight zero vertex arguments as immediates and
+// keeps the width in ESI (height EDI); ours keeps a zero in ESI from the z-state block to the end and the width in
+// EBX. The allocator gives every candidate of the tail block a penalty on ESI (the out-of-line alpha-test call there
+// takes its state in ESI; with that call removed, diagnostic, the zeros are immediates), so the width avoids ESI; a
+// forced-ranking search's best is the width in ESI, 35 (then the jump table, the vertex tail and the x/y block's
+// registers line up). Also differs: the colour block loads the alpha global third in retail (ours the green one),
+// and the pixel-shader stores run alpha inputs, count, constant, outputs, rgb inputs in retail. Tried (M3 lane 15
+// r158): the vertex calls through the device's method wrappers 67 (same code); the alpha set by a chained
+// assignment to both colours with no local 68; the width declared before the height 69; the z-state block through
+// the device's render-state inline 81 (1360 B); the body under `if (g_485870)` with no early return 67 (same code).
+// Diagnostic (pragma interplay, reverted): the alpha-test call written in each case 308 (1324 B).
 #pragma inline_depth(0)
 // @retail 0x40890
 void function_40890(void)
@@ -6761,7 +6803,7 @@ void __stdcall function_4efa0(long tag, long context, long first, long second,
 // MiniMax S (11-16): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without it the compiler
 // rebuilds the body, 117), and retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where this
 // build spills it and reads it back; a volatile local is only allowed with a byte match.
-// score 54 (was 54): this round found no gain - the score rests on the volatile tag local; without it the
+// Earlier (54, was 54): this round found no gain - the score rests on the volatile tag local; without it the
 // compiler rebuilds the body (117), computing the block before the tag gives 111 and the two-element tag
 // table gives 115, so the body is unchanged.
 // MiniMax B (11-13): no new form, no lower score (54): the volatile tag local is load-bearing (the record's tag has to be read before the block base), so the order of the two reads still differs from retail's.
@@ -6807,6 +6849,17 @@ void __stdcall function_4efa0(long tag, long context, long first, long second,
 // reads the record tag and keeps that tag in a register, ours spills the tag
 // to a stack slot and reloads it, and adds the table's base pointer in after
 // the definition lookup instead of before it
+// M3 lane 15 r158 (fast): retail forms the reference's address with a lea and reads the tag index at +4 (the
+// map's 8-byte tag reference, group then index). Lead, not kept (match-only forms): the block computed first, then
+// the reference as a `s_tag_reference const *const &` bound to `references + record[0]`, read `->tag_index`, with no
+// volatile 28 at 514 B (first +0xd7: the entry, block, reference and definition are retail's; left are the part's
+// two temporaries in the other order and the later scratch registers rotated by one, eax/ecx/edx), the block offset
+// folded into the block 28, the reference table in its own local first 28; the same reference bound after the part
+// (block last) 100 (509 B). Forms tried on it: the part written five ways (operands swapped, `20 *`, index cast to
+// dword or long, `&base[index * 20]`, a named offset) 28 each; file-local inline accessors for the part index and the
+// parts base 28. Without the bound reference (lea folded): a two-argument tag getter (group, index) 117; an inline
+// helper taking the reference by pointer 111, by const reference 111; the element bound as `s_tag_reference const &`
+// 111; a plain one-use pointer 111; the reference copied by value 99 (518 B); the typed element read in place 111.
 void __stdcall function_4ebd0(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {

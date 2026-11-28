@@ -418,6 +418,19 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // `x = product + x` 18 each (same code); a named advance between the half extents used by both steps 26, with the pulse
 // bound by `real const &` 15 (849 B; the product is formed ahead of the height conversion, the pair unchanged); a 600 s
 // permuter run on the pointer form, 55 tries, none below 12.
+// M3 lane 14 r168 (h2m fast with 0x2008fc 0x200891, both MATCH; control 14). The draw loop through the shared bitmap
+// types of bitmap_sequences.h (tag, sequence, sprite bounds, dimensions) 14 (same code). On the sprite pointer form
+// (`byte *sprite = *(byte **)(sequence + 0x38);` then its +8 bounds, the first loop's own spelling; 12, only the
+// XMM3/XMM4 pair left): allocator reading, the half height and the stepped x's piece before the first call both rank
+// 162 (nine reference units in the one draw block of 18 candidates) and the half height, assigned first, colours
+// first; a forced ranking with the stepped x one unit higher (163-180) or the half height at 153-161 gives a byte
+// match, while one unit lower for the half height (144) lets the rectangle's zero take XMM4 (11). So retail has one
+// more counted use of the stepped x ahead of the 0x13927e call, or the half height assigned after the step with its
+// product still ahead of the advance. Forms on the pointer: the four edges named 12; the step written `x = x +
+// product`, pulse first, product first 12 each; the quad declared ahead of the bounds 12; the quad's sums with the
+// half extents first 12 (same code); the half extents as one point2f 12; the edges as an s_float_rect then the quad
+// 37 (aggregate-initialised 37); the repeated corners copied from earlier corners 28; a stepped centre local with
+// the closing step from it 87 (852 B); the half height after the step 18 (re-measured). All restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

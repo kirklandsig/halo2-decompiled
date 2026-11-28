@@ -443,7 +443,23 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
-// Score 221 in a full build with stand-in SDK headers (was 256): up is the shared cross3f of right and the forward
+// score 206 (was 221): the cutting plane's distance is now accumulated on the member in three statements (221 -> 206
+// in the plain check). Held lead (layout flipper): right through the existing cross3f_staged of the forward and up
+// vectors and backward through the existing vector3f_negate_ab of the forward vector (this body writes both out)
+// 137, with the accumulation 122, at 1278 B in the plain check, but the full check then loses the matched 0x1c4590
+// (0 -> 5) and 0x24cf66 (0 -> 2), so main's hand-written right and backward stay. Still differs from +0x11 (the right
+// vector's three components take xmm0..xmm2 in another order; the helper form fixes that and leaves +0x28a: the bounds
+// copy and the half sizes interleave in another order, the near-plane block's registers, retail keeping the plane's
+// i, j, k, d in xmm2, xmm3, xmm0, xmm1, and the scaling's shared factor). Tried (M3 lane 15 r158, plain check; the
+// reduced image builds this body differently; a forced-ranking search over 40 single decisions on the helper form,
+// with its callees kept, finds nothing below 122), each on the helper form: the half sizes computed before the bounds
+// copy 123, 107 with the next two (lead, not kept: a statement order); the fabs sum written i then j 136, 121 with the
+// accumulation (gain under the bar); the plane rotation through the existing matrix_transform_vector with its header
+// included earlier 147 (first +0x30: the earlier include flips the second cross product's operand order); the bounds
+// typed as the existing box2f and copied by aggregate assignment 122 (same code); the flip through
+// vector3f_negate_ab on the plane's normal 124; the near-plane branch storing d first 122; the scaling written
+// `reciprocal * plane.i * scale` 122 and as `*=` 122.
+// Earlier 221 in a full build with stand-in SDK headers (was 256): up is the shared cross3f of right and the forward
 // vector (retail loads each field and multiplies by a register), and the half sizes multiply size by scale.
 // Roasted-Codes (draft #1563, released 2026-11-27; body left as above, 221 at 1278 of 1278 bytes): the half sizes
 // computed before the bounds copy, the fabs sum written i then j and plane.d accumulated on the member in three
@@ -453,6 +469,21 @@ struct s_2fd90_projection
 // stable base. A fixed two-component plane-scaling loop (reduced image) 102 at 1279 B, 105 on the member-accumulator
 // base: it puts i before j and worsens the prefix and output stores, where retail wants j first with the reciprocal
 // as the destination. A whole-image permuter run from the 191 form (141 tries) found nothing lower.
+// M3 lane 5 r259 (H2M_FAST; plain where noted): right through the existing cross3f of the forward and up vectors and
+// backward through the externally linked vector3f_negate of src/unknown_0b7740.cpp 122 at +0x28a in the plain check,
+// 0x1c4590 and 0x24cf66 still matched; through the header's vector3f_negate_ab instead the same 122, but the plain check
+// then loses 0x1c4590 (0 -> 5) and 0x24cf66 (0 -> 2) (a new header-helper instance in this file). Held under the layout
+// flipper rule (which of the two helpers is called would be chosen by the flippers), so main's hand-written right and
+// backward stay. On the 122 form the allocator ranks right.i, j and k equal (164) and colours them in creation order;
+// retail's colours need right.i coloured last, which cross3f gives. It still differs from +0x28a: the bounds copy and
+// the half sizes interleave in another order, the near-plane block's colours and its sum's operand order (retail keeps
+// plane.d as the destination), and the scaling block. Also tried: right through cross3f alone 216 (colours retail's,
+// three products load the other operand first), with the `f` pointer as cross3f's first operand 204, `f` for both
+// crosses 288 (1258 B), named `forward` for both 288; with 1-7 unused initialised locals (diagnostic) 202, 198, 194, 194,
+// 194, 196, 198; that with 1-3 redundant parentheses on backward's first negation 194 each; the vector3f_negate_ab form
+// with 1-7 unused locals (diagnostic) 122, 122, 124, 126, 146, 140, 126. On the 122 form: the near-plane else arm's
+// zeroes as two statements 126, chained j first 126; plane.d's last two products written plane first 122 (same code);
+// the cutting plane read k, j, i 128; the fabs sum written i then j 121.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -491,7 +522,9 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
         plane.i = inverse->up.i * k + inverse->left.i * j + inverse->forward.i * i;
         plane.j = inverse->up.j * k + inverse->left.j * j + inverse->forward.j * i;
         plane.k = inverse->up.k * k + inverse->left.k * j + inverse->forward.k * i;
-        plane.d = cutting_plane->d * inverse->scale + inverse->position.z * plane.k + inverse->position.y * plane.j + inverse->position.x * plane.i;
+        plane.d = cutting_plane->d * inverse->scale + inverse->position.z * plane.k;
+        plane.d += inverse->position.y * plane.j;
+        plane.d += inverse->position.x * plane.i;
     }
     else
     {
@@ -859,6 +892,11 @@ inline void point2f_set(point2f *point, real x, real y);
 // if-wrap 529; real bitmap phase with floor((double)phase) 572/554 (fr=0xa8); real_point3d_set relative 533; x = scale * x
 // 529; one_minus_t local 529; 0>pin+1-t on 513 513; max+subeq on 513 546; diag same-TU far/near getters 558; diag 3-subss
 // far-near mix 518 (420 on 513, exact 3 subss).
+// M3 lane 5 r259 (H2M_FAST with 0x25a10, 0x22bbca, 0x17d9a0, 0x28580 and 0xb7740; control 513, 2718 B): retail's three
+// far - near subtractions need three distinct expressions (round 36's diagnostic mixes a global into each operand of the
+// span's ternary); natural spellings keep one. The span's ternary on the globals with the step on the locals 545; the
+// step on the globals 545; the span as an if-assigned local 542; the step as `/ 4` 513; the step's clamp written
+// constant-first like the others 513 (same code; all at 2718 B).
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {

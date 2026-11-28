@@ -8254,6 +8254,21 @@ bool function_e63b0(vector3f const *aim, bool flag)
 // 247 (1611 B), through cross3f 247 (1611 B); the angles through the existing 0x11df30 219 (same code here, but its
 // first reference in this file costs 0x24cf66: a layout flipper); that with cross3f_staged 247; cross3f_staged with
 // the three-way clamp 134 (1615 B, first +0x357; the per-arm copies are match-only).
+// M3 lane 11 r180 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0, 0xb9dd0, 0x11df30 and the flippers;
+// control 219): round 30's held recipe re-measured on today's tree with this round's other changes in place (the
+// three-way clamp with the copy in each arm, the named self/other bipeds, the existing cross3f_staged, the one-caller
+// inline helper for the in-place dot transform, the existing 0x11df30 for the two angles): MATCH at 1624 B in the
+// screen and in a plain check of every function of this file, but the plain check again loses 0x1c4590 (5),
+// 0x24cf66 (2) and 0x54590 (2), the same three as in round 157. Still HELD as a patch; main's body kept.
+// M3 lane 7 r242 (reduced-image screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control
+// 219): the held recipe without 0x11df30 (main's two atan2 lines kept, the one-caller in-place dot helper kept) 113 at
+// 1624 B (first +0x4a0: only the normalize's j and k scale products differ, `inv * j` loaded where retail loads j and
+// multiplies by inv, and its store order); that without the helper (main's copy and three dots, so no new function at
+// all) 117 at 1615 B; that with 0x11df30 for the angles 117 (same code: the angle helper only changes the product order
+// when the dot helper is present); the helper with main's single copy and nested clamp 239 (1615 B); the helper and
+// three-way clamp without the named self/other bipeds 130 (first +0x357). Reading: the match needs both the new helper
+// and the extern reference, so the normalize's operand order follows symbol numbering, and each costs the layout
+// flippers; still HELD.
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {
