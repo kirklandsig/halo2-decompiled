@@ -1352,6 +1352,10 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // plane call 238 (same code); `short material` declared first in the kind-24 block 238 (same code: it still shares the
 // sibling else block's restitution cell); `second` declared ahead of `first` 245; `restitution` declared ahead of
 // `friction` 238 (same code). Body unchanged.
+// M3 lane 4 r274 (fast screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238): `first` read just
+// ahead of its shape-kind test 341 (1245 B); the material output at function scope re-measured 230 (frame 0x44, first
+// difference +0x1a), with `first` read late 338 (1245 B), with the two indices ahead of `valid` 230, with the material
+// ahead of `valid` 230 (same code each). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
