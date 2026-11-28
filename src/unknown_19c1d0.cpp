@@ -475,7 +475,12 @@ void function_19c6d0(s_record_pool *data, long key0)
 // three-statement body MATCH. Reading: the key's second read was a scratch temporary; as a named local it takes no turn
 // in the eax/ecx/edx rotation, so the later temporaries move to retail's (edx at qsort, ecx then edx in loop 2, eax at
 // sort_4byte). A compiler read/write barrier inside the scan gives the per-step bound read but also reloads the bitmap
-// pointer each step, which retail does not. A plain-source form that reloads the bound would land.
+// pointer each step, which retail does not. Their rework (#1617, 11-28): the walk written in the body, the scan as a
+// guard plus do-while whose guard reads data->high_water_index and whose latch reads the same field through a one-use
+// pointer (so the two loads are not merged), with the key local: MATCH; with the iterator kept and the pointer taken as
+// &iterator.data->high_water_index also MATCH; with both reads through the pointer the load is hoisted again. Not kept:
+// the guard plus do-while is the helper's for loop inverted by hand, and the two spellings of the bound steer the
+// compiler. A match that keeps the helper's for-loop shape with one spelling of the bound would land.
 struct s_flagged_keys
 {
 	long count;
