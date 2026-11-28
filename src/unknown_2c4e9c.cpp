@@ -3449,6 +3449,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // `id != NONE ? id : NONE` 36 (87 B); a NONE-defaulted result set from the local when valid 30; a bool getter writing
 // the local through an out pointer under `if (getter(&map_id))` 30 (the 30s the same direct EBX load: an inlined
 // return value is propagated like a plain read). All restored.
+// M3 lane 2 r164 (fast screen with 0x2c9a58, matched in each; control 30): diagnostics, restored: the id read through a
+// 32-bit bit-field overlay of the field (a load the optimiser simplifies late) 30, the id as `field ^ 0` 30 (both the
+// same direct EBX load); the iterator set up first with `if (map_id == NONE) return;`, the walk unnested and `return` at
+// the hit 29; the iterator first with the id bound as a `long const &` to the field 29; the iterator first with no id
+// local (the field read at the guard and the loop compare) 29 (the 29s layout only: the two NONE stores move ahead of the
+// load, which still goes straight into EBX). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

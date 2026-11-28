@@ -1014,6 +1014,14 @@ void function_1537f0(s_profile_record *record);
 // taken from the identity memset's return 156 (335 B, the memset becomes a call). Diagnostic (not retail's order): E with
 // the counters and version stored after the loop 74 (255 B): the entry block then counts two candidates and the
 // preheader seven, the -1 97, still one above the record word, so no entry-block order can end the hoist.
+// M3 lane 8 r250 (fast screen with 0x7f8b0 and 0x1537f0, MATCH each run; control 18). Main's body with the links stored
+// through the entry's named fields in place of the link pointer: two chained pairs in retail's store order (`unknown58 =
+// previous_other`, then `next = next_other`) 49; four statements in retail's store order 49; one four-field chain 49;
+// four statements in field order 49 (first +0xd each: with no link at the loop base's zero displacement the -1 takes a
+// callee-saved register). The mix (builder given the element's view, links and tail through the entry) re-measured 14,
+// with the link pointer's pairs in retail's order 14, with the tail through the element 14: the store order is then
+// retail's and only the loop base differs (entry + 0x5c, retail + 0x4c), so every displacement is off; match-only, not
+// kept. Main with `short *const links` 18 (same code). Restored.
 // @retail 0x7f930
 void function_7f930(void)
 {

@@ -882,6 +882,10 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the field (the busy sibling's arm spelling with the cache block kept) 27 (same code); the count stored after the block
 // read with the time fix through the field and no time pointer 79; the time test as the sibling's age (object time
 // minus block time, tested against zero) 59.
+// M3 lane 12 r201 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27; still BLOCKED-BY 0x223e00): the loop's
+// release arm as a new forceinline helper taking (block, block index), called with the field read, 27; the same helper as
+// a plain static inline 27; the guard's physical block local declared above the guard 27; the guard's block named in a
+// local for the test 27; the time fix through a `long &` bound to the physical block's time 27 (same code each).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

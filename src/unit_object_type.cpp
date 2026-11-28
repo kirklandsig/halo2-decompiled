@@ -2662,6 +2662,10 @@ void function_cfec0(long unit_index)
 // 96 (254 B); `unit_index >= 0 || unit_index < NONE` 90 and the halves the other way round 89 (255 B, two branches);
 // `(unit_index != NONE) != false` 2 (258 B: the NONE exit folds to the constant); `unit_index > NONE || unit_index <
 // NONE` 92 (253 B); `unit_index >= 0 || unit_index != NONE` 100 (264 B). No lower score.
+// M3 lane 13 r170 (fast screen with callers 0x1a4900 and 0x1a4c00, both MATCH; control 1): the test as `unit_index -
+// NONE` 95 (255 B); `!((dword)unit_index > 0xfffffffe)` 2 (the NONE exit folds); `(dword)unit_index + 1 != 0` 95;
+// `unit_index < 0 ? unit_index != NONE : true` 109 (269 B); `unit_index >= NONE && unit_index != NONE` 107 (269 B);
+// `unit_index > NONE || unit_index <= -2` 99 (264 B). No lower score.
 // @retail 0xcb6d0
 long function_cb6d0(long unit_index)
 {

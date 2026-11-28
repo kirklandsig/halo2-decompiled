@@ -439,6 +439,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // is unavailable downgraded (`if (kind == 1 && !available) kind = 0;`, then the setting chosen on `kind == 1`), plain
 // read 11 (the compare stays unfolded, but the setting moves to EDX and the pair stays EAX/CX), with the existing read
 // 11; that downgrade inside the selector 11, with a plain read 12. All restored.
+// M3 lane 3 r323 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator view: request and kind
+// both 20 from the entry block, the request's stamp 8 against the kind's 6), all with the existing kind read: the
+// not-available arm as `setting = kind;` 4 (folded to 1); the selector taking `short const &` 4; the kind through a
+// file-local inline accessor holding the read 4; the selector as one returned ternary 11; the availability helper
+// single-exit with nested tests 4 (the 4s the same code). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
