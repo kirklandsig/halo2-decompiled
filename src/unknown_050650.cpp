@@ -2493,6 +2493,13 @@ struct s_actor_looking_structure_view
 // best score first 25; the structure view read ahead of the actor lookup 40 (first +0x1b); the angle written
 // `0.785398185f * (real)i` 23. Lane 3 r277's merged helper (sine, dot, cosine) re-measured on today's 0x296e60: this
 // function 6, 0x296e60 239 -> 295 (1439 B), so still not kept. Restored.
+// M3 lane 2 r165 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Rank reading:
+// the score's three products sort by forward's member symbols (k numbered at its clear, then j and i at the score), so
+// any spelling that mentions forward's members directly keeps i, j, k; retail's i, k, j needs j numbered ahead of k.
+// Forms: each score product wrapped in a `(real)` conversion 62 (diagnostic); the score as `dot3f(&directions[i],
+// &forward)` with the clamp as an if and `score = fraction * score` 128 (928 B); the i term first, then `+= k + j` 124
+// (928 B); `i + (k + j)` in one expression 142 (928 B); no `structure` local (the global read at the count and the
+// pointer) 144 (927 B). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

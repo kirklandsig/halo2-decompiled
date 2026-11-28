@@ -3455,6 +3455,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // the hit 29; the iterator first with the id bound as a `long const &` to the field 29; the iterator first with no id
 // local (the field read at the guard and the loop compare) 29 (the 29s layout only: the two NONE stores move ahead of the
 // load, which still goes straight into EBX). All restored.
+// M3 lane 2 r165 (fast screen with 0x2c9a58, matched in each; control 30): the id copied into place by a 4-byte
+// memcpy from the field 30; a named bool for the guard (`bool has_saved_map = map_id != NONE;`) 30; the field read into
+// a saved id and copied into the walk's id inside the guard 30 (the 30s the same direct EBX load). Diagnostics, not
+// kept: the guard as `map_id + 1 != 0` 9 (82 B) and as `(dword)map_id + 1` 9 (82 B): the test then runs on a scratch
+// temporary (`lea eax, [ebx + 1]; test eax, eax`) and `this` moves to EDI ahead of it as in retail, but the load still
+// goes straight into EBX. All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

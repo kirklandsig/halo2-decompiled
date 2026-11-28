@@ -1022,6 +1022,17 @@ void function_1537f0(s_profile_record *record);
 // with the link pointer's pairs in retail's order 14, with the tail through the element 14: the store order is then
 // retail's and only the loop base differs (entry + 0x5c, retail + 0x4c), so every displacement is off; match-only, not
 // kept. Main with `short *const links` 18 (same code). Restored.
+// M3 lane 2 r165 (h2m fast with 0x7f8b0 and 0x1537f0, MATCH each run; control 18; E = round 169's element-only body,
+// re-measured 46; the mix re-measured 14). The links through a `short *` formed from the element itself (no entry
+// local, builder and tail through the element) 44: retail's loop base +0x4c and store order, but the -1 takes EBP. Ledger
+// there (the allocator's ranking): the -1 102 = entry block +12 (four head stores, three candidates there) - 6 (live through the
+// preheader, six constants) + 96 (four link stores, weight 2, twelve candidates), the record word 96 (tie 58 against
+// 0), so two head references fewer (or one more six-candidate block the -1 crosses) would hand EBP to the record word.
+// On that form, all 44: the heads as two chained pairs; the link pointer named ahead of the builder call; the links
+// as two chained pairs in retail's order; the tail through an entry local; the tail stored field_64 first; the
+// four-link chain written from links[3] down. Also: the element's four links as one chain 46; on the mix, the links as
+// two chained pairs (`links[0] = links[2]`, `links[1] = links[3]`) 14 (retail's store order, base +0x5e); the entry
+// local named after the builder call 14; the tail ahead of the links 17. All restored.
 // @retail 0x7f930
 void function_7f930(void)
 {

@@ -1118,6 +1118,15 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // + update->player_index)->key` 28 (same code: the stored index is forwarded); the occupied record's index stored first
 // with the key copy sized by `sizeof(t_player_key)` 30; the swap test nested (`slot != NONE`, then `slot != i`) 28; the
 // occupied key read through a block-scoped const view of the collection 28 (both the same code). All restored.
+// M3 lane 2 r165 (h2m fast with 0x84e90/0x84c90/0x83c90, all MATCH each time; control 28): the swap callee as
+// (collection, player, update, other) at its definition, declaration and call re-measured 32: the swap call and the
+// occupied record's head are then retail's row for row; left are the occupied key's sum (ours (inverse + cursor) +
+// collection + 4 in ECX with the destination in EDX, retail (collection + inverse) + cursor + 4 in EDX) and the last
+// record, whose `updates` load moves behind the count store and whose two source reads come out controller first
+// (retail: `updates` read first, unknown14 then controller). On that order: the two source locals declared controller
+// first 43; the two source fields read at their stores (no locals) 106 (1053 B, frame slots shift). On main's order:
+// `collection` declared just ahead of the slot search (the first arm's apply given `&watcher->players`) 28; the first
+// arm's record storing its type before its index 28 (both the same code). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
