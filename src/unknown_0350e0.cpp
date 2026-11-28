@@ -6337,6 +6337,19 @@ void function_32ce0(long object_index, real opacity)
 // out-parameters or references 323 (same code). Diagnostics (reverted): three long-typed moves for the second copy
 // 309 (al 171: retail's copy exactly); else arms with their own tail and return 324 (the no-resource arm then trails
 // the return but keeps its own epilogue).
+// M3 lane 6 r257 (fast screen with 0x3a550 and 0x1650a0 MATCH; control 323). Reading: retail's mapping block is what the
+// rectangle read through a pointer gives: `short_rect const *screen = &g_485a8a.a;` with `screen->v3 - screen->v1` etc.
+// loads each short once per axis with a 16-bit move and widens it at every use, forming each difference and each
+// `(real)` again (no dword load, no shared value), 278 (1413 B, the mapping rows then retail's, -45; kept only with a
+// byte match: a pointer that only renames a global). On it: the second colour copy as three member assignments 269
+// (1419 B; entry registers and the first 0x7f bytes become retail's, but the members load through XMM and feed the
+// scale, where retail moves them through EDX and reloads them); top and bottom each formed just before its clamp 269
+// (clamps then in retail's order); all four clamps through the file's clamp helper 270 (every clamp then takes a fresh
+// register; retail does that only for the last); the tail copy as a vector through a cast of the four-real global plus
+// a real 266 (1422 B, the lowest; held as a patch); the first colour as members and the second as the aggregate 276. A
+// forced-ranking search on the 266 form (40 decisions) finds no decision that lowers the score by more than 4.
+// Re-measured: the by-value rectangle local 328, the globals read at each use 331 (1358 B: the loads widen once), the
+// mapping through a helper taking the shorts by value 301 (1388 B: the shorts shared, the clip span recomputed).
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

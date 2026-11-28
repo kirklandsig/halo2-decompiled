@@ -462,6 +462,12 @@ void function_19c6d0(s_record_pool *data, long key0)
 // iterator with direct return inside for 65; on s_flagged_keys::push(long) (51): 1u<< / div-mod-32 non-forced helpers
 // outlined 82 (368 B), early-NONE return helper 47 (398 B, folds add edi,[ebx+0x44] while still hoisting edi),
 // data_iterator_next_calling 170 (350 B, breaks 0x19c190), for-loop datum walk 242 (476 B, breaks 0x19c190).
+// M3 lane 6 r257 (fast screen with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0, 0x19c120, all
+// MATCH; control 65). The one-use entry key local in the flagged arm re-measures 51 (+0x11d: the first 285 bytes then
+// retail's; left only the scan, whose high-water read ours hoists into EDI where retail compares it from memory at the
+// guard and reloads it at the latch, though EDI is free in retail's loop too). On it, all 51 (the scan unchanged):
+// the iterator's data field set after its index fields; the flagged count zeroed ahead of the key
+// count; one function-scope index for the first two loops; the walk's datum declared at the top.
 struct s_flagged_keys
 {
 	long count;

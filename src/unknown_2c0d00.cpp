@@ -1173,6 +1173,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // early `enabled` 383; + `actor_team` 379; + direct `+0x248` reread 501 at 3745 B mk=51; + 3-use `marker_flags` 554 / 549);
 // fixed retail bundle (`i,j,k` `!(d2 <= r*r)` + `x-z-y` + all-3 vel + nested sphere `<=` + early `enabled`) 408 (3731 B, al=177,
 // mk=39; + nested height 408; + marker swaps 408; + `moving | (sph|obs)` 408; + direct `+0x248` 529 at 921/921 insns, al=144, mk=36).
+// M3 lane 6 r257 (fast screen with the three callers, 0x2c0d00, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060, 0x25d810; control
+// 718; without the callers the reduced image builds this body differently, 844). On the no-actor `else straight =
+// true;` form (re-measured 544, aligned 158 against 165 here: most of its gain is the two rows realigning everything
+// after them): the flag uninitialised and set in the previous-direction else as well 865 (re-measure on this body); the
+// no-actor else also clearing the actor pointer 605; the entry dot written previous-direction first 546; the unit's
+// object named for the location copy 544 (same code). Next differing rows on it: the location copy's object register
+// (retail EDX, ours EAX) and the search call's argument setup, both a scratch rotation one register off.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -1747,6 +1747,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (3050 B); as mask tests 198 (same code); with `flying` also without `!= 0` 196; without `!= 0` and `direct` declared
 // ahead of `damping` 192 (3050 B, a declaration order); without `!= 0` and the direct arm's rotated pair scaled in
 // place 198.
+// M3 lane 6 r257 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198, aligned 153).
+// Forms: the first arm's up axis through a two-use `vector3f const *up` local 393 (3052 B); its facing axis through a
+// two-use local the same way 393 (3052 B); the first arm's input scale from `&state->input` instead of the input
+// pointer 485 (3055 B); one function-scope `left` for the three arms 205; one function-scope `scaled` for the first and
+// general arms 501 (3057 B).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
