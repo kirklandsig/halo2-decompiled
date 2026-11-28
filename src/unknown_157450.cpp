@@ -1091,6 +1091,13 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // compare written `old_team_mask != present_teams` 77; stored through `globals->team_mask` with no field pointer 129
 // (375 B); the OR and its store ahead of the playing store 129 (375 B); the added teams computed after the stores 77; both
 // change compares written saved value first with the mask widened 78. Body unchanged.
+// M3 lane 7 r241 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Ledger on the plain present: present 15 (entry
+// 18, loop update 20, compare 4, change block 42 for the OR's source, its destination and the store) against the pool
+// pointer's 11, the globals pointer uncoloured; one reference in the change block would leave present at -13. Forms:
+// the update as a read-modify-write of the field, `*team_mask |= (word)present_teams;`, 130 (375 B, the field is read
+// again after the loop), with a plain present 130 (374 B), uncast 130; `*team_mask = *team_mask | present_teams;` with a
+// plain present 130, with the volatile one 130; a plain present declared first (ahead of the globals pointer) with the
+// uncast one-expression store 63 (384 B), with `(word)(present_teams | old_team_mask)` 63. Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6245,6 +6252,16 @@ void __stdcall function_d6bc0(long object_index);
 // 0xd6bc0 still on the field) 207 (878 B); the reset counter as one store `value06 = reset ? 0 : value06 + 1` 182 (851
 // B). On main's body: the same countdown test on the local 254 (891 B); the same one-store reset counter 156 (861 B);
 // the switch's `default: continue;` written first 29 (same code).
+// M3 lane 5 r257 (h2m fast; base 29; flag recipe rebuilt 7 at 869 B, its field-test form 172 at 858 B). Allocator
+// reading on the field-test form: `entries` is coloured in the fourth pass at 8 (+132 over eight referencing blocks:
+// the loop-top index read at n6 24, the index test at n3 12, the 0x15aad0 call at n7 28; -124 over 37 live
+// unreferenced blocks) and takes EDI, the only register left; the countdown address is coloured only in the fifth
+// pass (6). So the field test needs `entries` 8 lower in the fourth pass (for example one candidate fewer referenced
+// in both the loop-top block and the 0x15aad0 block). Forms: the countdown field's address in a named `short *timer`
+// for the zero test, the delay store and the countdown (read, store, the reset to 1) on main's body 173 (858 B), on the
+// flag recipe 178 (853 B), on the flag + field-test form 177 (854 B); on main the countdown decremented in the field
+// (`if (--entries[i].value04 == 0)` under `if (entries[i].value04 > 0)`, no countdown local) 29 (same code); the flag +
+// field-test form with no loop-top index local (the field read at each use) 172 (same code).
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {
