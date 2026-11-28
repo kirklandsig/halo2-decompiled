@@ -1469,6 +1469,21 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // first, count (the count keeps its slot); `register` on the walk's index; the curve as `(bool)(~(flags >> 10) & 1)`;
 // the playing element declared at the guard's scope and assigned in the loop; all five loop-body locals declared at
 // the guard's scope and assigned in the loop. All restored.
+// M3 lane 8 r250 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run; control 2). Reading of the
+// split pass: the pieces are handed out in candidate order from a free list whose fourth and fifth entries are the last
+// two values freed before allocation, the inlined fade's index-parameter copy (freed last) and the step's next-link
+// value (freed just before it); the first index takes the fourth, the count the fifth (21, the next link) in every
+// natural form, so retail's order needs the copy numbered above the next link. Forms, 2 unless given (first index /
+// count pieces): the playing element through the existing track_sound_get 2 (14/21; the count renumbered); the
+// definition through sound_definition_get with the record's promotion_index field 43, through sound_definition_get
+// with the char read 2; the fade given `iterator.index` 2 (15/21); the walk on the step's result with the index read
+// from the iterator in the body 2 (15/21); all 22 combinations of those four 2 or 43, the count 21 in each; the
+// duration through a `real const *` to the parameter 2 (13/21); the curve as `== 0 ? true : false` 2; the definition
+// index as `(word)` 49; in 0x126df0's fade-out arm (MATCH each) the gain, the milliseconds or the index in a named
+// local 2 each (removed before numbering, like every named copy here). Diagnostics, reverted at once: a volatile read
+// of the duration at the call 49 (298 B; first index 21, count 11: the copy is then numbered above the next link);
+// `duration + 0.0f` 2 (folded; 13/21); an unrelated volatile local 19 (numbering unchanged, 14/21); a second fade call
+// with NONE for both sounds 2 (folds; 13/21). Restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

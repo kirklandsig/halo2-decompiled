@@ -1373,6 +1373,9 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // lookup 17 (the plain-read code); `result` given false in an else arm of each test with no initial value, getter
 // reload 49 (139 B), plain read 48 (140 B); 0xa9030's hand as `!primary` with the hand local only for the slot read 42
 // (143 B).
+// M3 lane 13 r170 (fast with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5), on the getter-reload form: the slot
+// typed `long` 35; the mode test as `!= 4` with the 0xe68c0 arm first 17; the hand typed `dword` 5 (same code); the
+// 0xe68c0 result compared `!= false` 19 (141 B); the hand as `primary ? 0 : 1` 5 (same code). No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

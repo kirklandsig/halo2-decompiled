@@ -399,10 +399,13 @@ void contrail_update(long contrail_index, bool detach, real dt)
 // 0x2689d0 lead): 6 with or without `one` (EBX/EDI reloads swapped again); there, literal 1s 6; the definition read
 // ahead of the elapsed time 6; a named next index 6; the definition declared ahead of the elapsed time 6; the step through
 // data_next_absolute_index_inlined 6 (with `one` 6); `flag0 = active` 168; the two `active` tests merged 105.
+// M3 lane 12 r201 (fast screen; control 6): the `one` local removed (literal 1s) 6, kept: it no longer orders the reload
+// pair. Forms: the partial step as the else arm of an if/else in the loop 6; the no-rate arm adding `remaining` 6 (same
+// code each); the do-while loop as a new forceinline helper 18; the whole frame-rate block as a new forceinline helper 6;
+// `if (!(rate > 0.0f))` with the no-rate arm first 120 (that arm then inline; the break block does fall into the store).
 // @retail 0x17bc40
 void function_17bc40(real dt)
 {
-	long one = 1;
 	long contrail_index = data_datum_index(g_4ea944, function_16bc00(g_4ea944, 0));
 
 	while (contrail_index != NONE)
@@ -421,7 +424,7 @@ void function_17bc40(real dt)
 				real scale = contrail->scale;
 
 				contrail->scale = 0.0f;
-				function_17c0e0(contrail_index, one, true);
+				function_17c0e0(contrail_index, 1, true);
 				contrail->scale = scale;
 			}
 			if (active)
@@ -459,7 +462,7 @@ void function_17bc40(real dt)
 			}
 
 			real a = definition->unknown24;
-			if (definition->flags03 & one)
+			if (definition->flags03 & 1)
 				a = contrail->scale * a;
 			contrail->unknown1c -= a * elapsed;
 
@@ -481,7 +484,7 @@ void function_17bc40(real dt)
 			function_17c880(contrail_index);
 			record_pool_release(g_4ea944, contrail_index);
 		}
-		contrail_index = data_datum_index(g_4ea944, data_find_index(g_4ea944, contrail_index == NONE ? 0 : (contrail_index & 0xffff) + one));
+		contrail_index = data_datum_index(g_4ea944, data_find_index(g_4ea944, contrail_index == NONE ? 0 : (contrail_index & 0xffff) + 1));
 	}
 }
 

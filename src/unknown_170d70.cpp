@@ -1323,6 +1323,15 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // the second step through a `byte const *&` 22. Allocator reading on the 22 lead: the key is a ranked candidate
 // (priority 84) coloured while ECX is still free, and the camera table is a one-reference scratch temporary given its
 // register only afterwards (EDX); retail's table in ECX ahead of the key needs the table ranked above 84.
+// M3 lane 15 r159 (reduced-image screens with 0x1730a0 and 0x163db0, both MATCH each run; control 105, the one-use
+// offset local re-measured 11). Reading on the 11 form: the key read twice is a ranked candidate (84) coloured into
+// ECX, the first free register, and the camera table is a one-reference scratch temporary that then takes EDX and
+// cannot rise above the count store; retail has them the other way round with the table loaded at the block top.
+// On the 11 form: a table pointer local at the block top with the offset added to it after the count store 22; a
+// table local at the block top beside the offset local 11 (folds); the offset local ahead of the count store 13; the
+// volume address ahead of the count store 84, with the count store after the offset local 85; the camera as
+// `&cameras[camera_offset]` 11; an unsigned offset 11; the offset as `0x1bc * entry->key` added table-last 11 (same
+// code each). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
@@ -1771,6 +1780,18 @@ static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, 
 // code); the builder's (1 - c) * k shared by its two products, tik and tjk written at each use, 356 (aligned distance
 // 377 -> 323, unity then in XMM2); the clamp as `dot <= limit` 337; the forward copy taken after the vertical field of
 // view 337 (same code); the transform's sums unparenthesised 368. Body unchanged.
+// M3 lane 15 r159 (reduced-image screens with 0x1726d0 and 0x170fd0, both MATCH each run; control 337, aligned
+// distance 377). Operand-order reading of the first rotation: retail multiplies the complement first and reads the
+// axis from memory at each use ((1 - c) * i * j; (1 - c) * k shared by the two k products), ours loads the axis
+// components into registers ahead of the tangent, which leaves no register for two squares (they spill and their
+// diagonals fall back to the x87 stack). A named complement never sorts ahead of a read through the axis pointer.
+// Forms: the builder's three products ungrouped 374 (aligned 346); the transform's sums ungrouped 368 (372); both 361
+// at 1451 B (aligned 320; the written order of the sums' terms then changes nothing); the complement written at each
+// use, `(1.f - c) * axis->k * axis->j`, with ungrouped sums 335 (aligned 387: the complement then sorts first, but
+// the j and k reads rank equal and the first pair comes out (1 - c), j, i against retail's (1 - c), i, j), with
+// grouped sums 364 (354); every element as one expression with no pair locals 367 (347), with grouped sums 385 (359);
+// the six orders of the three square declarations with the complement unnamed or named and the sums ungrouped or
+// grouped 335-380 (24 builds; best aligned 320, the named ungrouped form). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
@@ -2561,301 +2582,18 @@ struct s_camera_reference_171830
 	byte field_14[4];
 };
 
-// score 155 (was 155): The 0xb8 frame and incoming axes agree. The plane-lookup branch span, zero placement and center SSE schedule still differ.
-// Earlier (270, was 284): The 0xbc frame and point in EBX differ from the 0xb8 frame and stack-passed point in
-// retail. The center trace stays matched.
-// The 0xb8 frame and entry convention agree. First +0x3c is the branch span
-// to the zero load. The build clears XMM3 before the side branch; retail uses XMM1 at the plane test and lookup exits.
-// Earlier 270: the 0xbc frame and point in EBX differed from retail. The center trace stayed matched.
-// Earlier score 270 (was 284): the winning displacement spills before the side offsets are stored
-// and reloads for refinement. The frame and point convention still differ.
-// Earlier logic walk against retail: cluster/reference lookup, plane test (< 0), centre point, four
-// samples (sign, offsets[sample & 1], 0x808c0f/0x808c0d), ten bisection steps (|found - upper_fraction| < 0.1),
-// the final blend and *distance *= fraction all agree; no behaviour difference found. The remaining diff is the
-// calling convention: retail takes up in eax and forward in ecx with point, distance and offset on the stack
-// (ret 0xc; the prologue copies [esp+0xc4] into ebp); ours passes up in eax and point in ebx and leaves forward
-// on the stack. The declared order of the five parameters changes nothing (6 orders tried, same score), and the
-// old `(void)&point` lines were dead code (removed, same bytes). The 0x171d00 call is also set up differently
-// until that function takes narrow in dl and end in esi.
-// c2B: no body trigger found for the convention. Retail keeps position on the stack and copies it into ebp
-// in the prologue (long-lived: loops and calls), and keeps forward and up, which die before the sample
-// loop, in registers; ours keeps position in ebx and copies forward into ebp. The chain through 0x171d00
-// matters (its convention changes this function's score: `long narrow` there gives 288), so this function
-// is probably not fixable before 0x171d00 matches. 0x171d00 now matches (#987), which took this from 266 to 284.
-// Permuter (25 min on r622): 26 below its own baseline, only with a float term truncated through an int and a
-// volatile pointer (a behaviour change); not kept.
-// Joint endpoint and direction 301. Shared preferred-side comparison 300. Boolean direction 281.
-// Signed endpoint branch 324. Explicit lower-fraction fallback 284. Sample material after target 284.
-// Refinement material after direction 286. Both material initializations at trace inputs 286.
-// The joint endpoint, shared comparison and signed-endpoint forms recover the 0xb8 frame, but leave the
-// point in EBX and shorten the body to 1197, 1204 and 1181 bytes. NOT kept: the Boolean direction gains
-// three points and grows to 1224 bytes. All four reduced controls retain their opening scores.
-// The 0xbc frame and point register still differ. Sample/retained-ray names 284; separately
-// declared short while ordinal 284; sampled hit fraction read once 284; shared refinement
-// point difference 286; signed cluster ordinal retained 284; shared rear-displacement scale
-// 284; combined reference admission 284; no-displacement early exit 311; signed winning
-// side 282. NOT kept: signed winning side gains two and shortens to 1213 bytes.
-// Shared plane distance 284; clear-side-first separate success arms 252; plane-first split 284;
-// plane-first helper 284; shared scale for up, side or both 284/284/283; shared sample endpoint
-// setter 284; signed reference 281; named plane distance 285. NOT kept: the 252 form puts the
-// clear-side store before the plane arm, away from retail's branch order. The frame and point
-// convention remain different; the 281 form also moves away from retail length.
-// The 0xbc frame and point in EBX remain. Location, rear-depth, offset preparation and
-// location-plus-depth scopes 284/284/284/284. In-place side-cross offset 284, with
-// location scope 284, with depth scope 284, and with both scopes 284.
-// Fraction guard for the retained pointer 300, copied displacement 298, long/short/Boolean axis 291/302/292,
-// winning sample and derived sign 296, indexed refinement 318, shared sampling and result fraction 292. NOT kept:
-// all regress. The Boolean axis recovers frame 0xb8, but the point stays in EBX.
-// Indexed refinement passes the point in EDI and lowers the caller to 298, with the larger 0xc0 frame in this
-// function.
-// Separate sign and axis loops 278, fixed four-sample latch test 281, shared segment query for samples 283,
-// refinement 285 or both 270, input-point copy into center 289, best fraction at sample entry 286.
-// NOT kept: the shared segment queries shorten to 1214 bytes with the same larger frame.
-// The separate sign and axis loops recover frame 0xb8 but pass the point in EDI and grow to 1222 bytes.
-// Kept winning displacement and sign declared at the center trace return. The displacement lives in
-// a stack slot as in retail, four bytes above its retail home.
-// Rear displacements in scalars 270, signed vector 307 or product vector 278. Staged center coordinates 270.
-// Center fraction at the trace 269 or at depth setup 270. Toggled axis 295 or cyclic axis 300.
-// NOT kept: the center and sample forms do not recover the point's stack ingress at retail length.
-// Const point parameter reference 270, const basis parameter references 270, plane entry reference 270,
-// sign before trace material 276, sign by sample-pair boundary 295, Boolean sign bit 304,
-// conditional ray masks 302, distinct names for center and winning fractions 270.
-// NOT kept: the pair boundary restores the frame at 1211 bytes. Conditional masks shorten
-// the resolver to 1200 bytes and leave the point ingress unresolved.
-// Point still arrives in EBX, where retail saves the sample ordinal. Post-tested samples 273;
-// ascending refinement pass 270; displacement bounds 283; fraction bounds 275; nested sample
-// admission 270; cluster record reference 270; unsigned short sample 270; narrow-by-default 296;
-// separate plane result and clear-side assignment 298; indexed basis scales 363. NOT kept: fraction
-// bounds recover the 0xb8 frame at 1215 bytes, with the point still in EBX. The original 1219-byte
-// body is restored.
-// Shared direction workspace 275, with shared collision output 275. Scaled-add helper for sample,
-// refinement or both 270/270/270. Miss-first midpoint selection 291; endpoint decision after the
-// hit test 270; midpoint point setter 270. NOT kept: sharing the direction recovers the frame at
-// 1215 bytes with the point still in EBX. The other forms tie or regress.
-// One collision result for sampling and refinement 270, Shared collision result declared at center trace return
-// 270, Shared collision result declared in the entry phase 270, One direction workspace for both collision loops
-// 275, Shared result and direction across the two loops 275, Unsigned ray masks in both phases 270, Shared
-// collision result with unsigned ray masks 270, Both shared workspaces with unsigned ray masks 275. NOT kept: A
-// shared direction workspace recovers frame 0xb8 but leaves the point in EBX, shortens the body to 1215 bytes and
-// raises the score to 275. Shared collision storage with separate directions and unsigned masks tie at 270. Both
-// checked controls retain their opening scores.
-// Long sample ordinal 296. Unsigned word sample ordinal 270. Byte sample ordinal 287. Independent long
-// displacement ordinal 269. Independent word displacement ordinal 270. Sample sign and axis from quotient and
-// remainder 298. Unsigned sample with second-pair comparison 295. Short refinement budget 270. NOT kept: The
-// long displacement ordinal gains one at retail length. The long and byte sample counts, quotient and
-// remainder, and pair comparison recover the 0xb8 frame while preserving the EBX point ingress and moving
-// away from retail length.
-// File-local resolver 270, byte ray mode 306, separate ordinal/axis and ray mode names 270, center and
-// winning sample names 270, near/far bracket names 270, split plane sides with zero on the left 270,
-// short sample polarity 301, side cross before the center query 309. The 0xbc frame and point in EBX
-// remain.
-// Word axis index at selection 270; wrapping displacement cursor 288; integral sample sign 268;
-// separate refinement outcomes 291; named fraction difference 270; winning fraction at center trace
-// return 270; post-tested refinement count 273; clear the narrow-ray mask bit 270.
-// NOT kept: integral sign gains two at retail length. The point still occupies EBX and the
-// 0xbc frame still has the sample spill.
-// complete midpoint fraction and guarded update 320; midpoint fraction field and guarded update 310;
-// midpoint fraction field and latch 310; explicit midpoint hit and miss endpoints 289; sample offset by
-// reference 270; separate sample acceptance guards 270; one unsigned sample bit view 270; weighted final
-// contributions 270.
-// NOT kept: midpoint forms shrink the frame to 0xb0 and raise the score. Three pass the point in EDI and
-// the fourth retains EBX. The sample and blend forms tie. Retail still passes the point on the stack and
-// reserves 0xb8.
-// Shared inline zone test 267, with the location scoped 267. Typed cluster and zone tables with
-// unsigned snapshot 270, signed snapshot 270 or global bases at use 270. Signed cluster field at each
-// test 261. Winning fraction declared beside center fraction 270, refinement fraction read at each use
-// 284.
-// NOT kept: repeated zone reads shorten to 1215 bytes and keep the 0xbc frame and EBX point. Retail
-// loads the cluster byte once. The shared zone test gains three and shortens to 1213 bytes.
-// The point still arrives in EBX and the sample ordinal spills in the 0xbc frame.
-// Sample and midpoint ray declaration order 270/270, sample endpoint scope 270,
-// midpoint collision workspace first 270, point query home name 270, sample and
-// midpoint ray home names 270/270, midpoint hit fraction home name 270.
-// Stand-in image 270 -> 155 (dist 46): offsets[0] is copied before the cross product (this gives retail's register
-// convention: forward ECX, up EAX, point on the stack), the cluster is a pointer whose reference byte is re-read,
-// the blend is chosen in each arm, loop 2 builds its target point first, and the centre goes through a negated
-// scaled forward vector. Left: the float zero's load placement and the depth * forward->i operand order.
-// Reference byte captured once, with the flagged comparison assigned, separate
-// success stores, a conditional result, or an index result refined on the flagged arm:
-// unsigned 294/112/294/316, signed 296/292/296/322. Separate success stores
-// with direct reference reads and named plane offset 152, zero on the left 152, and
-// direct plane test in that split 155. NOT kept: the 112 form retains frame 0xb8
-// but adds three bytes, changes the lookup registers and still clears zero before
-// the plane expression. The agreeing 1219-byte entry is restored.
-// Shared scale and in-place or separate negation 158/158; rear-vector setter 155;
-// center-point setter 155; shared negation with center setter 158; paired setters 155;
-// zero-initialized rear vector 155; scaled-vector setter with shared negation 158.
-// M3 lane 13 r139 (fast with 0x170fd0, MATCH each run; control 155, plain 155): dead initialised locals 1..7 at the top
-// 155/155/155/256/177/155/155 (diagnostic: only the sample loop's sites move); the side vector through cross3f(up, forward),
-// cross_product_170c00(up, forward) or cross3f_staged 155 each (same code); every cross or depth product written the other
-// way round 155 (same code); the plane test through the existing plane_distance_to_point 281 (1235 B, plain 281): its three
-// products then load as retail (k*z, j*y, x loaded and multiplied by plane i) but the first sample loop gains a jump and
-// padding; that with separate success stores 283, with retail's arm order (flagged arm first, `else narrow = true`) 281;
-// dead locals 1..7 on the helper form at the top, before the depth or before the side vector 280 to 285 (the centre and
-// cross sites never move); the side vector right after the 0x171d00 call 254, before the up copy 262.
-// Packed low bits 155, packed unsigned flag 155, both packed fields 155, packed signed
-// flag 155, signed reference byte 263, split signed result stores 263, unsigned reference
-// threshold 264, and constrained comparison assignment 291. NOT kept: packed views
-// leave the early zero unchanged, while signed and split forms lengthen the plane path.
-// Center fused coordinate loop 371, separate rear and center loops 391, indexed rear alone 391, indexed center
-// alone 386, indexed scale with shared negation 391, indexed update of copied center 384, copied forward with
-// loop and negation 399, explicit plane admission plus fused loop 390. NOT kept: each grows beyond 1219 bytes
-// and raises the score. Plane-exit zero and center scheduling remain.
-// Plane products accumulated, subtotal named, indexed accumulation, or all
-// products named with the plane arm first 281/287/281/284 or the unconditional
-// arm first 283/287/283/282. NOT kept: all keep the lookup branch difference
-// and grow the body. The zero and center SSE schedule remain displaced.
-// M3 lane 3 r299 (H2M_FAST with 0x170fd0 and 0x171d00, both MATCH unless noted; control 155). Counts in brackets are
-// difflib-aligned differing rows (build/r299/adiff.py; the positional 155 is mostly a one-row shift): control [36] = plane
-// block 7 (zero loaded ahead of the flag branch, one shared flag store, the i product's sides), centre 18, cross product 10
-// (five of its six products load the other operand), tail 1. KEPT (same code, 155): the refinement loop calls the existing
-// 0x171d00 in place of its body written out (LTCG inlines it there); the sample loop through the same call 263 [60] and
-// both loops 263 [57], because the refinement loop's target products then change sides, so the sample loop stays written out.
-// LEAD, not kept (a one-use local; build/r299/lead-0x171830-named-distance.patch): the flagged arm first with the distance
-// named, `if (reference & 0x80) { real plane_distance = plane_distance_to_point(&entry->plane, point); if (plane_distance <
-// 0.0f) narrow = true; } else narrow = true;` 117 at 1222 B [25 with the kept call, 28 without]: the plane block (zero made
-// after the products in XMM1, two flag stores) and all six cross products are then retail's; left are the centre's i product
-// (retail copies the depth and multiplies by forward->i in memory, ours loads forward->i) and the refinement loop's target
-// (retail i and j loaded, k multiplied in place with the midpoint in XMM0; ours j through a copy and the midpoint in XMM3).
-// Other plane forms: the existing plane-distance helper in the `||` test 281 [36] (the i product right, a jump and padding
-// ahead of the sample loop); the nested arms with the helper call in the test 281 [36]; not-flagged arm first 282/283
-// [40/37]; a bool-returning forced-inline wrapper around the helper, the hand-written dot or with (point, plane) parameters
-// 152 at 1222 B [45-47] (cross products right, zero still ahead of the branch, refinement target changed); the same wrapper
-// taking the distance 152 [45]; a named bool 152 [45]; an identity wrapper on the distance 281 [36]; the whole cluster test
-// as a bool-returning inline (one result, early returns, or returned expression) 281/301/289/289 [36-38]; the flag assigned
-// from the bool expression 284 [36]; with the distance named: hand-written dot 152 [47], not-flagged arm first 288 [58],
-// flag assigned from the compare 275 [30], assignment inside the `||` test 274 [31]. On the lead: 1-8 dead longs or floats
-// at the top, after the cross product or in the refinement block 117-127 [28-36] (period 8, never the centre or the target);
-// the 19 other parameter orders 117-119 [28-30] and 1-12 unread leading parameters 117-126 [28-36]; the centre as the
-// existing scale and negate helpers 267 [56], unary minus 261 [43], products or sums written the other way round 117 [28]
-// (same code), the centre through the existing vector sum 124 [34], the depth unnamed 119 [34], scale helper then subtract
-// 266 [51], `point->x + (0.0f - back.i)` forms 92-93 at 1219 B [38-41] (the plane block and cross product then go back to the
-// control's), negate then scaled sum 275 [62]; the 35 other orders of the rear-vector and centre rows 119-269 [30-61]; the
-// rear vector and centre as aggregate initialisers or through the existing setters 117/124 [25-28]; the cross product
-// through cross3f and either loop's target through vector3f_add_scaled, in all combinations with the calls, 117-120
-// [25-31]; the refinement products' eight written operand orders 117 [28] (same code); one-use probes between the cross
-// product and the refinement target (the sum, the sign, the distance, the axis index, the side scale through the helper)
-// 117-121 [28-32]. On the control: 1-16 dead locals at the top 155 except 4 and 12 (256) and 5 (177), ahead of the cross
-// product or the flag 155/257; the 19 other parameter orders 155-157 [34-40] (forward must stay ahead of up; with up first
-// the caller is 2); the scale-and-negate centre 158 [40]. Diagnostics (reverted): with the plane test removed or cut to one
-// product the cross products take retail's sides but the point then arrives in EBX; 0-7 unread parameters ahead of forward
-// and 0-3 behind it [33-58].
-// M3 lane 8 r225 (h2m fast, control 155): every product of the side cross loads the forward field first where
-// retail follows the written order, and the center block keeps depth live one product longer. The nine parameter
-// interleavings retail's call allows (ECX forward before EAX up; point, distance, offset on the stack) 155 each;
-// forward, up, point or distance renamed 155 each; the narrow test as a flagged arm then `else narrow = true`
-// 155 (zero on the left 155), as `if (!flag) ... else if (plane)` 282, as one assigned disjunction 283; the j
-// product written forward first, the z sum back first, both 155, the back stores i, k, j 157; the side written
-// straight into the second offset and scaled in place 155; both offsets through vector3f_scale 263, with the
-// side through cross3f 263.
-// M3 lane 7 r220 (H2M_FAST with 0x170fd0 and 0x171d00, MATCH at every run; control 155; counts in brackets are
-// difflib-aligned differing rows, control [36]). Reading: retail's centre is three products first (depth copied times
-// forward->i from memory, forward->j loaded times depth, depth in place times forward->k), then the three subtractions
-// from zero, then the sums, which looked like vector-wide steps. Sweep of five plane forms by six centre forms by two side
-// forms (60 builds). Centre forms: the existing scale, negate and sum helpers; scale and negate helpers with the sums
-// written out; products, then `0.0f -` each, then the sums as three groups of statements; scale helper then written
-// negations; scale into one vector and negate into a second: one code for all five. Side vector through cross3f(up,
-// forward): same code as written out, at every form. Control plane test: centre written out 155 [36], the five grouped
-// centres 158 [40]. Flagged arm first with the plane-distance helper in the test and `else narrow = true`: 281 at
-// 1235 B [36], grouped centres 282 [44], [42]. Flagged arm first with the dot written out: the control's code (155 [36],
-// 158 [40]). The named-distance lead: 117 at 1222 B [25], grouped centres 267 [55], [53]. The distance named with the dot
-// written out: 152 at 1222 B [44], grouped centres 286 at 1238 B [59]. On the lead [25] the centre's i product and the
-// refinement target are what is left (ours stores the midpoint after the k product and copies it for the j row; retail
-// stores it ahead of the k product and multiplies in place). Stand-alone compiles: one product of two field loads comes
-// out in one operand order whichever way it is written (the load with a field offset first, then the first-declared
-// pointer's), and a three-term dot always sums k, j, i; two stand-alone side vectors that differ only in the order of the
-// two pointer parameters come out with five of the six products the other way round, so the order here is set by the
-// function around the products, not by their spelling.
-// On the split plane path with the named distance: aggregate midpoint target 117, in-place center copy
-// 348, staged scale 118, point setter 119, paired refinement branches 117, miss-first endpoint 165,
-// initialized miss fraction 165, copied scale input 170. NOT kept: the 117 forms are three bytes longer
-// than retail and still differ in the center transport. The center-copy form also changes the caller.
-// Selected record before validity 275, selector resolved before record lookup 293, valid record carried into projection 112, carried plane pointer 276.
-// The combined or separate sign and plane tests give the same result for each form. NOT kept: the 112 forms grow to 1222 bytes, exchange lookup scratch registers and still clear zero ahead of the plane expression.
-// Full-ray result, as bool or byte: clear on the combined or split narrow paths 286/286, assign
-// from the plane test 291, and clear on valid reference then restore after exclusion 281.
-// NOT kept: every form grows to 1238 bytes and moves the first difference ahead of the lookup span.
-// M3 lane 14 r154 (reduced image with 0x170fd0, 0x171d00 and 0x16ebf0, both callers' neighbours MATCH at every run;
-// control 155, aligned 36). Reading of the operand orders: the two sides of a product are sorted by rank, the higher
-// first, and on equal ranks the right-hand side goes first. A load through a parameter at offset 0 ranks by the
-// parameter's number counted from the last one (offset 1, distance 2, up 3, forward 4, point 5), a load at +4 or +8 by
-// two compiler temporaries two apart whose numbers move with every grouping pair around a float product, and a named
-// local ranks below every such load but those at the lowest level.
-// LEAD 9 at 1219 B (aligned 4; build/r154/lead-0x171830-9.patch; not kept: the named distance is a one-use local and
-// the grouping pairs only steer, so both need a byte match): round 299's named-distance lead with the three sample-row
-// products grouped, `target.x = (displacement->i * sign) + center.x;`; the three side-offset rows grouped instead 9
-// (same code). On it the plane block, the cross product, both loops and the tail are retail's; left is the centre's
-// first product, ours forward->i loaded and multiplied by the depth, retail the depth copied and multiplied by
-// forward->i in memory. That row needs the depth to rank above forward->i while forward->i stays above up->k (the
-// cross product's third row), and the depth as a named local ranks below every parameter's load; no order of the five
-// parameters changes that (forward has to stay ahead of up for the caller's set-up). Diagnostic, not source: four
-// unread parameters behind forward give the centre exactly (112; the plane's i product and one cross row then tie
-// the other way).
-// Forms (score [aligned rows]): the lead re-measured 117 [25]; grouping pairs on the refinement rows 118 [29]; on one
-// or two sample rows 118 [29] / 118 [29]; the rear vector copied from forward and scaled in place 327 at 1250 B (326 on
-// the control); the centre's products written forward first on the lead with three pairs 9 (same code). With 0, 1, 2
-// and 3 sample-row pairs: the centre through the existing scale helper with the negation written out, with the
-// existing negate helper in place, into a second vector, or with the existing sum helper as well, on the lead
-// 267/268/268/159 each ([53] [57] [57] [32]; sum helper [55] [59] [59] [34]): the three loads then come first and the
-// zero moves ahead of the flag branch again. The flagged arm with the helper call in the test (no named distance)
-// 281/285/288/288 [36-61], with those four centres 282/286/289/289 each; the flagged arm with the dot written out
-// 155/263/264/264 [36-61] (no pairs: the control's code), with those four centres 158/266/267/267 each.
-// M3 lane 3 r308 (H2M_FAST with 0x170fd0 and 0x171d00, MATCH throughout; control 155 [32]). Round 154's lead
-// re-measured 9 at 1219 B (first +0xd0, only the centre's first product left). On it: the rear-vector products in
-// parentheses 267 (1223 B); `real depth = offset + *distance;` 9; the first rear product written `forward->i * depth` 9;
-// `real const depth` 9; depth declared after the rear vector 9 (all four the lead's code).
-// M3 lane 8 r238 (H2M_FAST with 0x170fd0 and 0x171d00, MATCH each run; round 154's lead rebuilt from its patch, 9): on
-// the lead the depth sum written at each product (no local) 118 (1222 B); the rear products written forward-first 9;
-// `real depth;` declared bare at the top 9; the forward components as `forward->n[0..2]` 9 (all three the lead's
-// code); the centre without the rear vector 202 (1223 B); diagnostics: the depth accumulated in the offset parameter 9
-// (same code), the rear vector through vector3f_scale with the depth sum as its argument, then negated, 159.
-// The plane exit zero and first center product still differ. On the split plane test with grouped sample products:
-// first rear compound scale 263, indexed compound scale 389, indexed rear/center/both 391/381/391, one center loop 371,
-// indexed products with the shared negate 391, first rear product negated after the others 45 at 1219 bytes.
-// On the opening plane path: all rear products then shared negate 158; three named rear products 264.
-// NOT kept: the 45 form still differs and uses the former one-use plane distance and grouped sample products.
-// M3 lane 14 r157 (fast screens with 0x170fd0, 0x171d00 and 0x16ebf0, both matched ones MATCH each run; round 154's lead
-// rebuilt, 9 at 1219 B). Rank reading on the lead (the reassociation sort's ranks): a parameter load at offset 0 weighs
-// 0x2000 per place counted from the last parameter plus 8 (point 0xa008, forward 0x8008, up 0x6008, distance 0x4008),
-// the +4/+8 loads through forward weigh 0xc008 and 0x0008 (the count wraps at 0x10000), and the named depth weighs 0x200
-// (0x20 per local). The centre's products then sort forward.i > depth, forward.j > depth, depth > forward.k; retail
-// needs depth above forward.i only, which no local's weight reaches. On the lead: forward read through a pointer local
-// in the three rear rows 154 (all three rear loads then come first, first difference back at +0x3c), with the pointer
-// declared at the top 154, used in the cross product too 261, as a const reference 154; forward.i copied into a local
-// ahead of the depth or after it 266 each (1222 B); the depth bound by const reference to the sum 263 (1223 B), or to
-// a sum local 263. Diagnostic only (unread parameters are not source): four unread longs after forward 27 (first
-// difference +0x92), at the end of the list 29. Body unchanged.
-// M3 lane 12 r192 (H2M_FAST with 0x170fd0 and 0x171d00; control 155, aligned 36): the flags as a ternary 300 (1230 B,
-// 0x170fd0 143); the centre copied from the point then `+=` the rear vector 346 (1259 B, 0x170fd0 220); the sample
-// counter as `long` 130 positional at 1223 B but aligned 65 (retail keeps the 16-bit counter, `cmp bx, 4`, beside a
-// long index: not a gain); the radius computed ahead of the 0x171d00 call 281 (1235 B); the first offset copied
-// member by member 272 (1207 B, 0x170fd0 220).
-// M3 lane 11 r173 (H2M_FAST with 0x170fd0/0x171d00/0x171d90/0x1726d0, the matched ones MATCH each run; control 155, aligned
-// 36). Round 154's lead rebuilt from its description (the flagged arm first with the plane distance named through the
-// existing helper, the three sample-row products grouped): 9 at 1219 B, aligned 4, only the centre's i product and the loop
-// pad it shifts left. Rank reading (the reassociation sort, level then weight): depth is a level-1 leaf of 0x200 and
-// forward.i a load of 0x8008 (its parameter place), forward.j 0xc008 and forward.k 0x0008 (two address temporaries on
-// the 0x2000 grid, modulo eight); retail's sides need depth above 0x8008 and at most 0xc008. Measured on the lead: the
-// depth sum written in each row becomes a compiler temporary of 0x7d80 (0x7d40 on the control's body), 22 ordinals short,
-// unmoved by 1, 2, 4 or 8 dead locals at the top, but it renumbers the other temporaries: 118 at 1222 B (aligned 30); on
-// the control's body 183 (1222 B); in the i row only 277 (1238 B); the sum as `(offset + *distance)` the same 0x7d80; a
-// file-local inline returning the sum 9 (same code: depth stays 0x200); the depth through an inlined helper with the
-// scale at its fifth place and the vector at its fourth 9 (same code: inlined parameters take the caller's weights);
-// forward through a pointer local, declared at the rows or at the top, 154 (the pointer is propagated, the address
-// temporaries move); `real const &depth` bound to the sum 263 (1223 B, depth 0x220); the offset parameter accumulated 9
-// (same code, its value weighs 0x20). Not kept: the lead's forms still need the byte match.
-// M3 lane 13 r166 (reduced-image screens; round 154's lead rebuilt, 9). Reading the operand ranks: forward.i is an
-// offset-0 load through the second parameter (0x8008) and depth a local (0x200); retail needs depth between forward.i
-// and forward.j (0xc008). On the lead: the depth sum written in each row (one shared temporary at ordinal 0x3ec, rank
-// 0x7d80) 118; with the plane distance in the compare in one to eight paren pairs (diagnostic) 118 each (a leaf's
-// parens are not numbered); with the i row's sum in 1/3/7/11 paren pairs (diagnostic) 267/9/9/9 (numbered after the
-// sum: the temporary stays at 0x7d80, only the later field levels move). The temporary needs about eleven more
-// expression nodes between the plane test and the centre (ordinal 0x402) with the later levels shifted back by two;
-// no natural statement lives there. Main with only the grouped sample products 264; the lead with the helper call in
-// the test 288; the lead's rear vector through vector3f_scale and vector3f_negate_ab in place 159. Body unchanged.
+/* Keeps the follow camera clear of geometry: traces from the point back along forward, samples four offsets beside
+   the centre, bisects towards the clear side and scales *distance by the clear fraction.
+   The parameter order is the one this body needs. Retail forms the depth sum once, unnamed, and multiplies it by
+   forward->i from memory with the depth on the left (0x171906), by forward->j with the load on the left and by
+   forward->k in place; the compiler orders a product's sides by rank, and a read through a parameter ranks by the
+   parameter's place in the list, so the depth comes first in the i row only with forward declared after distance.
+   The call in 0x170fd0 keeps retail's set-up (forward in ECX, up in EAX; point, distance and offset pushed).
+   The grouped call result and the grouped products below are part of the match: the compiler numbers each grouped
+   float expression, and the classes of the forward and up reads (which side of each product loads first) follow
+   that count. */
 // @retail 0x171830
-void function_171830(point3f const *point, vector3f const *forward,
-	vector3f const *up, real *distance, real offset)
+void function_171830(point3f const *point, real *distance, vector3f const *forward, vector3f const *up, real offset)
 {
 	real center_fraction = 1.0f;
 	s_location location;
@@ -2872,8 +2610,13 @@ void function_171830(point3f const *point, vector3f const *forward,
 				&(*(s_camera_reference_171830 **)(geometry + 0x68))[cluster->reference & 0x7f];
 			if (entry->index != NONE)
 			{
-				if (!(cluster->reference & 0x80) ||
-					entry->plane.k * point->z + entry->plane.j * point->y + point->x * entry->plane.i - entry->plane.d < 0.0f)
+				if (cluster->reference & 0x80)
+				{
+					real plane_distance = (plane_distance_to_point(&entry->plane, point));
+					if (plane_distance < 0.0f)
+						narrow = true;
+				}
+				else
 					narrow = true;
 			}
 		}
@@ -2884,11 +2627,10 @@ void function_171830(point3f const *point, vector3f const *forward,
 	   With forward and up the other way round the ray went straight down from
 	   a vehicle's camera marker into the vehicle, and the follow camera was
 	   pulled in to the hood */
-	real depth = *distance + offset;
 	vector3f back;
-	back.i = 0.0f - depth * forward->i;
-	back.j = 0.0f - depth * forward->j;
-	back.k = 0.0f - depth * forward->k;
+	back.i = 0.0f - ((*distance + offset) * forward->i);
+	back.j = 0.0f - ((*distance + offset) * forward->j);
+	back.k = 0.0f - ((*distance + offset) * forward->k);
 	point3f center;
 	center.x = point->x + back.i;
 	center.y = point->y + back.j;
@@ -2943,9 +2685,9 @@ void function_171830(point3f const *point, vector3f const *forward,
 		{
 			real middle = (upper + lower) * 0.5f;
 			point3f target;
-			target.x = best_offset->i * middle + center.x;
-			target.y = best_offset->j * middle + center.y;
-			target.z = best_offset->k * middle + center.z;
+			target.x = (best_offset->i * middle) + center.x;
+			target.y = (best_offset->j * middle) + center.y;
+			target.z = (best_offset->k * middle) + center.z;
 			real found_fraction;
 			bool hit = function_171d00(point, &target, &found_fraction, narrow);
 			if (hit)
@@ -3077,7 +2819,7 @@ void __stdcall function_170fd0(long user_index)
 		vector3f_add(view_motion, translation, &state->view.unknown14);
 	}
 	if (!(state->flags & 0x10) && distance != 0.0f)
-		function_171830(&position, view_forward, view_up, &distance, 0.02f);
+		function_171830(&position, &distance, view_forward, view_up, 0.02f);
 	state->view.position.x = position.x - state->view.forward.i * distance;
 	state->view.position.y = position.y - state->view.forward.j * distance;
 	state->view.position.z = position.z - state->view.forward.k * distance;
