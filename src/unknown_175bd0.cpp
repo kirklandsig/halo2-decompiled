@@ -4192,6 +4192,11 @@ void __stdcall function_17a380(s_effect_datum *effect)
 // `tinted()` as the argument 102 [lost] (326 B); both queries named 105 (346 B); both queries as arguments 120 [lost]
 // (325 B); the node flag written in the 0x248c60 call's argument list 107 [lost] (331 B); the node flag declared ahead
 // of the matrix call 115 [lost] (325 B).
+// M3 lane 15 r159 (reduced-image screens with 0x176f60 and five callees, all MATCH each run; control 93, aligned
+// 70): the cached mode as a long 92 (aligned 69; one point, not kept); the mode cached after the colour call 118;
+// the return value read back from the system at the end, with no next-index local, 108 (frame 12 under retail's);
+// both colours read in the colour call's arguments 135 (aligned 60); the particle-location cursor read ahead of the
+// definition lookup 107 (frame 4 under). Body unchanged.
 // @retail 0x177040
 long __stdcall function_177040(long particle_system_index, long effect_index)
 {
