@@ -2823,6 +2823,13 @@ bool function_106280(long object_index, long *out_index, byte *out_entry);
 // paths, charging test, marker copy): no logic difference. One byte shared by the loop's active flag and the
 // target query's entry 178; magazine pointer declared before the state read 171.
 // Permuter, 25 minutes (11-05): 79 (full image 78) only with function_b8d30's first and last arguments swapped; not kept.
+// Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 82 at 853 B, first
+// difference +0xaf; forms on the fast path): the magazine-definition pointer declared first in the loop,
+// before the active flag and the state load, 171 at 846 B; the pointer, then the state load, then the flag
+// 184 at 839 B; the late marker entry as a long const reference to the signed-char value 138 at 846 B; the
+// weapon and definition pointers grouped in a record local to the body 87 at 853 B (first difference +175);
+// the flag dropped and the store made straight from the state range test 182 at 842 B; the flag set from the
+// range test after the state load 194 at 836 B.
 // @retail 0x100520
 void function_100520(long weapon_index, s_weapon_status *status)
 {
