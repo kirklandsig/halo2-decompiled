@@ -865,6 +865,13 @@ struct s_227af0
 // last normalize through the header's inline copy 5; the matrix copy through the rotation member 4 (same code).
 // Diagnostics (not kept): an unused local inside the fallback block 4, ahead of the third call 4 (inline symbols do not
 // move with the function's locals); float parentheses round the length call in the test 10.
+// M3 lane 8 r251 (fast screen with 0x227810, MATCH each run; control 4). Rank trace: normal reads fold into `up`
+// (parameter level 2), the axis reads at offset 0 take levels 0, 1 and 7 for the three calls, and the axis j reads
+// take 6, 2 and 4; both wrong products come right only with the second axis read at 0 and the j reads at 6, 4 or 6,
+// and 2 with normal's own level at 3 or 4. Forms: all three crosses through the header's direct-store helper 54; one
+// axis pointer local declared at the function's top and reassigned for the second call 26, declared in the block
+// ahead of `normal` 26, after `normal` 22, with `normal` at the top as well 26; the axis local for the first call
+// only 16. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

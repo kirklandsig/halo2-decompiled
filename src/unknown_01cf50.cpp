@@ -4071,6 +4071,43 @@ bool g_55e6bc;
 // here): 8; with float parentheses round the scale 4 (only the middle products of columns 0 and 3 left), two or three
 // pairs 18/14; on that 4, one more pair on any product 6-10, two 10-22. Lead: the address taken by real code elsewhere
 // (the plane globals' writers) plus one expression node ahead of the loop.
+// M3 lane 8 r251 (fast screen; control 17). Reading: retail's loop stores through a running output index, not two
+// hand-walked pointers: `output[k++]` four times per row and then `output[k - 1] += ...` gives retail's whole skeleton
+// by itself (the first store through a second register, the cursor's delayed `add edx, 4` steps, `mov esi, edx` at
+// the bottom, the counter in EDI, the projection arriving in EAX), as a compiler-unrolled inner loop over the four
+// axes or as four written-out statements. Operand model (from the back end's operand-rank view): a product loads its
+// higher-ranked factor first and a three-term sum adds its products in falling rank (a product ranks high + 2 x low
+// over eight levels); a read at offset 0 through a pointer symbol takes that symbol's number mod 8, other reads a
+// running level. Retail's i factors (matrix[1] loaded first; [4], [7] and [10] second) are levels 7, 0, 1, 2: four
+// consecutive pointer symbols starting at the function's eighth symbol, which four named axis pointers declared
+// after `scale` give with nothing else changed. Forms: nested loop storing `*out++` 149 (570 B, no row register);
+// nested with `output[4 * i + j]` 150 (593 B); nested with a per-row cursor copy 155; nested with `row[j]` and
+// `row += 4` 164 (556 B); nested with `output[k++]` 31 (587 B, every column sums j, k, i); that with the sum's terms
+// in six orders and both operand orders 31 each (same code); with `k` short 120; with the product stored and then
+// scaled in place 21; with an inner axis pointer 31, a column pointer 33, both 27; four written-out sums with
+// `output[k++]` 31; main's accumulator rows with `output[k++]` 27; the written-out sums with the plane values in two
+// one-use locals 18; with named axis pointers (forward, left, up, position) declared after `scale` 19 (column 0 is
+// then retail's; left: the second column's sum order and the j factors of columns 2 and 3), the pointers declared
+// right after `matrix` 31, `k` declared ahead of them 25, `scale` after them 27; an inline dot helper taking
+// (column, axis) 31, (axis, column) 33, (matrix, i, axis) 25, the last called with the named pointers 19; the two
+// plane globals as one two-real object 17 (same code, no exposure), with the matched 0x15720 copying that object
+// whole 17 (0x15720 110 B). Match-only or diagnostic, not kept: with pointers to the two plane globals (the r170
+// exposure) the nested `output[k++]` form 10 and the four written-out sums 20; the named-pointer form with those
+// pointers and six unused locals ahead (the symbol phase the plain form has by itself) 8. Lead: the named-pointer
+// `output[k++]` form with the plane globals exposed from outside this body; it still needs the middle row's read
+// (`[eax]`) ranked under the j components of the up and position axes but not under those of forward and left.
+// Levels decoded per leaf from the same view (units of 0x2000), same round: on the named-pointer form the outer rows
+// read at 6, the middle row (the walking pointer's offset-0 read, which takes that temporary's own number) at 6, the
+// i components at 7, 0, 1, 2 and the j / k components at 2,2,2,2 / 0,2,2,2. Retail's twelve products need the outer
+// rows at 6, the middle row at 0 to 2 and the j and k components at 0 in columns 0 and 1 and higher in 2 and 3 (or
+// the outer rows at 2, the middle row at 0, k at 2 and j at 0, 0, 4 or 6, 6). One more grouped sum moves the outer
+// rows down 2 and the middle row up 2 and lifts the j / k levels of every later column by 2 (diagnostic, the sum
+// grouped twice in every column: j 2,4,6,0, k 0,4,6,0, 19). More forms on the named-pointer base: the scale
+// multiplied into each product 19 (k 0,0,6,4, j 2,0,6,4); a `real dot` named per column 19 (same code); the sum
+// stored and scaled in place 19 (same levels); the rows through one named `rows` pointer declared after the axis
+// pointers 27 (outer rows 2, middle 0, k 2,2,2,2, j 4,2,2,2: only the j levels are then off), declared ahead of them
+// 27, as a pointer to rows of four 27, with the scale per product 25, through four row pointers 948 (1291 B: the
+// outer loop is unrolled); the dot helper taking (rows, i, axis) 25.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {

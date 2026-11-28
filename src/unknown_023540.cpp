@@ -4504,6 +4504,10 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // the float split pass splits the span (defined at the reciprocal) ahead of the 1.0f constant and hands out free
 // numbers 116, 115, 107, 72, 78, 97, 94, 96, 85, 86, so the span's long piece is 115 and the constant's 96; the span's
 // first piece would need the fourth free number or later. Body unchanged.
+// M3 lane 8 r251 (fast screen; control 9; lane 13 r155's 4 form re-measured 4): the stage-one constant word stored
+// after the two input words 279, on the 4 form 274 (the word clamp then follows the clear); the alpha selector declared
+// ahead of the input selector 24, on the 4 form 19; the word clamp ahead of both selectors 975 (4840 B); on the 4 form
+// a named copy of the span for the exponent search 4 (same code). Body unchanged.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

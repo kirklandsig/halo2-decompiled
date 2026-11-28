@@ -274,6 +274,15 @@ __inline void quaternion_rotate_point(
 // for its two arm uses at the top 121 (465 B), after the alias copies 106 (465 B), after the rotate call 27 (455 B);
 // the scale test as `1.f != a->scale` 19 (453 B); the closing sums spelled out-first 8 (same code); the helper's `d`
 // declared bare at its top 8 (same code, 0x11dd80 MATCH). Body unchanged.
+// M3 lane 8 r251 (fast screen with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820, all MATCH each run; control 8).
+// Reading: the three parameters number 1, 2, 3 from the last one (b, a, out) and `temp` takes 4, so q.i reads at
+// level 2 through `a` and v.x at 6 through the helper's point parameter; a named point pointer takes 5 by itself and
+// carries v.x with it. Forms: `point3f const *position = &b->position;` passed to the rotate 8 (v.x at 5: the dot's
+// i and k terms and cy's product stay as they are); `out->scale = b->scale;` ahead of the test with `*=` in the arm
+// 45; the test as `== 1.f` with the arms exchanged 45 (457 B); the rotation through a `quaternionf const &` 77
+// (455 B); one temporary per operand 10 (same frame size, the second copy at another slot); the scale product
+// stored ahead of point3f_scale in the arm 45 (457 B). Still wanted: q.i above v.z without a second pointer to `a`
+// (retail reassigns the parameter itself: with a copy the operand arrives in a register and both callers change).
 // @retail 0x11dbb0
 void function_11dbb0(
 	real_quaternion_transform *out,

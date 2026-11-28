@@ -358,6 +358,17 @@ void function_e3f00(long object_index);
 // the top of the component block 175 (780 B); a globals pointer named at function scope 34 (folded back to the use: the
 // store still precedes the index); the event declared at function scope 100; the material kind as one conditional
 // expression 119 (784 B); the owner object index named for its two uses 144 (778 B).
+// M3 lane 8 r251 (fast screen with 0x1da550 and 0x1da9e0, MATCH each run; control 16). Reading: this file's 0xd6660
+// declaration makes both arguments register arguments for the front end, which evaluates them left to right, so a
+// store written inside the first argument still precedes the index. Forms: the owner store ahead of the flags OR
+// re-measured 14; a constructor taking the damage index (it stores NONE and calls 0xd6660) 29 (the block is then
+// retail's order, index load first and the NONE store last, but the index is the constructor's parameter and takes
+// EAX, one scratch rotation short for everything after), with the owner store first 29; that constructor copying the
+// index through the event's first member 108 (778 B); a constructor taking the definition by pointer with the index
+// read in its initialiser list 155 (797 B), by reference 16 (same code as the plain form). Diagnostics (removed at
+// once): the NONE store inside the first argument through a reset helper 16, as a comma expression 16, inside the
+// second argument 16 (same code each); 0xd6660 called through undefined twins declared index-first 182 and with the
+// stack convention 185: in both the constructor's store still precedes the index load.
 // @retail 0x1da6d0
 bool function_1da6d0(long object_index, long other_object_index, real speed_a, real speed_b, real impulse)
 {
