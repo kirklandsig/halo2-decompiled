@@ -851,6 +851,13 @@ static __forceinline transform4x3f const *object_node_matrix_bdef0(byte const *o
 // `real *` output pointer for the bounds-radius store beside output_center 29; the physics flag set false in an
 // explicit else instead of the initialiser 29; centre and radius chosen by two ternaries on the flag bit 99; `active`
 // through the flag8 bit field 29. All restored.
+// M3 lane 1 r182 (fast screen with 0xb8600 MATCH; control 17, the radius at both uses re-measured 29, ranks 102 against
+// 99). Diagnostic, reverted: the real node-matrix getter and point-transform function called with their files' /Ob1
+// dropped, so the link expands both here as retail does, 29 with the same code as the hand-written transform, so their
+// cross-file expansion is not the missing rank. Forms, all with the radius at both uses: `moved` declared at the top 176
+// (719 B); `moved` started false and set true in a `!active` arm 29; the bounds transform stored through the object
+// instead of the output pointer 37 (737 B); the component pointer named inside the physics test 193 (719 B); one
+// `return moved;` exit 62.
 // @retail 0xbdef0
 bool __stdcall function_bdef0(long object_index)
 {

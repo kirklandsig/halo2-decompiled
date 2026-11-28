@@ -3385,6 +3385,10 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 // allegiance call tested `== false` 5; its result named first and negated 5; the no-team return as the team test's
 // else arm with the not-enemy path falling to the final return 5; the team read inside the test's block (the test on
 // the field) 5. All but the ternary give the same bytes. Body unchanged.
+// M3 lane 1 r182 (fast screen with 0xdb210 and 0xd8cb0; control 5): the team test as `!(team == NONE || state != 1)` 5
+// (same bytes); the team and state tests nested with no else arm and one final return 24 (492 B); the allegiance bit
+// named first as 0x1df560 does (`long bit = team * 16 + 1;`) 5 (same bytes); the 0xd7ae0 result named ahead of the
+// 0x15dec0 call 5 (same bytes); the range test as `team <= 15` 7 (`jg` for `jge`). Body unchanged.
 // @retail 0xd9b60
 real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_index, bool *friendly)
 {

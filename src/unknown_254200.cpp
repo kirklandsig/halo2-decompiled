@@ -431,6 +431,12 @@ void function_254200(void)
 // hand (the cached value's store, then the device call) with the other through the shared setter, either way round,
 // 4 / 4; the readiness tests as an early return 4; the draw-ready test as an early return 4; the two readiness tests as
 // nested ifs 4 (all five the same code). All restored.
+// M3 lane 1 r182 (fast screen with 0x254200 MATCH and 0x2548f0 2; control 4): the four texture-coordinate calls in
+// the plain C form 392 (914 B: they stay calls); a four-caller corner helper (texture call and position call with the
+// depth constant) 4 (same code); the primitive's closing call through the member form 4; the colour helper's position
+// call through the member form 4; the existing 0x14390 called for the texture and dimension block 265 (1073 B: it
+// stays a call, its file being /Ob1; retail expands it here). Lead: the cross-file expansion of 0x14390 is the
+// untested difference. All restored.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
