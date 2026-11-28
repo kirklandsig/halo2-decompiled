@@ -2444,6 +2444,10 @@ s_impact_component_iterator g_5021bc;
 // creation tests as one condition 162; the second find's result named, with the component_b test in a ternary 162,
 // on the 164 form 164; the make-room's rigid body read from the impact data 162; the second find compared with NONE
 // 162 (all the same code or register-neutral).
+// Roasted-Codes (claimed and returned 2026-11-28; control 162 at 672 B, first difference +28, frame 0x4c): the
+// impact data and the output index grouped in a record local to the body 163 (685 B, first difference +2, frame
+// 0x50); the second component and the impact data grouped in a request record, the component lookup stored into it,
+// 208 (687 B, first difference +2, frame 0x50).
 // @retail 0x226ce0
 void function_226ce0(void)
 {
