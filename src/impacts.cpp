@@ -854,6 +854,13 @@ struct s_227af0
 // same two products wrong; file-local cross copies with a returned pointer, one or two unused locals, or the i component
 // stored without its local, 4 each. Forms: `normal` pointing at the impact's own normal 325 (1714 B), with `up` in the
 // third call 327; the cross block in its own braces 4.
+// M3 lane 13 r170 (fast; control 4). Rank reading (pass 2): the axis parameter's offset-0 read ranks at symbol level 0
+// in the first call, 1 in the second and 7 in the third (forward); the second call's `a.j` (node level 0) needs the axis
+// read at level 0, the third call's `forward->j` (node level 4) needs level 0. Forms: the header's direct-store cross
+// helper for the third call 24, for the first call 24, for the second 26 (the stores then interleave with the loads); the
+// last normalize through the header's inline copy 5; the matrix copy through the rotation member 4 (same code).
+// Diagnostics (not kept): an unused local inside the fallback block 4, ahead of the third call 4 (inline symbols do not
+// move with the function's locals); float parentheses round the length call in the test 10.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
