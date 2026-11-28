@@ -807,6 +807,11 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // index 73 (EDX) and the header table 53 (ESI); retail needs the object index and the table coloured ahead of the rigid
 // body. A forced-ranking search (40 decisions) gives no match; its best single decision (the rigid body in EBX) leaves
 // 39 of 66 distance. Body unchanged.
+// M3 lane 4 r274 (fast screen, caller 0x1d5bf0 in brackets; control 96 [0]). Round 60's 24 form rebuilt 24 [0]; on it the
+// object index and type locals const 24 [0], the header table a pointer to const 24 [0] (same code each), a long type
+// read ahead of the rigid body 122 (276 B) [194]; headers, object index, rigid body, absolute index, long type 86 [13];
+// object index, headers, rigid body, byte type read through `headers[(word)object_index]` with case 0 the same 132
+// (220 B) [213]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -1505,6 +1505,12 @@ __forceinline long vehicle_round(real value)
 // the flip mode read once into a byte local at the arm's top for its six later reads 122, on S 118; the same as a long
 // 163, on S 162 (the caller grows to 2280 B); one forward pointer at the arm's top for the first cross, the axis copy,
 // the side cross, its down term and the projection 164, on S 164. All restored.
+// M3 lane 14 r168 (h2m fast; S = cross3f_staged at the first cross), at 4. Diagnostic re-measured (reverted at once):
+// 1-7 dead helper locals just before the rate on the plain first cross 13 / 13 / 6 / MATCH / 4 / 6 / 4. Forms: S 4
+// (re-measured); the two rate bounds read into named locals before the clamp 93, on S 92 (the bounds then load into
+// registers); the else arm's axis copy written member by member on S 199 (720 B); the clamp's lower test spelled
+// `rate < lower` 4 (same code). All restored. The lead stays an existing inline with one local (on S) or four (on the
+// plain cross) used between the first cross and the side cross; none exists in the tree.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {
@@ -2803,6 +2809,15 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // assignments to `left` (rows i, j, k) 312, rows k, j, i 312, rows j, k, i 314, rows k, j, i with a forward pointer in
 // arm 3 312 (the cross then reads the products in another order); overlay 1's dot spelled j term first 21
 // (re-measured). All restored.
+// M3 lane 14 r168 (h2m fast), at 9: a forward pointer in arm 3 with the terms spelled j, k, i 15 and i, k, j 15 (the
+// spelling does not move the products); the speed written i, j, k with the velocity first in the i term 9 (same
+// code); re-measured `graph != NULL` 9. Readings: the forward speed's three forward reads are raw two-node address
+// sums (vehicle + 0x70/74/78), which outrank every local leaf, so the i term always loads forward.i first; retail's
+// velocity-first i term needs forward.i as a plain leaf (a load through a pointer at offset 0, lowest level) with
+// forward.k's level above forward.j's. The three reloads after the kind loop come out in ascending split-piece order
+// (vehicle index #14, state #22, graph #54, numbers popped from the allocator's free list in parent order); retail's
+// state, graph, vehicle index needs the vehicle index's piece numbered above both, which only a different count of
+// split candidates or freed temporaries ahead of the split gives. All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

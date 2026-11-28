@@ -2806,6 +2806,13 @@ dword __cdecl function_131fc0(real alpha);
 // helper calls at inline depth 1 788 (2024 B); `real const inverse_height` with the bottom pair as `source[3] / size.y`
 // 72 or `source[3] * (1.0f / size.y)` 72 (1735 B, two homes again); the bottom coordinate bound to a const reference
 // 4 (same code); a named copy of it 433 (1725 B). Body unchanged.
+// M3 lane 14 r168 (h2m fast), at 14: renames that reverse the two dimensions' name order (`awidth`, `size_x`/`size_y`,
+// `horizontal_size`/`vertical_size`, `u_extent`/`v_extent`) 14 each (same code: these homes follow first definition,
+// not names); the point2f size form re-measured 4 (field stores or brace initialiser alike). Reading on it (operand
+// ranks): the four v products rank source[2] and source[3] at the same level (two leaves of one period, 0x14008) with
+// inverse_height just below (0x12940), so all four load the coordinate first; retail's bottom pair needs source[3]
+// one level lower than source[2], so something between the second and third vertex counts differently in retail.
+// Diagnostic: one to three redundant paren pairs round the second vertex's u quotient 4 each (no shift). All restored.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

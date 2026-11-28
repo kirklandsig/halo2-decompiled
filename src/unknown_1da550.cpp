@@ -351,6 +351,13 @@ void function_e3f00(long object_index);
 // rigid-body count test as `!= 0` 17; the constructor's NONE store in its body 16; the event's material typed as the
 // existing c_type_47f957 (its default constructor stores NONE) 16; the speed ratio folded into the force product 48
 // (775 B).
+// M3 lane 13 r170 (fast with 0x1da550 and 0x1da9e0, MATCH each run; control 16). Reading: the matched 0xe3700 keeps
+// retail's order (index load and push, then the NONE store just before the call) because its index is read through a
+// long-lived named pointer loaded well before the store; the matched 0xdd990 reads it through an inline chain and stores
+// first, as this body does. Forms: the collision damage definition pointer named at function scope 187 (781 B), named at
+// the top of the component block 175 (780 B); a globals pointer named at function scope 34 (folded back to the use: the
+// store still precedes the index); the event declared at function scope 100; the material kind as one conditional
+// expression 119 (784 B); the owner object index named for its two uses 144 (778 B).
 // @retail 0x1da6d0
 bool function_1da6d0(long object_index, long other_object_index, real speed_a, real speed_b, real impulse)
 {

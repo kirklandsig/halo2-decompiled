@@ -1234,6 +1234,13 @@ void __stdcall function_25eea0(
 // `addss xmm0, [ecx]` (`mk=12`) while flipping Loop 2 to 3-insn (`245`, `1322 B`, pairs/triples `245`-`246`); Loop 3
 // `position`+`geometry` `239`, both-bonuses locals `167`, reversed `<` ternary `124`, `if/else` `line_score` `237`, Loop 2
 // `if/else` `score +=` `266`/`265`, `12.f` + `weight < 4.f` `314`.
+// M3 lane 5 r259 (H2M_FAST with the same callees and 0x1b0780, MATCH throughout; control 111). A forced-ranking search:
+// no priority change moves the weight block; the search's best single decision is the weight's register pick (XMM1 ->
+// XMM2) at 95, so the lever is the pick's register score, not the ranking. 0x1b0710's (actor, object, ...) order
+// re-measured 109; with the leader distance's unrounded double root kept for the inner compare (a second name for the
+// value) 93; with the leader check nested on a one-use leader unit as well 68 (left: the weight block's colours, the
+// leader loop's score add and one inner/outer load); that with the leader loop's add written bonus-first 68, and the
+// bonus-first add on the reorder alone 109.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

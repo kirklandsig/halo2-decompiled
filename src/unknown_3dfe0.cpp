@@ -354,6 +354,15 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // object looked up ahead of update elapsed 187, with update elapsed moved after force as well 232; the kept order with
 // update elapsed computed after force, right above `update`, 171; both elapsed subtractions on `(long)` operands 21; the
 // cache and object pointers `*const` 21 (same code each). Body unchanged.
+// M3 lane 12 r201 (fast screen with 0xd1850; control 21). Allocator reading: on main the object ranks -7 (its lookup block
+// references 11 candidates); with `bool update = false;` in that block (update first) it references 12, the object ranks +2
+// and takes EBX from its lookup as retail, but the update time then ranks 20 against 17 for the tail value and takes ESI;
+// retail's update is no allocation candidate at all (round 137's diagnostic), which no natural spelling gives. Forms: the
+// not-force arm first in braces re-measured 25 (a forced-ranking search over 40 decisions on it: best 25); `bool update =
+// false;` as the first statement re-measured 228; on update first, a forced-ranking search over 24 decisions on the two
+// timestamps and the tail value: best 208 (the update time at 16 alone gives 208); `if (force) update = true;` then a
+// separate `if (!force && hidden) return;` 21 (same code); the object read through a named pointer to its header entry 21
+// (same code). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
