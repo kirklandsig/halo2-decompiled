@@ -619,6 +619,11 @@ long g_55e6c0;
 // bytes as `size >> (i * 2)`) ahead of the packing, on the lead 150, on main's packing 150 (the product is computed
 // there); named after the register call on the lead 43; on the lead the packing's OR written width term first 29; the
 // loop's size written height first 29 (both the lead's code). All restored.
+// M3 lane 2 r164 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29): the height stored after the packing
+// (its top piece then crosses none of the clamp blocks) 98 (480 B); that with 0x1ddd0's pitch and packing 127 (477 B); the
+// packed word typed `long` 29 (same code); the height term as `((dword)height - 1) << 12` beside main's pitch term 96 (479
+// B); the packing started from the height term (`packed = height term; packed |= pitch term; packed |= width - 1;`) 29
+// (same code). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
