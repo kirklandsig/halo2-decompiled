@@ -1381,6 +1381,11 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // `primary ^ 1` 41; as `1 - primary` 17 (139 B); the slot read with `!primary` in place and the hand local only for
 // 0xa9030 42 (143 B); the slot and weapon tests nested 5 (same code); the hand declared first at function scope 52
 // (141 B). No lower score.
+// M3 lane 8 r253 (fast screen with every function of this file; control 5, the plain-read form 17): the file's object
+// getter reading its own index parameter through its address, plain-read 17 and getter-reload 5 (the read is folded
+// before the early merge either way, and matched 0x1509e0 falls to 349); the two parameters declared in the other
+// order with both call lines changed, getter-reload 5 and plain-read 17 (same code; 0x152bf0 MATCH, 0x151aa0 43); the
+// player record's unit index typed unsigned, getter-reload 5 and plain-read 17 (same code). No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

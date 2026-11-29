@@ -452,6 +452,16 @@ PRIVATE inline bool score_team_present(long team)
 // (the same 754 bytes: the four-way body here is the compiler's unrolling of it); the player context's fallback read
 // as `*&fallback` 4; the criteria pointer const 4; both counts cleared in one chained assignment 6; an uninitialised
 // long scratch passed to the player sort in place of &fallback 16 (main's sorters). Body unchanged.
+// M3 lane 8 r253 (fast screen with both sorters, their partition sorters and the fourteen other sorter callers;
+// control 4). Sorter forms without a new parameter: `unused = unused;` in place of the address-taking local 200 (the
+// argument is dropped, both sorters 7, eleven callers lose their match); the three exchanges through an inline
+// exchange helper that takes the scratch and ignores it 200 (the same code: an inlined use is gone before the
+// parameter is settled). Diagnostic: both sorters returning the scratch pointer (every declaration changed) make this
+// a byte MATCH with every other matched caller kept, 0x18dc90 295 -> 280 and 0x260670 422 -> 421, but the sorters
+// themselves gain the returning load (332 and 357 B, 18 each). So this caller needs a first parameter that the sorter
+// uses without exposing its address or reading through it; retail's sorters show no such use in their own bytes,
+// which leaves a call argument that the callee drops (the held forwarded form). Caller forms on main's sorters: a
+// `word` temporary for the team sort only 20; a block-scoped `bool` temporary per sort 3.
 // @retail 0x23f3e0
 void function_23f3e0(s_score_display *display, long mode, bool fallback)
 {
