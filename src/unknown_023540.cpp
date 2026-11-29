@@ -427,6 +427,18 @@ static inline bool structure_has_matching_samples(void)
 // with named sine products 211/232/228; the rotation as matrix3x3 211 (same code as the array). LEADS (match-only
 // forms): the k complement written at each use with named sine products ahead of the squares and the complement
 // after the squares 157 (987 B, aligned 114), the sine products declared j, i, k 151 (988 B).
+// M3 lane 14 r170 (fast screen, control 194): the rotation is the same nine terms, in the same element order, as the
+// matrix builder 0x39e50 inlines from its own file (axis, cosine, sine, matrix3x3; xy/xz/yz from 1 - cosine). Retail's
+// x87 `sine * axis.i` is the code generator's fallback when all eight XMM registers are live (three squares, two sine
+// products, 1 - ii, the constant 1, cosine), i.e. a builder that forms the sine products up front. That builder here as
+// is (a local copy, diagnostic) 192, with the trig written as its arguments 193, cosine computed first 193. Builder
+// bodies (diagnostic copies, each a twin unless shared): sine products up front with the elements in the copy's order
+// 225 (1009 B), up front with retail's element order (squares, sine products, then f.i; xy: l.i, f.j; l.j; xz: u.i,
+// f.k; u.k; yz: u.j, l.k) 163 at 987 B with retail's 0x68 frame and the x87 product, the sine products ahead of the
+// squares 161, as named scalars 222, spelled sine-first 163, k/j/i order 171, scaled in place 206, through the shared
+// vector scale 165/165. LEAD (not kept): the 161 body put in the shared builder makes 0x39e50 334 -> 385, so the
+// builder cannot take it; what is left on the 161 form is the axis load order (retail loads j and k for the sine
+// products first, then i, j, k for the squares) and the XMM numbering (the constant 1 in XMM6).
 // @retail 0x22850
 void function_22850(void)
 {

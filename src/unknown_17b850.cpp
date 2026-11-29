@@ -403,6 +403,12 @@ void contrail_update(long contrail_index, bool detach, real dt)
 // pair. Forms: the partial step as the else arm of an if/else in the loop 6; the no-rate arm adding `remaining` 6 (same
 // code each); the do-while loop as a new forceinline helper 18; the whole frame-rate block as a new forceinline helper 6;
 // `if (!(rate > 0.0f))` with the no-rate arm first 120 (that arm then inline; the break block does fall into the store).
+// M3 lane 14 r170 (fast screen; control 6): the partial step as an else arm that zeroes `remaining` instead of breaking,
+// in the do-while 6, as a while loop 6, with the arms swapped 6, the while form with the no-rate arm adding `remaining`
+// 6 (same code each: the zeroed remainder is threaded to the exit like the break); the scan counter as `long` 71 (672
+// B). Allocator reading: the join's two reloads follow the split pieces' numbers (the index's piece 4 from the
+// freed-number list, the absolute index's a fresh 30), so one more freed number ahead of them would give retail's EDI
+// first; a forced-ranking search (30 single decisions) found nothing below 6.
 // @retail 0x17bc40
 void function_17bc40(real dt)
 {
