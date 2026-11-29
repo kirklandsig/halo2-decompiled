@@ -918,6 +918,12 @@ s_1a8a10 g_4453c0[] =
 // made ahead of the first switch 54 (j still read once). Diagnostics (reverted at once): the first switch writing through
 // a pointer to the point 91 (no j re-read); auto-inlining switched off in place of the inline-depth pragma 214, with the
 // first switch as a `__forceinline` helper 213 (592 B: the link still expands 0x1f57a0). All restored.
+// M3 lane 15 r161 (h2m fast with 0x1a8c30, MATCH; control 17): the first switch's identical cases 2 and 3 under one label
+// 139 (540 B: a bounds check appears), both switches so 139 (540 B); the first switch's case 3 written as `default` 141
+// (540 B); each first-switch arm storing y before x 101 (first +0x6e); the negations read back from the array
+// (`[1] = 0 - [0]`, `[3] = 0 - [2]`) 17 (same code). Diagnostic (the opening inline-depth pragma dropped, reverted): the
+// first switch as a forced-inline helper writing the point through an out pointer 213 (592 B; 0x1f57a0 expands) and j is
+// still read once, so an inlined out-pointer write is not what splits retail's two j loads. Restored.
 // @retail 0x1a8a10
 bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {

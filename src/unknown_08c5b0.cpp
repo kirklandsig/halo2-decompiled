@@ -444,6 +444,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // not-available arm as `setting = kind;` 4 (folded to 1); the selector taking `short const &` 4; the kind through a
 // file-local inline accessor holding the read 4; the selector as one returned ternary 11; the availability helper
 // single-exit with nested tests 4 (the 4s the same code). All restored.
+// M3 lane 3 r324 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger: request 20 from two uses
+// in the entry block, kind 20 from its load and compare, n5, the request ahead on its stamp 8 against 6; the request
+// takes no register preference, so it takes EAX first). All with the existing kind read unless stated: the selector
+// given the request and reading the kind itself (through a const-qualified view of the same read) 30 (95 B, folded);
+// the controller index read ahead of the kind 5; that with the kind read passed straight to the selector 5; `changed`
+// declared first 33 (94 B); `setting` declared first and assigned from the selector 4 (same code). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

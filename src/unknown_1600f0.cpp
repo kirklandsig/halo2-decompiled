@@ -1853,6 +1853,26 @@ PRIVATE inline long score_string_list_1608e0()
 // the height summed team count first 678; the row total declared after the height 683; the time flag as a ternary
 // (`flag1128 ? true : score_to_win != 1`) 696; the alternate score stored ahead of the score flag 684; the listed rows
 // named once for the row total and the height 679 (same code). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x161420 and 0x1600f0, MATCH each run; 0x1603f0 reads 253 there with a
+// caveat on its callee, as before; control 679, aligned 597, registers and slots masked 227). Forms on this body: x/y
+// as a two-short point copied whole into the row position, title edges from the point, the screen height ahead of x,
+// with the height still volatile 697 (2888 B); that with the height plain 692 (2879 B, frame 0x79c, first difference
+// +0x20, aligned 551, masked 197: retail's frame and length without either volatile); the height plain alone 737
+// (2840 B); the score-width test written inside the name width and again for the score width, on this body, 640
+// (2879 B, aligned 604; it measured 699 at 2906 B on an earlier base; a computed value written out, kept only with a
+// match); that with the time width inside the name width too, on the plain-height point form, 697 (2888 B, masked
+// 157), with the time width named first 696 (masked 168); the row number counted from 0 on the point form 690
+// (2879 B, masked 193), with the double test 698 / 697 (2888 B, masked 153 / 164); the counted row number with the
+// double test on this body 599 (2888 B, but aligned 642: the positional score falls while more rows differ, and
+// it keeps the volatile height); lane 4 r213's lead written out again by hand 652 (2879 B, first difference +0x2,
+// masked 133; its player loop order was not recovered exactly). Reading of retail's title bounds: the top and left
+// edges are 16-bit copies and take the still-live registers of the computed y and x, while the bottom and right
+// edges and the header advance read the point from its slot as dwords after the title-text call, so nothing there
+// needs the call to write the point; in the whole-copy forms this build reuses the copy's dword for those sums
+// and keeps it in EBP across the call, which is what costs the panel EBP. The ranking on the point form: the
+// panel's whole-function value is not coloured (its cost over the blocks that do not name it is not positive) and
+// its first piece ends at the score flags; retail's first piece runs on through the title and the widths.
+// Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -1088,6 +1088,16 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // (diagnostic, a new helper) 763 (squares unchanged: the aggregate copy numbers the members); the copy as a separate
 // assignment after the declaration 462 (same code); the copy through the existing vector3f_assign of the three members
 // 664 (3499 B, first +0x60).
+// M3 lane 5 r260 (reduced-image screen with GB15's companion list; control 462). Retail normalises the flipped side flag twice
+// (`test al, al; sete al`, then at the join `test al, al; setne al`, skipped by the two `true` arms), the shape of
+// a byte-wide value converted to bool after the flip. Forms: the last side test as a named bool and `local_21 =
+// local_22 ? t : !t` 664 (3499 B, first +0x60); as `(t) ^ !local_22` 664 (3503 B); the flip on a long temp converted
+// with `!= 0` 628 (3502 B, a 32-bit setne); `local_21 = local_21 != false;` after the flip 670 (3509 B); the flip on a
+// byte temp converted with `!= 0` 665 (3499 B: retail's flag instructions exactly, but local_6 then counts 40
+// references against main's 39, ties local_5's density and packs below local_2, so every 4-byte home moves; held as a
+// patch as a lead); the same with char 665, with the byte declared in the side-select block 665; the forward planar
+// copy normalized ahead of the input's 717 (3505 B); the 0.99 test as `>= 0.99` 681 (3506 B); the forward dot as
+// dot_product2d(&local_17, input) 462 (same code).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
