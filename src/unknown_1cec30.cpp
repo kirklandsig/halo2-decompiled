@@ -3303,6 +3303,15 @@ struct s_1cf531
 // (908 B: the final, now 4 references, is packed at 0x30, but local_13 takes a fifth 16-byte slot), that with the final
 // in an inner block from the correction on 36 (908 B); the 7 form with the factor splatted through `__m128 &splat =
 // factor` 25.
+// M3 lane 12 r202 (h2m fast with 0x1d0770 MATCH; control 2, lane 14's 7 form re-measured 7): on the 7 form, local_13
+// declared beside local_7 with the final at the length-test block's top 8 (frame 0x64: the corrected vector is stored to
+// 0x30 and folded as retail, but the final interferes with local_13 and opens a new 0x60 slot), the final on its own
+// line after the reference 8; local_13 and the copy in the length-test block with the velocity and the final in an
+// inner block opened after the copy 8 (the final interferes with local_13 whenever local_13 is live in its scope);
+// local_13 declared beside local_7 with the block-local final 7; local_14 declared beside local_7 7 (same code). Frame
+// packer on the 7 form: the final interferes only with local_14 and joins the rsqrt temporary's slot; it reaches 0x30
+// only when ordered ahead of that temporary (four references) or interfering with it while local_13 is not live in its
+// scope. All restored.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {

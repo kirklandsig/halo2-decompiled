@@ -1484,6 +1484,13 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // of the duration at the call 49 (298 B; first index 21, count 11: the copy is then numbered above the next link);
 // `duration + 0.0f` 2 (folded; 13/21); an unrelated volatile local 19 (numbering unchanged, 14/21); a second fade call
 // with NONE for both sounds 2 (folds; 13/21). Restored.
+// M3 lane 12 r202 (h2m fast with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2; first index /
+// count pieces): the promotion index as a `char` local passed straight to the lookup 10 (14/21, code changes at +0xc);
+// the curve as a `short` set by `(flags & 0x400) ? 0 : 1` 28 (15/21); the guard as an early return 2 (14/21); the
+// playing element unnamed, its definition index read inline 2 (14/21); the curve passed with a `(short)` cast 2 (14/21).
+// Split reading: the second split pass marks three constants, an unpieced one (the 0x80 constant), the first index, the
+// count and two others; any one-step shift ahead of the first index (one float split fewer, one constant piece fewer,
+// or the 0x80 constant drawing a piece) gives retail's order. All restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

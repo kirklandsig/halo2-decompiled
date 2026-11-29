@@ -1510,6 +1510,15 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // mask 44 (entry block, cost 6 x 8 candidates) above the BSP pointer 22 and gives it EDI, EBX scoring 4000 higher as
 // the last free register of the flags candidate; the mask given EBX, or the pointer ranked first, is a byte match
 // (forced decisions); the mask ranked anywhere from 35 to 49 is not.
+// M3 lane 16 r203 (fast screen over this file's markers plus the six listed above; dword-mask control 22). Ledger of the
+// dword mask: entry block +48 (cost 6 x 8 candidates, five of them parameters at cost 0), the query call's block -7
+// (live, unreferenced), the found test +4: 44. The collision pointer (the global passed to 0x1dde10 and 0x245aa0): +14
+// and +10 less 2: 22. So the pointer needs about 22 more, or the mask 22 less, to colour first; one more candidate in
+// the query block moves them by +2 and -1 only. Forms on the dword mask: the collision global in a named local for
+// both calls 22; the mask declared const 22; the hits record declared at function scope ahead of the clear 22; the
+// 0x245aa0 guard nested as `if (found) { if (test_world) ... }` 22 (all the same code); on main's form, the mask as
+// `long test_world = (flags & 1) != 0;` 22 (it becomes the dword mask); on the dword mask, the widened query flags kept
+// in a local of their own for the two query calls (the parameter never reassigned) 269 (924 B).
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

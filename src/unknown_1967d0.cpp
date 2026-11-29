@@ -554,6 +554,17 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // `record->groups[i] + 78 + j * 8` 3, as `&record->groups[i][78] + j * 8` 3; the group entry's counters named for the
 // call 3; the first call as `&record->groups[i][0], 45, &group->first[0]` 3; the second as `record->groups[i] + 45,
 // 32, &group->second[0]` 3 (the same code each).
+// M3 lane 3 r324 (fast with 0x198540/0x85e70 MATCH; control 3). Rank reading (temporary numbers modulo 2048): the
+// entries sum 1648/1452/1090/638 (the walking update pointer)/2 (the record parameter), the first group pair 786
+// (difference) against 586 (walking record pointer); retail needs the 638 walk on 0 or 1 and the group walk above its
+// difference, one shift of about 1410 for both. Forms: the device, entry and address copies all as memcpy 3 (the
+// numbers unchanged); the helper's index declared in its `for` 3 (unchanged); the pair loop's `long k` in its `for` 3
+// (unchanged); every loop declaring its own `long` index 4 (the sum 1726/1594/1168/780, the pair 928/728); the
+// helper as a block macro 877 (2123 B).
+// M3 lane 2 r167 (fast screens with 0x198540 MATCH; control 3): the three indices declared k, j, i 3 (same code); the
+// apply helper reading each update element into a named value (`s_input_counter value = update[i];`) 574 (2012 B);
+// the counter-group loop walking a group pointer (`group++`) 369; the last counters loop walking its update pointer
+// 149 (1850 B); the entries loop walking a record-side block pointer (`block += 8`) 404 (1775 B).
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {
@@ -669,8 +680,7 @@ bool __stdcall function_199060(long a, long b, const void *context)
 }
 
 /* the sort routines (src/unknown_13dcd0.cpp); the third parameter is never read */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 
 /* lists the active devices and the active entries, each sorted */
 // @retail 0x1990b0
@@ -687,9 +697,9 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 				devices[(*device_count)++] = i;
 		}
 		{
-			long temporary;
+			c_array_sorter sorter;
 
-			sort_4byte(&temporary, devices, *device_count, function_199010, 0);
+			sorter.sort_4byte(devices, *device_count, function_199010, 0);
 		}
 
 		*entry_count = 0;
@@ -699,9 +709,9 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 				entries[(*entry_count)++] = i;
 		}
 		{
-			long temporary;
+			c_array_sorter sorter;
 
-			sort_4byte(&temporary, entries, *entry_count, function_199060, 0);
+			sorter.sort_4byte(entries, *entry_count, function_199060, 0);
 		}
 	}
 	else
@@ -885,9 +895,7 @@ void function_199310(byte *results)
 byte g_510cb2;
 long g_510de0;
 long g_510de4;
-extern long g_510518;
-extern bool g_51051c;
-extern bool g_51051d;
+#include "online_round_state.h"
 
 long __stdcall function_73b10(long a, long b);
 void function_73ca0(byte *results);
