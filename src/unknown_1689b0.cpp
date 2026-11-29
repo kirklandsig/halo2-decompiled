@@ -2477,6 +2477,11 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // `inside` ahead of the nearest reset 568 each (same code); a diagnostic grid of 0-7 unused locals x 0-3 float paren
 // pairs on the distance's first term gives no low cell (best masked 66 at two pairs; one to four locals move the
 // frame). Body unchanged.
+// M3 lane 13 r172 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551 at 2877 B, register- and stack-masked
+// aligned 238): the prism count read once into a named local for the loop test 571 (2879 B, masked 253); the point count's
+// cap as `count = point_count; if (count > 8) count = 8;` 552 (masked 236); the edge loop's counter as a `short` 581
+// (2873 B, masked 231); the nearest test written `separation < nearest` 551 (same code); the closest point copied row by
+// row 611 (2906 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
