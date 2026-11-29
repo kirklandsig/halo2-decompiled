@@ -561,6 +561,10 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // numbers unchanged); the helper's index declared in its `for` 3 (unchanged); the pair loop's `long k` in its `for` 3
 // (unchanged); every loop declaring its own `long` index 4 (the sum 1726/1594/1168/780, the pair 928/728); the
 // helper as a block macro 877 (2123 B).
+// M3 lane 2 r167 (fast screens with 0x198540 MATCH; control 3): the three indices declared k, j, i 3 (same code); the
+// apply helper reading each update element into a named value (`s_input_counter value = update[i];`) 574 (2012 B);
+// the counter-group loop walking a group pointer (`group++`) 369; the last counters loop walking its update pointer
+// 149 (1850 B); the entries loop walking a record-side block pointer (`block += 8`) 404 (1775 B).
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {
