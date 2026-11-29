@@ -2507,6 +2507,11 @@ struct s_actor_looking_structure_view
 // &forward)` with the clamp as an if and `score = fraction * score` 128 (928 B); the i term first, then `+= k + j` 124
 // (928 B); `i + (k + j)` in one expression 142 (928 B); no `structure` local (the global read at the count and the
 // pointer) 144 (927 B). Restored.
+// M3 lane 15 r161 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the pathfinding
+// pointer through 0x298c30's file's existing forced-inline structure getter (declared here) 37 (first +0x55); a pointer to
+// the actor's location for the sector index, origin and output index (seven uses) 243 (899 B); the result declared after
+// the pathfinding lookup 32 (first +0x30); the loop test written `i != 8` 60; the selected direction bound by `vector3f &`
+// 23 (same code). A const pathfinding pointer does not convert to the header overload. Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

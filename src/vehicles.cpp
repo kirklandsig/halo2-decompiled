@@ -1530,6 +1530,13 @@ __forceinline long vehicle_round(real value)
 // M3 lane 14 r169 (h2m fast; control 4): the file's own vehicle_cross (declared ahead) at the first cross 4 (same code), at
 // the side cross 6, at both 6; the up pointer declared first among the arm's locals 4; `side` declared at the arm's top
 // beside the axis 4 (both the same code). All restored.
+// M3 lane 15 r161 (h2m fast with caller 0xefde0 at 561; control 4; S = cross3f_staged at the first cross): the rate
+// bounds copied by value into a `real_bounds` local before the clamp (the file's 0x204 bounds idiom) 111 (761 B), on S
+// 111; the success arm first (positive test, the clears in an else) with a `real_bounds const *` to the bounds 4, with
+// the projection's dot named 4; that arm order with S, the bounds pointer and the named dot 2 (left: the side cross's
+// forward.j * up.i; arm swap, one-use dot and pointer, so match-only); on that 2: no up pointer 6, a plain side cross
+// 11, the up pointer at the side cross 94 (735 B), `side` declared with the arm's vectors 2, the up pointer declared
+// first in the arm 2. All restored.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {
