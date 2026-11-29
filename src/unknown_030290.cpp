@@ -782,6 +782,11 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 // helper returning the point by value 308 (875 B); the point passed by const reference 195 (same code).
 // M3 lane 3 r313: declared (d, a, camera, ...) and returning bool with no placeholder locals, 195 -> 187 (fast and plain);
 // with 0x4ff50's double local removed that caller matches (kept since: see the score line above).
+// M3 lane 6 r258 (fast screen with 0x30bf0, 0x30710 and 0x4ff50, all MATCH; control 187): on the (d, a, camera) order, the
+// inverses used directly (no fa/fb copies, set to 1 in the orthographic arm) 202 (971 B); that with the reverse point
+// written into `b` 202; a point2f delta stored whole to the output 240 (1003 B); a two-caller inline helper building the
+// point a + sign * d and transforming it, for the forward and reverse points, 251 (980 B); the displaced point through
+// the existing vector3f_add, displacement first, 187 (same code). Body unchanged.
 // @retail 0x30830
 bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {

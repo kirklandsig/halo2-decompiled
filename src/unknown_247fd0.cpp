@@ -1195,6 +1195,15 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // on that, the kind word read into a named short first 343; the kind word named on main's body 334 (same code); the
 // collision normal read at each use (no pointer local) 334 (same code); the velocity j and k rows as `+=` 334 (same
 // code); the blend's start weight `1 - t` named once for the three rows 335.
+// M3 lane 7 r244 (fast screen with 0x247fd0 and 0x248cc0, both MATCH; control 334, aligned 246, 221 with stack offsets
+// masked; body unchanged). Reading: retail leaves the effect datum's address unfolded at both sites (`add eax, edx` then
+// `[eax + 2]` at the gate; `add eax, edx; add eax, 0x30` for the velocity, which is stored into the effect index's own
+// stack home), so neither site reads as one address expression. Forms: a function-scope effect pointer (NULL, then the
+// datum) read by the gate and by the velocity choice 419 (1633 B, aligned 235, masked 208: the velocity lookup is no
+// longer repeated as retail repeats it); that pointer for the gate alone with the velocity as it was 334 (same code:
+// the second definition folds); the velocity choice as an if/else assignment 334 (same code); the velocity's datum named
+// in its arm before the member address is taken 334 (same code); the gate's datum through a named pointer to const 334
+// (same code).
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

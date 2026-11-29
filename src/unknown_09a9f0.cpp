@@ -1201,6 +1201,22 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // `object_get` 77; the store and attach through 0xbb780 with the header test through `object_header_get` 77; the
 // creation result stored by a chained assignment (`long object_index = entity->object_index = v29(...)`) 77 (all the
 // same code as R: the getters' pool lookups merge like the macro's). Body unchanged.
+// M3 lane 2 r165 (h2m fast with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index). On R: the object read's pool data read through a dword view of the field 77 (the load
+// type does not split the two lookups); the object read's index taken from a 16-bit bit-field overlaying a copy of
+// the index 77 (folds to the mask); the clear as `if (index != NONE && flagged) entity->object_index = index = NONE;` and
+// the attach block under a separate `if (index != NONE)` 75 (160 B: threaded first, then merged); that with the flagged
+// arm returning false 75. LEAD (diagnostic shape, not retail's flow): the clear arm storing only the entity's field and
+// the attach block under `if (entity->object_index != NONE)` 53 (177 B): the object read is then retail's exactly (pool
+// data reloaded through the kept table pointer, index masked again from EAX) because its block is a join with a store
+// on one incoming edge, but the re-test stays (`cmp [edi + 8], -1`) and f takes EBP. So retail's object read sat in a
+// block that the optimiser saw as a join when it merged expressions, and a later pass removed the other edge.
+// M3 lane 2 r166 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the clear as
+// `entity->object_index = object_index = NONE;` 8 (same code); the header test indexed through `(word)object_index` as
+// well 48 (the scaled index is shared again); retail's shape (no second store, plain index) with the entity store moved
+// into both arms of the NONE test 68 (179 B: the stores are not hoisted and the lookups merge); the flag test as
+// `(... & 0x10) == 0` 8; the creation result by a chained declaration on this body 8 (both the same code). Body
+// unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
