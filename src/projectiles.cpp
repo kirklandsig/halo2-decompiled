@@ -1310,6 +1310,11 @@ real function_30bf0(vector3f *v);
 // gravity tests 262 (986 B, callers lost); the vertical test written first 216 (aligned 292); the distance test as
 // `!(horizontal <= 0.0001f && delta.k <= 0.0001f)` 208 (all seven match; not kept: it compiles to `jb`/`jae` where
 // retail has `ja`/`jbe`, another unordered result).
+// M3 lane 12 r203 (H2M_FAST with 0xfa580, the six matched callers and 0x3ea30, all MATCH; control 216, aligned 203,
+// 71 with registers masked): the horizontal root through the existing cross-file `square_root` (unknown_0259d0.cpp)
+// 216 (the same code: the link-time expansion is sunk to the test as the plain root is); every root of the function
+// through it 216 (same code); with delta.k computed beside delta.i and delta.j 217; with the gravity product ahead of
+// the root 216; every root through it with the gravity product first 216.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
