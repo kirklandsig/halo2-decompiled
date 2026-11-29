@@ -6268,6 +6268,13 @@ void __stdcall function_d6bc0(long object_index);
 // CL); that with the field index test 172 (858 B, `entries` coloured in pass 4 at 8 and given EDI), with the test on
 // the object pointer 204 (852 B); the zero test inside the do-while as `if (value04 != 0) break;` 7 (same code), with
 // the field test 172. Body unchanged.
+// M3 lane 15 r160 (h2m fast; base 29; flag recipe rebuilt 7 at 869 B, its field-test form re-measured 172). Allocator
+// ledger on the field-test form: `entries` gets +132 over eight referencing blocks (the loop top 24, three reset-counter
+// blocks 16 each, the 0x15aad0 block 28 with seven candidates) and -124 over 37 live unreferenced blocks, so 8, and
+// takes EDI; on the 7 recipe the case-1 bit temporary takes CL from the scratch rotation. Forms on the 7 recipe: the
+// flag declared at the loop body's top 7, the zero test as `!entries[i].value04` 7, the kind byte as plain `char` 7
+// (same code each), the object fetched by a ternary at its declaration 194; on main the switch's `default: continue;`
+// first re-measured 29. Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {

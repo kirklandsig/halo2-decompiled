@@ -618,6 +618,9 @@ PRIVATE __forceinline void function_1b9201(long arg_0, vector3f *arg_1)
 // (tag->seat_count > 0)` around the scan (match-only): `short i = 0;` as the function's first statement 33, after
 // `bool result = false;` 33, at the outer if's top 7; on the 7 form the guard as `i < tag->seat_count` 14, the seat
 // declared and cleared beside the index ahead of the flags test 14. All restored.
+// M3 lane 15 r160 (H2M_FAST, control 8, exclusive bound 11): the entry test as three nested ifs, inclusive 8 (same
+// registers), exclusive 11; on the exclusive bound `++i` 11 and `if (seat != NULL)` 11 (same code); the angle test as
+// one assignment (`result = angle > lower && angle <= upper`) 116 inclusive, 122 exclusive. All restored.
 // @retail 0x1b9200
 bool function_1b9200(long object_index, long prop_index)
 {

@@ -2818,6 +2818,9 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // (vehicle index #14, state #22, graph #54, numbers popped from the allocator's free list in parent order); retail's
 // state, graph, vehicle index needs the vehicle index's piece numbered above both, which only a different count of
 // split candidates or freed temporaries ahead of the split gives. All restored.
+// M3 lane 15 r160 (H2M_FAST, control 9): the function-channel value's ternary written `value != 0xff ? ... : 1.0f` 15;
+// overlay 1's +0x1f4 limit named ahead of the cross 13; the definition and the model pointers const-qualified 9 / 9;
+// the velocity declared first, ahead of the vehicle lookup, 9 (the 9s the same code). All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

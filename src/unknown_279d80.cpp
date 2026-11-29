@@ -2644,6 +2644,11 @@ void function_2818e0(void)
 // ahead of the cursor step 2 (0x288570 12); the group end declared bare at the top 2; the destination index declared
 // at the inner body's top 2; in function_288571 the count local declared ahead of the pass index and cursor 2. All
 // restored.
+// M3 lane 15 r160 (H2M_FAST with 0x27dff0 2 and the matched 0x285750, 0x288570, 0x289580, 0x28aaa0; control 2): in
+// function_288572 the flags word read and the cursor stepped as two statements 2, the bit test as `(local_2 & 1) != 0` 2,
+// the group step as `arg_5 = arg_5 + 8` 2, the shift as `local_2 = local_2 >> 1` 2; in function_288573 blend 2's
+// translation through a destination vector pointer with `+=` and its scale with `*=` 2 (same code each, every walk user
+// unchanged). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
