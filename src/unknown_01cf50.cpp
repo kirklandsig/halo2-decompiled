@@ -4108,6 +4108,9 @@ bool g_55e6bc;
 // pointers 27 (outer rows 2, middle 0, k 2,2,2,2, j 4,2,2,2: only the j levels are then off), declared ahead of them
 // 27, as a pointer to rows of four 27, with the scale per product 25, through four row pointers 948 (1291 B: the
 // outer loop is unrolled); the dot helper taking (rows, i, axis) 25.
+// M3 lane 8 r252 (fast; control 17): the matrix's first 13 reals read through the existing transform4x3f
+// (`view->forward.k` and so on) with main's accumulator rows 21; with `output[k++]` written-out sums 31, the view
+// declared right after `matrix` 31; `real const *const matrix` 17 and `constants` as a 4 x 4 array 17 (same code).
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {

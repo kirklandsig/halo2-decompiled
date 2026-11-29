@@ -283,6 +283,11 @@ __inline void quaternion_rotate_point(
 // (455 B); one temporary per operand 10 (same frame size, the second copy at another slot); the scale product
 // stored ahead of point3f_scale in the arm 45 (457 B). Still wanted: q.i above v.z without a second pointer to `a`
 // (retail reassigns the parameter itself: with a copy the operand arrives in a register and both callers change).
+// M3 lane 8 r252 (fast screen with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; control 8): `*const out` 16 (the
+// convention changes: 0x107ed0 139, 0x27a100 142); the closing sums through the existing vector3f_add 8; `temp`
+// declared below the opening brace 8; `real const &scale = a->scale` for the test and both products 4 and
+// `point3f const &offset = a->position` for the closing sums 4 (both the one-more-symbol shift: dot right, cz and cy
+// v-first; match-only); the scale reference plus a `b->position` reference for the rotate 8.
 // @retail 0x11dbb0
 void function_11dbb0(
 	real_quaternion_transform *out,

@@ -2813,6 +2813,10 @@ dword __cdecl function_131fc0(real alpha);
 // inverse_height just below (0x12940), so all four load the coordinate first; retail's bottom pair needs source[3]
 // one level lower than source[2], so something between the second and third vertex counts differently in retail.
 // Diagnostic: one to three redundant paren pairs round the second vertex's u quotient 4 each (no shift). All restored.
+// M3 lane 8 r252 (fast; control 14): half extents named for both destination rows 28; the bitmap clamps as
+// `if (!(1.0f > w)) width = w;` 405 (1717 B); `width = height = 1.0f;` chained 12 (only the first two stores swap:
+// the homes stay swapped); the bitmap's two shorts through one short pointer 369 (1727 B); both reciprocals named
+// with u as `source[x] * inverse_width`, inverse height declared first 85, inverse width first 77 (1733 B).
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -4508,6 +4512,9 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // after the two input words 279, on the 4 form 274 (the word clamp then follows the clear); the alpha selector declared
 // ahead of the input selector 24, on the 4 form 19; the word clamp ahead of both selectors 975 (4840 B); on the 4 form
 // a named copy of the span for the exponent search 4 (same code). Body unchanged.
+// M3 lane 8 r252 (fast; control 9): the word clamp as a braced block of two stores 9; `bool const extra_texture` 9;
+// mode zero's state block as `if (skip_state) ; else` 9; both selectors and the shifted word typed `dword` together 9
+// (all the same code); both selectors typed `short` 937 (+0x5b). Body unchanged.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)
