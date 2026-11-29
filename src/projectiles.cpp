@@ -1310,6 +1310,11 @@ real function_30bf0(vector3f *v);
 // gravity tests 262 (986 B, callers lost); the vertical test written first 216 (aligned 292); the distance test as
 // `!(horizontal <= 0.0001f && delta.k <= 0.0001f)` 208 (all seven match; not kept: it compiles to `jb`/`jae` where
 // retail has `ja`/`jbe`, another unordered result).
+// M3 lane 12 r203 (H2M_FAST with 0xfa580, the six matched callers and 0x3ea30, all MATCH; control 216, aligned 203,
+// 71 with registers masked): the horizontal root through the existing cross-file `square_root` (unknown_0259d0.cpp)
+// 216 (the same code: the link-time expansion is sunk to the test as the plain root is); every root of the function
+// through it 216 (same code); with delta.k computed beside delta.i and delta.j 217; with the gravity product ahead of
+// the root 216; every root through it with the gravity product first 216.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -2830,6 +2835,11 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // only natural forms were measured: the random seed read through the global at each use 395; the damage scale through
 // the projectile's own field 29 (same code); the stuck count typed `short` with the casts dropped 29 (same code); the
 // definition's count named for the inverse 29 (same code); the flag set ahead of the entry locals 40.
+// M3 lane 8 r251 (fast screen with 0x1ca690, 0xf8eb0, 0xa84e0, 0xfcea0, 0xfcbc0, 0x1697c0, 0xd6660 and 0xd6c80;
+// control 29, 0xf8eb0 1013 throughout): the collision's NONE store written right after its declaration, ahead of the
+// probe vector, 27 (statement order only); the one-pass probe loop as a plain block 332 (2129 B: retail keeps the
+// loop); its counter as `long` 290; the damage target as an if/else 29 and the probe through vector3f_scale 29 (same
+// code each). Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

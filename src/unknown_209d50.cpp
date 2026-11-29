@@ -412,6 +412,11 @@ static inline void *function_xc5914d(long thread_index, short size)
 // declared `long *const volatile` 12 (same code); the frame allocator written with a short offset local (`offset =
 // frame->size; frame->size = offset + size; return frame->data + offset;`) 41. Diagnostic: the volatile on the result in
 // place of the pointer 81 (277 B). All restored.
+// M3 lane 14 r169 (h2m fast with 0x2099f0, which stays matched; control 12): volatile-free, the frame reference, the
+// pointer and both slots in a `{}` block with the result declared outside it 95 (266 B), that with `result = NULL` first
+// in the arm 83 (277 B), with the result set in an else arm 90 (277 B); the allocator taking a thread pointer looked up
+// once, volatile-free 106 (253 B: the pool data is no longer re-read per allocation), with the volatile home 101 (294 B),
+// volatile-free with `result = NULL` first 104 (255 B). All restored.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

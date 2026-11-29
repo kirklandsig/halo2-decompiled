@@ -1527,6 +1527,9 @@ __forceinline long vehicle_round(real value)
 // registers); the else arm's axis copy written member by member on S 199 (720 B); the clamp's lower test spelled
 // `rate < lower` 4 (same code). All restored. The lead stays an existing inline with one local (on S) or four (on the
 // plain cross) used between the first cross and the side cross; none exists in the tree.
+// M3 lane 14 r169 (h2m fast; control 4): the file's own vehicle_cross (declared ahead) at the first cross 4 (same code), at
+// the side cross 6, at both 6; the up pointer declared first among the arm's locals 4; `side` declared at the arm's top
+// beside the axis 4 (both the same code). All restored.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {
@@ -2834,6 +2837,9 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // (vehicle index #14, state #22, graph #54, numbers popped from the allocator's free list in parent order); retail's
 // state, graph, vehicle index needs the vehicle index's piece numbered above both, which only a different count of
 // split candidates or freed temporaries ahead of the split gives. All restored.
+// M3 lane 15 r160 (H2M_FAST, control 9): the function-channel value's ternary written `value != 0xff ? ... : 1.0f` 15;
+// overlay 1's +0x1f4 limit named ahead of the cross 13; the definition and the model pointers const-qualified 9 / 9;
+// the velocity declared first, ahead of the vehicle lookup, 9 (the 9s the same code). All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -6768,6 +6774,12 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // (2977 B) [171, 79]. Retail loads the definition into EBP at entry but re-derives it at each expanded 0xf78e0 site and
 // passes each expanded limit through a stack temporary (`fstp [esp+0x2c]; mov reg, [esp+0x2c]; push reg`), the shape of an
 // expanded call returning a float; still the file's inlining setting (see the held lead above).
+// M3 lane 12 r203 (H2M_FAST with 0xf78e0, 0xf78b0 and 0xf8070 MATCH, control 759 at 2976 B; aligned 336, 229 with
+// stack offsets masked, 119 with registers masked): the boost case as a ternary 759 (same code); the existing 0xf78e0
+// called in place of its written-out limit for the steering case 0xd00057f (limit 8) 830 (2898 B), for 0xe00057a
+// (limit 2) 827 (2899 B), for 0xe00057d (limit 5) 828 (2903 B); the forward-speed case's clamp as `MAX(speed, 0.0f)`
+// 757 at retail's 2974 B (aligned 344: it reverses the case's arm order, where retail stores the zero arm first as
+// main's ternary does; under the bar).
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -7749,6 +7761,17 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the acceleration as a byte, the target's as a full register). Forms: a block-scoped `long` index 959 (same code,
 // still unrolled); the comparison's two sides swapped 959; `acceleration.n[i] <= 0.0f` 959; the store as a ternary
 // in both arms over a block-scoped `long` index 1066 (5123 B), over a block-scoped `short` index 1019 (5094 B).
+// M3 lane 12 r203 (H2M_FAST, control 959 at 5094 B; aligned distance 1033, 977 with stack offsets masked, 495 with
+// registers masked too). Retail's reversal loop stores every pass: the acceleration test is a byte (`mov dl, 1` /
+// `xor dl, dl`, `movzx` at the compare), the target test a dword, the keep arm falls through, and the counter is the
+// byte offset itself (`add eax, 4; cmp eax, 0xc`). Forms: the frame lead re-measured (`bool boosting`, the first
+// product into a block-local matrix) 1126 (5051 B, frame 0xdc); on it the loop as a ternary store over a block-scoped
+// `short` index 1126 (rolled; aligned 1151/791/425), the comparison's sides swapped 1126 (the acceleration test first),
+// the acceleration test as a named bool 1116 (5062 B; the loop body then is retail's but for a `dec` down-counter in
+// place of the offset compare, aligned 1156/789/412), with the arms in retail's order (`==`, keep first) 1116
+// (408); the named-bool loop over a `long` index 1118 (5126 B, unrolled again). The named-bool loop with retail's arm
+// order on main's body 1017 (5107 B, aligned 917/809/416: the best aligned structure so far, lead). Left: the frame,
+// the down-counter, and the index/offset register swap at entry.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

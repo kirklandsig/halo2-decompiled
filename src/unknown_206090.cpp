@@ -1092,6 +1092,16 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // moving-surface flag declared at the top of the function 1439; the magnitude helper's snapshot copy in its own block with
 // a named result 1368 (6211 B, frame 0x5cc: each inlined snapshot still takes a slot of its own, the five never share
 // although their ranges are disjoint); that with the shared counter 1367. Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x2056e0, MATCH each run; control 1346, aligned 1399, registers and stack
+// offsets masked 920). The impact loop at the end, read against retail: retail tests the count from a fresh pool read,
+// then reads the pool again for the element (`[data + (handle * 16 + i) * 4 + 4]`) and keeps that data pointer in a
+// stack slot for the duplicate search; it compares the stored tick against NONE before it converts the 0.2 s span; in
+// the duplicate search it loads the outer impact's two material words (`mov cx, [edi + 0x2c]; cmp [eax + 0x2c], cx`)
+// where ours loads the candidate's. Forms: the duplicate search's two word compares written outer impact first 1346,
+// only the first one 1346, the candidate's active byte read as a bool 1346 (all three the same code); the tick span
+// converted inside the condition (no span locals) 1353 (6249 B, masked 884); the list pointer formed after the count
+// test 1353 (6248 B, masked 865). The last two align better and score worse, like the earlier natural forms of this
+// loop. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

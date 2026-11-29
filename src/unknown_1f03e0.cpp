@@ -1758,6 +1758,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // arm's input scale ahead of its cross 216; the direct arm reading the input through the `input` pointer 605 (3005 B);
 // the flying arm's desired rows through it 223 (3038 B); the high-normal ground rows through it 210 (3037 B); all three
 // arms through it 619 (2992 B).
+// M3 lane 6 r257 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198, aligned 153).
+// Forms: the first arm's up axis through a two-use `vector3f const *up` local 393 (3052 B); its facing axis through a
+// two-use local the same way 393 (3052 B); the first arm's input scale from `&state->input` instead of the input
+// pointer 485 (3055 B); one function-scope `left` for the three arms 205; one function-scope `scaled` for the first and
+// general arms 501 (3057 B).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -2302,6 +2307,18 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // one-contact arm's scaled normal named through vector3f_scale 435 (2109 B, a re-measure); both 462; that arm as
 // vector3f_add_scaled(&desired, normal, -minimum, &direction) 475 (2109 B); a plain `long count = 0;` between the two
 // NONE stores 530 (2092 B; 0x1f19c0 drops to 11). Body unchanged.
+// M3 lane 3 r325 (h2m fast with 0x1f19c0, 0x1f2a80, 0x1f2e60, all MATCH unless noted; control 413, aligned 213; body
+// unchanged). Lane 2 r145's 279 lead re-measured on today's body: 279 at 2084 B (aligned 102). Reading of retail's inner
+// loop (0x1f25c0-0x1f26c2): the index is a stack cell ([esp+0x1c]) and there are two stack induction pointers, the
+// candidate for the 0x1f2e60 call ([esp+0x20]) and the candidate + 0x30 for the field reads at -0x1c, -8, -4 and 0
+// ([esp+0x14]); the request's flags word and its `>> 1` are read once in the preheader into stack cells ([esp+0x34],
+// [esp+0x30]) through EBX, and the component is reloaded from its home after the loop: the shape of a candidate indexed
+// from the list each iteration and strength-reduced, not of one stepped cursor. On the 279 lead that candidate form
+// 472 (2062 B; frame 0x60, velocity and input swap their EAX/ECX arrival registers, 0x1f19c0 103), with the normal's
+// fields read off the candidate (no normal pointer) 557 (2027 B), through a list base local 535 (2046 B), the cursor
+// kept with no normal pointer 529 (2046 B). Operand orders on the lead (same code, 279 each): the height summed
+// settings-first, the final projection as shape_dot(relative, normal), the inner dot with direction first in each
+// product; the inner dot with the i product written first 279 (aligned 98).
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

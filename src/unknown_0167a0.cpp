@@ -995,6 +995,13 @@ void function_176a0(byte *state, s_packed_shader_range const *range)
 // 80 (the block layout changes from the head); the 12/13 zeros as a loop over out[2..3] 78; both 78; every zero run (11,
 // 12/13, 14/18, 17, 20) as a loop 78; the 14/18 zeros as `out[1] = 0.0f;` then two stores of out[1] with the 12/13 pair
 // ascending 6 (the flip), with main's 12/13 pair 2 (same code).
+// M3 lane 3 r324 (fast with 0x19ca0/0x19be0/0x176a0; control 2). Why the escape costs 0x19ca0: in its remapping loop
+// retail's `mov ax, [ebx]; test ah, 8` after this call is the loop-top word read reused across the call (testing that
+// read, `packed & 0x800`, gives the same code with direct stores here, 0x19ca0 MATCH), which LTCG allows only while
+// this function's writes stay on out[]; with any pointer copy the test folds to `test byte ptr [ebx + 1], 8`. Forms: a
+// `real *zero = out + 2` pointer chained `zero[0] = zero[1] = 0.0f` in 12 and 13 2 (0x19ca0 130); that with 0x19ca0
+// testing the loop-top word 2 (0x19ca0 193, 1235 B); the 12/13 zeros as `memset(out + 2, 0, 2 * sizeof(real))` 85
+// (716 B, integer stores; 0x19ca0 keeps its match); cases 5-8 placed after case 20 76 (the block layout moves).
 // @retail 0x1b2c0
 bool function_1b2c0(byte const *state, real *out, long index, long component, long texture, long mode)
 {
