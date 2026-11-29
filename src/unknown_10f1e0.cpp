@@ -745,6 +745,11 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // for the test and the clear 146 (the count is then called at the top). Allocator view: the table is temporary #24
 // (was #25 with the hand-copied arm) and the state's back-edge piece takes the fresh number 26 after the NONE and
 // 0xffff constant pieces take the two freed numbers, so the reload order is unchanged.
+// M3 lane 8 r252 (fast with 0x113ba0, 0x113c60, which stay matched; control 2), all the same code: `if
+// (state->node_count())`; the pair-name tests as two nested ifs; `graph` declared in the loop body; the visited test as
+// `== false`; the visited set with `1` for `true`. Allocator view re-read: the NONE constant (live from the entry tests
+// to the pair tests) and the 0xffff mask (live from the entry lookups to the arms' graph lookups) are split ahead of the
+// state and take the two freed numbers 10 and 3, so the state's piece is 26, above the table's temporary 24.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
