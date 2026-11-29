@@ -573,6 +573,16 @@ s_lighting_record *function_3db00(long object_index, real priority)
 // `long` signature 85 (504 B: the helper's exit becomes a jump to the one return and the epilogues merge on ESI), as a
 // plain inline it stays a call. Diagnostic (removed): the result's address stored in a scratch global with a scalar
 // return still folds the exit.
+// andrewnakas (#1618, 11-28; reduced image with stand-in headers on r1040, only this function changed; control 77),
+// scalar forms: the found path routed by a flag (`cached || result != NONE`) 83 (all retail's but the walk's exit,
+// folded and inline); that with the exit as a `goto` to the only return 85 (the epilogues merge on ESI); one return of
+// a second index variable copied from the result at the merge, exit as `goto`, 130 at 522 B (retail's whole layout:
+// trailing epilogue, second test, both reloads in the tail, but the variable is returned from a spill of its own); that
+// with the walk writing the second variable 99, both variables 86, the exit through a fresh local 83. With the
+// aggregate return: on main's body 77, with the flag form 83 (only the exit's block inline where retail's trails), the
+// r270 held form MATCH (applied with all ten call sites in seven files). Reading: a scalar exit is either folded or
+// needs a second home; the aggregate copy is neither. Not kept: a one-member return record that changes the code is a
+// wrapper (coordinator ruling 11-28); a plain `long` return that matches would land.
 // @retail 0x3ddd0
 long __stdcall function_3ddd0(long object_index)
 {

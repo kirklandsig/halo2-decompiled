@@ -1055,6 +1055,18 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // group test reading the instance at each use (no instance pointer) 165 (first +0xe); the stage block's element 0 read
 // through its data pointer directly 117 (same code); the +0xd8 flags read after the vertex search 132; the flags read and
 // the search both ahead of the context's first store 147; the flags read between the two cache tests 149 (0x224d90 36).
+// M3 lane 16 r204 (fast with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117, aligned 56; body unchanged): the
+// head and stage ranges read as a 9-bit bit-field of a word record 117, the stage alone 117; the block-element accessor
+// as a pointer set and then advanced (`element = address; element += index * size`) 117; typed reference-returning
+// element accessors (plain forced inlines) with by-reference readers 117, with the members read in place 117 (same
+// code each: all of these fold); a typed block template with a reference-returning `operator[]` and member readers 117
+// at 545 B (the template operators stay out of line even when forced inline: three calls), with the pass tag masked by
+// a member reader 156 (556 B). Ranking read, main against the in-place fallback mask: the block pointer is 8 x n(head
+// block) = 104; the tag table is 2 x n(entry) + 2 x n(fallback) + 6 x n(head) - 1, 101 on main and 105 with the mask
+// (the 0xffff constant is then one more candidate in the entry and fallback blocks), so with the mask the table is
+// coloured first and takes ECX (the 152 form). One more candidate referenced in the head block puts the block pointer
+// first again (112 against 111); the reference chain's bound elements supply three (128 against 123), which is why the
+// chain keeps the table in EDI.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

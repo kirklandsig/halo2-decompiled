@@ -3688,6 +3688,16 @@ bool function_128c0(s_128c0_settings const *settings)
 // spilled elsewhere), retail ORs in memory (13e4b) and reloads it each row with the surface in edi (13eea). Also
 // tried, no gain: volatile locked rectangle (126, 150), volatile OR cast (98), `*(dword *)&pBits |=` and a
 // (byte *)rect + 4 spelling (same as plain: the compiler sees through them), a byte *bits local (118).
+// M3 lane 14 r170: MATCH, held as a patch because it costs the layout-sensitive 0x1c4590 and 0x24cf66 in the full
+// check (0x36580's change alone does not): the surface looked up directly (the resource wait, then the pixel lookup with
+// separate pointer, pitch, width, height and slice out-locals, as 0x24970 calls it; retail homes the pointer below the
+// pitch, which the locked-rectangle record cannot give), the write-combined bit OR'd onto that pointer, the global and
+// 0x13d50's parameter typed as the short rectangle (its callers already build that layout), and the row and the source
+// both indexed by y inside the inner loop (`((dword *)(bits + (top + y) * pitch))[left + x]`, `source[y * columns +
+// x]`). Steps: the tiled-lock flag in place of the hand OR 60 (same code); the direct lookup alone 60 (same code), with
+// a running row offset 68; the record form with a running row offset 67 (399 B); the direct lookup with the row indexed
+// in the inner loop 56, with a running offset 54; with the short rectangle 53; the row by (top + y) 53; the source by y
+// 50; both by y MATCH.
 // @retail 0x13d80
 void function_13d80()
 {
@@ -4071,6 +4081,51 @@ bool g_55e6bc;
 // here): 8; with float parentheses round the scale 4 (only the middle products of columns 0 and 3 left), two or three
 // pairs 18/14; on that 4, one more pair on any product 6-10, two 10-22. Lead: the address taken by real code elsewhere
 // (the plane globals' writers) plus one expression node ahead of the loop.
+// M3 lane 8 r251 (fast screen; control 17). Reading: retail's loop stores through a running output index, not two
+// hand-walked pointers: `output[k++]` four times per row and then `output[k - 1] += ...` gives retail's whole skeleton
+// by itself (the first store through a second register, the cursor's delayed `add edx, 4` steps, `mov esi, edx` at
+// the bottom, the counter in EDI, the projection arriving in EAX), as a compiler-unrolled inner loop over the four
+// axes or as four written-out statements. Operand model (from the back end's operand-rank view): a product loads its
+// higher-ranked factor first and a three-term sum adds its products in falling rank (a product ranks high + 2 x low
+// over eight levels); a read at offset 0 through a pointer symbol takes that symbol's number mod 8, other reads a
+// running level. Retail's i factors (matrix[1] loaded first; [4], [7] and [10] second) are levels 7, 0, 1, 2: four
+// consecutive pointer symbols starting at the function's eighth symbol, which four named axis pointers declared
+// after `scale` give with nothing else changed. Forms: nested loop storing `*out++` 149 (570 B, no row register);
+// nested with `output[4 * i + j]` 150 (593 B); nested with a per-row cursor copy 155; nested with `row[j]` and
+// `row += 4` 164 (556 B); nested with `output[k++]` 31 (587 B, every column sums j, k, i); that with the sum's terms
+// in six orders and both operand orders 31 each (same code); with `k` short 120; with the product stored and then
+// scaled in place 21; with an inner axis pointer 31, a column pointer 33, both 27; four written-out sums with
+// `output[k++]` 31; main's accumulator rows with `output[k++]` 27; the written-out sums with the plane values in two
+// one-use locals 18; with named axis pointers (forward, left, up, position) declared after `scale` 19 (column 0 is
+// then retail's; left: the second column's sum order and the j factors of columns 2 and 3), the pointers declared
+// right after `matrix` 31, `k` declared ahead of them 25, `scale` after them 27; an inline dot helper taking
+// (column, axis) 31, (axis, column) 33, (matrix, i, axis) 25, the last called with the named pointers 19; the two
+// plane globals as one two-real object 17 (same code, no exposure), with the matched 0x15720 copying that object
+// whole 17 (0x15720 110 B). Match-only or diagnostic, not kept: with pointers to the two plane globals (the r170
+// exposure) the nested `output[k++]` form 10 and the four written-out sums 20; the named-pointer form with those
+// pointers and six unused locals ahead (the symbol phase the plain form has by itself) 8. Lead: the named-pointer
+// `output[k++]` form with the plane globals exposed from outside this body; it still needs the middle row's read
+// (`[eax]`) ranked under the j components of the up and position axes but not under those of forward and left.
+// Levels decoded per leaf from the same view (units of 0x2000), same round: on the named-pointer form the outer rows
+// read at 6, the middle row (the walking pointer's offset-0 read, which takes that temporary's own number) at 6, the
+// i components at 7, 0, 1, 2 and the j / k components at 2,2,2,2 / 0,2,2,2. Retail's twelve products need the outer
+// rows at 6, the middle row at 0 to 2 and the j and k components at 0 in columns 0 and 1 and higher in 2 and 3 (or
+// the outer rows at 2, the middle row at 0, k at 2 and j at 0, 0, 4 or 6, 6). One more grouped sum moves the outer
+// rows down 2 and the middle row up 2 and lifts the j / k levels of every later column by 2 (diagnostic, the sum
+// grouped twice in every column: j 2,4,6,0, k 0,4,6,0, 19). More forms on the named-pointer base: the scale
+// multiplied into each product 19 (k 0,0,6,4, j 2,0,6,4); a `real dot` named per column 19 (same code); the sum
+// stored and scaled in place 19 (same levels); the rows through one named `rows` pointer declared after the axis
+// pointers 27 (outer rows 2, middle 0, k 2,2,2,2, j 4,2,2,2: only the j levels are then off), declared ahead of them
+// 27, as a pointer to rows of four 27, with the scale per product 25, through four row pointers 948 (1291 B: the
+// outer loop is unrolled); the dot helper taking (rows, i, axis) 25.
+// M3 lane 8 r252 (fast; control 17): the matrix's first 13 reals read through the existing transform4x3f
+// (`view->forward.k` and so on) with main's accumulator rows 21; with `output[k++]` written-out sums 31, the view
+// declared right after `matrix` 31; `real const *const matrix` 17 and `constants` as a 4 x 4 array 17 (same code).
+// M3 lane 2 r167 (fast screens; control 17). Reading: no retail instruction anywhere forms the address of either
+// depth-plane global (all 31 references are plain loads and stores, the writers 0x12a50, 0x13450 and 0x13630
+// included), so an exposure would have to come from source whose address folds away during inlining. Forms: the row
+// accumulator declared at function scope 17 and `long i` at the top 17 (the same code each); each column as one sum
+// times the scale, no accumulator, 25; `next` declared ahead of `row` 19; `long i` at the top reused by the 0.15 loop 19.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
@@ -4303,6 +4358,17 @@ void function_1eb00()
     g_4b6298 = 0;
     g_4b6294 = true;
 }
+// score 121 (was 136): the shader program is set through the existing 0x15180 wrapper, as this file's other callers
+// set it; retail expands the wrapper here (31 bytes), under this file's flags it stays a call, so the body is 732 bytes.
+// Cause of the old 136 (M3 lane 14 r170, allocator readings): the constant 1 is one allocator candidate (the flag byte, the
+// alpha-blend value, the combiner count and the program bind's dirty store), ranked 6 against 5 for the vertex-constant
+// flag mask, so it takes EBX; with any one of those uses gone (diagnostic values) or its rank two points lower (a
+// forced-ranking search) the code is retail's up to the height span (91/92). Still differs: the height span folds its
+// top operand into the subtraction where retail loads both operands into registers. Tried: the wrapper defined inline
+// (diagnostic, a held form) 136; the existing 0x1bbd0 reset helper called 177 (a call), defined inline (diagnostic) 136;
+// named width/height spans in four placements 136 each (same code); on the kept form: y right after x 119, y ahead of x
+// 82 (a statement move; aligned distance 20 -> 30), y after the extra clear 121, the height from short-cast operands
+// 121. The older notes below are in the order they were written.
 // MiniMax R (11-17): no new form, no lower score (136): this build hoists the constant 1 into ebx and pushes it (six uses of 1) where retail stores each 1 as an immediate, and the hoist shifts every stack offset by four; the height difference still folds its second operand into the subtraction where retail subtracts in registers; a 300 second permutation run over the reduced image found only a one-point gain from swapping the first two statements, which the rules do not allow.
 // MiniMax C (11-16): no new form, no lower score (79): retail's four shader programs still come from tables and caches this project does not have, so the body stays 25 bytes shorter than retail's 763 and the ratio of the two counters is still divided into xmm3 where retail divides into xmm2.
 // MiniMax S (11-15): no new form, no lower score (79).
@@ -4359,13 +4425,13 @@ void function_1eb00()
 // MiniMax I (11-14): no new form, no lower score (79): replacing the zeroed 24-float array's initializer with an explicit memset scores 119 (the body shrinks to 732 bytes against retail's 763), so the initializer stays; the rest of the difference is retail's four shader programs, which are built from tables this project does not have.
 // MiniMax R (11-15): no new form, no lower score (79): retail's four shader programs still come from tables and caches this project does not have, and the body is still 25 bytes shorter than retail's 763.
 // MiniMax R (11-16): no new form, no lower score (79): the two counters' ratio is still divided into xmm3 and multiplied into xmm4 where retail divides into xmm2 and multiplies into xmm0, and the body is still 25 bytes shorter than retail's 763.
-// score 136 (was 64): this round found no gain - retail's body builds four shader programs from tables and
+// Earlier (136, was 64): this round found no gain - retail's body builds four shader programs from tables and
 // caches that this project does not have, so the difference is a knowledge difference, not a local form.
 // MiniMax C (11-08): no new form, no lower score.
 // MiniMax D (11-14): no new form, no lower score (79): the body is still 25 bytes shorter than retail's 763, the
 // ratio of the two counters is still divided into xmm3 and multiplied into xmm4 where retail divides into xmm2 and
 // multiplies into xmm0, and retail still builds four shader programs from tables this project does not have.
-// score 79 (was 79): the ratio of the two counters is computed with the other operand order:
+// Earlier (79, was 79): the ratio of the two counters is computed with the other operand order:
 // ours divides into xmm3 and multiplies xmm4, retail divides into xmm2 and multiplies xmm0.
 // MiniMax B (11-13): no new form, no lower score (79): retail's body builds four shader programs from tables and caches
 // that this project does not have, so the difference is a knowledge difference and not a local form; the ratio of the two
@@ -4388,6 +4454,14 @@ void function_1eb00()
 // 1 removes the ebx hoist (probe only). Best match-only recipe: the g_484f68 memset before the 86 upload (89, no ebx,
 // but not retail's order). Also tried (136): a local pointer to g_484f68, memset(.., 0xf0), PSCombinerCount stored
 // last, short/long/word locals for the int differences.
+// Roasted-Codes (returned 2026-11-28, #9; reduced checker, control reproduced at 136/763 B): the two Y operands as
+// long const& conversion temporaries (long const& y_bottom = g_48564c; long const& y_top = g_485648; then
+// y = 1.0f / (short)(y_bottom - y_top)) 33 (765 B, first difference +0x13c: the ebx hoist of 1 is gone, the frame is
+// 0xb0 and Y is subtracted in registers, but from zero-extended words where retail loads dwords into ecx/edx); one owned
+// s_short_rectangle filled by memcpy from g_frame_storage.data + 0x48 and read by the X/Y differences 94 (765 B: dword
+// pair loads, but the copy spills and the frame grows to 0xbc); only the final narrowed height widened to a long 91
+// (763 B, +0x13d). LEAD, a diagnostic: a const reference bound to a converted temporary is a spelling chosen for its
+// code, so it is kept only with a full match; what is still open is retail's two dword loads.
 // @retail 0x36580
 void function_36580()
 {
@@ -4437,7 +4511,7 @@ void function_36580()
     g_484f68.PSAlphaInputs[0] = 0x20140000;
     g_484f68.PSFinalCombinerInputsABCD = 0xc;
     g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    function_15180(&g_484f68);
     function_1cc60(0);
 }
 
@@ -5213,6 +5287,11 @@ void function_1cf50();
 // extent hoisted into locals (199), hs/hc before the colour write (344), c/d hoisted above the first vertex (391).
 // Permuter (25 min on #1066, about 610 variants): 195 only with vertex-data arguments swapped and float-to-int
 // truncations; not kept.
+// Roasted-Codes (returned 2026-11-28, #9; reduced checker, control reproduced at 199/1586 B): the rotated basis as two
+// point2f values (right = { width * cosine, width * sine }, up = { height * sine, height * cosine }) with a/b/c/d formed
+// from them, the four products' operand order and every call kept, 289 (1583 B, same first difference); screen and
+// extent as the two arrays of one owned record (extent first), every use qualified and nothing else changed, 199 with the
+// same 1600 native bytes. Neither gives retail's sine read twice from its parameter slot while the cosine stays live.
 // @retail 0x484b0
 void __stdcall function_484b0(point3f const *point, real depth, real width, real height, real cosine, real sine, dword color)
 {
@@ -6616,6 +6695,15 @@ dword g_4b8430;
 // entry struct and the split index test go with it (the split test alone is 125, under the keep bar). Code back to
 // main.
 // MiniMax R (11-17): no new form, no lower score (127): the model's read is still folded into a single load here, where retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float reloads comes in the other order; the reference form that materialises the entry's address reaches 2 but is a match-only form this function does not reach.
+// M3 lane 14 r170 (fast screen; the plain body reads 137 now, every instruction after the model read shifted one slot by
+// retail's lea + separate load): the reference form rebuilt on the project's tag reference record (the entry bound to a
+// const reference, the part index's sign test ahead of the geometry load) 10, with a file-local entry record 10 (same
+// code; the body has changed since the 2 above). What the 10 is: after the else arm's call and each grow call retail
+// reloads the basis's forward k ahead of forward j (and in the third row k, a row product, j, size); the reloads follow
+// the split pieces' numbers, here j's piece 71 and k's 78 from the freed-number list, so one fewer or one more piece
+// ahead of them would flip the first pair. Plain forms: a one-use typed pointer to the entry 137, the table typed as
+// tag references 137 (same code). On the reference form: the alpha offset and scale read at the use 479 (2381 B), the
+// light products written in the row 441 (2420 B), the size computed after the basis 371 (2393 B).
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)

@@ -1198,6 +1198,13 @@ struct s_collision_result_buffer_1697c0
 // or pitch-local/yaw-wrapper) 153 (1427 B, +0x3f: reproduces retail's exact {draws, pitch_sine, yaw_cosine} vs
 // {pitch_cosine, yaw_sine} transfer-slot swap, only magnitude coalesces with the wrong slot); separate/scoped/asymmetric
 // trig pairs on actor_looking_normalize3d 246/246/246/246/253 (1423 B); single reused sine/cosine 248/129.
+// M3 lane 2 r166 (fast screen with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH, 0x297d30 23; control 239): the
+// fallback test written `best_fraction > 0.f && !clear` 239; the collision buffer, the candidate or the ray declared at
+// function scope 239/239/239; the pitch axis length named before its zero test 239 (all the same code). Re-built lane GA
+// r38's lead (one reused sine/cosine pair at the call site, the header normalizer, the best vector first, the collision
+// index before the ray) 124 at 1423 B: the head is then a pure register renaming (zero XMM1 for retail's XMM2, the pitch
+// axis j XMM2 for XMM1, i XMM7 for XMM5) and the yaw trig homes are swapped; a forced-ranking search of 24 single
+// decisions on it gives 103 at best, so it stays a lead (match-only: the wrapper's body by hand). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2493,6 +2500,13 @@ struct s_actor_looking_structure_view
 // best score first 25; the structure view read ahead of the actor lookup 40 (first +0x1b); the angle written
 // `0.785398185f * (real)i` 23. Lane 3 r277's merged helper (sine, dot, cosine) re-measured on today's 0x296e60: this
 // function 6, 0x296e60 239 -> 295 (1439 B), so still not kept. Restored.
+// M3 lane 2 r165 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Rank reading:
+// the score's three products sort by forward's member symbols (k numbered at its clear, then j and i at the score), so
+// any spelling that mentions forward's members directly keeps i, j, k; retail's i, k, j needs j numbered ahead of k.
+// Forms: each score product wrapped in a `(real)` conversion 62 (diagnostic); the score as `dot3f(&directions[i],
+// &forward)` with the clamp as an if and `score = fraction * score` 128 (928 B); the i term first, then `+= k + j` 124
+// (928 B); `i + (k + j)` in one expression 142 (928 B); no `structure` local (the global read at the count and the
+// pointer) 144 (927 B). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

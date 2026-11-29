@@ -2255,6 +2255,17 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // 5 and at the write block's top 5 (same code, the pointer folds); a named write handle 114 (917 B: the write is then
 // retail's, the close loses its `mov ecx, eax` copy); on that, the close's argument as an explicit copy 114 and the
 // close test through the record's handle field 114.
+// M3 lane 16 r204 (fast with 0x213800 and 0x2149c0, both MATCH; control 33; lane 9 r132's 5 form rebuilt at 5; body
+// unchanged). Allocator scores read on the 5 form: a candidate born from a call's result prefers EAX (the task node),
+// copy-related candidates prefer each other's register, and the write's flags candidate has no score, so it takes the
+// first free register. On the 5 form: the write's task result named and unused 5 (same code), named and tested with the
+// count (diagnostic) 120 (the task is kept in ESI across the wait, the flags zero stays in EAX); the write nested as the
+// first argument of a wait helper taking the task and the done flag 5; the write's wait through a helper with a named
+// completion local (three reads) 5; the write through a file-local helper taking the handle by const reference, the
+// flags by value and the count by reference 5, that with a bare `0` for the flags and `sizeof` for the size 5 (same
+// code each); the flags passed as a bare `0` through the converting constructor at the call itself 133 (the argument is
+// then built in its stack slot: a slot push, the slot's address in EDX and a store through it; the handle goes to EDX
+// and the close's copy is lost).
 // @retail 0x213970
 void function_213970(void)
 {

@@ -104,6 +104,26 @@ bool function_7af40(s_type_99af70 const *address);
 // initialised at its top 46 (115 B, 0x7af40 25). The result started from the 0x7af40 call, cleared under it and set by
 // the low-byte test 43 (117 B); the sete-form tail as `result = (byte)output ? result : true;` 14 (the if-form's code,
 // callers lost). All restored.
+// M3 lane 1 r182 (fast screen with the six callers/peers; if-form 14, address EDX). Ledger on the if-form: the swapped
+// field (56) takes ECX first, then the inlined counter (31, its latch counting the hoisted bound 8) takes ECX ahead of the
+// address (30), which gets EDX; one more candidate in the entry, length-load, ipv4-test or swap block would lift the
+// address by 2. On the if-form: a redundant `address_length != NONE &&` ahead of the length test 46 (119 B, not folded);
+// `function_7af40(address) != false` 14; the length test as `address_length - 4 == 0` 46 (112 B); `(long)` casts on
+// the length test 14; 0x7af40's ipv4 case as `result = !!address->ipv4_address;` 14 (0x7af40 still MATCH). All
+// restored.
+// M3 lane 8 r253 (fast screen with 0x7af40, 0x7af80 and the eleven callers of the two; control 26, if-form 14).
+// Ledger of the if-form by block (n = candidates referenced there): entry n 4 = result, zero, the address, the output
+// pointer; length load n 4 = the address, the length word, its sign extension, the constant 4; ipv4 test n 3; swap
+// n 4 = the address, the value, the output pointer, zero; counter start n 2 (counter, zero); latch n 2 (counter, the
+// bound 8). The address's rank less the counter's is 2 x entry + 2 x length load + 2 x ipv4 test + 2 x swap - 5 (the
+// length compare blocks) - 3 x counter start - 10 x latch = -1 and has to be +1; the length word kept in SI ranks only
+// 1, so a new candidate can sit in the entry, length-load or swap block alone. Forms on the if-form: a named pointer
+// to the length field for this function's own test, declared first, between or after the two locals 43 each (114 B:
+// the address takes ECX and the counter EDX as in retail, but the test no longer shares the inlined switch's read, so
+// the length is not held in SI; 0x784a0, 0x7ab60, 0x7acc0 and 0x7acf0 lost), on the sete form 48 (110 B); the same
+// pointer inside 0x7af40 for its switch 14 (folded; 0x7af40 MATCH), in both functions 43; 0x7af40's null test spelled
+// `!= NULL` 14; re-measured: a named value local 16, an inline byte-swap helper 16, a named swapped local stored and
+// tested 28 (119 B). All restored.
 // @retail 0x7aec0
 bool function_07aec0(s_type_99af70 const *address, dword *ipv4_address)
 {

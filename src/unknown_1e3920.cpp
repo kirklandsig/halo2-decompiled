@@ -1419,6 +1419,12 @@ void function_1e3b60(long actor_index);
 // 0x25d690 test on the held node instead of a fresh datum lookup 430 there (1616 B, retail's length, but retail does
 // look the datum up again there, so not a lead); the tail's state test written first 404 (same code); the release
 // pair in its own braces 404 (same code). The actor index stays a stack argument in each. Still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r171 (fast screen with 0x262ba0, 0x263210, 0x264210, 0x264330, 0x265680; 25 here in every form; 0x262ba0
+// control 404 at 1624 B). Retail's 0x262ba0 holds the actor index in EBX from its entry and has 0x2641c0's body expanded
+// (no call there). Forms: 0x2641c0's existing noinline declaration dropped (measured, put back) 25 here, 0x262ba0 509
+// (1696 B), and the matched 0x264210 lost (114 at 139 B: it expands there too); in 0x262ba0 the three sampling flags in
+// one chained store 405, the counter reset ahead of the flag stores re-measured 405, main's volatile maximum as a plain
+// word or a plain short 432 / 432. Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

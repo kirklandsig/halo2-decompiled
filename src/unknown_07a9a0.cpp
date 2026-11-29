@@ -1984,6 +1984,15 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // computed ahead of the type-5 scan 866 (2784 B, 0x73530 8); `adding_group` declared beside `result` at the top 881;
 // the histogram declared bare and cleared by memset 892 (2764 B); teams and team size in one declaration 871 (same
 // code); the first two together 874 (2796 B, 0x73530 8). Body unchanged; still the link's inline split.
+// M3 lane 11 r183 (h2m fast with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250 and 0x631f0, all
+// MATCH; control 871 at 2780 B, aligned 1016, masked 415). Local shapes read from retail's lower half, each measured
+// alone: the party histogram as 16 longs (retail clears and increments dwords) 911 (2748 B, aligned 997, masked 379),
+// declared bare and cleared by memset 936 (2716 B); the balance result as `if (!balance(...)) result = false;` (retail
+// tests AL and stores it to the result byte) 905 (2752 B); both 932 (2720 B, aligned 990); a pointer to the output's
+// imbalance used for the call, the zero store and the excess test (retail keeps that address in ESI) 904 (2764 B,
+// aligned 1074); all three 898 (2764 B). Each shortens the body further from retail's 2828 B while the opening stays
+// displaced, so the score rises. Still BLOCKED on the link's inline choice for the opening 0x192e60 call. Body
+// unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
