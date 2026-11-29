@@ -210,6 +210,16 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // flag/async-first arms 35; shared final assignments 38; shared lower bound
 // 39; shared compared value with rejection label 40, without rejection 95.
 // Original retained: 476 bytes, as in retail.
+// M3 lane 12 r201 (fast screen; control 1). Reading: retail's async `cmp; jmp` into the sync chain's lone `jg` block is a
+// tail merge of two branches with the same condition and targets; ours keeps `jle` to the accepted arm. Forms: final
+// arms swapped 36; an `accepted` flag 36; the two tests as one ternary condition with the flag 20 (483 B, setg), without
+// the flag limited-first 20 (483 B), accepted-first 44 (483 B); one `||` condition setting the flag 35 (the merge happens,
+// but the sync chain jumps into the async block and the limited arm follows it), with the arms swapped 35, with an
+// accepted flag 35, without a flag 35; the `||` condition in limited polarity without a flag 1, with a flag started false
+// 1 (retail's layout, no merge); a shared flag store reached by a goto into the async arm 35, into the sync arm 1; the
+// async disjunct first 39; the result arms written out per case (no flag) accepted-first 38, limited-first 37 (the async
+// block then jumps into the sync chain's last branch as retail, but the limited arm follows the chain), mixed 37 / 38;
+// the async case first with per-case arms 41 / 41.
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {

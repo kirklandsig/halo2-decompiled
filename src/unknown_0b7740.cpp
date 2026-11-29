@@ -1642,6 +1642,10 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // a copy written in this body is propagated away. Forms: the node argument cast to `short` 20; the matrix lookup through
 // `long object_index = parent_index;` 20 (same code); that with the defaults in an else arm 18 (1394 B), with the flag
 // read first as well 18.
+// M3 lane 12 r201 (fast screen with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B; still BLOCKED-BY 0xb8bd0): in the
+// no-model arm the declarations ordered parent, index, flag 20 (same code); flag, index, parent 22; index, flag, parent 22;
+// parent and flag as conditional initialisers on the index through the accessors (no if) 45 (1391 B); one parent-object
+// local with the flag read first, then the matrix through object_node_matrix 43 (1390 B).
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

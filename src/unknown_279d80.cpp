@@ -2639,6 +2639,11 @@ void function_2818e0(void)
 // its source named (`quaternionf const *source = &g_504430.rotation`) 309 (1685 B); its destination bound by
 // `quaternionf &` 352 (1685 B); in node_destination_get the mapped index as `short` 367 (1691 B, 0x27dff0 382, 0x285750
 // 390, 0x28aaa0 249), as `long const` 2, the bounds test as two nested ifs 2 (both the same code). All restored.
+// M3 lane 3 r323 (fast screen with 0x27dff0 and the five matched walk users; control 2): in function_288572 the flags
+// word declared bare at the top (after `local_1`, or ahead of `local_0`) and assigned in the loop 2/2; the flags shift
+// ahead of the cursor step 2 (0x288570 12); the group end declared bare at the top 2; the destination index declared
+// at the inner body's top 2; in function_288571 the count local declared ahead of the pass index and cursor 2. All
+// restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1415,6 +1415,10 @@ void function_1e3b60(long actor_index);
 // noinline declaration dropped 509 there (0x264210 still expands it, 114). Retail calls 0x25c820 at the release block
 // (case 1's call tail-merged into it) where our link expands it, so the actor index stays a stack argument: BLOCKED-BY
 // 0x262ba0 (the link's inlining limit at 0x25c820's release site).
+// M3 lane 14 r168 (h2m fast with 0x262ba0, control 404 at 1624 B; 25 here in every form): in 0x262ba0, the loop tail's
+// 0x25d690 test on the held node instead of a fresh datum lookup 430 there (1616 B, retail's length, but retail does
+// look the datum up again there, so not a lead); the tail's state test written first 404 (same code); the release
+// pair in its own braces 404 (same code). The actor index stays a stack argument in each. Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

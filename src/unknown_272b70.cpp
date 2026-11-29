@@ -2470,17 +2470,46 @@ long function_276dd0(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline bool function_276381(long arg_0, s_unit_request *arg_1)
+/* sends a unit a request of type 0x24 with every other field clear; the request is this helper's own local
+   (see the note at 0x276380) */
+PRIVATE inline bool function_276381(long unit_index)
 {
-	arg_1->type = 0x24;
-	return function_e6900(arg_0, arg_1);
+	s_unit_request request;
+	memset(&request, 0, sizeof(request));
+	request.type = 0x24;
+	return function_e6900(unit_index, &request);
 }
 
 /* whether an actor an ai index names runs the command script named */
-// score 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// MATCH (105 B). The request is the helper's own local, and the unit index is the helper's argument, so the index is
+// read outside the block that declares the request. Retail's order is the same instructions as before with the unit
+// load free to sit among the request's zero stores; the earlier body kept every zero store behind that load.
+// Why: the scheduler orders a load against the stores of an escaped local only when the load's alias group lists that
+// local, and (measured with small test programs, `h2m trace --order` prints the group of every load) a load's group
+// lists the escaped locals whose declaring block is open where its base pointer is formed. Read in the request's own
+// block, the unit load listed the request (lane 12's "memory edge" below); read as the argument of the inline that
+// owns the request, it lists nothing. Measured in the reduced image with 0x272b70, 0xe6900 and 0x1ac270 matched each
+// run: the body before 7; the request in a nested block of its own inside this function, the helper unchanged,
+// MATCH; this form MATCH; this form with the helper `__forceinline` MATCH.
+// Earlier at 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 7 at 105 B, first difference +25; the
+// forms below are check.py --fast runs on reduced images, so their scores are diagnostic): the actor named through
+// actor_datum_get, the request cleared, then actor->unit_index passed 16 (+17; the actor pool's data load then waits
+// behind all eight clear stores, where retail loads it early); the uninitialised request declared at function scope
+// after the result's initialisation 7 (+25, the same schedule); the admitted-actor arm as a guarded do-while(false)
+// that breaks on a NONE actor 272 of 300 B (+14; more callee code is inlined); the two outgoing values in a record
+// local to the body, the unit field assigned before the memset, 30 of 109 B (+2; the frame grows from 0x20 to 0x24 and
+// the address-against-clear schedule stays).
 // DL209: Byte/char/short/long results born after actor lookup, constant false or actor-admission
 // produced: 28/29/28/29/28/37/28/34. All remove the saved BL lifetime and regress; original result
 // restored.
+// M3 lane 12 r201 (fast screen with 0x272b70/0xe6900, both MATCH; control 7). Scheduler reading: the unit load keeps a
+// memory edge ahead of the first zero store (a load before frame stores of the escaping request), so the lookup chain
+// inherits the store chain's height (the mask ranks 36 against the zeroing xor's 29) and is emitted first; retail's
+// interleaving fits the same instructions with no such edge. The matched 0x1ac270 (lookup, then clear) keeps that edge in
+// retail too. Forms: the clear ahead of the lookup re-measured 16 (the pool's data load then waits for every store); that
+// through the slot handlers' actor view 16; the lookup through that view in place 7 (same code); the clear first with the
+// type store and the 0xe6900 call written out 16, through the actor view 16; the request initialised `= {0}` 28.
 // @retail 0x276380
 bool function_276380(long ai_index)
 {
@@ -2488,10 +2517,7 @@ bool function_276380(long ai_index)
 	long actor_index = function_272b70(ai_index);
 	if (actor_index != NONE)
 	{
-		long unit_index = actor_datum_get(actor_index)->unit_index;
-		s_unit_request request;
-		memset(&request, 0, sizeof(request));
-		result = function_276381(unit_index, &request);
+		result = function_276381(actor_datum_get(actor_index)->unit_index);
 	}
 	return result;
 }

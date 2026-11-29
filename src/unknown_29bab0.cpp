@@ -1077,6 +1077,17 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // a ternary in each 722 (3514 B); local_24 and y set in each arm of an if (second arm `0.0f - local_23`) 719 (3502 B);
 // the same with `-local_23` 719; y assigned before x from local_24 706 (3499 B, first difference +0x4e); offsets
 // written distance-first 462 (same code). local_8 stays at +0x8c in all of them.
+// M3 lane 7 r242 (reduced-image screen with GB15's companion list, 0xf8db0 added for the first form; control 462). Rank
+// reading (pass 2) of the opening normalize: the copy's i ranks as symbol 612, the reciprocal 613, j 630 and k 631, so
+// the squares sort k, j, i and the scale takes the reciprocal first only in the i row (retail's scale); retail's
+// squares (i, k, j) would need i above k above j while its scale needs the reciprocal between i and j, so retail's
+// length and scale cannot read the same member symbols. Forms: the existing externally linked normalize of 0xf8db0's
+// file (squares written j, k, i) through a declaration 765 (3502 B, first +0x60: the squares stay k, j, i); the copy
+// filled member by member j, k, i with that normalize 558 (squares and stores i, k, j as retail, but the loads follow
+// the fill and the scale takes the reciprocal first in every row); a same-file normalize with j, k, i squares
+// (diagnostic, a new helper) 763 (squares unchanged: the aggregate copy numbers the members); the copy as a separate
+// assignment after the declaration 462 (same code); the copy through the existing vector3f_assign of the three members
+// 664 (3499 B, first +0x60).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
