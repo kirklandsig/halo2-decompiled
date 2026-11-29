@@ -437,6 +437,18 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // width first 14 on main, 12 on the pointer form, corner [1]'s so 12, corner [2]'s x copied from corner [1] 12 (all the
 // same code: the sums are canonicalised); the half height computed ahead of the half width 24; the pulse call after
 // the half extents 53. All restored.
+// M3 lane 4 r276 (fast screen with 0x2008fc 0x200891, both MATCH; control 14, the sprite pointer form 12). Allocator
+// reading on main's body: the half-height local is a first-pass candidate (rank 162: its copy, the `y - h` use, the
+// in-place `h + y` and one store, nine units in the draw block of 18 candidates); the advance product and the stepped x
+// come out of one web that crosses the calls, is not coloured in the first pass and is split, its draw-block pieces
+// ranked 144 and 162 in a second pass, so the half height has XMM3 before the x piece is looked at. Retail's pair
+// therefore needs the stepped x ranked above 162 in the first pass (not part of a call-crossing web), not only a
+// broken tie. Forms: all 47 other orders of the eight corner stores (the 24 corner orders, x first or y first in
+// each) best 16 ([0], [1], [3], [2], x first), then 17, 17, 18, 18, 22 (six), 32 and above (846-852 B from 71 up); a
+// named advance used by both steps, declared bare between the half extents, ahead of them or initialised after them,
+// 55 each on main and 53 each on the sprite pointer form (the pulse call sinks); the same three with the pulse bound
+// by `real const &` 14 / 14 / 14 on main and 12 / 12 / 12 on the pointer form (this body's and the pointer form's
+// code: where the advance is declared does not move the pair). All restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

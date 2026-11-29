@@ -2415,8 +2415,7 @@ struct s_1e4e0_record
 extern dword g_4b8348;
 extern real g_4b8494;
 void function_35aa0(void);
-typedef bool (__stdcall *t_sort_2byte_compare_function)(word, word, void const *);
-void sort_2byte(void *unused, word *elements, unsigned long count, t_sort_2byte_compare_function compare, void const *context);
+#include "array_sort.h"
 
 struct s_depth_sort_record
 {
@@ -2572,8 +2571,8 @@ void function_1e370(void)
 	for (long i = first; i < g_4b6280.count; ++i)
 		indices[i - first] = (word)i;
 	{
-		long scratch;
-		sort_2byte(&scratch, indices, g_4b6280.count - first, function_1e700, g_4b6280.records);
+		c_array_sorter sorter;
+		sorter.sort_2byte(indices, g_4b6280.count - first, function_1e700, g_4b6280.records);
 	}
 	for (long i = 0; i < g_4b6280.count - (long)g_4b6280.unknown04; ++i)
 	{
