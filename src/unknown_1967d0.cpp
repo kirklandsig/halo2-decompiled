@@ -554,6 +554,13 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // `record->groups[i] + 78 + j * 8` 3, as `&record->groups[i][78] + j * 8` 3; the group entry's counters named for the
 // call 3; the first call as `&record->groups[i][0], 45, &group->first[0]` 3; the second as `record->groups[i] + 45,
 // 32, &group->second[0]` 3 (the same code each).
+// M3 lane 3 r324 (fast with 0x198540/0x85e70 MATCH; control 3). Rank reading (temporary numbers modulo 2048): the
+// entries sum 1648/1452/1090/638 (the walking update pointer)/2 (the record parameter), the first group pair 786
+// (difference) against 586 (walking record pointer); retail needs the 638 walk on 0 or 1 and the group walk above its
+// difference, one shift of about 1410 for both. Forms: the device, entry and address copies all as memcpy 3 (the
+// numbers unchanged); the helper's index declared in its `for` 3 (unchanged); the pair loop's `long k` in its `for` 3
+// (unchanged); every loop declaring its own `long` index 4 (the sum 1726/1594/1168/780, the pair 928/728); the
+// helper as a block macro 877 (2123 B).
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {
