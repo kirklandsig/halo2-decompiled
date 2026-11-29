@@ -9767,7 +9767,7 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // row, gives retail's 0x17c frame but measures 531 at 2205 bytes: this build then holds the weapon definition in EDI and
 // the aim in ESI where retail has them the other way round, and the two products of the ray sum come out in the other
 // order; the named range local stays.
-// score 344 (was 388): the body is retail's 2229 bytes. Still differs: retail keeps the tag table in ESI and the pool
+// score 132 (was 344): the body is retail's 2229 bytes. Still differs (at 344): retail keeps the tag table in ESI and the pool
 // in EDI from entry (the pool's data pointer re-read at the weapon and parent lookups) and NONE in EBP for the slot
 // compare, where this build reads the pool first into a scratch register and re-reads the pool global later; the j and
 // k ray rows' product order; the point and normal copy order; the 0xcfc90 arm (inline after 0xa9260 in retail, moved
@@ -10118,12 +10118,29 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // The slot through the existing unit_weapon_in_slot on the unit pointer 388 (the earlier code), with the definition's own
 // lookup first 344, on the helper's own view lookup 344 / 344 (the kept form's code each time): the code follows only
 // whether a second lookup of the unit stands in the entry block.
+// M3 lane 1 r183 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; full check confirmed, nothing
+// lost): 344 -> 132 at retail's 2229 B. Kept: in the boarding branch the hit index is set to the parent only inside the
+// seat-flag test (the parent read at each use), which gives retail's branch exactly (no store of the hit index there,
+// the parent index held in ECX to the join, the tail's NONE values as immediates and the 0xcfc90 arm inline after
+// 0xa9260): 333 (2219 B); on it, the definition through its own lookup from the unit index and the weapon through
+// function_cbd50 give retail's entry (the tag table in ESI and the pool in EDI from entry, NONE in EBP at the slot
+// compare): 132. Still differs: 0xcbd50's lookup is not shared with the unit pointer (ours re-reads the data pointer
+// and the element where retail reads the slot and the weapon through EBX), so the loops' padding differs; the ray rows'
+// product order (retail: the aim component ahead of the reach in each third product, up ahead of across in the j and k
+// rows); the order of the damage direction and position stores. Tried: on main the weapon through function_cbd50 alone
+// 388; the tail's player test through unit_get_player_index twice 344 (same code); the hit seat as a byte 344 (same
+// code); on 333: a pool local for the entry, weapon and parent lookups 470; function_cbd50 alone 395; the definition's
+// own lookup with unit_get_current_weapon 333 (same code); on 132: the definition declared ahead of the unit pointer
+// 132 (same code); unit_weapon_in_slot through the view getter 333; the slot through its own lookup 132 (same code); a
+// named reach local ahead of the fan 563; the unit pointer declared after the weapon 522; unit_weapon_in_slot on the
+// unit pointer 333 (every form whose weapon lookup merges with the unit pointer gives the 333 allocation). A
+// forced-ranking search over 20 decisions on 333 found nothing lower.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
 	s_unit *unit = UNIT_GET(unit_index);
-	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
-	long weapon_index = unit_get_current_weapon(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
+	long weapon_index = function_cbd50(unit_index, unit->current_weapon_index);
 	c_type_47f957 material_index(g_47d8e0);
 	point3f point = unit->position;
 	vector3f normal = *g_4687b0;
@@ -10246,12 +10263,12 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 	}
 	else
 	{
-		hit_index = unit->parent_index;
-		if (hit_index != NONE && unit->parent_seat_index != NONE)
+		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 		{
-			s_unit_definition *parent_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(hit_index));
+			s_unit_definition *parent_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index));
 			if (TEST_FIELD_BIT(UNIT_SEATS((byte *)parent_definition)[unit->parent_seat_index].flags.bit11))
 			{
+				hit_index = unit->parent_index;
 				damage_index = definition->unit.boarding_melee.boarding_melee_damage.tag_index;
 				self_damage_index = definition->unit.boarding_melee.boarding_melee_response.tag_index;
 				long graph_index = parent_definition->object.model_tag_index;
