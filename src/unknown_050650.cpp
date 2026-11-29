@@ -2488,6 +2488,11 @@ struct s_actor_looking_structure_view
 // before its test 144 (928 B); both 141 (927 B); the in-place helper's rows written scalar-first (`cosine * vector->i`,
 // `sine * cross_i`) 23 and its projection written versine-first 23 (both the same code). Diagnostics: one unused
 // initialised long at the top 33; a no-op `* 1.f` on the angle 132 (928 B). Restored.
+// M3 lane 8 r250 (fast screen with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the direction
+// counter declared ahead of its for statement 23; the best index and best score declared ahead of the candidate array 23,
+// best score first 25; the structure view read ahead of the actor lookup 40 (first +0x1b); the angle written
+// `0.785398185f * (real)i` 23. Lane 3 r277's merged helper (sine, dot, cosine) re-measured on today's 0x296e60: this
+// function 6, 0x296e60 239 -> 295 (1439 B), so still not kept. Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
