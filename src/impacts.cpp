@@ -2466,6 +2466,18 @@ s_impact_component_iterator g_5021bc;
 // impact data and the output index grouped in a record local to the body 163 (685 B, first difference +2, frame
 // 0x50); the second component and the impact data grouped in a request record, the component lookup stored into it,
 // 208 (687 B, first difference +2, frame 0x50).
+// M3 lane 12 r203 (H2M_FAST with 0x226a60 and 0x226f80 MATCH, control 162; aligned 57, 12 with registers masked).
+// Ledger of the outer walk: the bitmap pointer 32 (its scan-body block counts four candidates, two of them the
+// constants 1 and 0x1f), the pool 26, the high-water count 20; a forced-ranking search with the pool above the bitmap
+// gives retail's outer registers (153, first difference +0x85), and the component ranked below the second component
+// gives 150. The pool needs one more candidate in the found arm (where the datum index is formed), which a datum-index
+// local gives only by taking a stack cell (151 at frame 0x50, as round GA r29). Forms: the walk through data_iterator.h's
+// datum iterator (the do/while scan), the component read back from the global after the test 162 (same code); the
+// count ternary 162 (traced: the component 208 against 180, unchanged order); that walk with the count ternary and the
+// sibling 0x2264a0's impact pointer ahead of the store 164 (198/198 instructions, register-only: aligned 41, 5 with
+// registers masked, all from the rotations). Lead: on that 164 form the component ranked 208 -> 179 alone gives 18,
+// with the bitmap pointer 32 -> 25 as well 9 (two forced decisions); the 9 left are the second component's index in
+// ECX where retail has EDX (a third decision). No source form found for any of the three.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

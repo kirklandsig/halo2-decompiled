@@ -1189,6 +1189,11 @@ extern "C" void _ReadWriteBarrier(void);
 // the load into the entry block); the slot parameter reassigned to the point's address in the flags arm 6 (same code).
 // Allocator view: the slot is one candidate over B2..B3; any candidate that covers B1 conflicts with B1's pool and data
 // temporaries at block granularity, which is why every anchored form sends the data base to ESI.
+// M3 lane 12 r202 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags read through a seat-selection
+// pointer at +0x1c (0x1ba5c0's view) declared at the top 6 (folds, same code), without the barrier 44; the point's
+// address named at the top and copied through it 6; the state cast declared after the lookup and the barrier 6 (same
+// code); the barrier moved ahead of the lookup 44 (208 B). A forced-ranking search over 30 scheduler decisions finds no
+// match: the slot's load is not in the entry block's region at all. All restored.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

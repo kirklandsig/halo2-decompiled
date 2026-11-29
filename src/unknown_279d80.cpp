@@ -2296,6 +2296,13 @@ void function_27dd10(void)
 // test through a named bool 2 (0x289580 78); the flags shift as `(dword)local_2 >> 1` 230 (1742 B, every walk user
 // regresses); function_288573 given `local_4` in both calls (the lookup sets it to the node index for kind 0) 2 (0x288570
 // 3); orientation_scale_blend with the difference named 2 (same code). All restored.
+// M3 lane 12 r202 (h2m fast with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2). Split reading: the pair is pieces 24 (count) and 52 (pass 0's flags), handed out in one split pass from
+// the free list 25, 24, 17, 55, 52, 44, 42, 15, 12. Forms: function_288571's counters each reset just ahead of their own
+// pass 380 (1747 B, every walk user regresses); pass 0 given the settings global's node count by value with the clamped
+// count read after it 286 (1742 B); function_288572's destination index declared at the inner loop body's top 2 (same
+// code); the output cursor declared ahead of the in-place flag 2 (0x288570 3, 0x289580 78); node_flags_test returning
+// its test directly 2 (same code everywhere). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

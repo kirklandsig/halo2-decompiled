@@ -5006,6 +5006,12 @@ struct s_weapon_projectile_creation
 // (5197 B); the inherited-speed clamp compared with a double zero 1168 (5165 B). A forced-ranking search over the
 // zero's web (ours one xmm7 web across both loops, ranked 202/272) found no single ranking or cut that moves the
 // count: the frame (0x1ea4 against 0x1e98) still decides every stack offset.
+// M3 lane 12 r203 (H2M_FAST with 0x1055b0 MATCH, control 1121; aligned 1177, 740 with stack offsets masked, 508 with
+// registers masked too): the rotation helper's dot through the existing dot3f 1121 (same code); the rotation in place
+// as matched 0x1055b0 spells it (dot3f, three named cross terms) 1190 (5150 B; aligned 940/633/386); in place with the
+// i row's cross term at its use and cross_j, cross_k named 1211 (5146 B; aligned 900/633/398); with cross_k named
+// ahead of cross_j 1219 (5131 B); the 1211 form with the actor call written in both arms of the bit-8 test (retail
+// pushes the three out pointers in each arm and merges the call) 1190 (5144 B; aligned 980/651/403).
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
