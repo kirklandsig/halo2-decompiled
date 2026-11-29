@@ -4775,6 +4775,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // four wall crosses through cross3f 571 (2712 B, aligned 392); the clamp-arm crosses only 567 (2712 B, aligned 387); the
 // pitch rows on the field (no heading pointer) 540 (2737 B); the heading pointer named at the top of the mode-6 block 527
 // (aligned 403). Body unchanged.
+// M3 lane 3 r325: the reduced image builds this body as the full build does (569 at 2722 B, first +0x4e, aligned 437)
+// once 0x11dbb0 and that callee's other two callers, 0x107ed0 and 0x27a100, are listed with it; without them 0x11dbb0
+// takes another convention there and this body gets the 0x7c frame the earlier rounds saw (605). Fast trials on that
+// image (0xdd360 and 0xe1c40 MATCH in each): `special` as a bool from the comparison 645 (2735 B, frame 0x7c), as a
+// byte 645 (same code), as a bool started false and set under the test 595 (2739 B), the state's name read into a
+// local for both tests with the bool 614 (2746 B), `changed` initialised from the mode test 658 (2681 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

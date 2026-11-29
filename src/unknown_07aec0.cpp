@@ -104,6 +104,13 @@ bool function_7af40(s_type_99af70 const *address);
 // initialised at its top 46 (115 B, 0x7af40 25). The result started from the 0x7af40 call, cleared under it and set by
 // the low-byte test 43 (117 B); the sete-form tail as `result = (byte)output ? result : true;` 14 (the if-form's code,
 // callers lost). All restored.
+// M3 lane 1 r182 (fast screen with the six callers/peers; if-form 14, address EDX). Ledger on the if-form: the swapped
+// field (56) takes ECX first, then the inlined counter (31, its latch counting the hoisted bound 8) takes ECX ahead of the
+// address (30), which gets EDX; one more candidate in the entry, length-load, ipv4-test or swap block would lift the
+// address by 2. On the if-form: a redundant `address_length != NONE &&` ahead of the length test 46 (119 B, not folded);
+// `function_7af40(address) != false` 14; the length test as `address_length - 4 == 0` 46 (112 B); `(long)` casts on
+// the length test 14; 0x7af40's ipv4 case as `result = !!address->ipv4_address;` 14 (0x7af40 still MATCH). All
+// restored.
 // @retail 0x7aec0
 bool function_07aec0(s_type_99af70 const *address, dword *ipv4_address)
 {

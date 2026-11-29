@@ -448,6 +448,10 @@ PRIVATE inline bool score_team_present(long team)
 // (same code); each sorter handed its own context's address as the first argument 47. Sorter diagnostics: the scratch
 // read through the first parameter into a dead local 200 and a reference bound to its pointee 200 (both drop the
 // argument, like the dead by-value copy), so only an address or a call argument keeps the parameter.
+// M3 lane 11 r182 (fast screen with both sorters and 0x13e0e0; control 4): the team scan as a plain one-step loop 4
+// (the same 754 bytes: the four-way body here is the compiler's unrolling of it); the player context's fallback read
+// as `*&fallback` 4; the criteria pointer const 4; both counts cleared in one chained assignment 6; an uninitialised
+// long scratch passed to the player sort in place of &fallback 16 (main's sorters). Body unchanged.
 // @retail 0x23f3e0
 void function_23f3e0(s_score_display *display, long mode, bool fallback)
 {

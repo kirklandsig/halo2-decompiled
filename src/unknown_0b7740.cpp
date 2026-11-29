@@ -1646,6 +1646,14 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // no-model arm the declarations ordered parent, index, flag 20 (same code); flag, index, parent 22; index, flag, parent 22;
 // parent and flag as conditional initialisers on the index through the accessors (no if) 45 (1391 B); one parent-object
 // local with the flag read first, then the matrix through object_node_matrix 43 (1390 B).
+// M3 lane 13 r171 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40, 0xbdb60, all MATCH; control 20 at 1399 B). Reading of the
+// else-arm defaults form (re-measured 18 at 1394 B): the pool stays in ECX as in retail and only the index differs (EAX,
+// masked in place, where retail sets both defaults first, holds the index in ESI and copies it to EAX). Forms: the
+// else-arm defaults with the declarations initialised as well 18 (the initialisers are dropped); the test written
+// `parent_index == NONE` with the defaults in its arm 25 (1395 B); the else arm storing the flag first 18; the forward
+// vector as the object view's typed `forward` 20, with the else-arm defaults 18 (same code each). A forced-ranking
+// search over picks and priorities (16 builds): the index given ESI at its turn leaves 38, no match. Still BLOCKED-BY
+// 0xb8bd0.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

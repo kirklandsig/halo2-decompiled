@@ -227,105 +227,12 @@ struct s_item_object_2bc1
 /* updates a team's item each tick: how long it has been away from home, its
    return home once it has waited too long, and the points of the player
    holding it */
-// score 46 (was 54): MiniMax S (11-05): the countdown is kept as an int holding the same signed
-// byte value, so the expiry test drops the unsigned byte cast, and the tally is counted before the
-// timer is reset. Still different: retail builds the ceiling in esi and keeps the state pointer in
-// ebx, ours builds the ceiling in ebx and keeps the state in esi; retail copies the timer into cl,
-// decrements it there and tests a copy in al with a single branch, ours decrements it in al and
-// tests it with two.
-// MiniMax B (11-04, not kept, m3 review): 34 with `unsigned char timer` (the field is a signed char) tested
-// `!= 0xff` and the countdown computed before the test; the unsigned local is the same steering as MiniMax G's
-// `(unsigned char)` cast (a type picked by score), and without it the form is 55, under the keep bar. Left at 34:
-// the ceiling is built in esi instead of ecx after the item pointer is spilled, and the countdown is decremented
-// in al where retail copies the timer into cl, decrements it there and tests one copy in al with a single branch.
-// MiniMax G run (not kept, m3 review): 33 with the countdown computed before the timer's test, the tally
-// counted before the timer reset, and the test written `(unsigned char)timer != 0xff` (a byte compare, as
-// retail's cmp al,0xff); the cast is the steering part: without it the same form is 55, under the keep bar.
-// A byte cast that only steers the compare is kept only with a byte match.
-// Earlier, at 62 (was 97): retail spills the item pointer to the stack before it
-// reads the rate, so the rate and its forty-times multiply land in different
-// registers than ours; the countdown is also still decremented in al, while
-// retail keeps the decremented byte in cl.
-// Round 8: MSVC gives al to whichever byte value is compared as a signed byte
-// and moves the other one out of the way, so the countdown can only sit in cl
-// while the timer is the compared value; retail compares the countdown and
-// copies it into al, which no form here reproduces: the countdown compared
-// inside the test 91, before the test 91, as an int expression 67 (a 32-bit
-// test), through an int local 91, the expiry test before the store 91, a
-// redundant timer test as well 100; the rate in its own short local 61 (the
-// same code); the maximum line before the object pointer 70.
-// The expiry tested as `timer <= 1` 61 (the countdown lands in cl as in retail, but
-// retail compares it through a copy in al); not kept, gain under 8.
-// Standard convention (see docs/DECOMPILING.md):
-//   1. Retail keeps it __stdcall: the team argument is read from [esp + 0x3c]
-//      and the function returns with ret 4. Without the marker LTCG moves the
-//      argument into a register and the body changes.
-//   2. No data or code in retail holds its address. Its only caller (0x2bcbe5,
-//      inside the engine tick at 0x2bcbb0) is LTCG code and pushes the team
-//      argument before the call.
-//   3. Tried: taking the parameter's address keeps the argument on the stack
-//      but changes the body (156 differences); a named team index (97); a
-//      separate entry declaration (97); the state pointer loaded once (151);
-//      the tick published through a conditional minimum (93); the tick
-//      published from the split observation and increment (93); the decremented
-//      timer kept as its own byte (91); the ceiling as a signed count (69);
-//      the rate read into its own local (69); the tally reached through a
-//      pointer to its element (97); the countdown compared as an unsigned byte
-//      (62).
-// Standard marker with direct input 97; with the conditional tick clamp 93 (not kept: the marker
-// needs a matched body); absent holder 98/94; native timer forms 110/108/111/109; direct second
-// lookup/test and native/constant team index 93 each.
-// team/entry registers and timer/tally schedule remain; conditional tick
-// publication 93 (plain 93, rejected: inherited self-address input); publication arms 147;
-// direct timer 108; inactive/absent-holder/unexpired exits 97/98/97; split tick increment 97;
-// conditional ticks with direct input 156.
-// EBP/EDI team-entry roles and timer/tally scheduling differ;
-// direct formal 156; entry name 97; object/limit names 97; distinct events 97;
-// shared event 97; separate timer values 110; early tally pointer 97; combined 156.
-// Separate entry declaration 97; independent/complete failure guards 97/97; multi-use team value 156;
-// timer field reference 110; published timer result 97; tally reference/array 97/97; signed ceiling 97; scoring-state lifetime 97.
-// Lane 10 r15: retail decrements a copy (`mov cl,al; dec cl; mov al,cl; test al,al`, one jg);
-// `countdown <= 0` 91 (one jg, state moves to ESI); the decremented value stored and the field
-// tested 91; `--field <= 0` 91; `= --timer` then `timer <= 0` 69 (state back in EBX, only the copy
-// and later offsets differ); the decremented value assigned back to the timer 91.
-// Round 160 (m3 lane 6, fast; counts are positional, so a one-instruction shift shows as ~60): `countdown <= 0` on the
-// int countdown 91 (543 bytes, one jg); a char countdown tested `<= 0` 91 (542, `dec al; test al, al`); `state->point_timers
-// [team] = --timer; if (timer <= 0)` 69 (542; the state back in EBX and the ceiling in ESI as retail, only the prologue's
-// spill order, the missing `mov cl, al ... mov al, cl` copy and the tally's load order differ); on that form the timer
-// reset ahead of the tally 69, the field decremented and tested 91, `= timer = timer - 1` 69, `timer = field = timer - 1`
-// 91, `timer--` then the store 69, `--field <= 0` 91, the field re-read after the store 91, the countdown computed ahead
-// of the NONE test 91 (543), a pointer to the timer element with `--*timer <= 0` 91, the stored assignment's value
-// tested 91, an unsigned local timer 69, with the countdown ahead of the test 70 (543): every form decrements in al.
-// On the base: the timer reset ahead of the tally 55. The copy sequence occurs nowhere else in retail. Diagnostic on the
-// 69 form: the countdown from a force-inline one-line helper 91 (the copy is propagated; still `dec al`).
-// Round 74 (m3 lane 2, fast, 542 bytes unless noted; t = timer reset written before the tally). Re-measured, as round 160:
-// `= --timer` then `timer <= 0` t/a 69/69 (state EBX, ceiling ESI as retail; `dec al; test al, al` is two instructions
-// short of retail's copy pair, so the rest shifts); `timer--` then the store 69; the stored value re-read from the field
-// t/a 91/91; `--field <= 0` 91; `field = timer = timer - 1` 69; `timer = field = timer - 1` 91; main's countdown with the
-// timer reset first 55 (as round 160's 55). New: a char countdown t/a 91/91; `field--` then re-read 91; `timer = --field`
-// t/a 91/91; `!(timer > 0)` 69; a long countdown tested `(char)countdown <= 0` / `< 1` / stored uncast 85/85/85 (int
-// arithmetic); `(char)(timer - 1) <= 0` 91; a short countdown 90 (543); the tally through a char pointer to its element on
-// the 69 form, with `--timer` or the long countdown, 156/157 (frame 0x34; as round 8's 97 on another base); the field and
-// the local decremented separately (both orders), `field = timer - 1; timer--` and `field = timer - 1; if (--timer <= 0)`
-// 91 each; a byte timer tested `(char)timer <= 0` (two spellings) 65/65, `(char)(timer - 1)` 69; int/long countdown tested
-// `<= 0` 91/90/90 (543). Every form decrements in AL in place; none gives the copy pair.
-// b11I (11-17) walk against retail, fast build on r843: fields, offsets, jcc senses (ticks `cmova`/`jae` unsigned, NONE
-// tests) and callee arguments (register arguments, 0x1972a0's value04 and 3) all agree with retail; no behaviour
-// difference found. One order fix: retail resets the timer (0x2bcb2a `mov [eax+ebp+0x18], dl`) before it loads and
-// increments the tally (0x2bcb2e `mov bl, [esi]`); ours loaded the tally first and sank the reset. Written first via
-// a local pointer to the field (`char *timer_slot`, as 0xe18d0) the reset stays first and the tally block is identical:
-// 54 -> 46 (plain reset-first, no pointer: 55). Not kept: the pointer used for the timer's load and decrement too 79;
-// state declared at the top 46 (same); a separate local for the tally block's state 46 (same); maximum computed after
-// the 0x10da60 call 144. Left: state/maximum swap ebx/esi (0x2bc9d4-0x2bc9dc, `push esi; lea esi`) and the copy pair
-// (0x2bcaef-0x2bcaf3). The existing `countdown == 0 || countdown < 0` is score-steered (`<= 0` is 91, same 542 bytes,
-// one `jg` as retail): kept as merged, flagged for review. No match-only recipe found.
-// Round 228 (m3 lane 6, fast, 542 bytes each): `= --timer` re-measured on the reset-first tail 71; a char countdown
-// computed ahead of the NONE test 92 (timer in CL, countdown in AL: the copy's registers reversed); `char countdown =
-// --timer;` stored, timer tested 71; the countdown copied back into timer and timer tested 93; `timer - 1` stored into
-// the field and the field tested 93 (the reload is forwarded with no copy); the field decremented and tested in place
-// 93; a char countdown stored and the field tested 93; a long countdown ahead of the test, stored and tested through
-// char casts 92; `timer - 1` stored with `(char)(timer - 1) <= 0` tested 93. Every char form puts the state in EBX as
-// retail but still decrements in AL.
+// The state global is read at each use (retail reloads it after every call that can move it and
+// keeps no pointer across them), and the countdown is decremented through a pointer to its element
+// while the NONE test reads the field itself: retail loads the timer, decrements a copy of it in a
+// second register and tests that value copied back (`mov cl, al; dec cl; mov al, cl; test al, al`).
+// The timer's reset also goes through a pointer to its element, which keeps the reset's store ahead
+// of the tally's load as in retail.
 // @retail 0x2bc990
 void __stdcall function_2bc990(long team)
 {
@@ -336,23 +243,19 @@ void __stdcall function_2bc990(long team)
 		s_item_object_2bc1 *object = (s_item_object_2bc1 *)((s_object_header_2bc1 *)g_4e0300->data)[entry->object_index & 0xffff].object;
 		dword maximum = g_510c54->field_2_3 * 40;
 		point3f position;
-		s_state_2bc1 *state;
 
 		function_10da60(entry->object_index, &position);
 		if (entry->player_index == NONE && team_ball_away_from_home(team))
 		{
-			dword ticks;
+			dword ticks = ((s_state_2bc1 *)g_51ecc4)->ticks_away[team] + 1;
 
-			state = (s_state_2bc1 *)g_51ecc4;
-			ticks = state->ticks_away[team] + 1;
 			if (ticks > maximum)
 				ticks = maximum;
-			state->ticks_away[team] = (short)ticks;
+			((s_state_2bc1 *)g_51ecc4)->ticks_away[team] = (short)ticks;
 		}
 		else
 		{
-			state = (s_state_2bc1 *)g_51ecc4;
-			state->ticks_away[team] = 0;
+			((s_state_2bc1 *)g_51ecc4)->ticks_away[team] = 0;
 		}
 
 		/* the item's object, read again for its definition */
@@ -360,7 +263,7 @@ void __stdcall function_2bc990(long team)
 		byte *definition = g_4e3b44[current->definition_index & 0xffff].bytes;
 
 		if (*(short *)(definition + 0x290) == 2 && !(object->flags12c & 1) &&
-			((dword)state->ticks_away[team] >= maximum || function_162b90(entry->object_index)) &&
+			((dword)((s_state_2bc1 *)g_51ecc4)->ticks_away[team] >= maximum || function_162b90(entry->object_index)) &&
 			object->parent_index == NONE && (bool)((object->flags >> 8) & 1))
 		{
 			s_event event;
@@ -368,26 +271,23 @@ void __stdcall function_2bc990(long team)
 			game_engine_event_initialize_inline(&event, 4, 4);
 			function_19eb90(&event);
 			function_2bc340(team);
-			state = (s_state_2bc1 *)g_51ecc4;
 		}
 		if (entry->player_index != NONE)
 		{
-			char timer = state->point_timers[team];
-
-			if (timer != NONE)
+			if (((s_state_2bc1 *)g_51ecc4)->point_timers[team] != NONE)
 			{
-				int countdown = (char)(timer - 1);
-				state->point_timers[team] = (char)countdown;
-				if (countdown == 0 || countdown < 0)
+				char *timer = &((s_state_2bc1 *)g_51ecc4)->point_timers[team];
+
+				(*timer)--;
+				if (*timer <= 0)
 				{
 					function_1972a0(entry->player_index, 3, entry->value04);
 					function_2bce70(entry->player_index);
-					state = (s_state_2bc1 *)g_51ecc4;
-					char *timer_slot = &state->point_timers[team];
+					char *timer_slot = &((s_state_2bc1 *)g_51ecc4)->point_timers[team];
 					*timer_slot = (char)g_510c54->field_2_3;
-					state->point_tallies[team]++;
+					((s_state_2bc1 *)g_51ecc4)->point_tallies[team]++;
 					function_15b930(entry->player_index, function_15eaf0(), 0x17, 1);
-					if (state->point_tallies[team] % 5 == 0)
+					if (((s_state_2bc1 *)g_51ecc4)->point_tallies[team] % 5 == 0)
 					{
 						s_event event;
 
@@ -400,7 +300,7 @@ void __stdcall function_2bc990(long team)
 		}
 		else
 		{
-			state->point_tallies[team] = 0;
+			((s_state_2bc1 *)g_51ecc4)->point_tallies[team] = 0;
 		}
 	}
 }
