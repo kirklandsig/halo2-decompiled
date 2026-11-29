@@ -258,6 +258,27 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // the 31 ladder with its limited arm behind a flag 36, with a flag started true 36; an accepted flag set by the
 // two-arm ladder, final arms in either order 35, 35. No form gives retail's merge together with the accepted arm
 // falling into the tail.
+// M3 lane 4 r276 (fast screen; control 1). Layout reading: the two blocks behind the return (the async compare, then
+// the limited arm) are the blocks that sit between the chain and the accepted arm in source order, left behind when
+// the accepted arm and the tail are moved up to the chain's last branch; so retail's order is chain, async test,
+// limited arm, accepted arm, as here. Forms: two independent tests of the sync flag with per-case arms, sync first
+// with the sync arms accepted-first 37 and limited-first 37, async first 42; the async accepted arm written out
+// beside its flag store 1 (its stores are dead, same code); the tick count chosen first and the arms picked by
+// comparing it with the candidate 49 (482 B); a grid of 88 flag forms (a limited or an accepted flag; started
+// limited, started accepted or bare; each case setting it on acceptance, on the limit, or in both arms in either
+// order; final arms limited-first or accepted-first): 1 for the six forms that start limited, set the flag on the
+// chain's acceptance only and keep the final arms limited-first (this body's code), 35 for 76 forms, 36 for six;
+// the async accepted arm inline with the final accepted arm under `else if (synchronous)` 1 (the copy is merged and
+// the branch still inverted to `jle`), the same nested the other way round 36; the async accepted arm inline ending
+// in a jump to the tail (diagnostic) 1, with the test written `!(candidate_ticks > maximum_ticks)` 1 (same code: a
+// second copy of the accepted arm is merged away and the async branch is still `jle` to the accepted arm, so a
+// duplicated arm alone does not give retail's `cmp; jmp`). Reference-bound flags: the flag read through a
+// `bool const &` 1, written through a `bool &` 1, both 1, read through a `byte const &` 1 (declared at the test or at
+// the top), the accepted polarity so read 1 (all this body's code); read through a `long const &` 56 (487 B, a real
+// flag); a byte flag read through a `bool const &` 59 (489 B); the whole decision as one ternary bound to a
+// `bool const &` 16 (481 B, setg); the chain's result bound to a `bool const &` 35; the async compare so bound 16
+// (481 B, setg); the candidate read through a `long const &` 1 (same code). Permuter on this body: 51 tries in 600 s,
+// best 1 (23 variants at 1, the rest 2 to 161).
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {
