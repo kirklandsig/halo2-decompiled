@@ -1218,6 +1218,15 @@ void function_2640c0(long object_index, s_object_motion_view *result);
 // `!(local_1 && local_1->flag1)` 17 (`xor ebx, ebx` at the top, `mov ax, bx` at the zero exit), with `else result = 0;`
 // for the failed second lookup 50 (arg_0 then arrives in EBX and arg_2 on the stack). A forced-ranking search on this
 // body (40 builds of picks, priorities and cuts) finds nothing below 12: the exit order is block layout.
+// M3 lane 3 r324 (fast with 0x25c9d0/0x263ed0 MATCH; control 12; copy at the top of the last arm re-measured 84,
+// the parameter updated in place 101). With the chain nested under `!local_1 || !local_1->flag1` and `result = 0;`
+// at the squad test's join, the copy in the last arm: the NULL arm stays unthreaded, the exits are retail's (3 ahead
+// of 0) and the copy sits at the call as in retail, but that zero is one value from the join to the exit (B4..B23)
+// across both calls, so it takes EDI (`xor edi, edi` at the join, an extra `mov ax, di` exit): 98 (327 B); with
+// `else result = 0;` for the failed second lookup 104 (the zero takes EAX at the join, arg_1 moves to EDI at entry);
+// both with the copy at the join 83 / 93. The object resolution (both lookups, the copy as the helper's by-value
+// parameter) as a forceinline helper 84 (threaded, as the last-arm copy). So retail's join holds a live statement
+// that emits nothing there.
 // @retail 0x25cb60
 short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *arg_4, long arg_5, short arg_6)
 {
