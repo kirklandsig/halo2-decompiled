@@ -1000,6 +1000,13 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // constant is created later). Forms: the offset size as an if/else 2, preset to 42 and set to 32 under the test 94
 // (2258 B); the alpha kept as a long 133; every `arg_1 * 0.5f` written `0.5f * arg_1` 2; the upper sums written
 // `0.5f + arg_1 * 0.5f` 2. The two reloads stay swapped.
+// M3 lane 15 r160 (H2M_FAST, control 2). Split reading: the float split's free list holds four numbers, taken in turn by
+// the three colour reads and one more value split ahead of the pair, so the depth constant and the lower coordinate
+// draw fresh numbers in candidate order and reload in that order; with this free-list order only a body with no value
+// split ahead of them would put the coordinate's piece first. Forms: the last quad's centre read from the point at
+// each use, no coordinate pointers, 18 (the free list changes but still holds four); the size as `real const` 2; the
+// alpha product written `255.f * value` 2; the alpha byte as `byte const` 2; the size local renamed 2 (same code
+// each). All restored.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {
