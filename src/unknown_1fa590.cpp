@@ -627,6 +627,11 @@ bool function_1faf80(long object_index, vector3f *facing, void const *settings_p
 // two pairs 16; with the parameters ordered forward, up, state, ticks (definition, declaration and 0x1e5af0's call
 // together; 0x1e5af0 MATCH) 12 (only the sine store and the first idle cross's i products left); forward, up, ticks,
 // state 12; the other 20 orders 16..284 (state or ticks first breaks 0x1e5af0, 47).
+// M3 lane 16 r203 (fast screen with 0xc7840, 0x30bf0, 0x1eb8a0 and 0x1e5af0, control 132, aligned 41): the idle up rows
+// written `base.i + axis.i * sine` 132; the idle base's zero test as `!function_30bf0(&base)` 132; the length named
+// with the angle built as `angle = length; angle *= rate` 170 (1164 B, one node, like the named length alone, 170);
+// the state pointer typed as a record with its settings, angle, forward and up members (declaration and 0x1e5af0's
+// call cast updated; 0x1e5af0 MATCH) 132 (same code).
 // @retail 0x1faa20
 void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks)
 {

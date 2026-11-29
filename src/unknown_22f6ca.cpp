@@ -416,6 +416,9 @@ void function_22fba9(c_class_1473c9 *screen)
 // 23; the model loop's as `if (!model) continue;` 23; that with `long i = 0;` above the pane lookup 25; both loops with
 // `continue` 23; the text and model loops each on their own for-scoped counter, both at once, 23 (the 23s the same code).
 // All restored.
+// M3 lane 14 r169 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text count read once into a
+// `long text_count` ahead of its loop 62 (421 B); the model count so 156 (424 B); both 163 (429 B); on `long i = 0;` above
+// the pane lookup (25) the model count local 42 (422 B), both count locals 71 (427 B). All restored.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

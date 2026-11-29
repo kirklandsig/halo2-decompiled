@@ -451,6 +451,15 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // density quicksort re-run over this build's packing list): retail's layout needs the walk position packed ahead of the
 // offset and the speed vector one reference lower, and even then the object spill and the nearest distance stay swapped;
 // no change of one to three objects' counts by up to two references reaches retail's layout, so retail's set of homes differs.
+// M3 lane 7 r244 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; control 252, aligned 90, 34 with stack offsets masked; body unchanged). Reading of the scaled centre: retail
+// loads the centroid sum's y and z into two registers at the head of the innermost block, ahead of the remaining-strength
+// subtraction, and multiplies them in place by the reciprocal, where ours copies the reciprocal and folds each component
+// from memory. Forms: the sum copied into the point at the head of that block and scaled in place 775 (3765 B, masked
+// 45); copied just ahead of the scale and scaled in place 775 (3765 B, masked 46); the reciprocal named ahead of the
+// remaining strength 281 (3721 B, masked 45); the whole scale ahead of the remaining strength 285 (3721 B, masked 45); the
+// sum scaled in place with no point of its own 455 (3712 B, aligned 84, masked 28: retail's y and z loads come back but
+// the dead zero store to the speed vector's i goes again, as round 141 found).
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

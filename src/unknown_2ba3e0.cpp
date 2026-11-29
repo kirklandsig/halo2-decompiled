@@ -272,6 +272,12 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // the product flattens to wind x amount x push). Reading: an offset-0 load through a pointer whose symbol is 0 mod 8
 // would rank below the amount and the offset loads of j and k above it (retail's split), but the address of the local
 // is always folded first, so no form here reaches it.
+// M3 lane 11 r182 (fast screen with 0x2b8da0 and 0x2ba3a0; control 46, aligned 17): the ticks cast explicitly 46; the
+// product rate-first 46; the clock pointer read into a local ahead of the wind lookup 46; `amount = amount * ...` 46;
+// an inline product helper binding its by-value parameters to references 44 (aligned 9: the rate unfolds, the ticks
+// stay folded; a one-caller helper, not kept). Compile-only, every natural spelling (by-value helper, copy built in
+// place, clock pointer, converted ticks then `*=`, record by const reference, out-parameter getters, `*&` reads) folds
+// both loads. Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {

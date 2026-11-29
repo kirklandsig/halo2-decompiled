@@ -484,6 +484,12 @@ struct s_2fd90_projection
 // with 1-7 unused locals (diagnostic) 122, 122, 124, 126, 146, 140, 126. On the 122 form: the near-plane else arm's
 // zeroes as two statements 126, chained j first 126; plane.d's last two products written plane first 122 (same code);
 // the cutting plane read k, j, i 128; the fabs sum written i then j 121.
+// M3 lane 6 r258 (fast screen with the callees 0x2fb70 and 0x141590 listed, which reproduces the plain 206; 0x1c4590 and
+// 0x24cf66 still MATCH): right through the existing cross3f with the `f` pointer as its first operand 204 (re-measure),
+// through cross3f_staged the same way 204, through cross3f of the view's forward and up 216 (right's colours become
+// retail's; the j and k products then load up first where retail loads forward); `f` used for every forward read
+// (both crosses and backward) 288 (1258 B); backward as a copy of the forward vector negated in place 340 on the
+// cross3f form, 349 on this body (1305-1308 B, the copy goes through memory). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -796,7 +802,7 @@ inline void point2f_set(point2f *point, real x, real y);
    address escapes. It takes no arguments, so the marker changes no call.
    The body doesn't match yet, but with the marker its prologue is
    retail's; its caller 0x25a10 doesn't match yet either. */
-// score 513 (was 529): the aligned 0xb8 frame agrees. The exit displacement leads to a body 64 bytes
+// score 511 (was 513): the aligned 0xb8 frame agrees. The exit displacement leads to a body 64 bytes
 // short (the first cosine and the cube now take retail's float constants). Float angle literal 593;
 // float angle literal with promoted camera component 597; named double cosine 596; named double
 // turn increment 597; named distance span 596; plain phase pointer 597; direct phase field 597; double
@@ -897,6 +903,15 @@ inline void point2f_set(point2f *point, real x, real y);
 // span's ternary); natural spellings keep one. The span's ternary on the globals with the step on the locals 545; the
 // step on the globals 545; the span as an if-assigned local 542; the step as `/ 4` 513; the step's clamp written
 // constant-first like the others 513 (same code; all at 2718 B).
+// M3 lane 1 r183 (fast screens with 0x25a10, 0x22bbca, 0x17d9a0, 0x28580 and 0x38450): kept 513 -> 511: the phase read and
+// written through the state directly (no volatile pointer), which gives retail's store order around the floor call
+// (aligned 150 -> 147). Tried: the angle and the ring through the state (no pointer locals) 513 each (same code); on 511:
+// the first loop through the record array expression 511 (same code); atan2 written into the turn (no angle_delta
+// local) 546 (the turn is then retail's `fpatan; fmul; fchs; fsubr [mem]` exactly, but the 4 bytes saved add loop
+// padding; aligned 146); angle, ring and records all read directly 516; far and near read from the globals at every use
+// 511 (aligned 145, still one subtraction); the span clamp written value-first 511. Left: the three far - near
+// subtractions, crossing arm 1's wrapped index formed before the draws, the weight clamps' homes, and the stack homes
+// of the loop counter and radius (+0x24/+0x28 swapped).
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -957,18 +972,17 @@ void function_27aa0(void)
     *angle = (real)turned;
     real cosine = (real)cos(turned);
     real sine = (real)sin(turned);
-    real volatile *phase_reference = (real volatile *)&state->phase;
-    real stepped_phase = *phase_reference - *(real *)(definition + 0xc) / (step < 0.0001f ? 0.0001f : step) * relative.position.z;
-    *phase_reference = stepped_phase;
+    real stepped_phase = state->phase - *(real *)(definition + 0xc) / (step < 0.0001f ? 0.0001f : step) * relative.position.z;
+    state->phase = stepped_phase;
     real crossing = (real)floor((double)stepped_phase);
-    *phase_reference = (real)((double)*phase_reference - crossing);
+    state->phase = (real)((double)state->phase - crossing);
     long *ring = &state->ring;
     *ring -= (long)crossing;
     while (*ring < 0) *ring += 4;
     while (*ring >= 4) *ring -= 4;
     if (crossing < 0.0f) point2f_set(&state->points[(*ring + 3) % 4], random_real_28580(), random_real_28580());
     else if (crossing > 0.0f) point2f_set(&state->points[*ring], random_real_28580(), random_real_28580());
-    if (state->phase < 0.0f || *phase_reference >= 1.0f) return;
+    if (state->phase < 0.0f || state->phase >= 1.0f) return;
     real offsets[4] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
     for (long i = 0; i < 4; ++i)
     {
@@ -1132,6 +1146,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // transform, and retail's `if (!wrapped)` branch order. Writing the scale with vector3f_scale (normalize3d.h) gives 741
 // but flips 0x1c4590 and 0x24cf66. Left: the fade product folds 25.0f * 256.0f, the two lifetime arms tail-merge, and
 // transform 2's operand order.
+// M3 lane 1 r183 (fast screens with 0x36b50, 0x38390, 0x27aa0, 0x22bbca and 0x25a10; body unchanged), combinations of forms
+// measured alone above: the three jitter draws through random_real_range_28580(-1.0f, 1.0f) with the admission test as
+// `!inside && active <= limit` 844 at retail's 3483 B (aligned rows 565 -> 562); all nine plus-or-minus-one draws through
+// it 842 (3503 B), with the admission order 844 (3486 B); that with the vertex pointer declared in each arm 866 (3504 B:
+// the state in EBX and `ret 4` as retail, but the frame 0xd4 against 0xd0 and 0x36b50 258 -> 286); the spawn arm then
+// reading the vertex element at each use 888. Every register after the entry follows from the state's register.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -3056,6 +3056,17 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 0). Case 4's dot through dot3f with the state's facing first and no copy 611 (2400 B, exchanged at +0x9); an
 // explicit `default: break;` 429 (same code); case 21 placed after case 20 522 (2440 B), case 6 there 516 (2432 B),
 // case 18 there 522 (2436 B).
+// M3 lane 16 r204 (fast with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130 listed, which gives the full check's 429; the
+// function alone builds 476 there; body unchanged). Reading of case 6: retail ORs the slot's flag byte in two steps
+// (`or dl, 0x29`, a store, `mov cl, dl; or cl, 0x48`, a second store), so DL and CL are both busy and the result
+// pointer's load waits for EAX until the slot pointer dies; ours folds the two into one `or cl, 0x69`, leaves EDX free
+// and loads the result pointer at the top of the block (the same early load in cases 18, 21 and 14). Forms: the flag
+// byte as eight single-bit fields set one by one (bits 0, 3, 5, then 3 and 6) 426 (one `or byte ptr [eax + 0x22],
+// 0x69`); the first OR moved ahead of the +0x20 store, the +0x28 store or the +0x2c store 429 each (same code), ahead
+// of the +0x1c store 605; the two slot globals as one record 429 (same code); as one two-element array 426 (the result
+// pointer then loads late as retail, but 0x258a00 7: its flag read no longer rises above the two stores), the same
+// through two address-taking pointer locals in 0x258a00 426 (0x258a00 7), the result global set as `*&g = ...` 429
+// (same code).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
