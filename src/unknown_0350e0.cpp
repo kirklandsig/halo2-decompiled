@@ -3164,6 +3164,11 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // 3 arguments 442; direct attenuation = PIN(attenuation) 476; the alpha clamped in place 407; loop flag value 326, bounds
 // locals 334, opacity if 326, direct selected multiply 414, size first 101; scale first, nested if, declaration orders and
 // renames 48.
+// M3 lane 11 r182 (fast screen with 0x2df00, 0x222d0, 0x2e3f0, 0x2f2d0 and 0x20d80; control 281, aligned 142): the
+// camera position and forward axis read through pointers to them 281 (aligned 150); only the position through a
+// pointer 500; the whole camera record through one pointer 487; the context alpha through the existing
+// function_020d80(context, true) 493 (its two-step clamp stores the product first, where retail's inlined block
+// clamps the product in one expression); the clamp written in two steps here 494. Body unchanged.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -6337,6 +6342,24 @@ void function_32ce0(long object_index, real opacity)
 // out-parameters or references 323 (same code). Diagnostics (reverted): three long-typed moves for the second copy
 // 309 (al 171: retail's copy exactly); else arms with their own tail and return 324 (the no-resource arm then trails
 // the return but keeps its own epilogue).
+// M3 lane 11 r182 (fast screens; control 323, aligned 212): the screen rectangle read at each use through a pointer to
+// it (in place of the four short locals) gives retail's 16-bit loads with a `movsx` at every use, 278 (1413 B); with the
+// second colour copy as three member assignments (retail's three single-register moves, not the first copy's
+// lea-based aggregate copy) 269 (1419 B; callers 0x31170 210 -> 207, 0x404b0 197 -> 196). Not kept (review): the
+// rectangle pointer only renames a global, kept only with a byte match (as lane 6 r257 found for the same form), and
+// the member copies alone are 317, under the keep bar. A reference to the
+// rectangle is the same code; the short locals read through the pointer 314. Also measured: the then-arm scaling
+// through the in-place vector3f_scale 323 (same code); the tail's four-real global as a vector3f global plus a real
+// global (retail copies 12 bytes as an aggregate, then one real) 319 on the old body, 266 with the kept forms (-3, not
+// kept); the else arm's 1.0 stores in address order 314 and the intensity product scale-first 314 (both on the copies
+// alone); the clamps through clamp_4a1e0 267, each negation next to its clamp 266 (a declaration move); one rectangle
+// pointer for the whole function, the default arms reading through it too, 271 (aligned 246 -> 177, a score rise); the
+// bounds stored as one aggregate 269 (same code); both default arms through one shared inline helper 269 (same code,
+// still laid out inline). Diagnostic (reverted): a probe taking the five light reals'
+// addresses keeps the then-arm stores ahead of the source loads as retail does (314 -> 312 on the copies), so in retail
+// those reals are address-taken, as members of one aggregate with the addressed light globals around them (a whole-block
+// model is a lead). Left: the defaults laid out after the return, the clamp negations' placement, the a3c store
+// merged into the join (the alias fact above), and the register choices that follow.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

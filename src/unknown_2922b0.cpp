@@ -1154,6 +1154,11 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `k_real_max` 681; ray-rank probes: `local_20 = 0.f` before `local_19` for all 4 rays 316, split (rays 0/1 on pre-`local_19`
 // `local_20 = 0.f`, rays 2/3 via helper) 450 (confirms retail's exact `mulss` order in all 4 rays, shifts `[esp+0x10]` to
 // `[esp+0x14]`), reusing `local_4` for rays 0/1 451, helper `*arg_3` mul 315.
+// M3 lane 11 r182 (fast screens with the same peers; control 265, the 76 lead rebuilt 76 at 2888 B): on the lead, the
+// two side-vector corners computed first 101; the tail's sum started from the side vector's term (retail's add
+// operand order) 308 (2866 B); the tail's three rows written out in retail's term order 544 (2861 B). On main: the
+// output zeroing as one chained assignment 448 (2893 B); the no-hit constant as a named file constant alone 265
+// (same code). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
