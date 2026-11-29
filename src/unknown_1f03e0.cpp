@@ -787,6 +787,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // (k + j) + i, so the parenthesized form stays for the sum order); axis-first i, j, k 253 (1248 B). `angle` declared
 // ahead of `limited` 245; the rows stored i, j, k 233 (1239 B, under the bar). Lane 2 r145's 166 lead (cross terms in
 // the rows) re-measured 166 at 1231 B. Body unchanged.
+// M3 lane 5 r260 (reduced-image screen with 0x1e5af0 and 0x30bf0, both MATCH; control 235). Byte walk against retail: the 13
+// extra bytes come from the final crosses (each second cross stores one component early and copies it, 13 B twice)
+// and the fallback cross loading the old up where retail copies up's register and multiplies from memory. A
+// forced-ranking search (40 single decisions) finds none that lowers the count. Forms: `axis` declared ahead of `up`
+// 235; the zero-axis dot tested in place without its named real 235; the rotation's cross declared ahead of its dot
+// 235 (all the same code); the angle computed ahead of the `limited` copy 245; the double fallback storing forward
+// before up 236 (1243 B).
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -1747,6 +1754,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (3050 B); as mask tests 198 (same code); with `flying` also without `!= 0` 196; without `!= 0` and `direct` declared
 // ahead of `damping` 192 (3050 B, a declaration order); without `!= 0` and the direct arm's rotated pair scaled in
 // place 198.
+// M3 lane 5 r260 (reduced-image screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198): the first
+// arm's input scale ahead of its cross 216; the direct arm reading the input through the `input` pointer 605 (3005 B);
+// the flying arm's desired rows through it 223 (3038 B); the high-normal ground rows through it 210 (3037 B); all three
+// arms through it 619 (2992 B).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
