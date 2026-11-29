@@ -1116,6 +1116,11 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // reuse 819, either target store order 785, the one-use source and slot 787. Reading: retail copies the choice count into
 // the dead query-count cell (+0x10) at the head of the choice-to-target loop and reads the bound there; with the count in
 // a record the stores through the choice pointer keep that load in the loop. Body unchanged.
+// M3 lane 15 r159 (reduced-image screens with 0x18bb80 and nine callees, the eight matched ones MATCH; control 837,
+// aligned 1151): the inside flag computed right after the query, ahead of the choice loop 915 (aligned 1108); the
+// muted flag as `!g_509420` 837 (same code); the target's audible flag cleared and then set under the test 915
+// (aligned 1153); the repair scan's sound pointer taken at the match inside the loop 838 (aligned 1095); the primary
+// source decided ahead of the target loop 906 (aligned 1172). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -1090,6 +1090,8 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // tail-merges case 1's call into it; our link expands that site. Diagnostic: 0x264210 in an /Ob1 file with 0x2641c0's
 // noinline declaration dropped still expands 0x2641c0 there (114 at 139 B; here 509): a caller's /Ob1 does not stop
 // the link-time expansion. The actor index stays a stack argument in each.
+// M3 lane 14 r168 (h2m fast with 0x1e34e0, 25 there each; control 404): the loop tail's 0x25d690 test on the held node
+// 430 (1616 B, but retail re-reads the datum there); the tail's state test first 404; the release pair in braces 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

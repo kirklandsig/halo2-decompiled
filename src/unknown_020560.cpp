@@ -1620,6 +1620,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // not unrolled); the count == 1 copy as an if/else around the scans 418 (same code); scan 2 under a redundant
 // `if (0 < count)` 585 (2100 B); `first` formed ahead of scan 2 on the samples local with the delta from it 439
 // (2088 B). Body unchanged.
+// M3 lane 11 r181 (fast screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged): scan 2's
+// offset through vector3f_add_scaled(position, sample, -1.0f) 418, with the delta the same way 418 (same code each);
+// the first with scan 2's distance through particle_direction_squared_2b(&offset) (retail's k, j, i sum order) 646
+// (2039 B). Lane GA r13's 402 form rebuilt (402 at 2124 B, frame 0x2c); on it scan 1's distance as
+// distance_sq3f(position, sample) 408. Ranking read on the 402 form: the first-sample pointer ranks 288 for EBP and a
+// zero constant takes EAX for the count test, so scan 1's nearest index never gets retail's EDI.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

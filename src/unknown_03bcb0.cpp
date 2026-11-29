@@ -1649,6 +1649,12 @@ void function_41040(short index, long part_index, long group, byte weight,
 // fixes `value0c` but spills `material_index`), primitive switch `case 4,5` first (6 arms or grouped), `default` in
 // middle, `long primitive` 6 arms, inline sel/shader helpers all stay 9/20 (`1,2,3,default` grouped 55, `if 4||5` 65,
 // pre-init + break 80, no default 104, `1cb20` in cases 363).
+// M3 lane 1 r181 (fast screen with the file's matched functions and 0x449e0/0x44940/0x402b0/0x44ac0/0x4cbb0/0x15d70, all
+// MATCH; body unchanged). The allocator gives source ESI, material EDI (its range comes after tag's), mode EBX, the
+// record pointer EBP, tag the left-over EDI and pass EBP, and stage no register at all; retail's tag EBP, stage EDI and
+// pass in memory came only with the two locals dropped (match-only). Tried: case 16's enabled flag inside its arm 305
+// and its flags read at each use 305 (same code), a long index 308, a const source pointer 305, the stage cases in
+// ascending order 321 (1192 B).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)

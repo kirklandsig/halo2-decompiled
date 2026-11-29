@@ -1168,6 +1168,14 @@ static inline word font_character_pixel(long alpha, long color)
 // Pass A to 496 B (90); `s_be16_bytes { byte lo; byte hi; }` by value (or local inside inline helper) hits exact 504/504 B
 // with first diff at +0x134 (0x122744) but still emits `dh/dl` fusion (70; `{ hi; lo }` 81, `{ word lo; word hi }` 101);
 // inline 4-nibble `font_argb4444` 135 (544 B); pre-inc `*++source` 93 (508 B); 12-bit color + alpha nibble 178 (508 B).
+// M3 lane 1 r181 (fast screen, 0x140960 MATCH; body unchanged): a compile-only screen of about 1,500 literal spellings
+// (every operand type, cast and order with | or +, split low/high locals, compound |= and +=, signed-char views, truncated
+// signed high parts, typed inline-helper parameters, colour and output computed apart) never gives retail's unfused
+// or after a 16-bit low byte: zero-extended pairs always fuse (mov ah/al, or with the low byte first movzx ax; mov ah),
+// and the or stays apart only when one side is sign-extended. Real build on the score-12 per-arm base: low byte first
+// through a signed view masked 0xff, word value 89 (496 B, retail's order but fused), dword value 90 (496 B); short
+// high part 67 (504 B, movsx); signed low byte 30 (504 B, unfused or with the high part as destination). On the
+// score-41 body: count += 2 ahead of the two-pixel stores 174 (512 B).
 // @retail 0x122610
 long function_122610(long size, void const *pixels, void *destination)
 {

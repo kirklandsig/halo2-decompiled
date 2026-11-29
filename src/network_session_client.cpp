@@ -1129,6 +1129,11 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // plain local 108 (477 B); the variant declared at the top of the player loop body 39; the variant declared between the
 // pair and its test 153 (495 B, the tests no longer threaded); an early `return false;` for the state test 144; the result
 // set false in an else arm 153 (491 B).
+// M3 lane 16 r202 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). On the 36 form: the NULL-preset pair tested again with the flag (`!flag || !machines || !players`) 153 (495 B,
+// the tests not merged); the bit test written `(1 << i) & player_mask` 36; the pair held as byte pointers 36; the
+// member count declared ahead of the clears and assigned after them 36; the clear mask as `(1u << member_count) - 1` 36
+// (callers 69/94 in each). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
