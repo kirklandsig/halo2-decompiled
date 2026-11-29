@@ -2017,7 +2017,7 @@ void function_1420f0(transform4x3f *out, point3f const *position, vector3f const
 void function_141590(transform4x3f const *in, transform4x3f *out);
 int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 real function_30bf0(vector3f *vector);
 struct s_location;
@@ -2131,15 +2131,15 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 									real_quaternion_transform *a = (real_quaternion_transform *)((byte *)object + object->orientation_a_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 									transform4x3f current;
 									transform4x3f current_inverse;
 									function_1420f0(&current, &device->field_xcc658c, &device->forward, &device->up);
 									function_141590(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 								}
 							}
 						}

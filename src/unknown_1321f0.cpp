@@ -67,7 +67,7 @@ struct s_132d60
 
 #include "cluster_marks_storage.h"
 short __stdcall function_14a5b0(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
-void sort_4byte(void *unused, long *elements, unsigned long count, bool (__stdcall *compare)(long, long, const void *), const void *context);
+#include "array_sort.h"
 
 // @retail 0x132d60
 void function_132d60(s_132d60 *data)
@@ -104,7 +104,8 @@ void function_132d60(s_132d60 *data)
 		*(short *)&entry->unknown02[0] = 0;
 		data->context->order[i] = i;
 	}
-	sort_4byte(&radius, data->context->order, data->context->count, function_134950, data->context);
+	c_array_sorter sorter;
+	sorter.sort_4byte(data->context->order, data->context->count, function_134950, data->context);
 }
 
 /* ---- bit vector pools ---- */
@@ -1065,6 +1066,21 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // k` without the cast 70; the duplicate branch reading `data->lists[3]` at each use (no list local) 70; the instance
 // as `current_bsp->instances + instance_index` 70; the three call bools declared at the top of the not-marked branch
 // 70; the instance index declared after the bsp local 70 (the same code each). Body unchanged (11).
+// M3 lane 3 r324 (fast with 0x163c80/0x163d20 MATCH; control 11; the late store plus the named index rebuilt 70, the
+// named index alone 10). Ledger on the late store: the zero-extended index 216 (loop head +128 w4 n8, call block +56 w4
+// n7, duplicate search body +96 w8 n6, minus 12/4/8 over the filter and definition blocks and 32/8 over the search
+// head and its found test) against the centre 204 (call block +112 n7, plane test +120 n5 with data, the centre, the
+// shared zero and the two output bools, minus 8 over the sign test and 20 over the plane-flag block, which holds the
+// NONE store, the radius load, the 0x200 constant and data). Every candidate counted in those blocks is a retail
+// register or constant, so the gap is not in these blocks' code. Forms: the append helper's index parameter as `word`
+// 70 on the late store, 11 on this body (same code each); both list sites through the append helper 319 (1373 B), 281
+// on the late store; the late store with `in_front` declared ahead of `behind` 70.
+// M3 lane 2 r167 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store rebuilt 70). Ledger on the late store
+// as before (the index 216 against the centre 204); the plane-distance block's integer candidates all come from the
+// inlined 0x132fd0 body, and neither value is split, so no cut moves them. Forms: on this body `short section =
+// (short)i;` named ahead of the instance loop for its four uses 24, the call's three output bools declared at the top
+// of the instance loop 11 (same code); on the late store the duplicate search comparing a named copy of the index 70,
+// the plane test's two bools initialised false 70, `flags` typed `long` 71.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

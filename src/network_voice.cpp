@@ -4191,6 +4191,17 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // score (the field is a byte), so none is kept. Lead: a natural reason for retail's reduction with five packet loads
 // (retail re-reads the kind byte from EDI after each talker call, as an uncoloured kind value reloaded from the packet
 // would). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x564c0, MATCH each run; control 139; body unchanged). Retail advances the data
+// pointer itself by 2 into the packet cursor (EDI), re-reads `data` from its argument slot for the loop test and keeps
+// `consumed` in memory, as the matched caller 0x564c0 walks its own `packet`. Ledger on the cursor form (re-measured
+// 164 at 478 B): the channel 14 (+104 over its five reading blocks, -90 over 19 blocks where it is live and unread,
+// -10 of that in the setup block with its ten referenced candidates), the member 20 (+16 definition and NONE test, +12
+// bit test, +12 clear, -20); constants count as referenced candidates (the 1 of `1 << member`, the NONE, the pushed
+// 10 and the settings address), so a block's weight follows its distinct constants. On the cursor form: the relay
+// arm's talker test through the inlined variant 164 (same code); the member's bit named once for the test and the
+// clear 179 (467 B); the channel index named in the relay delivery block 154 (488 B), in the plain arm for the test
+// and the delivery 187 (461 B); the bit name with both index names 186; the cursor declared ahead of `consumed` 139
+// (folds back to this body's code). On main: the bit named 161 (476 B); the plain arm's index named 162 (463 B).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

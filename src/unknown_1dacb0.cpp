@@ -2625,6 +2625,15 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 // is found, re-measured 750 at 2825 B): the flag declared first in the block 750, the iterator declared after the three
 // outputs 750 (same code each); the early exit testing the flag instead of the result's index 1056 (2871 B); both of the
 // first and third 1037 (2855 B). On main: the entry pointer declared at function scope 812 (same code).
+// M3 lane 5 r261 (H2M_FAST with the twin 0x1db170, 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, all but the twins MATCH each
+// run; control 812 each). Allocator reading re-taken on this body: in the first request `this` has a piece that ends
+// ahead of that request's inheritance loop and takes EBX, with the mode in EBP; in the second request `this`'s piece
+// runs on into the entry test of the inheritance loop, where the inherited graph's result already holds EBX, so `this`
+// takes EBP there, the shared mode-table address takes EBX and the mode stays in memory. Forms: the 0x1dd9d0 call
+// after both requests (a diagnostic for a later use of `this`; retail calls it first) 986 at 2851 B on both twins; one
+// inline body for both twins behind thin members, the per-type sorted array picked by a member pointer 812, by its
+// byte offset 812, by a selector flag 812, with the graph taken by reference 812, and with only this function through
+// the shared body 812 (each the same code as the two written-out bodies). Body unchanged.
 // @retail 0x1dbc80
 c_type_709360 s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)

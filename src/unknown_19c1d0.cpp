@@ -319,11 +319,9 @@ int __cdecl function_19c9a0(const void *a, const void *b)
 	return *(long *)((byte *)x + 0xc4c) < *(long *)((byte *)y + 0xc4c) ? -1 : 0;
 }
 
-/* the sort routines (0x13dcd0); sort_4byte's first parameter
-   is never read */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
+/* the sort routines (src/array_sort.cpp) */
+#include "array_sort.h"
 typedef long (__stdcall *t_search_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
 long binary_search_4byte(long key, const long *base, long count, t_search_4byte_compare_function compare, const long *context);
 
 /* the elements of the data arrays these functions fill (8 bytes) */
@@ -358,7 +356,8 @@ void function_19c6d0(s_record_pool *data, long key0)
 		}
 	}
 
-	sort_4byte(&key0, values, count, function_19c7c0, 0);
+	c_array_sorter sorter;
+	sorter.sort_4byte(values, count, function_19c7c0, 0);
 	record_pool_release_all(data);
 	for (long i = 0; i < count; i++)
 	{
@@ -462,6 +461,31 @@ void function_19c6d0(s_record_pool *data, long key0)
 // iterator with direct return inside for 65; on s_flagged_keys::push(long) (51): 1u<< / div-mod-32 non-forced helpers
 // outlined 82 (368 B), early-NONE return helper 47 (398 B, folds add edi,[ebx+0x44] while still hoisting edi),
 // data_iterator_next_calling 170 (350 B, breaks 0x19c190), for-loop datum walk 242 (476 B, breaks 0x19c190).
+// M3 lane 6 r257 (fast screen with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0, 0x19c120, all
+// MATCH; control 65). The one-use entry key local in the flagged arm re-measures 51 (+0x11d: the first 285 bytes then
+// retail's; left only the scan, whose high-water read ours hoists into EDI where retail compares it from memory at the
+// guard and reloads it at the latch, though EDI is free in retail's loop too). On it, all 51 (the scan unchanged):
+// the iterator's data field set after its index fields; the flagged count zeroed ahead of the key
+// count; one function-scope index for the first two loops; the walk's datum declared at the top.
+// andrewnakas (#1617, 11-28; reduced image with stand-in headers, only this function changed; control 65): the walk's
+// one difference left is the scan's bound. Retail compares [ebx+0x38] in the guard and loads it again at the latch (mov
+// ecx, [ebx+0x38]; inc eax; cmp eax, ecx) with the bitmap pointer in EDX. Of about 200 retail scan loops of this shape,
+// ten reload the bound at the latch: 0x16b840 in plain source (all seven registers busy there), and 0x6b800, 0x6b890,
+// 0x123680, 0x12c530, 0x12d0a0, 0x12ddd0, 0x1fb6f0 and 0x1fb760 through main's older volatile iterator copies. A
+// file-local copy of that iterator with a volatile high_water_index read gives 14; with the flagged key also read into
+// a named local ahead of the count it is a MATCH (the local declared first or after index). Not kept: a new volatile
+// copy of an existing helper is reverted, and the key local is match-only. Other steps: record_pool_iterator_step
+// called directly 92, data_iterator_next_calling 169; on the volatile copy, elements[count++] = key with the key local
+// 152, a push(long) method with elements[count++] 152 (taking const long & 152), a push(long) method with the
+// three-statement body MATCH. Reading: the key's second read was a scratch temporary; as a named local it takes no turn
+// in the eax/ecx/edx rotation, so the later temporaries move to retail's (edx at qsort, ecx then edx in loop 2, eax at
+// sort_4byte). A compiler read/write barrier inside the scan gives the per-step bound read but also reloads the bitmap
+// pointer each step, which retail does not. Their rework (#1617, 11-28): the walk written in the body, the scan as a
+// guard plus do-while whose guard reads data->high_water_index and whose latch reads the same field through a one-use
+// pointer (so the two loads are not merged), with the key local: MATCH; with the iterator kept and the pointer taken as
+// &iterator.data->high_water_index also MATCH; with both reads through the pointer the load is hoisted again. Not kept:
+// the guard plus do-while is the helper's for loop inverted by hand, and the two spellings of the bound steer the
+// compiler. A match that keeps the helper's for-loop shape with one spelling of the bound would land.
 struct s_flagged_keys
 {
 	long count;
@@ -507,8 +531,8 @@ void function_19c7e0(s_record_pool *data)
 	}
 
 	{
-		long temporary;
-		sort_4byte(&temporary, flagged.elements, flagged.count, function_19c7c0, 0);
+		c_array_sorter sorter;
+		sorter.sort_4byte(flagged.elements, flagged.count, function_19c7c0, 0);
 	}
 	s_record_pool_iterator iterator;
 	s_level_datum *datum;
