@@ -609,6 +609,35 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // builder with this file's returned-vector rotation 335; this file's builder on the transforms' rotation with the
 // existing in-place transform 379 (1821 B). A forced-ranking search on the four-name form: best 327, the first
 // difference in the scheduler's first region. Body unchanged.
+// M3 lane 11 r183 (h2m fast with 0x137ed0, MATCH throughout; control 334; "aligned" = aligned differing rows of 338).
+// GB r11's transform builder with in-place rows rebuilt 224 (aligned 199); with the four trig values named ahead of both
+// builders 160 (1771 B, aligned 85: each cross term written out in its two entries; with xy and xz stored in their
+// entry and adjusted in place 195, that with left.k ahead of up.j 340). On the 160 form: sine products i, k, j 162;
+// squares as products 333; no rotation pointer 331; no scale or position stores 160 (same code); left.k ahead of up.j
+// 337; the axis read once into i/j/k locals 351; sine products ahead of the squares 327; `sine * axis->i` 160 (same
+// code); the sine axis copied then scaled in place 362; the squares from that copy 346; both vectors as aggregate
+// copies 409; squares and sine products interleaved per axis 292. A forced-ranking search on the 160 form (24
+// decisions) found nothing lower: its first difference is a scheduling one. This function compiles the same without
+// the link, so 2,304 builder spellings were screened there (18 orders of the square and sine statements, the sine
+// products in six component orders, four cross-term forms, four yz forms, pointer or direct stores): best aligned
+// 86 with the sine products i, j, k (the 160 form itself) and 76 with them k, i, j, which measures 132 linked (1771 B,
+// first difference +0x48, aligned 74; held as a patch: one-use trig locals and a statement order picked by score).
+// Reading: with the sine products i or j first, the first builder's first sine product is formed on the x87 stack from
+// memory (retail has all six in SSE); it is SSE when that product is the first one consumed (k first, or the yz pair
+// first 328/336 compile-only) or when a cosine use precedes it (sine products after forward.i 331 linked: the second
+// matrix then stores forward.i ahead of its sine products, retail after), and it moves to whichever builder is
+// compiled first (second matrix built first 334 compile-only). Retail's second matrix, where every value is in memory,
+// runs squares i, j, k, sine products i, j, k, forward.i, then each cross pair from a complement saved at its first
+// use, and forms complement times k twice (xz, yz); every left-to-right spelling of the cross terms here shares that
+// product (seven factor orders the same code, a parenthesised axis pair 142, two-step terms the same code, all three
+// pairs stored and adjusted in place 363/111), as retail does in the matched 0x1546f0, whose builder has these
+// statements over a local axis. Also compile-only on the k, i, j form: three row pointers, a matrix3x3 builder called
+// by the transform builder, or a reference to the rotation part give the same code; the trig values in five other
+// orders or filled through an out-parameter helper 82 to 206 aligned; the stores through the output parameter's own
+// address or a real pointer do not unshare the product. Left on the 132 form: the second matrix's sine-product order,
+// j squared and the complement exchanging XMM4/XMM5, the shared complement times k, the second matrix's xy and xz
+// temporaries in the second sine's dead home where retail parks them in forward.j and forward.k's cells, and five
+// schedule differences in the passes. Body unchanged.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -6276,6 +6305,28 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 // set after 446 (1884 B: the copy is not folded); the four corners as four named point3f locals 410 (1796 B); the corner
 // helper returning the corner by value 701 (2086 B); the radius computed after the matrix call 386 (1819 B); the opacity
 // and collision tests as two early returns 231 (same code). Body unchanged.
+// M3 lane 11 r183 (h2m fast with 0x141710, 0x1697c0 and 0x142570, all MATCH; control 231, aligned 209, register-masked
+// 106 of 411 rows). Re-measured: the colour as a color4f 225 (aligned 199); GB r11's lead 211 (aligned 193, masked 83).
+// On that lead every corner's offset written into the corner and transformed in place 211, corners 2 and 3 only 211
+// (same code each); corners 2 and 3 in place with the colour on main's helper 225, on main's body 231. The helper's
+// rows as running sums in this helper's own term order (x: forward, up, left; y and z: up, left, forward) with the
+// colour 375 (1797 B, aligned 167, masked 120; corner-first or origin-first sum the same code), with the scalar alpha
+// 391 (1791 B); that with the colour's alpha computed ahead of the corners 399 (1796 B, aligned 117, masked 103), with
+// a scalar alpha ahead of the corners 409 (aligned 148); the alpha ahead of the corners on main's helper 390. Reading
+// from the frame packer and the allocator's ranking on those forms: past 0x80 bytes the 4-byte cells sort by references
+// per byte, and the running-sum form spills what retail spills (one busy cell at +4, radius +8, negated radius +0xc,
+// corner 0's z alone at +0x10); the two matrix entries kept across the corners (forward.i, up.j) are merged with corner
+// 3's x and y sums (multiplied in place there, as retail does) and rank 493 against 462 for corner 0's three row sums,
+// where retail colours the row sums first (XMM0-2), then the entries (XMM3, XMM4), then the scale (XMM5). The ranks
+// are 2 x (candidates in corner 0-2's blocks) + 12 x (candidates in corner 3's block) - 21 against 14 x (candidates in
+// corner 0's block), so retail's order needs corner 0's block to name 7 more candidates than corner 3's (ours 33 against
+// 29); the alpha's three candidates leaving corner 3's block gives retail's order and registers through corner 0, but
+// retail computes the alpha after corner 3. A forced compile with the three row sums ranked first (alpha left after
+// the corners) has retail's exact 1819 B and corner 0 exact; left there: corner 1's x and y register roles, retail's
+// early offset-y stores into corners 2 and 3 and corner 2's unshared scale times radius. With the alpha after the
+// corners the ranking did not move for: the alpha as `opacity * (1.0f - collision.t)`, four separate offsets, a named
+// negated radius (entries 491 to 493). A forced-ranking search on main's body and on the 211 lead found no single
+// decision below 198. Held as patches: the running-sum form and the alpha-first form. Body unchanged.
 // @retail 0x32ce0
 void function_32ce0(long object_index, real opacity)
 {
