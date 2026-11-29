@@ -3337,6 +3337,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
 // ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
 // ahead of the delay 23. All restored.
+// M3 lane 15 r161 (h2m fast with 0x114520 and 0x20ba00; control 16), each a forced-inline helper used here only
+// (diagnostics, not keepable): the out value's NONE store and the 0x114520 query inside a helper taking the out
+// pointer 16; the extra arms (aggregate copy or the three defaults) inside a helper taking the source pointer 16; both
+// helpers 16; the fill helper with memcpy from a `void const *` 16; the index as `entry_index != NONE ? entry_index :
+// lookup` declared after the request priority, one NONE test 16 (all the same code: the roles stay). Restored.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
