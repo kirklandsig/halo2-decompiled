@@ -2260,6 +2260,11 @@ void function_4d720(short, long);
 // On GB r23's 291 base: typed compound 290, `g_4ba138[index]` first / `entry` after geometry / tag store first /
 // `entry_idx` each 290, no `record` local 291, `mask = 0` reset 377, arm1 `bitmap = NONE` + size/texture order 382,
 // inline `structure` geometry 410, index/value/part decode order 418, `group_index` 428.
+// M3 lane 1 r183 (fast screens with 0x4daa0, 0x3bea0, 0x3c3c0 and 0x4cbf0 MATCH; body unchanged): the 0x100000 test as
+// `(bool)((x >> 20) & 1)` with the shader read inline in the 0x1caa0 call 394 (aligned rows 200 -> 181); the inline
+// shader alone 400 (aligned 188); the prefetch counter as a long 453 (1384 B); the compound walk without `continue`
+// 370 (same code); the 0x44940 flag through TEST_FIELD_BIT on the shifted word 370 (same code). Its callee 0x1caa0 is
+// still unmatched.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
