@@ -994,6 +994,10 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // breaks peers); 0x274e70-only `(word)actor_index` in update (0x274f30 untouched) 15 at 193/192 B (both volatile and work-struct
 // no-volatile, al=5, mk=5, all 8 peers MATCH; NOT kept: writes update out by hand + steering `(word)` cast -> `movzx ecx, ax`
 // + `and eax, 0xffff` instead of retail's single `and eax, 0xffff; mov ecx, eax`); in erase 43 (196 B).
+// M3 lane 7 r243 (fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the stored copy declared at function scope
+// and assigned in the loop 47; stored after the update call 40 (not kept: a statement order, and it adds an ebp home for
+// the index where retail has none); the iterator declared at function scope 47; the loop test written `!= NULL` 47; the
+// stored copy read from the iterator ahead of the index local 47. The product is still shared.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1707,6 +1711,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // 80/82, unit local before leave 68, staged obj/si/u before request.type 41 (al=36, mk=13), 4-arg helper + 0x274470
 // slot order (u/v/s/r, r/u/v/s, r/s/v/u, u/s/v/r) 41 each (al=36, mk=13), staged seat/actor helper 50, scoped request
 // / slot / both 193/200/193 (al=33, mk=10, frame changes). Body unchanged.
+// M3 lane 7 r243 (fast with 0x274a10, 0x274da0, 0x274470, all MATCH; control 32): the leave type as `0x1e - !load` 70
+// (848 B); as a `long exit_type` named at the top of the chosen-seat block 32 (same code); the slot cleared by value
+// initialisation in place of memset 100 (867 B); the unit's parent index in a named local for its two tests 32 (same
+// code); the slot's two far limits set by one chained assignment 34. Retail computes the leave type in eax ahead of the
+// unit push (its load in bl), ours pushes first and builds the type in ecx: the argument order, not the type's spelling.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

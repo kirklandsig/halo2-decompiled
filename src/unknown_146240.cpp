@@ -68,6 +68,15 @@ PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j,
 // the division written per statement (kept) 66; same inside the `> 0` block 73; after the angle 81; helper taking
 // the axis by pointer 66.
 // M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): rotate_scalars_146320 through include/axis_rotation.h's helper on the axis local 93 (552 B). Restored.
+// M3 lane 7 r243 (fast with 0xf6060, 0xf62f0, 0x179fb0, 0xce6b0, all unchanged; control 66): product operand order
+// here ignores spelling. vector3f_scale (normalize3d.h) for the scaling 66 and normalize3d for the length, the test and
+// the scaling 66 (both the same code); cross3f (vector_products.h) with length_sq3f 66 (same code); that with a named
+// `inverse = 1.0f / magnitude` and `axis.i *= inverse` per component 67 (551 B: retail's scaling, each axis loaded into
+// a register and multiplied by the inverse, but in xmm3-5 where retail has xmm1-3: the rotation's cross_j/cross_k
+// rank above the axes, 126 vs 108, and the rotation still copies the projection where retail multiplies each axis in
+// place); with dot3f for the length 67 (same code); with the rotation taking the axis by pointer 67 (same code); with
+// include/axis_rotation.h's helper 96 (554 B); cross3f + length_sq3f + vector3f_scale 107, with the pointer rotation 109;
+// cross3f + normalize3d + the pointer rotation 100.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
 {
