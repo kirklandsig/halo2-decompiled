@@ -595,6 +595,18 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // terminator, where retail keeps i in EBX and multiplies again; held as a patch, grouping and declaration move are
 // match-only). On the 37 form: the whole arm indexed under `if (append && name[0])` 62 (207 B), the entry pointer
 // formed inside that arm 50 (205 B), formed ahead of the combined test 77 (192 B). Body unchanged.
+// M3 lane 11 r183 (h2m fast with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67). Lane 4 r274's
+// lead rebuilt 37 (204 B). On it the terminator's address spelled three more ways: a word pointer to the entries with a
+// word index (`i * (entry size / 2) + 0x123`), the first entry's last word indexed by `i * (entry size / 2)`, the
+// entries viewed as rows of words: 37 each (same code: every spelling is one product before the sharing is decided);
+// the search index as the only member of a local record (diagnostic) 37 (same code), as a third member of the view 79
+// (217 B: the index lives in memory). On plain locals: that one-member index with the indexed terminator 84 (197 B);
+// the search as a forceinline finder returning bool and storing the index through a pointer, the found body indexed,
+// 84 (197 B), iterating directly on the pointed-to index 84, with a reference parameter 84, with the count read through
+// a pointer 84 (same code each: the index's address folds before the sharing); the pointer finder on the two-member
+// view 62 (207 B). Reading: retail's entries store at [ebp-8] and its reload before the terminator are what a plain
+// entries local gives once EBX, ESI and EDI are taken across the library calls, so only the unshared entry address and
+// product are unexplained. Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

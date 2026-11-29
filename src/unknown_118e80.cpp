@@ -994,6 +994,10 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // with the member store kept 91. Still BLOCKED-BY 0x1c4b00 (six of its declaration files are other lanes' this round),
 // 0x1ec690 (its draft sits disabled in another lane's file) and 0x1eb6f0: the copy's j/k loads wait on the move output's
 // escape through 0x1e55d0.
+// M3 lane 7 r243 (fast; control 14, only the tail's 14 rows differ): the 0x119bc0 result in a `byte` local 14; as `bool
+// const` 14; the move output declared at the top of the outer block 14 (same code); the member set from the call and
+// the flag read from it (`!= 0`) before the lookup 97 (1039 B); the re-fetched object written in place in the copy 14.
+// Still BLOCKED-BY 0x1c4b00 (its bool formal; one declaration file is in another lane's hands this round).
 // M3 lane 14 r112 (fast; control 14): the member store after the 0x1c4b00 call 96 (1041 B); after the velocity copy,
 // before the call 11 (three points, the force still widened by `movzx edx, al`; not kept); that with the member passed as
 // the force 11; the object looked up before the member store 40; a named pointer to the move output's velocity for the

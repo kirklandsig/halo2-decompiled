@@ -1948,6 +1948,13 @@ long function_1e4a10(long index);
 // shield damage as its own local declared at the function top 28, right after the shield damage 28, at the top of the
 // else-if block 28 (it takes the inverse's stack home each time); the shield default's zero written as integer 0 8;
 // the shield damage declared (uninitialised) above the body damage 8. All restored.
+// M3 lane 15 r160 (H2M_FAST, control 8). Split reading: the pieces draw the pooled numbers 37, 35, 34, 31, 30, 29, 28
+// (inverse, maximum, shield, scaled shield, the body damage twice, the zero's first piece) and then fresh 44 (the
+// zero's second piece), 45 (1.0f) and 46 (0.0001f), so after function_d5bc0 the 1.0f comes back last. Forms: the
+// multiplier as one ternary declared after the in-radius subtraction 157; the inverse as `maximum <= 0.0f ? 0.0f :
+// 1.0f / maximum` 45; the scaled shield written `shield_damage * multiplier` 8, the multiplier test as `0.0f <
+// shield_damage` 8, the vitality-zero test as `!vitality` 8 (same code each); the overflow sum as `1.0f / multiplier *
+// overflow` with no parentheses 178. All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -5899,6 +5906,19 @@ struct s_damage_object_creation
 // as the `long` it returns and cast at the count read 167 (same code); the bit narrowed to a word in both tests 225
 // (779 B); the piece search's test as `(... & (1 << i)) == 0` 167; the piece's node mask as a `long` 167 (same code
 // each); the node-index test through a fresh object lookup 237 (827 B, a second path). Body unchanged.
+// M3 lane 3 r325 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, aligned 41; body unchanged). A
+// forced-ranking search on today's body: the bit moved from EAX to EDX, or the section count ranked first, 107 each (first
+// +0xc2, the piece search); the bit to EDI 115, to EBX 119; the count's rank moved by one or two places 167/139. The entry
+// block's ten referenced values re-read from the ledger: the index and index*12 temps, the object, the definition, info,
+// object_index, the first mask's parameter and the constants 0xffff, 0 and 1 (all three constants count there with no
+// instruction of the block naming 1); NONE is a constant candidate too but is not among them, in this body or with the
+// NONE-start for/break search, so the search's NONE does not supply the eleventh value. The NONE-start for/break search
+// re-measured 223 (793 B, frame 0x13dc): in the first ranking the detached mask scores 66 against 62 here, and the
+// difference comes later: here the node count takes EDI first and the mask is left with a cost of zero or less (it stays
+// in its home and is reloaded into EBX for the piece loop, as retail), there a scan temp takes EDI, the mask is ranked
+// 79 with only ESI free and takes it, and object_index falls back to stack reloads.
+// The node-state 0xff written as `(byte)NONE` 167 (same code), with the for/break search 223; the detached mask as a
+// dword 167 (one line moves), with the for/break search 223.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

@@ -2201,6 +2201,10 @@ struct s_item_flags_view_10b850
 // 865 (fr=0x148), mixed dt/g_510c54->rate 885/883, add-negated second 851 (4096 B), const down + vector3f_add_scaled 973,
 // ordinary inline item_apply_gravity 814, real& item_sub_scaled 865 (fr=0x148), item->linear_velocity.k on first 850 (4096 B),
 // split around angular 858, direct gravity test 858. Still blocked on entry dead-byte stores, double gravity reload, and noinline 0x16a040.
+// M3 lane 7 r243 (fast; control 813): the entry tests without their `(bool)` casts 858; the active test as a mask
+// `& 0x100` 880 (4076 B); the attached test as a mask `& 0x20000000` 878 (4078 B); the object flags read once into a named
+// dword for both entry tests 813; `(bool)` on the 0xc1 test 813. Retail's entry results all go to one stack byte
+// (frame offset 0) and the flags dword is read again after each store, as if that byte were a memory-resident bool.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

@@ -320,6 +320,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // inlined body), and the matched 0x158f0/0x159b0/0x15a60 get the texture call inlined from a library member the build
 // links as an object, while the palette member is the one pulled from the library; the call is kept out of line by the
 // link-wide inlining limit, not by this source (blocked by the build's library member handling).
+// M3 lane 5 r260 (fast, 0x1d3f0 in brackets; control 99 (77)). Diagnostic links: the SDK's palette member linked as an
+// object with the other held members, last or after four different members, 99 (77) each, so its link place is not
+// the cause; the whole-program inlining threshold raised from the build's value: one to ten steps 99 (77), eleven
+// steps and more (up to 69) inline the SDK call with retail's body at 95 B (3 left, the library-call targets) and
+// 0x1d3f0 at 65. The call's inline cost sits just above this build's threshold: BLOCKED by the link-wide threshold
+// (a build setting; DECOMPILING.md calls its value a sharp optimum for the matched code). Forms: the free override's
+// __forceinline declaration dropped 99 (77; both overrides still match); the alloc override's default arm after the
+// switch 99 (77); both arms written flag first with the success test first 99 (77); the free override's 0x82 arm
+// breaking to the shared default call 99 (0x122c0 10); the alloc override as an if chain 99 (0x12280 30).
 // @retail 0x15b10
 bool function_015b10(
 	long index,

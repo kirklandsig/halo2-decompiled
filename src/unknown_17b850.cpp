@@ -403,6 +403,12 @@ void contrail_update(long contrail_index, bool detach, real dt)
 // pair. Forms: the partial step as the else arm of an if/else in the loop 6; the no-rate arm adding `remaining` 6 (same
 // code each); the do-while loop as a new forceinline helper 18; the whole frame-rate block as a new forceinline helper 6;
 // `if (!(rate > 0.0f))` with the no-rate arm first 120 (that arm then inline; the break block does fall into the store).
+// M3 lane 14 r170 (fast screen; control 6): the partial step as an else arm that zeroes `remaining` instead of breaking,
+// in the do-while 6, as a while loop 6, with the arms swapped 6, the while form with the no-rate arm adding `remaining`
+// 6 (same code each: the zeroed remainder is threaded to the exit like the break); the scan counter as `long` 71 (672
+// B). Allocator reading: the join's two reloads follow the split pieces' numbers (the index's piece 4 from the
+// freed-number list, the absolute index's a fresh 30), so one more freed number ahead of them would give retail's EDI
+// first; a forced-ranking search (30 single decisions) found nothing below 6.
 // @retail 0x17bc40
 void function_17bc40(real dt)
 {
@@ -572,6 +578,7 @@ static inline real contrail_scale_if_17c0e0(word flags, word mask, real scale, r
 	return value;
 }
 
+// score 54 (was 54): one instruction left, the velocity k line's product (below).
 // Tried (full build with stand-in SDK headers, where this function starts at 54, not the SDK build's 96): the test
 // that the marker has not moved evaluated into a bool first (`bool same_place = false; if (previous) same_place =
 // !memcmp(...) && !force; if (same_place)`) 28; not kept, a test-and-set flag stays only in a byte match.
@@ -583,6 +590,16 @@ static inline real contrail_scale_if_17c0e0(word flags, word mask, real scale, r
 // into a local vector then assigned 113 at 1139 B, through an inline interpolate helper 97 at 1117 B; the position
 // stored after the velocity 72; `t` computed ahead of the `j < point_count` test 226 at 1111 B (the division moves
 // ahead of the branch, k still unfolded). The permuter's best of 173 whole-image tries is the bool test above.
+// M3 lane 7 r243 (plain; control 54): the operand order of these products ignores their spelling (`point->scale * t`
+// for the scale line, `t * point->velocity.k` for k: same code); retail folds k because its fraction is a value that
+// dies there, not the named `t`: the k line's fraction written out as `(real)j / (real)point_count` 19 at 1111 B (the
+// fold and retail's schedule; left are `t` in xmm4 and `s` in xmm3, swapped: the new temporary takes three of t's
+// references, so the allocator ranks `s` above `t`, 320 vs 256); that with `s` written out at each use, or with the scale
+// line's fraction written out too, keeps the swap; every use written out 38 (the fraction then leads every product).
+// Same code: float parentheses around either k-line product or the j line's (one to three pairs), `real t = j /
+// (real)point_count`, `t`/`s` declared at the top of the point loop. The velocity through a copy of 0x1a58b0's file's
+// vector interpolate helper 97 (1117 B, as before); `t *= point->velocity.k` ahead of the k sum still loads k into a fresh
+// register (reduced-image screen). Lead only: a written-out value is kept only with a match.
 // @retail 0x17c0e0
 void function_17c0e0(long contrail_index, short count, bool force)
 {

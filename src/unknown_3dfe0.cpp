@@ -363,6 +363,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // timestamps and the tail value: best 208 (the update time at 16 alone gives 208); `if (force) update = true;` then a
 // separate `if (!force && hidden) return;` 21 (same code); the object read through a named pointer to its header entry 21
 // (same code). Body unchanged.
+// M3 lane 13 r171 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): `update |= force;` with the hidden
+// return on `!force` 231; the update-time test written `update_elapsed > 1 || update_time == NONE` 25 (the two compares
+// swap, nothing else moves); update computed once at that test from force and both conditions 220 (829 B); the hidden
+// return nested under `if (initialized && valid)` with `update = true` in the else 150 (836 B); the update-time test as
+// two separate ifs 199 (833 B). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
