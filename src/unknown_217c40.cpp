@@ -295,6 +295,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // moved ahead of the first stick 583 (1984 B); the clamp as a single-exit if/else-if with a result local 579 (2048 B);
 // both maxima written `c < s ? s : c` 25; the clamp taking its bounds as defaulted parameters 25; the first atan2 result
 // named as a double with the real angle converted from it 25 (the last three the same code).
+// M3 lane 3 r324 (fast with 0x12b450/0x12b690 MATCH; control 25, the fabs-at-each-use form re-measured 2). Forms: the
+// controller loop as `for (long local_0 = 0; local_0 != NONE; )` 25, on the at-each-use form 2; the input state chosen
+// by an if/else-if chain (NULL, the shared state, the indexed state) 25, on the at-each-use form 2; the second stick's
+// absolute offset also written at each use (both sticks alike) on the at-each-use form 2 (all the same code). Only the
+// two hoisted constant loads differ in each 2.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

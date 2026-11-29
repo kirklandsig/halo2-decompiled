@@ -1235,6 +1235,13 @@ real function_30bf0(vector3f *vector);
 // existing dot3f, origin first or normal first, 138 each (1308 B, retail's length, but the tier tail is laid out
 // with four pops per exit). Diagnostic dead-local scan K = 8..30: 84/84/86/138/138/82/82/82 repeating every 8 (the
 // 1308-byte state at K = 3, 4 mod 8), no state under 82.
+// M3 lane 4 r275 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged).
+// Retail's seat loop compares each seat result with the maximum in memory, stores it back and loads both maxima once
+// after the loop. The maxima as `secondary` / `primary` themselves (their addresses passed to 0x263740, no facing
+// copies) with the facing flag 196 (1328 B), with the test written in the `if` 199 (1331 B): this build then keeps a
+// register copy of each maximum in step inside the loop (load, compare, register copy, store). On that form the two
+// updates as conditional assignments 199, written `secondary < a` 199, primary updated first 199 (the same code
+// each); on main the updates written `facing_secondary < a` 84 or as conditional assignments 84 (the same code).
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {

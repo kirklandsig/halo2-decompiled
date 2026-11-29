@@ -1150,6 +1150,14 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // `short hull_count` 245 (751 B), the departure as `if (!left_start) left_start = points2d_differ(...)` 203. Ranking read
 // on the 204 form: the count's last piece takes EBX (rank 32) and every hull-count piece has a weighted cost at or below
 // zero, so the hull count never gets the register retail caches it in at the loop head.
+// M3 lane 16 r204 (fast with 0x239d50, 0x239b80 and 0x239cb0, all MATCH unless given; control 144, aligned 137; body
+// unchanged). Reading of retail's two sources for the count: the entry load into EBX feeds the classifier call and, by
+// a register copy into EDX, the lowest scan's bound, while `current` and every test of the pass loop read the count's
+// argument home. Forms: the scan's bound in a block-scope copy of the count declared after `current` 144, declared
+// ahead of it with `current` set from the copy 144, `current` and the scan index declared apart from the loop header
+// 144 (same code each: the copies fold); the classifier test as an early `return 0` ahead of the block 261 (763 B,
+// aligned 98); the count saved into a local at the top with the parameter then reused as the current point (the form
+// that keeps a saved copy apart in 0x19e1c0) 268 (762 B: the count then arrives in ECX, and 0x239d50 34).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

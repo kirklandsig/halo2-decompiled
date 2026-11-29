@@ -788,6 +788,12 @@
 // existing staged helper 536, its second cross 536 (the same code each); v3 chosen by an if/else chain 718 (2680 B);
 // the default reciprocal written per shape in an if/else 602 (2623 B); one special test selecting v1 to v4 in its two
 // arms 759 (2706 B). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 unchanged at 323; control 536,
+// aligned rows 578, 222 with registers masked; body unchanged): the two-cell wave leads re-measured 634 / 634 (array
+// 2670 B, point2f 2672 B; aligned 789 / 788, so further away by rows as well); the two wave scales written constant
+// first 536, the mixed wave's 0.5 applied outside the float cast 536, the mixed wave declared ahead of the plain sine
+// 536 (the same code each); each offset through the existing vector3f_scale and vector3f_add 664 (2672 B); the three
+// position rows as one statement each 646 (2640 B).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

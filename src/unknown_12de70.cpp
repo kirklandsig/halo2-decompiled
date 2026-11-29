@@ -886,6 +886,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // release arm as a new forceinline helper taking (block, block index), called with the field read, 27; the same helper as
 // a plain static inline 27; the guard's physical block local declared above the guard 27; the guard's block named in a
 // local for the test 27; the time fix through a `long &` bound to the physical block's time 27 (same code each).
+// M3 lane 13 r171 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the loop arm's base from the guard's
+// physical block local 87 (248 B: the pointer is kept across the busy calls); the release base named before the linked
+// test 27 (its loads sink into the arm); the linked test as `local_1 && local_1->runtime_linked` 45 (269 B); the arm as
+// `if (!linked) continue;` then the call 27; the base as `g_4e6494 + (offset << page_shift)` 27 (same code each but the
+// first and third). Still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

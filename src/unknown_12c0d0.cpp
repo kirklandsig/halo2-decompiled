@@ -1317,6 +1317,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // written `!= NULL` with a braced arm 193; the physical blocks named once per pass 193; the shared-texture wait test as
 // `!= NULL` and `== 0` 193 (all the same code); the fallback switch setting `failed` for the single exit re-measured
 // 191 (663 B).
+// M3 lane 5 r260 (reduced-image screen with 0x12c960, 0x12ccf0 and 0x12c990, all MATCH; control 193). Reading: the matched
+// 0x12c990 and 0x12ccf0 mask the block index once for the entry and the time store; retail here masks it twice from
+// one load with a `mov ecx, eax` copy, the shape of a second read of the index that a late pass turns into a copy
+// (what the mixed-read lead above reproduces). Forms: wait cleared ahead of the result in the candidate arm 193; the
+// fallback test as `!result && wait` 193; the shared-texture wait test nested under `else if (result)` 193; the
+// candidate declared in the if condition 193 (all the same code); the failed tail with its own return 194.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
