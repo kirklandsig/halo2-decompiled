@@ -1836,6 +1836,15 @@ void function_150820(dword *bits, bool local_only)
 // decisions apart). Forms: the 0xcd4e0 arm as `else if (...) result = true;` 47; the modes array at function scope 43;
 // only the 0xcd7b0 argument re-read through the player getter 70; the hand as `primary ? 0 : 1` 43; the slot-to-weapon
 // step through the existing 0xcbd50 43 (identical code).
+// M3 lane 7 r244 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x152bf0, 0x151c10; control 43). Ledger of the
+// first cost pass: the unit-index value 50 (entry block 32, lookup block 18, argument block 4, less 4), the unit and the
+// slot 44 each (lookup block 36, weapon block 8), the hand 46, the player 27 (entry 32, two late re-reads 12, less 17
+// across the four blocks between). Retail's registers need the unit and the slot coloured ahead of the unit-index value
+// (the slot then takes ECX and leaves it EDX) and the player ahead of the hand; with retail's own instructions in every
+// block neither count moves. A rebuild of the held accessor form as a plain inline returning a one-member record 43
+// (folded: the same ledger). Forms: the weapon read written at both uses with no weapon local 43; the three admission
+// tests as nested ifs 43; the result declared ahead of the player 43; an early return on a missing unit 80 (199 B); the
+// modes array declared with the hand 43 (the 43s are all the same code).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

@@ -1430,6 +1430,14 @@ void function_143250(
 // entry 24's 1.5 factor written first 939 (same code each). Reading: per-cell reference counts over the scalar homes
 // differ by more than one split (ours-only cells 3, 6x3, 7x3, 9; retail-only 2x2, 4, 5x3, 8, 10x2, the same 718 references),
 // so the extra retail cell comes with several different slot joins, not one value kept apart.
+// M3 lane 7 r244 (fast screen with 0x143250, MATCH each run; control 939, frame 0x2fc, aligned 777, 214 with stack offsets
+// masked; body unchanged). Aimed at round 175's reading that retail copies the fresh s35 * r2 product into a second
+// register and multiplies the copy by r3_r3 (the value then keeps a cell of its own, the missing frame word): a second
+// local with the same `s35 * r2` initialiser. Beside the first and read by the r3_r3 product 1389 (10786 B, frame
+// 0x2fc, masked 218); declared ahead of the first 1389 (same code); declared just ahead of the r3_r3 product 1389 (same
+// code); beside the first and read by the r4_r4 product 939 (same code as main: the two fold); declared first and read
+// by the r4_r4 product 939 (same code); read by both square products with the first left for entry 27 1388 (10786 B).
+// The copy that appears is not retail's and the frame stays one cell short.
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {
