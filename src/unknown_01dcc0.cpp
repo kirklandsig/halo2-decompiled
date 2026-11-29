@@ -629,6 +629,11 @@ long g_55e6c0;
 // instruction retail's, the height term scheduled after the pitch's shifts, height EDX and clamp EAX as before); that with
 // 0x1ddd0's select (`packed = entry->flag94 ? packed : 0;` then the store) 29 (484 B); main's packing with the select read
 // from the stored flag field 29 (forwarded); the offset declared between the width and height stores 31. All restored.
+// M3 lane 2 r166 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29): the size-word select as
+// an if/else statement 167 (456 B; 0x1db10 10, 0x1dc40 9, 0x1d770 198); the clamp stored after the +0x7c clear and the two
+// header zero stores 35; the count stored, then overwritten under `if (count < 0)` / `else if (count > 4)` 34 (485 B: the
+// count's own load still takes EAX and the height EDX, so not only the merged clamp value outranks the height); `offset`
+// typed dword 29; the clamp through a `long const &` bound to the count 29 (both the same code). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

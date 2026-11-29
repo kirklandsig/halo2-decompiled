@@ -1127,6 +1127,14 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // first 43; the two source fields read at their stores (no locals) 106 (1053 B, frame slots shift). On main's order:
 // `collection` declared just ahead of the slot search (the first arm's apply given `&watcher->players`) 28; the first
 // arm's record storing its type before its index 28 (both the same code). All restored.
+// M3 lane 2 r166 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each time; control 28). Rank reading of the
+// occupied key: the first sort is [i * 0xb4 (0x10202f8), collection (0x10180), 4], the last [inverse start (0x1df40),
+// configuration cursor (0x1d840), collection (0x10180), 4]; a named local ranks by its symbol number times 0x20, so no
+// local reaches the ranks of the strength-reduction temporaries that retail's collection-first sum needs. Forms: the
+// machine pointer formed after the `unknown14 == NONE` test 182 (1071 B); the occupied key's copy sized by the source
+// key 28; no collection local in the second loop (`&watcher->players` at each use) 294 (1064 B, the key shares the
+// loop's player pointer); the slot search, swap and records under `if (!conflict)` in place of `continue` 28; the swap's
+// update argument as `updates + ++*count - 1` 28 (the 28s the same code). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

@@ -1211,6 +1211,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // data reloaded through the kept table pointer, index masked again from EAX) because its block is a join with a store
 // on one incoming edge, but the re-test stays (`cmp [edi + 8], -1`) and f takes EBP. So retail's object read sat in a
 // block that the optimiser saw as a join when it merged expressions, and a later pass removed the other edge.
+// M3 lane 2 r166 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the clear as
+// `entity->object_index = object_index = NONE;` 8 (same code); the header test indexed through `(word)object_index` as
+// well 48 (the scaled index is shared again); retail's shape (no second store, plain index) with the entity store moved
+// into both arms of the NONE test 68 (179 B: the stores are not hoisted and the lookups merge); the flag test as
+// `(... & 0x10) == 0` 8; the creation result by a chained declaration on this body 8 (both the same code). Body
+// unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

@@ -3461,6 +3461,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // kept: the guard as `map_id + 1 != 0` 9 (82 B) and as `(dword)map_id + 1` 9 (82 B): the test then runs on a scratch
 // temporary (`lea eax, [ebx + 1]; test eax, eax`) and `this` moves to EDI ahead of it as in retail, but the load still
 // goes straight into EBX. All restored.
+// M3 lane 2 r166 (fast screen with 0x2c9a58, matched in each; control 30): a negative id clamped to NONE ahead of the
+// guard 37 (86 B, the `test`/`jge` stays); `register` on the id 30; the id read through a const reference bound to the
+// current preferences block 30; the loop compare against the field itself (main's guard and local kept) 30 (the field
+// load is shared across the loop's calls, so the walk still compares EBX); diagnostic, not kept: `map_id = NONE;` after
+// the selection 30 (removed as dead before allocation). A forced-ranking search (17 single decisions) leaves 20 at best,
+// by moving a temporary this build does not have. All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

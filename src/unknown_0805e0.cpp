@@ -1033,6 +1033,10 @@ void function_1537f0(s_profile_record *record);
 // four-link chain written from links[3] down. Also: the element's four links as one chain 46; on the mix, the links as
 // two chained pairs (`links[0] = links[2]`, `links[1] = links[3]`) 14 (retail's store order, base +0x5e); the entry
 // local named after the builder call 14; the tail ahead of the links 17. All restored.
+// M3 lane 2 r166 (fast screen with 0x7f8b0 and 0x1537f0, MATCH each run; control 18; E = round 169's element-only body,
+// re-measured 46): E with the identity zeroed by value-initialisation 69 (259 B); E with the tail stored field_64 first 46;
+// E with the builder given `g_4cf98c + index` 46; E with the identity memset through the record's own address 46 (the
+// 46s E's code); main with the record declared above the loop 18 (same code). All restored.
 // @retail 0x7f930
 void function_7f930(void)
 {
