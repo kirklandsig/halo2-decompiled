@@ -341,6 +341,11 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // -2 under keep bar); `s_object_link` `flag6` bitfield (`TEST_FIELD_BIT`) 119 (714 B, + ternary rate + no `tag` 119);
 // `object_get_102100` for all 3 lookups 100 (704 B); `result` / `result`+`blocked` at very top 114/136 (707 B, still SIB-folds);
 // diag `flag9` read ahead of `duration` (4 BB0 `tag_link` reads) 206 (708 B, still SIB-folds first 3 float reads).
+// M3 lane 16 r203 (fast screen with this file's six other markers, all MATCH; control 31, aligned 24): the object's
+// link bound once to a reference (`s_object_link &link`, six uses) 31 (same code); the duration test inverted with the
+// zero arm first 37; the blocked flag as one direct expression in place of the two tests that set it 214 (692 B); the
+// holder's child through the existing 0x101f20 getter 228 (682 B, first +0x1); the not-blocked test merged into one
+// condition 31 (same code). A forced-ranking search found no single decision below 31.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
