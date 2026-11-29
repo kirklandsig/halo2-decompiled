@@ -4775,6 +4775,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // four wall crosses through cross3f 571 (2712 B, aligned 392); the clamp-arm crosses only 567 (2712 B, aligned 387); the
 // pitch rows on the field (no heading pointer) 540 (2737 B); the heading pointer named at the top of the mode-6 block 527
 // (aligned 403). Body unchanged.
+// M3 lane 3 r325: the reduced image builds this body as the full build does (569 at 2722 B, first +0x4e, aligned 437)
+// once 0x11dbb0 and that callee's other two callers, 0x107ed0 and 0x27a100, are listed with it; without them 0x11dbb0
+// takes another convention there and this body gets the 0x7c frame the earlier rounds saw (605). Fast trials on that
+// image (0xdd360 and 0xe1c40 MATCH in each): `special` as a bool from the comparison 645 (2735 B, frame 0x7c), as a
+// byte 645 (same code), as a bool started false and set under the test 595 (2739 B), the state's name read into a
+// local for both tests with the bool 614 (2746 B), `changed` initialised from the mode test 658 (2681 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8269,6 +8275,15 @@ bool function_e63b0(vector3f const *aim, bool flag)
 // three-way clamp without the named self/other bipeds 130 (first +0x357). Reading: the match needs both the new helper
 // and the extern reference, so the normalize's operand order follows symbol numbering, and each costs the layout
 // flippers; still HELD.
+// M3 lane 16 r203 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219).
+// Frame reading (packing order: size, then references): every 12-byte home is retail's once the aim copy has at
+// least 12 references (it has 9; the world copy has 12): it is then packed ahead of the world copy, opens its own
+// cell (it interferes with the eye and the direction), and the world copy and the normalize's vector join it
+// instead of the eye's cell, which gives retail's order (head, aim/world, eye, target, then the 4-byte homes, the
+// frame and the collision record). The per-arm copies of the three-way clamp give it those references. Forms on main's
+// body: the clamp's tests reading `aim.z` after the copy 244 (1612 B; the reads fold back to the target, aim stays at
+// 9); the clamp as a named top with a conditional expression 244 (1612 B); `point3f aim = target;` declared at the
+// copy 219; the world copy in a block of its own 219; the world copy declared at its assignment 219 (same code).
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {

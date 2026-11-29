@@ -1098,6 +1098,15 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // again after the loop), with a plain present 130 (374 B), uncast 130; `*team_mask = *team_mask | present_teams;` with a
 // plain present 130, with the volatile one 130; a plain present declared first (ahead of the globals pointer) with the
 // uncast one-expression store 63 (384 B), with `(word)(present_teams | old_team_mask)` 63. Body unchanged.
+// M3 lane 12 r202 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Operand ranks of the change block's OR on
+// main: the present side (cast 0x30215, uncast volatile load 0xd9) sorts ahead of the mask's widening (0x9c); leaf ranks
+// follow declaration order. Forms: the volatile present with the mask declared after it and the uncast OR into the dword
+// local 24 (the OR now sorts the mask first, but the volatile load is not folded: present is loaded into EDX ahead of the
+// mask's movzx); the same with a plain present 63 (384 B, present takes EDI and its register becomes the OR's
+// destination); a plain present with the mask declared last and the in-place `old_team_mask |= present_teams;` 63; that
+// with the volatile present 77 (the mask is reloaded as a dword, as retail, but present stays the OR's destination); the
+// volatile present, the mask declared last and the one-expression `(word)(old_team_mask | present_teams)` store 77.
+// Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6268,6 +6277,13 @@ void __stdcall function_d6bc0(long object_index);
 // CL); that with the field index test 172 (858 B, `entries` coloured in pass 4 at 8 and given EDI), with the test on
 // the object pointer 204 (852 B); the zero test inside the do-while as `if (value04 != 0) break;` 7 (same code), with
 // the field test 172. Body unchanged.
+// M3 lane 15 r160 (h2m fast; base 29; flag recipe rebuilt 7 at 869 B, its field-test form re-measured 172). Allocator
+// ledger on the field-test form: `entries` gets +132 over eight referencing blocks (the loop top 24, three reset-counter
+// blocks 16 each, the 0x15aad0 block 28 with seven candidates) and -124 over 37 live unreferenced blocks, so 8, and
+// takes EDI; on the 7 recipe the case-1 bit temporary takes CL from the scratch rotation. Forms on the 7 recipe: the
+// flag declared at the loop body's top 7, the zero test as `!entries[i].value04` 7, the kind byte as plain `char` 7
+// (same code each), the object fetched by a ternary at its declaration 194; on main the switch's `default: continue;`
+// first re-measured 29. Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {

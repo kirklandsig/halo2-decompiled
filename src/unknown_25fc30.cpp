@@ -1241,6 +1241,14 @@ void __stdcall function_25eea0(
 // value) 93; with the leader check nested on a one-use leader unit as well 68 (left: the weight block's colours, the
 // leader loop's score add and one inner/outer load); that with the leader loop's add written bonus-first 68, and the
 // bonus-first add on the reorder alone 109.
+// M3 lane 16 r203 (fast screen with the same callees and 0x1b0780, control 111). Reading of the float colours: retail's
+// weight, the loop's 0.0 and its 1.0 each sit one register above ours (XMM2, XMM3, XMM4 against XMM1, XMM2, XMM3) and
+// the loop's quotient takes XMM1 where ours gets XMM4 last, so in retail XMM1 is held across the weight loop by a value
+// coloured ahead of the weight (ranked 57 here); ours has none there (the quotient is a block-local temporary). Forms:
+// the quotient named (`real ratio = ...; real factor = 1.f - ratio;`) 246 (1322 B, the quotient stays a temporary in
+// XMM4); the factor built as `factor = 1.f; factor -= ...` 111 (same code); the clamp folded into the add as
+// `(0.f > factor ? 0.f : factor) * weight` 246 (1322 B); the context's range read once into a two-use local ahead of the
+// guard 248 (1322 B); the geometry pointer of the weight loop declared const 111 (same code).
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

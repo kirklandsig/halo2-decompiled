@@ -1376,6 +1376,11 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // M3 lane 13 r170 (fast with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5), on the getter-reload form: the slot
 // typed `long` 35; the mode test as `!= 4` with the 0xe68c0 arm first 17; the hand typed `dword` 5 (same code); the
 // 0xe68c0 result compared `!= false` 19 (141 B); the hand as `primary ? 0 : 1` 5 (same code). No lower score.
+// M3 lane 1 r182 (fast screen with 0x152bf0, MATCH; control 5): a forced-ranking search over 16 single decisions finds
+// nothing below 5 (the opening is the shared player sum, not a register choice). On the getter-reload form: the hand as
+// `primary ^ 1` 41; as `1 - primary` 17 (139 B); the slot read with `!primary` in place and the hand local only for
+// 0xa9030 42 (143 B); the slot and weapon tests nested 5 (same code); the hand declared first at function scope 52
+// (141 B). No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

@@ -229,6 +229,10 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // async disjunct first 39; the result arms written out per case (no flag) accepted-first 38, limited-first 37 (the async
 // block then jumps into the sync chain's last branch as retail, but the limited arm follows the chain), mixed 37 / 38;
 // the async case first with per-case arms 41 / 41.
+// M3 lane 14 r170 (fast screen; control 1): the async arm as a direct flag assignment (`limited = candidate_ticks >
+// maximum_ticks`) 16 (481 B); a compiled-out-statement marker after the sync arm's test 1, the sync tests nested in two
+// levels (range, then the one-tick test) 1, the async test written `!(candidate_ticks > maximum_ticks)` 1 (same code
+// each); the `!synchronous` arm first with the flag 35.
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {

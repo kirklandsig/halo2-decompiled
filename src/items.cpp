@@ -1065,6 +1065,14 @@ struct s_item_collision_bsp
 // k/j in xmm3/4 and plane i in xmm5. Tried: the existing matrix_transform_vector for the normal 192 (the tree turns to
 // (forward + left) + up); each row as one forward/left/up expression 192; rows accumulated left, up, forward 191 (plane
 // j loads first, colours still differ); products written plane first 190; the normal's components named j, k, i 190.
+// M3 lane 1 r183 (fast screens with 0x10d710, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0; body unchanged). Lead: spin k
+// scaled in each arm (`spin.k = axis.k * spin_scale;` and `spin.k *= spin_scale;`) in place of the join's
+// `spin.k = spin.k * spin_scale;` gives retail's spin homes and x87 tail-merge: 197 at 1358 B, aligned distance 97 -> 52
+// (not kept: the score rises). On it: the spin draw through the header's random real (x82e52f) 197 (same code: the
+// 1/65535 still folds into the pi/2 constant); the draw's fraction named first 235 (1364 B, aligned 51, the three
+// multiplies unfolded as retail's); the contact position through the existing vector3f_add_scaled 235 / 197 (same code).
+// Left on the lead: the offset is the multiplies' left operand (two extra movaps, retail scales the plane components in
+// place) and the instance transform loads plane k before j.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1541,6 +1549,10 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // shift gives. Tried: both default tests after the dot 184 (862 B; j, i, k but facing->k folded), the position
 // default after it 166 (851 B), an early return on the marker call 130, ternary defaults 130, the flag test through the
 // bit-0 field 130 (same code).
+// M3 lane 1 r183 (fast screens with 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0 MATCH; body unchanged): the origin
+// default moved after the alignment dot (the position default stays ahead) 167 (851 B); the dot as `1.0f + (j + i + k)`
+// 130 (same code); a paren pair around the i and k products 165 (851 B, still i, k, j); the old and forward pointers
+// declared ahead of the default tests 130 (same code); the two default tests in the other order 132.
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {
