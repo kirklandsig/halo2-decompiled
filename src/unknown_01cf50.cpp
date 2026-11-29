@@ -4449,6 +4449,14 @@ void function_1eb00()
 // 1 removes the ebx hoist (probe only). Best match-only recipe: the g_484f68 memset before the 86 upload (89, no ebx,
 // but not retail's order). Also tried (136): a local pointer to g_484f68, memset(.., 0xf0), PSCombinerCount stored
 // last, short/long/word locals for the int differences.
+// Roasted-Codes (returned 2026-11-28, #9; reduced checker, control reproduced at 136/763 B): the two Y operands as
+// long const& conversion temporaries (long const& y_bottom = g_48564c; long const& y_top = g_485648; then
+// y = 1.0f / (short)(y_bottom - y_top)) 33 (765 B, first difference +0x13c: the ebx hoist of 1 is gone, the frame is
+// 0xb0 and Y is subtracted in registers, but from zero-extended words where retail loads dwords into ecx/edx); one owned
+// s_short_rectangle filled by memcpy from g_frame_storage.data + 0x48 and read by the X/Y differences 94 (765 B: dword
+// pair loads, but the copy spills and the frame grows to 0xbc); only the final narrowed height widened to a long 91
+// (763 B, +0x13d). LEAD, a diagnostic: a const reference bound to a converted temporary is a spelling chosen for its
+// code, so it is kept only with a full match; what is still open is retail's two dword loads.
 // @retail 0x36580
 void function_36580()
 {
@@ -5274,6 +5282,11 @@ void function_1cf50();
 // extent hoisted into locals (199), hs/hc before the colour write (344), c/d hoisted above the first vertex (391).
 // Permuter (25 min on #1066, about 610 variants): 195 only with vertex-data arguments swapped and float-to-int
 // truncations; not kept.
+// Roasted-Codes (returned 2026-11-28, #9; reduced checker, control reproduced at 199/1586 B): the rotated basis as two
+// point2f values (right = { width * cosine, width * sine }, up = { height * sine, height * cosine }) with a/b/c/d formed
+// from them, the four products' operand order and every call kept, 289 (1583 B, same first difference); screen and
+// extent as the two arrays of one owned record (extent first), every use qualified and nothing else changed, 199 with the
+// same 1600 native bytes. Neither gives retail's sine read twice from its parameter slot while the cosine stays live.
 // @retail 0x484b0
 void __stdcall function_484b0(point3f const *point, real depth, real width, real height, real cosine, real sine, dword color)
 {
