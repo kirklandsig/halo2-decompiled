@@ -1176,6 +1176,10 @@ static inline word font_character_pixel(long alpha, long color)
 // through a signed view masked 0xff, word value 89 (496 B, retail's order but fused), dword value 90 (496 B); short
 // high part 67 (504 B, movsx); signed low byte 30 (504 B, unfused or with the high part as destination). On the
 // score-41 body: count += 2 ahead of the two-pixel stores 174 (512 B).
+// M3 lane 6 r258 (fast screen with 0x140960, 0x122540 and 0x122570, all MATCH; control 41): literal terms that mention a
+// value known zero on that path (folded before the byte loads are combined, so all still fuse to xor/mov ah/mov al):
+// the literal test written `code == 0` 88 (504 B, the run and type tests merge into one), `(code << 16 | source[1]) << 8
+// | source[2]` 103 (512 B), `| type << 14` 95 (504 B), a word value `| run` 95 (504 B), `+ code` 103 (512 B).
 // @retail 0x122610
 long function_122610(long size, void const *pixels, void *destination)
 {

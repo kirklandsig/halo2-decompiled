@@ -837,6 +837,14 @@ struct s_24e9c7_points
 // same code); that with side j scaled before side i 125; the height conversion written straight into the result (no
 // height local) 125 (same code); the half width computed ahead of the height 131; the sequence index read from the kind
 // at each use 125 (re-measured, listed above). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x22a664 and 0x24e59f, MATCH each run; control 125, aligned 119, registers
+// and slots masked 94). The frame as this build packs it: the 4-byte cells first, by reference count (first bitmap 4,
+// result 3, kind 2, bitmap index 2), then the back point's 8-byte cell (3), the bounds and the points; retail's 8-byte
+// cell (the across j product, then the side's j, five references at -8) is the second slot, above the result. A
+// forced-ranking search over 40 single decisions found none below 125. Forms: the scale read ahead of the size 125
+// (masked 92); across j computed ahead of across i 125; the size written `1.0f + placement->size` 125; up y written
+// `-(result * forward_j)` 125; the side products written across first 125 (the last four the same code); the side
+// point computed ahead of the up point 139 (738 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

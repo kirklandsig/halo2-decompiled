@@ -484,6 +484,12 @@ struct s_2fd90_projection
 // with 1-7 unused locals (diagnostic) 122, 122, 124, 126, 146, 140, 126. On the 122 form: the near-plane else arm's
 // zeroes as two statements 126, chained j first 126; plane.d's last two products written plane first 122 (same code);
 // the cutting plane read k, j, i 128; the fabs sum written i then j 121.
+// M3 lane 6 r258 (fast screen with the callees 0x2fb70 and 0x141590 listed, which reproduces the plain 206; 0x1c4590 and
+// 0x24cf66 still MATCH): right through the existing cross3f with the `f` pointer as its first operand 204 (re-measure),
+// through cross3f_staged the same way 204, through cross3f of the view's forward and up 216 (right's colours become
+// retail's; the j and k products then load up first where retail loads forward); `f` used for every forward read
+// (both crosses and backward) 288 (1258 B); backward as a copy of the forward vector negated in place 340 on the
+// cross3f form, 349 on this body (1305-1308 B, the copy goes through memory). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {

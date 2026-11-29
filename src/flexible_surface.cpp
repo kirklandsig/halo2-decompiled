@@ -1067,6 +1067,18 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // random_unit_vector re-measured 125 (888 B); on it: the time product written rate first 125 and with the rate cast to
 // real 125 (same code); the frame count stored as a plain read 214 (894 B, matched 0x118140 53: the address-of read stays);
 // only the axis draw through random_unit_vector 154 (880 B); only the first draw through it 154 (880 B). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x118140 and 0x1462e0, MATCH each run; control 130, aligned 93, registers
+// and slots masked 69). Retail's dot is (k + j) + i with the global's j and k loaded early and i late, the order the
+// product ranks give when j is a named copy like k. Measured in the shared rotation helper (every user listed, body
+// here unchanged, header restored): a `vector_j` copy declared ahead of `vector_k` and used in every row 150 (883 B,
+// frame 0x20 as retail, first difference +0x2a, aligned 100, masked 56), but matched 0x1ff360 93, 0x2551f0 63 and
+// 0x26d570 36, with 0x1e5bb0 111 -> 118 and 0x1161f0 95 unchanged; `vector_k` declared first, then `vector_j`, 148
+// (883 B, frame 0x20, aligned 76, masked 52), matched 0x1ff360 90, 0x2551f0 59, 0x26d570 39, 0x1e5bb0 111; only
+// `vector_j` named (k read from the vector) 157 (880 B, retail's length, frame 0x1c), matched 0x1ff360 96, 0x2551f0
+// 116, 0x26d570 20. LEAD, held: the named j copy gives this function retail's frame and fewer aligned rows, but as the
+// shared helper it loses three matched users, and a second spelling of the helper for this site is a twin form. On
+// this body: the axis declared at the top of the function 130 (same code); the refresh test written `g_55e710 <
+// (long)g_4ba034` 130. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

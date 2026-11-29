@@ -1013,6 +1013,15 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // zeroes ahead of its facing copy 130 (same code); both angles zeroed at their declarations with the else arm copying
 // only the facing 329 (1716 B); the planar normalisation tested ahead of the length 221 (1710 B); the planar pair read
 // from the copy re-measured 303. Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH each run;
+// control 130, aligned 162, registers and slots masked 80). Forms: the pitch axis's source vector read at each use of
+// the cross (no pointer local) 225 (1715 B, first difference +0x2); the pitch axis declared at the top of the turned
+// arm 130 (same code); the yaw and pitch limits as ternary initialisers 210 (1711 B); the planar pair declared ahead of
+// the second copy 128 (+0x179, the planar-first state the note lists); the sine and cosine of both rotations named
+// ahead of each call 162 (1706 B, retail's length, aligned 147, masked 84); that on the planar-first order 160 (1706 B,
+// aligned 145, masked 82); only the yaw pair named 164 (1706 B), on the planar-first order 162; only the pitch pair
+// named 228 (1691 B, first difference +0x2), on the planar-first order 228. The named pairs reach retail's length and
+// fewer aligned rows while the positional score rises. Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

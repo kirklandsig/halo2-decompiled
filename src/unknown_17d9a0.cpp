@@ -950,6 +950,14 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // exit can fill the entry in place on the loop's own pointer (with the lifetime from that register), then jumps past the
 // fill that follows the loop; the basis block runs two inlined vector transforms in 0x142640's shape (scale in
 // registers, the zero k in XMM7) with the scale test repeated for the second one.
+// M3 lane 6 r258 (plain checks with 0x17ee20, 0x17d9a0, 0x17e490, 0x17ed70, 0x17fd20, 0x17a8a0 and 0x23aad0, all MATCH
+// unless noted; control 837). Reading: retail keeps `preparation` in EBP from entry and puts `result` and the nearby
+// count in the dead homes of preparation and unknown2 (frame 0x60), reads the bitmap group back from the preparation at
+// each use, and fills an empty recent slot in place on the loop's own pointer. Tried: the recent-entry fill as a
+// two-caller inline helper, called in the loop on an empty slot and after it, with a placed flag 1075 (3768 B), with
+// `chosen = -1; break;` 1069 (3763 B); the second loop's index as a dword 837 (same code); the position through the
+// existing transform4x3f_apply_point call 1163 (3284 B, a call here; 0x17ee20 then 2); the matrix pointer declared at
+// the top 867 (3582 B). Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1271,6 +1279,10 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // here as in the full build; body unchanged): the seed XORed high word first 363, with the constant first 363, from the
 // point's components read as dwords 363 (all the same code); the neighbour loop's mesh lookup inside the hit block 416
 // (1761 B); the neighbour record's -1 initialiser just before its collision query 363.
+// M3 lane 6 r258 (plain checks with 0x17ef10's file mates, 0x17a8a0 and 0x23aad0, all MATCH; control 363): the
+// `deterministic` local dropped for `(byte)unknown0` tested and passed at each use (the parameter kept a long) 383; the
+// axes counter as a dword 363 (retail's `jb` now, the score unchanged); both 383; the world arm storing `center` to
+// g_510c80 as the mesh arm does 363 (same code); `center` assigned once ahead of the two type arms 431 (1761 B).
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

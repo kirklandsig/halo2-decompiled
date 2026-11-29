@@ -1758,6 +1758,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // arm's input scale ahead of its cross 216; the direct arm reading the input through the `input` pointer 605 (3005 B);
 // the flying arm's desired rows through it 223 (3038 B); the high-normal ground rows through it 210 (3037 B); all three
 // arms through it 619 (2992 B).
+// M3 lane 6 r257 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198, aligned 153).
+// Forms: the first arm's up axis through a two-use `vector3f const *up` local 393 (3052 B); its facing axis through a
+// two-use local the same way 393 (3052 B); the first arm's input scale from `&state->input` instead of the input
+// pointer 485 (3055 B); one function-scope `left` for the three arms 205; one function-scope `scaled` for the first and
+// general arms 501 (3057 B).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

@@ -341,6 +341,12 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // -2 under keep bar); `s_object_link` `flag6` bitfield (`TEST_FIELD_BIT`) 119 (714 B, + ternary rate + no `tag` 119);
 // `object_get_102100` for all 3 lookups 100 (704 B); `result` / `result`+`blocked` at very top 114/136 (707 B, still SIB-folds);
 // diag `flag9` read ahead of `duration` (4 BB0 `tag_link` reads) 206 (708 B, still SIB-folds first 3 float reads).
+// M3 lane 6 r257 (fast screen with the six file peers MATCH; control 31). Reading: retail's entry loads the tag table and
+// the 0.0001 constant ahead of the object table and forms both link products before the object read, the 0xec product
+// taking the sign-extended index itself (ours gives it to the 0x34 product and the copy to the 0xec one). Forms: `real
+// rate;` declared after the duration 31 (same code); `result` declared after `blocked` 33; the tag link declared
+// first and assigned after `result` 31 (same code); without the `tag` local 29 (re-measure), that with `result` after
+// the tag link 29.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
