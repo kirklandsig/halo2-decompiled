@@ -6065,6 +6065,19 @@ void __stdcall function_352e0(long target, bool multiple);
 long function_35510(long format);
 void function_1bd50(void *state);
 
+// MATCH (204 B). Two things, and it needs both:
+// (1) The fallback is a call of its own in the else arm, the two-call form the notes below already give for retail. The
+//     word load of g_4858b8 (`xor eax, eax; mov ax, word ptr [0x4858b8]`) and the `push 0` ahead of the branch come
+//     from it. Alone it measures 20: the fallback's word goes to ECX (`xor ecx, ecx; mov cx, ...; push ecx`), so the
+//     two arms push different registers and only `mov al, 1; call` is shared.
+// (2) The definition's shader tag is read through `definition` in the test and again in the lookup, with no local for
+//     it. The compiler hands EAX, ECX and EDX to expression temporaries in turn. A pointer that is used once
+//     (`definition`, only to load the tag) is such a temporary: it took the first turn, EAX, and left ECX for the
+//     fallback's word. Used twice it is a register variable (it is given EAX, the same code) and takes no turn, so
+//     the fallback's word is the first temporary and gets EAX; both arms then push EAX and the pushes merge as in
+//     retail. Alone (one call, masked fallback) it measures 13, the same bytes as before.
+// Measured in the reduced image: the body before 13; (1) alone 20 with either arm first; (2) alone 13; both together
+// match with either arm first. Full build: only this function moves.
 // MiniMax E (11-16): no new form, no lower score (13): the fallback index is still loaded as a masked dword where retail loads a word, and the shared global g_4858b8's declared type is not this lane's to change.
 // MiniMax D (11-14): no new form, no lower score (13): retail loads the fallback index as a word and widens it with an
 // xor (xor eax, eax; mov ax, word ptr [0x4858b8]) where this build loads the long global g_4858b8 and masks it, so the
@@ -6117,8 +6130,8 @@ void function_1bd50(void *state);
 // belongs to a shared declaration this lane may not change; re-measured at 13 (206 bytes, against retail's 204).
 // BLOCKED-BY the shared global's declaration.
 // MiniMax R (11-15): no new form, no lower score (13): the fallback index is still loaded as a dword and masked where retail loads a word and widens it with an xor, and the element argument is still pushed after the branch where retail pushes it before; every narrowing of the shared global g_4858b8 measured this round widens to movzx or movsx as soon as the value passes through a 32-bit local.
-// score 13 (was 15): the fallback index is masked rather than narrowed to a word, so the load
-// is a dword and the mask; retail loads the word directly and keeps the element argument's
+// Earlier at 13 (was 15): the fallback index was masked rather than narrowed to a word, so the load
+// was a dword and the mask; retail loads the word directly and keeps the element argument's
 // push before the branch.
 // MiniMax D (11-06): no new form, no lower score: the fallback's load is a masked dword load where
 // retail widens a word with an xor, because g_4858b8 is a long in this file.
@@ -6156,10 +6169,9 @@ void function_1c0d0(long tag, long stage)
     if (tag != NONE)
     {
         byte *definition = g_4e3b44[tag & 0xffff].bytes;
-        long shader_tag = *(long *)(definition + 4);
-        if (shader_tag != NONE)
+        if (*(long *)(definition + 4) != NONE)
         {
-            byte *shader = g_4e3b44[shader_tag & 0xffff].bytes;
+            byte *shader = g_4e3b44[*(long *)(definition + 4) & 0xffff].bytes;
             bool changed = false;
             if ((shader[0xe] & 1) && stage == 15)
             {
@@ -6180,9 +6192,10 @@ void function_1c0d0(long tag, long stage)
             }
             if (changed)
             {
-                long target = g_4858b4;
-                if (target == NONE) target = g_4858b8 & 0xffff;
-                function_14bc0((short)target, 0, true);
+                if (g_4858b4 != NONE)
+                    function_14bc0((short)g_4858b4, 0, true);
+                else
+                    function_14bc0((short)g_4858b8, 0, true);
                 g_4670bc = true;
                 function_16b10((s_render_reset_state *)g_485b48);
             }
