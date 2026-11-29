@@ -2727,14 +2727,12 @@ PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames
     component_frame_matrix(&frame->transform, matrix);
 }
 
-// The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Declared here,
-// the 16-aligned local marks this function for the whole-program pass (see "Aligned locals block register arguments"
-// in docs/DECOMPILING.md); the mark passes on through the /Ob1 functions 0x1d3d20 (this file) and 0x142360
-// (src/unknown_141590.cpp), and 0x141f60 stops taking an argument in ebx. That was the earlier "enabling this body loses
-// 10 matched functions that neither call it nor are called by it" (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40,
-// 0x16c4f0, 0x16c5f0 and functions above those; maintainer's full check on #566). With the buffer in the inline helper
-// nothing is lost in the full check (stand-in image). Retail keeps all three arguments on the stack (ret 0xc) and its
-// callers 0xbc8dc and 0xbd1a7 push them.
+// The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Observed in my
+// full build (stand-in image): with the buffer declared here, 0x141f60 stops taking
+// an argument in ebx, through the /Ob1 functions 0x1d3d20 (this file) and 0x142360 (src/unknown_141590.cpp); the earlier
+// full check on #566 listed ten losses (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40, 0x16c4f0, 0x16c5f0 and
+// functions above those). With the buffer in the inline helper nothing is lost in my build. Retail keeps all three
+// arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
 /* views of s_component_node_object and s_component_node_render_model with the fields
    this function reads named (same layouts) */
 struct s_component_node_object_1d3920
@@ -2754,24 +2752,14 @@ struct s_component_node_render_model_1d3920
     s_component_node_default *nodes;
 };
 
-/* whether the node is the link's node or lies below it in the node tree */
-PRIVATE __forceinline bool component_node_below_1d3920(s_component_node_body_model const *physics, long node,
-    s_component_node_body_link const *link)
-{
-    for (; node != NONE; node = physics->nodes[node].parent)
-    {
-        if (node == link->node)
-            return true;
-    }
-    return false;
-}
-
 // MATCH (was 298). Retail looks the object up a second time for the orientation test (`cmp word [ecx+0x112]`
 // reloads the object pointer after the mask stores, the block itself is read through the first lookup), so the
 // object index is one local used by both lookups. The mask is zeroed with `= {}` after the other zero locals: an
 // explicit `{ 0, ... }` list made the constant 0 a register candidate that took ebx from the component. The node
-// count is tested before the entry loop (retail tests it twice), the ancestor test returns from its loop
-// (component_node_below_1d3920) and the ancestor marking reads the parent through the node's record.
+// count is tested before the entry loop (retail tests it twice) and the ancestor marking reads the parent through
+// the node's record. The ancestor test is a loop with a found flag (reduced image): `ancestor` declared ahead of
+// `below` MATCH; `below` first, the ancestor in the for header, or a while loop 2 (two operand orders); the test on
+// the walk's end value, no flag, 158; goto out of the loop 2 and 31; a one-use inline predicate MATCH (not kept).
 /* Moves the component's driven nodes onto their rigid bodies (raised by `offset`), marks
    them in `updated` and rebuilds the rest of the hierarchy from the moved nodes. */
 // @retail 0x1d3920
@@ -2795,7 +2783,7 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     rigid_transform_scaled *orientations = NULL;
     bool changed = false;
     dword moved[8] = {};
-    if (((s_component_node_object_1d3920 *)object_get(object_index))->orientations_offset != NONE)
+    if (((s_component_node_object_1d3920 *)havok_object_get(object_index))->orientations_offset != NONE)
     {
         unknown = (dword)object->unknown110 >> 5;
         orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
@@ -2814,7 +2802,17 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
                 if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
                     continue;
                 /* a node below the body's first node follows that node */
-                if (component_node_below_1d3920(physics, link->node, first) && link->node != first->node)
+                long ancestor = link->node;
+                bool below = false;
+                for (; ancestor != NONE; ancestor = physics->nodes[ancestor].parent)
+                {
+                    if (ancestor == first->node)
+                    {
+                        below = true;
+                        break;
+                    }
+                }
+                if (below && link->node != first->node)
                     continue;
                 long parent = physics->nodes[node].parent;
                 transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
