@@ -4527,6 +4527,9 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // M3 lane 8 r252 (fast; control 9): the word clamp as a braced block of two stores 9; `bool const extra_texture` 9;
 // mode zero's state block as `if (skip_state) ; else` 9; both selectors and the shifted word typed `dword` together 9
 // (all the same code); both selectors typed `short` 937 (+0x5b). Body unchanged.
+// M3 lane 2 r167 (fast; control 9): `small` typed `byte` 9, `allow_negative` typed `byte` 9, `allow_small` typed
+// `bool` 9, the shifted stage-one word `dword const` 9 (the same code each); both selectors declared right after the
+// clear 975 (4840 B). A forced-ranking search on this body (30 builds near the shift) finds nothing below 9.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

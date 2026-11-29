@@ -876,6 +876,10 @@ struct s_227af0
 // second call's axis through a pointer local inside the fallback block 6; the third call's forward through a const
 // cast 4 (same code); the cross arm and the bounds arm exchanged with the condition negated 4 (same code: neither the
 // layout nor the ranks follow the arms' source order), with the fallback's axis local 6. Body unchanged.
+// M3 lane 2 r167 (fast screen with 0x227810 MATCH; control 4): the shape arm's matrix declared at function scope 4,
+// the bounds arm's locals (the bounds record, both 3x3 matrices, `i`) at function scope 4 (the same code each); the
+// shape arm's two zero stores chained 6; the chain nested as `if (shape == NONE) { cross / bounds } else { shape }`
+// 385; diagnostic, not keepable: the first length named plus the fallback axis in a pointer local 28.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

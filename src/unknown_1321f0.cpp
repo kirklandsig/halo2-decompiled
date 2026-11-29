@@ -1074,6 +1074,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // register or constant, so the gap is not in these blocks' code. Forms: the append helper's index parameter as `word`
 // 70 on the late store, 11 on this body (same code each); both list sites through the append helper 319 (1373 B), 281
 // on the late store; the late store with `in_front` declared ahead of `behind` 70.
+// M3 lane 2 r167 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store rebuilt 70). Ledger on the late store
+// as before (the index 216 against the centre 204); the plane-distance block's integer candidates all come from the
+// inlined 0x132fd0 body, and neither value is split, so no cut moves them. Forms: on this body `short section =
+// (short)i;` named ahead of the instance loop for its four uses 24, the call's three output bools declared at the top
+// of the instance loop 11 (same code); on the late store the duplicate search comparing a named copy of the index 70,
+// the plane test's two bools initialised false 70, `flags` typed `long` 71.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
