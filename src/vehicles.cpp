@@ -1511,6 +1511,9 @@ __forceinline long vehicle_round(real value)
 // registers); the else arm's axis copy written member by member on S 199 (720 B); the clamp's lower test spelled
 // `rate < lower` 4 (same code). All restored. The lead stays an existing inline with one local (on S) or four (on the
 // plain cross) used between the first cross and the side cross; none exists in the tree.
+// M3 lane 14 r169 (h2m fast; control 4): the file's own vehicle_cross (declared ahead) at the first cross 4 (same code), at
+// the side cross 6, at both 6; the up pointer declared first among the arm's locals 4; `side` declared at the arm's top
+// beside the axis 4 (both the same code). All restored.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {

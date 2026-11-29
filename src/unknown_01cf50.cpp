@@ -3688,6 +3688,16 @@ bool function_128c0(s_128c0_settings const *settings)
 // spilled elsewhere), retail ORs in memory (13e4b) and reloads it each row with the surface in edi (13eea). Also
 // tried, no gain: volatile locked rectangle (126, 150), volatile OR cast (98), `*(dword *)&pBits |=` and a
 // (byte *)rect + 4 spelling (same as plain: the compiler sees through them), a byte *bits local (118).
+// M3 lane 14 r170: MATCH, held as a patch because it costs the layout-sensitive 0x1c4590 and 0x24cf66 in the full
+// check (0x36580's change alone does not): the surface looked up directly (the resource wait, then the pixel lookup with
+// separate pointer, pitch, width, height and slice out-locals, as 0x24970 calls it; retail homes the pointer below the
+// pitch, which the locked-rectangle record cannot give), the write-combined bit OR'd onto that pointer, the global and
+// 0x13d50's parameter typed as the short rectangle (its callers already build that layout), and the row and the source
+// both indexed by y inside the inner loop (`((dword *)(bits + (top + y) * pitch))[left + x]`, `source[y * columns +
+// x]`). Steps: the tiled-lock flag in place of the hand OR 60 (same code); the direct lookup alone 60 (same code), with
+// a running row offset 68; the record form with a running row offset 67 (399 B); the direct lookup with the row indexed
+// in the inner loop 56, with a running offset 54; with the short rectangle 53; the row by (top + y) 53; the source by y
+// 50; both by y MATCH.
 // @retail 0x13d80
 void function_13d80()
 {
@@ -4343,6 +4353,17 @@ void function_1eb00()
     g_4b6298 = 0;
     g_4b6294 = true;
 }
+// score 121 (was 136): the shader program is set through the existing 0x15180 wrapper, as this file's other callers
+// set it; retail expands the wrapper here (31 bytes), under this file's flags it stays a call, so the body is 732 bytes.
+// Cause of the old 136 (M3 lane 14 r170, allocator readings): the constant 1 is one allocator candidate (the flag byte, the
+// alpha-blend value, the combiner count and the program bind's dirty store), ranked 6 against 5 for the vertex-constant
+// flag mask, so it takes EBX; with any one of those uses gone (diagnostic values) or its rank two points lower (a
+// forced-ranking search) the code is retail's up to the height span (91/92). Still differs: the height span folds its
+// top operand into the subtraction where retail loads both operands into registers. Tried: the wrapper defined inline
+// (diagnostic, a held form) 136; the existing 0x1bbd0 reset helper called 177 (a call), defined inline (diagnostic) 136;
+// named width/height spans in four placements 136 each (same code); on the kept form: y right after x 119, y ahead of x
+// 82 (a statement move; aligned distance 20 -> 30), y after the extra clear 121, the height from short-cast operands
+// 121. The older notes below are in the order they were written.
 // MiniMax R (11-17): no new form, no lower score (136): this build hoists the constant 1 into ebx and pushes it (six uses of 1) where retail stores each 1 as an immediate, and the hoist shifts every stack offset by four; the height difference still folds its second operand into the subtraction where retail subtracts in registers; a 300 second permutation run over the reduced image found only a one-point gain from swapping the first two statements, which the rules do not allow.
 // MiniMax C (11-16): no new form, no lower score (79): retail's four shader programs still come from tables and caches this project does not have, so the body stays 25 bytes shorter than retail's 763 and the ratio of the two counters is still divided into xmm3 where retail divides into xmm2.
 // MiniMax S (11-15): no new form, no lower score (79).
@@ -4399,13 +4420,13 @@ void function_1eb00()
 // MiniMax I (11-14): no new form, no lower score (79): replacing the zeroed 24-float array's initializer with an explicit memset scores 119 (the body shrinks to 732 bytes against retail's 763), so the initializer stays; the rest of the difference is retail's four shader programs, which are built from tables this project does not have.
 // MiniMax R (11-15): no new form, no lower score (79): retail's four shader programs still come from tables and caches this project does not have, and the body is still 25 bytes shorter than retail's 763.
 // MiniMax R (11-16): no new form, no lower score (79): the two counters' ratio is still divided into xmm3 and multiplied into xmm4 where retail divides into xmm2 and multiplies into xmm0, and the body is still 25 bytes shorter than retail's 763.
-// score 136 (was 64): this round found no gain - retail's body builds four shader programs from tables and
+// Earlier (136, was 64): this round found no gain - retail's body builds four shader programs from tables and
 // caches that this project does not have, so the difference is a knowledge difference, not a local form.
 // MiniMax C (11-08): no new form, no lower score.
 // MiniMax D (11-14): no new form, no lower score (79): the body is still 25 bytes shorter than retail's 763, the
 // ratio of the two counters is still divided into xmm3 and multiplied into xmm4 where retail divides into xmm2 and
 // multiplies into xmm0, and retail still builds four shader programs from tables this project does not have.
-// score 79 (was 79): the ratio of the two counters is computed with the other operand order:
+// Earlier (79, was 79): the ratio of the two counters is computed with the other operand order:
 // ours divides into xmm3 and multiplies xmm4, retail divides into xmm2 and multiplies xmm0.
 // MiniMax B (11-13): no new form, no lower score (79): retail's body builds four shader programs from tables and caches
 // that this project does not have, so the difference is a knowledge difference and not a local form; the ratio of the two
@@ -4477,7 +4498,7 @@ void function_36580()
     g_484f68.PSAlphaInputs[0] = 0x20140000;
     g_484f68.PSFinalCombinerInputsABCD = 0xc;
     g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    function_15180(&g_484f68);
     function_1cc60(0);
 }
 
@@ -6656,6 +6677,15 @@ dword g_4b8430;
 // entry struct and the split index test go with it (the split test alone is 125, under the keep bar). Code back to
 // main.
 // MiniMax R (11-17): no new form, no lower score (127): the model's read is still folded into a single load here, where retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float reloads comes in the other order; the reference form that materialises the entry's address reaches 2 but is a match-only form this function does not reach.
+// M3 lane 14 r170 (fast screen; the plain body reads 137 now, every instruction after the model read shifted one slot by
+// retail's lea + separate load): the reference form rebuilt on the project's tag reference record (the entry bound to a
+// const reference, the part index's sign test ahead of the geometry load) 10, with a file-local entry record 10 (same
+// code; the body has changed since the 2 above). What the 10 is: after the else arm's call and each grow call retail
+// reloads the basis's forward k ahead of forward j (and in the third row k, a row product, j, size); the reloads follow
+// the split pieces' numbers, here j's piece 71 and k's 78 from the freed-number list, so one fewer or one more piece
+// ahead of them would flip the first pair. Plain forms: a one-use typed pointer to the entry 137, the table typed as
+// tag references 137 (same code). On the reference form: the alpha offset and scale read at the use 479 (2381 B), the
+// light products written in the row 441 (2420 B), the size computed after the basis 371 (2393 B).
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
