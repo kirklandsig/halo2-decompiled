@@ -1,14 +1,15 @@
 // @flags /O2 /Gr
 /* UNKNOWN_2CB5B0.CPP: the inflate side of the zlib 1.1.4 copy the game links
    (built with the game's link-time code generation, so it takes its arguments
-   in registers): unpacking a whole block with caller-supplied allocators, and
+   in registers): unpacking a whole block with caller-supplied allocators
+   (and packing one, over the deflate side in src/unknown_2cb640.cpp), and
    setting up, resetting and ending an inflate stream, and the block
    decoder's allocation and reset (inflating itself is in
    src/unknown_2cc9d0.cpp). zlib is (C) 1995-2002 Jean-loup Gailly and
    Mark Adler, under the zlib license; these bodies are rebuilt from the
    game's binary */
 
-#include "unknown_2cb5b0.h"
+#include "unknown_2cb640.h"
 #include <stdlib.h>
 
 dword __stdcall function_2ce7b0(dword checksum, byte const *buffer, dword size);
@@ -150,6 +151,40 @@ long function_2cc8d0(s_inflate_stream *stream, long window_log, char const *vers
 	}
 	function_2cc850(stream);
 	return 0;
+}
+
+long __stdcall function_2cb640(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level, long strategy, char const *version, long stream_size);
+long __stdcall function_2cb960(s_deflate_stream *stream, long flush);
+long __stdcall function_2cbbf0(s_deflate_stream *stream);
+
+/* deflates source into destination in one pass at the given level; destination_size is the room on entry and the
+   size produced on return; 0, or a negative error */
+// @retail 0x2cb510
+long __stdcall function_2cb510(byte *destination, long *destination_size, byte const *source, long source_size,
+	long level, block_allocate allocate, block_free release, void *opaque)
+{
+	s_deflate_stream stream;
+	long error;
+
+	stream.input = source;
+	stream.input_left = source_size;
+	stream.output = destination;
+	stream.output_size = *destination_size;
+	stream.allocate = allocate;
+	stream.release = release;
+	stream.opaque = opaque;
+	error = function_2cb640(&stream, level, 8, 15, 8, 0, "1.1.4", sizeof(stream));
+	if (error != 0)
+		return error;
+	error = function_2cb960(&stream, 4);
+	if (error != 1)
+	{
+		function_2cbbf0(&stream);
+		return error == 0 ? -5 : error;
+	}
+	*destination_size = stream.total_output;
+	error = function_2cbbf0(&stream);
+	return error;
 }
 
 /* inflates source into destination in one pass; destination_size is the room
