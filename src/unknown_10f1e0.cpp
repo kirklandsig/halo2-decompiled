@@ -3276,6 +3276,10 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // `__declspec(noinline)` dropped (diagnostic) 16; the default arm as an early `if (!extra) { ...; return true; }` ahead
 // of the copy 54 (234 B). Diagnostic: a never-written file global (plain or static) holding NONE read at every use
 // 84 (253 B: the link keeps it a memory load). All restored.
+// M3 lane 2 r164 (fast screen with 0x114520 and 0x20ba00; control 16): the index typed `word` 80 (250 B: the NONE compares
+// become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
+// declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
+// restored.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
