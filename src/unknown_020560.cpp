@@ -1626,6 +1626,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (2039 B). Lane GA r13's 402 form rebuilt (402 at 2124 B, frame 0x2c); on it scan 1's distance as
 // distance_sq3f(position, sample) 408. Ranking read on the 402 form: the first-sample pointer ranks 288 for EBP and a
 // zero constant takes EAX for the count test, so scan 1's nearest index never gets retail's EDI.
+// M3 lane 16 r204 (fast with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged): scan 2's dot
+// written on the members in retail's sum order, `delta.k * offset.k + delta.j * offset.j + delta.i * offset.i` 593
+// (2076 B), with the j product first 595 (2076 B), with the offset's members on the left 583 (2144 B), as
+// `delta.i * offset.i + (delta.j * offset.j + delta.k * offset.k)` 418 (same code); the k, j, i dot with scan 2's
+// distance from the offset's members (j, k, i squares) 646 (2039 B).
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

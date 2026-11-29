@@ -865,6 +865,17 @@ struct s_227af0
 // last normalize through the header's inline copy 5; the matrix copy through the rotation member 4 (same code).
 // Diagnostics (not kept): an unused local inside the fallback block 4, ahead of the third call 4 (inline symbols do not
 // move with the function's locals); float parentheses round the length call in the test 10.
+// M3 lane 8 r251 (fast screen with 0x227810, MATCH each run; control 4). Rank trace: normal reads fold into `up`
+// (parameter level 2), the axis reads at offset 0 take levels 0, 1 and 7 for the three calls, and the axis j reads
+// take 6, 2 and 4; both wrong products come right only with the second axis read at 0 and the j reads at 6, 4 or 6,
+// and 2 with normal's own level at 3 or 4. Forms: all three crosses through the header's direct-store helper 54; one
+// axis pointer local declared at the function's top and reassigned for the second call 26, declared in the block
+// ahead of `normal` 26, after `normal` 22, with `normal` at the top as well 26; the axis local for the first call
+// only 16. Body unchanged.
+// M3 lane 8 r252 (fast screen with 0x227810; control 4): `normal` as a const reference to `*up` 4 (same code); the
+// second call's axis through a pointer local inside the fallback block 6; the third call's forward through a const
+// cast 4 (same code); the cross arm and the bounds arm exchanged with the condition negated 4 (same code: neither the
+// layout nor the ranks follow the arms' source order), with the fallback's axis local 6. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2455,6 +2466,18 @@ s_impact_component_iterator g_5021bc;
 // impact data and the output index grouped in a record local to the body 163 (685 B, first difference +2, frame
 // 0x50); the second component and the impact data grouped in a request record, the component lookup stored into it,
 // 208 (687 B, first difference +2, frame 0x50).
+// M3 lane 12 r203 (H2M_FAST with 0x226a60 and 0x226f80 MATCH, control 162; aligned 57, 12 with registers masked).
+// Ledger of the outer walk: the bitmap pointer 32 (its scan-body block counts four candidates, two of them the
+// constants 1 and 0x1f), the pool 26, the high-water count 20; a forced-ranking search with the pool above the bitmap
+// gives retail's outer registers (153, first difference +0x85), and the component ranked below the second component
+// gives 150. The pool needs one more candidate in the found arm (where the datum index is formed), which a datum-index
+// local gives only by taking a stack cell (151 at frame 0x50, as round GA r29). Forms: the walk through data_iterator.h's
+// datum iterator (the do/while scan), the component read back from the global after the test 162 (same code); the
+// count ternary 162 (traced: the component 208 against 180, unchanged order); that walk with the count ternary and the
+// sibling 0x2264a0's impact pointer ahead of the store 164 (198/198 instructions, register-only: aligned 41, 5 with
+// registers masked, all from the rotations). Lead: on that 164 form the component ranked 208 -> 179 alone gives 18,
+// with the bitmap pointer 32 -> 25 as well 9 (two forced decisions); the 9 left are the second component's index in
+// ECX where retail has EDX (a third decision). No source form found for any of the three.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

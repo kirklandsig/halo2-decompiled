@@ -745,6 +745,11 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // for the test and the clear 146 (the count is then called at the top). Allocator view: the table is temporary #24
 // (was #25 with the hand-copied arm) and the state's back-edge piece takes the fresh number 26 after the NONE and
 // 0xffff constant pieces take the two freed numbers, so the reload order is unchanged.
+// M3 lane 8 r252 (fast with 0x113ba0, 0x113c60, which stay matched; control 2), all the same code: `if
+// (state->node_count())`; the pair-name tests as two nested ifs; `graph` declared in the loop body; the visited test as
+// `== false`; the visited set with `1` for `true`. Allocator view re-read: the NONE constant (live from the entry tests
+// to the pair tests) and the 0xffff mask (live from the entry lookups to the arms' graph lookups) are split ahead of the
+// state and take the two freed numbers 10 and 3, so the state's piece is 26, above the table's temporary 24.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -1908,6 +1913,19 @@ long function_cbd50(long unit_index, short weapon_index);
 // empty hand keeps the value): writing through `bool *` 396 (1208 B; 0x1103a0 580, with its depleted as bool 597),
 // taking and returning the current value 426 (0x1103a0 573); the second clear as `depleted &= ...` 363 (1317 B); the
 // second query as a named `loaded` bool cleared into depleted 374. Body unchanged.
+// M3 lane 3 r325 (fast with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132; body unchanged): retail sets
+// the first query's depletion in BL (`setle bl`) and stores nothing between the two queries, yet the second query
+// re-reads the pool's data through the kept pool pointer (`mov eax, [eax + 0x44]`) and re-derives the unit, so the
+// re-reads are loads the optimizer never merged, not loads killed by a store. Diagnostic (not keepable, it changes the
+// contributor's 0xcbd50): the pool's data read through a by-value one-pointer accessor in 0xcbd50's unit lookup 366
+// (1319 B) with aligned 132 -> 88: the prologue's four pushes, the data in EBP and the flag bytes at +0x12/+0x13 become
+// retail's and each query re-derives the unit, but the slot read still uses the entry unit, the pool global itself is
+// loaded again and 0xcbd50 scores 8; the accessor at this function's slot reads too 384 (aligned 120). 0x1103a0's note
+// has the store diagnostics that reproduce both queries there.
+// Natural forms re-measured with aligned counts (al, body 132): the depletion as 0x1103a0 writes it (first query sets,
+// a loaded second clears) 330 (1292 B, al 132); a bool result 194 (1262 B, al 121); both 361 (1243 B, al 102); the
+// set/clear form with the pool's data in a headers local for the entry unit and both weapon lookups 325 at retail's 1286 B
+// (al 116), that with the bool result 336 (1259 B, al 92). Every one raises the positional count.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2333,6 +2351,40 @@ bool __stdcall function_110ab0(long unit_index)
 // M3 lane 4 r268 (fast): interruptible as `if (... & 0x10) interruptible = true;` 453; 0x110ab0's && depletion 484,
 // with that if-form 514; bool depleted with the if-form 477; interruptible declared before depleted 469; the shared
 // depletion helpers measured with 0x110ab0 (its note) 580/597/573. Body unchanged.
+// M3 lane 3 r325 (fast with 0x10ff40/0x111650/0x110ab0, controls 12/557/164; al = aligned count, base 351): why the
+// headers-local forms lose the stack convention: with the pool's data in a local for the entry unit and both weapon
+// lookups, the unit index's candidate ranks below it and takes ECX (its preference from the 0xc7070 call) because ECX is
+// free; retail holds the pool global's pointer value in ECX from the entry to the second seat query (`mov ecx, [ecx +
+// 0x44]` there), which leaves the index EBP and the stack. So the convention follows the second query's real re-read.
+// What gives that re-read (diagnostic, not keepable): one store through a heap pointer ahead of each query, on the
+// headers local, reproduces both retail queries exactly (the pool's data read again through the kept pool pointer, the
+// unit re-derived, BX for the slot, index*12 kept in EDX, the weapon lookups through the headers local): 514 at 1837 B
+// with the two extra stores; the store ahead of the second query only 499 (1825 B), without the headers local 496
+// (1833 B, callers unchanged). So retail's stores to the flag bytes count as stores through an unresolved pointer when
+// loads are merged; its first re-read is then forwarded from ESI (`mov eax, esi`), the second is after a join.
+// Not the cause (same code as the body unless given): the depletion written through a pointer local or a reference
+// local to it; through a forceinline helper holding both queries and writing through `byte *` (with and without the
+// headers passed in); the flag's address passed to an out-of-line call at the end, alone and with interruptible's; the
+// two flags as members of a local record, direct and through a pointer to it. The flag's address stored in a global
+// (truly escaped) 471, on the headers local 475 (1817 B): the second query then re-derives the unit, but through the
+// headers local, with no re-read of the pool's data. The two flags as a two-byte local array 472 (1801 B, al 335: the
+// first stays in memory, the unit is still shared). A static or inline (not forced) out-pointer helper is called, not
+// expanded: both queries 589 (1677 B), with the headers passed 560 (1701 B), the whole controlled block with both flags
+// 483 (1777 B). Re-measured: the entry-true result with if-arms and no default 470 (1805 B, al 219), with bool
+// depleted/overlay flags 459 (1793 B, al 212); the headers local alone 445 (1789 B, al 335, 0x10ff40 154), with the
+// entry-true form 504 (1761 B, al 331).
+// Second diagnostic (not keepable: it changes 0xcbd50, a contributor's function, and uses a made-up one-pointer record):
+// with nothing stored between the two queries in 0x110ab0 (its depletion is set in BL), the re-reads are not a kill but
+// reads the optimizer does not merge. The pool's data read through a by-value one-pointer accessor inside 0xcbd50's
+// unit lookup: 0x110ab0 366 at 1319 B but aligned 132 -> 88 (four pushes, the data in EBP, the flag homes at +0x12/
+// +0x13 as retail, each query re-deriving the unit), this function 504 (al 340), 0xcbd50 itself 8 (its registers
+// rotate). The same accessor at this function's two slot reads only 505 (1833 B: the slot read re-derives, the helper's
+// weapon read still shares the entry unit); in both places 500, 0x110ab0 384 (al 120). Retail's one re-derived unit per
+// query serves both the slot read and the helper's weapon read, and it keeps the pool global's pointer value in a
+// register across both, so the unmerged read is of the pool's data only and is shared by caller and helper.
+// The two flags as members of a local object with the two queries in a forceinline member function writing the
+// depletion 445 (same code; with the headers passed 445 at 1789 B as the headers local alone); the same member function
+// not forced is called, not expanded, 560 (1701 B).
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3280,6 +3332,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
 // declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
 // restored.
+// M3 lane 14 r169 (h2m fast with 0x114520 and 0x20ba00; control 16): the fallback lookup tested as `index == NONE && (index =
+// ...) == NONE` 16 (same code); no request-priority local (`(short)priority` at the query and the store) with the out value
+// in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
+// ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
+// ahead of the delay 23. All restored.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
