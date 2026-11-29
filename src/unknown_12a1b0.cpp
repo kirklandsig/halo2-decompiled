@@ -3228,6 +3228,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // written `minimum < distance` 597 (same code). `alternate` inside the definition guard re-measured 615 (2500 B; entry
 // exact to the creation call, then the creation compare order, the source copy registers and the gains clear's `lea`).
 // Body unchanged.
+// M3 lane 13 r172 (fast screen with the two callers and the eleven matched callees of r162's list; control 597 at 2518 B,
+// register- and stack-masked aligned 163). Aimed at the start arm's store and reload of the state field and at the track
+// definition's reference count: the start arm's `next_state` read through the table (`((track type *)sound->
+// track_storage)[i].field_c_4`) after the pointer's store 732 (2606 B, masked 185), the store through the table and the
+// read through the pointer 732 (same code: the entry address is formed again and the value is still forwarded), the
+// same re-read in the creation block as well 719 (2606 B); every track-definition access through `definition->tracks[i]`
+// with no pointer local 797 (2647 B, masked 221); the seed pointer as a ternary 613 (2504 B, the listed if/else's
+// code); the old-end lookup made inside the fade arm, ahead of its start call, 631 (2518 B, masked 172: retail makes it
+// ahead of the looping-bit test). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
