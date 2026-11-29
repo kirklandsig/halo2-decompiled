@@ -1180,6 +1180,10 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // no-actor else also clearing the actor pointer 605; the entry dot written previous-direction first 546; the unit's
 // object named for the location copy 544 (same code). Next differing rows on it: the location copy's object register
 // (retail EDX, ours EAX) and the search call's argument setup, both a scratch rotation one register off.
+// M3 lane 11 r182 (fast screen with 0x2c0d00, 0x29a190, 0x25d810, 0x2c41b0 and 0x29cbb0; control 718, aligned 165): the
+// facing dot with its vectors swapped 720; an explicit `else` setting both direction flags true on the previous-
+// direction test 729; the object radius sum radius-first 718 (same code); the settings test with the object index
+// first 718 (same code); the object offset through vector3d_from_points3d 862 (3713 B). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

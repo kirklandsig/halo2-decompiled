@@ -2549,6 +2549,23 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // the spawn stores, colour A at the call, 187 (572 B); that with the spawn record built from an aggregate initialiser
 // and copied 211 (588 B); the type block without its braces 128 (same code); the set_location call in braces with both
 // queries tested `!= false` 193 (572 B); the spawn's location index stored first 128 (same code). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x178eb0, 0x179020 and 0x176f60, MATCH each run, 0x177040 93; control 128; body
+// unchanged). Split reading: the system parameter is split when the effect takes EBP (priority 40 to 52), and its entry
+// piece keeps one register through the colour call unless colour B (EDI) and the tint (BL) are coloured before that; a
+// colour read into a local ranks 4 x n (n = the join block's referenced candidates, 7 to 9) against the effect's
+// 6 x n - 2, so the count that has to move is one effect reference fewer in the join block (it has three: the two
+// colour reads and the first location call) or one more of colour B. Locator only (a volatile read of the system
+// parameter at the colour call, removed at once, never a form): with both colour locals ahead of the spawn stores and
+// both queries as the colour call's arguments it reads 129 at 552 B with retail's registers from the entry to the loop
+// (system ESI, colour B EDI, colour A in the frame cell, the system re-read at the call); left there are the location
+// index's scratch rotation (ecx/edx against retail's eax/ecx), the order of the three loads after set_location and of
+// the two vtable loads. Forms: colour A alone as a local with the queries as arguments 130 (re-measure), colour B
+// alone 130, both with A first or B first 187 / 187 (568 B). On the both-colours form: the system passed through a
+// const reference to the parameter, or through a pointer to it, at the colour call, at the spawn call or at both 187
+// each (the read folds back); both colours read through one pointer to the first 187 (it folds); the location mode
+// named at the top 172, named just ahead of the loop 178 (564 B); the location index initialised just ahead of the
+// loop 150 (552 B, frame 0x48, both colours spilled); the colour locals at the function's top 190.
+// A forced-ranking search on the both-colours form costs 23 s a link on this image: 26 single decisions, none under 187.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

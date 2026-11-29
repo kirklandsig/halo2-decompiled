@@ -509,6 +509,46 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // 0xa0190 tests alone 125. A forced-ranking search moves nothing at +0x5a (best 64): the counter and the compiler's time
 // pointer are packed by their first references in the loop's preheader (the counter's zero first), not by colouring.
 // Body unchanged.
+// M3 lane 4 r275 (reduced-image screens with 0x16fe90 and 0x170d70, MATCH each run; control 64; body unchanged). The
+// matched sibling 0x16ff10 walks an explicit `real *time = state->times;`, so the explicit read-only cursor stepped last
+// (125 at 1413 B, loop exact) is taken as this loop's form and the tail was searched on it. Operand-rank reading: with
+// the two pointer locals the tail's reads all hang off named symbols 26 and 27 and `left`'s third component falls off
+// the 32 named numbers; retail's dot order (k, i, j) cannot come from one flattened three-term sum (its j product
+// always outranks its i product), it needs the grouping `(k + i) + j`; each grouping pair around a float expression
+// moves the level of every later +4/+8 read one step (four steps = none); a vector passed to a helper as an expression
+// gets a symbol of its own per call (numbered after every named local, so unused locals move them all together), while
+// calls sharing one pointer local share its reads' levels.
+// LEAD 6 at retail's 1395 B (first +0x34b; held as a patch; match-only: a one-caller grouped dot helper, grouping pairs
+// that only set the level, the vectors written out at most uses): the explicit cursor; `forward` as a pointer local
+// used by the two crosses and the forward normalize only; the two length tests, the dot and every `up` use taking
+// `(vector3f *)(state->current + 10)` / `+ 13` directly; both crosses through cross3f_staged; the dot through a helper
+// returning `(a->k * b->k + a->i * b->i) + a->j * b->j` called (up, forward); the three tested values each in one more
+// grouping pair (or `t2`, `t3`, `t4` written `(t * t)`, `(t2 * t)`, `(t3 * t)`: the same 6). Three operand pairs are
+// left: the dot's i product (retail loads forward.i first: the dot's `up` argument has to sit on a symbol number that
+// is 0 mod 8, two more than it has), the first cross's `up.k * forward.j` (the two reads get their levels in that
+// order, 4 then 6; retail needs up.k at or above forward.j) and its `forward.k * up.i` (that cross's `up` argument on a
+// number 0 mod 8, four more than it has), while the up normalize's argument has to stay on 0 or 1 mod 8 (it has 1):
+// the symbol counts between the helper calls have to change, not the total.
+// Forms on the explicit cursor (1395 B unless given; "direct" = the vectors written out at each helper call). With
+// pointer locals at every use: written-out or 0xa0190 tests with written-out, cross3f, staged or mixed crosses 124-131.
+// All direct: written-out tests with staged crosses 57 (1400 B); 0xa0190 tests + dot3f(up, forward) + cross3f then
+// staged 55 (1400 B); dot3f(forward, up) 64; both crosses cross3f 115-126; both crosses as written-out rows 118-126;
+// a nested one-caller axes helper (0xa0190 twice + dot3f) 102-131; `if (!function_a74c0(...))` 154 (1365 B: 0xa0200
+// stays a call; with its noinline declaration dropped, a diagnostic, 0xa74c0 is lost at 57 and this function calls
+// it, 643); check form x dot argument order x cross pair x 0..7 unused locals, 288 cells, 55-126; the grouped dot
+// 103-115, with three compensating grouping pairs 53. On the 6 form: a two-argument compare for the dot test (the
+// difference named as 0xa0200 names it, or passed on to the near-zero test) 11, with 0..7 unused locals 11-34; the
+// 0xa0190 length tests 6 (same code); cross3f or a canonical unstaged first cross 11; crosses whose rows run j, k, i
+// 25-124; dot3f-style argument order (forward, up) 16; the level at 0, 1, 2 steps 105 / 113 / 109; 2 unused locals 9
+// (the dot's pair fixed, the up normalize's lost); an `up` pointer local for any subset of the `up` uses 6-122 (6 only
+// where it serves the up length test, the second cross's result or both); `forward` also used by the dot with the
+// level at 2 steps 8 (the first cross's `up.k * forward.j` then ties and comes out as retail's, but the forward
+// normalize's x87 sum order is lost); `forward` declared at the top after `constant` or after `state` with one shared
+// loop index (so `up` lands on named number 24) and `up` a local for the first cross and its normalize 10 / 8; both
+// pointers local for the dot and the repair on numbers 24 and 28 24-26; `forward` local or direct at each of the dot,
+// the first cross, the second cross and the forward normalize x 0..7 unused locals x the level at 2 or 3 steps, 256
+// cells, 6 (the lead alone) to 118. On main's loop: one shared loop index 112 (1396 B); the dot written `- 0.0f`
+// (dot3f either way or written out) 64 (same code).
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -964,7 +1004,7 @@ struct s_16e150_bits;
 bool function_163db0(s_camera_163db0 const *camera, box2f const *rectangle, long identifier, s_frustum_1648d0 *result);
 void function_16de20(short index, s_16e150_bits const *table, dword *output);
 bool __stdcall function_134950(long a, long b, void const *context);
-void sort_4byte(void *unused, long *elements, unsigned long count, bool (__stdcall *compare)(long, long, void const *), void const *context);
+#include "array_sort.h"
 
 // score 9 (was 11): the only differences are the register order of the loop bound reload (ours ecx then eax,
 // retail eax then ecx) and the call to sort_4byte, where retail sets the register argument (`lea ecx,[ebx+0x1770]`)
@@ -1016,7 +1056,8 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 				}
 			}
 		}
-		sort_4byte(&camera, collection->order, collection->cluster_count, function_134950, collection);
+		c_array_sorter sorter;
+		sorter.sort_4byte(collection->order, collection->cluster_count, function_134950, collection);
 	}
 }
 
@@ -2524,8 +2565,8 @@ void __stdcall function_173130(long camera_count, byte *cameras, long cluster_in
 		}
 	}
 	{
-		long scratch;
-		sort_4byte(&scratch, collection->order, collection->cluster_count, function_134950, collection);
+		c_array_sorter sorter;
+		sorter.sort_4byte(collection->order, collection->cluster_count, function_134950, collection);
 	}
 }
 

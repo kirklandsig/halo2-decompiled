@@ -441,6 +441,13 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // the equal arm. Tried: the equal arm as `if (equal && !flag) ... else if (equal)` 12; the equal arm's inner arms swapped
 // with the test negated 29; the bool output passed to 0x261280 through a pointer local 12, read back through it for
 // 0x2626b0 as well 12; the equal arm's actor clear followed by its own scratch release and `return false` 261 (958 B).
+// M3 lane 13 r171 (fast screen with 0x1e1f20, MATCH; control 12). Frame reading with the callee passed: the 4-byte objects
+// with two references enter the packer in the order their second reference is reached (the offset temporary at the equal
+// arm's reload, the bool output at the 0x2626b0 argument, the prop node at the second 0x25d690 call), and both density
+// ties fall our way in the sort. Forms: the equal arm's actor fetched again into the actor local and cleared through it
+// 12; the equal arm's result flag cleared ahead of the actor store 12; the bool output read for 0x2626b0 through a const
+// reference bound right after the 0x261280 call 12; the marker and index arrays declared ahead of the result flag 12, at
+// the function's top 12 (same code each). Still BLOCKED-BY 0x260670 (422 at 3097 B).
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

@@ -348,6 +348,12 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // because the counter stays in EDX from the latch into the loop top, where retail reads its slot twice: the frame
 // follows that allocation, not a declaration. Tried: the increment last in the body 388; a vertices base local 433
 // (1821 B); an edges base local 416 (1805 B); the next edge first at the latch 387; copy, next edge, increment 387.
+// M3 lane 12 r203 (H2M_FAST with 0x22bbca and 0x120790 MATCH, control 387; aligned 131, 70 with registers masked):
+// retail reads the edge's second face through base and index (`movsx eax, word [edx+ecx*4+0xa]`) and forms the edge
+// pointer after it, where ours forms the pointer first. The reverse test read through `mesh->edges[edge_index]` ahead
+// of the edge pointer 387 (same code); the edge bound as a const reference 387 (same code); the gather arm as `else if
+// (gather)` with no early return 387 (same code); the start vertex's index as `reverse ? 0 : 1` 409. The held lead
+// re-measured: 295 (1783 B; 0x1689b0 and 0x120790 still MATCH).
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

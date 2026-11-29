@@ -1869,6 +1869,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // body unchanged): on main, the blend's product written lightmap first 553 (2195 B); the first luminance summed red
 // first 529, the second luminance red first 529, the value pin through the file's pinned_real 529, the bias added
 // ahead of the lightmap channels 529 (the same code each).
+// M3 lane 4 r275 (fast screen with 0xd4080 378, 0x3db00, 0xd1e10, 0x117c80 and 0x13b390 MATCH, 0x3dfe0 21; control 529;
+// body unchanged): the scan's two flag tests exchanged (low bit first) 530; one test against `mask | 1` 570; the low
+// bit folded into the mask's declaration 570; the mask as a signed long 529, the mask written first in each test 529,
+// both tests written `!= 0` 529 (the same code each).
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
