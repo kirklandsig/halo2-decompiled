@@ -1092,6 +1092,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // the link-time expansion. The actor index stays a stack argument in each.
 // M3 lane 14 r168 (h2m fast with 0x1e34e0, 25 there each; control 404): the loop tail's 0x25d690 test on the held node
 // 430 (1616 B, but retail re-reads the datum there); the tail's state test first 404; the release pair in braces 404.
+// M3 lane 13 r171 (fast screen with 0x1e34e0 (25 throughout), 0x263210, 0x264210, 0x264330, 0x265680; control 404 at
+// 1624 B): the sampling arm's three flags in one chained store 405; the counter reset ahead of the flag stores
+// re-measured 405; the maximum as a plain word or a plain short (no volatile) 432 / 432 (1620 B); 0x2641c0's noinline
+// declaration dropped (measured, put back) 509 (1696 B: 0x2641c0 expands here as in retail, but 0x264210 loses its
+// match). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
