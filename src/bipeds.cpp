@@ -4255,7 +4255,7 @@ bool function_bf5d0(long object_index);
 void matrix4x3_rotation_between_vectors(transform4x3f *matrix, vector3f const *arg_5f338b,
 	vector3f const *arg_bc44c6);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 bool function_e63b0(vector3f const *aim, bool flag);
 bool function_1012c0(long weapon_index);
@@ -4937,8 +4937,8 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 						real_quaternion_transform *b = (real_quaternion_transform *)((byte *)biped +
 							*(short *)((byte *)biped + 0x10e));
 
-						function_11dbb0(a, (real_quaternion_transform *)orientation, a);
-						function_11dbb0(b, (real_quaternion_transform *)orientation, b);
+						function_11dbb0((real_quaternion_transform *)orientation, a, a);
+						function_11dbb0((real_quaternion_transform *)orientation, b, b);
 					}
 				}
 				biped->forward = turned;
