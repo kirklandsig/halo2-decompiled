@@ -6350,6 +6350,13 @@ void function_32ce0(long object_index, real opacity)
 // forced-ranking search on the 266 form (40 decisions) finds no decision that lowers the score by more than 4.
 // Re-measured: the by-value rectangle local 328, the globals read at each use 331 (1358 B: the loads widen once), the
 // mapping through a helper taking the shorts by value 301 (1388 B: the shorts shared, the clip span recomputed).
+// Roasted-Codes (returned 2026-11-28, #9; reduced checker, not a full check): the 266 form above reproduced at 266
+// (1422 B, first difference +127), and 269 (1419 B) with the original resource-tail memcpy restored; on that, the
+// second colour copied whole (memcpy or the aggregate assignment) 283 (1413 B, first difference +10, the same code);
+// the three second-colour members each copied through an integer word local 261 (1417 B, first difference +0x9f, where
+// retail stores g_48595c and g_485960 before it reads the camera halfword). Diagnostic only, not a keeping form (a
+// float's bits copied through an integer local change only the instructions); it shows retail moves those three members
+// as integers, one at a time.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

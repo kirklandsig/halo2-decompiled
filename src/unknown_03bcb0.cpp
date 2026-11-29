@@ -1655,6 +1655,19 @@ void function_41040(short index, long part_index, long group, byte weight,
 // pass in memory came only with the two locals dropped (match-only). Tried: case 16's enabled flag inside its arm 305
 // and its flags read at each use 305 (same code), a long index 308, a const source pointer 305, the stage cases in
 // ascending order 321 (1192 B).
+// M3 lane 6 r258 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0 and 0x40f60, all MATCH;
+// control 305). GA r38's match-only lead (the local lookup block, `material_index` from out->unknown04, `(byte)` on
+// 0x4cbb0's result, the test `(signed char)out->unknown04 != NONE`) re-measured 9 at 1204 B. Reading: retail's jump table
+// sends 1, 2, 3 and the default to its first arm (+0x10, placed right after the dispatch) and 4, 5 to the second, which
+// falls into the join; in this build the +0x11 arm always comes first and the +0x10 arm falls into the join, and matched-
+// shape 0x1caa0 (22 here) shows the same reversal. On the 9 form: the default grouped with cases 1-3 55 (1184 B: the cases
+// are dropped for a range test), the default label first in that group 55, the default between the two arms 9, the default
+// reading `*(byte *)(section + 0x10)` 9, a `(signed char)` cast in the default 9, six separate arms 9 (same order each);
+// a range guard `primitive < 1 || primitive > 5` ahead of a default-free switch 136 (1240 B), the guard written the other
+// way round with an else 136, the guarded switch with `default: __assume(0)` 89 (1192 B: both range tests stay).
+// Diagnostic on a scratch copy of 0x1caa0's file (that function unchanged): the index initialised from +0x10 with no
+// default, the default arm first, the 1-3 arms last: the +0x11 arm is laid out first in every case, so the order does
+// not follow the arms' text; retail's layout reads as identical arms merged late, the first copy kept.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
