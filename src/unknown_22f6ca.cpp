@@ -426,6 +426,9 @@ void function_22fba9(c_class_1473c9 *screen)
 // M3 lane 12 r204 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the bitmap loop's null test as
 // `if (!bitmap) continue;` 23; the block-24 loop's so 23; the block-18 inner loop's so 23; all three together 23; the
 // block-18 element bound as an `s_widget_block_18 &` passed by address 23 (all five the same code). All restored.
+// M3 lane 8 r254 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the flag as `byte` 23 (same code), as
+// `long` 140 (419 B); the counter's `long i = 0;` moved into the pane block after the flag 66, ahead of the flag 66; the
+// byte flag with the model loop's test written `animating == true` 24. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

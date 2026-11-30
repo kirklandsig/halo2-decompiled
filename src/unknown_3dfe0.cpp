@@ -376,6 +376,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // or the plain local 216 / 216; a record local for the position uses beside the plain pointer 147. A forced-ranking
 // search (52 forced compiles over the object, force, update and update-elapsed candidates' ranks, register picks and
 // reload placements): none below 21 (the object ranks -7 in its pass; raised, it changes the frame).
+// M3 lane 2 r168 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Allocator reading of update-first (218):
+// the update time ranks 20 and is coloured ahead of the tail's current-record pointer (17), taking ESI; on main it ranks
+// 15, comes after that pointer, sees ESI scored 2000 and takes EDI as retail (the sample time ranks 8 in both). Forms:
+// the tail test with `!update` first 27, with the g_467464 test first 24; update-first with `!update` first in
+// the tail 218; update first, then force, then the object lookup 163 (831 B); the tail's arms exchanged (the copy under
+// `!initialized || !g_467464 || update`) 21.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

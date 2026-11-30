@@ -2613,6 +2613,15 @@ bool function_106280(long object_index, long *out_index, byte *out_entry);
 // loop top 228 (826 B) or ahead of the first store 221 (829 B). A forced-ranking search on it finds no single
 // decision that matches (the search's best, the badc0 result's register pick, 110). The existing 0x100880 has the
 // same 1..6 state test but loops over every magazine, so it is not the code inlined here.
+// M3 lane 5 r262 (h2m fast with 0x1008f0, 0x106280; control 83). On the magazine-pointer-first form (171 at 846 B) the
+// loop is retail's but for one move: retail loads the magazines base into ESI and only then reloads the scaled weapon
+// index into ESI for the state's lookup (and again after the loop); ours reloads it at the latch and takes the base
+// in ECX as a scratch value, so every later line is one instruction off. A forced-ranking search (130 decisions:
+// ranks, picks, cuts and reload flags of the index, definition, weapon and loop candidates) finds none that moves
+// it. Forms on that form: the magazines base read into a named local first 171 (folded); the loop counter declared
+// ahead of the loop 171; the magazine pointer to const 171 (all three the same code); the base read into a named
+// local ahead of the loop 190 (860 B), on main 210 (846 B); on main, the magazine fields read straight through the
+// definition (no pointer) 225 (844 B). All restored.
 // @retail 0x100520
 void function_100520(long weapon_index, s_weapon_status *status)
 {

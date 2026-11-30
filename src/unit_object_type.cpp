@@ -10147,6 +10147,10 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // the damage direction stored between the origin and position copies 128 (statement order, under the bar); the
 // unit looked up at each use with no local 728 (2400 B). A forced-ranking search over 24 decisions on the 333 form's
 // unit index (each pass, up and down) left 333 every time, so that rank alone does not move the entry.
+// M3 lane 4 r277 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 132): the slot argument read
+// through a fresh unit lookup 132; the slot in a `short` local passed to 0xcbd50 132 (both the same code); the material
+// constructed ahead of the unit lookups 517; the definition's own lookup after the weapon index and the material 371
+// (2219 B); both entry lookups through unit_at_masked_index 395 (2217 B). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

@@ -1184,6 +1184,15 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // facing dot with its vectors swapped 720; an explicit `else` setting both direction flags true on the previous-
 // direction test 729; the object radius sum radius-first 718 (same code); the settings test with the object index
 // first 718 (same code); the object offset through vector3d_from_points3d 862 (3713 B). Body unchanged.
+// M3 lane 13 r174 (reduced-image screen with the three callers, 0x2c0d00, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718, aligned distance 310). Reading of the head: up to the location copy our integer code equals
+// retail's except for the no-actor store, yet the copy takes the object in EAX and the two cells in EDX, EAX where
+// retail takes EDX and then EAX, ECX (retail keeps the object's register and continues the scratch rotation after
+// the data pointer's ECX; ours starts it again at EAX). Forms: the no-actor `else straight = true;` re-measured 544
+// (aligned 278, first difference +0x8e; a redundant store, match-only); on it, the location declared with the opening
+// locals 544, the raised point declared at function scope 544, the unit pointer declared at function scope 544 (each
+// the same code), the self-unit test ahead of the 0x26c flag 609; on main, the location declared with the opening
+// locals 718 (same code), the self-unit test ahead of the 0x26c flag 743. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

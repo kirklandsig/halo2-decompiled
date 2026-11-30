@@ -1148,6 +1148,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // variant and the summary fetched ahead of the pair 45, the player loop's index copied from a counter declared at the
 // build block's top (diagnostic) 36; the opening as `!flag || !(&first && &second)` on the 8 form 8 and on main 22 (same
 // code each: the second lea stays after the je). Body unchanged.
+// M3 lane 7 r245 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH each run; control 22). Ledger
+// on main re-read: the player index 86 just above the session's 85 (retail's callee-saved registers); the scratch cursor
+// is one step off from the opening on, the two opening address tests taking EAX and ECX as scratch temporaries so the
+// summary address lands in EDX. Forms: the opening guard as 0x6ec80 writes it (`!(session_state_is_live(session) &&
+// session->flag4f20) || ...`) 22 (the live test folds under the state test); the addresses pointer declared ahead of the
+// clears and assigned after the mask 22; the countdown declared ahead of the copy index 22; the addresses pointer as
+// `machines.data + 1` 22; the addresses pointer formed ahead of the mask store 22 (all five the same code).
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

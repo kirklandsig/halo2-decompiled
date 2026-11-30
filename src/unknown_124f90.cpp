@@ -1976,6 +1976,13 @@ long function_2197f0(real gain);
 // in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
 // fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
 // ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, aligned 46, masked 13).
+// Reading of the tail: after the release arm stores the gain, this build keeps the stored value in XMM0 for the attack
+// arm's sum and loads the home on the bypass path at the join (the `jmp` and the extra load), where retail reads the
+// home in the attack arm's last add; that forwarding alone accounts for the attack arm's colours and the join. Forms:
+// the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
+// its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
+// sum written interpolation first 100 (688 B). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4263,6 +4270,23 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // ternary written `!= NONE ? (sound_index & 0xffff) + 1 : 0` 8; the next absolute index stepped into the index ahead of
 // the pool read in the for-increment 8; the voice's owner store written `g_4e6378[voice_index].sound_index` 163 (572 B),
 // on the no-default form 163. Body unchanged.
+// M3 lane 11 r184 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each run; control 8;
+// ND = no default label, re-measured 78). On ND a forced-ranking search's best is a byte match with one decision: the
+// voice pointer taking EBP in place of EBX (the sound index then takes EBX and the range EBP). The allocator ranks the
+// voice 60 (voice block +48, owner store block +20, -8) over the sound index 59, and a tie goes to the index, so ND
+// needs the index one unit higher (one hoisted candidate fewer in the loop preheader, which holds seven: the 0xffff,
+// 1, 0, 7, 0xe and 0x1f constants and the sound-system global), two higher (one candidate fewer in any loop block
+// where the index is live and unreferenced, or one more in its entry join), or the voice block one candidate fewer.
+// On main, 140 forced decisions give nothing (the pool load's block is not a colouring choice). Forms on ND, 78 unless
+// given (ranks 59/60 where measured): the readiness call without its byte cast 79, with a bool cast 79; `case 1:
+// continue;` ahead of case 0; the owner test as `sound_index != voice->sound_index`; `long mode` 89; mode filled by an
+// if/else (59/60), by a preset 1 overwritten when the flag is clear 66; the reason's address in a named pointer passed
+// to the acquire (59/60); the loop top through the pool local 29 (the pool takes ESI and the latch load is hoisted
+// again; on main the same 29); the advance through the global with no pool reload (59/60); no pool local; the pool
+// reload inside the find's argument; the entry search result named before the datum lookup (59/60), or stored into the
+// index first (59/60); the flag's bit 5 at +0xa of the 0x221810 record as a one-bit field of the existing start-flags
+// view, tested with TEST_FIELD_BIT (59/60; on main 8); the voice pointer, the voice index or the sound pointer const; the voice bound by
+// reference. On main the mode by if/else 8 (same code). Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
