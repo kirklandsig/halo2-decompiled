@@ -170,8 +170,8 @@ s_cache_initial_state::s_cache_initial_state()
 }
 
 
-struct s_buffer_pair { long first; long second; };
-void function_13d50(s_buffer_pair const *values, long mode, long count);
+#include "camera_storage.h"
+void function_13d50(short_rectangle2d const *bounds, long mode, long count);
 void function_12d520(long address);
 long g_51ea04;
 long g_47004c = NONE;
@@ -186,7 +186,7 @@ void __stdcall function_21357d(long address, long unused)
     long local_0 = g_51ea04;
     if (address == local_0)
     {
-        s_buffer_pair values;
+        short_rectangle2d values;
         memset(&values, 0, sizeof(values));
         function_13d50(&values, 0, 0x55);
         function_12d520(local_0);
@@ -1118,11 +1118,11 @@ void function_213484(void)
             rectangle[3] = rectangle[1] + (short)image.width;
             rectangle[0] = (short)((480 - image.height) / 2);
             rectangle[2] = rectangle[0] + (short)image.height;
-            function_13d50((s_buffer_pair const *)rectangle, buffer, 0x55);
+            function_13d50((short_rectangle2d const *)rectangle, buffer, 0x55);
         }
         else
         {
-            s_buffer_pair values;
+            short_rectangle2d values;
             memset(&values, 0, sizeof(values));
             function_13d50(&values, 0, 0x55);
         }
