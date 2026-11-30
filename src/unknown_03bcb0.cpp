@@ -2300,6 +2300,13 @@ void function_4d720(short, long);
 // computed at the 0x4d9c0 call (no local) 425 (1402 B); the stream declared ahead of the mask 370; the extra resource
 // pointer declared just ahead of the selection call 371; the closing calls after an early return on the 0x1caa0
 // test 370; the record pointer named at the top 370. All restored.
+// M3 lane 3 r328 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the compound walk through the matched
+// 0x16e330's own record types (the shader's bitmap block, its 12-byte references and the bitmap group, with that
+// function's loop counters) 367: the walk then lines up with retail's but for the group and counter registers (EDI/EBX
+// for retail's EBX/EDI: the allocator ranks the group 36 above the counter 8, and retail's counter shares the outer
+// loop's zero register); with the counters declared in the for statements 367, with the NONE test as `continue` 367,
+// with the definition typed as that shader record for the 18/19 test and the compound flag 367 (same code), `char
+// value` 367 (same code). Under the bar (-3), restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
