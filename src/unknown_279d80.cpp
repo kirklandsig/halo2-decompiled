@@ -2303,6 +2303,11 @@ void function_27dd10(void)
 // count read after it 286 (1742 B); function_288572's destination index declared at the inner loop body's top 2 (same
 // code); the output cursor declared ahead of the in-place flag 2 (0x288570 3, 0x289580 78); node_flags_test returning
 // its test directly 2 (same code everywhere). All restored.
+// M3 lane 14 r171 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): in function_288572 the group end `long const` 2 and the count parameter `long const` 2 (same code); in
+// function_288571 the node count read after the three counter resets 6 (0x281b60 6, the four matched walk users 4:
+// the entry's load order moves); the vector blend's three rows and the scale blend written destination first
+// (`destination->scale + (source->scale - destination->scale) * fraction`) 2 / 2 (same code). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2656,6 +2661,15 @@ void function_2818e0(void)
 // the group step as `arg_5 = arg_5 + 8` 2, the shift as `local_2 = local_2 >> 1` 2; in function_288573 blend 2's
 // translation through a destination vector pointer with `+=` and its scale with `*=` 2 (same code each, every walk user
 // unchanged). All restored.
+// M3 lane 6 r260 (h2m fast with 0x27dff0 and the six matched walk users; control 2). Forms that write a statement on
+// each way out of a run-time test (such a pair is merged after allocation, so the registers can move with no change
+// of code elsewhere): in function_288572 the pass counter stepped at the end of the destination test's success arm
+// and in a new else arm 249 (1658 B: `inc` on the global in place, the count reload sunk past the inner loop; 0x27dff0
+// 248, 0x285750 252, 0x288570 306, 0x28aaa0 228, 0x289580 78); stepped at the end of each interpolation arm and in
+// the else arm 249 (the same code); the lookup and the mask test as an if / else-if / else chain with the counter in
+// all three arms 249 (the same code); the mask test nested under the lookup 2; the destination test inverted with an
+// empty first arm 2 (both the same code as this body, every walk user matched). Split reading: the pair's two pieces
+// are born at the counter block (the miss path's bit test uses EBX and ECX), numbered in one late split pass.
 // @retail 0x281b60
 void function_281b60(void)
 {

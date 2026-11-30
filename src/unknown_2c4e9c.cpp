@@ -3467,6 +3467,14 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // load is shared across the loop's calls, so the walk still compares EBX); diagnostic, not kept: `map_id = NONE;` after
 // the selection 30 (removed as dead before allocation). A forced-ranking search (17 single decisions) leaves 20 at best,
 // by moving a temporary this build does not have. All restored.
+// M3 lane 1 r184 (fast screen with 0x2c9a58 and 0x2c9ac4, matched in each unless noted; control 30; allocator view
+// re-read: the id is one candidate, 16, defined by the load in the entry block, coloured first with EDI/EBX free; a
+// forced-ranking search over twelve single decisions gives 20 at best, by moving a temporary). Forms: the hit clearing
+// the id with the loop as `while (map_id != NONE && next(&iterator))` re-measured 35 (88 B; 0x2c9a58 8); the guard as a
+// switch with a NONE case and the walk in the default 30; a bool for the guard read from the field ahead of the id's
+// read 30; the iterator's pool stored first, the test on the field and the id assigned inside it with the two NONE
+// stores 27 (80 B; the id still loaded straight into EBX); the loop compare through a file-local inline predicate
+// taking the entry and the id 32 (78 B). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

@@ -787,6 +787,12 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 // written into `b` 202; a point2f delta stored whole to the output 240 (1003 B); a two-caller inline helper building the
 // point a + sign * d and transforming it, for the forward and reverse points, 251 (980 B); the displaced point through
 // the existing vector3f_add, displacement first, 187 (same code). Body unchanged.
+// M3 lane 3 r326 (h2m fast with 0x30bf0, 0x30710, 0x4ff50 and 0x4f7e0; control 187). Frame reading: this frame is
+// under 0x80 bytes, so its slots keep packing order; the first transform's x and z each take a new slot and the second
+// inverse takes the dead scale argument's home, where retail spills one value into that home and keeps both inverses
+// in slots (the symbol-count state above). Forms: the inverses renamed 187, the transformed points renamed 187, the
+// output stores through the existing point2f_set in both branches 187, the factor test as `fa && fb` 187, the reverse
+// point written into `b` 187 (all the same code).
 // @retail 0x30830
 bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {

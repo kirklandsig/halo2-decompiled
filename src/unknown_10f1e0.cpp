@@ -3337,6 +3337,27 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
 // ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
 // ahead of the delay 23. All restored.
+// M3 lane 15 r161 (h2m fast with 0x114520 and 0x20ba00; control 16), each a forced-inline helper used here only
+// (diagnostics, not keepable): the out value's NONE store and the 0x114520 query inside a helper taking the out
+// pointer 16; the extra arms (aggregate copy or the three defaults) inside a helper taking the source pointer 16; both
+// helpers 16; the fill helper with memcpy from a `void const *` 16; the index as `entry_index != NONE ? entry_index :
+// lookup` declared after the request priority, one NONE test 16 (all the same code: the roles stay). Restored.
+// M3 lane 6 r260 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Colouring order: the index
+// (48) lists ESI at score 1 (the extra pointer needs ESI in the block of the index's last use), EBX at 0 and EBP at
+// 200, so it takes EBX; the request priority (33) then takes ESI and NONE (14) is left EBP. Retail's roles follow
+// from one change of order only, NONE ahead of both: NONE takes EBX, the index ESI (1 against EBP's 200) and the
+// priority EBP. Forms: the submit call written in both extra arms with the `return true` after them, in both arms,
+// in the copy arm only or in the default arm only 48 each (238 B, the roles unchanged, so the call's EBX argument
+// does not keep the index out of EBX). Diagnostics (restored at once): every NONE read from a local filled by a
+// one-line function of another file given NONE (inlined at link time) 16, the same code, so a constant argument
+// of a link-time-inlined body is still a constant when registers are chosen; the delay as a plain cast in place
+// of the x87 store helper 78 (231 B) and no delay at all 118 (197 B), the roles unchanged in both, so the helper's
+// x87 block is not what ranks the three. Ledger, block by block: NONE earns its store cost 1 times the candidates
+// referenced in the block (5 for the out value's store, 5 for the sound index, 2 + 2 in the default arm) and nothing
+// for its two compares, so 14; at a variable's cost 2, compares included, the same six references give 16 + 6 + 10 +
+// 10 + 8 = 50 against the index's 48. More diagnostics: every NONE read from a `long` local assigned NONE on two
+// paths (an initialiser plus `if (extra) none = NONE;`, or both arms of an if/else) 16 and 16, the same code (equal
+// constants reaching from two definitions are still folded); from a plain `long` local 16 (listed).
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
