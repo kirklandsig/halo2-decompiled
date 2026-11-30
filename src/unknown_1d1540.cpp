@@ -34,15 +34,19 @@ public:
 
 struct c_contact_query_world { void *add(void *arg_0); };
 struct s_47f048_object { void function_30be40(long arg_0); };
-struct s_1d1542 { byte field_0 : 1; byte field_1 : 7; };
 struct s_1d1540 { void function_30be00(void *arg_0); };
 struct s_1d1541 { void *function_30d2b0(void *arg_0); };
 extern hkWorld *g_51e9a4;
 byte *g_51eca8;
-void __stdcall function_1c39c0(void *arg_0, long arg_1);
+void __stdcall function_1c39c0(void *arg_0, bool arg_1);
 void havok_component_rigid_body_linear_velocity_set(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
 void havok_component_rigid_body_angular_velocity_set(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
 
+// 0x1d1540: match. 0x1c39c0 takes a one-byte bool (retail's `and ecx, 0xffffff01`). Needed besides it (reduced image, each put
+// back alone): the named object index of the constructor 89, the one-bit test of flag0 9, the object's flag read from its word
+// at +0xc0 8. The flag11 test as a shift of unknown04 matches too. At 8 the four scale products load the pointer's value first:
+// a product's operands are sorted by rank, and the rank of the read through `local_7 + 8` depends on how many distinct values
+// the function computes before it (see the PR).
 // @retail 0x1d1540
 void function_1d1540(s_havok_component *arg_0)
 {
@@ -53,18 +57,19 @@ void function_1d1540(s_havok_component *arg_0)
  {
   __declspec(align(16)) hkRigidBody *local_2 = arg_0->rigid_bodies.data[local_1].rigid_body;
   ((s_1d1540 *)local_2)->function_30be00(g_51eca8);
-  if ((arg_0->unknown04 & 1) && !local_2->m_fixed && local_2->m_motion->kind_code() != 6)
+  if (TEST_FIELD_BIT(arg_0->flag0) && !local_2->m_fixed && local_2->m_motion->kind_code() != 6)
   {
    ((s_47f048_object *)local_2)->function_30be40((long)(g_51eca8 ? g_51eca8 + 4 : NULL));
    *(word *)((byte *)local_2 + 0x5c) = 0;
   }
-  function_1c39c0(local_2, (bool)((s_1d1542 *)(local_0 + 0xc1))->field_0);
+  function_1c39c0(local_2, TEST_FIELD_BIT((*(word *)(local_0 + 0xc0) >> 8) & 1));
   havok_component_rigid_body_linear_velocity_set(local_1, arg_0, (vector3f *)(local_0 + 0x88));
   havok_component_rigid_body_angular_velocity_set(local_1, arg_0, (vector3f *)(local_0 + 0x94));
   c_1d19d0 *local_3 = (c_1d19d0 *)((c_1d7390 *)g_480118)->function_1d7390(0x70, 0x26);
   local_3->flags = 0x70;
-  local_3 = ::new(local_3) c_1d19d0((hkEntity *)local_2, arg_0->object_index);
-  if ((bool)((arg_0->unknown04 >> 11) & 1))
+  long object_index = arg_0->object_index;
+  local_3 = ::new(local_3) c_1d19d0((hkEntity *)local_2, object_index);
+  if (TEST_FIELD_BIT(arg_0->flag11))
   {
    byte *local_4 = (byte *)havok_object_get(arg_0->object_index);
    byte *local_5 = g_4e3b44[*(long *)local_4 & 0xffff].bytes;

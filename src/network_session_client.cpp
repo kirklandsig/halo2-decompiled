@@ -1155,6 +1155,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // session->flag4f20) || ...`) 22 (the live test folds under the state test); the addresses pointer declared ahead of the
 // clears and assigned after the mask 22; the countdown declared ahead of the copy index 22; the addresses pointer as
 // `machines.data + 1` 22; the addresses pointer formed ahead of the mask store 22 (all five the same code).
+// M3 lane 11 r185 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH unless noted; control 22;
+// allocator view of main: the two opening leas are scratch temporaries taking EAX and ECX, so the summary lea's search
+// starts at EDX; retail's EAX there needs the cursor one step on, or the two addresses as candidates). Forms: the two
+// address tests in the other order 23; the opening compared with `== 0` / `== NULL` 22 (same code); the summary fetched
+// ahead of the variant 52 (both callers lost, 69/94); the machine mask as `~(-1 << member_count)` 110. Re-measured:
+// `!(flag && &first && &second)` 22. All restored.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

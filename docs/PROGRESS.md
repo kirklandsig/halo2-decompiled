@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-11-30: 11022 functions match
+
+```
+matched 11022 of 11326 game functions (2327526 of 2786206 bytes, 83.54%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 401 (#1636): `0x7f930` match.
+
+## 2026-11-30: 11021 functions match
+
+```
+matched 11021 of 11326 game functions (2327268 of 2786206 bytes, 83.53%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1635: `0x1d1540` match.
+
+## 2026-11-30: 11020 functions match
+
+```
+matched 11020 of 11326 game functions (2326544 of 2786206 bytes, 83.50%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 400 (#1634): `0x122610` match.
+
 ## 2026-11-30: 11019 functions match
 
 ```

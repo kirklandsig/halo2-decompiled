@@ -382,6 +382,19 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // the tail test with `!update` first 27, with the g_467464 test first 24; update-first with `!update` first in
 // the tail 218; update first, then force, then the object lookup 163 (831 B); the tail's arms exchanged (the copy under
 // `!initialized || !g_467464 || update`) 21.
+// M3 lane 15 r163 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21; `bool update = false;` right after the
+// zero-elapsed return re-measured 216, just ahead of force 218). Ledger of the update-first forms, block by block: the
+// update time is 20 = 48 in its first block (definition and use, cost 4, twelve candidates there: the masked index, the
+// object, the header array, the current time, update elapsed, the update time, the cache, the object index, update, and
+// the constants 0xffff, 0 and 1, the 1 being placed there for the force arms below) + 4 at its NONE test - 32 over fifteen
+// blocks it lives through; the tail's current-record pointer is 17 = 10 + 12 + 8 + 10 over its four referencing blocks
+// - 23 (the parent block alone -14). At 17 or below the update time would colour after that pointer and take EDI as
+// retail. Forms on update after the return: update as a one-element array 216 (scalar-replaced, the same code); the
+// tail's current and target pointers declared ahead of the blend test with the copy as `*current = *target` and the
+// 0xd4080 call given `current` 217, without the call change 217; only the current pointer declared there, copy and
+// call through it 209, the copy only 209 (the timestamps still swap ESI/EDI in each); the two pointers declared ahead
+// of the blend test on main's order 94. Diagnostic (a volatile local, restored at once): update volatile after the
+// return re-measured 208. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
