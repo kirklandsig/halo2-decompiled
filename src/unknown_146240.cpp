@@ -84,6 +84,34 @@ PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j,
 // magnitude` 88 (both the same code as the named inverse); lane 7's cross3f + length_sq3f + named inverse re-measured
 // 67 (551 B), with cross_i also named ahead of the updates 67 (same code). A forced-ranking search on the 67 form: the
 // best single decision (one cross term below the axes, 126 -> 107) gives 63, so several decisions remain.
+// M3 lane 12 r205 (reduced-image screen with 0xf6060, 0xf62f0, 0x179fb0, 0x17c0e0, all MATCH each run; control 66).
+// HELD lead: a byte match (plain check; the four matched callers kept, 0xce6b0 2, 0xfaa60 1146 and 0x104150 1121
+// unchanged), not kept because the full image then loses the layout-tie functions 0x1c4590 (5) and 0x24cf66 (2): the
+// body newly expands cross3f, normalize3d, vector3f_scale and dot3f in this file, ahead of theirs. Held as a patch.
+// The form has three parts. (1) The result pointer as the LAST parameter (definition, six declarations, seven calls;
+// every caller's argument setup is the same for either order): the offset-0 loads through it then rank 0x12008
+// (parameter symbol 1, was 3) and the rotation's dot comes out k, j, i as retail. (2) The body through the existing
+// helpers with no direct mention of the axis members, `vector3f *unit = &axis; cross3f(forward, &random_vector, unit);
+// if (normalize3d(unit) > 0.0f) { angle, s, c; rotate(result, unit, s, c); }`: the member symbols are then numbered
+// late, above the rotation's projection (retail multiplies each axis by it in place) and, with the pointer local,
+// above the reciprocal (retail's scaling). (3) The rotation helper taking the axis by pointer with `real dot = v->k *
+// axis->k + v->j * axis->j + v->i * axis->i; real versine = 1.f - cosine; real projection = dot * versine;` and the
+// three cross terms named: the scaled k component is then the function's 33rd symbol, which ranks above the
+// offset-0 load, so `axis.k * result->i` copies the axis (0x146488) while every other product loads the vector first.
+// Scores, old parameter order: helpers only with the dot written k, j, i 100 (550 B, aligned 14 rows); with dot3f 18
+// (546 B; cross_i named or not, the factors either way round); cross_k ahead of cross_j 27; the crosses ahead of the
+// projection 72 to 76; the existing cross-file rotate_vector_170d70 68; axis_rotation.h's helper 75; normalize_inline
+// 71; cross3f_staged 100; a hand length with vector3f_scale 109; the scale into a second vector 89; the axis by value
+// 157, by const reference 18; the scalar helper fed after normalize3d 107; cross3f inside the rotation 73 to 89; sine
+// and cosine unnamed 68; the length named 123; the copy of forward after the cross 117; a const reference to the axis
+// inside the test 16; the pointer local 16 (547 B), with the dot written out 12. Result last: main's body 66; helpers
+// only with dot3f 12; the pointer local with the written dot 6 (only the 0x146488 product left), with cross_i named
+// 10, with dot3f 10, with a second pointer local for the random vector 6 (full image 6 at +0x12f with one more
+// symbol: the vector's offset loads then rank 0x18008 and the dot's k term wraps below the others), the length named
+// 115; dot and versine named without cross_i, or versine alone, 6 or 10. Diagnostics (unused locals, not kept): on
+// main's body 0 to 7 of them with 0 to 2 extra float parentheses 66, with 3 parentheses 88 (544 B); on the 18 form 1
+// to 5 give 18, 6 to 8 give 16; on the 6 form 68 or 69 match in the reduced image and exactly 3 in the full image (1,
+// 2, 4, 5, 6 stay 6), which is how the 33rd-symbol reading was found.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
 {
