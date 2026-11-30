@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-11-30: 11026 functions match
+
+```
+matched 11026 of 11326 game functions (2332598 of 2786206 bytes, 83.72%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+4 new matches, `0x54590` lost with the maintainer's OK; machine 3's `0x13d80` (lane 14) lands with these PRs, since together they gain four and lose only that one:
+- @andrewnakas's #1625, #1585, #1619: `0xb7b40`, `0xd82e0` and `0x1d3920` match, with machine 3's `0x13d80` (lane 14) in the same set; `0x54590` lost with the maintainer's OK.
+
 ## 2026-11-30: 11023 functions match
 
 ```
