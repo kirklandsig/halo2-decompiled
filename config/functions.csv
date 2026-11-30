@@ -3913,7 +3913,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001224c0,115,game,speed,a16 pad,,,00120ce0 002d2084,src/font_loading.cpp,matched
 00122540,40,game,speed,a16 pad,,,001224c0,src/font_loading.cpp,matched
 00122570,160,game,speed,a16 pad,,,,src/font_loading.cpp,matched
-00122610,504,game,unknown,a16,,,,src/font_loading.cpp,todo
+00122610,504,game,unknown,a16,,,,src/font_loading.cpp,matched
 00122810,91,game,speed,a16 pad,,,003203e0,src/string_append.cpp,matched
 00122870,125,game,speed,a16 pad,,,00214ed0 003303f3,src/unknown_122870.cpp,matched
 001228f0,509,game,speed,a16 pad,,,00012130 00122870 00122d60 00213890 00214a60 002d15da,src/unknown_122870.cpp,matched

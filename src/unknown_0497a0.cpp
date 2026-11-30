@@ -794,6 +794,15 @@
 // first 536, the mixed wave's 0.5 applied outside the float cast 536, the mixed wave declared ahead of the plain sine
 // 536 (the same code each); each offset through the existing vector3f_scale and vector3f_add 664 (2672 B); the three
 // position rows as one statement each 646 (2640 B).
+// M3 lane 16 r206 (fast screen with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536
+// at 2622 B; body unchanged). The differing rows are spread over the whole listing (38 to 40 of every 40 rows from the
+// special arm to the range arms), so the frame and the reciprocal's register (XMM5 against XMM1 here) carry all of it.
+// Retail stores the plain sine right after its fsin and ahead of the mixed wave's x87 code, which a value needs when it
+// is assigned in one block and read in another; tested as a diagnostic (removed): a label between the two wave values
+// and the scaled adds 536 (same code, the blocks are merged again). Forms: the two wave values `const` 536; declared
+// at function scope ahead of the special test and assigned in the arm 536; the mixed wave's product grouped as the
+// fast sine times (cosine times sine) 536; the mixed wave rounded to a real before the half 536 (the same code each);
+// the wave point's two coordinates as named reals 619 (2608 B).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

@@ -329,6 +329,16 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // __forceinline declaration dropped 99 (77; both overrides still match); the alloc override's default arm after the
 // switch 99 (77); both arms written flag first with the success test first 99 (77); the free override's 0x82 arm
 // breaking to the shared default call 99 (0x122c0 10); the alloc override as an if chain 99 (0x12280 30).
+// M3 lane 12 r205 (fast screen with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60; control 99 (0x1d3f0 77)). Idea:
+// the SDK body's inline cost counts the two overrides expanded in it, and they read the allocator id through the
+// address of their attributes argument, which cannot fold on the constant attributes until late. Forms (every one 99
+// at 30 B, 0x1d3f0 77, the three texture functions kept): the alloc override's id as `(attributes >> 16) & 0xff` (the
+// override still matches); both overrides that way (both still match); both as `(byte)(attributes >> 16)` (0x12280
+// 22, 0x122c0 21); both through a by-value copy of the attribute record (both still match); the shift form with the
+// free override's 0x82 arm read plainly (both still match); the shift form without the two forced-inline declarations
+// (the three texture functions 1 each); the alloc override as an if chain on the shifted id (0x12280 12). So the id's
+// spelling does not move the call's inline cost either: still BLOCKED by the link-wide threshold. Side result, kept:
+// the free override (0x122c0) matches with its 0x82 arm written plainly (no volatile read, no renamed argument).
 // @retail 0x15b10
 bool function_015b10(
 	long index,

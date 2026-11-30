@@ -5066,6 +5066,14 @@ struct s_weapon_projectile_creation
 // i row's cross term at its use and cross_j, cross_k named 1211 (5146 B; aligned 900/633/398); with cross_k named
 // ahead of cross_j 1219 (5131 B); the 1211 form with the actor call written in both arms of the bit-8 test (retail
 // pushes the three out pointers in each arm and merges the call) 1190 (5144 B; aligned 980/651/403).
+// M3 lane 6 r261 (fast screen, control 1121): the frame packer places slots from the bottom by reference density
+// (references x 1000 / size); ours puts the clipped point (4 references, 333) below the creation block (60, 306) where
+// retail has it above, and keeps two 12-byte rotation results where retail spills three single floats, which leaves
+// ours 11 bytes larger below the creation block. Forms: the marker name and object looked up into named locals before
+// the marker call, as matched 0x101b80 and 0x102fb0 do (retail's call order; match-only) 1142 (5213 B, one row out of
+// step behind the mode read); with the mode-4 helper given the caller's mode 1117 (5213 B); with the rotation in place
+// (three cross terms named) 1172 (5150 B); the in-place rotation alone with the dot summed i, k, j 1211 (5146 B); that
+// with the axis copied ahead of the angles 1209 (5146 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

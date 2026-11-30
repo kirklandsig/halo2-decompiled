@@ -1763,6 +1763,32 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // two-use local the same way 393 (3052 B); the first arm's input scale from `&state->input` instead of the input
 // pointer 485 (3055 B); one function-scope `left` for the three arms 205; one function-scope `scaled` for the first and
 // general arms 501 (3057 B).
+// M3 lane 13 r174 (reduced-image screen with 0x1f0450, 0x24590, 0x30bf0, 0xa75d0 and 0x1f03e0, all MATCH; control 198).
+// Frame reading: the packer orders objects by size, then by reference count, and tries the newest slot first. Retail's
+// direct arm keeps delta in the magnitude's slot and its limited vector in the next one, and its general arm keeps the
+// limited vector in desired's slot and delta in the flying forward's; both follow only when the normalised copy and the
+// limited result are two objects (the copy is then packed after delta). Lead, held as a patch (match-only forms): both
+// arms as `direction = delta; length = <normalise>(&direction); limited = direction scaled by step, or delta` with the
+// existing planar and vector scales, the general arm's delta built in place (`vector3f_scale(&desired, magnitude,
+// &delta)`, then `-= current`, no `scaled`), member stores for both outputs, the low-normal arm reading state->normal
+// directly, the input length as sqrt(shape_dot(*input, *input)) and `direct` declared ahead of `damping`: 67 (3048 B,
+// first difference +0x31; both limiting arms and their slots are retail's; left are the first cross (five of six
+// products), one flying-cross product, the history sum, the high- and low-normal rows and the speed bands' registers).
+// The same without the declaration order 71; with the general arm's test unnamed (`bool limited_step =
+// function_30bf0(&direction) > step;`), a two-use history time local and main's flag order 91 (3047 B; its only
+// match-only form is the direct arm's one-use `length`). Steps: GB r32's lead rebuilt 348; + the general arm's in-place
+// delta 297; + three objects in both arms 267; + one unused local anywhere ahead of the history block (diagnostic) 93;
+// + the general arm's length named 79; + the flag order 75; + the shape_dot length 67. Not kept: every form without the
+// direct arm's named length is worse than main (three objects in the general arm 505/468, in both arms 580/457, with
+// main's direct arm 329-573; the direct arm's test unnamed 538-572, as `step < normalize2d(...)` 569; as a one-use
+// bool 85). Also on the lead: the outputs through vector3f_assign 541-581, the general arm's through vector3f_add 87-99;
+// magnitude3d for the input or history length 256-428; a settings pointer local 602-633, a flags word local 629, a
+// flying-arm normal pointer 428, an output pointer 433, a first-arm up pointer 246; the direct arm's speed as a local
+// ahead of or after `rotated` 546/386, read from the field in both products: compiler hang; an 8 x 4 diagnostic grid of
+// unused locals and no-op float chains no better than 75; the flying cross through contact_cross or cross3f 263; the
+// high-normal rows read from state->facing directly 249; the history sum regrouped 88, through shape_dot 250; the
+// input pointer declared after the flags 90. On main: one, two or three of the damping, direct and gravity bits
+// without `!= 0` 592-600/589-600/196; 1-7 unused locals (diagnostic) 316-563.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
