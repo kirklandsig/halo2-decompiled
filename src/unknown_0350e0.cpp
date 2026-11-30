@@ -6510,6 +6510,14 @@ void function_32ce0(long object_index, real opacity)
 // those reals are address-taken, as members of one aggregate with the addressed light globals around them (a whole-block
 // model is a lead). Left: the defaults laid out after the return, the clamp negations' placement, the a3c store
 // merged into the join (the alias fact above), and the register choices that follow.
+// M3 lane 14 r172 (h2m fast, then plain): the resource tail's global modelled as what retail copies, a vector3f at
+// 0x485934 and a real at 0x485940 (retail copies 12 bytes as an aggregate, then one real with `movss`), in place of a
+// four-real array filled by memcpy, 319 alone; with the second colour copied member by member 314 (1375 B; plain 314,
+// callers 0x31170 210 -> 207, 0x404b0 178 -> 177), not kept at review: the second colour written member by member
+// while the first, the same kind of copy, stays an aggregate is a copy form chosen by score (match-only), and the
+// retype alone (4) is under the keep bar; a lead. On it: the first colour member by member as well 355 (1372 B);
+// the rectangle read through a `short_rect const *` 266 (1422 B, match-only: a pointer that renames a global); that
+// with top and bottom each formed just ahead of its clamp 266; the clamp move alone 314 (same code).
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

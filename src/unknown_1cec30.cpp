@@ -3320,6 +3320,12 @@ struct s_1cf531
 // hkVector4 object 2 (scalar-replaced, same code); the copy by operator= and the velocity work in a block closed after
 // the correction, with the final a new object after the scale call, 93 (910 B: the copy is forwarded from local_7).
 // All restored.
+// M3 lane 11 r184 (fast screen with 0x1d0770 MATCH; control 2). The packer's slot list: corrected (2 refs) is refused
+// by local_13's slot because local_13 (the copy, then the final, 4 refs) spans the whole correction, so it joins the
+// rsqrt temporaries at 0x40; retail's 0x30 holds the copy, the corrected spill and the final in turn. Forms: the speed
+// splat as `_mm_set1_ps(speed)` 11; the scale factor splat as `_mm_set1_ps(local_20)` 7; `__m128 const corrected` 2;
+// the speed splat, or the factor splat, assigned back into its own `__m128` before the product 2 / 2 (same code).
+// Body unchanged.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {

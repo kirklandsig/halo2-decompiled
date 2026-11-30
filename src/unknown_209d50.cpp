@@ -428,6 +428,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // expression index read once into a `long expression` for the type test, the call and the update 91 (293 B); re-measured
 // the memcpy result copy volatile-free 95. Diagnostic (a compiler setting, never kept): the volatile-free body with
 // global optimisation off 110 (252 B). All restored.
+// M3 lane 8 r254 (h2m fast with 0x2099f0, which stays matched; control 12; volatile-free 95 and null-first 83
+// re-measured): the evaluated arm moved to an else under the negated test (`index >= count || type != ...` sets the
+// result to the pointer, the result starting NULL) volatile-free 90 (277 B), with the volatile home 88 (277 B), written
+// as `!(index < count && type == ...)` volatile-free 90 (same code as the first); volatile-free with `result = NULL`
+// between the expression update and the index step 95 (266 B); volatile-free with the index read once into a `short
+// index` for the element and the step (`argument_index = index + 1`) 92 (287 B).
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
