@@ -1315,6 +1315,23 @@ real function_30bf0(vector3f *v);
 // 216 (the same code: the link-time expansion is sunk to the test as the plain root is); every root of the function
 // through it 216 (same code); with delta.k computed beside delta.i and delta.j 217; with the gravity product ahead of
 // the root 216; every root through it with the gravity product first 216.
+// M3 lane 12 r205 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
+// registers masked). Reading: the allocator colours the forced speed pointer into EDX from entry (rank 3: its test +4,
+// its read +2, less 3 for the minimum-speed test and store it is live across), so the gravity pointer, a scratch
+// temporary, finds EAX, ECX and EDX busy and takes EBX; retail has that pointer in EDX and loads the forced pointer
+// only at its test, so there it is not coloured from entry. The time-scale pointer already loses its register here
+// only through a tie with the result flag (1 each). Forms: the gravity read through the existing inline
+// physics_gravity_get() (unknown_1eb550.h) 216 (aligned 203, 69 masked: the product then loads the global's value
+// first and multiplies by the scale argument, as retail; not kept, no gain); that with `if (0.0f > gravity) gravity =
+// 0.0f;` 215 (986 B); those two with the forced pointer read plainly 243 (frame 0x2c, callers lost), with the forced
+// arm first and plain 285 (1010 B, callers lost); getter + clamp + `(2.0f * a)` written at both divisions 212 (985 B,
+// three x87 divisions as retail, every caller kept), that with the forced arm first and plain 224 (983 B, frame 0x2c,
+// callers lost), with the path distance after the vertical speed 202 (985 B, every caller kept) or after the
+// horizontal speed 211, with the time clamp as if/else-if 262 (973 B), with `root * (-1.0f / (a * 2.0f))` 212, with
+// the ternary maximum in place of the clamp 212; getter + the written-out divisor without the clamp 252 (972 B); a
+// named pointer to the gravity globals (at the product or first of all) 216, with the clamp 215 (same code: the
+// pointer stays a scratch temporary). A forced-ranking search on the 202 form (60 decisions): the search's best 202,
+// so more than three decisions remain.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,

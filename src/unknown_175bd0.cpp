@@ -2566,6 +2566,20 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // named at the top 172, named just ahead of the loop 178 (564 B); the location index initialised just ahead of the
 // loop 150 (552 B, frame 0x48, both colours spilled); the colour locals at the function's top 190.
 // A forced-ranking search on the both-colours form costs 23 s a link on this image: 26 single decisions, none under 187.
+// M3 lane 3 r327 (fast screen with 0x176f60, 0x177040 and six callees; control 128 at 556 B; A = difflib-aligned
+// unmatched lines, 85 for the control). Retail's colour call takes colour A in ECX, colour B in EDI, the particle system
+// in ESI and the tint in AL: it loads colour B straight into EDI ahead of the type lookup and keeps it there across the
+// three calls, spills colour A, gives ESI to the type object and reloads the particle system from its parameter home for
+// the call. Forms: both colours in locals ahead of the type lookup with both queries as the call's arguments and the
+// second 0x1751d0 result named 181 (568 B, retail's 0x44 frame, A 73: the mode read then zero-extends as retail's `xor;
+// mov ax`, the tint sits in BL and the type object in ESI as retail, but the particle system keeps EDI across the calls
+// and colour B is spilled); that without the named result 181 (same code); the colours ahead of the spawn's location
+// index 181 (same code); colour B declared first 181 (same code); the tint and multiplied flags named on that form 184
+// (572 B, frame 0x48); the tint alone named 178 (572 B); the spawn's location index read ahead of the location call 186;
+// only colour B in a local 137 (552 B, retail's length, frame 0x40, A 78); only colour A 137 (552 B); the queries as
+// arguments with the named result and the colours read in the call 146 (552 B, A 78). Ranking reading on the 181 form:
+// each colour ranks 36 and the particle system's piece across the calls 52, so that piece takes EDI first; retail's
+// order needs colour B ahead of it. Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
@@ -4214,6 +4228,20 @@ void __stdcall function_17a380(s_effect_datum *effect)
 // the return value read back from the system at the end, with no next-index local, 108 (frame 12 under retail's);
 // both colours read in the colour call's arguments 135 (aligned 60); the particle-location cursor read ahead of the
 // definition lookup 107 (frame 4 under). Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x176f60 and five callees, all MATCH unless given; control 93; A = difflib-aligned
+// unmatched lines; "[lost]" = 0x176f60 drops to 25). The spawn-record lead rebuilt 53 (334 B, A 7: only the cached mode
+// against retail's spilled definition is left); its per-call mode form 103 [lost] (331 B, frame 0x58). Ranking reading on
+// both: the effect pointer needs 113 to be coloured ahead of the effect index (112, from the entry block's eight
+// candidates); its colour-block share is 6 per candidate there, 66 with the cached form's eleven and 60 with the
+// per-call form's ten (the cached mode is the one that goes), so the per-call form needs one more named value in the
+// colour block or one candidate fewer in the entry block. Retail's `movzx eax, word ptr [eax + 0x12]` loads the mode
+// over the reloaded definition, where ours keeps the two apart (`xor ecx, ecx; mov cx`). Forms on the per-call lead: no
+// next-index local (the field read back for the return) 123 at 358 B with the convention kept (the entry block then has
+// seven candidates); the location index assigned inside the guarded block 101 [lost]; the next index read after the
+// definition 102 [lost]; the guard as a plain truth test 103 [lost] (same code); the colours declared B first 103
+// [lost] (same code); the location pointer declared ahead of the record 103 [lost] (same code); the plain cursor local
+// in place of the record 103 [lost] (frame 0x50); main's body with the per-call mode 108 [lost]; the arguments form with
+// the named result alone 68 (334 B, A 30). Body unchanged.
 // @retail 0x177040
 long __stdcall function_177040(long particle_system_index, long effect_index)
 {

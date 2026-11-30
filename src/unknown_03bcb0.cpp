@@ -1674,6 +1674,18 @@ void function_41040(short index, long part_index, long group, byte weight,
 // availability read through the peers' long/bool overlay 336 (1188 B); the geometry lookup reading g_4e0348 at each use in
 // place of the structure local 308 at retail's 1204 B (aligned rows 135 -> 121, the register split unchanged); the
 // one-use sections local dropped 305 (same code).
+// M3 lane 4 r278 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020,
+// all MATCH; control 305). Lead (under the bar): 0x4cbb0 returns 0 or 1 through `mov eax, 1` / `xor eax, eax`, the code
+// of a bool function returning one logical expression; typed `bool` and written as one `&&` expression (the tag table
+// read at each use) it still matches, as do the three peers that read its result through the long/bool overlay; this
+// function then gives retail's `test al, al` with `!= 0`, 304 (assigned without `!= 0` 336, 1188 B). The bool type with
+// `if`/`return` arms 6 on 0x4cbb0 (57 B, a separate `xor al, al` exit); with one result variable 20 (the peers off).
+// Tried: the stage-5 result without its bool cast 305 (same code); the primitive switch on the field without its local
+// 305 (same code); `pass = 0` ahead of the tag override in both cases 305 (same code); the key declared after the
+// source pointer 360 (1192 B). On the separate material tag local (316 at 1204 B, re-measured; the allocator ranks tag
+// 135 against stage 36, so tag takes EDI where retail has stage in EDI and tag in EBP): the local also feeding the
+// format group lookup 316; initialised at the top 340; a separate material pass local as well 312 (1208 B). The
+// instance bit as `(unknown00 & 0x1000) != 0` 305 (same code).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -2284,6 +2296,10 @@ void function_4d720(short, long);
 // shader alone 400 (aligned 188); the prefetch counter as a long 453 (1384 B); the compound walk without `continue`
 // 370 (same code); the 0x44940 flag through TEST_FIELD_BIT on the shifted word 370 (same code). Its callee 0x1caa0 is
 // still unmatched.
+// M3 lane 7 r246 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the top byte of the packed word
+// computed at the 0x4d9c0 call (no local) 425 (1402 B); the stream declared ahead of the mask 370; the extra resource
+// pointer declared just ahead of the selection call 371; the closing calls after an early return on the 0x1caa0
+// test 370; the record pointer named at the top 370. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
