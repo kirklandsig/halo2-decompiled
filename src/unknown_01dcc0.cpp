@@ -644,6 +644,19 @@ long g_55e6c0;
 // clamp's store 36; the loop's per-level bytes without the grouping parentheses 29 (same code); on the round-51 signed
 // pitch/packed lead: the clamp written upper bound first 153 (495 B); the dimension stores after the clamp's store 156
 // (493 B); the data pointer stored ahead of the width and height 31 (484 B). All restored.
+// M3 lane 11 r185 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; round 51's signed pitch/packed lead
+// re-measured 29 at 484 B). LEAD: on round 51's packing with the clamp named (`long element_count = ...;` where main
+// stores it) and its store written after the packing, 29 at 484 B, one forced decision is a byte match: the clamp in EDX
+// (the search's best, also reached by ranking the clamp below the height's top piece: 23 matches, 31 does not). The
+// allocator ranks the clamp 36 (+4 in each of its three arm blocks, +24 for its store in the join block of twelve
+// candidates) above the height's top piece, 24 (+12 at its store, +20 at the packing, minus 8 across the clamp's four
+// blocks), so the clamp takes EAX first and the height EDX; a legal form needs the clamp below 24 or the height above 36.
+// Forms on that lead: the clamp from `count` copied into the local and clamped in place 166 (497 B: the count moves to a
+// callee-saved register), as an if/else chain on `count` into the local 29, the local seeded from `count` with the chain
+// on `count` 166; the clamp computed after the three clears 35; the store after the flag store 29, after the format word
+// 29, after the select's store 132 (496 B), after the format call 124 (496 B); an inline clamp helper with early returns 29,
+// clamping its parameter in place 166, with a result local 166, as one returned ternary 29; the field stored in each arm of
+// the chain, after the packing 153 (495 B), where main stores it 139 (495 B). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
