@@ -1289,6 +1289,17 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // `deterministic` local dropped for `(byte)unknown0` tested and passed at each use (the parameter kept a long) 383; the
 // axes counter as a dword 363 (retail's `jb` now, the score unchanged); both 383; the world arm storing `center` to
 // g_510c80 as the mesh arm does 363 (same code); `center` assigned once ahead of the two type arms 431 (1761 B).
+// M3 lane 1 r185 (h2m fast with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0; plain check 355 with the callers
+// and 0x17fd20 MATCH). 363 -> 355, not kept at review (operand order is kept only when it finishes a byte match; a lead):
+// the neighbour search's guard tested in the order retail executes it (the radius product, then the flag, then hit or
+// excluded bound; retail reads the definition's radius before it tests the flag).
+// Tried: excluded, cluster and world_hit initialised above the seed block (retail stores the two -1s and the false there)
+// 361, with world_hit first or cluster first 361/361, with the guard order 353; the sixth parameter declared `bool
+// deterministic` with no local (both callers' declarations too) plus that move 412 (1776 B). On 355: that parameter alone
+// 409 (both callers lose their match); `bound ==` on the left of the neighbour test 355; the axes counter a dword bounded by
+// the table's element count 355; the axes ray through the existing vector3f_scale 349 (lead, under 8), with the neighbour
+// direction scaled through it too 349, with the axes origin through vector3f_add_scaled 349; the neighbour direction
+// alone through vector3f_scale 355.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

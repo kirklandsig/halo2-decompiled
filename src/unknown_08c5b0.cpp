@@ -456,6 +456,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // old-setting local 15 (90 B); the selector given the payload by const pointer 4 (same code); the selector seeded
 // `setting = 1` with the kind arm's if/else kept 34 (102 B); the kind read through the request's own address, the index
 // read plainly, 4 (same code). Re-measured: `setting` declared first and assigned from the selector 4. All restored.
+// M3 lane 7 r245 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request and kind
+// 20 each, both wholly from the entry block of five candidates, the request ahead on its stamp, 8 against 6): plain
+// reads through a `short const *` to the result word with the index at the next dword 32 (95 B); the selector taking
+// that pointer 32; the selector taking `long` with a plain short read 32 (the three fold the compare); the selector
+// `static` without `inline`, existing read, 4 (inlined at link time, same code); a `static` selector taking the
+// request and reading the word itself 32 (95 B).
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
