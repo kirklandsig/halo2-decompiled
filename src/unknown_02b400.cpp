@@ -495,6 +495,12 @@ struct s_2fd90_projection
 // on this body: the scaling's shared factor named once 206 (same code); the scaling written `scale * reciprocal *
 // plane.i` 206 (same code); the near-plane else arm storing d first 206 (same code); the cutting plane's fields read
 // at each use with no i/j/k locals 244; the far distance read after the reciprocal 206 (same code).
+// M3 lane 6 r263 (h2m fast with 0x2fb70 and 0x141590; control 206). Allocator reading: right.i, j and k rank equal (164)
+// and colour by creation stamp (i 75, j 68, k 62: the first statement is stamped last), so i takes XMM0; retail needs
+// j, k, then i (XMM0, XMM1, XMM2). Forms: the `f` pointer for every forward read of right 206 (same code); an up
+// pointer for right's up reads 208, with the `f` pointer for every forward read 208; right's rows written j, k, i 206
+// (the schedule follows the statement order, so the rows move with the colours); the forward read directly in every
+// row (no pointer) 208.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -944,6 +950,12 @@ inline void point2f_set(point2f *point, real x, real y);
 // subtractions and the two coordinate copies 483; the coordinate stores in index order 476 (same code); the bitmap
 // phase written out at each use with no double local 500 (2806 B: retail stores the rounded value before the double's
 // home); the phase as a real local 556 (2696 B). All restored.
+// M3 lane 6 r263 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 476). The range test as `far <= near`
+// 476 (same code); the span clamp written `span >= 0.0001f ? span : 0.0001f` 476 (same code); one named span for the
+// step and the clamp 477 (2741 B); the coordinates' point read into two real locals ahead of the coordinate stores
+// 473 (2747 B: loaded as reals, as retail, but early; one-use locals, under the bar); the point copied as a point2f
+// local 478 (2756 B). Retail shares `1.0f - t` in the weights arm (only its register differs), so the unshared
+// far - near is specific to the span.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -1582,6 +1594,16 @@ bool function_143c0(long, short, short, real);
 // shader slot through the existing 0x1cbe0(0, 0, 22) alone 319; the mode word compared at every use (no `lines` local)
 // 366 (1399 B); the player count as a short clamped in place, as this file's other two functions write it, 190;
 // `result` declared ahead of `lines` 175 (same code); both alphas typed long 305.
+// M3 lane 6 r263 (h2m fast with 0x36b50 and 0x1cbe0, then check.py --fast and a plain check). Held as a patch (layout
+// flipper): a byte match, 0, on lane 3 r320's 348 form (`result` ahead of `lines`, the records read after the geometry
+// test, 0x1cbe0(0, 0, 22) for the shader slot, point-scale A and B through a by-value float-bits helper, the begin arms
+// on a fresh `!= 2` compare with the point arm first, the player count a short) with the geometry call's result named
+// in a bool ahead of its test, but the whole-image link then loses matched 0x185be0 (0 -> 2) and 0x24cf66 (0 -> 2).
+// Without one piece: `lines` ahead of `result` 2; the written-out slot read 346; the float zero through the scale
+// local 241; the begin arms on `lines` (long count) 227; the long count 25; the short count without the fresh begin
+// compare 321. On the 348 form: the geometry result tested directly 348; the line arm's colour read through a const
+// reference 348. Allocator reading on the 348 form: the constant 2 ranks -7 (entry +6, the block after the geometry
+// call -9 of nine candidates) against the second alpha's -6 (+78 in its own block of 13, +40 in the line arm).
 // @retail 0x391f0
 bool __stdcall function_391f0(void *state_address)
 {

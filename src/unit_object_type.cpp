@@ -10043,6 +10043,17 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // those stores. Diagnostics: an opaque call taking the point's address at the function's end, on the one-lookup form
 // 398 (2229 B) and on main's 167: it also makes our build reload the pool global itself, which retail keeps in EDI,
 // so that probe is too strong to size the effect.
+// M3 lane 6 r263 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127). Lead (statement scope,
+// match-only): center, across and up declared in a nested block opened after the weapon definition pointer is formed
+// 127: the definition loads then no longer wait for the stores to those address-taken locals, and the across/up scaling
+// takes retail's schedule exactly (across.k stored first, the up products interleaved, across.i and j stored late),
+// still shifted one row by the entry's extra lookup. On it: the weapon through unit_weapon_in_slot on the unit pointer
+// 333 (2219 B; one lookup as retail, but the unit index takes EDI and the pool EDX), with the definition read from the
+// unit pointer 390 (2217 B); the i row spelled across-first 132. Diagnostic: 0xcbd50's logic as an inline of this file
+// with its own unit lookup 127 (the same code: a lookup inside the conditional block never shares the entry's load,
+// whichever file it comes from, so retail reads the weapon through the unit pointer). On the 333 form the pool's
+// pass-2 web (entry, weapon and boarding lookups, retail's EDI web) ranks 45 against the unit index's 50, but a
+// forced-ranking search raising the pool above it gives 461, so that ranking alone is not the entry's cause.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
