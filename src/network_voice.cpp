@@ -3152,6 +3152,10 @@ finish:
 // the same pair. 0x53610 0x53de0 0x55060 0x560e0 stay MATCH. players + i, a byte-offset source and const mask act
 // like the original in all those images; a source or destination pointer local, mask/players declared first or late,
 // long mask: 2 (plain image); mask or players evaluated first/late 163-201; one identity copy 394.
+// M3 lane 14 r174 (plain checks): the two reloads are split pieces numbered from the allocator's free list (16, 15,
+// 14, 13, 9, 8, then 19, 18, 17, 5) and come out in that order. One loop counter at function scope 2; the identity
+// table read and written through the platform's 12-byte user-id type with a typed table pointer 67 (585 B); the mask
+// test without its cast 2; the globals' mask field typed dword 2; the zero identity typed as that user-id record 2.
 // @retail 0x54590
 void function_54590(void)
 {

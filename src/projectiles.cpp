@@ -2857,6 +2857,13 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // probe vector, 27 (statement order only); the one-pass probe loop as a plain block 332 (2129 B: retail keeps the
 // loop); its counter as `long` 290; the damage target as an if/else 29 and the probe through vector3f_scale 29 (same
 // code each). Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 14 r174 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters give 12, 0xf8eb0 1017 at 4683 B).
+// Rank reading on the 2 form (the three store orders, the centre scaled through vector3f_scale, the add's inputs as
+// (child, centre)): the add operands sort by symbol number, x centre 0x22c over child 0x22b (retail's), y child 0x231
+// over centre 0x230 (retail loads the centre first), z child 0x235 over centre 0x234 (retail's). On that 2 form: the
+// centre declared bare in the outer block and assigned 2; the centre and the child both typed vector3f with no casts 2;
+// the child position declared beside the centre ahead of the loop 2; the parent index and prior position through the
+// projectile's typed fields 2; the definition's +0xe4/+0xe6 words as typed fields 2 (0xf8eb0 1017 throughout).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
