@@ -6800,7 +6800,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001d1160,198,game,speed,a16 pad ebp,,,001d1010,src/unknown_1cec30.cpp,matched
 001d1230,37,game,speed,a16 pad,,,00182aa0,src/unknown_1cec30.cpp,matched
 001d1260,735,game,speed,a16 pad,,,000b9b90 002266a0 00278f00 0030bd10 0030bd50 0030ca30 0030e5e0 0030f800,src/unknown_1d1260.cpp,matched
-001d1540,724,game,speed,a16 pad ebp,,,001c39c0 001d0dd0 001d0e50 001d1820 00279740 0030be00 0030be40 0030d2b0 0030e4b0 00314320 00314450 00314480,src/unknown_1d1540.cpp,todo
+001d1540,724,game,speed,a16 pad ebp,,,001c39c0 001d0dd0 001d0e50 001d1820 00279740 0030be00 0030be40 0030d2b0 0030e4b0 00314320 00314450 00314480,src/unknown_1d1540.cpp,matched
 001d1820,78,game,speed,a16 pad,,,00314710,src/unknown_1d8dd0.cpp,matched
 001d1870,67,game,speed,a16 pad,,,001d1910 003144b0,src/unknown_1d8dd0.cpp,matched
 001d18c0,67,game,speed,a16 pad,,,001d1910 00314580,src/unknown_1d8dd0.cpp,matched
