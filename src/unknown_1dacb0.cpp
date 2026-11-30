@@ -1857,6 +1857,15 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // is found, re-measured 750 at 2825 B): the flag declared first in the block 750, the iterator declared after the three
 // outputs 750 (same code each); the early exit testing the flag instead of the result's index 1056 (2871 B); both of the
 // first and third 1037 (2855 B). On main: the entry pointer declared at function scope 812 (same code).
+// M3 lane 6 r261 (fast screen with the twin 0x1dbc80 and 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70, 0x1ddd00, all
+// MATCH; control 812 each). Frame packer reading: the argument homes are tried first; iterator_mode (11 references)
+// takes found_mode's dead home and the per-pass candidate (5) a frame cell, where retail has them the other way round.
+// Retail's loop exits on a found id with `jne` past a reload (the id stays in ECX across the three output stores and
+// is pushed from there) and its break path reloads the id first. Forms on this function only: the loop as `do ... while
+// (true)` with a break when the id is found 1022 (2853 B); the candidate dropped, `result` assigned only when the name
+// is found 1002 (2805 B); the found break with `while (weapon_type_entry)` 812 (same code); the iterator's step and
+// entry pointers set ahead of the three keys as matched 0x1dc790 does 812 (same code); that order with
+// 0x1dc790's found-flag loop 994 (2837 B). The twin 0x1dbc80 stayed 812 in each. Body unchanged.
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
