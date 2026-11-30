@@ -1173,6 +1173,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // it 842 (3503 B), with the admission order 844 (3486 B); that with the vertex pointer declared in each arm 866 (3504 B:
 // the state in EBX and `ret 4` as retail, but the frame 0xd4 against 0xd0 and 0x36b50 258 -> 286); the spawn arm then
 // reading the vertex element at each use 888. Every register after the entry follows from the state's register.
+// M3 lane 1 r186 (h2m fast with 0x36b50, 0x38390, 0x27aa0 and 0x22bbca; control 832, 305 of 856 rows equal once aligned
+// with stack offsets masked; body unchanged): every draw through the file's random helpers (the nine plus-or-minus-one
+// draws, the two state ranges and the 0.1 to 0.8 lifetime through random_real_range_28580, the three velocity draws as
+// random_real_28580() times the state's scale, no double constant left) 874 at 3512 B (aligned 335, the most so far);
+// with the admission test as `!inside && active <= limit` 843 (3494 B, aligned 246); with the plain `j < start + count`
+// loop as well 855; with the vertex pointer declared in each arm instead 900 (3528 B: the state in EBX, 0x36b50 258 ->
+// 286); the admission order alone re-measured 844 at retail's 3483 B (aligned 211); the structure global read at both
+// uses with no local 832 (same code); the body under `if (function_12de70(...))` with one `return true` 850 (3504 B).
+// Retail's latch keeps both element offsets and the down counter in memory, pushes only ESI, EDI and EBP, and never
+// writes EBX: the state arrives there and stays for the whole function.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
