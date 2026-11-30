@@ -2511,6 +2511,12 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // 587 (2895 B); `return true`/`return false` with no result local re-measured 630 (2866 B); the zero-based loop with
 // the successor named at the loop top (retail divides there, before the first point) 619 (2904 B, masked 125). Body
 // unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551). Forms: one average scale declared
+// ahead of the sums and assigned in each average arm 552 (2879 B; the averages still copy the inverse and multiply the
+// sums from memory, z before y, where retail loads each sum and multiplies by the inverse x, y, z); the plane distance
+// as one expression in all six term orders 550 each (2878 B, the same code for every order); the side test's dot
+// product with its operands swapped 551, the perpendicular dot swapped 551, the point-count cap written
+// `point_count < 8 ? point_count : 8` 551 (same code each). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
