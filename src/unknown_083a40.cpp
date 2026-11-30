@@ -1135,6 +1135,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // key 28; no collection local in the second loop (`&watcher->players` at each use) 294 (1064 B, the key shares the
 // loop's player pointer); the slot search, swap and records under `if (!conflict)` in place of `continue` 28; the swap's
 // update argument as `updates + ++*count - 1` 28 (the 28s the same code). All restored.
+// M3 lane 1 r184 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied key through a
+// players-array pointer named inside the occupied block (`occupant[i].key`) 36 (the key becomes (inverse + cursor) +
+// (collection + 4)); the key as `(collection->players + i)->key` with the slot search given `&watcher->players` 28 (same
+// code); `collection` declared after `source` and `player` on main's order 28; one function-scope index for the three
+// loops 28 (both the same code); every update taken as `&updates[(*count)++]` 310 (1075 B). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
