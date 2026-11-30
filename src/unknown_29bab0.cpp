@@ -1098,6 +1098,25 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // patch as a lead); the same with char 665, with the byte declared in the side-select block 665; the forward planar
 // copy normalized ahead of the input's 717 (3505 B); the 0.99 test as `>= 0.99` 681 (3506 B); the forward dot as
 // dot_product2d(&local_17, input) 462 (same code).
+// M3 lane 13 r174 (reduced-image screen with GB15's companion list; control 462, aligned distance 303). Frame reading
+// from the packer's own counts: local_8 has 7 references and sorts above the 12-byte cell of local_14, the copy of
+// local_5 and local_13 (8); local_2 (13 references, 4 bytes) and local_6 (39, 12 bytes) tie behind local_5 (40);
+// local_26 (6) sorts above local_17 (10). A side select that reads local_8's x and y in each arm gives local_8 9
+// references and retail's cell order outright, and one that reads only y in each arm ties it at 8 in retail's order,
+// but every such form moves something else: with member stores per arm the side point becomes a stack object 750
+// (frame +4); with the y value set in both arms of an if (as a scalar, the x row after the join) it is a stack cell
+// that the rows after the join read through x87 702-720, local_26 and local_6 each gain a reference (7 and 40) and
+// the 4-byte homes shift from +0x5d on. Forms: the y value and the side value as two conditional expressions on the
+// side flag 579 (the else row with `-` or as a subtraction: same code); the same as an if/else with the y row ahead
+// of the side value 577; with the side value preset and negated in the else arm 709, set in both arms 702; both rows
+// as scalars in each arm, y first, 717 (frame +4; the else rows as subtractions 717); the difference vector set in
+// each arm 707 (first +0x4b); the conditional expression inside each row 589 (first +0x4b); the rows as scalars after
+// main's select, y first, 686 (frame +4); the point's y member set in each arm 716 (frame +8); the difference's j set
+// in each arm 695 (frame +4); the y row as a conditional expression consumed directly, in the point's or the
+// difference's initializer or member by member, 607-739 (frame +4 or +8). Diagnostic: 1-7 unused locals on main 664,
+// 664, 664, 664, 669, 477, 477 (main is at its best symbol count), and 5-7 of them on the two-expression and if/else
+// forms 686-697 with the first difference at +0x122 (both cells and the 4-byte homes retail's up to there; the
+// opening normalize's squares, the planar copies' slots and the stack y value remain). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -4202,6 +4202,25 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // clear 179 (467 B); the channel index named in the relay delivery block 154 (488 B), in the plain arm for the test
 // and the delivery 187 (461 B); the bit name with both index names 186; the cursor declared ahead of `consumed` 139
 // (folds back to this body's code). On main: the bit named 161 (476 B); the plain arm's index named 162 (463 B).
+// M3 lane 16 r206 (fast screen with 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0, 0x53890, 0x53720 and 0x57360,
+// all MATCH each run; control 139; body unchanged). Reading of retail's setup: `add edi, 2` stands ahead of the loop's
+// zero-trip test, among the setup stores, where the compiler's own reduction of `data + consumed` (lane 3 r322's
+// diagnostic, re-measured 127 at 473 B) puts its start `add edi, 3` after that test: the walking packet pointer is a
+// source variable declared ahead of the loop, as in the matched caller 0x564c0, and `consumed` is the register that
+// `size` is debited by (`mov ecx, 2; sub edx, ecx`, stored and returned from ECX on the zero-trip exit). The cursor
+// form re-measured 164 (478 B). As a member of the channel record (`this` for the channel, the one caller changed) 139
+// on this body and 164 on the cursor form (the same code each: `this` ranks as the parameter did). Ledger on the cursor
+// form: the member 20 (+16 where it is fetched and tested, +12 at the bit test, +12 at the clear, -20 over the four
+// blocks between), the channel 14; a forced-ranking search over 17 priorities of the two: the member at 13 or the
+// channel at 21 gives 52 at 488 B, nothing else moves. What is left at 52: the setup order (retail debits the size and
+// stores it first, builds the stride in EDX after it and adds an immediate 2 to the cursor; this build builds the
+// stride first and adds ECX) and the zero-trip exit's own epilogue (`mov eax, ecx`). One more value referenced in
+// either delivery block (the relay one counts four: packet, channel, the settings address, the payload size) would
+// move the channel to 22 against the member's 18 or 20; no form found that adds one without a new home in the frame
+// (lane GA r13's by-value kind is that case). Setup orders on the cursor form: size, consumed, stride, cursor 162
+// (479 B); consumed, `size -= consumed`, stride, cursor 162; consumed, `size -= consumed`, cursor, stride 164; that
+// with the cursor from `data + consumed` 162; size, cursor, stride, consumed 141 (478 B, the cursor half folded back
+// into an indexed read, member spilled but the channel still reloaded in the arm).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

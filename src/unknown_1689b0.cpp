@@ -1519,6 +1519,14 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // 0x245aa0 guard nested as `if (found) { if (test_world) ... }` 22 (all the same code); on main's form, the mask as
 // `long test_world = (flags & 1) != 0;` 22 (it becomes the dword mask); on the dword mask, the widened query flags kept
 // in a local of their own for the two query calls (the parameter never reassigned) 269 (924 B).
+// M3 lane 5 r262 (h2m fast over this file's markers plus the six listed above; dword-mask control 22, main 4). Ledger
+// re-read: an extra candidate referenced in the query-call block lowers the mask by 1 and raises the collision pointer
+// by 2; one in the 0x245aa0 call block raises the pointer by 2, so the pointer colours first (it wins the tie) once
+// 3 x (query block) + 2 x (second call block) extra candidates reach 22. Forms on the dword mask, each the dword
+// mask's code (22) with the candidate counts unchanged (named copies are folded before the ranking): the shapes as a
+// collection local for the three collection calls; the hits record's address in a pointer for both calls; that with
+// the leaf-mask words in a named pointer too; the collision global read into a named local for both calls; the query
+// result held in a `long` (on main 4, same code). All restored.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2491,6 +2499,18 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // cap as `count = point_count; if (count > 8) count = 8;` 552 (masked 236); the edge loop's counter as a `short` 581
 // (2873 B, masked 231); the nearest test written `separation < nearest` 551 (same code); the closest point copied row by
 // row 611 (2906 B). Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551, aligned 363, masked 142). Frame reading
+// (slot packing and the back end's quicksort reproduced): retail's density-1000 cells hold the nearest distance at
+// +0x50, the face count, edge radius, edge count and face radius at +0x78..+0x84 and a strength-reduced point cursor at
+// +0x88, which the sort gives only for the creation order nearest, face count, cursor, edge count, face radius, edge
+// radius; here the counter, the nearest distance and the four tallies reach their four references in that order only
+// if the counts gain a reference. Retail's entry stores the tallies edge count, edge radius, face count, face radius.
+// Forms: the tallies declared in that order 550 (retail's store order; cells unchanged; a declaration move, under the
+// bar); on it: the zero-based edge loop with the successor written in the second call 602 (2885 B, masked 139); the
+// available radius through distance3d re-measured 559; the along-edge value through vector3d_from_points3d and dot3f
+// 587 (2895 B); `return true`/`return false` with no result local re-measured 630 (2866 B); the zero-based loop with
+// the successor named at the loop top (retail divides there, before the first point) 619 (2904 B, masked 125). Body
+// unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

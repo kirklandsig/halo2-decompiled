@@ -1081,6 +1081,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // (short)i;` named ahead of the instance loop for its four uses 24, the call's three output bools declared at the top
 // of the instance loop 11 (same code); on the late store the duplicate search comparing a named copy of the index 70,
 // the plane test's two bools initialised false 70, `flags` typed `long` 71.
+// M3 lane 15 r162 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store plus the named index rebuilt 70 with
+// the same ledger: index 216 against centre 204). On this body: `long entry = NONE;` declared ahead of the three call
+// bools 11 (same code); the entry as one conditional expression on the flags bit 219 (1342 B); the 0x134300 call tested
+// on `!contained` 133; the entry declared at the top of the not-stamped arm, ahead of the filter, 31. On the late store:
+// the filter computed inside the part-count test 47. Reading: one candidate fewer referenced in the loop head (n8 -> 7)
+// would take 16 off the index (200, under the centre's 204) without touching the centre, which is not referenced there.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

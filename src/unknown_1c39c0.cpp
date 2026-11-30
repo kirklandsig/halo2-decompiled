@@ -10,7 +10,7 @@ void function_278f00();
 void function_1c51c0(long arg_0);
 
 // @retail 0x1c39c0
-void __stdcall function_1c39c0(void *arg_0, long arg_1)
+void __stdcall function_1c39c0(void *arg_0, bool arg_1)
 {
  void *const *local_0 = &arg_0;
  if (g_47f050 >= 0x352)
