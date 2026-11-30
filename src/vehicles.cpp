@@ -1560,6 +1560,9 @@ __forceinline long vehicle_round(real value)
 // become retail's and its k row's forward.i * up.j flips; the switch is compiled as a 3..4 range test, so the blocks
 // move), the cases written 4, 3 40 / 40 (same code); the side test as a switch (cases 1 and 2) 18 on either first cross
 // (754 B); the strength select as `-0.3` then a switch setting 0.3 for 2 and 4, on S, 143. All restored.
+// M3 lane 1 r187 (h2m fast; control 4; S = cross3f_staged at the first cross): the rate as `-2.0f * up->k /
+// rate` 4; the up pointer `const` 4, on S 4; the definition pointer `byte const *` 4; `rate` declared bare with the
+// arm's vectors 4 (all the same code as their bases). Body unchanged.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {
