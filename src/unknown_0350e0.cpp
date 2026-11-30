@@ -6533,6 +6533,14 @@ void function_32ce0(long object_index, real opacity)
 // retype alone (4) is under the keep bar; a lead. On it: the first colour member by member as well 355 (1372 B);
 // the rectangle read through a `short_rect const *` 266 (1422 B, match-only: a pointer that renames a global); that
 // with top and bottom each formed just ahead of its clamp 266; the clamp move alone 314 (same code).
+// M3 lane 16 r207 (fast screen with 0x3a550 and 0x1650a0, MATCH, callers 0x31170 210 and 0x404b0 197; control 323).
+// Allocator reading of the entry: the resource index ranks 42 (its NONE compare in the entry block with 7 candidates,
+// and the in-place lookup arithmetic, cost 14 x 2) over the light frame pointer 37 (+24 at the aggregate first-colour
+// copy, +26 at the later reads, less 13 where it lives across the resource and resource-field tests), so the index
+// takes EAX and the frame EDX, the reverse of retail; the frame needs 6 more (it loses a tie). Forms: the resource as a
+// conditional expression 323 (same code); the lookup with the index term first 323 (same code); the resource test
+// written `!= NONE` with the lookup arm first 327; the resource defaulted to 0 and set under `!= NONE` 360 (1364 B);
+// the field-0x4c store as one conditional expression 323 (same code).
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

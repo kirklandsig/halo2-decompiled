@@ -2622,6 +2622,15 @@ bool function_106280(long object_index, long *out_index, byte *out_entry);
 // ahead of the loop 171; the magazine pointer to const 171 (all three the same code); the base read into a named
 // local ahead of the loop 190 (860 B), on main 210 (846 B); on main, the magazine fields read straight through the
 // definition (no pointer) 225 (844 B). All restored.
+// M3 lane 16 r207 (fast screen with 0x1008f0, 0x106280, 0xbadc0, 0xb8d30; control 83). On the magazine-pointer-first
+// form (re-measured 171 at 846 B; an aligned diff leaves 29 lines against main's 62): the frame, the slots and the
+// loop's candidate registers are retail's; left are the loop head (the magazines base in a scratch ECX where retail
+// has ESI, because our scaled weapon index is still live in ESI at the head and is reloaded at the latch), and the
+// marker, position-copy, charge and final blocks, whose scratch registers are each one cursor step on from retail's
+// (ours EAX, ECX, EDX where retail has EDX, EAX, ECX): the scratch cursor advances once for the base temp, so those
+// blocks follow the loop head. A forced-ranking search on that form over 134 cut and reload-flag decisions and 48
+// picks finds none below 169. Forms on it: the pointer as `definition->magazines + i` 171 (same code); the state
+// read ahead of the flag's declaration 184 (839 B); the state typed `short` 170 (848 B).
 // @retail 0x100520
 void function_100520(long weapon_index, s_weapon_status *status)
 {
