@@ -745,6 +745,11 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // for the test and the clear 146 (the count is then called at the top). Allocator view: the table is temporary #24
 // (was #25 with the hand-copied arm) and the state's back-edge piece takes the fresh number 26 after the NONE and
 // 0xffff constant pieces take the two freed numbers, so the reload order is unchanged.
+// M3 lane 8 r252 (fast with 0x113ba0, 0x113c60, which stay matched; control 2), all the same code: `if
+// (state->node_count())`; the pair-name tests as two nested ifs; `graph` declared in the loop body; the visited test as
+// `== false`; the visited set with `1` for `true`. Allocator view re-read: the NONE constant (live from the entry tests
+// to the pair tests) and the 0xffff mask (live from the entry lookups to the arms' graph lookups) are split ahead of the
+// state and take the two freed numbers 10 and 3, so the state's piece is 26, above the table's temporary 24.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -3327,6 +3332,16 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
 // declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
 // restored.
+// M3 lane 14 r169 (h2m fast with 0x114520 and 0x20ba00; control 16): the fallback lookup tested as `index == NONE && (index =
+// ...) == NONE` 16 (same code); no request-priority local (`(short)priority` at the query and the store) with the out value
+// in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
+// ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
+// ahead of the delay 23. All restored.
+// M3 lane 15 r161 (h2m fast with 0x114520 and 0x20ba00; control 16), each a forced-inline helper used here only
+// (diagnostics, not keepable): the out value's NONE store and the 0x114520 query inside a helper taking the out
+// pointer 16; the extra arms (aggregate copy or the three defaults) inside a helper taking the source pointer 16; both
+// helpers 16; the fill helper with memcpy from a `void const *` 16; the index as `entry_index != NONE ? entry_index :
+// lookup` declared after the request priority, one NONE test 16 (all the same code: the roles stay). Restored.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

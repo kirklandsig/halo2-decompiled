@@ -1948,6 +1948,13 @@ long function_1e4a10(long index);
 // shield damage as its own local declared at the function top 28, right after the shield damage 28, at the top of the
 // else-if block 28 (it takes the inverse's stack home each time); the shield default's zero written as integer 0 8;
 // the shield damage declared (uninitialised) above the body damage 8. All restored.
+// M3 lane 15 r160 (H2M_FAST, control 8). Split reading: the pieces draw the pooled numbers 37, 35, 34, 31, 30, 29, 28
+// (inverse, maximum, shield, scaled shield, the body damage twice, the zero's first piece) and then fresh 44 (the
+// zero's second piece), 45 (1.0f) and 46 (0.0001f), so after function_d5bc0 the 1.0f comes back last. Forms: the
+// multiplier as one ternary declared after the in-radius subtraction 157; the inverse as `maximum <= 0.0f ? 0.0f :
+// 1.0f / maximum` 45; the scaled shield written `shield_damage * multiplier` 8, the multiplier test as `0.0f <
+// shield_damage` 8, the vitality-zero test as `!vitality` 8 (same code each); the overflow sum as `1.0f / multiplier *
+// overflow` with no parentheses 178. All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -3401,6 +3408,10 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 // allegiance call tested `== false` 5; its result named first and negated 5; the no-team return as the team test's
 // else arm with the not-enemy path falling to the final return 5; the team read inside the test's block (the test on
 // the field) 5. All but the ternary give the same bytes. Body unchanged.
+// M3 lane 1 r182 (fast screen with 0xdb210 and 0xd8cb0; control 5): the team test as `!(team == NONE || state != 1)` 5
+// (same bytes); the team and state tests nested with no else arm and one final return 24 (492 B); the allegiance bit
+// named first as 0x1df560 does (`long bit = team * 16 + 1;`) 5 (same bytes); the 0xd7ae0 result named ahead of the
+// 0x15dec0 call 5 (same bytes); the range test as `team <= 15` 7 (`jg` for `jge`). Body unchanged.
 // @retail 0xd9b60
 real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_index, bool *friendly)
 {

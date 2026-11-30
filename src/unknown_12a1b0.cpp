@@ -1484,6 +1484,13 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // of the duration at the call 49 (298 B; first index 21, count 11: the copy is then numbered above the next link);
 // `duration + 0.0f` 2 (folded; 13/21); an unrelated volatile local 19 (numbering unchanged, 14/21); a second fade call
 // with NONE for both sounds 2 (folds; 13/21). Restored.
+// M3 lane 12 r202 (h2m fast with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2; first index /
+// count pieces): the promotion index as a `char` local passed straight to the lookup 10 (14/21, code changes at +0xc);
+// the curve as a `short` set by `(flags & 0x400) ? 0 : 1` 28 (15/21); the guard as an early return 2 (14/21); the
+// playing element unnamed, its definition index read inline 2 (14/21); the curve passed with a `(short)` cast 2 (14/21).
+// Split reading: the second split pass marks three constants, an unpieced one (the 0x80 constant), the first index, the
+// count and two others; any one-step shift ahead of the first index (one float split fewer, one constant piece fewer,
+// or the 0x80 constant drawing a piece) gives retail's order. All restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -3228,6 +3235,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // written `minimum < distance` 597 (same code). `alternate` inside the definition guard re-measured 615 (2500 B; entry
 // exact to the creation call, then the creation compare order, the source copy registers and the gains clear's `lea`).
 // Body unchanged.
+// M3 lane 13 r172 (fast screen with the two callers and the eleven matched callees of r162's list; control 597 at 2518 B,
+// register- and stack-masked aligned 163). Aimed at the start arm's store and reload of the state field and at the track
+// definition's reference count: the start arm's `next_state` read through the table (`((track type *)sound->
+// track_storage)[i].field_c_4`) after the pointer's store 732 (2606 B, masked 185), the store through the table and the
+// read through the pointer 732 (same code: the entry address is formed again and the value is still forwarded), the
+// same re-read in the creation block as well 719 (2606 B); every track-definition access through `definition->tracks[i]`
+// with no pointer local 797 (2647 B, masked 221); the seed pointer as a ternary 613 (2504 B, the listed if/else's
+// code); the old-end lookup made inside the fade arm, ahead of its start call, 631 (2518 B, masked 172: retail makes it
+// ahead of the looping-bit test). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

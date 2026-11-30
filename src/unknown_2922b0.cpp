@@ -1154,6 +1154,19 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `k_real_max` 681; ray-rank probes: `local_20 = 0.f` before `local_19` for all 4 rays 316, split (rays 0/1 on pre-`local_19`
 // `local_20 = 0.f`, rays 2/3 via helper) 450 (confirms retail's exact `mulss` order in all 4 rays, shifts `[esp+0x10]` to
 // `[esp+0x14]`), reusing `local_4` for rays 0/1 451, helper `*arg_3` mul 315.
+// M3 lane 6 r257 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265; body unchanged).
+// Reading: the side vector's three reloads at the end of the fallback arm are join reloads, which the allocator emits
+// in ascending split-piece number (ours i, k, j; retail k, j, i), so declaration order cannot move them. On the 76
+// lead (rebuilt, 2888 B): the side vector declared after the two axis pointers 76 (same code); the fallback arm's
+// pointer assignments swapped 78; the side fallback as `vector3f_assign` from the global's members 573 (2903 B); the
+// tail's third column as `vector3f_scale` into the cross local plus `vector3f_add` 451 (2893 B: the extra inline
+// instance renumbers symbols, so the first cross's operand order moves), that with the side vector after the pointers
+// 451, with the point array back in the block 208 (2893 B).
+// M3 lane 11 r182 (fast screens with the same peers; control 265, the 76 lead rebuilt 76 at 2888 B): on the lead, the
+// two side-vector corners computed first 101; the tail's sum started from the side vector's term (retail's add
+// operand order) 308 (2866 B); the tail's three rows written out in retail's term order 544 (2861 B). On main: the
+// output zeroing as one chained assignment 448 (2893 B); the no-hit constant as a named file constant alone 265
+// (same code). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

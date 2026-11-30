@@ -433,7 +433,7 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 real_quaternion_transform g_502430[255];
 
 /* the transform helpers (unknown_11cb00.cpp) */
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 void function_11dd80(real_quaternion_transform const *in, real_quaternion_transform *out);
 
@@ -481,12 +481,12 @@ bool __stdcall function_27a100(s_graph_tag *graph, s_animation *animation, s_gra
 
 			while (parent_index != NONE)
 			{
-				function_11dbb0(&parent, &transforms[parent_index], &parent);
+				function_11dbb0(&transforms[parent_index], &parent, &parent);
 				parent_index = graph->nodes[parent_index].parent_index;
 			}
 			function_11dd80(&parent, &inverse);
 			quantized_transform_decompress(&entry->transform, &local);
-			function_11dbb0(&object_space, &inverse, &local);
+			function_11dbb0(&inverse, &object_space, &local);
 			for (child_index = node->first_child_index; child_index >= 0;
 				child_index = graph->nodes[child_index].next_sibling_index)
 			{
@@ -2296,6 +2296,13 @@ void function_27dd10(void)
 // test through a named bool 2 (0x289580 78); the flags shift as `(dword)local_2 >> 1` 230 (1742 B, every walk user
 // regresses); function_288573 given `local_4` in both calls (the lookup sets it to the node index for kind 0) 2 (0x288570
 // 3); orientation_scale_blend with the difference named 2 (same code). All restored.
+// M3 lane 12 r202 (h2m fast with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2). Split reading: the pair is pieces 24 (count) and 52 (pass 0's flags), handed out in one split pass from
+// the free list 25, 24, 17, 55, 52, 44, 42, 15, 12. Forms: function_288571's counters each reset just ahead of their own
+// pass 380 (1747 B, every walk user regresses); pass 0 given the settings global's node count by value with the clamped
+// count read after it 286 (1742 B); function_288572's destination index declared at the inner loop body's top 2 (same
+// code); the output cursor declared ahead of the in-place flag 2 (0x288570 3, 0x289580 78); node_flags_test returning
+// its test directly 2 (same code everywhere). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2644,6 +2651,11 @@ void function_2818e0(void)
 // ahead of the cursor step 2 (0x288570 12); the group end declared bare at the top 2; the destination index declared
 // at the inner body's top 2; in function_288571 the count local declared ahead of the pass index and cursor 2. All
 // restored.
+// M3 lane 15 r160 (H2M_FAST with 0x27dff0 2 and the matched 0x285750, 0x288570, 0x289580, 0x28aaa0; control 2): in
+// function_288572 the flags word read and the cursor stepped as two statements 2, the bit test as `(local_2 & 1) != 0` 2,
+// the group step as `arg_5 = arg_5 + 8` 2, the shift as `local_2 = local_2 >> 1` 2; in function_288573 blend 2's
+// translation through a destination vector pointer with `+=` and its scale with `*=` 2 (same code each, every walk user
+// unchanged). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

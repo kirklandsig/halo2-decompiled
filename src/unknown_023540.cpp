@@ -427,6 +427,18 @@ static inline bool structure_has_matching_samples(void)
 // with named sine products 211/232/228; the rotation as matrix3x3 211 (same code as the array). LEADS (match-only
 // forms): the k complement written at each use with named sine products ahead of the squares and the complement
 // after the squares 157 (987 B, aligned 114), the sine products declared j, i, k 151 (988 B).
+// M3 lane 14 r170 (fast screen, control 194): the rotation is the same nine terms, in the same element order, as the
+// matrix builder 0x39e50 inlines from its own file (axis, cosine, sine, matrix3x3; xy/xz/yz from 1 - cosine). Retail's
+// x87 `sine * axis.i` is the code generator's fallback when all eight XMM registers are live (three squares, two sine
+// products, 1 - ii, the constant 1, cosine), i.e. a builder that forms the sine products up front. That builder here as
+// is (a local copy, diagnostic) 192, with the trig written as its arguments 193, cosine computed first 193. Builder
+// bodies (diagnostic copies, each a twin unless shared): sine products up front with the elements in the copy's order
+// 225 (1009 B), up front with retail's element order (squares, sine products, then f.i; xy: l.i, f.j; l.j; xz: u.i,
+// f.k; u.k; yz: u.j, l.k) 163 at 987 B with retail's 0x68 frame and the x87 product, the sine products ahead of the
+// squares 161, as named scalars 222, spelled sine-first 163, k/j/i order 171, scaled in place 206, through the shared
+// vector scale 165/165. LEAD (not kept): the 161 body put in the shared builder makes 0x39e50 334 -> 385, so the
+// builder cannot take it; what is left on the 161 form is the axis load order (retail loads j and k for the sine
+// products first, then i, j, k for the squares) and the XMM numbering (the constant 1 in XMM6).
 // @retail 0x22850
 void function_22850(void)
 {
@@ -2813,6 +2825,10 @@ dword __cdecl function_131fc0(real alpha);
 // inverse_height just below (0x12940), so all four load the coordinate first; retail's bottom pair needs source[3]
 // one level lower than source[2], so something between the second and third vertex counts differently in retail.
 // Diagnostic: one to three redundant paren pairs round the second vertex's u quotient 4 each (no shift). All restored.
+// M3 lane 8 r252 (fast; control 14): half extents named for both destination rows 28; the bitmap clamps as
+// `if (!(1.0f > w)) width = w;` 405 (1717 B); `width = height = 1.0f;` chained 12 (only the first two stores swap:
+// the homes stay swapped); the bitmap's two shorts through one short pointer 369 (1727 B); both reciprocals named
+// with u as `source[x] * inverse_width`, inverse height declared first 85, inverse width first 77 (1733 B).
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -4504,6 +4520,16 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // the float split pass splits the span (defined at the reciprocal) ahead of the 1.0f constant and hands out free
 // numbers 116, 115, 107, 72, 78, 97, 94, 96, 85, 86, so the span's long piece is 115 and the constant's 96; the span's
 // first piece would need the fourth free number or later. Body unchanged.
+// M3 lane 8 r251 (fast screen; control 9; lane 13 r155's 4 form re-measured 4): the stage-one constant word stored
+// after the two input words 279, on the 4 form 274 (the word clamp then follows the clear); the alpha selector declared
+// ahead of the input selector 24, on the 4 form 19; the word clamp ahead of both selectors 975 (4840 B); on the 4 form
+// a named copy of the span for the exponent search 4 (same code). Body unchanged.
+// M3 lane 8 r252 (fast; control 9): the word clamp as a braced block of two stores 9; `bool const extra_texture` 9;
+// mode zero's state block as `if (skip_state) ; else` 9; both selectors and the shifted word typed `dword` together 9
+// (all the same code); both selectors typed `short` 937 (+0x5b). Body unchanged.
+// M3 lane 2 r167 (fast; control 9): `small` typed `byte` 9, `allow_negative` typed `byte` 9, `allow_small` typed
+// `bool` 9, the shifted stage-one word `dword const` 9 (the same code each); both selectors declared right after the
+// clear 975 (4840 B). A forced-ranking search on this body (30 builds near the shift) finds nothing below 9.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

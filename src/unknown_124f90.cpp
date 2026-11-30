@@ -1963,6 +1963,19 @@ long function_2197f0(real gain);
 // product) and ranks the inverse 40, elapsed 32 and the 1.0 20 after it; retail's sum lands in the late-loaded ambience
 // difference (XMM1, after the fade-out time's last use), which pushes the inverse, elapsed and 1.0 one register up.
 // Not kept: the released flag and the swapped clamp are match-only forms. Body unchanged.
+// M3 lane 13 r172 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, register- and stack-masked
+// aligned 20). Reading: retail's arm 1 keeps the fade-out time in XMM1 from the window test to the product; in this
+// build that load is never a value that reaches the arm (the trace shows no float candidate for it), and a named local
+// for it is coloured last (XMM4). Retail's arm-1 sum also loads the gain into a register and adds the interpolation
+// into it, which is what the header's `operator+` gives for `interpolation + gain` (the by-value operand is the gain),
+// but in this build that operand becomes a stack copy (frame 0x10). Forms: the fade-out time bound by a `real const &`
+// for the window tests and the product 87 (same code); the product reading it through the table (`sound_class->
+// duckings[ambience_index]`) 99, the window tests reading it through the table 99 (masked 69 each: the entry address is
+// formed twice); the fade-out term through a file-local inline taking elapsed, hold, inverse and the fade-out time by
+// value 87 (same code); a fade-out local declared between the fade-in test and the window test 92 (masked 15: the local
+// in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
+// fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
+// ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4235,6 +4248,12 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // `sounds` reload 8; the pool assigned inside the datum lookup's first argument 8. The sound pointer named at the loop
 // top and used by the start test 157 (561 B); the owner test written `sound_index != voice->sound_index` 9; the voice
 // as `g_4e6378 + voice_index` 8 (same code). Body unchanged.
+// M3 lane 12 r202 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8).
+// Matched 0x128020 has retail's latch (its pool load after the next-index ternary) from a while loop with the pool
+// reread ahead of the advance and at the loop top. Forms: `case 1: break;` 49; the loop as a while with the advance at
+// its end and `case 1: break;` 49; that with `case 1` jumping to a label ahead of the advance 8 (same code); the loop
+// top reading the playback through `sounds->data` 29 (the pool takes ESI); that with `sounds = g_4e637c;` at the loop
+// top 8 (same code). Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

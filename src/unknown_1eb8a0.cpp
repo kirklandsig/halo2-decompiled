@@ -1104,6 +1104,12 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // existing i, k, j dot helper of vector_products.h 669 (2874 B); both direction refreshes through
 // vector3d_from_points3d 678 (2872 B); the impulse through vector3f_scale 613 (2893 B); the capped length as one
 // conditional expression 567 (same code).
+// M3 lane 5 r260 (reduced-image screen with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH; control 567). Frame reading: with the
+// 12/8 factor ahead of t at the three clamps the 4-byte slot shared by the two activation lengths and the settle
+// length (10 references) leaves the frame (0x24 -> 0x20), so retail keeps those lengths in memory while it holds the
+// factor. Forms: the three clamp tests as `t >= 0.001f` 567 (same code); the first clamp's 0.001 default in an else
+// arm 689 (2879 B), all three that way 604 (2875 B); the first step as one conditional expression 571; the alignment
+// weight as one expression after the displacement 667 (2880 B).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
