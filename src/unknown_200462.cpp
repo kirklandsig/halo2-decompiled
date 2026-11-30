@@ -449,6 +449,14 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // 55 each on main and 53 each on the sprite pointer form (the pulse call sinks); the same three with the pulse bound
 // by `real const &` 14 / 14 / 14 on main and 12 / 12 / 12 on the pointer form (this body's and the pointer form's
 // code: where the advance is declared does not move the pair). All restored.
+// M3 lane 5 r262 (h2m fast with 0x2008fc 0x200891, both MATCH; control 14, the sprite pointer form 12). Allocator reading
+// on the pointer form: the y-plus-half-height value (made from a copy of the half height, pass 1) and the draw block's
+// piece of the advance product (pass 2) both rank 162 in the one draw block of 18 candidates; on the tie the one made
+// later colours first, and the y value is numbered 240 against the piece's 234. Forms on the pointer form: the stepped
+// x read into a `real const` for the corners 12; through a `real &` to the running x 12 (both the same code); the
+// stepped x named where it is computed and stored back 87 (852 B); the interface record's five stores moved ahead of
+// the x step 91 (852 B), only its two copies moved there 42; the first pass's bitmap entry pointer written into its
+// sum (no local) 12, on main 14 (same code). All restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

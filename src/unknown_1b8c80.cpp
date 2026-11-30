@@ -1069,6 +1069,10 @@ extern "C" void _ReadWriteBarrier(void);
 // `do {} while (false);` join marker as the busy test's else arm 14 (209 B: the tail stores are laid out again, the slot
 // still loads after the compare), as the else arm of the NONE block's chain 14 (209 B), right after the barrier 6, between
 // the lookup and the barrier 6, at the end of the flags arm 6 (same code). All restored.
+// M3 lane 11 r184 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6; barrier kept): the flags test as
+// `(state->flags & 4) != 0` 6; the state cast after the barrier with the flags byte read into a `byte` there 6; the
+// point copied through a `point3f const &` 6; the busy test as `!(actor->unknown26c != NONE)` 6; no state local, the
+// slot cast at each use 6 (all the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

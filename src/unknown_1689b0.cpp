@@ -1519,6 +1519,14 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // 0x245aa0 guard nested as `if (found) { if (test_world) ... }` 22 (all the same code); on main's form, the mask as
 // `long test_world = (flags & 1) != 0;` 22 (it becomes the dword mask); on the dword mask, the widened query flags kept
 // in a local of their own for the two query calls (the parameter never reassigned) 269 (924 B).
+// M3 lane 5 r262 (h2m fast over this file's markers plus the six listed above; dword-mask control 22, main 4). Ledger
+// re-read: an extra candidate referenced in the query-call block lowers the mask by 1 and raises the collision pointer
+// by 2; one in the 0x245aa0 call block raises the pointer by 2, so the pointer colours first (it wins the tie) once
+// 3 x (query block) + 2 x (second call block) extra candidates reach 22. Forms on the dword mask, each the dword
+// mask's code (22) with the candidate counts unchanged (named copies are folded before the ranking): the shapes as a
+// collection local for the three collection calls; the hits record's address in a pointer for both calls; that with
+// the leaf-mask words in a named pointer too; the collision global read into a named local for both calls; the query
+// result held in a `long` (on main 4, same code). All restored.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

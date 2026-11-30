@@ -640,6 +640,10 @@ long g_55e6c0;
 // height term first 29, width term first then height and pitch 29 (both the lead's code); the clamp as `count >= 0 ?
 // (count <= 4 ? count : 4) : 0` 32; the pitch term as a multiply by 0x1000000 29, with the height term as a multiply by
 // 0x1000 as well 29 (both the lead's code). All restored.
+// M3 lane 7 r245 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29): `long offset = 0;` declared after the
+// clamp's store 36; the loop's per-level bytes without the grouping parentheses 29 (same code); on the round-51 signed
+// pitch/packed lead: the clamp written upper bound first 153 (495 B); the dimension stores after the clamp's store 156
+// (493 B); the data pointer stored ahead of the width and height 31 (484 B). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

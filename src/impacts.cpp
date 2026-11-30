@@ -879,6 +879,10 @@ struct s_227af0
 // the bounds arm's locals (the bounds record, both 3x3 matrices, `i`) at function scope 4 (the same code each); the
 // shape arm's two zero stores chained 6; the chain nested as `if (shape == NONE) { cross / bounds } else { shape }`
 // 385; diagnostic, not keepable: the first length named plus the fallback axis in a pointer local 28.
+// M3 lane 15 r162 (fast screen with 0x227810 MATCH; control 4): the two zero stores after the whole cross block 71,
+// between the fallback and the third cross 58, right after the first cross 28; the shared-count test as
+// `reference_count < 2` 6 (the test block changes); the fallback axis through a block-local pointer 6 (lane 8 r252's
+// form, re-measured). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

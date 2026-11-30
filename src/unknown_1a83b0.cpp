@@ -936,6 +936,15 @@ s_1a8a10 g_4453c0[] =
 // merged): stores written [3], [1], [2], [0] in retail's term orders 33, in main's term orders 33; [3], [2], [1], [0]
 // 32; [2], [3], [0], [1] 32; [0], [1], [2], [3] 25 (first difference +0x75 or +0xa6: the forward sum is then emitted
 // first, as in the listed forward-first forms). Body unchanged.
+// M3 lane 4 r277 (fast screen with 0x1a8c30, MATCH; control 17). Reading: the second j read stays separate only when the
+// copy's j is dead where it stands (read after the copy's last use, or ahead of the copy): the forward sum written
+// first (copy used there, the left sum's j and i in place) gives retail's two j loads and retail's i roles (the loaded i
+// consumed by the left sum, the copy by the forward sum), 31, but the forward chain then takes xmm0 for j and the
+// zero copy waits for it, so the forward sum is emitted first. Forms: the copy's j assigned between the sums with the
+// left sum reading the actor's i 27, with the identifier, index, score order 25; the forward sum first 31, with that
+// order 32, with each of the 24 orders of the four value stores 31, with the left sum declared first and assigned after
+// 31, in retail's term orders 31, with the left sum reading the actor's i 115 (548 B). A forced-ranking search (30
+// allocator decisions, then 30 scheduler decisions) on the forward-first form found nothing below 31. Body unchanged.
 // @retail 0x1a8a10
 bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {

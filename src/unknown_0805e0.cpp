@@ -1045,6 +1045,13 @@ void function_1537f0(s_profile_record *record);
 // and last of each, a diagnostic cast over the head words) 46 (unrolled before allocation, same code); the loop ended
 // on `index != 350` 46; a named source pointer for the record initializer and the builder 46; the version stored
 // ahead of the two counters 47; the loop as a do/while on `++index < 350` 46. All restored.
+// M3 lane 2 r168 (fast screen with 0x7f8b0 and 0x1537f0, MATCH each run; control 18; E = round 169's element-only body,
+// re-measured 46). Ranking on E re-read: the -1 is 102 (four head uses x 3 candidates in the entry block, -6 through the
+// six-constant preheader, four link uses x 2 x 12) against the record's first zero word at 96 (later tie), so only two
+// head references fewer, or an entry block of one candidate, would flip them. Forms on E: the version stored after the
+// four heads 47; the loop index declared at function scope ahead of the heads 46; the next-link pair stored ahead of the
+// previous-link pair 46; the identity memset after the record fill 87 (277 B); the tail stored ahead of both link pairs 46;
+// an `unsigned long` loop index 83 (270 B).
 // @retail 0x7f930
 void function_7f930(void)
 {

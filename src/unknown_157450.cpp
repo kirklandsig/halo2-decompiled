@@ -1118,6 +1118,17 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // `old_team_mask |= (word)present_teams` 77; present copied to a dword local and a word copy of the mask OR-ed with it
 // in the change block 78; a plain present declared ahead of the playing teams with the in-place OR 63; a plain present
 // zeroed after the iterator set-up with the in-place OR 63. Body unchanged.
+// M3 lane 8 r254 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Operand-rank reading of the change block's
+// OR on a plain present: the OR is narrowed to 16 bits for the word store, and the narrowing gives present a new
+// 16-bit copy numbered after every named local (22 here), which always outranks the word mask's own number (4), so
+// present's copy is the OR's destination in every word-mask spelling; with a dword saved mask both sides get copies,
+// numbered in the order of their variables, so a present mentioned first puts the mask's copy on top and the OR is
+// retail's `or reg, [present]` with present uncoloured and retail's loop update. Forms: a dword saved mask with a plain
+// present declared first in the function 109 (378 B: the loop and the change block's OR are retail's, the entry
+// zero-extends the mask and spills a dword); a `short` saved mask with present declared first 63 (no copy for the
+// mask); the one-expression store with the mask widened by a cast 63 and with `present_teams & 0xffff` 63 (present's
+// copy still first); a word present 68 (16-bit compare). Diagnostics: the mask declared after a plain present 63, a
+// dword copy of the mask in the change block 63 (the copy folds into the mask). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6314,6 +6325,18 @@ void __stdcall function_d6bc0(long object_index);
 // the declaration with every arm explicit 173; case 1 written failure first 172; plain ifs with an explicit default
 // arm 172, without one 172 (the recipe). The flag's arms are threaded away before registers are chosen, so they
 // do not move `entries`. Body unchanged.
+// M3 lane 14 r172 (h2m fast with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Lead: on the field-test form, the object's NULL moved into its own arm (`s_engine_object *object; if
+// (index == NONE) object = NULL; else { ... }`) gives 159 at 869 B, and from the reset counter on the code is retail's
+// (the index test reads `[eax+esi*8]` through the zero test's EAX load, the timer address in EDI spilled to +0x20); left
+// the NULL store in a block of its own where retail stores it ahead of the index test's branch, and case 1's bit in DL.
+// Allocator reading: the loop-top block then counts four candidates (entries, index, the widened counter, NONE) where
+// main's counts six (the object and its zero too), so `entries` falls from 8 to -6 in the fourth pass, stays in memory
+// and gets only the B18..B19 piece in EAX, as retail. Retail keeps the NULL store in that block, so the 8 points have
+// to come off elsewhere (for example a block `entries` is live across but does not reference). Forms: the object
+// left uninitialised 200 (856 B) on both forms; the NULL arm on the 7 form 190 (870 B); the NULL as an else arm after
+// the reset block (field-test form) 187 (869 B); the loop-top index `long const` 172; the object declared at function
+// scope and set NULL in the loop 172 (same code). Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {

@@ -802,12 +802,14 @@ PRIVATE __forceinline double filter_random_fraction(void)
 
 inline void point2f_set(point2f *point, real x, real y);
 
+#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+
 /* standard (frame alignment): retail's prologue realigns this frame itself
    (and esp, -8), which our build does for such a function only when its
    address escapes. It takes no arguments, so the marker changes no call.
    The body doesn't match yet, but with the marker its prologue is
    retail's; its caller 0x25a10 doesn't match yet either. */
-// score 511 (was 513): the aligned 0xb8 frame agrees. The exit displacement leads to a body 64 bytes
+// score 476 (was 511): the aligned 0xb8 frame agrees. The exit displacement leads to a body 64 bytes
 // short (the first cosine and the cube now take retail's float constants). Float angle literal 593;
 // float angle literal with promoted camera component 597; named double cosine 596; named double
 // turn increment 597; named distance span 596; plain phase pointer 597; direct phase field 597; double
@@ -924,6 +926,17 @@ inline void point2f_set(point2f *point, real x, real y);
 // renamed to sort before or after the index 511 / 511 (same code: frames above 0x80 bytes sort by density, not names);
 // the first crossing arm's wrapped index named ahead of the draws re-measured 491 (2734 B, match-only); a point
 // pointer in each crossing arm passed to point2f_set 529 (2702 B).
+// M3 lane 1 r185 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 511). Kept 511 -> 476 (2742 B): the
+// weights arm's three clamps written `PIN(product, 0.0f, 1.0f)` (the PIN macro other files define), so each clamped
+// weight is a new value rather than a variable clamped in place: the fraction then gets retail's own slot (+0x44), the
+// bound the bitmap's slot (+0x20), the third weight retail's +0x14 spill and the second weight XMM4; the function's other
+// hand-expanded clamps written through PIN as well (same code). Tried on 476: atan2 folded into the turn (retail's
+// `fsubr` from the angle field) 511 (same length, the turn rows exact but the rest shifts); `1.0f - t` named once for
+// both products 481. Diagnostic and match-only (local/global mixes): the span's test on `g_4857e0 - near_distance` and
+// its else on `far_distance - g_4857dc` 374 (2758 B, three subtractions as retail); the span written as matched 0x27520
+// writes it (its own `end`/`begin` copies, the else on the globals) 402; only the else on the globals 384 (2758 B, two
+// subtractions). Left: the three far - near subtractions, crossing arm 1's index formed before the draws, the point
+// copied to the coordinates through integer registers, the weight_first square (`mulss xmm0, xmm0`, retail xmm0, xmm1).
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -1004,8 +1017,7 @@ void function_27aa0(void)
                 state->previous_time / *(real *)(definition + 0x28);
             real rounded = (real)value;
             records[i].bitmap = (long)floor(value) % *(long *)(bitmap + 0x44);
-            records[i].fraction = rounded - (real)floor(value) < 0.0f ? 0.0f :
-                rounded - (real)floor(value) > 1.0f ? 1.0f : rounded - (real)floor(value);
+            records[i].fraction = PIN(rounded - (real)floor(value), 0.0f, 1.0f);
             if (records[i].bitmap < 0)
             {
                 if (!g_55e6c4) g_55e6c4 = 1;
@@ -1037,13 +1049,10 @@ void function_27aa0(void)
         if (*(real *)(definition + 0x28) != 0.0f)
         {
             real t = ((s_27aa0_record *)g_4b9c74 + 1)[index].fraction;
-            real bounded = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
-            real weight_third = t * t * weight;
-            weight_third = weight_third < 0.0f ? 0.0f : weight_third > 1.0f ? 1.0f : weight_third;
-            real weight_second = (t * 2.0f) * (1.0f - t) * weight;
-            weight_second = weight_second < 0.0f ? 0.0f : weight_second > 1.0f ? 1.0f : weight_second;
-            real weight_first = ((1.0f - t) * (1.0f - t)) * weight;
-            weight_first = weight_first < 0.0f ? 0.0f : weight_first > 1.0f ? 1.0f : weight_first;
+            real bounded = PIN(fraction, 0.0f, 1.0f);
+            real weight_third = PIN(t * t * weight, 0.0f, 1.0f);
+            real weight_second = PIN((t * 2.0f) * (1.0f - t) * weight, 0.0f, 1.0f);
+            real weight_first = PIN(((1.0f - t) * (1.0f - t)) * weight, 0.0f, 1.0f);
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[0] = weight_first;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[2] = weight_third;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[1] = weight_second;
@@ -1051,8 +1060,8 @@ void function_27aa0(void)
         }
         else
         {
-            real bounded = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
-            real clamped = weight < 0.0f ? 0.0f : weight > 1.0f ? 1.0f : weight;
+            real bounded = PIN(fraction, 0.0f, 1.0f);
+            real clamped = PIN(weight, 0.0f, 1.0f);
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[0] = 0.0f;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[1] = clamped;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[2] = 0.0f;
@@ -1551,6 +1560,11 @@ bool function_143c0(long, short, short, real);
 // sep long alpha, early alpha decl, divisor if-chain / inline pin, vel/pos ptrs in point/line arms, member D3D calls,
 // and struct player count all 348; short divisor 346 (al 148); ptscale before enables 347; slot ptr / inline 0x1cc30
 // diag 346; color local 345; zero-based loop 348; while loop 435 (1329 B); ptr-walk loop 374 (1391 B).
+// M3 lane 1 r185 (h2m fast with 0x1cbe0 and 0x36b50; control 175). Retail keeps the constant 2 in EDI from entry and
+// uses it for the entry compare, the z-enable value, the begin compare and the line-list type. Forms on main's body: the
+// shader slot through the existing 0x1cbe0(0, 0, 22) alone 319; the mode word compared at every use (no `lines` local)
+// 366 (1399 B); the player count as a short clamped in place, as this file's other two functions write it, 190;
+// `result` declared ahead of `lines` 175 (same code); both alphas typed long 305.
 // @retail 0x391f0
 bool __stdcall function_391f0(void *state_address)
 {
