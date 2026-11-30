@@ -30,6 +30,7 @@ __declspec(noinline) long function_10f8f0(long object_index);
 struct s_28fb50;
 long function_28fb50(long object_index, s_28fb50 const *context, long target_index);
 __forceinline long real_to_long(real value);
+s_type_5cfb45 *function_25d670(long prop_ref_index);
 long function_10f5f0(long object_index);
 real function_10f690(long object_index, real *duration);
 long function_1469f0(real seconds);
@@ -1097,6 +1098,32 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // re-measured 405; the maximum as a plain word or a plain short (no volatile) 432 / 432 (1620 B); 0x2641c0's noinline
 // declaration dropped (measured, put back) 509 (1696 B: 0x2641c0 expands here as in retail, but 0x264210 loses its
 // match). Body unchanged.
+// M3 lane 13 r173 (fast screen with 0x1e34e0 (25 throughout), 0x263210, 0x264210, 0x264330, 0x265680, 0x25c820 and
+// 0x2641c0, MATCH unless noted; control 404 at 1624 B, aligned 317, register-and-offset-masked 251). Kept: the loop tail's
+// datum lookup and 0x25d690 call through the existing 0x25d670, which retail expands there, 404 (same code). The body
+// rebuilt from retail's listing in one piece: the 0x26be00/0x26be30 walk reading `iterator.index` at each use, cases in
+// retail's order 0/4/2/1/3 with the release pair at the end of case 3 (cases 2 and 3 jump to it), the sampler written as
+// in 0x263210 followed by `if (!sampled) sample = false; else if (update && ...)`, the completion view through 0x25d740,
+// the tail through 0x25d670, a `short` prior state, a plain `word` maximum and the two progress sums through a named
+// delta: 557 at 1728 B, aligned 172, masked 78; left there are the pushed actor index, the update flag in BL, 0x25c820
+// expanded at the release block, the sampler's block order (ours copies inline and stores AL on the failed path, retail
+// puts the copy after the 0x264b50 block and stores a constant 0), case 1's 0x25c820 call not joined to the release
+// block's, the motion and sample homes the other way round and case 2's x/y order. That body with the real 0x2641c0 call
+// and its noinline declaration dropped (measured, put back) 557, the same code byte for byte (0x264210 114); with the
+// release pair written at each of its three sites 534 (1732 B, still expanded); with the release site's 0x25c820 call
+// kept out of line by an inline-depth pragma (the one compiler-setting diagnostic) 462 at 1644 B, aligned 221: the three
+// flags are then all in memory, the index value takes EBX for the loop and the actor index gets pieces of EDI. On that:
+// a volatile iterator (diagnostic) 451 (the update flag is back in BL); 0x26be30 reading its own parameter through its
+// address (diagnostic; 0x26be30 and 0x263210 lose) 480, the index reloaded after the 0x263670 call where retail keeps it
+// in EDI, so retail's iterator is not captured; a named index local set from the iterator 462 (same code). A
+// forced-ranking search on the out-of-line body: the index value ranked below 14 in the loop's pass (64 there, coloured
+// ahead of the function-wide actor index's 74) leaves EBX to the actor index for its whole range, and the link then
+// passes it in EAX with retail's frame (first difference +0x7, distance 374 -> 240); the actor index's own rank raised
+// to the top does not. So the register argument follows from the actor index holding one register from entry to exit.
+// On main's body the completion view through 0x25d740 427 (1628 B), with the 0x25d670 tail as well 427.
+// The walk's index read at every use through an inline accessor returning it as a one-long record by value (the form
+// that gave 0xbd090's copy): on the out-of-line body 474 (1660 B), on the rebuilt body 564 (1732 B); the actor index is
+// still pushed in both.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
@@ -1238,7 +1265,7 @@ tracking_complete:
 			if (view) *(real *)(view + 0x3c) = function_265d30(actor_index, index);
 		}
 		if (sample) function_264330(actor_index, index, &context, &motion, false);
-		if (((byte *)function_25d690(prop_ref_get(index)))[0x68] && *(short *)(p + 0x24) >= 1)
+		if (((byte *)function_25d670(index))[0x68] && *(short *)(p + 0x24) >= 1)
 			function_25ac00(index, actor_index);
 	}
 	if (*(long *)(actor + 0x338) != NONE)

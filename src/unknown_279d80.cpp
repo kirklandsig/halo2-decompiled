@@ -2661,6 +2661,15 @@ void function_2818e0(void)
 // the group step as `arg_5 = arg_5 + 8` 2, the shift as `local_2 = local_2 >> 1` 2; in function_288573 blend 2's
 // translation through a destination vector pointer with `+=` and its scale with `*=` 2 (same code each, every walk user
 // unchanged). All restored.
+// M3 lane 6 r260 (h2m fast with 0x27dff0 and the six matched walk users; control 2). Forms that write a statement on
+// each way out of a run-time test (such a pair is merged after allocation, so the registers can move with no change
+// of code elsewhere): in function_288572 the pass counter stepped at the end of the destination test's success arm
+// and in a new else arm 249 (1658 B: `inc` on the global in place, the count reload sunk past the inner loop; 0x27dff0
+// 248, 0x285750 252, 0x288570 306, 0x28aaa0 228, 0x289580 78); stepped at the end of each interpolation arm and in
+// the else arm 249 (the same code); the lookup and the mask test as an if / else-if / else chain with the counter in
+// all three arms 249 (the same code); the mask test nested under the lookup 2; the destination test inverted with an
+// empty first arm 2 (both the same code as this body, every walk user matched). Split reading: the pair's two pieces
+// are born at the counter block (the miss path's bit test uses EBX and ECX), numbered in one late split pass.
 // @retail 0x281b60
 void function_281b60(void)
 {
