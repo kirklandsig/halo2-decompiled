@@ -1671,6 +1671,10 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // data record and the absolute index or the scaled offset in either parameter order, a long-array index); the data
 // record alone with a plain index 20; two lookups with the data record and a plain or a record index 358 / 380; the
 // record read copied into a record local for both lookups MATCH as well.
+// M3 lane 16 r207 (fast screen with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): in the no-model arm, both
+// lookups indexed by `+parent_index` 20; the node named in a `char` local inside the arm ahead of the matrix 20 (same
+// code each); the flag read first with its default moved into an else arm 298 (1404 B); re-measured: the parent object
+// named for the matrix only 44 (1390 B), the index and node through the object view's typed fields 20.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

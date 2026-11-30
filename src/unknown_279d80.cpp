@@ -2690,6 +2690,13 @@ void function_2818e0(void)
 // of the mask test 2; the outer loop as a guarded do-while 2; the non-interpolated arm's root-offset scale moved into
 // the plain apply's else arm 2 (each the same code, every walk user matched). Re-measured the chained counter resets 2
 // (0x288570 120). All restored.
+// M3 lane 6 r262 (fast screen with 0x27dff0 and the six matched walk users; control 2): the bit-flags cursor as a local
+// of function_288572 (no caller-owned reference) 38 (0x27dff0 40, 0x285750 42, 0x288570 61, 0x289580 100, 0x28aaa0 37);
+// function_288572's inheritance pointer by value 389 (1688 B; 0x27dff0 399, 0x285750 427, 0x28aaa0 228); the
+// destination lookup returning the index or NONE, tested against NONE 374 (1699 B; every walk user 249-398); the apply
+// index named once ahead of the interpolation test and passed to both calls 2 (same code, every walk user matched);
+// pass 0 given the settings' node count directly with the count local made after it 273 (1681 B; 0x288570 374). All
+// restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
