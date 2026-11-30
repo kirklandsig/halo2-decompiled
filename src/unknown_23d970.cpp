@@ -1082,6 +1082,14 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // copied once 186 (1290 B), with its k row first 188; re-measured on this base: previous_up taken by memcpy 45, a
 // player-state pointer local for the previous_up copy 45, the else arm's cosine declared at function scope 45 (the
 // same code each). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0x1f0870 and 0x130f60; control 45; without 0x1f0870 in the image function_1f087b is not
+// inlined and the body drops to 1224 B, so that peer is needed). Retail's second product computes up.k first (copies of
+// right.i and right.j for the k row, right.j then consumed in place by the i row), ours up.j first; that decides which
+// of right.i and right.j is consumed in place and so their colours. Forms: the else arm through include/vector_angles.h's
+// direction_from_angles (the file already includes it) 156 (1264 B); the first product from the `direction` local
+// re-measured 43 (it then reads the stack copy where retail reads the output through ECX); both 119 (1261 B); `right`
+// declared between previous_up and direction 45; direction declared ahead of previous_up 45 (same code each). Body
+// unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

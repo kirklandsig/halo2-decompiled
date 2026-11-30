@@ -2939,6 +2939,18 @@ struct s_unit_event
 // `->`) 420; the region and permutation pointers as `+` arithmetic 420; the permutation pointer to const 420; the
 // update through the existing word_flags_set 420 (same code each); the parameter read directly for the region (no
 // pointer to it) 510 at 1868 B, with 0xdaaa0 49, 0xdae60 48, 0xdb760 9 (the convention changes). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Allocator ledger: the entry block
+// references 17 candidates, four of them the object lookup (the index, the datum offset, the address and the pointer);
+// each candidate fewer there costs the permutation pointer 8 (four references) and the region index 2, so two fewer
+// would let the index win EBP. LEAD (a declaration move, match-only): the object pointer defined just ahead of the
+// region-state update instead of at entry 343 (1868 B, first +0x0: the entry block drops to 13 candidates, the index
+// ranks 63 against the pointer's 41 and both take retail's EBP/EBX through the tail; left: retail computes the object
+// and its datum offset at entry, and the scratch rotation of the later blocks). Forms: the update indexed through the
+// region reference 420; with the 0xa8360 argument through it too 420 (same code each); the first notification through
+// `object` 540 (1852 B); the second notification through `object` 533 (1852 B); the object pointer defined after the
+// region and permutation pointers at entry 462; on the 343 lead the permutation pointer in one expression 549 (1880 B),
+// the late object pointer declared `*const` 343 (same code); the object pointer defined just ahead of the mode block
+// 462. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
