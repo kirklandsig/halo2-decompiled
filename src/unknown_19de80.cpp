@@ -1178,6 +1178,24 @@ static inline bool teams_enabled_19e1c0()
 // the cause-team-score team named before the buffer clear 219 (the three the same code); the local-team arm with a `char`
 // team local for the test and the call 303 (one read, but no player address and other tails merge), through the named
 // player pointer 303. Round 326's lead re-measured 260 at 1433 B (32 rows apart once aligned, against main's 39).
+// M3 lane 1 r186 (h2m fast with 0x19e0f0, 0x19ea60, 0x19eae0, 0x1608e0 and 0x232d77; fast and plain checks agree).
+// HELD at review, body as on main (219): the record has one data member, the buffer, and the 2026-11-27 ruling holds
+// one-member records. The form, 219 -> 156 (1457 B): the two name fills are members of the text buffer's record (the buffer is their object), and
+// the buffers at their five calls are that record. Retail's only callers of 0x19ea60 are the two here and 0x19eae0's
+// other caller (0x232d77) overwrites ESI at once, so no retail call shows the buffer register read back after either
+// fill; with the fills as members our build stops reading it back too and forms the address again (four `lea`), both
+// fills still match, 0x232d77 still matches and 0x1608e0 stays 679. The player fill alone as a member 176.
+// Leads on that base, each a form kept only with a match: in the local-team arm the team read into a long after the
+// test (a one-use local) 71 at 1444 B, that arm then retail's (a `char` team read once for the test and the call 178,
+// read through the lookup with no player pointer 178); with the opponent compare written `best_score <= ...` and the
+// cause-team-score team named ahead of the buffer clear 69; with the score-to-win value named ahead of its clear 67
+// (masked 17 rows apart). On 69: a player pointer in the spawn-time arm makes that arm retail's (the address formed
+// and left unused, the jump into the cause-team-score tail at its destination load) but 140 at 1422 B: the lives arm
+// then loads the destination after its pushes and joins the same tail (retail loads it ahead of the index product, in
+// EDX), and the second name arm's tail joins the end's where retail joins the third's; a const reference in place of
+// the pointer 140 (same code); with the score-to-win name 138. The engine through the existing game_engine_get() 69
+// (same code: the engine globals' load stays shared by the side-switch and last arms, where retail loads it in each,
+// in EAX and EDX, which is one scratch-rotation step the later arms need).
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {

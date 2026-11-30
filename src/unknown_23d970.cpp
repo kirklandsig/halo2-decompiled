@@ -1090,6 +1090,13 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // re-measured 43 (it then reads the stack copy where retail reads the output through ECX); both 119 (1261 B); `right`
 // declared between previous_up and direction 45; direction declared ahead of previous_up 45 (same code each). Body
 // unchanged.
+// M3 lane 4 r279 (fast screen with 0x1f0870 and 0x130f60; control 45). The second product through cross3f_staged
+// re-measured 217 (1270 B: retail's k, j, i order, but each product then loads the memory operand and multiplies by
+// the register where retail copies the register, the operand-rank order). Forms: the second product through the
+// header's cross3f 57 (1264 B); one `vector3f const &` to the output's forward read by both products 223 (1272 B); the
+// direction copied to the output first and normalised there 331 (1261 B); the else arm's yaw and pitch read once into
+// named locals 157 (1264 B); the camera arm's default vector through one named pointer for both copies 45 (same code).
+// Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
