@@ -2719,12 +2719,20 @@ PRIVATE inline void component_frame_matrix(hkTransform const *frame, transform4x
     vector3d_from_havok((vector3f *)&matrix->position, &frame->m_translation);
 }
 
-// BLOCKED-BY match cost: enabling this body loses 10 matched functions that neither call it nor
-// are called by it (0x82980, 0xbfa40, 0xebaa0, 0xec940, 0xec970, 0x141f60, 0x142360, 0x1424f0,
-// 0x16c4f0, 0x16c5f0; maintainer's full check on #566), so `@stub 0x1d3920` in src/stubs/lane_s.cpp
-// stays active. The body behaves like retail on 6/6 in-game snapshots (fecheck): retail keeps all
-// three arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
-#if 0
+/* the matrix of one child frame of a list shape (the shape builds the frame in the buffer when it keeps none) */
+PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames *shape, long index, transform4x3f *matrix)
+{
+    hkVector4 buffer[16];
+    s_component_child_frame *frame = shape->get_frame(index, buffer);
+    component_frame_matrix(&frame->transform, matrix);
+}
+
+// The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Observed in my
+// full build (stand-in image): with the buffer declared here, 0x141f60 stops taking
+// an argument in ebx, through the /Ob1 functions 0x1d3d20 (this file) and 0x142360 (src/unknown_141590.cpp); the earlier
+// full check on #566 listed ten losses (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40, 0x16c4f0, 0x16c5f0 and
+// functions above those). With the buffer in the inline helper nothing is lost in my build. Retail keeps all three
+// arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
 /* views of s_component_node_object and s_component_node_render_model with the fields
    this function reads named (same layouts) */
 struct s_component_node_object_1d3920
@@ -2744,9 +2752,17 @@ struct s_component_node_render_model_1d3920
     s_component_node_default *nodes;
 };
 
+// MATCH (was 298). Retail looks the object up a second time for the orientation test (`cmp word [ecx+0x112]`
+// reloads the object pointer after the mask stores, the block itself is read through the first lookup), so the
+// object index is one local used by both lookups. The mask is zeroed with `= {}` after the other zero locals: an
+// explicit `{ 0, ... }` list made the constant 0 a register candidate that took ebx from the component. The node
+// count is tested before the entry loop (retail tests it twice) and the ancestor marking reads the parent through
+// the node's record. The ancestor test is a loop with a found flag (reduced image): `ancestor` declared ahead of
+// `below` MATCH; `below` first, the ancestor in the for header, or a while loop 2 (two operand orders); the test on
+// the walk's end value, no flag, 158; goto out of the loop 2 and 31; a one-use inline predicate MATCH (not kept).
 /* Moves the component's driven nodes onto their rigid bodies (raised by `offset`), marks
    them in `updated` and rebuilds the rest of the hierarchy from the moved nodes. */
-// Retail 0x1d3920, disabled with its blocker above.
+// @retail 0x1d3920
 void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offset)
 {
     /* retail keeps all three arguments on the stack (ret 0xc); its callers push them */
@@ -2756,17 +2772,18 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     s_havok_component *component = (s_havok_component *)*component_reference;
     if (TEST_FIELD_BIT(component->flag9) || component->rigid_bodies.size <= 0)
         return;
-    s_component_node_object_1d3920 *object = (s_component_node_object_1d3920 *)havok_object_get(component->object_index);
+    long object_index = component->object_index;
+    s_component_node_object_1d3920 *object = (s_component_node_object_1d3920 *)havok_object_get(object_index);
     s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
     s_component_transform_model *model = (s_component_transform_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
     s_component_node_body_model *physics = (s_component_node_body_model *)g_4e3b44[
         ((s_component_collision_model_link *)model)->physics_model_index & 0xffff].bytes;
     s_component_node_render_model_1d3920 *render_model = (s_component_node_render_model_1d3920 *)g_4e3b44[model->render_model_index & 0xffff].bytes;
-    dword moved[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     long unknown = 0;
     rigid_transform_scaled *orientations = NULL;
     bool changed = false;
-    if (object->orientations_offset != NONE)
+    dword moved[8] = {};
+    if (((s_component_node_object_1d3920 *)havok_object_get(object_index))->orientations_offset != NONE)
     {
         unknown = (dword)object->unknown110 >> 5;
         orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
@@ -2774,44 +2791,55 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     for (long i = 0; i < component->rigid_bodies.size; i++)
     {
         s_component_node_body_link *first = &physics->bodies[component->rigid_bodies.data[i].nodes[0]];
-        for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
+        if (component->rigid_bodies.data[i].node_count > 0)
         {
-            s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
-            if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
-                continue;
-            long node = link->node;
-            if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
-                continue;
-            /* a node below the body's first node follows that node */
-            long ancestor = node;
-            while (ancestor != NONE && ancestor != first->node)
-                ancestor = physics->nodes[ancestor].parent;
-            if (ancestor != NONE && link->node != first->node)
-                continue;
-            long parent = physics->nodes[node].parent;
-            transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
-            component->rigid_body_matrix_get(i, matrix);
-            matrix->position.z += *offset_reference;
-            if (link->node != first->node)
+            for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
             {
-                hkVector4 buffer[16];
-                transform4x3f frame_matrix;
-                c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
-                s_component_child_frame *frame = shape->get_frame(j, buffer);
-                component_frame_matrix(&frame->transform, &frame_matrix);
-                function_142a60(matrix, &frame_matrix, matrix);
+                s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
+                if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
+                    continue;
+                long node = link->node;
+                if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
+                    continue;
+                /* a node below the body's first node follows that node */
+                long ancestor = link->node;
+                bool below = false;
+                for (; ancestor != NONE; ancestor = physics->nodes[ancestor].parent)
+                {
+                    if (ancestor == first->node)
+                    {
+                        below = true;
+                        break;
+                    }
+                }
+                if (below && link->node != first->node)
+                    continue;
+                long parent = physics->nodes[node].parent;
+                transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
+                component->rigid_body_matrix_get(i, matrix);
+                matrix->position.z += *offset_reference;
+                if (link->node != first->node)
+                {
+                    transform4x3f frame_matrix;
+                    c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
+                    component_child_frame_matrix(shape, j, &frame_matrix);
+                    function_142a60(matrix, &frame_matrix, matrix);
+                }
+                (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
+                changed = true;
+                moved[link->node >> 5] |= 1 << (link->node & 31);
+                while (parent != NONE)
+                {
+                    s_component_node_parent *above = &physics->nodes[parent];
+                    moved[parent >> 5] |= 1 << (parent & 31);
+                    parent = above->parent;
+                }
             }
-            (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
-            changed = true;
-            moved[link->node >> 5] |= 1 << (link->node & 31);
-            for (; parent != NONE; parent = physics->nodes[parent].parent)
-                moved[parent >> 5] |= 1 << (parent & 31);
         }
     }
     if (changed && render_model->node_count > 0)
         component->function_1d3d20(0, *updated_reference, moved, orientations, unknown);
 }
-#endif
 
 // The rigid body is read through the component at each use: a local body pointer makes LTCG pass the
 // component in ECX instead of retail's EAX (194). Retail takes the component in EAX and the body index
@@ -3326,6 +3354,16 @@ struct s_1cf531
 // splat as `_mm_set1_ps(speed)` 11; the scale factor splat as `_mm_set1_ps(local_20)` 7; `__m128 const corrected` 2;
 // the speed splat, or the factor splat, assigned back into its own `__m128` before the product 2 / 2 (same code).
 // Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x1d0770 MATCH; control 2). Frame liveness: the 0x183dc0 call (its file is built
+// without link-time code generation, so the call writes every escaped object) defines local_13 and local_14 while the
+// corrected vector is live, so the packer refuses local_13's slot (the conflict is at that call) and the vector joins
+// the rsqrt temporaries' slot. Forms: the copy as an `__m128` value with local_13 only the final, declared at the top,
+// 94 (910 B: the copy is forwarded from local_7, which then reaches the subtraction); the copy into a third hkVector4
+// object 94 (same); the correction stored into local_13 and read back into the named vector 29 (910 B); local_13
+// corrected and scaled in place with the final written `_mm_mul_ps(local_13.m_quad, splat)` and the splat bound as
+// `__m128 &splat = factor` 5 (905 B: only the final load differs, a separate `movaps` after the fmul where retail folds
+// the operand), with the splat first 6 (round 257's form re-measured); in place with the final reading local_13
+// through an `__m128 const &` 23 (908 B), with a named splat first 23, last 19 (908 B). Body unchanged.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {
