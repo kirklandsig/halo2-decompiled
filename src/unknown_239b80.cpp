@@ -1158,6 +1158,16 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 144 (same code each: the copies fold); the classifier test as an early `return 0` ahead of the block 261 (763 B,
 // aligned 98); the count saved into a local at the top with the parameter then reused as the current point (the form
 // that keeps a saved copy apart in 0x19e1c0) 268 (762 B: the count then arrives in ECX, and 0x239d50 34).
+// M3 lane 11 r186 (fast screen with 0x239d50, 0x239b80 and 0x239cb0, all MATCH unless given; control 144): `short current =
+// count;` declared at the top with `hull_count` (a parameter copy, ahead of the classifier call) 264 (762 B: the count then
+// arrives in a register, 0x239d50 80); the departure flag as a bool set by `if (!left_start) left_start = differ` 264 (762
+// B, 0x239d50 80; frame 0x14 with the flag in the indices home as retail, the count kept in EBX throughout). The one-counter
+// loop (`while ((short)hull_count < count)`, the index store then `hull_count++`, bool flag, the flag's if-form, memcpy)
+// with `current` set from the count at the top 216 at 784 B: the prologue is retail's through the classifier call, but
+// `current` takes a home of its own (+0x14) where retail reloads the count's argument home after the call, the loop is
+// tested at the bottom where retail tests it at the head, and memcpy expands inline (retail calls the library); that
+// with memmove 278 (746 B: the count moves to a register again); with `indices[hull_count++] = current;` 213. Body
+// unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

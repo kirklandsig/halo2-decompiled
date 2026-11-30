@@ -1993,6 +1993,10 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // aligned 1074); all three 898 (2764 B). Each shortens the body further from retail's 2828 B while the opening stays
 // displaced, so the score rises. Still BLOCKED on the link's inline choice for the opening 0x192e60 call. Body
 // unchanged.
+// M3 lane 4 r279 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0; control 871): the output clear
+// first, ahead of the variant lookup, 870 (2796 B, 0x73530 8); the capacity read first 873 (2784 B, 0x73530 8); the
+// summary read first 860 (2796 B, 0x73530 8); the type-5 machine scan ending in `break` 887 (2768 B); `result`
+// declared between the summary and the capacity read 871 (same code). Body unchanged; still the link's inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

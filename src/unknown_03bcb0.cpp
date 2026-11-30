@@ -1181,6 +1181,14 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
 // sine products 38; cosine computed first 22; a named `inverse` after the cosine 115, after the axis 115, after the
 // squares 85, after the sine products 164, after forward.i 166; permuter on the 6 form (1200 s, 136 tries) none below
 // 6. Restored (each form is match-only: the versine is still written at each use).
+// M3 lane 6 r262 (fast screen with 0x3bf00 and 0x4d640 MATCH; control 84). Lane 14 r167's 6 form rebuilt 6. A forced-ranking
+// search on it: one scheduler height (up.j's subtract one higher, or the left.k store chain one lower) gives 3; the other
+// spot is the cosine reload, ready only three cycles after the x87 cosine store, against the x87 sine product's load,
+// ready one cycle after it; a two-level search over 59 height pairs found nothing below 6. On the 6 form: left.k written
+// `sine_axis.i + zy` 6 (same code); left.k stored ahead of up.j with the position as three statements z, y, x 7; the
+// position as three statements x, y, z 6 (same code); a named versine in the three shared products 115 (849 B); zy
+// computed ahead of the up.k store 18. Restored (the 6 form is match-only). A second search over 32 height and ready
+// decisions on the cosine reload, the x87 product's loads and the cosine store left 6 (the first spot is not one decision).
 // @retail 0x3c650
 void function_3c650(byte const *state)
 {
@@ -1344,6 +1352,10 @@ s_3c9a0_matrix g_4c1b68;
 // guarded block (single exit) 291 (same code). Retail reading (r151's reused pair explains it): retail stores the near
 // corners to g_4c1b08 and keeps those stores because its corner sums read them back, while the far corner's values are
 // forwarded; its near_x and far_x share one cell, as do near_y and far_y.
+// M3 lane 6 r262 (fast screen; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the half-angle
+// clamp as a conditional expression 291 (same code); the offset (+0xa8) read at its one use with no local 339 (1319 B);
+// the distance's sign flip as unary minus 291 (same code); the height (+0x84) read at both uses with no local 334 (1322
+// B); the far corner's x (+0x88) read at each use with no local 300 (1441 B). All restored.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1686,6 +1698,14 @@ void function_41040(short index, long part_index, long group, byte weight,
 // 135 against stage 36, so tag takes EDI where retail has stage in EDI and tag in EBP): the local also feeding the
 // format group lookup 316; initialised at the top 340; a separate material pass local as well 312 (1208 B). The
 // instance bit as `(unknown00 & 0x1000) != 0` 305 (same code).
+// M3 lane 13 r175 (H2M_FAST with the record's users 0x4dfa0 0x4de20 0x4e0d0 0x41020 0x40f60 and 0x1caa0; control
+// 305): a byte match, HELD at review. Built on the earlier 9 form: the primitive switch only sets a flag and
+// `first ? section[0x10] : section[0x11]` follows it (switch arms are laid out by case value with the default last,
+// so arms that load the byte themselves cannot give retail's order), and s_sort_record's unknown04 declared
+// `byte unknown04 : 8`. That full-width bitfield emits no code; it only keeps the mask operators alive until the
+// byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
+// kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
+// choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)

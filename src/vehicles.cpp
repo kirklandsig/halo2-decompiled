@@ -2910,6 +2910,12 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // products flip), that pointer used by overlay 1's cross as well 17, declared right after the vehicle lookup 15; the
 // kind loop on its own `long kind` counter 13, the final loop on its own counter (the kind loop's declared in its
 // `for`) 13 (both: overlay 1's cross flips, the three reloads after the kind loop keep their order). All restored.
+// M3 lane 2 r169 (reduced-image screen with caller 0xf0f50 MATCH, control 9): the six overlay arms' test and play
+// through one file-local inline (`overlay.index != NONE && state->channel_play(channel, overlay, 0)`) taking the
+// overlay by value 458 (2045 B, a copy per arm), the same as `__forceinline` 458, taking it by const reference 17 (2027 B:
+// the cross and the forward-speed products flip, the SIB pair and the three reloads stay); the six overlays through
+// one `c_type_709360 *overlays` pointer at every find and arm 506 (2043 B); that pointer with the by-value inline 531
+// (2052 B). All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -4339,6 +4345,11 @@ real g_47ff30 = 2.5f;
 // the mass field 710 (frame 0xfc, first difference +0x66; aligned 459, masked 249), that with the transform position
 // as three zero stores 707 (aligned 493, masked 249). The bank rotation's spelling does not move the frame or the
 // head's registers here.
+// M3 lane 13 r175 (fast screen with 0x2053c0, 0x2056e0 and 0xef4f0, MATCH throughout; control 672). The operand order of
+// the maximum-speed product follows the count of surviving operators ahead of it (modulo 4), and the bool cast of a
+// bit test is one of them: the boost test without its cast, or written `(flags348 >> 4) & 1`, 766 (3232 B, same code
+// as each other); the bit-23 test that way 725 (3244 B, either spelling); both 738 (3230 B); the boost product in its
+// own parentheses 716 (3228 B), with the bit-23 test's cast dropped as well 709 (3226 B).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5697,6 +5708,20 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // the trig homes swapped); nested helpers (the rotation as cross plus the rows helper, the pitch as negation, trig,
 // forward rows and the rows helper, taking a double or real angle) 168 / 169 (829 B), with angle-only cases and one
 // shared call after the switch 246 (892 B), with the pitch helper's negation ahead of its trig 258 (910 B).
+// M3 lane 13 r175 (fast screen with 0xf4800; control 118; aligned = difflib rows with addresses masked, 114 for this
+// body). Reading with the late-merge rules measured on 0x146660 (a copy that falls into the shared label survives a
+// copy that jumps to it, and the merge runs back while the instructions agree): retail keeps the roll path's rows and
+// the default arm jumps into them at the sine load, so both paths carried the up rows and the default arm's copy jumped
+// to a label the roll path's copy fell into; the merge stops at the sine load only because the two cosine products
+// differ, which needs the roll path's up.i load ranked above the cosine (a level of 2 or more) and the default arm's
+// below it (level 0). Re-measured: the 163 lead (bool flag, setter fallback, shared rows after a goto) 163 at 792 B,
+// aligned 33 (left: the dot's i term, the fallback copy, three first-cross products, the per-arm product, the pops'
+// places); the rows and left cross in both paths with the default arm returning 148 at 806 B, aligned 90 (the merge
+// keeps the default arm's copy there and the roll code moves behind the else arm, the reverse of retail); that with the
+// aggregate fallback 121 (797 B, aligned 117); the 163 lead with the aggregate fallback 132 (784 B, aligned 74). The
+// rows in both paths with the default arm jumping to the shared left cross and the aggregate fallback, with 0 to 7
+// unused locals: 132, 130, 124, 124, 126, 126, 128, 132 (aligned 70, 70, 65, 61, 63, 63, 67, 70; merged whole each
+// time), and one to three parenthesis pairs around the tested fraction change nothing at any count.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
