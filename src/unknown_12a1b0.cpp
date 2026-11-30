@@ -1496,6 +1496,11 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // playing, definition, promotion and curve lookups in an inner block that leaves only the curve live at the call 2;
 // the playback's definition index bound as `long const &` and used for the definition lookup 2; the index declared
 // ahead of the iterator with the loop test written `NONE != (index = ...)` 2. All restored.
+// M3 lane 11 r184 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2): the two
+// loop pieces are the uncoloured first index and count, reloaded at the latch in piece order. Forms, 2 each (same
+// code): `__assume(index != NONE)` at the loop body's top; the fade's duration through a `real const &` bound at the
+// guard; the walk's index declared `= NONE`; the iterator built in a `for` initialiser with the step in its test; the
+// playback definition pointer const-qualified. Body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

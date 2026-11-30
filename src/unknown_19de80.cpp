@@ -1169,6 +1169,15 @@ static inline bool teams_enabled_19e1c0()
 // match-only arm forms together 330 (1411 B); the opponent compare as `best_score <= function_1587f0(team)` 219 (same
 // code). Reading: the 8 bytes saved by the ESI copies move the opponent loop's top so it loses retail's 3-byte
 // alignment filler, which shifts the opponent and local arms by one instruction.
+// M3 lane 2 r168 (fast screen with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 219, 39 rows apart once the two
+// listings are aligned). Retail's matched code copies a buffer address back from ESI after a call that took it in ESI in
+// 32 places; only this function's four name calls re-form the `lea`, with no file or address order separating them.
+// Diagnostics, reverted: 0x19ea60 on a call cycle with this function (defined after it, just ahead of it, or at the top of
+// the file) 219 each; `inline` on 0x19ea60 219; a block-scoped buffer in the first name arm 208 (frame 0x404); the copies
+// stay in each. Forms: the first name arm through a `word *name = text` pointer 219; `inline` dropped from 0x19eae0 219;
+// the cause-team-score team named before the buffer clear 219 (the three the same code); the local-team arm with a `char`
+// team local for the test and the call 303 (one read, but no player address and other tails merge), through the named
+// player pointer 303. Round 326's lead re-measured 260 at 1433 B (32 rows apart once aligned, against main's 39).
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
