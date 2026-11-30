@@ -1976,6 +1976,13 @@ long function_2197f0(real gain);
 // in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
 // fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
 // ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, aligned 46, masked 13).
+// Reading of the tail: after the release arm stores the gain, this build keeps the stored value in XMM0 for the attack
+// arm's sum and loads the home on the bypass path at the join (the `jmp` and the extra load), where retail reads the
+// home in the attack arm's last add; that forwarding alone accounts for the attack arm's colours and the join. Forms:
+// the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
+// its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
+// sum written interpolation first 100 (688 B). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
