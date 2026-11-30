@@ -1204,6 +1204,11 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // the second definition folds); the velocity choice as an if/else assignment 334 (same code); the velocity's datum named
 // in its arm before the member address is taken 334 (same code); the gate's datum through a named pointer to const 334
 // (same code).
+// M3 lane 8 r256 (fast screen alone; control 334). Retail forms the effect datum's address before the gate byte read
+// (`add eax, edx; mov dl, [eax+2]`). Forms: the datum named as a pointer with the gate through its flag-3 bit field
+// 344; the pointer with the byte read as now 334 (same code); the datum bound to a const reference 334 (same code);
+// the 0xe004/4 update as one expression 334 (same code); the gate tested straight through the bit field with no
+// volatile flag 394 (first +0x2). Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)
