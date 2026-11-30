@@ -1381,6 +1381,20 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // `primary ^ 1` 41; as `1 - primary` 17 (139 B); the slot read with `!primary` in place and the hand local only for
 // 0xa9030 42 (143 B); the slot and weapon tests nested 5 (same code); the hand declared first at function scope 52
 // (141 B). No lower score.
+// M3 lane 8 r253 (fast screen with every function of this file; control 5, the plain-read form 17): the file's object
+// getter reading its own index parameter through its address, plain-read 17 and getter-reload 5 (the read is folded
+// before the early merge either way, and matched 0x1509e0 falls to 349); the two parameters declared in the other
+// order with both call lines changed, getter-reload 5 and plain-read 17 (same code; 0x152bf0 MATCH, 0x151aa0 43); the
+// player record's unit index typed unsigned, getter-reload 5 and plain-read 17 (same code). No lower score.
+// M3 lane 4 r276 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5, the plain-read form 17). A
+// const reference bound to a converted copy (the form that gave 0x7aec0 its extra candidate, a narrowed byte there)
+// folds here when the copy has the field's width; on the plain-read form: the lookup's index through a `dword const &`
+// bound to the field, declared in the block after the hand 17, ahead of the hand 17; through a `long const &` bound to
+// `(long)(dword)` of the field 17; such a `dword const &` copy at function scope for the test and both calls with the
+// lookup reading the field 17; the copy for the lookup and both calls with the test on the field 17 (all five the
+// plain-read code); a `word const &` bound to the narrowed index 38 (the narrow read's code, `movzx edx, di`); a
+// signed 64-bit copy bound by const reference and truncated at the lookup 90 (167 B, the copy stays in the frame), an
+// unsigned one 60 (149 B); a `void *const &` bound to the index cast to a pointer 17 (folded).
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1836,6 +1850,15 @@ void function_150820(dword *bits, bool local_only)
 // decisions apart). Forms: the 0xcd4e0 arm as `else if (...) result = true;` 47; the modes array at function scope 43;
 // only the 0xcd7b0 argument re-read through the player getter 70; the hand as `primary ? 0 : 1` 43; the slot-to-weapon
 // step through the existing 0xcbd50 43 (identical code).
+// M3 lane 7 r244 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x152bf0, 0x151c10; control 43). Ledger of the
+// first cost pass: the unit-index value 50 (entry block 32, lookup block 18, argument block 4, less 4), the unit and the
+// slot 44 each (lookup block 36, weapon block 8), the hand 46, the player 27 (entry 32, two late re-reads 12, less 17
+// across the four blocks between). Retail's registers need the unit and the slot coloured ahead of the unit-index value
+// (the slot then takes ECX and leaves it EDX) and the player ahead of the hand; with retail's own instructions in every
+// block neither count moves. A rebuild of the held accessor form as a plain inline returning a one-member record 43
+// (folded: the same ledger). Forms: the weapon read written at both uses with no weapon local 43; the three admission
+// tests as nested ifs 43; the result declared ahead of the player 43; an early return on a missing unit 80 (199 B); the
+// modes array declared with the hand 43 (the 43s are all the same code).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

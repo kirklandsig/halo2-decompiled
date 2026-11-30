@@ -1037,6 +1037,14 @@ void function_1537f0(s_profile_record *record);
 // re-measured 46): E with the identity zeroed by value-initialisation 69 (259 B); E with the tail stored field_64 first 46;
 // E with the builder given `g_4cf98c + index` 46; E with the identity memset through the record's own address 46 (the
 // 46s E's code); main with the record declared above the loop 18 (same code). All restored.
+// M3 lane 12 r204 (fast screen with 0x7f8b0 and 0x1537f0, MATCH each run; control 18; E = round 169's element-only
+// body, re-measured 46). Allocator ledger on E re-read: the -1 is 12 (entry block: four head stores, three candidates
+// there: the counters' zero, the -1 and the loop pointer) - 6 (live through the six-constant preheader) + 96 (links)
+// = 102, the record word 96 with the later tie, so the entry block would have to reference the -1 alone (4 - 6 + 96 =
+// 94) or the preheader count twelve constants. Forms on E: the heads set by a two-pass loop over the two lists (first
+// and last of each, a diagnostic cast over the head words) 46 (unrolled before allocation, same code); the loop ended
+// on `index != 350` 46; a named source pointer for the record initializer and the builder 46; the version stored
+// ahead of the two counters 47; the loop as a do/while on `++index < 350` 46. All restored.
 // @retail 0x7f930
 void function_7f930(void)
 {

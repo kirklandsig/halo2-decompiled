@@ -368,6 +368,14 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // swap, nothing else moves); update computed once at that test from force and both conditions 220 (829 B); the hidden
 // return nested under `if (initialized && valid)` with `update = true` in the else 150 (836 B); the update-time test as
 // two separate ifs 199 (833 B). Body unchanged.
+// M3 lane 13 r173 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). The object read as a by-value record
+// (the form that gave 0xbd090's and 0x12e290's register copies) does not apply here, the object is a plain spilled
+// pointer: the lookup through an inline accessor returning the header's object field as a one-pointer record into the
+// plain pointer local 21 (same code); a record local read at each use 21 (same code); a second pointer from the record
+// read for the three position uses 147; the record lookup with `bool update = false;` ahead of it, into a record local
+// or the plain local 216 / 216; a record local for the position uses beside the plain pointer 147. A forced-ranking
+// search (52 forced compiles over the object, force, update and update-elapsed candidates' ranks, register picks and
+// reload placements): none below 21 (the object ranks -7 in its pass; raised, it changes the frame).
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
