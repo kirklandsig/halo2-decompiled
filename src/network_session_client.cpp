@@ -1141,6 +1141,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // leaves no reference there); the mask in a `dword const` local at the loop body's top with the `for` copy 100 (477 B),
 // with the pair as well 108. A forced-ranking search over register picks on the 36 form: the search's best 9 (the
 // session given EBX at its own turn), so only the ranking swap gives the match. Body unchanged.
+// M3 lane 1 r184 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read: on main the index ranks 86 against the session's 85; the 36 form's pair arm block (two session
+// uses among four candidates) adds 16 where main's two address-test blocks give 2 + 2, and the reference-bound mask adds
+// 4 to each, so the session leads 99 to 90. Forms: on the 36 form both loop arrays spelled `base + i` 36 (same code), the
+// variant and the summary fetched ahead of the pair 45, the player loop's index copied from a counter declared at the
+// build block's top (diagnostic) 36; the opening as `!flag || !(&first && &second)` on the 8 form 8 and on main 22 (same
+// code each: the second lea stays after the je). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

@@ -1217,6 +1217,10 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // into both arms of the NONE test 68 (179 B: the stores are not hoisted and the lookups merge); the flag test as
 // `(... & 0x10) == 0` 8; the creation result by a chained declaration on this body 8 (both the same code). Body
 // unchanged.
+// M3 lane 1 r184 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the creation result stored
+// straight into the entity and read back into the local 8; the NONE test on the entity's field, the rest on the local 8;
+// `result` declared ahead of `value` 8 (the three the same code); the object read indexed by `entity->object_index`
+// after the second store (no word cast) 42; the second store moved ahead of the header test 70. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

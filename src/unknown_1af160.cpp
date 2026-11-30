@@ -448,6 +448,12 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // 12; the equal arm's result flag cleared ahead of the actor store 12; the bool output read for 0x2626b0 through a const
 // reference bound right after the 0x261280 call 12; the marker and index arrays declared ahead of the result flag 12, at
 // the function's top 12 (same code each). Still BLOCKED-BY 0x260670 (422 at 3097 B).
+// M3 lane 13 r173 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). By-value record reads
+// (a file-local inline accessor returning a one-member record), tried for a reference that stays where it is written:
+// the bool output read for 0x2626b0 through a one-byte record accessor 12; the bool output declared as that record
+// with its member passed to 0x261280 12; the record read named right after the 0x261280 call and passed to 0x2626b0 12;
+// the prop node read through a one-pointer record accessor at its range test 12, at the second 0x25d690 call 12, at
+// both 12 (all six the same code and frame).
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

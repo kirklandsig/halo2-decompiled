@@ -77,6 +77,13 @@ PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j,
 // place); with dot3f for the length 67 (same code); with the rotation taking the axis by pointer 67 (same code); with
 // include/axis_rotation.h's helper 96 (554 B); cross3f + length_sq3f + vector3f_scale 107, with the pointer rotation 109;
 // cross3f + normalize3d + the pointer rotation 100.
+// M3 lane 16 r205 (reduced-image screen with 0xf6060, 0xf62f0, 0x179fb0, 0x17c0e0, all MATCH each run; control 66). Rank reading of
+// the first difference: the axis components are scalar symbols ranked 0x10180/0x101e0/0x10220 (i/j/k) and the shared
+// reciprocal temporary ranks 0x15380, so each scaling product puts the reciprocal first; retail loads each axis value
+// first. Forms: a named `inverse` with `axis.i *= inverse` 88 (544 B), `axis.i /= magnitude` 88, `axis.i = axis.i /
+// magnitude` 88 (both the same code as the named inverse); lane 7's cross3f + length_sq3f + named inverse re-measured
+// 67 (551 B), with cross_i also named ahead of the updates 67 (same code). A forced-ranking search on the 67 form: the
+// best single decision (one cross term below the axes, 126 -> 107) gives 63, so several decisions remain.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
 {
