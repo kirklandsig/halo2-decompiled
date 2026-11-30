@@ -1034,6 +1034,21 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // first vertex's position call so 2, the second vertex's so 2 (the wrapper's float parameters fold: same code); the
 // last quad's two coordinate pointers declared at the head of the success block 2; the colour bound as a `color3f
 // const &` 2 (same code each). The two reloads stay swapped.
+// M3 lane 2 r169 (reduced-image screen with 0x254490 4, 0x254200 and 0x137550 matched; control 2). Back-end trace:
+// the two values reloaded after the second texture reservation are split pieces, the depth constant numbered 78 and
+// the lower coordinate 79 (the two highest numbers but four of the function, handed out upwards in candidate order),
+// and the reloads come out in ascending piece number, constant first; retail's order needs the lower coordinate's
+// piece numbered below the constant's, which is what the earlier rounds' extra temporaries ahead of the first quad
+// gave (freed numbers are handed out downwards before fresh ones). Forms: both bitmap lookups through the real
+// getter 0x137550 with index 0 (the file-local lookup helper is that function's body for index 0), its definition
+// marked `inline`, 2 (same code); that with the first quad's colour through the existing colour helper 2; the colour
+// helper alone 2; the lookups of all three functions of this file through the getter (six sites) 2, with 0x254490 4
+// and 0x254200 and 0x137550 still matched (LEAD, not kept: it would retire the hand-written lookup helper with every
+// count unchanged, but it needs `inline` on the getter's one definition, which is match-only); the bitmap locals
+// typed as the getter's result (casts moved to the texture tests) 2; the getter called without `inline` 577 (2207
+// B). Diagnostics (restored at once): the texture-stage wrapper replaced by a macro binding only the type by
+// reference (two symbols fewer per call, same code) at all 23 calls 2, at the first 8 calls 2, at the first 4 calls
+// 18 (first difference +0x83): fewer symbols do not reverse the pair either.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {
