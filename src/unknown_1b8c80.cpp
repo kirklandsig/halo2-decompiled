@@ -1065,6 +1065,10 @@ extern "C" void _ReadWriteBarrier(void);
 // address named at the top and copied through it 6; the state cast declared after the lookup and the barrier 6 (same
 // code); the barrier moved ahead of the lookup 44 (208 B). A forced-ranking search over 30 scheduler decisions finds no
 // match: the slot's load is not in the entry block's region at all. All restored.
+// M3 lane 14 r171 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each with the barrier: an empty
+// `do {} while (false);` join marker as the busy test's else arm 14 (209 B: the tail stores are laid out again, the slot
+// still loads after the compare), as the else arm of the NONE block's chain 14 (209 B), right after the barrier 6, between
+// the lookup and the barrier 6, at the end of the flags arm 6 (same code). All restored.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

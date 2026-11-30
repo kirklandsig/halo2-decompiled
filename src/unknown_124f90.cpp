@@ -4254,6 +4254,15 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // its end and `case 1: break;` 49; that with `case 1` jumping to a label ahead of the advance 8 (same code); the loop
 // top reading the playback through `sounds->data` 29 (the pool takes ESI); that with `sounds = g_4e637c;` at the loop
 // top 8 (same code). Body unchanged.
+// M3 lane 14 r171 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8). Ranks on
+// the no-default form (78): the voice 60 against the sound index 59, the voice's blocks all inside the loop (even
+// amounts only); the one odd-weight block the index crosses is the loop preheader, whose seven hoisted candidates are
+// the 0xffff, 1, 0, 7, 0xe and 0x1f constants and the sound-system pointer, so one of them fewer would give the tie
+// the index wins. The three extra blocks of that form are the `dec` test for case 1 and two reload paths. Forms:
+// `__assume(mode == 0 || mode == 1)` ahead of the switch with no default 78, with the default kept 8; the advance's
+// ternary written `!= NONE ? (sound_index & 0xffff) + 1 : 0` 8; the next absolute index stepped into the index ahead of
+// the pool read in the for-increment 8; the voice's owner store written `g_4e6378[voice_index].sound_index` 163 (572 B),
+// on the no-default form 163. Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

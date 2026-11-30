@@ -2303,6 +2303,11 @@ void function_27dd10(void)
 // count read after it 286 (1742 B); function_288572's destination index declared at the inner loop body's top 2 (same
 // code); the output cursor declared ahead of the in-place flag 2 (0x288570 3, 0x289580 78); node_flags_test returning
 // its test directly 2 (same code everywhere). All restored.
+// M3 lane 14 r171 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): in function_288572 the group end `long const` 2 and the count parameter `long const` 2 (same code); in
+// function_288571 the node count read after the three counter resets 6 (0x281b60 6, the four matched walk users 4:
+// the entry's load order moves); the vector blend's three rows and the scale blend written destination first
+// (`destination->scale + (source->scale - destination->scale) * fraction`) 2 / 2 (same code). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
