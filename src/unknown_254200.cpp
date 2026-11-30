@@ -446,6 +446,11 @@ void function_254200(void)
 // Diagnostic, restored at once: with one, two or three probe stores to a scratch array ahead of the size the reload
 // group flips at the same count with and without the three same-code references, so they add nothing to the
 // optimiser's numbering.
+// M3 lane 5 r262 (h2m fast with 0x254200 MATCH and 0x2548f0 2 each run; control 4): the chosen bitmap defaulted to
+// the first and replaced when the flag is set 13; the doubled size computed at the function's top 283 (1103 B); the two
+// bitmap lookups in the other order 9; the lookups through the existing 0x137550 (index 0) and the texture and
+// dimension block through the existing 0x14390, with `inline` on both definitions, 4 (0x254200 150, 0x2548f0 512);
+// the colour copied into a local just before the colour call 218 (1133 B: the copy stays). All restored.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
