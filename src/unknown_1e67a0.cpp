@@ -1515,7 +1515,7 @@ struct s_shape_state;
 struct s_shape_carrier_contact;
 struct s_direction_rotation_input;
 void function_1f1460(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
-void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks);
+void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* parameter order from retail's call setups, which load the register
@@ -1527,7 +1527,7 @@ void function_1e5af0(void *physics, vector3f const *forward, vector3f const *up,
  switch (*(byte *)physics)
  {
  case 1: function_1f1460((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
- case 2: function_1faa20((vector3f *)up, (byte *)output, (vector3f *)forward, (long *)((byte *)physics + 0x10)); break;
+ case 2: function_1faa20((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
  case 3: function_1ecf50((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
  case 4: break;
  case 5: break;
