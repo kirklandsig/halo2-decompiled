@@ -1976,6 +1976,13 @@ long function_2197f0(real gain);
 // in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
 // fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
 // ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, aligned 46, masked 13).
+// Reading of the tail: after the release arm stores the gain, this build keeps the stored value in XMM0 for the attack
+// arm's sum and loads the home on the bypass path at the join (the `jmp` and the extra load), where retail reads the
+// home in the attack arm's last add; that forwarding alone accounts for the attack arm's colours and the join. Forms:
+// the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
+// its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
+// sum written interpolation first 100 (688 B). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4280,6 +4287,16 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // index first (59/60); the flag's bit 5 at +0xa of the 0x221810 record as a one-bit field of the existing start-flags
 // view, tested with TEST_FIELD_BIT (59/60; on main 8); the voice pointer, the voice index or the sound pointer const; the voice bound by
 // reference. On main the mode by if/else 8 (same code). Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8). A
+// forced-ranking search over 200 allocator decisions on this body finds no match (the latch's pool load is a cost-0
+// reload placed in the body's call blocks, so the pool stays live through the latch head). On the 25 form (a named
+// next index ahead of the pool read, the loop top through `sounds`; re-measured 25) the pool ranks 78 (its latch
+// definition +28 among seven candidates, the entry block +20) and takes ESI, where on main it ranks 18 and is coloured
+// last (EBP); there the search's best is 10 with the pool given EBP (the latch's result and bitmap pointer then swap
+// ESI and EDX) and 6 with two decisions. Forms on the 25 form: `sounds = g_4e637c;` re-read at the loop top 8 (main's
+// code: the hoist returns); the playback pointer named at the loop top through `sounds` for the start test 162 (561
+// B); the loop top through the macro with the named next index 8; the start test and pointer through `sounds` without
+// the named next index 29. Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

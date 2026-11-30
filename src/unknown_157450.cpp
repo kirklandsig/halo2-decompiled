@@ -1129,6 +1129,15 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // mask); the one-expression store with the mask widened by a cast 63 and with `present_teams & 0xffff` 63 (present's
 // copy still first); a word present 68 (16-bit compare). Diagnostics: the mask declared after a plain present 63, a
 // dword copy of the mask in the change block 63 (the copy folds into the mask). Body unchanged.
+// M3 lane 15 r163 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23; all on a plain present): the saved
+// pair as one local two-member aggregate (word mask, dword playing teams) with the one-expression store 59, with the OR
+// in place on the member 59 (384 B each: the members are scalar-replaced, the one-member record's code); a dword copy
+// of the mask made ahead of the change test, compared there and OR-ed in place 150 (358 B), compared through the word
+// local 150 (the field and the globals pointer are read again after the loop and present, in EDI, is still the OR's
+// destination). Diagnostic (not source, restored): the saved mask's address passed to a call added at the end, so the
+// mask lives in memory: 156 (455 B) with the one-expression store, 180 with the in-place OR; the mask is then loaded
+// from its slot at each use (a dword load at the OR) but present keeps EDI and stays the OR's destination, so a
+// memory-resident mask is not what gives retail's operand order either. Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6337,6 +6346,17 @@ void __stdcall function_d6bc0(long object_index);
 // left uninitialised 200 (856 B) on both forms; the NULL arm on the 7 form 190 (870 B); the NULL as an else arm after
 // the reset block (field-test form) 187 (869 B); the loop-top index `long const` 172; the object declared at function
 // scope and set NULL in the loop 172 (same code). Body unchanged.
+// M3 lane 15 r163 (fast screen with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Ledger of `entries` on the field-test form re-read: +132 over eight referencing blocks (each use costs
+// 2 x 2 x the block's candidate count: the loop top 24 with six candidates, the release-call block 28 with seven, five
+// of them the loop-carried values re-established at the back edge) and -124 over 37 live unreferenced blocks, so 8;
+// at 0 or below it is left in memory as retail's. Forms on the field-test form, all 172 (same code: the added blocks
+// are threaded away before registers are chosen): an explicit `default: break;` in both delay switches; the kind
+// range test as nested ifs (`kind >= 1`, then `kind <= 7`); the reset flag's far arm as one expression (`reset =
+// !(distance_squared > 100.0f) || function_15f060(...)`); that with no loop-top index local (the field read at each
+// use); the release as a flag (`release = false` beside the `= 1` store, 0x15aad0 under `if (release)`, no
+// `continue`). Diagnostic (a volatile local, restored at once): the object pointer volatile 218 (911 B) on the
+// field-test form and 276 (918 B) on the 7 form, so the object is an ordinary candidate in retail. Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {
