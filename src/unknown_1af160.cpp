@@ -458,6 +458,14 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // stored in field order 16; the lost-target store as its own `if (!local_18 && local_17)` after the success arm 12 (same
 // code); the reference macro's operands exchanged at the first equal test 13, at the late not-equal test 13, at the
 // 0x1e5280 arm's test 13.
+// M3 lane 1 r186 (h2m fast with 0x1e1f20, MATCH; control 12, the same two swapped home pairs; all the same code): the
+// search record in a block of its own that closes after the 0x261280 call (the outputs, the scratch pointer and the
+// marker pointer declared ahead of it) 12; the 0x1e1f20 lookup and everything under it in a bare block 12; the saved
+// +0x418 reference held as a long and compared with the result's bits 12; the four reference tests through a file-local
+// inline predicate taking both references by value 12, by const reference 12 (the result and the saved copy keep
+// their homes either way); on the callee chain, 0x260670's flag output as a reference parameter (its definition, both
+// declarations and both calls) 12, with 0x2605d0, 0x261280 and 0x260160 still matched and 0x260670 unchanged at 421.
+// Retail's 0x260670 reads the flag pointer from its stack slot at each use and writes through it as ours does.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

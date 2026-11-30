@@ -2231,6 +2231,42 @@ struct s_item_flags_view_10b850
 // surface bools declared bare ahead of the collision call 813 (the 813s the same code); the existing noinline taken
 // off the two-point ray test and that function called for the ray 889 (4066 B; it is then expanded in 0x1c8df0 too,
 // 450). All restored.
+// M3 lane 1 r186, HELD lead (held as a patch; main's body restored because the form costs layout flippers): 777 at
+// 4112 B in the fast and plain checks, but the full check then loses 0x1c4590, 0x24cf66 and 0x54590 (the two new
+// inline helpers change what is created ahead of their files); with this file at main the same full check loses
+// nothing. Screens: h2m fast with 0x10b360, 0x10d5f0, 0x10ca80, all MATCH; control 813; "al" = rows equal once ours and
+// retail are aligned with stack offsets masked, 392 of 877 on main, 425 on the lead. The lead:
+// - Retail's second collision-type switch compares case 4 and then jumps to the next instruction (0x10bd28 `dec eax`,
+//   `je 0x10bd2b`): its default is unreachable. Written `case 4:` with `default: __assume(0)`, and with the four flag
+//   tests through the one-definition helper bipeds.cpp uses (field_bit_test), retail's dead byte stores appear at the
+//   entry and at the gravity test, in the slot the carrier result takes later (this pairing alone 877 at 4070 B).
+// - Bit 29 is set through an inline helper with its own lookup (the items' twin of bipeds.cpp's orientation-flag
+//   helper; retail's redundant index test and `or dword ptr [item + 4]` are its expansion), under a test that looks the
+//   item up again, as the matched 0xe3c90 calls its copy: retail's reload of the flags word and its registers, the
+//   entry then retail's instruction for instruction (with a named second pointer 794; the helper under the item
+//   pointer's own test 886 at 4047 B; the first test through a lookup of its own instead 851).
+// - The collision result as the file's typed impact record, declared with `settled` ahead of the carrier call: its
+//   material member's constructor is retail's early 16-bit NONE store, and the point, normal, object and node reads
+//   are fields (no byte-pointer references; retail's registers for the slow test's dot): 837 at 4072 B, al 409.
+// - The gravity flag tested directly and the update flag declared where it is first set (retail stores the flag
+//   byte and later a 1 to the same home): 794 with the two points above.
+// - `surface` cleared ahead of the impact call as in retail (EBX from there, `slow` in memory) 842 (4134 B), and with
+//   the settle test reading slow in both alternatives as retail does (0x10bb83 and 0x10bc0d; alone on the record form
+//   793 at 4122 B), the bounce count stored once from one value and the correction as an if/else: 778 (al 432).
+//   Without the settle form 838 (4065 B), without the count and correction forms 842, the correction if/else with the
+//   old two-store count 808 at retail's 4096 B (al 440). Without the orientation helper and its lookup 809.
+// Ties left out of the lead: the update flag declared ahead of the ray 778; the ray through the existing from-points
+// helper 789 on the earlier base and 778 here, with the position through the add-scaled helper and point casts 789 /
+// 778 (retail keeps the position's address in EDI as that form does); the lead with plain position and ray 777.
+// Still differing on the lead: frame 0x140 against 0x12c; retail reads the gravity twice (the velocity's address
+// escapes there: an opaque call taking it, as a diagnostic, gives the second load, 866 at 4170 B); the ray's home is
+// shared with the flow vector's; the query's scratch registers; the settle arm's copy order and what follows.
+// Tried: the entry tests through a const-reference bool helper 891 (4064 B, no stores); the flag helper taking the
+// flags by const reference 854; its result's address taken (diagnostic) 851; a constructed one-byte temporary 862; an
+// out-parameter helper writing one reused bool 848 (none reloads the flags word); the gravity through an inline helper
+// with a local globals pointer 795 (still one load); the orientation helper called from 0x10ca80's clear path (its
+// hand-written expansion) 162 there, 166 under a fresh lookup, so that function keeps its own form; `settled` and
+// the collision record ahead of the carrier call on the entry form 837, with `settled` right after the tick length 836.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
