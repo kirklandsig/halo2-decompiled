@@ -33,6 +33,8 @@ unknown_0cd660.cpp, unknown_0d0690.cpp, unknown_0d0e00.cpp). */
 #include <stddef.h>
 #include <string.h>
 
+#define MIN(a, b) ((a) > (b) ? (b) : (a))
+
 /* the last 0x24 bytes of a unit state (0xc6ef0), kept at the unit's +0x1c8 */
 struct s_unit_state_tail
 {
@@ -571,7 +573,8 @@ s_location *object_get_root_location(long object_index, s_location *location);
 long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index);
 short *function_1886d0(long object_index, short *material_type);
 struct s_globals_element;
-s_globals_element *function_188690(short index);
+class c_type_47f957;
+s_globals_element *function_188690(c_type_47f957 index);
 bool function_101380(long weapon_index);
 bool function_1013e0(long weapon_index);
 bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector, long ignore_object_index,
@@ -5946,122 +5949,12 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 /* the unit's wandering direction: its actor's (else the default vector)
    turned about the world's up by the angle +0x2d8, which drifts by a
    random turn rate (+0x2dc) kept away from its limits */
-// score 58 (was 91): earlier 99, was 120; only register numbering differs. Retail keeps the clamps in xmm4/xmm5 and the pi/4 and
-// 4.244 constants share xmm3; ours puts them in xmm3/xmm6 and 4/5, then needs one more register in the rotation.
-// Reading direction->k directly in the three terms (instead of a cached z) gave 120 -> 99.
-// Tried (all 99): operand order of the angle and rate products, swapped high/low declaration order, low copied
-// from high, conditional-expression clamps; reading i, j directly in the first terms (99); rotated vector built
-// in a temporary and copied (122).
-// Round 1 of #1049 (fast, kept at 99): a fresh walk found no logic difference (clamps, the two branches' scale and
-// random-turn formulas, the 0x45e240/0x45e244 constants and the Rodrigues rotation d*cos + a*along - (d x a)*sin
-// all agree, the x87 tail matches byte for byte). Two structural facts for whoever continues. (1) Retail takes the
-// sums angle + pi/4 and rate + 2pi into the first block but multiplies them by the constant only after the
-// preceding clamp (`a`, test, `b`, test; `c`, test, `d`, test): that source shape, with the sums as locals
-// declared first, gives retail's 810 bytes and its c/d block, but the clamps land in xmm3/xmm4 instead of
-// retail's xmm4/xmm5 and the score rises to 170 (171 with either high/low order), so it was not kept; low/high
-// swapped, high = low and low = high behave the same. (2) Retail reads the direction's i and j from memory at
-// each use and forms (d x a) as three early registers; named locals for those terms or for x/y/z moved the
-// direction pointer from ESI to EDI (181) or gave 800 bytes (174).
-// Round 102 (m3 lane 9): retail forms the dot product and all three cross terms of the unchanged direction
-// before any store, so the rotation now goes through the shared cross3f(direction, axis) and dot3f(axis,
-// direction): 99 -> 91 plain at retail's 810 bytes, kept. On that: the dot product line before the cross product
-// 93; cross3f_staged 91 (same code); each clamp product followed by its own test 92; both random turns through the
-// existing function_259d0 101; the axis read from its global at each use 91 (same code). Left: the 1.0 constant
-// and the clamps take xmm5 and xmm2/xmm6 where retail has xmm2 and xmm4/xmm5, and retail interleaves the cross
-// terms with the dot product.
-// Round 66 (m3 lane 2, plain 91 -> 58, kept): the rotation is the existing rotate_direction (forced inline in
-// src/unknown_1eb8a0.cpp, matched in 0x1ecf50 and already called from other files through a declaration): its dot
-// first, then the three cross terms, is retail's order, and 1.0 now takes xmm2 as retail's does. Left: high/low take
-// xmm3/xmm6 and the a/b constants xmm4/xmm5 where retail has xmm4/xmm5 and one shared xmm3 (retail forms the second
-// sum before the first product, so pi/4 dies and its scale reuses xmm3), and three cross products take their
-// operands the other way round. On 58 (fast): the sums as locals declared first (re-measure) 170 (masked 19, 1.0 in
-// xmm2 but high/low in xmm3/xmm4); the sums with below declared first 170; sums in the a/b block only 168; in the
-// c/d block only 61; each product right before its test (re-measure) 74; `high = low = 1.0f` 58 (same code); one
-// declaration for both 58 (same code). Also tried, not kept: the same helper copied privately here 58 (same code).
-// T91: current angle/rate read once for both bound products, separately/both,
-// 80/82/97; complete actor-query result 168; default vector through the existing
-// setter 178; success-default actor result 183; coherent bound-producer names 58;
-// updated angular velocity named for its store and integration 58. NOT kept:
-// no equality or gain; original observations, copies, result and rotation restored.
-// P405 fast: direct angular limits, complete rate/angle clamps, separate actor query admission, named upper bound, random-first high branch, named trig results, float trig calls; scores 142, 58, 175, 142, 57, 96, 58, 62.
-// NOT kept: the upper-bound local gives only one point (57), below the retention threshold;
-// other calibrated forms tie or regress. Original body and existing rotation restored.
-// P432: normalized random helper, upper/lower range helpers, actor observation,
-// CRT fallback, actor byte result, entry bounds, integrated angle result, both range helpers;
-// fast scores 58/43/43/58/58/58/266/105/61.
-// NOT kept: no permitted confirmed gain; original executable body restored.
-// Individual range helpers confirm 43/43; uniform use 61. NOT kept: selecting one
-// parallel producer only changes later rotation registers; native samplers already agree.
-// P552: Complementary default-direction outcomes in bool/byte/short/long; wider original actor carriers
-// short/long; overlap-safe fallback transfer and complete fallback source object.
-// Fast scores 168/168/172/171/85/84/182/58. NOT kept: no permitted confirmed gain; original body restored.
-// M465: in-place angular scales 170; in-place rate scales 54; both pairs in place 170; named angular
-// coefficient 168; both coefficients named 173; angular coefficient declared first 168; compare angular
-// products to each bound 67; in-place angular scales and bound comparisons 166; complete angular scales
-// before bound tests 66.
-// NOT kept: in-place rate scales gain four at retail length. The angular clamp registers
-// and reused coefficient still differ.
-// Angular bounds from actor/default value selection 210, actor candidates with fallback 208,
-// or explicit test outcomes 209. Separate final rate bounds selected, branched or initialized
-// from rate candidates 133 each. Both joins as selected results 213, or as candidates 200.
-// NOT kept: all grow and score higher. Clamp registers and coefficient reuse still differ.
-// Seeded angular displacements 62, upper subtraction staged 58, lower addition staged 62;
-// seeded rate displacements 57, both pairs 61, in-place angular/rate scaling at their tests
-// 169/173, full-turn constant shared with angle wrapping 175.
-// The clamp registers and shared angular coefficient still differ. NOT kept: the rate pair gains one, and the other offset forms tie or regress.
-// Named bound decision 52, bound-first/unity-first scales 58/71, common scale 58,
-// named limits 58, per-direction saturation defaults 167, shared selected bound
-// with ternary/branch joins 113/113. NOT kept: the six-point lead leaves the
-// clamp registers and coefficient schedule different. The opening body gives 58.
-// Bounds record initialized together or through its members 58/58. Angular products, rate products,
-// or both stage pairs in a bounds record 58/58/58. Signed lower endpoint 196, with signed comparisons
-// 212, signed bounds record 212. NOT kept: the records preserve the wrong XMM allocation, and the
-// signed forms grow the body. The angular limit and coefficient still occupy separate registers.
-// Scoped angle limit, rate limit, both, or shared scalar offsets with independent
-// products 58 each. Scale each at its test 169/65/173/170. NOT kept: the separate
-// products tie, and test-time scaling raises the score. The clamp and limit
-// registers still differ.
-// Named direction test with separated angle products, rate products or both
-// 52/52/52, both range calls 74, wrapped angle local 73, named endpoints 73,
-// updated turn rate used by store and integration 43, shared sample cap 57.
-// NOT kept: the 43 form uses the opening rate-integration instructions and gains
-// in the unchanged inlined rotation. The clamp registers still differ.
-// M3 lane 1 r169 (h2m fast with 0x1ecf50, MATCH each run; control 58; the allocator reading needs 0x1ecf50's and 0x1e3370's files in the image):
-// retail's two clamp blocks are both "sums first, each scale at its own test" (pi/4 and the 4.244 scale share XMM3
-// because pi/4 dies before the scale loads), which is the listed both-pairs-in-place form (170, re-measured): there
-// the unit and direction pointers swap ESI/EDI and the clamps take XMM3/XMM4. A forced-ranking search on that form
-// finds one decision worth 115: the rate sum `d` ranked last 55 (forced, 3 under main). Forms: the updated angular
-// velocity named as `turn + rate` 58 and stored then integrated as `rate * v + angle` 58 (both the same code as the
-// listed velocity local); the actor test as one direct bool (`from_actor = index != NONE && query`, then `if
-// (!from_actor)` the default) 168 (812 B), with the velocity local 159; on the both-in-place form the rate block's
-// scaled limits as their own locals 170. Re-measured: a/b in place 168, c/d in place 61.
-// M3 lane 1 r176 (fast with 0x1ecf50/0x1e3370/0x259d0, all MATCH each run): both random turns through the existing
-// function_259d0 (lower, upper) 61; that with both clamp pairs as named sums and each scaled product written at its
-// test 31 (every instruction before the turn-rate add is then retail's), with only the rate pair so 57, only the angle
-// pair 31; on 31 the turn rate named (`unit->unknown2dc + turn` or `turn + unit->unknown2dc`, stored and integrated)
-// 21 (plain 21), `unit->unknown2dc = turn + unit->unknown2dc` 31, `turn_rate = turn; turn_rate += ...` 53, `turn +=
-// unit->unknown2dc` stored and integrated 21; on that the sine and cosine named 28, the axis global in a pointer local at
-// the top 188 (812 B), the angle in a local for both calls 44. The permuter on the 21 form (600 s): 8 plain (811 B) with
-// the two scales as constant locals at the top and the angle read into two locals for the two calls (its best also
-// swapped the sine and cosine arguments, a wrong program, restored); without the constant locals 28, without the angle
-// locals 14. Left on 8: the turn-rate add (ours loads the field and adds the turn, retail adds the field into the turn's
-// register and copies) and one cross term's load order. The add's operand ranking puts the field load (read through its
-// shared address) above the turn local in every in-place spelling of the angle pair (the helper-only form ranks it
-// below the turn, as retail must); named scaled products move it further up. On 8:
-// the add spelled five ways, the turn declared earlier (two places), both local pairs reordered, the actor test inverted,
-// the clamps as conditional expressions, the actor index or the angle named: 8 or same ranks. A forced-ranking search
-// over 134 decisions found nothing under 8 (the gap is instruction shape, not colouring). Match-only lead, held as a patch.
+// Matched (58 -> 0): the four limits and the two unity caps go through the MIN macro, the sums come before the pair of
+// tests, the two random turns are function_259d0's, and the turn rate, the sine and the cosine are named. The macro's
+// parentheses matter: c2 numbers a parenthesised float expression apart, and that number decides which memory operand
+// of a later product is loaded. The same body without the macro (plain comparisons and assignments) is 6: the turn
+// rate's add loads the field, where retail adds the field to the turn.
 // @retail 0xd0080
-// M3 lane GA r15 (35 fast trials with 0xc49b0, 0x1e3370, 0x1ecf50 all MATCH; control 58; plain verified 37, all file peers MATCH):
-// Not kept at review, 58 -> 37 (810/810 B, first diff +0x59 -> +0x1cf): shared 2-caller clamp_turn_bounds(real const *value, limit, scale, *high, *low)
-// computing above = limit - *value and below = *value + limit then scaling in each clamp test; matches lines 1-118 byte for byte
-// (xmm4/xmm5 clamps, shared xmm3 for pi/4 and 4.244, xmm6 for 2*pi, both clamp blocks and both random branches exact).
-// Also tried (not kept): clamp_turn_bounds with real value by value 57 (subss xmm0, xmm1); with scale = 1/(0.3*limit) 37; with below first 173;
-// with pre-scaled products 173; without above/below locals 81; with real const &value 37; with two-use turn_rate = unit->unknown2dc + turn 28
-// (and turn_rate = turn; turn_rate += unit->unknown2dc 25, matching rotate_direction lines 144-188: gains only inside unchanged rotate_direction);
-// include/axis_rotation.h function_x84d9e8 alone 100, with both clamp sums in place 70 (+0x1cf, lines 1-118 exact, tail 56 diffs from vector_k),
-// with c/d or a/b in place 97/84, with clamp_turn_bounds 100-130, with function_x82e52f 100, with swapped high/low 100.
-// Review: clamp_turn_bounds is a new helper used only by this function (two sites), match-only; body restored at 58.
 void function_d0080(long unit_index, vector3f *direction)
 {
 	s_unit *unit = UNIT_GET(unit_index);
@@ -6079,28 +5972,17 @@ void function_d0080(long unit_index, vector3f *direction)
 	real low = 1.0f;
 	if (from_actor)
 	{
-		real a = (0.7853982f - unit->unknown2d8) * 4.2441316f;
-		real b = (unit->unknown2d8 + 0.7853982f) * 4.2441316f;
+		real above = 0.7853982f - unit->unknown2d8;
+		real below = unit->unknown2d8 + 0.7853982f;
 
-		if (1.0f > a)
-		{
-			high = a;
-		}
-		if (1.0f > b)
-		{
-			low = b;
-		}
+		high = MIN(high, above * 4.2441316f);
+		low = MIN(low, below * 4.2441316f);
 	}
-	real c = (6.2831855f - unit->unknown2dc) * 0.53051645f;
-	real d = (unit->unknown2dc + 6.2831855f) * 0.53051645f;
-	if (high > c)
-	{
-		high = c;
-	}
-	if (low > d)
-	{
-		low = d;
-	}
+	real above = 6.2831855f - unit->unknown2dc;
+	real below = unit->unknown2dc + 6.2831855f;
+
+	high = MIN(high, above * 0.53051645f);
+	low = MIN(low, below * 0.53051645f);
 	real turn;
 	if (low > high)
 	{
@@ -6110,10 +5992,7 @@ void function_d0080(long unit_index, vector3f *direction)
 		}
 		else
 		{
-			real scale = 1.0f > high ? high : 1.0f;
-			real random = (real)random_next(&g_4e7408->unknown0) * (1.0f / 65535.0f);
-
-			turn = random * (scale * 0.62831855f - -0.62831855f) - 0.62831855f;
+			turn = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -0.62831855f, MIN(1.0f, high) * 0.62831855f);
 		}
 	}
 	else if (-1.0f > low)
@@ -6122,14 +6001,11 @@ void function_d0080(long unit_index, vector3f *direction)
 	}
 	else
 	{
-		real scale = 1.0f > low ? low : 1.0f;
-		real lower = scale * -0.62831855f;
-		real random = (real)random_next(&g_4e7408->unknown0) * (1.0f / 65535.0f);
-
-		turn = random * (0.62831855f - lower) + lower;
+		turn = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, MIN(1.0f, low) * -0.62831855f, 0.62831855f);
 	}
-	unit->unknown2dc += turn;
-	unit->unknown2d8 += g_510c54->rate * unit->unknown2dc;
+	real turn_rate = unit->unknown2dc + turn;
+	unit->unknown2dc = turn_rate;
+	unit->unknown2d8 += g_510c54->rate * turn_rate;
 	if (-3.1415927f > unit->unknown2d8)
 	{
 		unit->unknown2d8 += 6.2831855f;
@@ -6138,7 +6014,10 @@ void function_d0080(long unit_index, vector3f *direction)
 	{
 		unit->unknown2d8 -= 6.2831855f;
 	}
-	rotate_direction(direction, g_4687b0, (real)sin(unit->unknown2d8), (real)cos(unit->unknown2d8));
+	real sine = (real)sin(unit->unknown2d8);
+	real cosine = (real)cos(unit->unknown2d8);
+
+	rotate_direction(direction, g_4687b0, sine, cosine);
 }
 
 /* the best seat for the unit to enter among the object's and its riders'
@@ -6645,7 +6524,7 @@ void function_cf040(long unit_index, short type)
 			damage.material_index = *function_1886d0(hit_index, &material_type);
 		}
 		long material_index = *(long *)&damage.material_index;
-		if (function_188690((short)material_index))
+		if (function_188690(c_type_47f957((short)material_index)))
 		{
 			function_ceee0(unit_index, damage_definition_index, (short)material_index, &point, g_4687b0);
 		}

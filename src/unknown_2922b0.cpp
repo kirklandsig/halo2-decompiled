@@ -1173,6 +1173,26 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // local_17++)` 681 (2829 B); the active test as `0.0f < local_2->field_48` 265 (same code); the hit flags declared ahead
 // of the minimum 265 (same code); the output zero stored after the hit flags 265 (same code); the success flag declared
 // after the object and tag lookups 276 (2875 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading: retail
+// negates a fresh read of the half width for each of the last two corners (`xorps; subss [ebp+0x14]` twice), so its
+// corner stores are in the alias group of the tag-block loads, which needs the point array's block open where the
+// tag-block pointer is formed. Scope forms: the point array at function scope alone 539 (on this body); the ray vector
+// declared outside the ray loop 265 (same code); the three basis vectors at function scope 265 (same code); the root
+// output declared first in the steering block 265 (same code). The active arm's up pointer assigned before the forward
+// pointer 618 (2910 B).
+// M3 lane 12 r206 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265, aligned 204, 90
+// with registers masked). Rays: the operand ranks on this body are the four helper roots at symbols 480, 481, 484 and
+// 487 against the angle limit at 208, so each product is root x angle; retail's rays 0 and 1 are angle x root. Helper
+// forms (the root's symbol was the idea: a result variable that the two plain assignments could share): the helper's
+// clamp result stored back into its root local and returned 613 (2877 B, aligned 205: the output-fraction block
+// changes, the two ray products do not); the result in a second named local 613 (same code); the product named ahead
+// of the clamp 265 (same code as the control); a local started from the limit and multiplied by the root 265 (same
+// code); the root written through the out pointer and read back for the product 466 (2866 B). The root output
+// declared ahead of the two totals 265 (same code). Re-measured on today's body: two returns 627 (2878 B, first
+// +0x40, aligned 177); two returns with the point array at function scope 266 (2888 B, 667/667 rows, first +0x91,
+// aligned 98, 50 masked), that with the result-variable helper 616 (2887 B). Reading of the entry: retail pushes EBX
+// and ESI only inside the active block and stores the flag's 1 as an immediate, so its flag has no register piece at
+// entry; the inactive path's return is the literal there (two returns give exactly that).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

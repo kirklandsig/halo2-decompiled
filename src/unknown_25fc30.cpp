@@ -1256,6 +1256,21 @@ void __stdcall function_25eea0(
 // under `if (!context->unknown5b)` 109 (same code); the leader distance's squared sum named ahead of the root 109 (same
 // code); the leader index read from the squad at each use (no local) 243 (1322 B); inner and outer through sqrtf 261
 // (1308 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with the same callees, 0x1b0780 and 0x1e1f20: without 0x1e1f20 the reduced image builds
+// this function at 324 / 1338 B; control 111). Diagnostic: `/Ob1` on this file with the inline-depth pragma dropped 364
+// (1336 B): 0x1e5240 is still expanded here, so the caller's own inline level does not keep it out of line. Forms: the
+// leader index named ahead of the zone test (three uses) 287; the leader band test as `distance >= inner && distance <
+// outer` 245 (1322 B); the leader bonus set to 12 in an else arm 200 (1308 B); each loop declaring its own counter 111
+// (same code); the weapon-range weight as an `if (range > 1.5 max) ... else if (range > max)` chain 246 (1322 B).
+// M3 lane 13 r175 (fast screen with the same callees and 0x1b0780, MATCH throughout; control 111). Colouring order: the
+// weight (ranked 57) is coloured with only XMM0 taken (the weight loop's limit and factor), so it takes XMM1; retail's
+// XMM2, with the loop's 0.0 and 1.0 in XMM3 and XMM4, needs the loop's quotient coloured ahead of all three in XMM1, and
+// here the quotient is a block temporary placed last (XMM4). Forms that fold back to this body's weight loop and only
+// flip the leader loop's add to the three-instruction form: the quotient assigned first with `factor = 1.f - factor`
+// 246 (1322 B); `factor = unknown18; factor /= range; factor = 1.f - factor` 245; a ratio local divided in place 245; a
+// ratio local with `factor = 1.f; factor -= ratio` 246; the context's range in a two-use local under a nested position
+// test 246. The factor as `(range - distance) / range` 306. BLOCKED-BY 0x1e5240: its call site here needs one more
+// written conditional level before the inline-depth pragma can go and the real helpers be used.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

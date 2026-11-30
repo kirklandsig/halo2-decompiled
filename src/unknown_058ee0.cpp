@@ -651,6 +651,8 @@ void session_searches_dispose(void);
 // target is 22 (+309). 0x54590 does not move with an explicit __fastcall on that member, the owner passed by reference
 // or as the view pointer, 0x6de50's body in the caller's file, or the two member declarations' place in their classes
 // (address order, after the data). A form that keeps both is the open lead.
+// M3 coordinator, 2026-11-30 (full check on main bae0cc5e4, where 0x54590 is no longer matched): the same two member
+// forms give +0x58ee0 but lose the layout-sensitive 0x185be0 and 0x24cf66 (both MATCH -> near), net -1, so still held.
 // Round 171 (body only; BLOCKED-BY 0x6de50, whose member form is a contributor change, and 0x70190, whose file another
 // lane held): the first call given `&owner_object` from `s_session_owner &owner_object = *SESSION_OWNER;` 51; a
 // `c_session_state_matchmaking &` local for the matchmaking and searches calls 51; a const reference to the owner

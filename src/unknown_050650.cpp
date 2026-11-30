@@ -1205,6 +1205,19 @@ struct s_collision_result_buffer_1697c0
 // index before the ray) 124 at 1423 B: the head is then a pure register renaming (zero XMM1 for retail's XMM2, the pitch
 // axis j XMM2 for XMM1, i XMM7 for XMM5) and the yaw trig homes are swapped; a forced-ranking search of 24 single
 // decisions on it gives 103 at best, so it stays a lead (match-only: the wrapper's body by hand). Body unchanged.
+// M3 lane 11 r185 (fast screen with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH, 0x297d30 23; control 239): the pitch
+// axis by aggregate initialiser 269 (1430 B); the collision index stored ahead of the ray's scale 239; `result = true;`
+// ahead of the output copy 239; the fallback test nested (`if (!clear) { if (best_fraction > 0.f) ... }`) 239; the
+// collision arm tested `!clear` first with the success in the else 239 (the 239s the same code). Allocator reading
+// (SSE registers): the pitch axis's j value lives across the whole loop (B2..B11, 458) and is coloured after the rotation
+// block's temporaries (828 and below), which already hold XMM0-XMM5, so it takes XMM6 where retail has XMM1; the zero
+// (32, B1..B2) then finds XMM1 free (retail XMM2). All restored.
+// M3 lane 5 r264 (reduced-image screen with 0x297d30 (23), 0x297660, 0x297a50, 0x2980d0 and 0x24590 (MATCH); control
+// 239): the in-place rotation helper returning its vector 239; the pitch axis declared ahead of `clear` 239; the
+// attempt counter declared at function scope with the flags 239 (the three the same code); the pitch-axis normaliser
+// test as `<= 0.f` 219 (not closer: comiss/jb for retail's equality test, the prologue reorders, first difference
+// +0x6); the fallback copying the best direction out and normalising the output in place, re-measured, 344 (1396 B,
+// 0x297660 4). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)

@@ -4287,6 +4287,16 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // index first (59/60); the flag's bit 5 at +0xa of the 0x221810 record as a one-bit field of the existing start-flags
 // view, tested with TEST_FIELD_BIT (59/60; on main 8); the voice pointer, the voice index or the sound pointer const; the voice bound by
 // reference. On main the mode by if/else 8 (same code). Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8). A
+// forced-ranking search over 200 allocator decisions on this body finds no match (the latch's pool load is a cost-0
+// reload placed in the body's call blocks, so the pool stays live through the latch head). On the 25 form (a named
+// next index ahead of the pool read, the loop top through `sounds`; re-measured 25) the pool ranks 78 (its latch
+// definition +28 among seven candidates, the entry block +20) and takes ESI, where on main it ranks 18 and is coloured
+// last (EBP); there the search's best is 10 with the pool given EBP (the latch's result and bitmap pointer then swap
+// ESI and EDX) and 6 with two decisions. Forms on the 25 form: `sounds = g_4e637c;` re-read at the loop top 8 (main's
+// code: the hoist returns); the playback pointer named at the loop top through `sounds` for the start test 162 (561
+// B); the loop top through the macro with the named next index 8; the start test and pointer through `sounds` without
+// the named next index 29. Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

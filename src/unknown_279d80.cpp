@@ -2314,6 +2314,14 @@ void function_27dd10(void)
 // 0x28aaa0 6: the shift then follows the index step, the reload pair stays), with the shift first 2 (same code); the
 // flags shift ahead of the output step 2 (0x288570 12); the flags byte read and the pointer stepped as two statements
 // 2 (same code). All restored.
+// M3 lane 8 r255 (fast screen with 0x281b60, 0x285750, 0x288570, 0x289580, 0x28aaa0 and 0x2898b0; control 2). A
+// forced-ranking search over the scheduler gives a byte match with one decision: the flags reload raised from height 2
+// to 3 (or the other reload lowered to 1). The two reloads sit in the pass counter's increment block, after the blend
+// asm that clobbers EBX, both at the same priority (a load of height 2), so they come out in reload insertion order;
+// the `sar` that would raise the flags reload is in the latch after the join. Forms: the pass counters as a switch on
+// the component 2 (0x288570 3, 0x289580 78); the three counter resets as one chained assignment 2 (0x285750 2,
+// 0x288570 120, 0x289580 2, 0x28aaa0 2); the empty group's step as `arg_5 = arg_5 + 8` 2; the root-scale guard as
+// `!local_0 && !arg_3` 2; the output pointer as `&table[local_4]` 2 (round 60's form re-measured). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2682,6 +2690,13 @@ void function_2818e0(void)
 // of the mask test 2; the outer loop as a guarded do-while 2; the non-interpolated arm's root-offset scale moved into
 // the plain apply's else arm 2 (each the same code, every walk user matched). Re-measured the chained counter resets 2
 // (0x288570 120). All restored.
+// M3 lane 6 r262 (fast screen with 0x27dff0 and the six matched walk users; control 2): the bit-flags cursor as a local
+// of function_288572 (no caller-owned reference) 38 (0x27dff0 40, 0x285750 42, 0x288570 61, 0x289580 100, 0x28aaa0 37);
+// function_288572's inheritance pointer by value 389 (1688 B; 0x27dff0 399, 0x285750 427, 0x28aaa0 228); the
+// destination lookup returning the index or NONE, tested against NONE 374 (1699 B; every walk user 249-398); the apply
+// index named once ahead of the interpolation test and passed to both calls 2 (same code, every walk user matched);
+// pass 0 given the settings' node count directly with the count local made after it 273 (1681 B; 0x288570 374). All
+// restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

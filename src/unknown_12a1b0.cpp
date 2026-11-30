@@ -1501,6 +1501,17 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // code): `__assume(index != NONE)` at the loop body's top; the fade's duration through a `real const &` bound at the
 // guard; the walk's index declared `= NONE`; the iterator built in a `for` initialiser with the step in its test; the
 // playback definition pointer const-qualified. Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2). A
+// forced-ranking search over the scheduler gives a byte match with one decision: the count's latch reload raised from
+// height 2 to 3 (or the first index's lowered from 2 to 1); the two reloads tie at height 2 and come out in node
+// order. The conditional ring step re-measured: this MATCH, 0x21b870 MATCH, 0x21be20 24 (its index ranks 158 against
+// the element's 152: +120 from the stepped block, the element +84 from the post-join store block with seven
+// candidates referenced, so one more candidate there would give 164 against 156; 0x21b0e0 not re-measured). On that
+// step 0x21be20's state test through track_sound_get 24, that pointer named 24, the walk as a `for` with the set-up in
+// its initialiser 24, the loop on the step's result with `iterator.index` at both uses 24, a body copy of
+// `iterator.index` 24. On main's step: the promotion flags' bit 10 as a one-bit field overlaying the flags word, read
+// `!field` 2, through TEST_FIELD_BIT 2, as `field ? false : true` 2, as `field == 0` 2 (same code each); the promotion
+// index as a `short` local passed straight 9 (287 B). Restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

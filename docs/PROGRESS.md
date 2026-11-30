@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-11-30: 11028 functions match
+
+```
+matched 11028 of 11326 game functions (2333756 of 2786206 bytes, 83.76%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @Roasted-Codes's #1639: `0x13f10` match.
+
+## 2026-11-30: 11027 functions match
+
+```
+matched 11027 of 11326 game functions (2333074 of 2786206 bytes, 83.74%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 402 (#1638): `0x146660` match.
+
+## 2026-11-30: 11026 functions match
+
+```
+matched 11026 of 11326 game functions (2332598 of 2786206 bytes, 83.72%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+4 new matches, `0x54590` lost with the maintainer's OK; machine 3's `0x13d80` (lane 14) lands with these PRs, since together they gain four and lose only that one:
+- @andrewnakas's #1625, #1585, #1619: `0xb7b40`, `0xd82e0` and `0x1d3920` match, with machine 3's `0x13d80` (lane 14) in the same set; `0x54590` lost with the maintainer's OK.
+
+## 2026-11-30: 11023 functions match
+
+```
+matched 11023 of 11326 game functions (2328336 of 2786206 bytes, 83.57%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1637: `0xd0080` match.
+
+## 2026-11-30: 11022 functions match
+
+```
+matched 11022 of 11326 game functions (2327526 of 2786206 bytes, 83.54%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 401 (#1636): `0x7f930` match.
+
 ## 2026-11-30: 11021 functions match
 
 ```
