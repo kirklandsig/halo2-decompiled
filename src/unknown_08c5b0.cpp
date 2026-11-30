@@ -450,6 +450,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // given the request and reading the kind itself (through a const-qualified view of the same read) 30 (95 B, folded);
 // the controller index read ahead of the kind 5; that with the kind read passed straight to the selector 5; `changed`
 // declared first 33 (94 B); `setting` declared first and assigned from the selector 4 (same code). All restored.
+// M3 lane 1 r184 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator ledger re-read: request and
+// kind both 20 from the entry block alone (n5), the request ahead on its stamp, 8 against 6), all with the existing kind
+// read: the stored setting bound to a `long &` (no old-setting local) 15 (90 B); a pointer to the stored setting with the
+// old-setting local 15 (90 B); the selector given the payload by const pointer 4 (same code); the selector seeded
+// `setting = 1` with the kind arm's if/else kept 34 (102 B); the kind read through the request's own address, the index
+// read plainly, 4 (same code). Re-measured: `setting` declared first and assigned from the selector 4. All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
