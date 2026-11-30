@@ -2507,6 +2507,18 @@ struct s_actor_looking_structure_view
 // &forward)` with the clamp as an if and `score = fraction * score` 128 (928 B); the i term first, then `+= k + j` 124
 // (928 B); `i + (k + j)` in one expression 142 (928 B); no `structure` local (the global read at the count and the
 // pointer) 144 (927 B). Restored.
+// M3 lane 15 r161 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the pathfinding
+// pointer through 0x298c30's file's existing forced-inline structure getter (declared here) 37 (first +0x55); a pointer to
+// the actor's location for the sector index, origin and output index (seven uses) 243 (899 B); the result declared after
+// the pathfinding lookup 32 (first +0x30); the loop test written `i != 8` 60; the selected direction bound by `vector3f &`
+// 23 (same code). A const pathfinding pointer does not convert to the header overload. Restored.
+// M3 lane 6 r260 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Retail's
+// products pair the up axis's j with the candidate so that the candidate's k comes ahead of it and the candidate's i
+// and j behind it, so the score was written to set the candidate's k (or j) apart in a statement of its own: the k
+// product first, then `+= j + i` 142 (928 B), then `+= i + j` 142 (928 B); the j product first, then `+= i + k` 128
+// (928 B), then `+= k + i` 128 (928 B). Lane 3 r277's merged helper (sine, dot, cosine) re-measured 6 with 0x296e60
+// 239 -> 295, and on it the k product first then `+= j + i` 56, then `+= i + j` 56, the j product first then
+// `+= i + k` 60 (0x296e60 295 in all three). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

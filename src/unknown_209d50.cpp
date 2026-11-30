@@ -417,6 +417,17 @@ static inline void *function_xc5914d(long thread_index, short size)
 // in the arm 83 (277 B), with the result set in an else arm 90 (277 B); the allocator taking a thread pointer looked up
 // once, volatile-free 106 (253 B: the pool data is no longer re-read per allocation), with the volatile home 101 (294 B),
 // volatile-free with `result = NULL` first 104 (255 B). All restored.
+// M3 lane 15 r161 (h2m fast with 0x2099f0, which stays matched; control 12): the two index slots as plain `short *` /
+// `long *` pointers with the volatile home 12 (same code), volatile-free 95 (266 B); the init block storing the expression
+// index ahead of the argument-index clear 23; the argument index read once into a `short index` for the count test, the
+// type lookup and the element 12 (same code); the expression node named in the type test and read again for the step
+// after the call 83 (283 B: the node is held across the call). Restored.
+// M3 lane 12 r204 (fast screen with 0x2099f0, which stays matched; control 12): the thread, frame and node through the
+// script runtime header's own types (thread lookup, frame reference and `expression_node_index`) with the volatile
+// home 12 (same code), volatile-free 95 (266 B), volatile-free with `result = NULL` ahead of the call 83 (277 B); the
+// expression index read once into a `long expression` for the type test, the call and the update 91 (293 B); re-measured
+// the memcpy result copy volatile-free 95. Diagnostic (a compiler setting, never kept): the volatile-free body with
+// global optimisation off 110 (252 B). All restored.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

@@ -370,10 +370,7 @@ long function_23f260(long player, long excluded_team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
-typedef bool (__stdcall *score_compare_player)(long, long, const void *);
-typedef bool (__stdcall *score_compare_team)(word, word, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, score_compare_player compare, const void *context);
-void sort_2byte(void *unused, word *elements, unsigned long count, score_compare_team compare, const void *context);
+#include "array_sort.h"
 
 /* whether the current game engine plays in teams */
 PRIVATE inline bool score_has_teams(void)
@@ -392,66 +389,6 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// score 4: only the load order of criteria and fallback in the two sort
-// contexts differs (retail loads criteria first). Aggregate initialization and
-// the statement order keep the same code. Permuter: 372 tries in 600 s, no
-// lower form. GB20 (20 fast trials + 1 diag, 0x15b330/0x23f6e0 MATCH): ctor init-list 4, rev init 4;
-// init helper 4; make-by-value 114; template sort 202; shared single ctx 13 (fr=0x10 vs 0x18);
-// fallback cond/byte expr 98; inline switch criteria 4; explicit pad byte 4; count before ctx 4;
-// addr criteria diag 4; const ctx 4; ctx ptr reversed store order 8 (still loads fallback first);
-// both ctx at top 4; decl-then-assign criteria 4; local fallback 188; /Ob1 diag 41; rename a/z or z/a 4;
-// criteria after counts 27; ctx via ptr 4.
-// M3 lane 16 r198 (H2M_FAST): the load order follows whether `fallback` is captured: with its address passed to the
-// sorters its load is placed ahead of the criteria reload whatever the statement order (both context stores
-// reversed: 8, the loads still fallback first, the stores follow the source); with any other scratch the loads are
-// retail's. An unused `bool scratch;` passed to both sorters 2 (only the scratch's address differs: retail passes
-// fallback's own argument slot, ours a free frame byte; the packer refuses the argument slot because the scratch
-// interferes with fallback), `long scratch;` at function scope 14 (frame 0x1c), one `long` scratch per sort 14;
-// criteria address-taken 4, with the stores reversed 8. Diagnostics: &mode for both sorters gives retail's load order
-// (171, frame changes); the sorters with `(void)unused;` drop the argument (200) and with a const reference to it
-// keep their match and 4 here, so the capture comes from the sorters keeping their first argument.
-// HELD (needs another lane's file): the two sorters passing their unused first argument on to their partition sorters
-// (an unread first parameter there) instead of the dead `void **unused_reference = &unused;` local make this a byte
-// MATCH with &fallback unchanged (fast, and a full check: nothing lost, both sorters and both partition sorters still
-// match, 0x18dc90 295 -> 280, 0x260670 422 -> 421), but 0x19c7e0 rises 108 -> 149 (375 B: its stack parameter moves
-// into a register once &flagged_count is no longer captured; a separate scratch there, as retail passes, is also 149).
-// Held as a patch until 0x19c7e0's file is free.
-// M3 lane 4 r270: the same change re-measured on a later main is a MATCH with 0x19c7e0 unchanged at 65 (fast and
-// plain checks over the sorters and their callers agree; 0x18dc90 295 -> 280, 0x260670 422 -> 421), but it is HELD at
-// review: retail's calls into the partition sorters (0x13de6c, 0x13dfbb) push three arguments and pass the low end in
-// EAX, so nothing in retail shows a forwarded first argument; the unread parameter would be there only for its effect
-// on this caller. A form without a new parameter is still open.
-// M3 lane 3 r321: the instruction scheduler ranks each load by height plus successor count: fallback's load has three
-// successors (its store, the count load that reuses EAX, and a memory edge to the sort call, which is handed its slot)
-// against two for criteria's, 48 vs 47; retail's order is the 47/47 tie, so retail's sort call has no memory edge to the
-// slot it passes while the sorter still keeps that stack argument. Sorter forms without a new parameter, in place of
-// the address-taking local: a dead by-value copy of the parameter 200 (the argument is dropped, 737 B), `(void)&unused;`
-// 200 (dropped), both sorters as member functions of an empty record with the scratch as their unread `this` 200
-// (dropped). On the held forwarded form, a plain uninitialised swap temporary per call (`long` for the players, `word`
-// for the teams) in place of &fallback is a byte MATCH too: the temporary is never live, so the packer lays it over
-// fallback's argument slot by itself (the same temporaries with main's sorters: 20, the frame grows). Held as a patch
-// with the forwarded form. 0x132d60, 0x173130 and 0x215900 keep their match with such a temporary under either sorter
-// form, so they do not tell the two apart.
-// M3 lane 2 r161 (h2m fast with both sorters, MATCH): caller-side forms with &fallback unchanged: the contexts' fallback
-// read through a `bool const &` 4; the team context's criteria and fallback taken from the player context 16; the team
-// context copied whole from the player context 16; the player context filled ahead of the player loop 242 (738 B); the
-// contexts' criteria read through a `const byte *const &` 4. Reading: with fallback captured its load is a plain memory
-// load placed ahead of criteria's spill reload; in retail both are reloads in source order.
-// M3 lane 14 r167 (h2m fast with both sorters MATCH; control 4): both contexts from an aggregate initialiser 4 (same
-// code); the team context filled at the head of the team block 125; each sorter handed its context's own fallback
-// member as the unread first argument 2 (retail's load order; only the passed address differs from retail's argument
-// slot, like the separate scratch); a null first argument 181; the criteria pointer as the first argument 201 (737 B).
-// Retail reading: retail's sort_4byte never reads its first stack argument (it pops it with `ret 0xc`), so a match
-// needs a sorter whose first parameter is kept at the call but is neither read nor address-exposed.
-// M3 lane 11 r181 (fast screen with both sorters; control 4): both sorters' first parameter as a const pointee (with a
-// const pointer to it in place of the address-taking local) 4 (same code); the fallback parameter const-qualified 4
-// (same code); each sorter handed its own context's address as the first argument 47. Sorter diagnostics: the scratch
-// read through the first parameter into a dead local 200 and a reference bound to its pointee 200 (both drop the
-// argument, like the dead by-value copy), so only an address or a call argument keeps the parameter.
-// M3 lane 11 r182 (fast screen with both sorters and 0x13e0e0; control 4): the team scan as a plain one-step loop 4
-// (the same 754 bytes: the four-way body here is the compiler's unrolling of it); the player context's fallback read
-// as `*&fallback` 4; the criteria pointer const 4; both counts cleared in one chained assignment 6; an uninitialised
-// long scratch passed to the player sort in place of &fallback 16 (main's sorters). Body unchanged.
 // @retail 0x23f3e0
 void function_23f3e0(s_score_display *display, long mode, bool fallback)
 {
@@ -468,7 +405,8 @@ void function_23f3e0(s_score_display *display, long mode, bool fallback)
 	s_score_sort_context player_context;
 	player_context.criteria = criteria;
 	player_context.fallback = fallback;
-	sort_4byte(&fallback, display->players, display->player_count, function_23fbe0, &player_context);
+	c_array_sorter sorter;
+	sorter.sort_4byte(display->players, display->player_count, function_23fbe0, &player_context);
 	for (long i = 0; i < display->player_count; i++)
 		display->player_ranks[i] = (char)function_23fc40(mode, display->players[i], display);
 	if (score_has_teams())
@@ -487,7 +425,7 @@ void function_23f3e0(s_score_display *display, long mode, bool fallback)
 		s_score_sort_context team_context;
 		team_context.criteria = criteria;
 		team_context.fallback = fallback;
-		sort_2byte(&fallback, (word *)display->teams, display->team_count, function_23fc10, &team_context);
+		sorter.sort_2byte((word *)display->teams, display->team_count, function_23fc10, &team_context);
 		for (long j = 0; j < display->team_count; j++)
 			display->team_ranks[j] = (char)function_23fd10(mode, display->teams[j], display);
 	}
