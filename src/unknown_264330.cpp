@@ -1124,6 +1124,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // The walk's index read at every use through an inline accessor returning it as a one-long record by value (the form
 // that gave 0xbd090's copy): on the out-of-line body 474 (1660 B), on the rebuilt body 564 (1732 B); the actor index is
 // still pushed in both.
+// M3 lane 15 r163 (fast screen with 0x1e34e0, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all but 0x1e34e0
+// MATCH each run; control 404 at 1624 B). Lead, not kept (a local aggregate that only groups three flags, match-only):
+// sample, update and sampled_one as the members of one local aggregate 394 at retail's 1616 B and frame 0xa0 (first
+// +0x6; the members are scalar-replaced, update still takes BL and the actor index is still a stack argument); that
+// with the existing 0x26be00/0x26be30 walk 441 (the walk alone re-measured 443). Diagnostics (volatile locals, restored
+// at once): the three flags volatile 428 (1628 B); the flags, the next link and the index volatile 443 (1624 B, frame
+// 0xa0): the actor index is still loaded from its stack home, so 0x1e34e0 stays 25 in each.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
