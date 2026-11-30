@@ -300,6 +300,13 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // by an if/else-if chain (NULL, the shared state, the indexed state) 25, on the at-each-use form 2; the second stick's
 // absolute offset also written at each use (both sticks alike) on the at-each-use form 2 (all the same code). Only the
 // two hoisted constant loads differ in each 2.
+// M3 lane 16 r205 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): the first absolute offset as a
+// ternary negation (`offset < 0.0f ? -offset : offset`) 501 (2040 B), `offset > 0.0f ? offset : -offset` 501, both
+// sticks that way 564 (2076 B); the first absolute offset taken right after the first offset (ahead of the second
+// offset and the magnitudes) 334 (2016 B); offsets and magnitudes per stick (first offset, first magnitude, second
+// offset, second magnitude) 25 (same code). On the fabs-at-each-use 2 form the allocator numbers 1.0 candidate 37 (27
+// references) and the scale as candidate 112 (4 references), both live through the loop; a forced-ranking search
+// (12 single decisions) leaves the two entry loads, the first difference, in the first scheduler region.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

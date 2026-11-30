@@ -1016,6 +1016,11 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // each use, no coordinate pointers, 18 (the free list changes but still holds four); the size as `real const` 2; the
 // alpha product written `255.f * value` 2; the alpha byte as `byte const` 2; the size local renamed 2 (same code
 // each). All restored.
+// M3 lane 12 r204 (fast screen with 0x254490 4 and 0x254200 MATCH; control 2), aimed at the two missing real values: the
+// last quad's offset split into a width for x and a height for y, the height a copy of the width 2 (the copy is
+// coalesced: same code), that copy declared after the point pointers 2, the height from its own ternary 106 (2272 B:
+// two values computed); the first quad's second texture call through the plain device export 375 (2192 B), its first
+// texture call that way 369 (2209 B: the inlining changes). The two reloads stay swapped. All restored.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {

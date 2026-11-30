@@ -1002,6 +1002,11 @@ void function_176a0(byte *state, s_packed_shader_range const *range)
 // `real *zero = out + 2` pointer chained `zero[0] = zero[1] = 0.0f` in 12 and 13 2 (0x19ca0 130); that with 0x19ca0
 // testing the loop-top word 2 (0x19ca0 193, 1235 B); the 12/13 zeros as `memset(out + 2, 0, 2 * sizeof(real))` 85
 // (716 B, integer stores; 0x19ca0 keeps its match); cases 5-8 placed after case 20 76 (the block layout moves).
+// M3 lane 16 r205 (reduced-image screen with 0x19be0/0x19ca0, both MATCH each time): one exit (the first branch's `return true;`
+// dropped) 2 (same code); cases 12 and 13 placed after case 20 92 (724 B); case 18's zeros in an order different from
+// case 14's (eval [4][c][8], [8][4][c], [8][c][4], [c][4][8], [c][8][4]) 25/6/99/6/101 (the 99 and 101 forms at 732 B,
+// 14 and 18 no longer merge), the same with the 12/13 zeros ascending 6/6/6/6/6; `default: __assume(0);` placed above
+// case 12 or above case 15 2/2 (same code).
 // @retail 0x1b2c0
 bool function_1b2c0(byte const *state, real *out, long index, long component, long texture, long mode)
 {

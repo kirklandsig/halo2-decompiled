@@ -423,6 +423,9 @@ void function_22fba9(c_class_1473c9 *screen)
 // their own) around the model loop 70 (419 B), around the bitmap loop 23 (same code), around both 70 (419 B), around the
 // block-18 inner loop 91 (421 B); the model guard with `long i = 0;` above the pane lookup 25 (the 25 form's code). A
 // forced-ranking search of 40 decisions found nothing below 23. Restored.
+// M3 lane 12 r204 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the bitmap loop's null test as
+// `if (!bitmap) continue;` 23; the block-24 loop's so 23; the block-18 inner loop's so 23; all three together 23; the
+// block-18 element bound as an `s_widget_block_18 &` passed by address 23 (all five the same code). All restored.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

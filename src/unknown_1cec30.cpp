@@ -3312,6 +3312,14 @@ struct s_1cf531
 // packer on the 7 form: the final interferes only with local_14 and joins the rsqrt temporary's slot; it reaches 0x30
 // only when ordered ahead of that temporary (four references) or interfering with it while local_13 is not live in its
 // scope. All restored.
+// M3 lane 14 r171 (fast screen with 0x1d0770 MATCH; control 2; lane 14's 7 form re-measured 7, local_13 corrected and
+// scaled in place re-measured 23): on the 7 form, the reference bound ahead of the copy and the copy written through it
+// 7 (same code: the copy store still lands after the pushes); on the 7 form, the block-local final opened ahead of the
+// scale factor's call 7; the correction and the final both written into the reference-bound local_13, which is then
+// passed to the call, 23 (908 B: the reload is a separate movaps hoisted above the fstp); the correction as a named
+// hkVector4 object 2 (scalar-replaced, same code); the copy by operator= and the velocity work in a block closed after
+// the correction, with the final a new object after the scale call, 93 (910 B: the copy is forwarded from local_7).
+// All restored.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {
