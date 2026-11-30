@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-11-30: 11028 functions match
+
+```
+matched 11028 of 11326 game functions (2333756 of 2786206 bytes, 83.76%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @Roasted-Codes's #1639: `0x13f10` match.
+
 ## 2026-11-30: 11027 functions match
 
 ```
