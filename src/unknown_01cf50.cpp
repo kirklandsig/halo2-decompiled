@@ -4886,19 +4886,12 @@ void function_2dd30()
 short function_1358c0(short format);
 void *function_135a30(s_type_7ba8e9 const *bitmap, short mipmap_index, short x, short y);
 
-// score 191 (was 195), fast build (b6M walk, 11-06): the surface read for front_value is the depth-stencil
-// surface (retail 0x13fad loads device + 0x1a08 and 0x13fb3 tests it; it was GetRenderTarget, device + 0x1a04),
-// and the explicit BlockUntilNotBusy call is gone (retail has the one call at 0x14049, made by the inlined
-// LockRect). The right and bottom limits are compared as 32-bit sums (0x13f44 add, 0x13f52 cmp) before the
-// short result is formed; the soft display filter is read as a byte (0x1411d, 0x14169, 0x14175); the bitmap's
-// format is read again before the pitch call (0x1407f) instead of kept in a local. The 64-bit frame counter
-// at the end matches. Still differing: retail copies the screen rectangle to the frame as two dwords (0x13f37,
-// 0x13f46) and reads the left and right edges from the registers but the top and bottom from the copy
-// (0x13f4a, 0x13f60); ours keeps all four in registers, and the frame slots after it sit four bytes apart.
-// Tried (fast build): the old 16-bit sum compare (192), the rectangle read straight from the global (196),
-// a named rectangle type for the copy (198), the global's two dwords as an s_buffer_pair (199, casts the
-// global's address), swapping the two filter stores (194), keeping the format local (193). The (byte) cast on
-// front_value stays: retail tests a byte (0x13f9f), but the callers declare (long, long), so the type is not changed.
+// MATCH (Roasted-Codes, #1639, batch r1102): the screen rectangle is copied whole into a local short_rectangle2d
+// (top, left, bottom, right: the global's first member holds the same four shorts), the right and bottom edges are
+// clamped in place against the 32-bit sums, each row is addressed as source + y * Pitch, and the two filter-cache
+// stores are written in address order. From the earlier notes: the surface read for front_value is the depth-stencil
+// surface (device + 0x1a08), the one BlockUntilNotBusy call is the inlined LockRect's, the soft display filter is
+// read as a byte, and the (byte) cast on front_value stays because the callers declare (long, long).
 // @retail 0x13f10
 void function_13f10(long bitmap_value, long front_value)
 {
