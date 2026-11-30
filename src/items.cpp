@@ -2224,6 +2224,13 @@ struct s_item_flags_view_10b850
 // `& 0x100` 880 (4076 B); the attached test as a mask `& 0x20000000` 878 (4078 B); the object flags read once into a named
 // dword for both entry tests 813; `(bool)` on the 0xc1 test 813. Retail's entry results all go to one stack byte
 // (frame offset 0) and the flags dword is read again after each store, as if that byte were a memory-resident bool.
+// M3 lane 5 r262 (h2m fast with 0x10b360, 0x10d710, 0x10d5f0, 0x10c880; control 813). Reading: the two entry tests, the
+// flags_c1 test and the carrier result all store to that one byte (the original [esp+8]); only the carrier is read
+// back, so the three earlier stores are dead in retail. Forms: one bool assigned in turn by all four 813; the two entry
+// tests in named bools 891 (4064 B); `default: break;` in the first collision-type switch 813; the floor, slow and
+// surface bools declared bare ahead of the collision call 813 (the 813s the same code); the existing noinline taken
+// off the two-point ray test and that function called for the ray 889 (4066 B; it is then expanded in 0x1c8df0 too,
+// 450). All restored.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
