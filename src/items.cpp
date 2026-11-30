@@ -1081,6 +1081,13 @@ struct s_item_collision_bsp
 // 188 (main alone 190); on the lead: the no-instance arm's plane as an aggregate copy 307 (1396 B),
 // plane_distance_to_point 234, vector3f_add_scaled 235, both 234; distance, offset and position declared at the top of
 // the marker block (lead and the 197 form) unchanged.
+// M3 lane 6 r263 (h2m fast with 0x10d710 and the four matched file peers; control 190). Allocator reading: the surface
+// plane's i, j and k are each one web over both arms and the join (rank 148, XMM0..XMM2), so they hold those registers
+// through the whole instance arm, and the plane's own i, j, k (rank 54, that arm only) take XMM5, XMM4, XMM3; retail
+// gives the plane's j XMM2 there. Forms: the instance normal through the existing function_2477b1 on the matrix's
+// rotation (matrix_transform.h included) 193 (retail's plane j, k, i load order, other colours); the instance d as one
+// expression 203; the instance d started from the scale term 195; the no-instance arm copying the normal as a vector
+// member and then d 293 (1390 B); function_2477b1 with spin.k scaled in each arm 200 (1358 B).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1572,6 +1579,12 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // 155 at 848 B and frame 0xb4, with the lead 155; on that: 0-7 dead initialised longs at the top with 0-3 redundant
 // parens on the dot's j product 155/154/154/170 at every count; `TEST_FIELD_BIT(item->flag0)`, the forward pointer first,
 // both pointers ahead of the default tests, ternary defaults, `up` declared at the dot 155 each.
+// M3 lane 6 r263 (h2m fast with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10b850 and 0x10b4d0; control 130). Rank reading:
+// each alignment product ranks by its base pointer plus the field offset, so facing+8 always outranks facing+4 and the
+// plain facing (i) ranks lowest, whatever the spelling. Forms: the marker call's result named in a bool ahead of its
+// test 130; one named marker-position pointer for both defaults 130; the facing vector copied into a local for the
+// dot 219 (886 B, the copy goes through memory); the old vector copied into a local 214 (883 B); the forward pointer
+// declared ahead of the old pointer 130 (same code).
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {

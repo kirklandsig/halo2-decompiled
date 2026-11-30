@@ -5982,6 +5982,25 @@ struct s_damage_object_creation
 // 79 with only ESI free and takes it, and object_index falls back to stack reloads.
 // The node-state 0xff written as `(byte)NONE` 167 (same code), with the for/break search 223; the detached mask as a
 // dword 167 (one line moves), with the for/break search 223.
+// M3 lane 7 r247 (H2M_FAST with 0xdb810/0xdbb40, both MATCH each run; control 167, aligned 41; allocator ledger re-read
+// block by block). The entry block's ten values are the six it references plus four that are live from the entry: the
+// first mask's parameter and the constants 0xffff, 0 and 1 (a constant's range starts at the common dominator of its
+// uses, which is why 1 counts there and NONE, first used after the section loop, does not). Both masks' zero-extensions
+// are hoisted into the loop's preheader as values; the second gets no register and is read again at its use, which is
+// retail's `movzx` inside the loop, but it still counts in the second test's block (bit 50 against info 48). Two
+// diagnostics give retail's section registers and the next 100 instructions with it: one more value defined in the entry
+// block (the detached mask zeroed at function scope: info 52; its store then sits in the entry block, 208 at 799 B), or
+// the second mask's zero-extension kept out of the preheader (a volatile read, removed at once: bit 46; 107 at 811 B,
+// first +0xc4, the first 123 instructions retail's). Natural forms that leave the code as it is (167): the tag index named
+// once; ten spellings of the second test (mask first, `!= 0`, `(dword)` or `(long)` of the mask or of the bit,
+// `& 0xffff` on either or both masks, a `word const` read through the parameter's address); the object or the definition
+// through file-local inline getters with an unused type or group argument. Other forms: `info && object_index != NONE`
+// 171; the section index named and zeroed ahead of the info test or at the top, the loop without an initialiser, 161 at
+// 808 B (first +0xa, aligned 108: the index takes EDI across the lookup call) or 217 when declared after the lookup; the
+// object through the existing datum getter 275 (847 B). An escaped address of the second mask (diagnostic, an extra call
+// at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
+// NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
+// node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

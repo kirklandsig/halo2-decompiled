@@ -794,6 +794,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // 235; the zero-axis dot tested in place without its named real 235; the rotation's cross declared ahead of its dot
 // 235 (all the same code); the angle computed ahead of the `limited` copy 245; the double fallback storing forward
 // before up 236 (1243 B).
+// M3 lane 7 r247 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235, aligned 209). The CC0 Halo CE text
+// of the engine's routine that turns a vector about a unit axis (projection = dot(axis, vector) * (1 - cosine); three
+// named cross terms `n.k * v.j - v.k * n.j`, ...; rows i, j, k written `cosine * v + projection * n - sine * cross`): as a
+// forceinline file-local helper called (&limited, &axis, sine, cosine) with the projection through dot3f(n, v),
+// dot3f(v, n), shape_dot(*n, *v) or shape_dot(*v, *n) 271 each (1250 B, the same code); its statements written in place
+// with the projection through dot3f(&axis, &limited) 237 (1243 B, aligned 186), through shape_dot either way 234 (1243 B,
+// aligned 187). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2349,6 +2356,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // kept with no normal pointer 529 (2046 B). Operand orders on the lead (same code, 279 each): the height summed
 // settings-first, the final projection as shape_dot(relative, normal), the inner dot with direction first in each
 // product; the inner dot with the i product written first 279 (aligned 98).
+// M3 lane 7 r247 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned 213).
+// Homes re-read: retail's count has the frame's bottom cell and the three indices its top 12 bytes (not one record), and
+// the component is spilled into the dead home of the request argument. A plain `long count = 0;` declared first (ahead of
+// the component lookup, the first read of `request`) 530 (2092 B; 0x1f19c0 drops to 11), with the index array first as
+// well or ahead of it 530 (same code), with the bit-3 helper at both settings tests 549 (2108 B; 0x1f19c0 11); the
+// volatile count declared first 412 (2089 B, aligned 212; one point, not kept). Every plain-count placement is coloured as
+// one candidate and costs the matched caller. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

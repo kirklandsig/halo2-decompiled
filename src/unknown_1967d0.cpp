@@ -577,6 +577,9 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // typed local copy of the update parameter used throughout 3, of the record parameter 3, both 4, the update copy
 // declared ahead of the indices 3; the entry blocks through a pointer to rows of eight named in the group loop 404
 // (1775 B), the same view written inside the call 3. Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x198540 MATCH; control 3): the body's three indices as `dword` 3 and as `int` 3; the
+// apply helper's index as `dword` 3, its count as `dword` 3, both as `int` 3 (the same code each: the index type does
+// not reach the temporaries' numbering). Body unchanged.
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {

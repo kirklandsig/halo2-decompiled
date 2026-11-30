@@ -1189,6 +1189,21 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
 // position as three statements x, y, z 6 (same code); a named versine in the three shared products 115 (849 B); zy
 // computed ahead of the up.k store 18. Restored (the 6 form is match-only). A second search over 32 height and ready
 // decisions on the cosine reload, the x87 product's loads and the cosine store left 6 (the first spot is not one decision).
+// M3 lane 5 r265 (fast screen with 0x3bf00 and 0x4d640 MATCH). Lane 14 r167's 6 form rebuilt 6. Scheduler reading of
+// its two spots: up.j's subtract (height 2 plus 1 successor) loses to the left.k store (3 plus 1), whose chain runs
+// through the zero to the first position store, the last code-generation tuple of the 81-tuple region; with that
+// store outside the region the tie would go to the subtract (lower index) as in retail. The cosine reload is ready two
+// cycles after the x87 sine load. On the 6 form: the cosine bound to a const reference for the forward.i diagonal 8;
+// the cosine bound to a reference 8 (the reload one cycle earlier, still behind the x87 load); the sine bound to a
+// reference 8; the heading as a real 55; the angle as a real 165 (849 B); the offset or the heading cast to double 6
+// (same code); the position zeroed right after the scale 186, ahead of the zy product 28; coalescing copies (a second
+// sine, angle, axis pointer or zero) 6; a second zy for up.j 115. LEAD, match-only: the 6 form with the offset local
+// declared double (added to the double heading) 3 at 845 B: the conversion is one more code-generation tuple, so the
+// first position store leaves the region and up.j's subtract goes first as in retail. Left there: the cosine reload,
+// ready two cycles after the cosine store, against the x87 sine load one cycle after it (with the cosine's cell
+// address-taken through a reference 5; the trig pair as an aggregate or an array 93, 819 B; the cosine computed first
+// 19; the angle sum's operands swapped, the heading declared ahead of the offset or the axis pointer read first, 3
+// each); a forced-ranking search over 60 single decisions on that form found nothing below 3. Body unchanged.
 // @retail 0x3c650
 void function_3c650(byte const *state)
 {
@@ -1356,6 +1371,11 @@ s_3c9a0_matrix g_4c1b68;
 // clamp as a conditional expression 291 (same code); the offset (+0xa8) read at its one use with no local 339 (1319 B);
 // the distance's sign flip as unary minus 291 (same code); the height (+0x84) read at both uses with no local 334 (1322
 // B); the far corner's x (+0x88) read at each use with no local 300 (1441 B). All restored.
+// M3 lane 5 r265 (fast screen; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the scale
+// stored after the position 291; the camera copy const 291; tangent2 const 291; the width scale's last product as
+// `distance * width_scale` 291 (the 291s the same code); the camera read from g_485618 at each use with no copy 332
+// (1325 B). Reading: retail's near_y/far_y share one cell and near_x/far_x another, and its corner sums read the near
+// corners back from g_4c1b08 while far_x comes from its cell, the reused-pair shape. Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
