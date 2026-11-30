@@ -998,6 +998,10 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // and assigned in the loop 47; stored after the update call 40 (not kept: a statement order, and it adds an ebp home for
 // the index where retail has none); the iterator declared at function scope 47; the loop test written `!= NULL` 47; the
 // stored copy read from the iterator ahead of the index local 47. The product is still shared.
+// M3 lane 7 r246 (h2m fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase helper's arms swapped with
+// the test negated 47; update's zero test written `!value` 47; update defined ahead of erase (erase declared first)
+// 47; the index local `long const` 47; the flag read once through a const pointer to the parameter 47. The product
+// is still shared.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1729,6 +1733,13 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // named local for the append and the busy query 32 (same code); the vector declared at the top of the actor loop 32
 // (same code); the unit lookup above the zero count 36 (r205's form again); the iterator set up ahead of the seat-count
 // test 52; the leave type in a local set to 0x1d and raised to 0x1e by `if (load)` 59 (850 B).
+// M3 lane 4 r278 (fast screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32). Allocator
+// reading: the append's scaled index (priority 168) takes ESI first; the sign-extended count feeding it (84) then takes
+// ECX as the first free register, where retail's takes ESI (a forced decision giving it ESI 29, EDX 31; the
+// iterator's actor-index load, coloured later at 56, wants ECX). Forms: the request and the slot declared in the
+// chosen-seat block 190 (the frame changes); the best seat index declared ahead of the best score 32 (same code); the
+// parent compared seat-first 33; the squared distance through dot3f 32 (same code); the slot's flag pairs set by
+// chained assignments 32 (same code).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

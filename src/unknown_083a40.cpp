@@ -1149,6 +1149,12 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // ahead of its type and index 37; its source as `(&collection->players[i])->key` 32 (same code); the last record's two
 // source reads after its index and type stores 37; the last record's fields stored straight from the source 106
 // (1053 B); `occupied` declared ahead of `slot` 32 (same code). Swap order restored to main's.
+// M3 lane 11 r185 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied key copied
+// from the occupant record's own address (`&collection->players[i]`) 28 (same code); the conflict scan ending on
+// `!conflict` in the loop condition in place of `break` 310 (1077 B); the swap test written `slot != i && slot != NONE`
+// 322 (1091 B). On the swap callee as (collection, player, update, other) (re-measured 32: the swap call retail's row for
+// row; left the occupied key sum, which then lands in ECX, and through it the last record's reads): the occupied key from
+// `&collection->players[i]` 32 (same code); an occupant pointer named ahead of the occupied update 40. All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

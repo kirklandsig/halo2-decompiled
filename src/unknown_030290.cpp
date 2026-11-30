@@ -804,6 +804,11 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 // Diagnostic: on the `valid` form, n unused locals give 193 but 200 (971 B) at n = 15..18 and 125 (955 B) at 19; r289's
 // recipe (direct inverses, nested forward wrapper, two-element view array, reverse point in `b`) with this tail and the
 // bool return matches at n = 27..29. Body unchanged.
+// M3 lane 4 r278 (fast screen with 0x30bf0, 0x30710, 0x4ff50 and 0x4f7e0; control 187, 0x4f7e0 325 as in the full
+// build). Forms: both perspective factors as `fabs(z) < epsilon ? 0 : 1 / z` with no inverse locals 304 (887 B); the
+// negated deltas as `-(scale->x * dx)` 187 (same code); the displaced point declared at the top 187 (same code); the
+// unit factors initialised at their declaration with no orthographic else arm 258 (903 B); the scale default resolved
+// inside the negate arm 219 (969 B). Body unchanged.
 // @retail 0x30830
 bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {

@@ -1173,6 +1173,13 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // local_17++)` 681 (2829 B); the active test as `0.0f < local_2->field_48` 265 (same code); the hit flags declared ahead
 // of the minimum 265 (same code); the output zero stored after the hit flags 265 (same code); the success flag declared
 // after the object and tag lookups 276 (2875 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading: retail
+// negates a fresh read of the half width for each of the last two corners (`xorps; subss [ebp+0x14]` twice), so its
+// corner stores are in the alias group of the tag-block loads, which needs the point array's block open where the
+// tag-block pointer is formed. Scope forms: the point array at function scope alone 539 (on this body); the ray vector
+// declared outside the ray loop 265 (same code); the three basis vectors at function scope 265 (same code); the root
+// output declared first in the steering block 265 (same code). The active arm's up pointer assigned before the forward
+// pointer 618 (2910 B).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

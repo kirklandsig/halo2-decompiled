@@ -1408,6 +1408,13 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // through a `vector3f const *` view of the move output's velocity 14 (same code); diagnostic, this file's 0x1c4b00
 // declaration with `vector3f const *` pointers 21 (0x119020 141: a different overload, so the calls bind elsewhere).
 // Still BLOCKED-BY 0x1c4b00 (its bool formal, held) and 0x1ec690 (a stub of 2140 bytes in retail).
+// M3 lane 15 r163 (control 14, first +0x2c7; no new source form). Reading of the 14 rows: retail's +0x88 copy is the
+// plain two-register aggregate copy (i and j loaded ahead of the first store, k after it), which needs the move
+// output not to be captured, and its force is a byte spilled at +0x14 and pushed as a whole dword, which needs
+// 0x1c4b00's last parameter `bool`. The move output's address goes through 0x1e55d0 to 0x1ec690, a stub built
+// without link-time code generation, so the link has to treat it as captured: BLOCKED-BY 0x1ec690 until that function
+// is written. The bool formal stays held: one of 0x1c4b00's declarations sits in src/unknown_1cec30.cpp, another
+// lane's file this round.
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {

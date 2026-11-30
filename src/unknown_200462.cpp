@@ -457,6 +457,13 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // stepped x named where it is computed and stored back 87 (852 B); the interface record's five stores moved ahead of
 // the x step 91 (852 B), only its two copies moved there 42; the first pass's bitmap entry pointer written into its
 // sum (no local) 12, on main 14 (same code). All restored.
+// M3 lane 7 r246 (h2m fast with 0x2008fc, control 14). Allocator reading: the pair is the half-height copy that becomes
+// `h + y` (pass 1) and the draw block's piece of the stepped x split from the advance web (pass 2), both 162 (nine
+// reference units in the draw block of 18 candidates); on the tie the higher creation stamp colours first, the copy's
+// 240 against the stepped x's 234. Forms: the four corners through the existing cross-file point2f_set 14 (same code);
+// the default bounds declared at the draw loop's top 35; each loop with its own `long` index in its header 38; the
+// visibility mask a `long` 14; the pulse pointer formed ahead of the bitmap record pointer 14 (both the same code). All
+// restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
