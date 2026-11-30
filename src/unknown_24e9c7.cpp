@@ -845,6 +845,15 @@ struct s_24e9c7_points
 // (masked 92); across j computed ahead of across i 125; the size written `1.0f + placement->size` 125; up y written
 // `-(result * forward_j)` 125; the side products written across first 125 (the last four the same code); the side
 // point computed ahead of the up point 139 (738 B). Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x22a664 and 0x24e59f, both MATCH; control 125, aligned 87). Frame reading (slots keep
+// creation order here): first bitmap 4 refs, result 3, kind 2, bitmap index 2, then the 8-byte back point (only its y
+// stored, at -0x14) and the bounds and points; retail's 8-byte cell is the second slot (its y at -8 carries the early
+// across j product, then the scaled side's j). Forms: the side pair set to the across products and scaled in place,
+// re-measured 139 (742 B); that with the side as a vector2f scaled through planar_scale 134 (752 B); the across pair as
+// a vector2f and the side from it through planar_scale 154 (756 B); the across pair as the perpendicular `{ -forward_j,
+// forward_i }` scaled by the size through planar_scale (the negation then comes first, as retail) 139 (742 B), with the
+// side products written vector first 139 (same code); one side vector set to the perpendicular and scaled twice through
+// planar_scale (size, then half width) 144 (745 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

@@ -446,6 +446,11 @@ void function_254200(void)
 // Diagnostic, restored at once: with one, two or three probe stores to a scratch array ahead of the size the reload
 // group flips at the same count with and without the three same-code references, so they add nothing to the
 // optimiser's numbering.
+// M3 lane 5 r262 (h2m fast with 0x254200 MATCH and 0x2548f0 2 each run; control 4): the chosen bitmap defaulted to
+// the first and replaced when the flag is set 13; the doubled size computed at the function's top 283 (1103 B); the two
+// bitmap lookups in the other order 9; the lookups through the existing 0x137550 (index 0) and the texture and
+// dimension block through the existing 0x14390, with `inline` on both definitions, 4 (0x254200 150, 0x2548f0 512);
+// the colour copied into a local just before the colour call 218 (1133 B: the copy stays). All restored.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
@@ -1021,6 +1026,14 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // coalesced: same code), that copy declared after the point pointers 2, the height from its own ternary 106 (2272 B:
 // two values computed); the first quad's second texture call through the plain device export 375 (2192 B), its first
 // texture call that way 369 (2209 B: the inlining changes). The two reloads stay swapped. All restored.
+// M3 lane 8 r254 (h2m fast with 0x254490 4 and 0x254200 MATCH; control 2). Split reading re-taken: the float split pass
+// marks candidates 59, 61, 67, 68, 71, 73 and 75; the first four split ones draw the free numbers 69, 5, 12 and 48,
+// so 73 and 75 draw the fresh pieces 78 and 79 and the pair is reloaded in that order (here the upper coordinate in
+// XMM1 ahead of the depth constant in XMM0; retail loads the constant first). Forms, all aimed at the float candidate
+// set: the colour's four-float vertex call through the scoped device wrapper (as the first two texture calls) 2, the
+// first vertex's position call so 2, the second vertex's so 2 (the wrapper's float parameters fold: same code); the
+// last quad's two coordinate pointers declared at the head of the success block 2; the colour bound as a `color3f
+// const &` 2 (same code each). The two reloads stay swapped.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {

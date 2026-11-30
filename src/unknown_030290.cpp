@@ -793,6 +793,17 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 // in slots (the symbol-count state above). Forms: the inverses renamed 187, the transformed points renamed 187, the
 // output stores through the existing point2f_set in both branches 187, the factor test as `fa && fb` 187, the reverse
 // point written into `b` 187 (all the same code).
+// M3 lane 1 r185 (h2m fast with 0x30bf0, 0x30710, 0x4ff50 and 0x4f7e0; control 187). Retail returns through `mov eax, 1` /
+// `xor eax, eax` where ours has `mov al, 1` / `xor al, al`: matched bool functions get that from returning a logical
+// expression, and the zero-output arm shares retail's `xor eax, eax` only when the validity is part of that expression.
+// Forms: the nonzero arm returning `dx != 0.f || dy != 0.f` 208 (994 B); the deltas zero-initialised at the top with
+// that test returned at the end 204 (990 B: the zero arm gets its own `xor eax, eax`); `bool valid = fa != 0.f && fb !=
+// 0.f;` with the deltas declared outside and `return valid && (dx != 0.f || dy != 0.f);` 193 (985 B: the whole tail is
+// retail's); that with the inverses used directly 205 (974 B); with both displaced points through the existing
+// vector3f_add_scaled 193; `return out->x != 0.f || out->y != 0.f;` after the arms 208 (992 B, out->y reloaded).
+// Diagnostic: on the `valid` form, n unused locals give 193 but 200 (971 B) at n = 15..18 and 125 (955 B) at 19; r289's
+// recipe (direct inverses, nested forward wrapper, two-element view array, reverse point in `b`) with this tail and the
+// bool return matches at n = 27..29. Body unchanged.
 // @retail 0x30830
 bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {

@@ -454,6 +454,10 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // with its member passed to 0x261280 12; the record read named right after the 0x261280 call and passed to 0x2626b0 12;
 // the prop node read through a one-pointer record accessor at its range test 12, at the second 0x25d690 call 12, at
 // both 12 (all six the same code and frame).
+// M3 lane 2 r168 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs): the five output clears
+// stored in field order 16; the lost-target store as its own `if (!local_18 && local_17)` after the success arm 12 (same
+// code); the reference macro's operands exchanged at the first equal test 13, at the late not-equal test 13, at the
+// 0x1e5280 arm's test 13.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

@@ -1403,6 +1403,11 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // 6; with both MATCH. So only the stub is left: BLOCKED-BY 0x1ec690. Its existing disabled draft cannot be switched on
 // as it stands (measured, put back: 0x1c4b00 133 at 340 B, 0x119020 143, 0x2909b0 131, 0xb77d0 49, 0x1ed340 45,
 // 0x10b010 41, 0x119c10 40, 0x2901e0 29, this 87).
+// M3 lane 2 r168 (fast screen with 0x119bc0, 0x1c4b00, 0x119020 and 0x119c10, all MATCH each run; control 14): the re-fetch
+// assigned back into the first object pointer (its later uses then read the re-fetched object) 152; the +0x88 copy read
+// through a `vector3f const *` view of the move output's velocity 14 (same code); diagnostic, this file's 0x1c4b00
+// declaration with `vector3f const *` pointers 21 (0x119020 141: a different overload, so the calls bind elsewhere).
+// Still BLOCKED-BY 0x1c4b00 (its bool formal, held) and 0x1ec690 (a stub of 2140 bytes in retail).
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {

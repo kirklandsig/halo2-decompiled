@@ -1873,6 +1873,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // body unchanged): the scan's two flag tests exchanged (low bit first) 530; one test against `mask | 1` 570; the low
 // bit folded into the mask's declaration 570; the mask as a signed long 529, the mask written first in each test 529,
 // both tests written `!= 0` 529 (the same code each).
+// M3 lane 16 r206 (fast screen with 0xd4080 378 and 0x3db00 MATCH on main; body unchanged). All on lane GA r35's
+// retail-order lead, re-measured 145 at 2189 B with 0xd4080 180 and 0x3db00 MATCH. The scan's flags word named after
+// or ahead of the mask 157 / 157, no mask local 158, a scan entry pointer 145 (same code): `test ebx, eax` stays. A
+// forced-ranking search over 54 single decisions: best 133 (the result's register), 142 for the blend block (the green
+// base ranked one lower); no single decision turns the blend's four registers (the base red, green and blue rank 204,
+// 207 and 210 by how long each waits for the block, the complement 204, where retail's registers need the complement
+// first and red ahead of blue and green), so the lead still needs several at once. Symbol-count diagnostic (unused
+// locals at the top, removed): uninitialised 1 to 8 give the same code; initialised to zero 157, 167, 159, 156, 161,
+// 161, 159, 155, and with 3 or 4 the scan test is retail's `test eax, ebx` (first difference +0x2b) while the lead's
+// hand-ordered products turn the other way, so the lead's operand orders fit one symbol count and retail's another.
+// The lead with the rotation through the existing dot3f and cross3f on the live axis and normalize3d for the first
+// normalize 374 (0xd4080 290), with 1 to 7 initialised unused locals 374, 373, 373, 374, 375, 377, 374.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

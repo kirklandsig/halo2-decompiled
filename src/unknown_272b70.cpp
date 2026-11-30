@@ -1722,6 +1722,13 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // copied into a bool at the top of the chosen-seat block for both tests 32 (all four the same code). A forced-ranking
 // search: the best single decision (the append's index temporary in EDX) gives 31 and moves the first difference to
 // +0xa6, so several decisions remain.
+// M3 lane 1 r185 (h2m fast with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). A forced-ranking search on main
+// (40 decisions): the best is the append's index temporary in ESI, 29 (first difference +0x254), then EDX/EDI 31; no
+// single decision matches. Retail's matched 0xa30b0 pushes the unit before building a ternary type for the same callee,
+// so the leave block's order here is particular to this function. Forms: the iterator's actor index read once into a
+// named local for the append and the busy query 32 (same code); the vector declared at the top of the actor loop 32
+// (same code); the unit lookup above the zero count 36 (r205's form again); the iterator set up ahead of the seat-count
+// test 52; the leave type in a local set to 0x1d and raised to 0x1e by `if (load)` 59 (850 B).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

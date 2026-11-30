@@ -565,6 +565,10 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // apply helper reading each update element into a named value (`s_input_counter value = update[i];`) 574 (2012 B);
 // the counter-group loop walking a group pointer (`group++`) 369; the last counters loop walking its update pointer
 // 149 (1850 B); the entries loop walking a record-side block pointer (`block += 8`) 404 (1775 B).
+// M3 lane 15 r162 (fast screen with 0x198540 MATCH; control 3): the entry loop's record pointer declared ahead of the
+// changed test 3 and the address loop's record pointer declared inside the flag test 3 (the same code each); the two
+// header tests on the update's flags 20; a record-side counters pointer for the group loop's first two calls only 425
+// (1775 B); the pair flag tested inside the two-trip loop 426 (1903 B). Body unchanged.
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {

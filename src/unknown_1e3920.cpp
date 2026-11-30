@@ -1433,6 +1433,13 @@ void function_1e3b60(long actor_index);
 // (it has 64) the actor index holds EBX for its whole range and the link passes it in EAX (frame 0xa0, first difference
 // +0x7), which is the call this function needs; raising the actor index's own rank does not do it. Still BLOCKED-BY
 // 0x262ba0 (0x25c820 expanded at its release site; the index value outranking the actor index).
+// M3 lane 2 r168 (fast screen with 0x262ba0, 0x2641c0, 0x264210 and 0x2641c0's five other callers; 25 here in every form).
+// Retail's 0x262ba0 keeps all three loop flags, the next link, the maximum, the actor pointer and its offset in stack
+// cells, so EBX is left to the actor index. Forms on 0x2641c0's weight to the inliner, each with its noinline declaration
+// dropped (0x262ba0 / 0x264210 / 0x2641c0): a single-exit result 489 (1684 B) / 114 / 15; no read of `point` through
+// its address 509 / 114 / MATCH; the swarm index read once into a local 511 / 116 / 2; the first test on the typed
+// unknown007 flag 509 / 114 / MATCH. With the declaration kept, no read of `point` through its address leaves 0x262ba0 404
+// and every caller matching. Still BLOCKED-BY 0x262ba0 (0x264210 expands 0x2641c0 whenever 0x262ba0 does).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
