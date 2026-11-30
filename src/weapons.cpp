@@ -5074,6 +5074,13 @@ struct s_weapon_projectile_creation
 // step behind the mode read); with the mode-4 helper given the caller's mode 1117 (5213 B); with the rotation in place
 // (three cross terms named) 1172 (5150 B); the in-place rotation alone with the dot summed i, k, j 1211 (5146 B); that
 // with the axis copied ahead of the angles 1209 (5146 B). Body unchanged.
+// M3 lane 6 r262 (fast screen with 0x1055b0, 0x101fb0 and 0x103e60 MATCH; control 1121): the special marker's upper bound
+// read at its one use with no local 1121 (same code); the turn drawn inside the first rotation call with no local (the
+// same draw order) 1121 (same code); the clipped point copied into the origin member by member 1140 (5213 B); both
+// bounds read at each use with no locals 1154 (5197 B); the inherited-speed clamp as a conditional expression 1121
+// (same code). Frame reading: retail packs the synchronized point directly below the creation block and the clipped
+// point directly above it, so its clipped point carries 3 weighted references (density between the damage block's 220
+// and the creation block's 306) where ours carries 4 (333). All restored.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

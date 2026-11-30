@@ -112,6 +112,13 @@ PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j,
 // main's body 0 to 7 of them with 0 to 2 extra float parentheses 66, with 3 parentheses 88 (544 B); on the 18 form 1
 // to 5 give 18, 6 to 8 give 16; on the 6 form 68 or 69 match in the reduced image and exactly 3 in the full image (1,
 // 2, 4, 5, 6 stay 6), which is how the 33rd-symbol reading was found.
+// M3 lane 6 r262 (fast screen with 0xf6060, 0xf62f0, 0x179fb0, 0x17c0e0 MATCH and 0xce6b0 2 throughout; control 66): the
+// rotation helper taking the axis by pointer with the dot, the versine and all three cross terms named 66; that with a
+// named reciprocal and `axis.i *= inverse` per component 66; the axis built by an aggregate initialiser after the
+// random-vector call 66; the axis declared ahead of the random vector 66 (all four the same code as this body); the
+// length through sqrtf 88 (544 B). Rank reading: each scaling product sorts the shared reciprocal (0x15380) above the
+// plain axis members (0x10180, 0x101e0, 0x10220); retail's axis-first order needs the axis read through a helper's
+// pointer parameter at read level 3 or more (0x16008 up), as only the held helper form gives. All restored.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
 {
