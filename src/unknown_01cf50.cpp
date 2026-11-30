@@ -4898,14 +4898,13 @@ void function_13f10(long bitmap_value, long front_value)
     byte *bitmap = (byte *)bitmap_value;
     if (bitmap && *(void **)(bitmap + 0x54))
     {
-        short_rect_pair rectangle_pair;
-        rectangle_pair.a = g_485a8a.a;
-        long right_limit = rectangle_pair.a.v1 + *(short *)(bitmap + 4);
-        short right = rectangle_pair.a.v3 <= right_limit ? rectangle_pair.a.v3 : right_limit;
-        long bottom_limit = rectangle_pair.a.v0 + *(short *)(bitmap + 6);
-        short bottom = rectangle_pair.a.v2 <= bottom_limit ? rectangle_pair.a.v2 : bottom_limit;
-        long width = right - rectangle_pair.a.v1;
-        long height = bottom - rectangle_pair.a.v0;
+        short_rectangle2d bounds = *(short_rectangle2d const *)&g_485a8a.a;
+        bounds.right = bounds.right > bounds.left + *(short *)(bitmap + 4) ?
+            bounds.left + *(short *)(bitmap + 4) : bounds.right;
+        bounds.bottom = bounds.bottom > bounds.top + *(short *)(bitmap + 6) ?
+            bounds.top + *(short *)(bitmap + 6) : bounds.bottom;
+        long width = bounds.right - bounds.left;
+        long height = bounds.bottom - bounds.top;
         if ((*(short *)(bitmap + 0xc) == 11 || *(short *)(bitmap + 0xc) == 10) && *(short *)(bitmap + 0x14) == 0)
         {
             D3DSurface *surface;
@@ -4924,10 +4923,7 @@ void function_13f10(long bitmap_value, long front_value)
                 {
                     long size = function_1358c0(*(short *)(bitmap + 0xc)) * width / 8;
                     for (long y = 0; y < height; ++y)
-                    {
-                        memcpy(function_135a30((s_type_7ba8e9 *)bitmap, 0, 0, (short)y), source, size);
-                        source += locked.Pitch;
-                    }
+                        memcpy(function_135a30((s_type_7ba8e9 *)bitmap, 0, 0, (short)y), source + y * locked.Pitch, size);
                 }
             }
             if (surface) D3DResource_Release(surface);
@@ -4941,8 +4937,8 @@ void function_13f10(long bitmap_value, long front_value)
     {
         D3DDevice_SetFlickerFilter(g_485acc);
         D3DDevice_SetSoftDisplayFilter((byte)g_485ad0);
-        g_46700c = (byte)g_485ad0;
         g_467008 = g_485acc;
+        g_46700c = (byte)g_485ad0;
     }
     ++g_485aa0;
 }

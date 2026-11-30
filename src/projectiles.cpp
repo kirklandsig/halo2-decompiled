@@ -1332,6 +1332,32 @@ real function_30bf0(vector3f *v);
 // named pointer to the gravity globals (at the product or first of all) 216, with the clamp 215 (same code: the
 // pointer stays a scratch temporary). A forced-ranking search on the 202 form (60 decisions): the search's best 202,
 // so more than three decisions remain.
+// M3 lane 12 r206 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
+// registers masked). Reading: retail holds the physics-globals pointer in EDX through the entry block as a value the
+// allocator colours in its first pass, so the forced speed and time scale pointers find no register at entry and
+// are loaded at their tests (EAX), the result flag takes BL, and the forced arm can be the plain fall-through arm
+// with the parameter still on the stack; here that pointer is a scratch temporary coloured last, so the forced
+// pointer takes EDX from entry. Diagnostic: two real reads through a named pointer in the entry block give retail's
+// EDX and the late loads (262 at 990 B with its extra add, every caller kept; with the plain forced arm first 256 at
+// 988 B, 34 masked, every caller kept, where the same arm without it loses all six). What makes the pointer such a
+// value: a named pointer with two uses even when the two reads fold into one (a dead second read is dropped first and
+// changes nothing, 202/216 on the forms below; the getter called twice leaves it a temporary). Forms (parts: C = the
+// `if (0.0f > gravity) gravity = 0.0f;` statement, D = `(2.0f * a)` at both divisions, P = path distance after the
+// vertical speed, F = the forced arm first and plain): the max written out with the global read twice 217 (callers
+// lost: the scale moves to an XMM argument), + D P 208 (callers lost); with the getter twice 256 (985 B), + D P 257;
+// the max through a named pointer 265 (995 B: the pointer in EDX but the floor is not threaded), + D P 265; as
+// `x < 0 ? 0 : x` + D P 265, as `x > 0 ? x : 0` + D P 265; as an if/else statement 274 (997 B, callers lost), + D P 276,
+// ahead of the delta.k line + D P 265; named pointer with the first test on the product again 256 (985 B), + D P 256;
+// C tested on the product again + D P 254 (987 B), without D P 256 (990 B); C with the gate on the product + D P 252
+// (983 B), with both + D P 254 (988 B); the getter with C tested on the product + D P 256, in the gate + D P 252; the
+// first test as an outer `if` with the gravity inside + D P 239 (callers lost), with the gravity ahead + D P 256, as
+// an early return of the linear call + D P 252 (975 B, callers lost); member accessors on a derived view + C D P F
+// 231 each (callers lost); a reference to the pointed-to object + C D P F 231 (callers lost). LEAD 194 at 983 B, every
+// caller kept (held as a patch; match-only parts: a named pointer read through a const reference, C, D and F):
+// 88 rows off with stack offsets masked, 37 with registers masked; with P as well 196 (33 masked); without F 204 (985
+// B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
+// F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
+// discriminant base), delta.j's register and the time clamp's memory form.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,

@@ -9646,7 +9646,10 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // row, gives retail's 0x17c frame but measures 531 at 2205 bytes: this build then holds the weapon definition in EDI and
 // the aim in ESI where retail has them the other way round, and the two products of the ray sum come out in the other
 // order; the named range local stays.
-// score 132 (was 344): the body is retail's 2229 bytes. Still differs (at 344): retail keeps the tag table in ESI and the pool
+// score 127 (was 132): the body is retail's 2229 bytes; the three ray rows are now written alike (up, across, aim).
+// Still differs: the weapon slot and weapon are read through a second lookup of the unit where retail reads them
+// through the unit pointer in EBX, the third products' operand order, and the damage direction and position stores.
+// Earlier 132 (was 344): the body is retail's 2229 bytes. Still differs (at 344): retail keeps the tag table in ESI and the pool
 // in EDI from entry (the pool's data pointer re-read at the weapon and parent lookups) and NONE in EBP for the slot
 // compare, where this build reads the pool first into a scratch register and re-reads the pool global later; the j and
 // k ray rows' product order; the point and normal copy order; the 0xcfc90 arm (inline after 0xa9260 in retail, moved
@@ -10030,6 +10033,16 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // through a fresh unit lookup 132; the slot in a `short` local passed to 0xcbd50 132 (both the same code); the material
 // constructed ahead of the unit lookups 517; the definition's own lookup after the weapon index and the material 371
 // (2219 B); both entry lookups through unit_at_masked_index 395 (2217 B). Body unchanged.
+// M3 lane 1 r186 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 132). Kept 132 -> 127: the
+// i row written like the j and k rows (the up product first), so the three rows are one form. Tried: the j and k rows
+// written like the old i row instead (across first) 132; the reach ahead of the aim component in all three third
+// products 132 (same code: the order follows the symbols, not the spelling); the normal copied ahead of the point 144.
+// Reading of the entry: retail has one unit lookup and reads the definition, the slot and the weapon through EBX,
+// then re-reads the pool's data pointer at the weapon and boarding lookups although no call sits between, only
+// stores to the point, normal and material locals; ours with one lookup (395, 2217 B) carries the data pointer past
+// those stores. Diagnostics: an opaque call taking the point's address at the function's end, on the one-lookup form
+// 398 (2229 B) and on main's 167: it also makes our build reload the pool global itself, which retail keeps in EDI,
+// so that probe is too strong to size the effect.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
@@ -10069,7 +10082,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 				vector3f ray;
 				s_unit_melee_collision collision;
 
-				ray.i = (real)i * across.i + (real)j * up.i + unit->unknown168.i * *(real *)(local_67e06b + 0x1b8);
+				ray.i = (real)j * up.i + (real)i * across.i + unit->unknown168.i * *(real *)(local_67e06b + 0x1b8);
 				ray.j = (real)j * up.j + (real)i * across.j + unit->unknown168.j * *(real *)(local_67e06b + 0x1b8);
 				ray.k = (real)j * up.k + (real)i * across.k + unit->unknown168.k * *(real *)(local_67e06b + 0x1b8);
 				if (!function_1697c0(0x2480000f, &center, &ray, unit_index, NONE, (s_collision_result_1697c0 *)&collision))

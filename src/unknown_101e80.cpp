@@ -360,6 +360,13 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // as listed above); the tag link and the duration declared const 31; a second pointer copied from the tag link for
 // every use after the duration 31 (all the same entry code). A forced-ranking search over 24 decisions found nothing
 // below 31 (the difference sits in the first scheduler region). Body unchanged.
+// M3 lane 6 r262 (fast screen with this file's six other markers, all MATCH; control 31). Allocator reading: the links
+// pointer is its own candidate (priority 160, five references in the entry block) because the tag-link sum is folded
+// into the three duration reads; the 76/76 pair (the index x 12 in ESI, the 0x34 product in EDX) already takes
+// retail's registers. Forms: the tag's rate scale (+0x258) named for its two reads 42 (707 B; retail reads the field
+// again in the multiply); the tag and the tag link as pointers to const 31 (same code); the duration as `start + span
+// * rate` 31 (same code); the not-blocked result as one boolean expression 168 (719 B); no tag-link local, the tag's
+// link read through `tag->links[link_index]` at every use 227 (737 B). All restored.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
