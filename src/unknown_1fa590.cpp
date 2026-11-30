@@ -632,6 +632,20 @@ bool function_1faf80(long object_index, vector3f *facing, void const *settings_p
 // with the angle built as `angle = length; angle *= rate` 170 (1164 B, one node, like the named length alone, 170);
 // the state pointer typed as a record with its settings, angle, forward and up members (declaration and 0x1e5af0's
 // call cast updated; 0x1e5af0 MATCH) 132 (same code).
+// M3 lane 14 r174 (fast screen with 0xc7840, 0x30bf0, 0x1eb8a0 and 0x1e5af0, 0x1e5af0 MATCH unless noted): the body as a
+// member function of the per-mode record at +0x10 of the physics record (its tick count and turn velocity, `this` in
+// place of the ticks pointer; 0x1e5af0's call through that record) 132 (same code); its other parameter orders: up,
+// forward, state 132; forward, up, state 130; state first or forward, state, up 295-297 (0x1e5af0 47). The member
+// form reading the turn velocity member directly (no pointer local) 130, with forward, up, state 128, with up,
+// forward, state 130. LEAD (match-only): that 128 form with the three redundant paren pairs on the angle 8 at 1161 B
+// (one or two pairs 170/202; the count acts mod 4: 7 or 11 pairs 8, 4 pairs 128); on the up, state, forward order 16.
+// Left on the 8: the active sine store two instructions late, and two products of the first idle cross loading the
+// global's i before forward's j and k. Operand ranks there: forward's i 0x18008 (its parameter), the global's i
+// 0x12008 (the global pointer's first load, at the 0xc7840 call), the global's j/k 0x14008 and forward's j/k 0x10008
+// (address temporaries); retail's loads need the global's i at or below forward's j/k, which nodes placed after the
+// 0xc7840 call cannot give (one paren pair on the active zero test moves only the global's j/k, to 0x1c008: 12). On
+// the 8: the first cross through cross3f_staged 8 (also with 7 or 11 angle pairs), through a named global-up pointer
+// 8 (staged 8), the second cross through cross3f_staged 8, base declared ahead of the first cross 8.
 // @retail 0x1faa20
 void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks)
 {

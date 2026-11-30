@@ -4795,6 +4795,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // image (0xdd360 and 0xe1c40 MATCH in each): `special` as a bool from the comparison 645 (2735 B, frame 0x7c), as a
 // byte 645 (same code), as a bool started false and set under the test 595 (2739 B), the state's name read into a
 // local for both tests with the bool 614 (2746 B), `changed` initialised from the mode test 658 (2681 B). Body unchanged.
+// M3 lane 14 r174 (plain checks with 0xdd360 and 0xe1c40, MATCH throughout; the reduced image with 0x11dbb0, 0x107ed0 and
+// 0x27a100 now reads 601 at 2731 B, not this build's 569). `special` typed bool from the comparison 601 (2718 B): all
+// three byte homes become retail's (changed +0x11, special +0x12, wall +0x13; first difference +0xb0) but the store is
+// a `sete` where retail stores 0 ahead of the first name test and 1 behind a `jne`; that with the mode-2 arm's rate
+// written in the call 601; with the four wall crosses through cross3f 611 (2695 B); the bool started false and set
+// under the test 568 (2726 B, homes back to +0x12); the pitch rows on the field with no heading pointer 583 (2734 B).
+// Jump targets put our extra bytes in small pieces: -2 by +0x28b, +4 by +0x321, +10 by +0x3e4, +4 by +0x7e6, +10 at
+// the end; in the 0x390 block retail reads the current weapon after the 0xe5d50 call as a 16-bit value.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
