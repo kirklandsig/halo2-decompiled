@@ -948,6 +948,10 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // cosine is loaded and multiplied by the field, and the facing y's field load carries the lowest rank a leaf can
 // have, so only a local copy of y comes first), the second normalisation's in-place scale, the far arm's tangent-dot
 // register pair, the ordinal store's place and the loop pad. Body unchanged.
+// M3 lane 4 r279 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305): the side flag written
+// `local_7 != 0` 303 (1728 B); the facing dot written x term first 305; the far arm's delta and the target point each
+// set member by member instead of an aggregate initialiser 305 and 305 (same code each); the arccosine clamp's `else
+// if` as a second plain `if` 330 (1740 B). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

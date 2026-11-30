@@ -1438,6 +1438,21 @@ void function_143250(
 // code); beside the first and read by the r4_r4 product 939 (same code as main: the two fold); declared first and read
 // by the r4_r4 product 939 (same code); read by both square products with the first left for entry 27 1388 (10786 B).
 // The copy that appears is not retail's and the frame stays one cell short.
+// M3 lane 4 r279 (fast screen with 0x143250, MATCH each run; control 939; body unchanged). Reading from the allocator's
+// frame view: homes are packed in one list (size, then reference count, ties by the point an object reached its
+// count), and each object joins the newest home it does not interfere with. The band-2 products that band 3 forms
+// again are shared temporaries whose second reference is band 3's declaration, so band 3's declaration order picks
+// which band-3 product's home each joins. On r271's 710 form (held as a patch): `r4_r1` moved after `r3_r1_r6` and
+// `r6_r6` after `r3_r0_r7` 710 (same score; every shared temporary then joins retail's home); with `r2_r1` ahead of
+// `r5_r4` 712; with `s105_r0_r0_r6` back ahead of `r1_r0_r7` 815 (one cell short again); that with `s105_r1_r1_r6`
+// after `r7_r7_r0` 712; that with `r7_r7_r0` ahead of `s105_r1_r1_r6` instead 442 (10773 B, frame 0x300, first
+// difference +0x117; every frame cell holds retail's values; held as a patch, declaration moves are match-only). Left
+// on the 442 form: instruction order only (34 of 1769 instructions differ as a multiset): retail runs the shorter of
+// two independent product chains first and places several matrix stores later, and keeps the 1/14 factor in XMM5 over
+// entries 23 to 25.
+// On the 442 form: band 2 naming its `r6 * r4` product 1028 (10736 B: one more local repacks the frame); the 1/14 factor
+// as a local for entries 23 to 25 1028 (10736 B, the same repacking); entry 10's left part written with `s5_s15`
+// first 442 and entry 0's sum written `r3 * r1` first 442 (same code each); band 3's entry 8 as one sum 1185 (10750 B).
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {

@@ -339,6 +339,17 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (the three texture functions 1 each); the alloc override as an if chain on the shifted id (0x12280 12). So the id's
 // spelling does not move the call's inline cost either: still BLOCKED by the link-wide threshold. Side result, kept:
 // the free override (0x122c0) matches with its 0x82 arm written plainly (no volatile read, no renamed argument).
+// M3 lane 12 r206 (one-file link-time builds of this file with the overrides' file and the SDK library, searching for
+// the smallest inlining threshold that expands the SDK call here: with the build's ballast linked in it is 92, the
+// full image's figure against the build's 81; without the ballast 72, with a 2,000-function ballast 85, with 18,000
+// again 92, so the cost grows with the program up to a plateau). Small-link figures, control 72: both overrides kept
+// out of line (diagnostic; fast screen 99, the three texture functions 3 each) 75; both overrides cut down to their
+// default call (diagnostic) 72; the alloc or the free override's id as a shift 72 each; no `__forceinline` declarations
+// 73: the overrides' text is no part of the cost. Call-site forms: the result stored straight through `out` 72; the
+// call inside the NULL test 72; the size read into a local 72; the SDK's status-returning member 72; a retry `while`
+// with the call in its condition 72; a constant size (diagnostic) 69; the call in a loop body 47 (GB r16's dead loop)
+// and 50 (a one-pass `for`): steering, not kept. Every straight-line form costs the same and only a loop body lowers
+// it: still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

@@ -16,6 +16,7 @@
 #include "vector_products.h"
 #include "bit_vector.h"
 #include "unknown_1e1f20.h"
+#include "impacts.h"
 #include <math.h>
 #include <string.h>
 
@@ -196,7 +197,7 @@ struct s_type_1e6529
 	byte unknown69[3];
 	vector3f cone_direction;
 	real unknown78;
-	short unknown7c;
+	c_type_47f957 unknown7c; /* the material; constructed NONE, the store retail has ahead of each 0xd6660 call */
 	short unknown7e;
 	byte unknown80[4];
 	bool unknown84;
@@ -324,7 +325,7 @@ struct s_damage_info
 	s_damage_info_region *regions;
 	long unknownc4;
 	byte *unknownc8;
-	short shield_material;
+	c_type_47f957 shield_material;
 	short unknownce;
 	byte unknownd0[8];
 	long unknownd8;
@@ -501,8 +502,10 @@ real function_d5bc0(string_handle group_a, string_handle group_b, string_handle 
 	return result;
 }
 
+/* inline: retail inlines it into function_b7b40 (src/unknown_0b7b40.cpp) and calls it everywhere else; this file is
+   built /Ob1, so without the keyword it is no candidate */
 // @retail 0xd5c90
-void function_d5c90(long object_index, real *body_vitality, real *shield_vitality)
+inline void function_d5c90(long object_index, real *body_vitality, real *shield_vitality)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	byte *field_4_2 = (byte *)function_d5b60(object_index);
@@ -637,7 +640,7 @@ void function_d6660(s_type_1e6529 *data, long definition_index)
 {
 	memset(data, 0, sizeof(*data));
 	data->definition_index = definition_index;
-	short *material = &data->unknown7c;
+	short *material = &data->unknown7c.m_index;
 	*material = g_47d8e0;
 	data->owner.object_index = NONE;
 	data->owner.player_index = NONE;
@@ -1571,7 +1574,6 @@ void function_dbfb0(long object_index, s_damage_owner const *owner, bool a, bool
 
 	s_type_1e6529 data;
 
-	data.unknown7c = NONE;
 	function_d6660(&data, definition_index);
 	data.unknown54 = 1.0f;
 	if (owner)
@@ -1693,10 +1695,10 @@ real function_d9020(long object_index, byte const *resistance, byte const *sourc
 	if ((**(byte const *const *)(resistance + 4) & 0x20) && !(source[4] & 0x20))
 		result = 0.0f;
 
-	if (global_material_get(data->unknown7c))
+	if (global_material_get(data->unknown7c.m_index))
 	{
-		byte *armor_a = global_material_get(data->unknown7c);
-		byte *armor_b = global_material_get(data->unknown7c);
+		byte *armor_a = global_material_get(data->unknown7c.m_index);
+		byte *armor_b = global_material_get(data->unknown7c.m_index);
 
 		result = function_d5bc0(*(string_handle const *)(source + 0x40), *(string_handle const *)(source + 0x44),
 			*(string_handle *)(armor_b + 0x10), *(string_handle *)(armor_a + 0x14)) * result;
@@ -1793,7 +1795,7 @@ bool function_d9f70(long region_index, long permutation_index, s_damage_info *in
 }
 
 struct s_globals_element;
-s_globals_element *function_188690(short index);
+s_globals_element *function_188690(c_type_47f957 index);
 long function_1e4a10(long index);
 
 /* damages an object's shield: scales the damage by the shield material's
@@ -1961,6 +1963,30 @@ long function_1e4a10(long index);
 // object lookups and actor_get without real_to_long 8 (same code); real_to_long with actor_get 7; the product unstored
 // (written `multiplier * shield_damage` at the accumulator store and the stun test) with real_to_long 27, with
 // real_to_long and object_get 27, with all three 27, with object_get and actor_get 28 (first difference +0xce).
+// M3 lane 2 r169 (reduced-image screen, control 8). Back-end trace of the split pieces (the reloads after a call come
+// back in ascending piece number; the pieces take their numbers in candidate order from ten freed numbers, here handed
+// out 37, 35, 34, 31, 30, 29, 28 and then 44, 45, 46): this body hands them to the inverse, the maximum, the shield,
+// the scaled shield, two body pieces, the zero, the zero's entry piece and 1.0f. Retail's three orders need the
+// inverse, the maximum, the zero, its entry piece, 1.0f and only then the scaled shield, with the scaled shield still
+// inside the first seven numbers. Forms: the clamped vitality named (store and test) 8 (same code); with the absorbed
+// damage named 8; with the absorbed damage, the actor index (declared inside the type test) and a fresh end lookup, all
+// used twice, 8; the stun ticks through slot_handler.h's real_to_long with the named vitality 7, with the vitality and
+// the absorbed damage 7, with all four names 7 (first difference +0x13c in each: the function_d5bc0 order). Diagnostics
+// with dead probe locals (restored at once), k probes: the count alone moves the constants up through the candidate
+// list in steps: 6-7 gives 4 (the constants ahead of the body pieces only), 8-9 gives 7 (ahead of the maximum as
+// well), 10 and more 8 (first difference +0x13f); probes that are float locals holding a new literal count the same
+// as integer ones. With the named vitality the 4 holds for 6-9 extra symbols (10 gives 7), and at 8-9 of them the
+// candidate order is the one retail needs (inverse, maximum, zero, entry zero, 1.0f, a body piece, the shield, the
+// scaled shield: function_d5bc0's reloads are then retail's), but the scaled shield is the eighth piece and draws 44,
+// above the zero's 35, so the two shield/zero pairs stay (4): one freed number more, or one piece fewer ahead of it,
+// would be the match. The other two-use names (absorbed damage, actor index, fresh end lookup) only count as symbols:
+// every subset with the vitality gives 4 at 7-9 extra symbols and 7 at 10. With real_to_long the three high numbers
+// are handed out first (46, 45, 44, then the low ones), the 4 holds from 7 probes (5 with the vitality) up to 20 at
+// least, and the scaled shield stays ahead of the zero in every one (44 against 29, or 27 against 26). On the 4 forms
+// (vitality, 8 probes, with or without real_to_long): the shield damage declared uninitialised first, declared
+// between the object and the body damage, both damages declared uninitialised at the top in either order, 4 each
+// (same code: the declaration order does not enter the numbering); both damages declared ahead of the object lookup
+// 136 (876 B).
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -2401,7 +2427,6 @@ void function_d9e70(long object_index, s_damage_owner const *owner, long definit
 	{
 		s_type_1e6529 data;
 
-		data.unknown7c = NONE;
 		function_d6660(&data, definition_index);
 		data.owner = *owner;
 		*(byte *)&data.unknown84 = unknown;
@@ -3787,7 +3812,18 @@ enum
 
 /* damages an object's regions through the model's damage markers within
    the damage's radius and cone, then its attached children the same way */
-// score 203 (was 215): the code is the same instruction for instruction except for the material block: retail
+// MATCH (1272 B). The cause is the one m3 lane 4 found at r235 (note below): retail hands 0x188690 its material index
+// as a two-byte aggregate by value. Applied here with the material type include/impacts.h already has, c_type_47f957,
+// in place of the held patch's block index wrapper: 0x188690's parameter, this record's +0x7c, the info's shield
+// material, src/projectiles.cpp's copy of the +0x7c field and src/unknown_184250.cpp's material entry have that type,
+// 0xcf040 constructs it at its call, and the marker name is read into a local ahead of the 0xb8d30 call (without that
+// local 115, as r235 measured). The type's constructor sets NONE, so declaring a `s_type_1e6529` now emits the store
+// that the seven `... = NONE;` lines ahead of the 0xd6660 calls stood for (0xdbfb0, 0xd9e70, 0xdc0a0, 0xfc330 twice,
+// 0xfaa60 twice); those lines are removed. With them kept as `.m_index = NONE;` this function matches too.
+// Measured outside the lanes on r1040 (full build, stand-in SDK headers): this function 203 -> 0 and no other
+// function moves (0x188690, 0xcf040, 0x184060, 0xd9020, 0xd6660, 0xdbfb0, 0xd9e70 and 0xdc0a0 still match; 0xd9110,
+// 0xd7b80, 0xfc330 and 0xfaa60 keep their scores).
+// Earlier at 203 (was 215): the code is the same instruction for instruction except for the material block: retail
 // loads data->unknown7c again (`xor ecx, ecx; mov cx, [esi + 0x7c]`) for each function_188690 call, while ours
 // keeps the first load (the inlined global_material_get's argument) in di across both calls, which makes the
 // function 16 bytes shorter and shifts the loop padding after it. Tried: a short local for the material index in
@@ -3798,7 +3834,7 @@ enum
 // Friendly output second 203, material field pointer/reference 203/203, named armor groups 213.
 // Conditional adjustment 203, separate adjusted amount 213, shared point difference 209, named model index 330.
 // NOT kept: the material index remains in DI through both lookups, and naming the model index shifts the object spill.
-// m3 lane 4 r235: HELD (needs the owner's OK), build/r235/held-d82e0.patch: MATCH, fast and plain, and nothing else moves
+// m3 lane 4 r235: HELD then (applied since with another wrapper type, see MATCH above), build/r235/held-d82e0.patch: MATCH, fast and plain, and nothing else moves
 // among the 234 functions of the five edited files (0xcf040, 0x184060, 0x188690 and 0xd9020 still match, 0xd9110 8,
 // 0xfaa60 1160). Cause: retail hands 0x188690 its material index as a two-byte aggregate by value. Each call copies the
 // field afresh (`xor r, r; mov r16, [esi + 0x7c]; push r`, never shared with the inlined test's load), 0x188690 keeps it
@@ -3860,7 +3896,9 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 
 			s_object_marker marker;
 
-			if (function_b8d30(object_index, *(long *)entry, &marker, 1, false) == 1)
+			long marker_name = *(long *)entry;
+
+			if (function_b8d30(object_index, marker_name, &marker, 1, false) == 1)
 			{
 				vector3f direction;
 
@@ -3896,7 +3934,7 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 			bool friendly = false;
 			real amount = function_d9b60(data, (byte const *)definition, object_index, &friendly);
 
-			if (global_material_get(data->unknown7c))
+			if (global_material_get(data->unknown7c.m_index))
 			{
 				amount = function_d5bc0(definition->damage_group, definition->damage_group_b,
 					*(string_handle *)((byte *)function_188690(data->unknown7c) + 0x10),
@@ -4196,19 +4234,19 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 			{
 				if (region_entry_index == NONE)
 				{
-					data->unknown7c = info->unknownce;
+					data->unknown7c.m_index = info->unknownce;
 				}
 				else
 				{
 					byte *entry = *(byte **)(model + 0x5c) + region_entry_index * 0x14;
 
-					data->unknown7c = *(short *)(entry + 0x10);
+					data->unknown7c.m_index = *(short *)(entry + 0x10);
 					accumulator.unknown00 = entry;
 				}
 			}
 			else if (data->flags & 1)
 			{
-				data->unknown7c = info->unknownce;
+				data->unknown7c.m_index = info->unknownce;
 			}
 
 			if (i == 0)
@@ -4554,7 +4592,6 @@ void function_dc0a0(long object_index)
 			s_damage_region_accumulator accumulator;
 			s_damage_report report;
 
-			data.unknown7c = NONE;
 			function_d6660(&data, *(long *)(damage_globals + 0x14));
 			memset(&accumulator, 0, sizeof(accumulator));
 			data.unknown54 = 1.0f;

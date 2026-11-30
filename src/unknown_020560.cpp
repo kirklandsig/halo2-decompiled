@@ -1631,6 +1631,15 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (2076 B), with the j product first 595 (2076 B), with the offset's members on the left 583 (2144 B), as
 // `delta.i * offset.i + (delta.j * offset.j + delta.k * offset.k)` 418 (same code); the k, j, i dot with scan 2's
 // distance from the offset's members (j, k, i squares) 646 (2039 B).
+// M3 lane 11 r186 (fast screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418, aligned 273). Scan 2's offset as a
+// brace-initialised `vector3f offset = { position->x - samples[i].position.x, ... }` (the helper's body written out, so
+// match-only) 433 at retail's 2122 B (aligned 259): the offset then has a home and its x is stored before each `jb` as
+// retail's dead store, delta.k is spilled, frame 0x28 against retail's 0x2c (the pass counter stays in ESI where retail
+// spills it to +0x18, one induction pointer for retail's two); with a `point3f const *sample = &samples[i].position;` for
+// the offset and the distance 433 (aligned 254; a forced-ranking search's best single pick 299); with the delta written
+// the same way too 418 (the homes go again); with the distance as length_sq3f(&offset) 649 (2039 B); with scan 2 reading
+// source->entries[i] 859 (2366 B). Also: the offset filled by a component loop 1184 (1467 B, scan 2 no longer unrolled);
+// `samples` taken before scan 1 and used by both scans 623 (2071 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
