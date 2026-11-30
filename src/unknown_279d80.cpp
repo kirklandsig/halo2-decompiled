@@ -2308,6 +2308,12 @@ void function_27dd10(void)
 // function_288571 the node count read after the three counter resets 6 (0x281b60 6, the four matched walk users 4:
 // the entry's load order moves); the vector blend's three rows and the scale blend written destination first
 // (`destination->scale + (source->scale - destination->scale) * fraction`) 2 / 2 (same code). All restored.
+// M3 lane 11 r184 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): in function_288572 the pass counters pre-incremented 2 (same code everywhere); the flags shift moved
+// into the inner loop's increment after the index step 12 (0x281b60 12, 0x285750 10, 0x288570 16, 0x289580 9,
+// 0x28aaa0 6: the shift then follows the index step, the reload pair stays), with the shift first 2 (same code); the
+// flags shift ahead of the output step 2 (0x288570 12); the flags byte read and the pointer stepped as two statements
+// 2 (same code). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
