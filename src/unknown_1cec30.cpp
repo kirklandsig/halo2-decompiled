@@ -3326,6 +3326,16 @@ struct s_1cf531
 // splat as `_mm_set1_ps(speed)` 11; the scale factor splat as `_mm_set1_ps(local_20)` 7; `__m128 const corrected` 2;
 // the speed splat, or the factor splat, assigned back into its own `__m128` before the product 2 / 2 (same code).
 // Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x1d0770 MATCH; control 2). Frame liveness: the 0x183dc0 call (its file is built
+// without link-time code generation, so the call writes every escaped object) defines local_13 and local_14 while the
+// corrected vector is live, so the packer refuses local_13's slot (the conflict is at that call) and the vector joins
+// the rsqrt temporaries' slot. Forms: the copy as an `__m128` value with local_13 only the final, declared at the top,
+// 94 (910 B: the copy is forwarded from local_7, which then reaches the subtraction); the copy into a third hkVector4
+// object 94 (same); the correction stored into local_13 and read back into the named vector 29 (910 B); local_13
+// corrected and scaled in place with the final written `_mm_mul_ps(local_13.m_quad, splat)` and the splat bound as
+// `__m128 &splat = factor` 5 (905 B: only the final load differs, a separate `movaps` after the fmul where retail folds
+// the operand), with the splat first 6 (round 257's form re-measured); in place with the final reading local_13
+// through an `__m128 const &` 23 (908 B), with a named splat first 23, last 19 (908 B). Body unchanged.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {

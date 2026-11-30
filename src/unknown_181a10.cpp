@@ -1356,6 +1356,13 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // ahead of its shape-kind test 341 (1245 B); the material output at function scope re-measured 230 (frame 0x44, first
 // difference +0x1a), with `first` read late 338 (1245 B), with the two indices ahead of `valid` 230, with the material
 // ahead of `valid` 230 (same code each). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). Frame packer
+// reading: ours packs origin and hit as two 12-byte cells (frame 0x3d -> 0x40); retail stores origin z, y and x with
+// float moves into three separate cells (0x18, 0x14 and 0x38 at that point) and hit next to origin x. Forms: the
+// classifier's clamp spelled `1 > value ? 1 : (value > 16 ? 16 : value)` as the file's real-valued pin helper spells
+// it 238; with `16 < value` as well 238; the distance as radius plus contact distance 238; the clamp as an if/else-if
+// on the copied value 238 (same code each); the clamp preset to 1 and then to 16 inside the range tests on the field
+// 321 (1243 B, retail's length; the earlier `limited = 1` form). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

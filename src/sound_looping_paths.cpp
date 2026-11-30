@@ -1121,6 +1121,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // muted flag as `!g_509420` 837 (same code); the target's audible flag cleared and then set under the test 915
 // (aligned 1153); the repair scan's sound pointer taken at the match inside the loop 838 (aligned 1095); the primary
 // source decided ahead of the target loop 906 (aligned 1172). Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x18bb80 and ten callees, the nine matched ones MATCH each run; control 837 at 3327 B,
+// frame 0x4dc against retail's 0x4e0; A = difflib-aligned unmatched lines with addresses masked / stack offsets masked
+// too, 1015/594 for the control). The existing-list scan's NONE guard as its own `continue` 837 (same code); the existing
+// index stored and the count incremented in two statements 837 (same code); the choice bound as `choice_count < 2` 837
+// (A 1016/595); the fade scan's datum index written at its one use 845 (A 1024/609); the fade scan's in-use test as a
+// plain mask `!(sound->flags & 0x200)` 857 (3309 B, A 1000/591); the override's suppression gain computed once ahead of
+// its loop 959 (3384 B: retail computes it inside the loop). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -1733,6 +1733,13 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // named local for the append and the busy query 32 (same code); the vector declared at the top of the actor loop 32
 // (same code); the unit lookup above the zero count 36 (r205's form again); the iterator set up ahead of the seat-count
 // test 52; the leave type in a local set to 0x1d and raised to 0x1e by `if (load)` 59 (850 B).
+// M3 lane 4 r278 (fast screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32). Allocator
+// reading: the append's scaled index (priority 168) takes ESI first; the sign-extended count feeding it (84) then takes
+// ECX as the first free register, where retail's takes ESI (a forced decision giving it ESI 29, EDX 31; the
+// iterator's actor-index load, coloured later at 56, wants ECX). Forms: the request and the slot declared in the
+// chosen-seat block 190 (the frame changes); the best seat index declared ahead of the best score 32 (same code); the
+// parent compared seat-first 33; the squared distance through dot3f 32 (same code); the slot's flag pairs set by
+// chained assignments 32 (same code).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
