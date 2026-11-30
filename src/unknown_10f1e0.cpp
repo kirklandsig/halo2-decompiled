@@ -1942,6 +1942,10 @@ long function_cbd50(long unit_index, short weapon_index);
 // a loaded second clears) 330 (1292 B, al 132); a bool result 194 (1262 B, al 121); both 361 (1243 B, al 102); the
 // set/clear form with the pool's data in a headers local for the entry unit and both weapon lookups 325 at retail's 1286 B
 // (al 116), that with the bool result 336 (1259 B, al 92). Every one raises the positional count.
+// M3 lane 16 r208 (fast screen; control 164): the state name read at its switch (no `name` local) 362 (1250 B, first
+// +0x0); `state` declared ahead of `control` 164; the name switch and the overlay switch each with the depleted group
+// listed first 164 each; the second seat byte read through the entry `unit` (the first still through the lookup) 164
+// (the 164s the same code). Body unchanged.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2401,6 +2405,11 @@ bool __stdcall function_110ab0(long unit_index)
 // The two flags as members of a local object with the two queries in a forceinline member function writing the
 // depletion 445 (same code; with the headers passed 445 at 1789 B as the headers local alone); the same member function
 // not forced is called, not expanded, 560 (1701 B).
+// M3 lane 16 r208 (fast screen with 0x10ff40 (12) and 0x111650 (557); control 445): `state` declared ahead of
+// `control` 445 and `bool result;` declared first 445 (same code each); both seat queries through a new forceinline
+// (unit index, hand) helper over 0xcbd50 445 (same code: the expanded helper's lookups still merge with the entry's);
+// `interruptible` without an initialiser, set false in an else arm of the controlling test 464 (1789 B; 0x10ff40 217);
+// the 0x400076c group as `requested == 0x600008c || interruptible` 475 (1773 B). Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -2953,6 +2962,15 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // with the ternary lookups as well 847 (3385 B). Lead: retail's dead store of the definition's model-tag chain at entry
 // has the shape of an inlined callee's unread, memory-homed parameter (as 0x26d0e0's unread third parameter shows),
 // not of a local of this body. Body unchanged.
+// M3 lane 16 r208 (fast screen with 0x111590 MATCH; control 776): the shared channel local declared at its first use,
+// after the seat-weight block, 831 (3420 B); the definition declared right after the unit (retail loads the definition
+// index first) 781; the 0x104 and 0x108 starts through the existing channel_start (flags 0x400 and 0x800, the same
+// behaviour: its variant, frame and rate steps need flags this call does not pass) 776 (same code); the else arm's
+// 0x10c and 0x110 starts through it 775, all four 775. Diagnostics (another function's keyword, restored): `inline`
+// dropped from channel_play's definition 776, from channel_play's and channel_start's 776, so those keywords do not
+// decide which calls stay out of line. Diagnostic: the body as a forceinline helper taking the model-tag chain as
+// an extra parameter whose address is taken (the wrapper computing the chain) 776 (same code: the expanded
+// parameter's home and the chain are still dropped). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

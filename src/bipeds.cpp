@@ -8336,6 +8336,14 @@ bool function_e63b0(vector3f const *aim, bool flag)
 // 0x11df30 117. The one-caller helper without 0x11df30 113 (1624 B: only the normalize's two products differ);
 // diagnostics on that form (1-3 unused locals at the top, an unused prototype ahead of the function) 113 each, so
 // the normalize does not follow the count of earlier symbols, only whether the members are named in the body.
+// M3 lane 16 r208 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219):
+// one new forceinline helper (frame, direction, angles) doing the in-place turn through its own copy and both angle
+// lines through the direction pointer, the frame built in the caller with the existing cross3f_staged, the three-way
+// clamp with the copy in each arm and the named self/other bipeds: MATCH (the screen, the fast check and the full check),
+// with no second helper and no reference to 0x11df30; the full check still loses the layout flippers 0x185be0 (2) and
+// 0x24cf66 (2): HELD as a patch, main's body kept. On the way: the same helper also building the frame 38 (1624 B,
+// first +0x573; with the copy declared at its assignment 38); frame, turn and angles in the helper with main's clamp
+// 237 (1626 B); the helper `static inline` (not forced) stays out of line, 696 (1319 B).
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {
