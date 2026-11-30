@@ -4135,6 +4135,15 @@ bool g_55e6bc;
 // nested running-index form with the array: the scale ahead of the matrix selection 19; `k` declared ahead of the scale
 // 10; an inner axis pointer 16; `scale *` first 10; the last two terms grouped 16; the terms written k, i, j 10; `long i`
 // outside the loop 10.
+// M3 lane 14 r173 (h2m fast; control 17). Reading: the matched 0x15720 loads both planes ahead of the device stores
+// and keeps two unused stack parameters (every caller pushes two zeros), so one inline getter storing both planes
+// through pointers was tried as the common source: called on 0x15720's own parameters it loses them (13 there, `ret`
+// for `ret 8`, the far load sunk again, and 0x13630 26), and called on two locals here 138 (589 B: the planes are
+// loaded at the entry). Loop forms on this body: a walking column pointer (`column[-4]`, `column[0]`, `column[4]`,
+// stepped once a row) 1013 (1339 B: the loop is unrolled whole), started at the first row instead 1013; the
+// projection's rows through a pointer to rows of four (`clip[2][i]`) 21; four named axis pointers after `scale`
+// with this body's two output pointers 19; the three axes through one pointer to the existing vector type
+// (`axes[1].j`) 25. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
