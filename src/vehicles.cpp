@@ -2205,6 +2205,20 @@ long function_10f5f0(long object_index);
 // M3 lane 11 r179 (H2M_FAST; control 561): the flags word copied into a `dword` or `long` local 561/561, the door
 // position as an explicit ternary in place of MAX 561, the physics gate's bit 6 read from the word field 561, the
 // average guarded by `count > 0` 561 (all the same code).
+// M3 lane 12 r205 (fast screen with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320, 0xefc30, 0xef870, 0xefb60; control
+// 561, aligned 354, 189 with registers masked). The six stored bit results through plain named bools never store: one
+// function-scope bool assigned ahead of each of five tests (the bit-6 test left in its chain) 577 (2280 B, retail's
+// shr/and extraction, no store), with the bit-6 test assigned inside the chain by a comma 577 (same code), with the
+// bit-6 test as a flag set false in an else arm 598 (2296 B); a named bool with its own `if` (the form that gave the
+// dead byte stores in 0xcd0c0) at the +0xc1 bit-0 test 561 (same code), at the flags348 bit-2 test 561 (same code), at
+// the bit-12 and bit-10 tests (nested ifs, the open amount by an `if` or a ternary) 577/577, at all four 577. So here
+// only a result with two definitions (the listed helper diagnostic) keeps the store. A byte scan of retail for a
+// rolled float sum (`addss xmm, [reg]; add reg, imm; dec reg; jne`) finds this loop and the remainder loop of 0x16dce0's
+// four-way unrolled sum only, so retail unrolls such sums elsewhere and this one is the exception. Diagnostic
+// (reverted): `inline` on 0x10f5f0's definition re-measured 644 (2328 B); the point sum stays unrolled there, so the
+// unrolling does not follow that expansion. BLOCKED-BY 0x113e40 (retail calls it here, this build expands it; its
+// file's inlining level decides, and that file was another lane's this round) and BLOCKED-BY 0x10f5f0 (`inline` on its
+// definition, a match-only form).
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
