@@ -4530,6 +4530,10 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // M3 lane 2 r167 (fast; control 9): `small` typed `byte` 9, `allow_negative` typed `byte` 9, `allow_small` typed
 // `bool` 9, the shifted stage-one word `dword const` 9 (the same code each); both selectors declared right after the
 // clear 975 (4840 B). A forced-ranking search on this body (30 builds near the shift) finds nothing below 9.
+// M3 lane 15 r162 (h2m fast; control 9): the range test as `low < high` 9 and the small-scale depth as `depth /=
+// 256.0f` 9 (the same code each); the alpha selector declared ahead of the input selector 24 (as lane 8 r251); high
+// scaled by the inverse distance before low 18; the offset clamp without its zero store (the initialiser's zero kept)
+// 1072; high's fixed-point floor ahead of low's 1144 (4840 B). Body unchanged.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

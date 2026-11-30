@@ -278,6 +278,14 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // stay folded; a one-caller helper, not kept). Compile-only, every natural spelling (by-value helper, copy built in
 // place, clock pointer, converted ticks then `*=`, record by const reference, out-parameter getters, `*&` reads) folds
 // both loads. Body unchanged.
+// M3 lane 13 r174 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46; round 171's form with
+// vector3f_scale + vector3f_add rebuilt 7 at 665 B, its one difference the i row). Rank reading of that form's last
+// sort: the amount ranks 0x118a0 (symbol 197) and the wind members 0x11940, 0x119c0, 0x11a40 (202, 206, 210), so all
+// three rows take the wind member first; retail's i row needs the first member at or below 196 with the other two
+// above 197, that is, a direct mention of wind.i ahead of the amount's declaration that adds no expression node (the
+// dead store of round 254 adds one and turns the velocity add). Forms on round 171's form: one index variable for
+// both property loops 7; delta declared ahead of wind 7; wind declared at the top of the particle loop 7; the last
+// two together 7 (each the same code). On main: one index variable for both loops 59. Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {

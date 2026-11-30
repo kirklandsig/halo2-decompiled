@@ -6325,6 +6325,18 @@ void __stdcall function_d6bc0(long object_index);
 // the declaration with every arm explicit 173; case 1 written failure first 172; plain ifs with an explicit default
 // arm 172, without one 172 (the recipe). The flag's arms are threaded away before registers are chosen, so they
 // do not move `entries`. Body unchanged.
+// M3 lane 14 r172 (h2m fast with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Lead: on the field-test form, the object's NULL moved into its own arm (`s_engine_object *object; if
+// (index == NONE) object = NULL; else { ... }`) gives 159 at 869 B, and from the reset counter on the code is retail's
+// (the index test reads `[eax+esi*8]` through the zero test's EAX load, the timer address in EDI spilled to +0x20); left
+// the NULL store in a block of its own where retail stores it ahead of the index test's branch, and case 1's bit in DL.
+// Allocator reading: the loop-top block then counts four candidates (entries, index, the widened counter, NONE) where
+// main's counts six (the object and its zero too), so `entries` falls from 8 to -6 in the fourth pass, stays in memory
+// and gets only the B18..B19 piece in EAX, as retail. Retail keeps the NULL store in that block, so the 8 points have
+// to come off elsewhere (for example a block `entries` is live across but does not reference). Forms: the object
+// left uninitialised 200 (856 B) on both forms; the NULL arm on the 7 form 190 (870 B); the NULL as an else arm after
+// the reset block (field-test form) 187 (869 B); the loop-top index `long const` 172; the object declared at function
+// scope and set NULL in the loop 172 (same code). Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {

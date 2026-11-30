@@ -1109,6 +1109,22 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // factor. Forms: the three clamp tests as `t >= 0.001f` 567 (same code); the first clamp's 0.001 default in an else
 // arm 689 (2879 B), all three that way 604 (2875 B); the first step as one conditional expression 571; the alignment
 // weight as one expression after the displacement 667 (2880 B).
+// M3 lane 13 r174 (reduced-image screen with 0x1eb6f0, 0x1ed4a0 and 0x30bf0; control 567, aligned distance 709). Retail
+// evidence for the factor order: it reads s->fast three times (AL for the first clamp, CL for the second, AL for the
+// third) and keeps the second read in CL across the limited, start, distance and active stores for the duration's
+// `fast ? 7 : 1` (`neg cl; sbb ecx, ecx`), where ours reads the flag again; that sharing needs the second clamp's 12/8
+// factor chosen unconditionally ahead of its 0.001 test (the first clamp's factor is also selected ahead of t in
+// retail). With the second clamp's factor first (alone) the allocator gives q EBX from entry over its whole range
+// (rank 23) and the flag ECX, both as retail, and d no longer gets EBX; but d's entry piece (rank 26) then outranks b
+// (23) for EDX, b moves to EDI and arrives on the stack (a sixth stack argument, so 0x1eb6f0's call changes), the
+// clock pointer is no longer held in EDI and the three lengths' slot joins b's home (frame 0x20): 741 (aligned 618).
+// Retail keeps b in EDX, the clock pointer in EDI and reads d from its home at each of its five uses. Forms: the
+// factor first at the first clamp 679 (frame 0x20), the third 664 (frame 0x24), the first two 710, all three 718; the
+// flag read once into a local for the second clamp and the duration (diagnostic) 721; on the second-clamp form, the
+// activation displacement through vector3d_from_points3d 726, the alignment dot as dot3f(a, d) 741 (same code), the
+// displacement rows ahead of the alignment dot 741, the helper displacement with all three factors first 698; the
+// helper displacement on main re-measured 665. Lead: on the second-clamp form one more reference of b, or one fewer
+// of d, in the block of the alignment dot and the displacement rows (their ranks are 30 minus 7 and 30 minus 4).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

@@ -1102,6 +1102,17 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // converted inside the condition (no span locals) 1353 (6249 B, masked 884); the list pointer formed after the count
 // test 1353 (6248 B, masked 865). The last two align better and score worse, like the earlier natural forms of this
 // loop. Body unchanged.
+// M3 lane 16 r206 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B; body unchanged). Retail's nine square roots are double sums in x87 read from each vector's own stack home
+// (`fld m32; fmul m32` right after the SSE stores of that vector), which a double product of the fields gives by
+// itself. The magnitude helper reading its argument directly with each product cast to double (lane 8 r248's form
+// re-measured) 1566 (6022 B): the frame is then 0x590 against retail's 0x58c (this body 0x5d0), and both listings have
+// 1458 / 1455 instructions, so the 216 missing bytes are not missing instructions but short stack displacements: this
+// build's vectors sit below +0x80 where retail's sit at +0x60 to +0xcc above some twenty dword cells, i.e. the cells'
+// order in the frame, not the code, is what is left on that form. On it: the wheel loop's velocity cross through this
+// file's k-first cross helper 1619 (6022 B); the three products summed i, j, k 1566 (same code); the three components
+// read into named doubles 1605 (6022 B). On this body: the snapshot kept with its three products cast to double and
+// the k-first wheel cross 1446 (6238 B, retail's length).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

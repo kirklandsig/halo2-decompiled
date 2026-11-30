@@ -3913,7 +3913,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001224c0,115,game,speed,a16 pad,,,00120ce0 002d2084,src/font_loading.cpp,matched
 00122540,40,game,speed,a16 pad,,,001224c0,src/font_loading.cpp,matched
 00122570,160,game,speed,a16 pad,,,,src/font_loading.cpp,matched
-00122610,504,game,unknown,a16,,,,src/font_loading.cpp,todo
+00122610,504,game,unknown,a16,,,,src/font_loading.cpp,matched
 00122810,91,game,speed,a16 pad,,,003203e0,src/string_append.cpp,matched
 00122870,125,game,speed,a16 pad,,,00214ed0 003303f3,src/unknown_122870.cpp,matched
 001228f0,509,game,speed,a16 pad,,,00012130 00122870 00122d60 00213890 00214a60 002d15da,src/unknown_122870.cpp,matched
@@ -5279,7 +5279,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0017b940,368,game,speed,a16 pad,,,0014a280 0016bc00,src/unknown_17b850.cpp,matched
 0017bab0,284,game,unknown,a16,,,000bab40 0016b840 0017bf80 0017c0e0,src/unknown_17b850.cpp,matched
 0017bbd0,106,game,speed,a16 pad,,,0017c040 0017c0e0,src/unknown_17b850.cpp,matched
-0017bc40,675,game,speed,a16 pad,,,000bab40 0016ba40 0016bc00 0017bf80 0017c040 0017c0e0 0017c540 0017c880,src/unknown_17b850.cpp,todo
+0017bc40,675,game,speed,a16 pad,,,000bab40 0016ba40 0016bc00 0017bf80 0017c040 0017c0e0 0017c540 0017c880,src/unknown_17b850.cpp,matched
 0017bef0,142,game,speed,a16 pad,,,,src/unknown_17b850.cpp,matched
 0017bf80,185,game,speed,a16 pad,,,,src/unknown_17b850.cpp,matched
 0017c040,152,game,speed,a16 pad,,,,src/unknown_17b850.cpp,matched

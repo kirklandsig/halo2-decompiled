@@ -352,6 +352,14 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // zero arm first 37; the blocked flag as one direct expression in place of the two tests that set it 214 (692 B); the
 // holder's child through the existing 0x101f20 getter 228 (682 B, first +0x1); the not-blocked test merged into one
 // condition 31 (same code). A forced-ranking search found no single decision below 31.
+// M3 lane 14 r172 (h2m fast with the six file peers, all MATCH; control 31). Retail's matched neighbour 0x103e60 folds its
+// tag-link sum into a float load the same way ours does here, so the fold itself is ordinary; retail 0x102100 alone forms
+// the sum with the links pointer as the add's memory operand and copies it. Forms: the tag link started at the links
+// pointer and advanced through a `s_tag_link *&` binding 31; the byte offset built in a `long &`-bound local and the
+// links pointer added to it 31; the first form without the `tag` local 29 (the two child lookups' operand order only,
+// as listed above); the tag link and the duration declared const 31; a second pointer copied from the tag link for
+// every use after the duration 31 (all the same entry code). A forced-ranking search over 24 decisions found nothing
+// below 31 (the difference sits in the first scheduler region). Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
