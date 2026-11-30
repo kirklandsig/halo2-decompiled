@@ -680,8 +680,7 @@ bool __stdcall function_199060(long a, long b, const void *context)
 }
 
 /* the sort routines (src/unknown_13dcd0.cpp); the third parameter is never read */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 
 /* lists the active devices and the active entries, each sorted */
 // @retail 0x1990b0
@@ -698,9 +697,9 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 				devices[(*device_count)++] = i;
 		}
 		{
-			long temporary;
+			c_array_sorter sorter;
 
-			sort_4byte(&temporary, devices, *device_count, function_199010, 0);
+			sorter.sort_4byte(devices, *device_count, function_199010, 0);
 		}
 
 		*entry_count = 0;
@@ -710,9 +709,9 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 				entries[(*entry_count)++] = i;
 		}
 		{
-			long temporary;
+			c_array_sorter sorter;
 
-			sort_4byte(&temporary, entries, *entry_count, function_199060, 0);
+			sorter.sort_4byte(entries, *entry_count, function_199060, 0);
 		}
 	}
 	else

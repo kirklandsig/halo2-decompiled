@@ -1955,6 +1955,12 @@ long function_1e4a10(long index);
 // 1.0f / maximum` 45; the scaled shield written `shield_damage * multiplier` 8, the multiplier test as `0.0f <
 // shield_damage` 8, the vitality-zero test as `!vitality` 8 (same code each); the overflow sum as `1.0f / multiplier *
 // overflow` with no parentheses 178. All restored.
+// M3 lane 16 r205 (reduced-image screen, control 8; slot_handler.h included for each): existing inline helpers together, testing
+// whether more expanded helpers lengthen the freed-number pool enough for the unstored product: the stun ticks through
+// real_to_long with both object lookups through object_get 7, with the stun actor through actor_get as well 7; the
+// object lookups and actor_get without real_to_long 8 (same code); real_to_long with actor_get 7; the product unstored
+// (written `multiplier * shield_damage` at the accumulator store and the stun test) with real_to_long 27, with
+// real_to_long and object_get 27, with all three 27, with object_get and actor_get 28 (first difference +0xce).
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)

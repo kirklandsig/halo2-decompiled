@@ -437,6 +437,15 @@ void function_254200(void)
 // call through the member form 4; the existing 0x14390 called for the texture and dimension block 265 (1073 B: it
 // stays a call, its file being /Ob1; retail expands it here). Lead: the cross-file expansion of 0x14390 is the
 // untested difference. All restored.
+// M3 lane 4 r276 (fast screen with 0x254200 MATCH and 0x2548f0 2 each run; control 4). Const references bound to
+// converted or computed copies (the form that gave 0x7aec0 an extra allocator candidate), in all 31 combinations of
+// five: each dimension local as a `long const &` bound to its short read, the texture lookup's result named through a
+// const reference to its pointer, the doubled size as a `real const &`, the chosen bitmap as a `s_bitmap_view *const &`: the
+// seven combinations of the first three 4 (same code, the reload group unchanged); every combination with the size
+// reference 259 or 398 (1205 B, the size re-read at each use), with the bitmap reference alone 284 (1116 B).
+// Diagnostic, restored at once: with one, two or three probe stores to a scratch array ahead of the size the reload
+// group flips at the same count with and without the three same-code references, so they add nothing to the
+// optimiser's numbering.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
@@ -1007,6 +1016,11 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // each use, no coordinate pointers, 18 (the free list changes but still holds four); the size as `real const` 2; the
 // alpha product written `255.f * value` 2; the alpha byte as `byte const` 2; the size local renamed 2 (same code
 // each). All restored.
+// M3 lane 12 r204 (fast screen with 0x254490 4 and 0x254200 MATCH; control 2), aimed at the two missing real values: the
+// last quad's offset split into a width for x and a height for y, the height a copy of the width 2 (the copy is
+// coalesced: same code), that copy declared after the point pointers 2, the height from its own ternary 106 (2272 B:
+// two values computed); the first quad's second texture call through the plain device export 375 (2192 B), its first
+// texture call that way 369 (2209 B: the inlining changes). The two reloads stay swapped. All restored.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {

@@ -10135,6 +10135,18 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // named reach local ahead of the fan 563; the unit pointer declared after the weapon 522; unit_weapon_in_slot on the
 // unit pointer 333 (every form whose weapon lookup merges with the unit pointer gives the 333 allocation). A
 // forced-ranking search over 20 decisions on 333 found nothing lower.
+// M3 lane 3 r326 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 132). Reading: a second
+// lookup of the unit in the entry block (the definition's own) shares the pool's data read there, and that read is
+// then carried to no later block: the weapon and boarding lookups re-read it through the pool held in EDI as retail,
+// but so does 0xcbd50's slot read; with one lookup in the entry the data pointer is carried in a scratch register to
+// every later lookup and the slot read goes through the unit (retail's slot read). Forms: the definition read from
+// the unit pointer 395 (2217 B); its own lookup after the weapon index 371 (2219 B); its own lookup through
+// unit_at_masked_index 132 (same code); the unit through unit_at_masked_index 395; the slot through
+// unit_weapon_in_slot on the unit pointer re-measured 333 (retail's sharing, but the allocator ranks the unit index
+// above the pool, 50 against 45, so the index takes EDI, the pool EDX, and the boarding branch reloads the pool);
+// the damage direction stored between the origin and position copies 128 (statement order, under the bar); the
+// unit looked up at each use with no local 728 (2400 B). A forced-ranking search over 24 decisions on the 333 form's
+// unit index (each pass, up and down) left 333 every time, so that rank alone does not move the entry.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
