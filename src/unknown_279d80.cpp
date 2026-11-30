@@ -2670,6 +2670,12 @@ void function_2818e0(void)
 // all three arms 249 (the same code); the mask test nested under the lookup 2; the destination test inverted with an
 // empty first arm 2 (both the same code as this body, every walk user matched). Split reading: the pair's two pieces
 // are born at the counter block (the miss path's bit test uses EBX and ECX), numbered in one late split pass.
+// M3 lane 14 r172 (h2m fast with 0x27dff0 and the six matched walk users; control 2): in function_288572 the inner
+// loop as a while with the node index stepped ahead of the cursor step and the flags shift 12 (0x27dff0 12, 0x285750 10,
+// 0x288570 22); the three frame-state saves declared const 2; the destination lookup's result named (`bool found`) ahead
+// of the mask test 2; the outer loop as a guarded do-while 2; the non-interpolated arm's root-offset scale moved into
+// the plain apply's else arm 2 (each the same code, every walk user matched). Re-measured the chained counter resets 2
+// (0x288570 120). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
