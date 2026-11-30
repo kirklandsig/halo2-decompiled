@@ -549,6 +549,28 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // the first cross, the second cross and the forward normalize x 0..7 unused locals x the level at 2 or 3 steps, 256
 // cells, 6 (the lead alone) to 118. On main's loop: one shared loop index 112 (1396 B); the dot written `- 0.0f`
 // (dot3f either way or written out) 64 (same code).
+// M3 lane 7 r247 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH unless noted; control 64). The CC0 Halo CE text of this
+// routine was read for structure: an explicit time cursor declared after the coefficient pointers and stepped last, two
+// loop shorts declared once at function scope, and a tail that calls the orthonormal-pair check, two cross products and
+// two normalizes on the two member addresses with no pointer locals. Retail's own 0xa74c0 expands only the first
+// unit-length test and calls 0xa0190 and 0xa0200 for the rest, while this function has all three tests expanded:
+// BLOCKED-BY 0xa0200's inlining for the plain `if (!function_a74c0(...))` spelling (0xa0200 carries main's separate
+// noinline declaration, which 0xa74c0's own match needs). Forms on the explicit cursor (125 at 1413 B): a forceinline
+// pair check (0xa0190 twice and a two-argument near-equal compare of dot3f(forward, up) with 0.0f), cross3f twice and
+// normalize twice on the member addresses 122 (1403 B), with dot3f(up, forward) 122, the second cross staged 115 (1399 B),
+// both staged 115, the first staged 123, the dot through the one-argument near-zero helper 122, the three tests written in
+// the `if` 126 (1402 B) or 118 with dot3f(up, forward); the same pair check as a plain `inline` stays a call (639-646,
+// 0x16fe90 15). The two loop shorts at function scope: on main's body 112 (1396 B), on the cursor 127, on lane 4 r275's
+// lead (rebuilt 6 on today's tree) 15; the scratch array and its cursor declared ahead of the current-channel pointer: on
+// the lead 8 (the prologue's lea order moves), with the shared shorts 17, on main's body 66; the cursor with that order,
+// 0xa0190 twice, the near-zero helper on dot3f and cross3f twice 128, with the shared shorts 126. Diagnostic sweeps of 0..7
+// unused locals after the cursor over the pair-check forms (plain or staged crosses, either dot order, written or
+// helper-wrapped tests) 85-129, and over a squared length grouped `(i + j) + k` or `i + (j + k)` in the two tests 68-139
+// (68 at retail's 1395 B, three locals with dot3f(up, forward)). Rank reading of the lead's three residual pairs (both
+// reassociation passes): the first pass ranks an offset read by its pointer's symbol number and the offset, the last pass
+// by a level, and a product ranks (high level + 2 x low level) mod 8; the j and k reads of one vector sit 8 numbers apart
+// in a flat three-term squared length or dot, so the k and j products of a flat dot always tie and its terms can never
+// come out k, i, j: only a grouped dot reaches retail's order. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1851,6 +1873,34 @@ static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, 
 // grouped sums 364 (354); every element as one expression with no pair locals 367 (347), with grouped sums 385 (359);
 // the six orders of the three square declarations with the complement unnamed or named and the sums ungrouped or
 // grouped 335-380 (24 builds; best aligned 320, the named ungrouped form). Body unchanged.
+// M3 lane 7 r247 (reduced-image screens with 0x1726d0 and 0x170fd0, both MATCH each run; control 337 reduced, 334 plain;
+// difflib-aligned 372 reduced, 378 plain). Reading: retail's builder runs in the statement order of the matched 0x1544e0
+// builder (squares and the three sine products ahead of the first matrix store, then forward.i, the complement,
+// `(t * i) * j`, left.i and forward.j, left.j, the shared `t * k`, ...); every axis read that follows a matrix store stays a
+// memory operand, which leaves XMM0/XMM2/XMM7 to the squares and XMM5 to unity. LEAD (held as a patch; the plain count
+// rises): the builder rewritten that way on matrix3x3 (sine and cosine first, scalar squares, a sine-axis vector, named
+// `t`, shared `t * k`) with this file's transform on forward/left/up: 299 reduced at 1483 B and frame 0x4c (the first
+// rotation is retail's instruction for instruction but for four schedule swaps), 367 plain at 1487 B (aligned 242 against
+// 378). On it: the squares ahead of sine and cosine 344 (1453 B, frame 0x50); the squares as a vector 333 (1481 B, frame
+// 0x54), both 347 (1464 B); squares, sine, the sine-axis vector, then cosine 379, with vector squares 358; the transform's
+// sums flat 325 (1500 B); three named sine products for the vector 336 (1444 B), with flat sums 299 (1485 B); the builder
+// taking sine and cosine from the caller 295 (1472 B), with flat sums 326. What the lead lacks: one 4-byte cell (retail
+// keeps the second rotation's squares in the 12-byte cell the copies share and its sine products in three low cells).
+// The reduced/plain disagreement is one placement: the aggregate copies take EDI in a late pass (the first dead register);
+// a small reduced image saves it where retail does (`push edi` ahead of the second transform's copy, `pop edi` ahead of the
+// deviation tail) and the full image saves it in the entry block. Cause: the `double` projected half-angle local. In a
+// reduced image that holds the game's main call closure (0x1c3770, 0x1d1b60, 0xdb760, 0xdb5c0, 0xd6800 or 0xd8a40 listed
+// with this function) the code is the full link's (334, no builds-differently caveat), and there the doubling written in
+// one expression with no double local puts the save back at retail's place: 346 at 1448 B (plain-confirmed 346, aligned 327
+// against 378), `2.0 *` written first 346 (same code), the arctangent rounded into a real local and doubled 348 (1437 B),
+// `(real)atan2(...) * 2.0f` 371 (1430 B). So the listed "projected half-angle before doubling ... 334 plain" is that
+// save's positional effect, not structure; retail has no entry-block save. The lead's forms without the double local, in
+// the large image: the lead itself 353 (1476 B, aligned 366), squares first 352 (1472 B), vector squares 361, both 363,
+// squares, sine, vector, cosine 373, `(t * j) * i` 360, flat sums 348 (1484 B), named sine products 348 (1472 B), both 343
+// (1469 B), sine and cosine from the caller 351, with flat sums 351, the real-local doubling on the lead 363; the lead
+// with the double local there 367 (the plain number). Adding the callers' callers (0x3f660, 0x16f280) or the file's other
+// 32 functions to the small image, or moving this definition next to 0x170fd0 in the file (a plain check), moves nothing.
+// Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
