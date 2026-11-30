@@ -1544,6 +1544,13 @@ __forceinline long vehicle_round(real value)
 // Forms: the strength scaled at the angular-velocity call (`strength * rate`) 93 (759 B), `strength *= rate` moved
 // after the side block 72 (757 B), S with each of those 92 (760 B) / 70 (757 B) (the strength then lives across the
 // side block); S with the first cross on `&vehicle->up` and the up pointer only for the rate 8. All restored.
+// M3 lane 8 r254 (h2m fast with caller 0xefde0 at 561; control 4; S = cross3f_staged at the first cross, re-measured 4).
+// Aimed at the one extra inline-level symbol ahead of the side cross that the dead-local diagnostics call for: a
+// switch's controlling value is such a symbol. Forms: the axis test as a switch on the flip mode (cases 3 and 4 with
+// the cross, default the copy) 40 on the plain first cross, 40 on S (with S the side cross's i-by-k and j-by-i products
+// become retail's and its k row's forward.i * up.j flips; the switch is compiled as a 3..4 range test, so the blocks
+// move), the cases written 4, 3 40 / 40 (same code); the side test as a switch (cases 1 and 2) 18 on either first cross
+// (754 B); the strength select as `-0.3` then a switch setting 0.3 for 2 and 4, on S, 143. All restored.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {
@@ -2884,6 +2891,16 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // so the vehicle index draws 2, the state 23 and the graph 55, and the reloads come out in ascending piece order (index,
 // state, graph); retail's state, graph, index needs the index to draw a number above both, which only a different free
 // list (the earlier float splits) can give. All restored.
+// M3 lane 8 r254 (h2m fast with caller 0xf0f50 MATCH, control 9). Rank reading (last reassociation pass): arm 3's three
+// products rank forward address (vehicle + 0x70/74/78, 8 apart) plus twice the velocity leaf, so its sum runs
+// (k + j) + i only with the velocity's k numbered at or after its j (and its j at or after its i while forward.i is
+// an address read); overlay 1's dot fixes all six leaves by its spelling, and of its 48 term and operand orders only
+// the kept one gives overlay 1's own loads and sum, with velocity.k numbered before velocity.j: so a velocity component
+// (or a `left` one) has to be numbered outside that dot. Forms: a `vector3f const *forward` declared with the graph and
+// used in arm 3 13 (arm 3's i term becomes velocity-first, its j term moves ahead of k, and two of overlay 1's cross
+// products flip), that pointer used by overlay 1's cross as well 17, declared right after the vehicle lookup 15; the
+// kind loop on its own `long kind` counter 13, the final loop on its own counter (the kind loop's declared in its
+// `for`) 13 (both: overlay 1's cross flips, the three reloads after the kind loop keep their order). All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

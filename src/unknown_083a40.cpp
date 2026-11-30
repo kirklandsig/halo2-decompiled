@@ -1140,6 +1140,15 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // (collection + 4)); the key as `(collection->players + i)->key` with the slot search given `&watcher->players` 28 (same
 // code); `collection` declared after `source` and `player` on main's order 28; one function-scope index for the three
 // loops 28 (both the same code); every update taken as `&updates[(*count)++]` 310 (1075 B). All restored.
+// M3 lane 7 r245 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Rank view re-read: the
+// occupied key is one sum [i * 0xb4 (a product node, 0x10202f8), collection (the named local #12, 0x10180), 4] in both
+// passes; the second loop's index is #11 and the parameters are numbered from the last (updates #1, count #2, watcher
+// #3), so no spelling of a named base or index puts the base ahead of the product. On the swap order (collection,
+// player, update, other) at its definition, declaration and call (32, the swap call retail's row for row; left the key
+// sum, the key copy's ECX/EDX pair and, through it, the last record's two reads): the occupied record's key copied
+// ahead of its type and index 37; its source as `(&collection->players[i])->key` 32 (same code); the last record's two
+// source reads after its index and type stores 37; the last record's fields stored straight from the source 106
+// (1053 B); `occupied` declared ahead of `slot` 32 (same code). Swap order restored to main's.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

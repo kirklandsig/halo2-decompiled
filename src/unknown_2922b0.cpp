@@ -1167,6 +1167,12 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // operand order) 308 (2866 B); the tail's three rows written out in retail's term order 544 (2861 B). On main: the
 // output zeroing as one chained assignment 448 (2893 B); the no-hit constant as a named file constant alone 265
 // (same code). Body unchanged.
+// M3 lane 14 r172 (h2m fast with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Retail keeps the
+// success byte in memory from the entry store and returns `mov al, 1` on the inactive path (the known-true value
+// rematerialised); ours keeps that entry piece in BL. Forms: the ray loop as a plain `for (local_17 = 0; local_17 < 4;
+// local_17++)` 681 (2829 B); the active test as `0.0f < local_2->field_48` 265 (same code); the hit flags declared ahead
+// of the minimum 265 (same code); the output zero stored after the hit flags 265 (same code); the success flag declared
+// after the object and tag lookups 276 (2875 B). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
