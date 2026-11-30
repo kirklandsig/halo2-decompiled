@@ -1440,6 +1440,14 @@ void function_1e3b60(long actor_index);
 // its address 509 / 114 / MATCH; the swarm index read once into a local 511 / 116 / 2; the first test on the typed
 // unknown007 flag 509 / 114 / MATCH. With the declaration kept, no read of `point` through its address leaves 0x262ba0 404
 // and every caller matching. Still BLOCKED-BY 0x262ba0 (0x264210 expands 0x2641c0 whenever 0x262ba0 does).
+// M3 lane 15 r163 (fast screen with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0; 25 here in every
+// form; 0x262ba0 control 404 at 1624 B). In 0x262ba0: the three sampling flags as one local three-member aggregate
+// 394 there at retail's 1616 B and frame (the members are scalar-replaced, the update flag still takes BL); the
+// existing 0x26be00/0x26be30 walk re-measured 443 (1616 B), with the flag aggregate 441. Diagnostics (volatile locals,
+// restored at once): the three flags volatile 428 (1628 B); the flags, the next link and the index all volatile 443
+// (1624 B, retail's frame): the actor index is still read from its stack home in both, so keeping the loop's values in
+// memory is not what makes it a register argument. Still BLOCKED-BY 0x262ba0 (0x25c820 expanded at its release site,
+// 0x2641c0 called).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

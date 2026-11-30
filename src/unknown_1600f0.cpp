@@ -1873,6 +1873,14 @@ PRIVATE inline long score_string_list_1608e0()
 // panel's whole-function value is not coloured (its cost over the blocks that do not name it is not positive) and
 // its first piece ends at the score flags; retail's first piece runs on through the title and the widths.
 // Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: this build turns the four
+// fades into one reciprocal of the fade count (the header's 0/n and 1/n, then the rows multiply), where retail divides
+// at every fade by the converted row total kept in its own cell. Forms: the row number counted from 0 through the header
+// with the fade-count local 679 (same code: the reciprocal stays); that with the row total converted at each division (no
+// fade-count local) 684 (four true divisions, but the second header fade folds `1 / n * 0.5` into `0.5 / n`); the
+// halving written `/ 2.0f` 684 (same code); that with the height plain 738 (2840 B); the halving written first,
+// `0.5f * ((real)row_number / (real)total_rows)`, 679 (2879 B: true divisions at all four fades with no fold, retail's
+// header fade sequence; frame still 0x798). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -1079,6 +1079,14 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // shared helper it loses three matched users, and a second spelling of the helper for this site is a twin form. On
 // this body: the axis declared at the top of the function 130 (same code); the refresh test written `g_55e710 <
 // (long)g_4ba034` 130. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x118140, 0x117c80 and 0x1462e0, MATCH each run; control 130, aligned 65). Rank reading
+// of the rotation's dot: the global's i and j fields rank 0x10540 and 0x10500, the axis copy's i, j, k 0x103c0, 0x10320
+// and 0x103a0, the helper's k copy 0x10280, so the products sort i, j, k; no numbering of the global's fields can put the
+// k product first while the helper keeps only the k copy. Forms: both table draws through random_unit_vector re-measured
+// 125 (888 B, aligned 64; a forced-ranking search over 30 single decisions on it finds 123 at best, every result keeping
+// the 4-byte frame gap); on it: one seed pointer for the three draws 149; the rate converted with an explicit cast 125
+// (same code); the gust and the direction as one two-member record global 125 (same code); the rotation's axis taken
+// from the draw's returned pointer 125 (same code). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -1323,11 +1323,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // (what the mixed-read lead above reproduces). Forms: wait cleared ahead of the result in the candidate arm 193; the
 // fallback test as `!result && wait` 193; the shared-texture wait test nested under `else if (result)` 193; the
 // candidate declared in the if condition 193 (all the same code); the failed tail with its own return 194.
+// M3 lane 13 r174 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all
+// MATCH; control 193). Kept at 193 (the same code): the fallback loop calls the existing 0x12c990 with nothing requested
+// (it was that function's else arm written out by hand in a count-down loop; the call is inlined and not unrolled, and
+// is where retail's NULL test of the entry's texture address comes from), and the parameter is used directly (no
+// address-read copy). Allocator reading on GA r25's 91 lead (rebuilt, 660 B): its three residuals are one cause.
+// Retail's zero register (EBX after the load call) is live in the call's block, so the priority cannot take EBX
+// (retail ECX with `mov ebx, ecx`) and the byte tests ahead of the call fall to BL. In ours the zero constant weighs one
+// store (the loop's `wait = false`) against the cost of loading it and is never coloured; a second zero store that
+// survives inside the candidate arm (diagnostic) colours it EBX after the call with the byte tests against BL as retail
+// (126), but the loop still takes EBX for the block time and re-zeroes it, and the priority keeps EBX; the same store at
+// the top of the loop body 230; `waited = false` or `failed = false` ahead of or inside the loop 91 (removed). A
+// forced-ranking search on the zero's rank alone 187. On the loop-call body with the getter order, the restricted arm
+// and a fallback local (212) the bitmap outranks the result 9 to -1 in the pass that gives out ESI; the search's best
+// (result ranked level with the bitmap) is 113 with the lead's allocation, so the margin to find in source is 10: the
+// lead's mixed read adds one candidate to the loop's blocks. Forms on that 212 body: the mixed read inside 0x12c990's
+// else arm (entry through the local, time through the array, or the reverse) 211 (one mask); that arm as `else { local;
+// if (local != NONE) ... }` with the mixed read 298 (the loop's call is no longer inlined); a repeated `!= NONE` test
+// between the entry and the time store 212 (folded early, one mask); the priority declared at the top 217; the shared
+// texture named and tested in the else-if 212; the loop's call with no outputs 212; `waited` declared with the flags or
+// initialised 212; the nested throttle test 212; the level as two statements 210; the switch setting the result in
+// each arm with any of those 220-223. A random screen of 150 combinations of these natural forms (four priority
+// spellings, three switch forms, loaded-test forms, the outer single exit, the loop variable reused, flag and
+// statement orders, the scale as one sum) on the loop-call body: best 185 (the restricted arm with the fallback
+// local; the fallback local alone 186, the arm alone 190, the switch setting `failed` alone 191), none with the
+// lead's allocation.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
-    s_bitmap_data *const *bitmap_reference = &bitmap;
-    s_bitmap_data *view = *bitmap_reference;
     bool wait = (flags & 1) != 0;
     bool request = (flags & 2) != 0;
     bool unscaled = (flags & 4) != 0;
@@ -1335,7 +1358,7 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
     real scale = bias;
     if (g_468841)
     {
-        scale = (real)view->level_bias * 0.01f;
+        scale = (real)bitmap->level_bias * 0.01f;
         scale += bias;
         scale += g_4e647c;
     }
@@ -1345,26 +1368,26 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
         scale = 0.0f;
     if (g_46883c)
         scale = 1.0f;
-    if (!(view->flags & 0x200))
-        return view->texture;
+    if (!(bitmap->flags & 0x200))
+        return bitmap->texture;
 
     if (!unscaled)
     {
-        result = texture_cache_bitmap_get_shared_texture(view);
+        result = texture_cache_bitmap_get_shared_texture(bitmap);
         if (g_4e6470 > 0 && (g_4e6474 == 0 ||
-            (g_4e6474 == 1 && view->cache_format == 3)))
+            (g_4e6474 == 1 && bitmap->cache_format == 3)))
         {
             restricted = true;
             wait = g_4e6470 == 1;
         }
-        else if (result && !(view->flags & 0x80))
+        else if (result && !(bitmap->flags & 0x80))
             wait = false;
     }
-    if (((g_4e647b && texture_cache_format_scalable(view->cache_format)) ||
-        bias >= view->minimum_scale) && result)
+    if (((g_4e647b && texture_cache_format_scalable(bitmap->cache_format)) ||
+        bias >= bitmap->minimum_scale) && result)
         return result;
 
-    long level = unscaled ? 0 : texture_cache_bitmap_level(view, scale);
+    long level = unscaled ? 0 : texture_cache_bitmap_level(bitmap, scale);
     long priority = 2;
     if (!restricted)
     {
@@ -1376,36 +1399,24 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
             priority = 1;
     }
     bool waited;
-    D3DTexture *loaded = function_12c990(view, level, request, wait,
+    D3DTexture *loaded = function_12c990(bitmap, level, request, wait,
         restricted, priority, &waited, &failed);
     if (loaded)
         result = loaded;
     else if (!unscaled)
     {
-        long remaining = 3;
-        long const *block_indices = view->block_indices;
-        do
+        for (long i = 0; i < 3; i++)
         {
-            long block_index = *block_indices;
-            if (block_index != NONE)
+            D3DTexture *candidate = function_12c990(bitmap, i, false, false, false, 0, &waited, &failed);
+            if (candidate)
             {
-                s_texture_cache_entry *entry = texture_cache_entry_get(block_index);
-                ((s_physical_block *)g_4e6464->blocks->data)[block_index & 0xffff].time = g_4e6464->time;
-                if (entry->resident)
-                {
-                    D3DTexture *candidate = (D3DTexture *)&entry->resource;
-                    if (candidate)
-                    {
-                        result = candidate;
-                        wait = false;
-                    }
-                }
+                result = candidate;
+                wait = false;
             }
-            ++block_indices;
-        } while (--remaining);
+        }
         if (wait && !result)
         {
-            switch (view->type)
+            switch (bitmap->type)
             {
             case 0:
                 result = (D3DTexture *)g_485ae4;

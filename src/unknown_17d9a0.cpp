@@ -354,6 +354,13 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // of the edge pointer 387 (same code); the edge bound as a const reference 387 (same code); the gather arm as `else if
 // (gather)` with no early return 387 (same code); the start vertex's index as `reverse ? 0 : 1` 409. The held lead
 // re-measured: 295 (1783 B; 0x1689b0 and 0x120790 still MATCH).
+// M3 lane 4 r278 (fast screen with 0x22bbca, control 387; the 295 lead rebuilt 295 at 1783 B). Allocator reading: the
+// counter's whole-loop piece is coloured in a late pass at priority 128 with EDX the only free register, so it stays in
+// EDX from the latch into the loop head; the loop head's edge-table base (priority 216) takes EAX as the first free
+// register, where retail has that base in EDX and the counter read from its slot. Tried: `points = polygon_points;`
+// first at the latch 388; the buffer pointer declared inside the loop with the output loop reading the carried
+// `points` 387 (same code); the normalisation tested without its `length` local 387 (same code); `current` declared
+// at the top of the loop body 387 (same code); the counter declared last among the loop's locals 390.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -964,6 +971,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // `chosen = -1; break;` 1069 (3763 B); the second loop's index as a dword 837 (same code); the position through the
 // existing transform4x3f_apply_point call 1163 (3284 B, a call here; 0x17ee20 then 2); the matrix pointer declared at
 // the top 867 (3582 B). Body unchanged.
+// M3 lane 7 r246 (h2m fast with 0x17ee20 and 0x17e490; the reduced image builds this function at 841, control 841):
+// the sequence clamp through the PIN macro other files define 841; the result declared first 841; the two axes
+// declared perpendicular first 841; the sine declared ahead of the cosine 841; the time read ahead of the nearby
+// scale 841 (all five the same code). Still blocked by retail's expansion of the transform helpers (their file is
+// /Ob1). All restored.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
