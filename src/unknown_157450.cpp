@@ -6284,6 +6284,25 @@ void __stdcall function_d6bc0(long object_index);
 // flag declared at the loop body's top 7, the zero test as `!entries[i].value04` 7, the kind byte as plain `char` 7
 // (same code each), the object fetched by a ternary at its declaration 194; on main the switch's `default: continue;`
 // first re-measured 29. Body unchanged.
+// M3 lane 6 r260 (h2m fast with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Ledger of `entries` on the field-test form, block by block: the loop-top index read 24 (six
+// candidates there: entries, the index, its widened loop counter, the object, and the constants 0 and NONE, which
+// count as candidates too), the reset counter's `= 0` arm 16, its `value04 = 1` store 16, the zero test 16, the index
+// test 12, the countdown's index read 12, the 0xd6bc0 argument 8 and the 0x15aad0 call 28: that block also holds a
+// copy of the loop latch (five more candidates), as the `value04 = 1; continue;` block does, the copies being merged
+// only after allocation. So 132 - 124 = 8, and the call block alone decides it. A forced-ranking search over 14
+// decisions on `entries` (earlier passes' ranks, two cut points) found nothing below 172. Forms on the field-test
+// form: the 0x15aad0 call written in both arms of the release test (after 0xd6bc0, and in an else arm) 172 (same
+// code), on the 7 form 152, on main's body 152; the countdown as early `continue`s (`<= 0`, then `!= 0`) with the
+// release test and the call at the loop body's own level 172 (same code), on main's body 29 (same code); the kept
+// entry as one `&&` condition with the release and the call in its else arm (no `continue`) 182 (886 B). Flag
+// spellings on the field-test form that add assignment arms (to add blocks `entries` only crosses): no initialiser,
+// case 1 as if/else, the distance as if/else, an explicit `default: schedule = false` 173 (857 B); that with the
+// distance as an assignment 173; with `schedule = false` ahead of the switch as well 173; false ahead of the switch,
+// case 1 a plain if, the distance if/else, no default arm 172; case 1 if/else, the distance a plain if 173; false at
+// the declaration with every arm explicit 173; case 1 written failure first 172; plain ifs with an explicit default
+// arm 172, without one 172 (the recipe). The flag's arms are threaded away before registers are chosen, so they
+// do not move `entries`. Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {
