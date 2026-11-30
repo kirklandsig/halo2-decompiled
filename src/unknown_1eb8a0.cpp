@@ -151,7 +151,6 @@ void function_1eb8a0(s_ease_state *s, bool update, vector3f *a, point3f *b,
 void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output)
 {
 	s_ease_state *const *state_reference = &state;
-	s_ease_output *const *output_reference = &output;
 	vector3f velocity = input->velocity;
 	vector3f reference = input->reference_velocity;
 	vector3f object_velocity;
@@ -177,7 +176,7 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 		output, input->time, &input->direction, &reference, &input->position);
 	if (relative)
 	{
-		s_ease_output *result = *output_reference;
+		s_ease_output *result = output;
 		result->position.i += object_velocity.i;
 		result->position.j += object_velocity.j;
 		result->position.k += object_velocity.k;

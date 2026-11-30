@@ -1425,6 +1425,14 @@ void function_1e3b60(long actor_index);
 // (1696 B), and the matched 0x264210 lost (114 at 139 B: it expands there too); in 0x262ba0 the three sampling flags in
 // one chained store 405, the counter reset ahead of the flag stores re-measured 405, main's volatile maximum as a plain
 // word or a plain short 432 / 432. Still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r173 (fast screen with 0x262ba0, 0x263210, 0x264210, 0x264330, 0x265680, 0x25c820 and 0x2641c0; 25 here in
+// every form). 0x262ba0 rebuilt from retail's listing (forms and counts in its note): the retail-shaped body 557 there at
+// 1728 B (aligned rows 317 -> 172); that with the release site's 0x25c820 call kept out of line (diagnostic) 462 at
+// 1644 B: the three flags are then in memory as retail, but the index value takes EBX for the whole loop and the actor
+// index is still pushed. A forced-ranking search on that body: with the index value ranked below 14 in the loop's pass
+// (it has 64) the actor index holds EBX for its whole range and the link passes it in EAX (frame 0xa0, first difference
+// +0x7), which is the call this function needs; raising the actor index's own rank does not do it. Still BLOCKED-BY
+// 0x262ba0 (0x25c820 expanded at its release site; the index value outranking the actor index).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
