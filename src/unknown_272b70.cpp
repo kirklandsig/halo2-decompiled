@@ -998,6 +998,10 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // and assigned in the loop 47; stored after the update call 40 (not kept: a statement order, and it adds an ebp home for
 // the index where retail has none); the iterator declared at function scope 47; the loop test written `!= NULL` 47; the
 // stored copy read from the iterator ahead of the index local 47. The product is still shared.
+// M3 lane 7 r246 (h2m fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase helper's arms swapped with
+// the test negated 47; update's zero test written `!value` 47; update defined ahead of erase (erase declared first)
+// 47; the index local `long const` 47; the flag read once through a const pointer to the parameter 47. The product
+// is still shared.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {

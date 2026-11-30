@@ -2296,6 +2296,10 @@ void function_4d720(short, long);
 // shader alone 400 (aligned 188); the prefetch counter as a long 453 (1384 B); the compound walk without `continue`
 // 370 (same code); the 0x44940 flag through TEST_FIELD_BIT on the shifted word 370 (same code). Its callee 0x1caa0 is
 // still unmatched.
+// M3 lane 7 r246 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the top byte of the packed word
+// computed at the 0x4d9c0 call (no local) 425 (1402 B); the stream declared ahead of the mask 370; the extra resource
+// pointer declared just ahead of the selection call 371; the closing calls after an early return on the 0x1caa0
+// test 370; the record pointer named at the top 370. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
