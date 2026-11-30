@@ -1007,6 +1007,22 @@ void function_176a0(byte *state, s_packed_shader_range const *range)
 // case 14's (eval [4][c][8], [8][4][c], [8][c][4], [c][4][8], [c][8][4]) 25/6/99/6/101 (the 99 and 101 forms at 732 B,
 // 14 and 18 no longer merge), the same with the 12/13 zeros ascending 6/6/6/6/6; `default: __assume(0);` placed above
 // case 12 or above case 15 2/2 (same code).
+// M3 lane 2 r169 (reduced-image screen with 0x19ca0/0x19be0, both MATCH unless stated; control 2; A = every case as
+// plain ascending statements, re-measured 6). Why the pointer form cannot be paired with a change in 0x19ca0: with the
+// 14/18 zeros through a `real *zero = out + 1` copy (this function MATCH) 0x19ca0 differs in one instruction only, its
+// second loop's `mov ax, [ebx]; test ah, 8` after this call (ours `test byte ptr [ebx + 1], 8`); that loop re-reading
+// `packed` right after this call and testing it (the later re-read dropped) 126 there (the word is then kept in EDI
+// across the colour pack, where retail loads it twice), and the same re-read with this body's direct stores 216 (1237
+// B), so retail's caller does see this function's writes stay on out[]. On A: case 10 through the point view
+// (`((point2f *)out)[1].x`/`.y`) 6, the 12/13 zeros through it 6, case 10, 12 and 13 through it 6 (the access path
+// does not enter the merge: the three blocks are compared as machine instructions, `movss [eax + 8], xmm0` standing in
+// all three); `return true;` in place of `break;` in cases 10, 12, 13, 14, 18 together 6, in 12, 13, 14, 18 6, in 10,
+// 14, 18 6, in 10, 12, 13 6 (all the same code as A), in 9, 11, 15, 16, 17, 19, 20 together 82 (684 B: those blocks
+// then keep their ascending source order, the three pairs still flip). Diagnostics on A (semantics changed, restored):
+// case 9 emptied 109 (688 B): no block sinks its out[0] store any more (11, 16, 17, 15/19 and 20 stay ascending), so
+// case 9's `movss [eax], xmm0` drives the out[0] sinking exactly as case 10's `movss [eax + 8], xmm0` drives the pair
+// flip; cases 11, 16, 17, 20 or 15/19 emptied, the mode switch removed or cut to mode 1, cases 5-8 emptied, the
+// texture sizes removed: the three pairs flip in every one. Retail shows case 9's sinking and not case 10's.
 // @retail 0x1b2c0
 bool function_1b2c0(byte const *state, real *out, long index, long component, long texture, long mode)
 {
