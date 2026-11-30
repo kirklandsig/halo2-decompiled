@@ -1180,6 +1180,13 @@ static inline word font_character_pixel(long alpha, long color)
 // value known zero on that path (folded before the byte loads are combined, so all still fuse to xor/mov ah/mov al):
 // the literal test written `code == 0` 88 (504 B, the run and type tests merge into one), `(code << 16 | source[1]) << 8
 // | source[2]` 103 (512 B), `| type << 14` 95 (504 B), a word value `| run` 95 (504 B), `+ code` 103 (512 B).
+// M3 lane 3 r326 (h2m fast with 0x140960, 0x122540 and 0x122570; control 41). Reading: besides the literal, the only
+// code difference is that retail keeps the two-pixel arm's tail (count load, `add eax, ebx`, jump) and the run-length
+// arm's identical tail apart, where this build sends the two-pixel arm's no-output path into the run-length tail and
+// hoists the count load into the output block (the jump table's shifted bytes make up most of the rest). Forms: the
+// size parameter counted down in place of the copy 60 (512 B, 0x140960 26); the run-length switch on `code & 7` 219
+// (460 B, 0x140960 19); the alpha as `type != 0 ? 7 : 0` 41 (same code); the literal as `(dword)(source[1] << 8) +
+// source[2]` 41 (same code); the run arm's pixel as a long 81 (512 B).
 // @retail 0x122610
 long function_122610(long size, void const *pixels, void *destination)
 {

@@ -490,6 +490,11 @@ struct s_2fd90_projection
 // retail's; the j and k products then load up first where retail loads forward); `f` used for every forward read
 // (both crosses and backward) 288 (1258 B); backward as a copy of the forward vector negated in place 340 on the
 // cross3f form, 349 on this body (1305-1308 B, the copy goes through memory). Body unchanged.
+// M3 lane 3 r326 (h2m fast with 0x2fb70 and 0x141590; control 206). The held helper form re-measured 122 (aligned 93,
+// first +0x28a; the reduced image needs a function of 0xb7740's file listed, or the negate stays a call: 315). Forms
+// on this body: the scaling's shared factor named once 206 (same code); the scaling written `scale * reciprocal *
+// plane.i` 206 (same code); the near-plane else arm storing d first 206 (same code); the cutting plane's fields read
+// at each use with no i/j/k locals 244; the far distance read after the reciprocal 206 (same code).
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -912,6 +917,13 @@ inline void point2f_set(point2f *point, real x, real y);
 // 511 (aligned 145, still one subtraction); the span clamp written value-first 511. Left: the three far - near
 // subtractions, crossing arm 1's wrapped index formed before the draws, the weight clamps' homes, and the stack homes
 // of the loop counter and radius (+0x24/+0x28 swapped).
+// M3 lane 3 r326 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 511). Frame reading from a
+// back-end trace: the loop index's slot and the radius's slot (shared with the draws' integer temps) tie at density
+// 1500 and the packer's sort leaves the radius first (+0x24) where retail has the index there; retail also gives the
+// fraction its own slot above the cosine (+0x44) where this build shares the bitmap's slot (+0x20). Forms: the radius
+// renamed to sort before or after the index 511 / 511 (same code: frames above 0x80 bytes sort by density, not names);
+// the first crossing arm's wrapped index named ahead of the draws re-measured 491 (2734 B, match-only); a point
+// pointer in each crossing arm passed to point2f_set 529 (2702 B).
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {

@@ -3565,6 +3565,23 @@ struct s_ammo_conversion_entry
 // `source` uninitialised and set NULL at the start of the conversion arm 173 (732 B); in the debit, `remaining` as its
 // own local with `loaded` its clamp 162 (733 B), `short loaded` 74, `remaining` copied into `loaded` then clamped 51
 // (same code), the clamp as `loaded >= source->rounds_loaded` 53.
+// M3 lane 5 r261 (H2M_FAST with 0xa88a0 and 0x1896c0, both MATCH; round 157's 51 lead rebuilt, 51 at 731 B). Two readings
+// on the lead. The tail: scratch registers are handed out by a cursor over EAX, ECX, EDX that moves on after each
+// temporary; at the 0xa88a0 setup ours starts at ECX (rounds pointer ECX, count EDX, weapon EAX) where retail starts at EAX
+// (EAX, ECX, EDX), although the six temporaries before it (the mode pointer, both shifted ones, the second sound arm's
+// index, table and definition) take retail's registers. Retail's order is what the cursor gives when the rounds pointer's
+// load at that call is a coloured piece (first free register, EAX) and not a scratch temporary; ours is a scratch
+// temporary because the parameter's piece runs from the entry store to the call with two references and a negative
+// weighted cost (the loop's `*rounds +=` piece, two references in one block, is coloured). The loop pair: `source` gains
+// 20 in the same-definition test block (five candidates referenced there) and the magazine offset loses 10 for being
+// live and unreferenced in it, so two more candidates referenced in that block would also put `source` first (+8, -4),
+// besides one fewer in the loop head or one more in the debit block. Forms on the lead: the sound arms as an if/else
+// with the second arm's definition pointer named 51; the other weapon's definition index named in the `available > 0`
+// block for the test and the scan 51; the type byte named for the sound select 51; a second pointer to the rounds for
+// the 0xa88a0 count 51; the last lookup's NONE test folded into the type test 51; an inline accessor for the second
+// sound arm's definition 51, for all three definition lookups 51; an inline helper for the whole sound select 51; the
+// weapon's definition index named ahead of the 0xa88a0 call 51 (all the same code); the leftover-rounds flag as one
+// `||` expression 133 (744 B); the rounds total credited ahead of the magazine 53.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4296,6 +4313,21 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // 5856 B; without split45 1490/1533, mk=406/384, ret[600:800] 186/200 masked-exact), but fr=0x28 vs retail 0x38 shifts
 // ~180 stack offsets (retail also tests bytes +0x170/+0x171 as `> 0` (`ja`) and shares state 6/8 barrel-request tail).
 // Body unchanged.
+// M3 lane 5 r261 (H2M_FAST alone, control 1412 at 5684 B; aligned / masked = difflib rows with addresses / registers and
+// stack offsets masked too, 909 / 520). A toggle grid over forms retail's listing shows, each on this body: the trigger
+// definition's two barrel selectors read at every use (no primary/secondary locals) 1544 (5800 B: frame 0x38, first
+// difference +0x23, the entry's pool EDI, offset ESI and dual BL are retail's; aligned 803, masked 523); with it a bool
+// result declared first 1501 (5752 B, first difference back at +0x2; masked 500), no complement local 1589, blocked
+// false at entry and set in its test 1671 (5896 B), down/up false first and filled under `if (!blocked)` 1535, the
+// +0x20 clamps as selects against double constants 1627 (5868 B), bool-first + no complement + double clamps 1592
+// (masked 496), those with blocked at entry and down/up filled 1542 (5768 B, aligned 795, masked 480), with the two
+// tag/rate selects as arms and blocked at entry 1758 (5964 B). Without the selector re-reads: the double clamps with a
+// bool result declared first 1435 (5680 B, masked 505); the already-tested request sites through the existing ranged
+// barrel getter 1526 (5592 B: its range test is not retail's). Listing on the re-read form: retail reads the weapon
+// index from its argument home at every call in the trigger loop (ours keeps it in EBX and reloads the weapon), stores
+// the result byte from BL at each set, indexes pressed/released once (`movsx edi` of the input word, both bytes read
+// before the state test), and at the request sites that follow an explicit NONE-and-ready test it re-reads the
+// selector and sets the barrel's bit with no second NONE test. Body unchanged: every form raises the count.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
