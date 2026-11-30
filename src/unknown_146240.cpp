@@ -77,6 +77,13 @@ PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j,
 // place); with dot3f for the length 67 (same code); with the rotation taking the axis by pointer 67 (same code); with
 // include/axis_rotation.h's helper 96 (554 B); cross3f + length_sq3f + vector3f_scale 107, with the pointer rotation 109;
 // cross3f + normalize3d + the pointer rotation 100.
+// M3 lane 16 r205 (reduced-image screen with 0xf6060, 0xf62f0, 0x179fb0, 0x17c0e0, all MATCH each run; control 66). Rank reading of
+// the first difference: the axis components are scalar symbols ranked 0x10180/0x101e0/0x10220 (i/j/k) and the shared
+// reciprocal temporary ranks 0x15380, so each scaling product puts the reciprocal first; retail loads each axis value
+// first. Forms: a named `inverse` with `axis.i *= inverse` 88 (544 B), `axis.i /= magnitude` 88, `axis.i = axis.i /
+// magnitude` 88 (both the same code as the named inverse); lane 7's cross3f + length_sq3f + named inverse re-measured
+// 67 (551 B), with cross_i also named ahead of the updates 67 (same code). A forced-ranking search on the 67 form: the
+// best single decision (one cross term below the axes, 126 -> 107) gives 63, so several decisions remain.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
 {
@@ -258,6 +265,27 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // the 31 ladder with its limited arm behind a flag 36, with a flag started true 36; an accepted flag set by the
 // two-arm ladder, final arms in either order 35, 35. No form gives retail's merge together with the accepted arm
 // falling into the tail.
+// M3 lane 4 r276 (fast screen; control 1). Layout reading: the two blocks behind the return (the async compare, then
+// the limited arm) are the blocks that sit between the chain and the accepted arm in source order, left behind when
+// the accepted arm and the tail are moved up to the chain's last branch; so retail's order is chain, async test,
+// limited arm, accepted arm, as here. Forms: two independent tests of the sync flag with per-case arms, sync first
+// with the sync arms accepted-first 37 and limited-first 37, async first 42; the async accepted arm written out
+// beside its flag store 1 (its stores are dead, same code); the tick count chosen first and the arms picked by
+// comparing it with the candidate 49 (482 B); a grid of 88 flag forms (a limited or an accepted flag; started
+// limited, started accepted or bare; each case setting it on acceptance, on the limit, or in both arms in either
+// order; final arms limited-first or accepted-first): 1 for the six forms that start limited, set the flag on the
+// chain's acceptance only and keep the final arms limited-first (this body's code), 35 for 76 forms, 36 for six;
+// the async accepted arm inline with the final accepted arm under `else if (synchronous)` 1 (the copy is merged and
+// the branch still inverted to `jle`), the same nested the other way round 36; the async accepted arm inline ending
+// in a jump to the tail (diagnostic) 1, with the test written `!(candidate_ticks > maximum_ticks)` 1 (same code: a
+// second copy of the accepted arm is merged away and the async branch is still `jle` to the accepted arm, so a
+// duplicated arm alone does not give retail's `cmp; jmp`). Reference-bound flags: the flag read through a
+// `bool const &` 1, written through a `bool &` 1, both 1, read through a `byte const &` 1 (declared at the test or at
+// the top), the accepted polarity so read 1 (all this body's code); read through a `long const &` 56 (487 B, a real
+// flag); a byte flag read through a `bool const &` 59 (489 B); the whole decision as one ternary bound to a
+// `bool const &` 16 (481 B, setg); the chain's result bound to a `bool const &` 35; the async compare so bound 16
+// (481 B, setg); the candidate read through a `long const &` 1 (same code). Permuter on this body: 51 tries in 600 s,
+// best 1 (23 variants at 1, the rest 2 to 161).
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {

@@ -891,6 +891,16 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // test 27 (its loads sink into the arm); the linked test as `local_1 && local_1->runtime_linked` 45 (269 B); the arm as
 // `if (!linked) continue;` then the call 27; the base as `g_4e6494 + (offset << page_shift)` 27 (same code each but the
 // first and third). Still BLOCKED-BY 0x223e00.
+// M3 lane 13 r173 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27). HELD (held as a patch, code back to
+// main; needs the user's OK: a new one-member record type): the loop's linked test reading `cache_block->block` plainly
+// and the release call's group read through a file-local inline accessor that returns the cache block's block pointer as
+// a one-pointer record by value (`cache_block_group(cache_block).group`) MATCH, in the fast check of all 16 functions of
+// this file and in a full check (0x12e290 gained, nothing lost). The record copy is not merged with the test's read, so
+// the test's block goes to EDX and the copy is forwarded as retail's `mov esi, edx` after the page-shift read; the tail
+// then matches as it stands. Retail shows no store and reload of the pointer, so the form is the user's decision. Also:
+// the block local kept for the test with the record read for the release MATCH (same code); the record read named in a
+// group local inside the arm MATCH (same code); the record read at both the test and the release 30 (267 B, two loads);
+// the record read at the test with a plain read for the release 38 (268 B).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

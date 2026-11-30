@@ -634,6 +634,12 @@ long g_55e6c0;
 // header zero stores 35; the count stored, then overwritten under `if (count < 0)` / `else if (count > 4)` 34 (485 B: the
 // count's own load still takes EAX and the height EDX, so not only the merged clamp value outranks the height); `offset`
 // typed dword 29; the clamp through a `long const &` bound to the count 29 (both the same code). All restored.
+// M3 lane 1 r184 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; round 51's signed pitch/packed lead
+// re-measured 29 at 484 B; allocator view re-read on it: the merged clamp value 36 takes EAX in the first pass ahead of the
+// height's top piece, 24, which then takes EDX; the count's own load, 20, follows the clamp). On the lead: the OR written
+// height term first 29, width term first then height and pitch 29 (both the lead's code); the clamp as `count >= 0 ?
+// (count <= 4 ? count : 4) : 0` 32; the pitch term as a multiply by 0x1000000 29, with the height term as a multiply by
+// 0x1000 as well 29 (both the lead's code). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
