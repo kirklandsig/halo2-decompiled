@@ -4580,6 +4580,12 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // 4, on the plain macro form 4. Of these only the division and the scaled-high name change the float numbering at
 // all (the named centre, the shared gain and the named test leave every number as it was; with the scaled high bound
 // named the pair is 115 against 114, one short again). Body unchanged.
+// M3 lane 1 r187 (h2m fast; control 9; lane 13 r155's 4 form re-measured 4, the forms below on it): mode one's colour
+// reads through `color3f` casts 4 (same code); the distance scaling after the mode switch 44; the small block scaling
+// high ahead of low 6; `inverse_span = maximum;` after the center/shift/clip chain 281; mode one's three colour
+// products with the alpha factor first 4 (same code). Reading: after the depth-bias call the two reloads are one
+// scheduler tie (height 2 each, ties kept in code-generation order, the 1.0f constant's reload created first); a
+// forced-ranking search (30 builds) lifting the span reload's height by one fixes one of the two pairs. Body unchanged.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

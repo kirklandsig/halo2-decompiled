@@ -4144,6 +4144,13 @@ bool g_55e6bc;
 // projection's rows through a pointer to rows of four (`clip[2][i]`) 21; four named axis pointers after `scale`
 // with this body's two output pointers 19; the three axes through one pointer to the existing vector type
 // (`axes[1].j`) 25. Body unchanged.
+// M3 lane 1 r187 (h2m fast; control 17): 0x15720's local pair of plane values (both planes copied into a two-real
+// local, the near one scaled at the call) 138 (589 B: the planes load at the entry); the depth scale as
+// `(real)0xffffff / g_48565c` 17; column 2's middle product written with the row factor first like the other
+// columns 17; the projection parameter defaulted in place like the output (no `matrix` local) 103 (573 B);
+// `constants` declared after the matrix selection 17 (the 17s the same code). BLOCKED on the held plane-array
+// question: the planes sit in a block of over a hundred separately declared globals (0x485600 on), so the
+// whole-block model the review asks for is out of reach of one round. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
