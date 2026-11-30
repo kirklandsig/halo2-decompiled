@@ -462,6 +462,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // that pointer 32; the selector taking `long` with a plain short read 32 (the three fold the compare); the selector
 // `static` without `inline`, existing read, 4 (inlined at link time, same code); a `static` selector taking the
 // request and reading the word itself 32 (95 B).
+// M3 lane 11 r185 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): a file-local result enum for the
+// kind (plain read, the selector taking the enum) 32 (95 B, folded); the controller as a reference with no old-setting
+// local 5; the kind read and the selection inside a block that closes ahead of the lookup 5 (the index then loads first);
+// the selector as a template on the kind's type 56 (71 B); `changed` declared just ahead of the old-setting read 4 (same
+// code). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
