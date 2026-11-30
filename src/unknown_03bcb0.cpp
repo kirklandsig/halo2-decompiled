@@ -1698,6 +1698,14 @@ void function_41040(short index, long part_index, long group, byte weight,
 // 135 against stage 36, so tag takes EDI where retail has stage in EDI and tag in EBP): the local also feeding the
 // format group lookup 316; initialised at the top 340; a separate material pass local as well 312 (1208 B). The
 // instance bit as `(unknown00 & 0x1000) != 0` 305 (same code).
+// M3 lane 13 r175 (H2M_FAST with the record's users 0x4dfa0 0x4de20 0x4e0d0 0x41020 0x40f60 and 0x1caa0; control
+// 305): a byte match, HELD at review. Built on the earlier 9 form: the primitive switch only sets a flag and
+// `first ? section[0x10] : section[0x11]` follows it (switch arms are laid out by case value with the default last,
+// so arms that load the byte themselves cannot give retail's order), and s_sort_record's unknown04 declared
+// `byte unknown04 : 8`. That full-width bitfield emits no code; it only keeps the mask operators alive until the
+// byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
+// kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
+// choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)

@@ -254,80 +254,8 @@ PRIVATE void game_time_set_speed_internal(real speed);
 
 /* advances the game time by a frame: the speed ramp, then the whole ticks
    due, the fraction carried to the next frame */
-// score 1 (was 1): the asynchronous path uses jle where retail jumps to the
-// shared jg tick-limit test. Twenty variants: nested limits, flag widths,
-// negated async test and explicit true/false async arms 1; reversed async
-// comparison 2, reversed sync comparison 4; boolean assignments 12; inverted
-// flag/async-first arms 35; shared final assignments 38; shared lower bound
-// 39; shared compared value with rejection label 40, without rejection 95.
-// Original retained: 476 bytes, as in retail.
-// M3 lane 12 r201 (fast screen; control 1). Reading: retail's async `cmp; jmp` into the sync chain's lone `jg` block is a
-// tail merge of two branches with the same condition and targets; ours keeps `jle` to the accepted arm. Forms: final
-// arms swapped 36; an `accepted` flag 36; the two tests as one ternary condition with the flag 20 (483 B, setg), without
-// the flag limited-first 20 (483 B), accepted-first 44 (483 B); one `||` condition setting the flag 35 (the merge happens,
-// but the sync chain jumps into the async block and the limited arm follows it), with the arms swapped 35, with an
-// accepted flag 35, without a flag 35; the `||` condition in limited polarity without a flag 1, with a flag started false
-// 1 (retail's layout, no merge); a shared flag store reached by a goto into the async arm 35, into the sync arm 1; the
-// async disjunct first 39; the result arms written out per case (no flag) accepted-first 38, limited-first 37 (the async
-// block then jumps into the sync chain's last branch as retail, but the limited arm follows the chain), mixed 37 / 38;
-// the async case first with per-case arms 41 / 41.
-// M3 lane 14 r170 (fast screen; control 1): the async arm as a direct flag assignment (`limited = candidate_ticks >
-// maximum_ticks`) 16 (481 B); a compiled-out-statement marker after the sync arm's test 1, the sync tests nested in two
-// levels (range, then the one-tick test) 1, the async test written `!(candidate_ticks > maximum_ticks)` 1 (same code
-// each); the `!synchronous` arm first with the flag 35.
-// M3 lane 8 r253 (fast screen; control 1). Reading from the block layouts: retail's async `cmp; jmp` is a tail merge
-// that runs back through the branch itself: two copies of [jg limited; accepted arm], where the sync chain's copy
-// survives and falls into the function's tail and the limited arm sits out of line behind the async compare. Four
-// other layouts come out of the forms below: (P) the chain's last test jumps into the async `jg`, with the limited arm
-// and the tail after the chain; (Q) the chain jumps into the async `jle`, limited then accepted after it; (R) the
-// async compare jumps into the chain's `jle`, limited arm after the chain; (S) retail's merge (async `cmp; jmp` into
-// the chain's `jg`, accepted arm after the chain) but the accepted arm jumps to the tail and the limited arm falls
-// into it. Forms: per-case arms in the four arm orders 37 (R), 38 (P), 37 (R), 38 (P); one ternary condition in
-// limited polarity 20 (483 B, re-measured); the chain's first three tests, then a ternary of the two last compares 53
-// (487 B: the merge is on a shared setg); the accepted arm as the default with the limited arm resetting it 127
-// (479 B); a limited flag with the accepted arms inline per case, four arm orders 36 each (P); an accepted flag with
-// the limited arms inline, four orders 35 each (Q); one case flagged and the other inline 38, 38, 37, 37; the
-// `!synchronous` case first with per-case arms, four orders 42, 41, 41, 41 (the 41s have retail's merge with the async
-// compare inline ahead of the chain); a limited flag started true and cleared in the inline accepted arms 36; else-if
-// ladders with combined conditions: async-accepted, sync-accepted, else limited 40; sync-accepted, async-accepted, else
-// limited 31 (S); sync-limited, async-limited, else accepted 35 (R), in the other order 39; sync-accepted, then
-// `synchronous || over` limited, else accepted 36; four-arm ladders 38, 37, 33 (S), 35, 39; ladders with a third
-// accepted arm 31, 35 (retail's tail order with the async compare inline and the chain out of line), 37; all 44
-// semantically valid one- and two-condition ladders over the sync flag, the chain and the async compare with inline
-// arms: 1 once (the `||` condition in limited polarity, this body's code), then 31, 33, 35 (13 forms), 36, 39 (9),
-// 40 (4), 52 (5), 56, 75 (2), 120 (2), 126 (2), 149 (2); the chain setting a flag ahead of a three-arm ladder 35; both
-// limited cases flagged with the async accepted arm inline and a second accepted arm under `else if (synchronous)` 35;
-// the 31 ladder with its limited arm behind a flag 36, with a flag started true 36; an accepted flag set by the
-// two-arm ladder, final arms in either order 35, 35. No form gives retail's merge together with the accepted arm
-// falling into the tail.
-// M3 lane 4 r276 (fast screen; control 1). Layout reading: the two blocks behind the return (the async compare, then
-// the limited arm) are the blocks that sit between the chain and the accepted arm in source order, left behind when
-// the accepted arm and the tail are moved up to the chain's last branch; so retail's order is chain, async test,
-// limited arm, accepted arm, as here. Forms: two independent tests of the sync flag with per-case arms, sync first
-// with the sync arms accepted-first 37 and limited-first 37, async first 42; the async accepted arm written out
-// beside its flag store 1 (its stores are dead, same code); the tick count chosen first and the arms picked by
-// comparing it with the candidate 49 (482 B); a grid of 88 flag forms (a limited or an accepted flag; started
-// limited, started accepted or bare; each case setting it on acceptance, on the limit, or in both arms in either
-// order; final arms limited-first or accepted-first): 1 for the six forms that start limited, set the flag on the
-// chain's acceptance only and keep the final arms limited-first (this body's code), 35 for 76 forms, 36 for six;
-// the async accepted arm inline with the final accepted arm under `else if (synchronous)` 1 (the copy is merged and
-// the branch still inverted to `jle`), the same nested the other way round 36; the async accepted arm inline ending
-// in a jump to the tail (diagnostic) 1, with the test written `!(candidate_ticks > maximum_ticks)` 1 (same code: a
-// second copy of the accepted arm is merged away and the async branch is still `jle` to the accepted arm, so a
-// duplicated arm alone does not give retail's `cmp; jmp`). Reference-bound flags: the flag read through a
-// `bool const &` 1, written through a `bool &` 1, both 1, read through a `byte const &` 1 (declared at the test or at
-// the top), the accepted polarity so read 1 (all this body's code); read through a `long const &` 56 (487 B, a real
-// flag); a byte flag read through a `bool const &` 59 (489 B); the whole decision as one ternary bound to a
-// `bool const &` 16 (481 B, setg); the chain's result bound to a `bool const &` 35; the async compare so bound 16
-// (481 B, setg); the candidate read through a `long const &` 1 (same code). Permuter on this body: 51 tries in 600 s,
-// best 1 (23 variants at 1, the rest 2 to 161).
-// M3 lane 8 r255 (fast screen; control 1): the decision in a file-local forced-inline helper over (synchronous,
-// candidate, maximum): two `return` expressions, accepted arm first 42 (481 B), limited first 16 (481 B); main's
-// accepted flag inside the helper, accepted first 36, limited first 1 (this body's code); `return true` per accepted
-// case and `return false` last 35 / 35; a helper returning the limited state (`return false` per accepted case) 35 /
-// 35; the same helpers plain `inline` 150 (460 B, a call), the flag helper 113 (476 B, a call); the sync-accepted,
-// async-accepted, else-limited ladder re-measured 31 (its layout: the chain, the accepted arm ending in a jump to the
-// tail, the async `cmp; jmp` into the chain's `jg`, then the limited arm falling into the tail).
+// Each case that lets the candidate through takes the count itself: retail's asynchronous compare jumps into the
+// synchronous chain's last branch, two copies of that assignment merged with the branch ahead of them.
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {
@@ -401,11 +329,13 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 				if (candidate_ticks <= maximum_ticks && candidate_ticks + 7 >= maximum_ticks &&
 					candidate_ticks + 1 >= maximum_ticks && candidate_ticks + 1 <= maximum_ticks)
 				{
+					ticks = candidate_ticks;
 					limited = false;
 				}
 			}
 			else if (candidate_ticks <= maximum_ticks)
 			{
+				ticks = candidate_ticks;
 				limited = false;
 			}
 			if (limited)
@@ -415,7 +345,6 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 			}
 			else
 			{
-				ticks = candidate_ticks;
 				leftover = ticks_elapsed - (real)candidate_ticks;
 			}
 		}
