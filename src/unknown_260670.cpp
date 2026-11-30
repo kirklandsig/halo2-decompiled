@@ -16,7 +16,7 @@ bool function_260160(long actor_index, s_prop_search *search, s_261d20_entry *en
 #include "props.h"
 #include <string.h>
 typedef bool (__stdcall *t_reference_compare)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_reference_compare compare, const void *context);
+#include "array_sort.h"
 bool __stdcall function_2600e0(long a, long b, void *unused);
 void __stdcall function_25f7b0(long actor_index, s_type_967e20 *context, s_type_b36ac5 *position);
 void function_270590(s_path_source *source, s_type_c3b527 const *point, long node_index);
@@ -40,7 +40,7 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 440 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
+// score 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
 // M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
 // named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
 // that with the sort scratch in a block of its own 565 (3081 B, frame 0x8a0 as retail, first difference +0x2a); the two
@@ -458,6 +458,8 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // the random pick handed to 0x260160 through `positions` 422 (same code). The tail block is 0x271300's body with NULL
 // location and settings plus the 0xb6-byte copy (the call measured 578 earlier). Body unchanged; still BLOCKED-BY
 // 0x262a30 (its /Ob1 file keeps it a call where retail expands it; the extra frame cell is its result).
+// M3 lane 4 r276: 422 -> 421 from the sort call alone: the sort is now a member of the sorter object of
+// include/array_sort.h, which takes no frame word (frame 0x8a4 from 0x8a8, retail 0x8a0).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
@@ -474,7 +476,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 	s_path_source source;
 	s_path_settings settings;
 	long sorted_indices[512];
-	long sort_scratch;
+	c_array_sorter sorter;
 	*has_path = false;
 	((byte *)g_4f55d0)[3] = true;
 	if (count == 0)
@@ -635,7 +637,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			sorted_indices[i] = i;
 		g_51ec9c = count;
 		g_51eca0 = positions;
-		sort_4byte(&sort_scratch, sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
+		sorter.sort_4byte(sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
 		context->unknown680 = 0.0f;
 		bool possible = true;
 		for (long evaluator = 0; g_44adf0[evaluator].proc && possible; evaluator++)

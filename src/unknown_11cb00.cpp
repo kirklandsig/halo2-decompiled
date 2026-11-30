@@ -210,88 +210,16 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
-// score 8 (was 35): the rotate helper now has the held form below (named square and dot, w2 after d) and the
-// scaled position goes through the existing point3f_scale; two operand-rank ties are left at +0x50.
-// Gemini GB r19 (held as a patch, coordinator review): quaternion_rotate_point summed in i, j, k order with named
-// square and dot locals and w2 computed after d, plus the existing point3f_scale for the scaled position: 8 (was 35),
-// and 0x11dd80 4 (was 48). The locals and the w2 placement are statement and operand order, kept only with a byte
-// match. Left at 8: the dot sums (j + i) + k in retail and cy multiplies q->i * v->z.
-// M3 lane 13 r163 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; main 35): the held form rebuilt 8 (0x11dd80
-// 4). Its rotate already has the shape of the vector twin in src/unknown_141590.cpp. The two spots left are operand-rank
-// ties: in the commutative sorts the field loads rank by their address temporaries, here q.j and v.x 6, q.w 4, q.i and
-// v.z 2, v.y and q.k 0 (units of 0x2000), so the dot's i and k terms tie and keep the k term first, and cy's q.i * v.z
-// keeps v.z first; retail's order needs v.z alone at 0 or 1. On the held form: cy as `v->z * q->i` 8 (same code); the
-// helper's definitions reordered (dot and d first 79, w2 before the dot 66, cy/cx/cz 8, cz/cy/cx 27, cx/cz/cy 27,
-// cross products first 93, dot before m 8, dot before the square 8, cy/cz/cx 8, cz/cx/cy 27, w2 last 88, w2 after cx 8,
-// w2 between cy and cz 78); `2.f *` spellings of m, d and w2 8; the cross product into a named vector 83 (0x11dd80 92),
-// through the existing cross3f the same ranks; `out->scale = a->scale * b->scale` 8; the position sum as `+=` 8; the
-// copies through memcpy 8, with `out == a` tests the same ranks, from `*out` 35 (the copy reads EDX). Diagnostics: without
-// the copies only v.x moves (to 5); without the tail or the 0x11d820 call nothing moves.
-// M3 lane 11 r175 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820, which must be listed: without the callers
-// the held form reads 16; held form rebuilt 8, 0x11dd80 4): the dot's terms in other orders and each product's
-// operands both ways, named dot, 8 each (10 spellings, same code); diagnostic unused locals at this function's top, 0-7:
-// 8, 4, 21, 14, 16, 6, 8, 12 (0x11dd80 4 throughout). With one more symbol the dot's terms take retail's order and
-// q.j * v.x (cz) and q.i * v.z (cy) are left with the v field first (each cross spelled both ways there 4). Redundant
-// parentheses on the square or the m chain 29-76 (they change that chain), on the dot's first term 6 (8 with the extra
-// local). Natural extra symbols: the scale named once for its three uses 9, declared at the top and assigned there 9.
-// M3 lane 16 r199 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; plain check 8): kept, 35 -> 8, the held
-// form applied now that 0x11dd80 matches byte for byte with it (the helper's statement order is kept on that match;
-// point3f_scale here is the existing helper in place of its three statements). The rotate helper alone, with this
-// body's three `*=` statements, 40. Left: the dot's i and k terms and cy's `q->i * v->z` (the two ties above).
-// M3 lane GA r31 (28 fast trials with 0x11dd80/0x27a100/0x11d820, calibrated 35/48/MATCH/MATCH): on HEAD, calling
-// existing point3f_scale alone 59 (456 B). On the held 8 form (0x11dd80 4): q->vector/q->scalar 8, v->n[] / q->n[] 8,
-// point3f * return 8, static __forceinline / static inline 8, rotate defined after 0x11dbb0 8, void point3f_scale 8,
-// real two = 2.f 8 (0x11dd80 7); existing dot3f / dot_11ea30 12 (0x11dd80 7, without dot local 69/29), basis_dot_xzy
-// 41 (21); cross3f_staged / cross3f + point3f_scale + vector3f_add_scaled 120/122; real_point3d_set 89; safe v scalar
-// / struct copy 118/149; explicit dot parens (j+i)+k 68, j+(i+k) 20; 3-stmt dot 20; real w 92; no cx/cy/cz locals 53.
-// M3 lane 6 r254 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; control 8). Rank reading: q.i ranks by
-// the parameter `a` itself (level 2, fixed: unused locals do not move it), v.x by the helper's point parameter (level 6,
-// +1 per local), every other field by its expression position (q.j 6, q.w 4, v.z 2, v.y and q.k 0). Both spots left are
-// exact ties that ours breaks against q.i (cy's q.i * v.z 2/2, the dot's i and k terms); by these levels only q.i 3
-// with v.x 5 or 6, or q.i 4 with v.x 5, give retail's whole rotate, which no shift of locals or expression count reaches
-// while q.i goes through `a`. Forms: a `left` copy of `a` re-pointed at the temporary (q.i then ranks 4, v.x 7) 19 (a
-// moves to EAX, 0x107ed0 and 0x27a100 139), declared ahead of the temporary 19, with a one-use position pointer 17;
-// `left = a` after the two copies 77 (455 B); `left` and `right` copies for both operands 28 (callers 139).
-// Diagnostics: `left` with six unused locals (v.x 5) 17, the whole rotate retail's, only the convention and the first
-// scale product differ; with seven (v.x 6) 17, the dot's i term then ties ahead of j.
-// M3 lane 8 r249 (fast screen with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820, all MATCH; control 8): a named
-// `quaternionf const *rotation = &a->rotation;` for both calls 77 (455 B: the pointer is copied out of EBX),
-// declared at the top 77, with a named `b` position pointer as well 77; a named output position pointer for the
-// rotate and scale calls 11 (448 B), used for the closing sums too 11; both copy tests as `out == a` / `out == b` 10;
-// the scale named for its three uses re-measured 9 (the dot takes retail's order, cy and cz turn v-first and the
-// scale is held in xmm0).
-// GB r37 (22 untried fast trials with 0x11dd80/0x107ed0/0x27a100/0x11d820 MATCH unless noted; control 8 at 452 B,
-// body unchanged): parameter orders (a, b, out) 10 and (a, out, b) 10 (both break 0x107ed0 to 139 and 0x27a100 to 145,
-// confirming (out, a, b) is retail's order), returning real_quaternion_transform * 14 (with (a, b, out) 11, breaks
-// callers), __stdcall 8; quaternion_rotate_point param orders (v, q, out) 4 (breaks 0x11dd80 to 7), (out, q, v) 8
-// (breaks 0x11dd80 to 7), (out, v, q) 8 (0x11dd80 MATCH), const-ref params 8, vector3f * params 8, qv=&q->vector local
-// 29 (breaks 0x11dd80 to 77), 141590 no-dot form 56 (breaks 0x11dd80 to 15); existing vector3f_add for position sum 8,
-// real_point3d_set for sum 19, out == a/b compares 10, scale == 1.f first 45, 2-arg in-place point3f_scale 12 (breaks
-// 0x11dd80 to 4), 2-use qa=&a->rotation 77, 3-use out_pos=&out->position 11 (both 66), 3-use a_pos=&a->position before
-// qrp 68, after scale branch 4 (452 B, all 4 peers MATCH, fixes dot order leaving q.j*v.x and q.i*v.z; NOT kept: field
-// pointer without match).
-// M3 lane 4 r273 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820, all MATCH; control 8): `b->scale` named
-// for its two arm uses at the top 121 (465 B), after the alias copies 106 (465 B), after the rotate call 27 (455 B);
-// the scale test as `1.f != a->scale` 19 (453 B); the closing sums spelled out-first 8 (same code); the helper's `d`
-// declared bare at its top 8 (same code, 0x11dd80 MATCH). Body unchanged.
-// M3 lane 8 r251 (fast screen with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820, all MATCH each run; control 8).
-// Reading: the three parameters number 1, 2, 3 from the last one (b, a, out) and `temp` takes 4, so q.i reads at
-// level 2 through `a` and v.x at 6 through the helper's point parameter; a named point pointer takes 5 by itself and
-// carries v.x with it. Forms: `point3f const *position = &b->position;` passed to the rotate 8 (v.x at 5: the dot's
-// i and k terms and cy's product stay as they are); `out->scale = b->scale;` ahead of the test with `*=` in the arm
-// 45; the test as `== 1.f` with the arms exchanged 45 (457 B); the rotation through a `quaternionf const &` 77
-// (455 B); one temporary per operand 10 (same frame size, the second copy at another slot); the scale product
-// stored ahead of point3f_scale in the arm 45 (457 B). Still wanted: q.i above v.z without a second pointer to `a`
-// (retail reassigns the parameter itself: with a copy the operand arrives in a register and both callers change).
-// M3 lane 8 r252 (fast screen with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; control 8): `*const out` 16 (the
-// convention changes: 0x107ed0 139, 0x27a100 142); the closing sums through the existing vector3f_add 8; `temp`
-// declared below the opening brace 8; `real const &scale = a->scale` for the test and both products 4 and
-// `point3f const &offset = a->position` for the closing sums 4 (both the one-more-symbol shift: dot right, cz and cy
-// v-first; match-only); the scale reference plus a `b->position` reference for the rotate 8.
+// Matched (M3 lane 8 r253, plain check): the parameters are declared (a, out, b). Retail's convention is the same
+// either way (`out` in EDX, both operands on the stack), but the body is not: the rotation's first component is read
+// straight through `a`, so in the inlined rotate it ranks by `a`'s place in the parameter list. With `a` declared
+// first it ranks above the point's z, which gives retail's dot order (j, i, k) and `q.i * v.z`; declared second it
+// tied with z and both came out the other way (8). The callers 0x107ed0 and 0x27a100 keep their byte match with the
+// call arguments reordered, and 0xe01d0's count does not move.
 // @retail 0x11dbb0
 void function_11dbb0(
-	real_quaternion_transform *out,
 	real_quaternion_transform const *a,
+	real_quaternion_transform *out,
 	real_quaternion_transform const *b)
 {
 	real_quaternion_transform temp;

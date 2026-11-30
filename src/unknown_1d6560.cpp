@@ -812,6 +812,22 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // read ahead of the rigid body 122 (276 B) [194]; headers, object index, rigid body, absolute index, long type 86 [13];
 // object index, headers, rigid body, byte type read through `headers[(word)object_index]` with case 0 the same 132
 // (220 B) [213]. Body unchanged.
+// M3 lane 11 r183 (h2m fast, caller 0x1d5bf0 in brackets; control 96 [0]). Round 60's one-read form with case 0 through
+// the bit2 view rebuilt 24 at 256 B [0]. On it: the order table, rigid body, object index, absolute index, type 94 [13],
+// with a long type 93 [13], without the absolute-index local 94 [13]; rigid body, table, object index, absolute index,
+// type 96 [13]; the model pointer as a local ahead of the rigid body 24 [0] (same code), with a long type 89 [0], the
+// model local first of all 21 at 256 B [2] (the owner then arrives in EAX and the component on the stack); the type
+// read through a pointer to the header element 121 (272 B) [194]; the rigid body declared after `result` 111 (268 B)
+// [9]. Reading on the 24 form: a forced-ranking search over all 102 single decisions gives no match (best 19, the
+// rigid body in ESI). The entry block's schedule emits ready loads first, so retail's entry order (the table's two
+// loads first, the owner chain in EBP, the incoming index copied to ESI, then the object index into ECX) follows from
+// the registers alone: the object index's load has to wait for the copy of the incoming index out of ECX, and the
+// table in EDX is the only load ready at entry. What is open is one colouring order, the object index and the table
+// ahead of the rigid body (ranks here: absolute index 110, rigid body 94, object index 73, table 53). The pass that
+// picks the incoming registers uses the same ranks: a forced compile with the object index and the table ranked above
+// the rigid body (or with retail's three registers picked) gives their registers but moves the incoming index from ECX
+// to EDX, where retail's index arrives in ECX and is copied to ESI (a parameter the first pass holds in a callee-saved
+// register). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

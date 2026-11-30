@@ -433,7 +433,7 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 real_quaternion_transform g_502430[255];
 
 /* the transform helpers (unknown_11cb00.cpp) */
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 void function_11dd80(real_quaternion_transform const *in, real_quaternion_transform *out);
 
@@ -481,12 +481,12 @@ bool __stdcall function_27a100(s_graph_tag *graph, s_animation *animation, s_gra
 
 			while (parent_index != NONE)
 			{
-				function_11dbb0(&parent, &transforms[parent_index], &parent);
+				function_11dbb0(&transforms[parent_index], &parent, &parent);
 				parent_index = graph->nodes[parent_index].parent_index;
 			}
 			function_11dd80(&parent, &inverse);
 			quantized_transform_decompress(&entry->transform, &local);
-			function_11dbb0(&object_space, &inverse, &local);
+			function_11dbb0(&inverse, &object_space, &local);
 			for (child_index = node->first_child_index; child_index >= 0;
 				child_index = graph->nodes[child_index].next_sibling_index)
 			{
