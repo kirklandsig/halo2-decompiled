@@ -1221,6 +1221,11 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // straight into the entity and read back into the local 8; the NONE test on the entity's field, the rest on the local 8;
 // `result` declared ahead of `value` 8 (the three the same code); the object read indexed by `entity->object_index`
 // after the second store (no word cast) 42; the second store moved ahead of the header test 70. Body unchanged.
+// M3 lane 11 r184 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, re-measured 77 at 160 B): R with `__assume(object_index != NONE)` at the top of the unflagged arm 77, at
+// the top of the NONE block 77; this body with it in the unflagged arm 8; R with the header test through a
+// const-qualified header view of the pool data 77 (all the same code: the assumption adds no block boundary ahead of
+// the merge). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

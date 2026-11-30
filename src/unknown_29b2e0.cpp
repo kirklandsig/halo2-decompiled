@@ -1022,6 +1022,16 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // aligned 145, masked 82); only the yaw pair named 164 (1706 B), on the planar-first order 162; only the pitch pair
 // named 228 (1691 B, first difference +0x2), on the planar-first order 228. The named pairs reach retail's length and
 // fewer aligned rows while the positional score rises. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 96). Rank reading of the first rotation: its dot sorts the products k, j, i because the up global's three loads take
+// classes 0, 2 and 4 (offset 0, 4, 8) and the copy's k is a named field (written `local_3.k = 0.0f` at the top) while
+// its i and j are late; a pointer local for the up axis gives the i load class 1 to 4 by position (j and k stay at 2),
+// so retail's (i + k) + j also needs the facing's k numbered after its j. Forms: the negated half-range named once for
+// both clamps 295 (frame moves); the up pointer before the half-range, the yaw limit, the pitch limit and the input
+// copy 223/191/175/151 (1709 B; i class 1/2/3/4); the first copy built `{ arg_3->i, arg_3->j, 0.0f }` 358; the planar
+// pair first, the turned facing in a fresh copy stored back after the second rotation and the up pointer before the
+// first rotation 220 (1696 B: the first rotation's dot is then retail's (i + k) + j, but the facing leaves the first
+// copy's home); the first copy zeroed and normalised through function_29b32b 312 (1690 B). Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

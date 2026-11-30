@@ -750,6 +750,15 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // `== false`; the visited set with `1` for `true`. Allocator view re-read: the NONE constant (live from the entry tests
 // to the pair tests) and the 0xffff mask (live from the entry lookups to the arms' graph lookups) are split ahead of the
 // state and take the two freed numbers 10 and 3, so the state's piece is 26, above the table's temporary 24.
+// M3 lane 5 r262 (h2m fast with 0x113ba0, 0x113c60, which stay matched; control 2). Reading: the back edge's two reloads
+// tie on scheduler height (a forced-ranking search matches with either height moved by one), so they go out in piece
+// order. Freed numbers are reused last-freed first: at the second split the free list holds 26, 3 and 10 (10 and 3
+// freed by the first split, which takes the alternate flag and the zero constant, neither having a register left
+// across the fill), the NONE and 0xffff constants take 10 and 3 and the state's piece 26. A third number freed by the
+// first split would leave the state 3. Forms: the second lookup's name in its own `long const` (no reassignment) 2;
+// the alternate flag copied into a `bool const` in the loop, ahead of the fill or at the top 2 / 2 / 2 (all the same
+// code: the copy is coalesced); the marker's node index named once for the test, the call and the set 43; the unit,
+// definition and model lookups after the fill 189 (498 B). All restored.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -3358,6 +3367,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // 10 + 8 = 50 against the index's 48. More diagnostics: every NONE read from a `long` local assigned NONE on two
 // paths (an initialiser plus `if (extra) none = NONE;`, or both arms of an if/else) 16 and 16, the same code (equal
 // constants reaching from two definitions are still folded); from a plain `long` local 16 (listed).
+// M3 lane 15 r162 (h2m fast with 0x114520 and 0x20ba00; control 16): the result-flag form (the lookup un-nested,
+// `index != NONE && 0x114520`, one `return result`) rebuilt 57 (249 B; index ESI and request priority EBP as retail, but
+// the zero constant, which the result's false, the NULL argument and the flags store share, takes EBX and NONE stays an
+// immediate); on it the result declared first 57, between the index and the priority 57, after a priority declared
+// first 57 (the same code each); `result = true` set ahead of the 0x114680 call 64 (233 B). Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

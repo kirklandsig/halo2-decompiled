@@ -1249,6 +1249,13 @@ void __stdcall function_25eea0(
 // XMM4); the factor built as `factor = 1.f; factor -= ...` 111 (same code); the clamp folded into the add as
 // `(0.f > factor ? 0.f : factor) * weight` 246 (1322 B); the context's range read once into a two-use local ahead of the
 // guard 248 (1322 B); the geometry pointer of the weight loop declared const 111 (same code).
+// M3 lane 14 r172 (h2m fast with the same callees and 0x1b0780, MATCH throughout; control 111). Retail calls 0x1e5240
+// out of line in six functions (0xcf040, 0x1af810, 0x1b9540, this one, 0x262ba0, 0x265d30); in the matched ones the call
+// sits in an else arm of a long if / else-if chain or under three or more tests, here under the 0x5b exit and the 0x618
+// test only. On 0x1b0710's (actor, object, ...) order (retail's call sets EAX, then ECX; 109): the whole body nested
+// under `if (!context->unknown5b)` 109 (same code); the leader distance's squared sum named ahead of the root 109 (same
+// code); the leader index read from the squad at each use (no local) 243 (1322 B); inner and outer through sqrtf 261
+// (1308 B). Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

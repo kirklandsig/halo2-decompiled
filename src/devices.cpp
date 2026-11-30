@@ -1890,6 +1890,16 @@ bool function_108530(long device_index, long name)
 // minimum moved below the two pins 95 (aligned 70); the clamp piece then gets no register, as in retail (its
 // references are too far apart for the allocator's 14), so that register and not the store order is what the opening
 // needs. Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x108600 and 0x108670, both MATCH each run; control 116, difflib-aligned 54). Retail
+// reads the cruise velocity from the motion field twice in the deceleration block (ours keeps the stored value in XMM4),
+// consumes its register in the acceleration block (`mulss xmm4, xmm2`), holds 2.0 in XMM3 for both rate products and the
+// distance in XMM5 to the last store. Forms: the acceleration block reading the `cruise_speed` local with the
+// deceleration block reading the field 116; the deceleration block reading the local with the acceleration block reading
+// the field 116; both blocks reading the local 116; the local in the rate and the field in the squares 116; the field in
+// the rate and the local in the squares 116; the deceleration distance updated with `-=` from its stored distance 116
+// (same code each: the stored value is forwarded whichever name reads it). Ranking reading: the ramp-down clamp's piece
+// ranks 14 (its two clamp blocks 4 each, the minimum's block 10, two blocks between them at -2 each) and takes XMM2;
+// retail gives that piece no register and stores the zero and the minimum straight to the stack cell. Body unchanged.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)

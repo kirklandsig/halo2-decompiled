@@ -2519,6 +2519,14 @@ struct s_actor_looking_structure_view
 // (928 B), then `+= k + i` 128 (928 B). Lane 3 r277's merged helper (sine, dot, cosine) re-measured 6 with 0x296e60
 // 239 -> 295, and on it the k product first then `+= j + i` 56, then `+= i + j` 56, the j product first then
 // `+= i + k` 60 (0x296e60 295 in all three). Restored.
+// M3 lane 4 r277 (fast screen with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the first trace's
+// blocked byte named in a bool before its test 33; the loop bound written from the candidate array's element count 23
+// (same code); the pathfinding pointer chosen inside the outer test 94 (first +0xb); the selected test as
+// `dot3f(&forward, best)` 23; the structure view as a pointer to const 23 (both the same code); re-measured: 0x2105b0
+// writing into the specification's vector 154 (909 B), the fraction set by if/else after the trace 144. The shared
+// in-place rotation spelled as the Halo CE rotate-about-axis routine (projection from `dot3f(axis, vector)`, cross terms
+// axis-first, rows cosine-first) 144 (925 B; 0x296e60 239 -> 249), the same with the dot written out 23 (same code).
+// Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
