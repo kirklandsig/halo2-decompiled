@@ -369,6 +369,12 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // or after the angle (a bare declaration does not renumber); the edge through a file-local forceinline accessor
 // (mesh, edge index) in both walks, in the clipping loop only, or taking (edge index, mesh); the reverse flag through a
 // forceinline helper (mesh, edge index, face index) ahead of the edge pointer.
+// M3 lane 4 r280 (H2M_FAST with 0x22bbca and 0x120790, both MATCH; control 387). Frame packer reading: retail's cells
+// run count, face, iteration, the mode-index temp, other_count; here the counter has three references (EDX carries
+// it from the latch into the loop head), so it sorts behind other_count and the temp. One edge index for both walks
+// initialised from the face's first edge right after the face pointer 393 (1781 B: the first edge is then read once),
+// just ahead of the plane lookup 385 (1781 B), after the angle 393 (1781 B); the first-pass test as `!iteration` 387,
+// the counter initialised ahead of the edge index 387 (same code each).
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
