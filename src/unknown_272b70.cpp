@@ -1716,6 +1716,12 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // initialisation in place of memset 100 (867 B); the unit's parent index in a named local for its two tests 32 (same
 // code); the slot's two far limits set by one chained assignment 34. Retail computes the leave type in eax ahead of the
 // unit push (its load in bl), ours pushes first and builds the type in ecx: the argument order, not the type's spelling.
+// M3 lane 16 r205 (reduced-image screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32): the unit
+// lookup declared ahead of the zero count 36 (first +0x28); the busy query taking the stored row's actor index 32; the
+// actor pointer declared in the `while` condition 32; the seat count initialised at its declaration 32; the load flag
+// copied into a bool at the top of the chosen-seat block for both tests 32 (all four the same code). A forced-ranking
+// search: the best single decision (the append's index temporary in EDX) gives 31 and moves the first difference to
+// +0xa6, so several decisions remain.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

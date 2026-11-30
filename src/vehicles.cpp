@@ -1537,6 +1537,13 @@ __forceinline long vehicle_round(real value)
 // forward.j * up.i; arm swap, one-use dot and pointer, so match-only); on that 2: no up pointer 6, a plain side cross
 // 11, the up pointer at the side cross 94 (735 B), `side` declared with the arm's vectors 2, the up pointer declared
 // first in the arm 2. All restored.
+// M3 lane 12 r204 (fast screen with caller 0xefde0 at 561; control 4; S = cross3f_staged at the first cross). Rank
+// reading (last reassociation pass): each of the side cross's six loads is a read at offset 0 through its own
+// address temporary, ranked by that temporary's number mod 8 (forward i/j/k 6, 0, 5, up 2, 0, 1); retail needs up.k
+// above forward.i and forward.j, forward.i and forward.k at or above up.j, forward.j and forward.k at or above up.i.
+// Forms: the strength scaled at the angular-velocity call (`strength * rate`) 93 (759 B), `strength *= rate` moved
+// after the side block 72 (757 B), S with each of those 92 (760 B) / 70 (757 B) (the strength then lives across the
+// side block); S with the first cross on `&vehicle->up` and the up pointer only for the rate 8. All restored.
 // @retail 0xef870
 bool function_ef870(long vehicle_index)
 {
@@ -2847,6 +2854,22 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // M3 lane 15 r160 (H2M_FAST, control 9): the function-channel value's ternary written `value != 0xff ? ... : 1.0f` 15;
 // overlay 1's +0x1f4 limit named ahead of the cross 13; the definition and the model pointers const-qualified 9 / 9;
 // the velocity declared first, ahead of the vehicle lookup, 9 (the 9s the same code). All restored.
+// M3 lane 12 r204 (fast screen with caller 0xf0f50 MATCH, control 9). Rank reading of the header SIB pair: both lookups
+// add the shared scaled-index temporary (a cross-call common subexpression numbered about 1800, rank 0x1e040) and
+// the pool's data read (a read at offset 0 through a pointer numbered 4 mod 8, rank 0x18008), so the index sorts first;
+// the data read can never outrank that temporary, but a named offset (rank below 0x10400) sorts after it. Forms: the
+// second lookup through a pool-pointer local declared after the velocity call 13, the first through one declared
+// at the top 13 (the copy is propagated: same nodes, only the cross flips); the lookups' byte offset named once
+// (`long vehicle_offset = (vehicle_index & 0xffff) * sizeof header`) and both lookups written through it 11 (the SIB
+// pair is retail's, the cross flips), the offset for the first lookup only 13; LEAD 7, not kept (a lookup written out
+// by hand, match-only, and a 2-point gain): that named offset for both lookups with the model lookup folded into the
+// graph's (one named local fewer, so the cross is retail's again); left only the three reloads after the kind loop and
+// the forward-speed sum. A forced-ranking search (40 decisions) on main's body: nothing below 9. Split reading on the
+// lead: after the kind loop the allocator splits the vehicle index, the callback, the user, the definition, the graph
+// and the state in that (candidate number) order, handing out pieces from a free list (3, 2, 14, 57, 56, 55, 23 there),
+// so the vehicle index draws 2, the state 23 and the graph 55, and the reloads come out in ascending piece order (index,
+// state, graph); retail's state, graph, index needs the index to draw a number above both, which only a different free
+// list (the earlier float splits) can give. All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

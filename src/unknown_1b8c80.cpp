@@ -482,145 +482,6 @@ PRIVATE __forceinline void function_1b9201(long arg_0, vector3f *arg_1)
 		matrix_transform_vector(object_node_matrix(object_get(local_0->parent_index), local_0->parent_node), &local_0->forward, arg_1);
 }
 
-// score 8 (was 8; 11 earlier): native 0x2c frame and 541-byte length; first +0x79.
-// Count and index now occupy ESI/EBP as retail; the inclusive last-index bound
-// decrements the count and uses js/jle instead of native cmp/jle and cmp/jl.
-// The selected pointer's NULL store still uses a separate EAX zero.
-// MiniMax C (11-11): 6 (was 8), NOT kept (coordinator 11-11: a guard the loop test already implies is match-only; body at 8): the seat count test around the scan keeps the count in ESI and the index in EBP as retail does and brings the native cmp/jl with it; the exclusive bound without that test still gives 11 with the count in EBP and the index in ESI, and the seat pointer's zero still lands in EAX where retail reuses the index's zero. Swapping the two declarations compiles byte-identically, the index declared in the for statement gives 11 with the count in EBP and the index in ESI, and writing the test the other way round (index against count) gives the same 11 with the count in EBP. This round also tried: the seat pointer held as a dword and as an int with the address cast at the use, the seat pointer initialised from the index, the count test written against the literal zero, the scan written as a while loop with the increment at the bottom, and the NULL store split from the declaration with the index declared first — every one of them gives the same six differences, with the count test still against a second zero in EAX; the index declared inside the count test moves the seat pointer's stack slot and scores 135. A permuter run with annealing over the function (146 tries) found nothing below the baseline.
-// MiniMax H (11-11): no new form, no lower score (8); the body is unchanged, because a seat-count test with the
-// index declared before it reaches 6 by putting the count in ESI and the index in EBP, but that test repeats the
-// loop's own bound and is not kept, and the exclusive bound (11), the count in a local (11), the index declared
-// before the seat pointer (8) and a guarded do-while (11) all either move the count to EBP and the index to ESI
-// or keep the decremented count and js/jle where retail has cmp/jle and cmp/jl.
-// MiniMax C (11-10): no lower score (8); a seat-count test around a scan whose index is declared before that test puts the count in ESI and the index in EBP and keeps the native cmp/jl, but the test compares against a second zero in EAX and the selected pointer's NULL store takes that zero too (6); the same test written with the index folds into the loop (11), the reversed spelling of it keeps a constant test (6), a count read before the flags test hoists the load (14), a last-seat local is 108 with the inclusive bound and 118 with a strict one, and the inclusive bound with the index declared before the loop is byte-identical to the kept body.
-// MiniMax C (11-10): no new form, no lower score (8); the exclusive bound gives 11 with the count in EBP and the index in ESI (the reversed comparison 12), a seats local with the exclusive bound 23 and with the inclusive bound 27, an explicit count guard 135 and a while loop with the index declared first 23 — every exclusive form moves the count to EBP and the index to ESI.
-// MiniMax I (11-08): no new form, no lower score (8); the exclusive bound with the count in a local, the index declared before the seat pointer and the reversed comparison all give 11 or 12 with the count in EBP and the index in ESI.
-// MiniMax R (11-06): no lower score (8); the exclusive bound 11, the same with the count in a local 11, the index declared before the seat pointer 11, both together 11 and the inclusive bound with a local count 26 all move the count to EBP and the index to ESI; a long count local with the index declared before the seat pointer is 11 as well, and a short count makes the compiler compare in 16 bits and rewrites the loop.
-// MiniMax E (11-06): no new form, no lower score.
-// Exclusive bound with the index declared before the seat pointer 11, the same
-// with the count in a local 11, a widened int copy of the index 11, an
-// exclusive while loop 11 and a neq bound 12: every exclusive bound moves the
-// count to EBP and the index to ESI, so retail's ESI count and EBP index stay
-// out of reach while the inclusive bound keeps them and loses the cmp/jl.
-// Earlier forms: a seat-count-minus-one local 8, not kept (one-use local);
-// explicit positive-count guard 6, not kept (redundant test), and 135;
-// index declared before the loop 8/11; reversed comparison 9; seat pointer
-// after the count 108; enclosing-block index initialization 14; count local
-// 11/14; function-scope seat pointer 67; unchanged recompile 11.
-// A 179-trial permuter run stayed at 8; three other runs hit their time limit.
-// Shared forward helper 302; state after/between vector declarations 11;
-// split/function-scope state 11; const seat/state 11; result between lookups 11;
-// split seat initialization 11; index-first plus state after vectors 11.
-// P323: direct exclusive bound 11; inclusive conditional seat publication 8;
-// exclusive conditional/failure-first publication 11/11; exclusive bound with
-// seat_index/selected_seat/target_state names 11/11/11; complete direct tag
-// reads at every use 27. All at 541 bytes; original complete body restored.
-// MiniMax A (11-11, second pass): no new form, no lower score (8); the seat scan's preamble is still the whole difference: retail keeps
-// the count in ESI and the index in EBP, tests the count against the index's own zero register (cmp esi,ebp) and stores the selected
-// pointer NULL from that register, while our build materialises a second zero in EAX for both the test and the store. The exclusive
-// bound (11), the count compared with the index (12), the count in a local (11), the while form (11), a 32-bit index (144), a seat-count
-// test around the scan (135) and the count read before the guard (67, which also moves the whole prologue) all fail to give retail's
-// registers; only a test that repeats the loop's own bound puts the count in ESI and the index in EBP, and that one is not kept.
-// MiniMax E (11-04, not kept, m3 review: the 8 -> 6 rests on a seat-count test
-// that repeats the loop's own bound, a redundant compare kept only with a byte
-// match; main's loop restored): with that test the count and the index occupy
-// ESI/EBP as retail and the loop test is cmp/jl; retail keeps the index's zero in
-// EBP for that test and for the selected pointer's NULL store, ours materialises
-// a second zero in EAX for both. The index declared before the test 6; the same
-// with the count in a local 11, the test as count != 0 6, a
-// while loop 6, a seats local 25, a pointer loop 139, the index inside the
-// loop 135, the test as i < count 11.
-// MiniMax G (11-10): no new form, no lower score (8); ten loop spellings (the bound exclusive or inclusive, the count in a local or read again, the seats array in a local, a while form, the index widened or narrowed) all give 11, 23 or 27, because every exclusive bound moves the count to EBP and the index to ESI where retail keeps the count in ESI and the index in EBP, and the inclusive bound keeps them but needs the decremented count and js/jle instead of retail's cmp/jle and cmp/jl.
-// MiniMax R (11-10): no new form, no lower score (8); the body is unchanged, and the seat scan's inclusive
-// bound still needs the decremented count and the separate zero that retail does not.
-// MiniMax A (11-11): no new form, no lower score (8); the seat scan preamble is the whole difference: retail keeps the count in ESI and the index in EBP, tests the count against the index own zero register (cmp esi,ebp) and stores the selected pointers NULL from that register, while our build materialises a second zero in EAX for both the test and the store; every exclusive spelling (for, while, the count in a local, the index declared first, the count compared with the index) moves the count to EBP and the index to ESI (11 or 12), and a seat-count test around the scan keeps retail registers and the native cmp/jl but our build still materialises the EAX zero (6, not kept: the test repeats the loops own bound).
-// P453: index-plus-one bound 39; position/forward/direction output objects
-// at function scope 8/8/8, all three 8; earlier angle declaration 8;
-// direction aggregate initialization 8; position/forward declarations
-// exchanged 8. NOT kept: no gain; original scan and callee inputs retained.
-// Round 240 (m3 lane 3, fast): the exclusive bound with 1..8 unused locals at the top 11 each (no numbering phase);
-// a per-iteration element pointer with the exclusive/inclusive bound 11/8; the seat block typed as the tag array
-// (`s_tag_array seats`, the element read from its address, 0x1ba090/0x1bb570 updated) exclusive/inclusive 11/8;
-// the bit test as `if (!bit3) continue;` inclusive/exclusive 8/11. Every exclusive form keeps the count in EBP,
-// the index in ESI and the zero web (guard, NULL store, first index) in EAX.
-// Round 106 (m3 lane 1, fast): the exclusive bound with a named long count, names count/i, seat_count/i, z_count/a_index
-// and a_count/z_index, 11 each (names do not decide the registers); the selected seat written through a pointer to it,
-// exclusive/inclusive 11/8 (same code); the scan as a forced-inline helper returning the seat 11, filling an out-parameter
-// 11; `short i = NONE; while (++i < tag->seat_count)` 11. Every exclusive form keeps the count in EBP, the index in ESI
-// and the guard's zero in EAX, the first pass's extended index.
-// Round 185 (m3 lane 6, fast): the exclusive bound with the update as `seat = bit ? &seats[i] : seat;` 11 (same code as the
-// plain exclusive bound); the flags at +0xbc declared as the dword they are 8 (same code); `result` declared first,
-// inclusive/exclusive 8/11; `register` on the index, exclusive 11; the flags test as `(flags & 1) == 0`, exclusive 11. The
-// state pointer after the scan takes EBP in both builds: retail gives EBP to the index (its zero also serving the guard and
-// the NULL store, the first extended index a separate `xor eax, eax` after the guard), ours to the count.
-// Round 125 (m3 lane 16, fast; control 8): the exclusive bound with the element as a reference (`s_vehicle_seat_definition
-// &candidate = tag->seats[i];`) 11; the scan in a forced-inline helper that takes the object index and looks the object and tag
-// up again 151 (557 bytes: the lookups are not merged); the exclusive bound against `long const &seat_count = tag->seat_count;`
-// 11; the seats pointer as a reference in the loop 11; the whole tag as a const reference (`tag.` at every use, exclusive) 11.
-// Reading: in every exclusive form the first extended index's zero (EAX) is placed ahead of the guard, so the guard compare and
-// the NULL store take it; retail places that `xor eax, eax` after the guard, leaving the index's own zero (EBP) for both.
-// Round 191 (m3 lane 12, h2m fast; all on the exclusive bound unless marked): the index initialised ahead of the seat
-// pointer (`short i = 0; ... seat = NULL; for (; i < count; i++)`) 11, inclusive 8; the seat declared bare, then the
-// index, then `seat = NULL` 11; the same with the count in a local 11; a while loop with the index first 11; the index
-// first with `tag->seat_count > i` 12; the comma init `for (i = 0, seat = NULL; ...)` (diagnostic) 11. Reading of the
-// allocator's ranking on the exclusive form: the index ranks 18 (its guard-block def, the latch's increment at loop
-// weight 2 with three candidates there) and the count 16 (its load and guard compare, the latch compare), both minus 16
-// for the three body blocks they only cross, so the index takes ESI first; a forced-ranking search gives the index EBP
-// for 6, and what is left is the zero: the constant 0 piece over the guard and the preheader ranks 4 (only the seat's
-// NULL store to its stack home costs anything) and takes EAX, so `xor eax, eax` lands ahead of the guard and serves the
-// compare, the NULL store and the first extended index, where retail's zero is not a register candidate at all (the
-// compare and the store reuse the index's EBP, and the first extended index gets its own `xor eax, eax` after the
-// guard). The statement order inside the guard block does not move it (the index def first gives the same code).
-// M3 lane 3 r313 (fast; control 8, exclusive bound 11): a forced-ranking search on the exclusive bound needs two decisions,
-// the index in EBP (6) and then the zero, whose constant piece takes EAX apart from the index. The zero shares the index's
-// register only when the index's 0 is defined in an earlier, dominating block: the index initialised ahead of the flags
-// test with the seat's NULL left in the guard block 14 (the guard block is then retail's `cmp count, i; mov [seat], i`,
-// but the index's xor sits in the flags block and count and index keep EBP and ESI); the seat's NULL moved ahead of
-// `result = true` 14 (the first extended index then gets its own `xor eax, eax`, as retail); the seats base read into a
-// local in each pass 26; a while loop with the index declared first 11; the index initialised ahead of the seat pointer
-// inside the guard block 11.
-// M3 lane 3 r316 (fast; control 8). Allocator ledger on the exclusive bound: the index 18 (its guard-block def with five
-// candidates referenced there, the latch's increment and extension at loop weight 2 with three), the count 16 (load and
-// compare in the guard block, the latch compare), both -16 for the three body blocks; so the count needs three more
-// points (two more candidates referenced in the guard block, or one more count reference there). Forms on the
-// exclusive bound: the element as `tag->seats + i` 11; the count and the seats base named in the guard block 24; the
-// seat's flags copied to a local for the test 11; the seat's NULL ahead of `result = true` 14. Lead (match-only, a
-// guard that repeats the loop's bound): the NULL ahead of `result = true`, the index declared in the guard block and
-// `if (tag->seat_count > 0)` around the scan 9 (count ESI, index EBP, `cmp esi, ebp` and the first extended index's own
-// `xor eax, eax` all retail's; left only the index's xor and the NULL store one block early, in the flags block); with
-// the NULL and the index in the guard block 6 (the zero web back in EAX), the guard as `tag->seat_count > i` 6.
-// M3 lane 15 r155 (h2m fast over this file's markers, control 8; all match-only, a guard that repeats the loop's bound):
-// a grid of the seat's NULL (before `result = true`, block top, inside the guard) x the index (declared before the guard,
-// in the for) x the guard (`> 0`, `!= 0`, `> i`) x the bound: exclusive with the index declared first 9 / 6 / 5 (the 5
-// stores NULL twice, a dead store), every inclusive or in-for index form 132-135 (557 B); a bare seat declaration, the
-// index, then `seat = NULL;` ahead of the guard 6; the guard's two arms each setting NULL 5. In every one the zero is
-// still its own EAX candidate (compare and NULL store from EAX, the first extended index sharing it).
-// M3 lane 5 r256 (h2m fast, control 8). Ledger on the exclusive bound: the index 18 (guard-block def at n5 +10, latch
-// +24), the count 16 (load and compare at n5 +20, latch +12), both -16; each candidate added to the guard block moves the
-// count +4 and the index +2, so two more there (and the zero dropping out) would be needed. Forms: the exclusive bound
-// against a `long` count read at the outer block's top 14, against a `long const` count read in the guard block 11; the
-// bit test without the bool cast, exclusive 138 and inclusive 140 (the whole function's -1 sharing changes); the
-// exclusive scan under `if (tag->seats)` 147 (557 B). All restored.
-// M3 lane 5 r257 (h2m fast, control 8). The exclusive bound with the index declared bare at the function's top and
-// `for (i = 0; ...)` 11; with `short i = 0;` at the function's top 147 (548 B); with `short i = 0;` after `result =
-// true` (ahead of the flags test) 14 (count EBP, index ESI); that index with `if (tag->seat_count > 0)` around the
-// scan 7 (match-only, a guard that repeats the loop's bound): count ESI, index EBP, and the guard's compare and the
-// seat's NULL store take the index's EBP as retail's; left only the index's `xor ebp, ebp` (and its push) one block
-// early, ahead of the flags test, where retail has it after the count load; the index initialised ahead of the seat
-// pointer with `for (; ...)` 11 (the zero still its own EAX web). A forced-ranking search on the 6 guard form: the
-// guard block's zero piece ranks 4 and takes EAX, but ranking it at 0 or -1 still gives 6, so the zero has to join
-// the index's web (it does only when the index's 0 is defined in an earlier block). All restored.
-// M3 lane 3 r323 (fast; control 8). Reading on the guard forms: with the index set ahead of the flags test the zero
-// piece starts in the flags block, where AL holds the constant 1, so EAX is busy and the zero shares the index's EBP
-// (7); with the index in the guard block the zero piece starts there, EAX is free and the index counts as
-// interfering, so the zero takes EAX (6). Retail needs the zero piece to start in the guard block and still share
-// EBP. A forced-ranking search over 72 decisions on the 7 form found nothing below 7. Forms with `if
-// (tag->seat_count > 0)` around the scan (match-only): `short i = 0;` as the function's first statement 33, after
-// `bool result = false;` 33, at the outer if's top 7; on the 7 form the guard as `i < tag->seat_count` 14, the seat
-// declared and cleared beside the index ahead of the flags test 14. All restored.
-// M3 lane 15 r160 (H2M_FAST, control 8, exclusive bound 11): the entry test as three nested ifs, inclusive 8 (same
-// registers), exclusive 11; on the exclusive bound `++i` 11 and `if (seat != NULL)` 11 (same code); the angle test as
-// one assignment (`result = angle > lower && angle <= upper`) 116 inclusive, 122 exclusive. All restored.
 // @retail 0x1b9200
 bool function_1b9200(long object_index, long prop_index)
 {
@@ -630,11 +491,18 @@ bool function_1b9200(long object_index, long prop_index)
 
 	if (prop_index != NONE && tag->unknown1f0 == 6 && object->parent_index == NONE)
 	{
-		result = true;
-		if (!(tag->flagsbc & 1))
+		/* Each arm sets the result: with one store ahead of the test the scan's
+		   count and index trade registers and the cleared seat takes its own zero. */
+		if (tag->flagsbc & 1)
+		{
+			result = true;
+		}
+		else
 		{
 			s_vehicle_seat_definition *seat = NULL;
-			for (short i = 0; i <= tag->seat_count - 1; i++)
+
+			result = true;
+			for (short i = 0; i < tag->seat_count; i++)
 			{
 				if (TEST_FIELD_BIT(tag->seats[i].flags.bit3))
 					seat = &tag->seats[i];
@@ -1197,6 +1065,10 @@ extern "C" void _ReadWriteBarrier(void);
 // address named at the top and copied through it 6; the state cast declared after the lookup and the barrier 6 (same
 // code); the barrier moved ahead of the lookup 44 (208 B). A forced-ranking search over 30 scheduler decisions finds no
 // match: the slot's load is not in the entry block's region at all. All restored.
+// M3 lane 14 r171 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each with the barrier: an empty
+// `do {} while (false);` join marker as the busy test's else arm 14 (209 B: the tail stores are laid out again, the slot
+// still loads after the compare), as the else arm of the NONE block's chain 14 (209 B), right after the barrier 6, between
+// the lookup and the barrier 6, at the end of the flags arm 6 (same code). All restored.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
