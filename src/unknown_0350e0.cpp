@@ -3198,6 +3198,35 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // pointer 500; the whole camera record through one pointer 487; the context alpha through the existing
 // function_020d80(context, true) 493 (its two-step clamp stores the product first, where retail's inlined block
 // clamps the product in one expression); the clamp written in two steps here 494. Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x2f2d0, 0x2e3f0, 0x222d0, 0x2df00 and 0x20d80; control 281; A = difflib-aligned
+// unmatched lines with addresses masked). The earlier 50 lead rebuilt (existing 0x20d80 call for the context alpha, the
+// existing vector helpers, the range macro at all six clamps, the 1.0 default beside the tint) 50 at 2285 B; with the
+// opacity arms under a negated test and the scale pair ahead of the angle 45; with 0x2f2d0's parameters as (position,
+// direction, mode, scale), the order retail's call sets them up in, 43 (A 40; 0x2f2d0 stays 142; the whole image agrees,
+// 43). On that form 0x20d80's clamp as one statement makes the expanded block retail's but flips the delta load order
+// (x and z) and the camera sums' k sides, 56. Ranking reading of the loop's 30-line register permutation: the three
+// colour temporaries rank 60, the angle 32, the size 24 and the amount 22, so the colours take xmm0-2, the angle xmm3 and
+// the size xmm4; a forced compile with the size ranked between the opacity temporary (130) and the colours gives
+// retail's whole set (size xmm1, amount xmm2, angle xmm4, colours 0/2/3) and leaves 26. The size's rank is its
+// defining block's weight times the candidates referenced there (two: the size and the amount). Source forms for that
+// rank, all on the 43 form: size as two statements, a base size named ahead of the scale product, the size or the
+// opacity through accessor helpers (returning the value or writing through a pointer), the two factors applied through a
+// pointer helper, the opacity assigned after its declaration, nested admission tests, the opacity factor as a
+// conditional product with the negated test: 43 each (same ranks); that product with the plain test 46; the factor
+// chosen into a local and multiplied at the join rank 24, other code; a conditional factor (one multiply) 129 (2287 B);
+// named size bounds rank 32 (the lower bound then lives in a register); the size through a three-argument interpolation
+// helper 274 (2288 B), the opacity through it 310, both 315; the angle and size as the two members of one local record
+// 122 (the homes move), the size alone in it 196 (2294 B); the size computed after the opacity arms rank 100, or scaled
+// after them rank 96: retail's size, amount, angle and colour registers, but the size code then sits after the arms and
+// 0.0/1.0 exchange registers, 59. LEAD (held as a patch; a second local, match-only): the size copied into a second
+// local where it is computed, the copy taking the visibility and forward factors and feeding the draw call while the
+// admission test reads the first, ranks the size 82 and gives retail's whole loop register set, with the 0.0/1.0
+// reloads after the vertex call in retail's order: 51 at 2288 B, A 14 with the one-statement callee clamp and three
+// unused locals as a phase diagnostic (left: the forward-scale block reloads the copy where retail keeps it in xmm1, 5
+// lines; the k products' sides in the forward and camera sums, 6; the saved-record count store, 4, which needs the
+// records and their count as one aggregate, an edit in 0x2df00). The copy at the top of the admitted block 68 (its
+// store moves there), ahead of the visibility test 162, after the opacity arms 90. The permuter cannot search this body
+// (its reduced image scores the 43 form 341). Body unchanged.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -5190,6 +5219,17 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // of `old` with three `+=` 517 (2001 B), `old` read through the element's position pointer declared ahead of it 485
 // (same code), the size store as an if/else 504 (2018 B), the phase read once ahead of the cycle test 503 (2018 B).
 // Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x36b50 and 0x259d0; control 486; A = difflib-aligned unmatched lines with addresses
+// masked / stack offsets masked too, 485/412 for the control). The flags read ahead of the view pointer 486 at retail's
+// 2035 B (A 505/433: the flags load then sits ahead of the time store, further from retail's order); the flags read
+// between the view pointer and the time store 486 at 2035 B (same code as that); the view index named in a long 486
+// (same code as the control); the range computed ahead of the camera copy 487; the reset flag declared ahead of the
+// camera copy 486 (same code); the loop ended `while (++i < 3)` 486 (same code); the maximum read ahead of the length
+// 486 (same code); the view pointer const 486 (same code); `old` copied through the position pointer declared ahead of
+// it 486 (A 523/466); the random step and its pointer read ahead of the position stores 486 (A 562/507). Reading of
+// retail's tail: the x row's three coefficients are loaded once for the first projection and stay in registers for the
+// second, which is why the second point's three copies live in stack cells and are scaled there; both results end in
+// registers, so retail's projection does not return a two-member record by value. Body unchanged.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
