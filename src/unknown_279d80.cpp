@@ -2314,6 +2314,14 @@ void function_27dd10(void)
 // 0x28aaa0 6: the shift then follows the index step, the reload pair stays), with the shift first 2 (same code); the
 // flags shift ahead of the output step 2 (0x288570 12); the flags byte read and the pointer stepped as two statements
 // 2 (same code). All restored.
+// M3 lane 8 r255 (fast screen with 0x281b60, 0x285750, 0x288570, 0x289580, 0x28aaa0 and 0x2898b0; control 2). A
+// forced-ranking search over the scheduler gives a byte match with one decision: the flags reload raised from height 2
+// to 3 (or the other reload lowered to 1). The two reloads sit in the pass counter's increment block, after the blend
+// asm that clobbers EBX, both at the same priority (a load of height 2), so they come out in reload insertion order;
+// the `sar` that would raise the flags reload is in the latch after the join. Forms: the pass counters as a switch on
+// the component 2 (0x288570 3, 0x289580 78); the three counter resets as one chained assignment 2 (0x285750 2,
+// 0x288570 120, 0x289580 2, 0x28aaa0 2); the empty group's step as `arg_5 = arg_5 + 8` 2; the root-scale guard as
+// `!local_0 && !arg_3` 2; the output pointer as `&table[local_4]` 2 (round 60's form re-measured). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

@@ -314,6 +314,13 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // `bool const &` 16 (481 B, setg); the chain's result bound to a `bool const &` 35; the async compare so bound 16
 // (481 B, setg); the candidate read through a `long const &` 1 (same code). Permuter on this body: 51 tries in 600 s,
 // best 1 (23 variants at 1, the rest 2 to 161).
+// M3 lane 8 r255 (fast screen; control 1): the decision in a file-local forced-inline helper over (synchronous,
+// candidate, maximum): two `return` expressions, accepted arm first 42 (481 B), limited first 16 (481 B); main's
+// accepted flag inside the helper, accepted first 36, limited first 1 (this body's code); `return true` per accepted
+// case and `return false` last 35 / 35; a helper returning the limited state (`return false` per accepted case) 35 /
+// 35; the same helpers plain `inline` 150 (460 B, a call), the flag helper 113 (476 B, a call); the sync-accepted,
+// async-accepted, else-limited ladder re-measured 31 (its layout: the chain, the accepted arm ending in a jump to the
+// tail, the async `cmp; jmp` into the chain's `jg`, then the limited arm falling into the tail).
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {
