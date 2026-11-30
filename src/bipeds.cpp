@@ -6154,7 +6154,7 @@ PRIVATE inline void biped_set_up_from_side(s_biped *biped, vector3f const *side)
    facing and up square */
 // Matched with the facing read from the biped at every use, the tick length through an inline (as devices.cpp has it)
 // and the closing cross and fallback in an inline that takes the biped: its parameters move the facing's i off the j's
-// operand rank in that cross (without it 15, the two products that read the facing's i; with a forward pointer 79).
+// operand rank in that cross (without it 15, the two products that read the facing's i; with a forward pointer 140).
 // @retail 0xe3910
 void function_e3910(long arg_159e6d)
 {
