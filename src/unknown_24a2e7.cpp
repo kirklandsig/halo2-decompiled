@@ -607,6 +607,13 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // view 62 (207 B). Reading: retail's entries store at [ebp-8] and its reload before the terminator are what a plain
 // entries local gives once EBX, ESI and EDI are taken across the library calls, so only the unshared entry address and
 // product are unexplained. Body unchanged.
+// M3 lane 4 r279 (fast screen with 0x24a64d, MATCH each run; control 67). On lane 4 r274's 37 form: the terminator's
+// address through an unsigned element-size product (`(byte *)entries + i * sizeof(entry)`) 37 (same code: the
+// unsigned product is shared too); a scan pointer stepped beside i for the loop test only 37 (same code); the loop
+// only breaking and the found block after it under `if (i < count)` 66 (210 B: a second bound test); the stepped
+// pointer used for the test, the arm, the terminator and the plain name 95 (179 B: no multiplies at all); a
+// per-iteration `&entries[i]` for the test and the arm with the terminator and plain name indexed 80 (196 B). Body
+// unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

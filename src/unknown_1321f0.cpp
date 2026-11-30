@@ -1087,6 +1087,22 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // on `!contained` 133; the entry declared at the top of the not-stamped arm, ahead of the filter, 31. On the late store:
 // the filter computed inside the part-count test 47. Reading: one candidate fewer referenced in the loop head (n8 -> 7)
 // would take 16 off the index (200, under the centre's 204) without touching the centre, which is not referenced there.
+// M3 lane 14 r173 (h2m fast with 0x163c80 and 0x163d20; control 11, the late store plus the named index rebuilt 70 with
+// the same ledger: index 216, centre 204; the equal priority goes to the centre). Ledger detail on the late store: the
+// call block's seven are data, the filter, the section index, the instance, the centre, the index and the shared zero
+// (the `false` argument); the plane-flag block's five are the NONE constant, the entry, the instance, data and the
+// 0x200 mask (three fewer there would tie); the search's pre-header counts eight (data, the list, NONE, the index
+// local, zero, found, k and the count), each one more there taking 4 off the index. This body's early store works
+// because the NONE constant and the entry are two more values in the call block (centre 244, index 232). Forms: the
+// initialiser kept ahead of the call with `entry = NONE;` again at the top of the visible block 70, after the pair's
+// declarations 70 (the first store is removed before allocation: the late-store code), after the 0x132fd0 call 212
+// (1342 B); the duplicate search through a file-local inline helper taking the value as a parameter 50 on this body
+// (the first plane test's products flip) and 109 on the late store, `__forceinline`, plain inline or with a `word`
+// parameter alike; the instance index held as a `short` with `(word)` at its unsigned uses 11, 70 on the late store
+// (same code each). On the late store: the section index named ahead of the 0x132e60 call for its two uses there 109,
+// a centre pointer named for the plane test only 108, both 108 (one more named value flips the first plane test's
+// products each time); a redundant `if (0 < list->count)` round the duplicate search 78 (1362 B), round the instance
+// loop 75, both 82; the list's count named for the search 110. Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

@@ -307,6 +307,18 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // offset, second magnitude) 25 (same code). On the fabs-at-each-use 2 form the allocator numbers 1.0 candidate 37 (27
 // references) and the scale as candidate 112 (4 references), both live through the loop; a forced-ranking search
 // (12 single decisions) leaves the two entry loads, the first difference, in the first scheduler region.
+// M3 lane 2 r169 (reduced-image screen; control 25, the fabs-at-each-use form re-measured 2 with 0x12b450/0x12b690
+// MATCH; every form below on that 2 form). Allocator trace of the 2 form: the float literals are candidates created in
+// first-appearance order (1.0f, the scale, -1.0f, ..., zero) and stamped in the reverse, the entry loads come out by
+// falling stamp (1.0f, scale, zero), and the scale's register copy is a separate late-numbered candidate live through
+// the whole loop like 1.0f; so only the scale appearing ahead of the first `1.0f /` in the optimized body gives
+// retail's entry pair, as the earlier rounds found. Forms: the no-input arm written first (`if (!local_1) { clear }
+// else { ... }`) 546; the scaled coordinates in named locals ahead of the angle, boosted by `*=` and then clamped 521
+// (frame 0x48, the scale no longer held in a register); the input state chosen by one nested conditional expression 2
+// (same code); the scale folded into the boost (`scale * (1.0f / maximum)` with the maximum named) 529 (1988 B); the
+// products written `scale * (coordinate * boost)` 2 (same code). Diagnostics (dead probe locals at the function top,
+// restored at once): 1-5 of them 2 each, 6-7 3, 8-9 4, 10-16 537 (1996 B): the symbol count moves other things in
+// steps of two but never the entry pair (first difference +0xc in every one).
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
