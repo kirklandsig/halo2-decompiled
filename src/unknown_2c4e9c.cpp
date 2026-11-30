@@ -3475,6 +3475,15 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // read 30; the iterator's pool stored first, the test on the field and the id assigned inside it with the two NONE
 // stores 27 (80 B; the id still loaded straight into EBX); the loop compare through a file-local inline predicate
 // taking the entry and the id 32 (78 B). All restored.
+// M3 lane 7 r245 (fast screen with 0x2c9a58, matched in each; control 30). Allocator view: on main the id is one
+// candidate (16) coloured first into EBX; on the if/else two-definition form the field's load is a candidate of its own
+// (20, EAX) copied into the id (EBX) as in retail, and NONE is a candidate too (9: five references, ECX), but a
+// forced-ranking search on that form (31 single decisions, NONE among them forced out of a register) leaves it at 36 at
+// best, so its cost there is the unthreaded NONE arm, not NONE's register. Forms: the if/else two-definition id with
+// the iterator's NONE stores chained and the walk guarded by the field 33 (85 B); a ternary id from a named copy of the
+// field with the stores chained 36 (87 B); the id assigned inside the field test with an `else map_id = NONE;` after
+// the walk 30 (the dead arm goes); the `== NONE`-first if/else id with the stores chained 13 (80 B, the NONE-default
+// code); the if/else id with the pool stored first and the stores chained 36 (87 B). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

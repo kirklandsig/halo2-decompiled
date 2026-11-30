@@ -1026,6 +1026,14 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // coalesced: same code), that copy declared after the point pointers 2, the height from its own ternary 106 (2272 B:
 // two values computed); the first quad's second texture call through the plain device export 375 (2192 B), its first
 // texture call that way 369 (2209 B: the inlining changes). The two reloads stay swapped. All restored.
+// M3 lane 8 r254 (h2m fast with 0x254490 4 and 0x254200 MATCH; control 2). Split reading re-taken: the float split pass
+// marks candidates 59, 61, 67, 68, 71, 73 and 75; the first four split ones draw the free numbers 69, 5, 12 and 48,
+// so 73 and 75 draw the fresh pieces 78 and 79 and the pair is reloaded in that order (here the upper coordinate in
+// XMM1 ahead of the depth constant in XMM0; retail loads the constant first). Forms, all aimed at the float candidate
+// set: the colour's four-float vertex call through the scoped device wrapper (as the first two texture calls) 2, the
+// first vertex's position call so 2, the second vertex's so 2 (the wrapper's float parameters fold: same code); the
+// last quad's two coordinate pointers declared at the head of the success block 2; the colour bound as a `color3f
+// const &` 2 (same code each). The two reloads stay swapped.
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {

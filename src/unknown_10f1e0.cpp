@@ -3367,6 +3367,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // 10 + 8 = 50 against the index's 48. More diagnostics: every NONE read from a `long` local assigned NONE on two
 // paths (an initialiser plus `if (extra) none = NONE;`, or both arms of an if/else) 16 and 16, the same code (equal
 // constants reaching from two definitions are still folded); from a plain `long` local 16 (listed).
+// M3 lane 15 r162 (h2m fast with 0x114520 and 0x20ba00; control 16): the result-flag form (the lookup un-nested,
+// `index != NONE && 0x114520`, one `return result`) rebuilt 57 (249 B; index ESI and request priority EBP as retail, but
+// the zero constant, which the result's false, the NULL argument and the flags store share, takes EBX and NONE stays an
+// immediate); on it the result declared first 57, between the index and the priority 57, after a priority declared
+// first 57 (the same code each); `result = true` set ahead of the 0x114680 call 64 (233 B). Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

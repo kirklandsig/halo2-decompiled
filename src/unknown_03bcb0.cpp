@@ -1668,6 +1668,12 @@ void function_41040(short index, long part_index, long group, byte weight,
 // Diagnostic on a scratch copy of 0x1caa0's file (that function unchanged): the index initialised from +0x10 with no
 // default, the default arm first, the 1-3 arms last: the +0x11 arm is laid out first in every case, so the order does
 // not follow the arms' text; retail's layout reads as identical arms merged late, the first copy kept.
+// M3 lane 1 r185 (h2m fast with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020, all
+// MATCH; control 305). The seventh parameter typed `s_sort_record *out` as the peers declare it (no renaming local; the
+// declaration and the 0x41020 call cast to match) 305 (same code); the shader value typed word 305 (same code); the
+// availability read through the peers' long/bool overlay 336 (1188 B); the geometry lookup reading g_4e0348 at each use in
+// place of the structure local 308 at retail's 1204 B (aligned rows 135 -> 121, the register split unchanged); the
+// one-use sections local dropped 305 (same code).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)

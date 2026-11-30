@@ -1073,6 +1073,14 @@ struct s_item_collision_bsp
 // multiplies unfolded as retail's); the contact position through the existing vector3f_add_scaled 235 / 197 (same code).
 // Left on the lead: the offset is the multiplies' left operand (two extra movaps, retail scales the plane components in
 // place) and the instance transform loads plane k before j.
+// M3 lane 4 r277 (fast screen with 0x10d710 and the four matched file peers; body unchanged). The Halo CE source of this
+// routine scales all three spin components in each arm and adds the result once, as GB r5's lead does; rebuilt: 235
+// (1364 B), all three scaled in each arm without the named fraction 197 (1358 B). Forms: the spin axis through the
+// existing cross3f or cross3f_staged (the cross-product spelling of that source) 188 each (2 lower, below the bar), on
+// the lead 235; with plane_distance_to_point 195 (main alone 189), with vector3f_add_scaled for the contact position
+// 188 (main alone 190); on the lead: the no-instance arm's plane as an aggregate copy 307 (1396 B),
+// plane_distance_to_point 234, vector3f_add_scaled 235, both 234; distance, offset and position declared at the top of
+// the marker block (lead and the 197 form) unchanged.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1553,6 +1561,17 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // default moved after the alignment dot (the position default stays ahead) 167 (851 B); the dot as `1.0f + (j + i + k)`
 // 130 (same code); a paren pair around the i and k products 165 (851 B, still i, k, j); the old and forward pointers
 // declared ahead of the default tests 130 (same code); the two default tests in the other order 132.
+// M3 lane 4 r277 (fast screen with 0x10b4d0, 0x10b850 and the four matched file peers; body unchanged). Lead: the
+// parameters as (object index, facing, origin, position), the order of the same item routine in the Halo CE source
+// (definition and both calls changed together; the callers stay at 140 / 813): 129, the dot then
+// k, i, j. Rank reading (pass 2): the dot's facing loads go through pointer temporaries; the facing+4 and facing+8 ones
+// sit at levels 2 and 4 in every form tried and the parameter itself at 4 (this order) or 3 (the lead's), so i moves
+// but j never ranks above k, and retail's j, i, k needs those temporaries renumbered. On the lead: both default tests
+// after the dot 184 (862 B), the position default after it 166 (851 B), the dot through `dot3f(old, facing)` or
+// `dot3f(&marker.matrix.up, facing)` 129. The axis in three scalars (no address; reciprocal, w, then j, i, k scaling)
+// 155 at 848 B and frame 0xb4, with the lead 155; on that: 0-7 dead initialised longs at the top with 0-3 redundant
+// parens on the dot's j product 155/154/154/170 at every count; `TEST_FIELD_BIT(item->flag0)`, the forward pointer first,
+// both pointers ahead of the default tests, ternary defaults, `up` declared at the dot 155 each.
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {

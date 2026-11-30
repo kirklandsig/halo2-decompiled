@@ -4125,6 +4125,18 @@ bool g_55e6bc;
 // included), so an exposure would have to come from source whose address folds away during inlining. Forms: the row
 // accumulator declared at function scope 17 and `long i` at the top 17 (the same code each); each column as one sum
 // times the scale, no accumulator, 25; `next` declared ahead of `row` 19; `long i` at the top reused by the 0.15 loop 19.
+// M3 lane 15 r162 (fast; control 17). HELD lead (held as a patch, partial-block question for the coordinator): the two
+// depth-plane globals declared as one two-real array (defines keep the old names in the four files that use them): an
+// array is address-exposed, so the far plane's load stays ahead of the device stores as in retail, 8 (only four product
+// operand orders left: the middle products of columns 0, 1 and 3 and the last of column 3); all 19 matched readers stay
+// matched, 0x12a50 and 0x404b0 unchanged, 0x15720's plain call on it 5. On that array base: four named column
+// accumulators 8; each column one expression 20; the three row reads as named locals 919 (1243 B); `next` declared
+// ahead of `row` 10; `long i` at the top 8; the scale ahead of the matrix selection 17; the position term added before
+// the row step 107; the output default ahead of the matrix selection 15; the nested running-index form 10 (left: column
+// 0's middle product and the term order of columns 2 and 3); the named axis pointers with the running index 16. On the
+// nested running-index form with the array: the scale ahead of the matrix selection 19; `k` declared ahead of the scale
+// 10; an inner axis pointer 16; `scale *` first 10; the last two terms grouped 16; the terms written k, i, j 10; `long i`
+// outside the loop 10.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
