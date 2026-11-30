@@ -2347,6 +2347,12 @@ void function_4d720(short, long);
 // loop's zero register); with the counters declared in the for statements 367, with the NONE test as `continue` 367,
 // with the definition typed as that shader record for the 18/19 test and the compound flag 367 (same code), `char
 // value` 367 (same code). Under the bar (-3), restored.
+// M3 lane 4 r280 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370). Frame packer reading: the 1-byte
+// `value` joins packed's dead argument home here; retail's unread byte (same size and count, reaching its count first)
+// takes that home, so `value` founds the lowest cell and every other cell sits 4 bytes higher. Kept-store probes, each
+// 370 (same code: the stores fold away): the flag as the first member of a two-member record local set false after the
+// 0x4000 test and true after the palette call, the same record declared after the early return, element 0 of a
+// two-element bool array. Also the entry pointer to const 370 and the definition pointer to const 370 (same code).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

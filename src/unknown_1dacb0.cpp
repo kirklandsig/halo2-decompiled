@@ -1866,6 +1866,11 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // is found 1002 (2805 B); the found break with `while (weapon_type_entry)` 812 (same code); the iterator's step and
 // entry pointers set ahead of the three keys as matched 0x1dc790 does 812 (same code); that order with
 // 0x1dc790's found-flag loop 994 (2837 B). The twin 0x1dbc80 stayed 812 in each. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with the twin 0x1dbc80, 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, all MATCH but the twin;
+// control 812): the per-pass candidate dropped and the result set by `named ? named->animation_id : c_type_709360()`
+// 963, the candidate initialised by that ternary 963; the search as a while loop testing the result and then the
+// iterate call's result 812 (same code); the default path as an early `return result;` with the block unindented 828
+// (2807 B); the named-animation pointer to const 812 (same code). The twin stayed 812 in each. Body unchanged.
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
