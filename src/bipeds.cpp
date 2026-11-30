@@ -8284,6 +8284,15 @@ bool function_e63b0(vector3f const *aim, bool flag)
 // body: the clamp's tests reading `aim.z` after the copy 244 (1612 B; the reads fold back to the target, aim stays at
 // 9); the clamp as a named top with a conditional expression 244 (1612 B); `point3f aim = target;` declared at the
 // copy 219; the world copy in a block of its own 219; the world copy declared at its assignment 219 (same code).
+// M3 lane 12 r205 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219,
+// aligned 171, 53 with registers masked). Reading: retail's per-arm loads of the aim copy are the join's `aim = target`
+// made available in each arm (the found arm's values come straight from the far nearest point, so its x and y stores
+// of the target are dropped); here the copy is not split, so the found arm stores the whole target. Forms on the
+// target block: the target's height and radius zeroed at their declarations 393 (1634 B); zeroed by two statements
+// ahead of the type test 263 (1633 B); the found test negated with the origin call first 219 (aligned 176); the far
+// nearest point written straight into `target` (no second point) 276 (1595 B); the two nearest points and the gap
+// declared at function scope 219 (same code); the target's z read once into a named local for the clamp's two tests
+// 219 (same code). The byte match of rounds 30/157/180 stays HELD (it costs 0x1c4590 and 0x24cf66).
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {

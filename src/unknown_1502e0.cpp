@@ -1395,6 +1395,14 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // plain-read code); a `word const &` bound to the narrowed index 38 (the narrow read's code, `movzx edx, di`); a
 // signed 64-bit copy bound by const reference and truncated at the lookup 90 (167 B, the copy stays in the frame), an
 // unsigned one 60 (149 B); a `void *const &` bound to the index cast to a pointer 17 (folded).
+// M3 lane 7 r245 (fast screen with 0x151aa0 and 0x152bf0; control 5, the plain-read form 17). Ledger of the plain-read
+// form: the unit index ranks 59 (entry block +32, lookup block +18, each call arm +6, -3 unreferenced) over the slot's 42;
+// on main the shared player sum is its own candidate (50, entry and lookup blocks), so the index sum is not computed in the
+// player index's register and copied as retail does. Forms: the file's object getter indexing by `(word)object_index`, on
+// main 43, on the plain-read form 38 (every register retail's, retail's opening: the lookup's read becomes a separate 16-bit
+// load merged late into `movzx edx, di` where retail has `mov edx, edi; and edx, 0xffff`; 0x151aa0 64, 0x152bf0 41); the
+// player getter indexing by `(word)player_index` 16 (140 B); the player declared bare and assigned after the result 27
+// (137 B); the reload as `(&tail_player_get(player_index)->unit_index)[0]` 5 (same code).
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

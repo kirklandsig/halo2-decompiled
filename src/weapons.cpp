@@ -2613,6 +2613,15 @@ bool function_106280(long object_index, long *out_index, byte *out_entry);
 // loop top 228 (826 B) or ahead of the first store 221 (829 B). A forced-ranking search on it finds no single
 // decision that matches (the search's best, the badc0 result's register pick, 110). The existing 0x100880 has the
 // same 1..6 state test but loops over every magazine, so it is not the code inlined here.
+// M3 lane 5 r262 (h2m fast with 0x1008f0, 0x106280; control 83). On the magazine-pointer-first form (171 at 846 B) the
+// loop is retail's but for one move: retail loads the magazines base into ESI and only then reloads the scaled weapon
+// index into ESI for the state's lookup (and again after the loop); ours reloads it at the latch and takes the base
+// in ECX as a scratch value, so every later line is one instruction off. A forced-ranking search (130 decisions:
+// ranks, picks, cuts and reload flags of the index, definition, weapon and loop candidates) finds none that moves
+// it. Forms on that form: the magazines base read into a named local first 171 (folded); the loop counter declared
+// ahead of the loop 171; the magazine pointer to const 171 (all three the same code); the base read into a named
+// local ahead of the loop 190 (860 B), on main 210 (846 B); on main, the magazine fields read straight through the
+// definition (no pointer) 225 (844 B). All restored.
 // @retail 0x100520
 void function_100520(long weapon_index, s_weapon_status *status)
 {
@@ -5057,6 +5066,14 @@ struct s_weapon_projectile_creation
 // i row's cross term at its use and cross_j, cross_k named 1211 (5146 B; aligned 900/633/398); with cross_k named
 // ahead of cross_j 1219 (5131 B); the 1211 form with the actor call written in both arms of the bit-8 test (retail
 // pushes the three out pointers in each arm and merges the call) 1190 (5144 B; aligned 980/651/403).
+// M3 lane 6 r261 (fast screen, control 1121): the frame packer places slots from the bottom by reference density
+// (references x 1000 / size); ours puts the clipped point (4 references, 333) below the creation block (60, 306) where
+// retail has it above, and keeps two 12-byte rotation results where retail spills three single floats, which leaves
+// ours 11 bytes larger below the creation block. Forms: the marker name and object looked up into named locals before
+// the marker call, as matched 0x101b80 and 0x102fb0 do (retail's call order; match-only) 1142 (5213 B, one row out of
+// step behind the mode read); with the mode-4 helper given the caller's mode 1117 (5213 B); with the rotation in place
+// (three cross terms named) 1172 (5150 B); the in-place rotation alone with the dot summed i, k, j 1211 (5146 B); that
+// with the axis copied ahead of the angles 1209 (5146 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

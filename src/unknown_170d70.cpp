@@ -1373,6 +1373,24 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // volume address ahead of the count store 84, with the count store after the offset local 85; the camera as
 // `&cameras[camera_offset]` 11; an unsigned offset 11; the offset as `0x1bc * entry->key` added table-last 11 (same
 // code each). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0x1730a0 and 0x163db0, both MATCH each run unless said; control 105, the one-use offset
+// local re-measured 11). Scheduler reading on the 11 form: the camera table load waits on the volume-count store (the
+// scheduler treats the parameter's read as a memory access the store may alias, ready only after it), so it cannot rise
+// to the admitted block's top where retail loads it into ECX ahead of the key; the key (a ranked candidate, 84) then
+// takes ECX. Forms: the table pointer copied at the block top and the offset added after the count store re-measured
+// 22; on the 11 form a function-scope copy of the table 11 (folds); the table parameter declared `byte const *const`
+// 11 (same code); diagnostic (a behaviour change, reverted at once): an early return on a null table at the top, 156
+// (461 B; 0x1730a0 49), the table load still after the store. Correction from the scheduler view: the load waits on
+// a register, not on memory: the table temporary is given the register the count value or the key held just before
+// (EDX), so it cannot rise above that use. A forced-ranking search: on the 11 form the key in EDX gives 13 (the table
+// then reuses EDX after the key push); on the 22 form (camera pointer computed before the call) the key in EDX gives
+// 13 with the whole call setup retail's (table loaded into ECX at the block top, the add ahead of the key push), and
+// the plane lookup's operand order and an alignment filler as the only rows left. So the open need is the key in EDX
+// on a form that computes the camera address ahead of the arguments. Forms: a rectangle pointer local before the call
+// on the 11 form 11 (folds), with a camera pointer local 22, on the 22 form 22; a camera pointer local computed after
+// the volume pointer 22, between the count store and the volume pointer 13, with the key named for both uses 105; the
+// offset local and a camera pointer local after the volume pointer 22; the offset local between the count store and
+// the volume pointer 13. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

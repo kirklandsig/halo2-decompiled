@@ -382,33 +382,9 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	contrail->unknown2c += dt;
 }
 
-// score 6 (was 4; 2026-11-23: rose with data_find_index reading its two fields directly for 0x2689d0's match, lane 8 r230;
-// the text below describes the 4): a shared `one` local for the three literal 1s (the
-// 0x17c0e0 count, the flags03 bit and the index step) fixes the two locals'
-// EBX/EDI load order. The remaining differences are the two `frame_time`
-// updates' remaining/elapsed XMM registers.
-// b14G (11-17) walk against retail, fast build on r847: every statement matches retail, and so do the registers, the
-// compares and their NaN directions. The only difference is the layout of the two out-of-line `frame_time` blocks that
-// share the store at 0x17bdde: retail puts the no-rate block (`frame_time += elapsed`, xmm5 at 0x17bdca) first and
-// the loop-break block (`frame_time += remaining`, xmm2 at 0x17bdd5) second, so the `jbe` at 0x17bd82 and the `jb` at
-// 0x17bdad point the other way round; ours emits break first, no-rate second. The addss register operands differ
-// only because of that order. Tried (fast build): `remaining` declared inside the `rate > 0` branch (6), `if (!(rate
-// > 0)) {no-rate} else {loop}` (118), `if (rate <= 0)` first (119), while(true) with a bottom break (138), a
-// for(;;) with continue (275), `while (remaining > 0)` and a hoisted `step` (4, same layout), else using `remaining`.
-// M3 lane 8 r230 (h2m fast over this file, with data_find_index rewritten without its count and bits locals, the
-// 0x2689d0 lead): 6 with or without `one` (EBX/EDI reloads swapped again); there, literal 1s 6; the definition read
-// ahead of the elapsed time 6; a named next index 6; the definition declared ahead of the elapsed time 6; the step through
-// data_next_absolute_index_inlined 6 (with `one` 6); `flag0 = active` 168; the two `active` tests merged 105.
-// M3 lane 12 r201 (fast screen; control 6): the `one` local removed (literal 1s) 6, kept: it no longer orders the reload
-// pair. Forms: the partial step as the else arm of an if/else in the loop 6; the no-rate arm adding `remaining` 6 (same
-// code each); the do-while loop as a new forceinline helper 18; the whole frame-rate block as a new forceinline helper 6;
-// `if (!(rate > 0.0f))` with the no-rate arm first 120 (that arm then inline; the break block does fall into the store).
-// M3 lane 14 r170 (fast screen; control 6): the partial step as an else arm that zeroes `remaining` instead of breaking,
-// in the do-while 6, as a while loop 6, with the arms swapped 6, the while form with the no-rate arm adding `remaining`
-// 6 (same code each: the zeroed remainder is threaded to the exit like the break); the scan counter as `long` 71 (672
-// B). Allocator reading: the join's two reloads follow the split pieces' numbers (the index's piece 4 from the
-// freed-number list, the absolute index's a fresh 30), so one more freed number ahead of them would give retail's EDI
-// first; a forced-ranking search (30 single decisions) found nothing below 6.
+/* advances every contrail: refreshes its marker state, steps its bitmap frames by the elapsed time
+   (without a positive frame rate the time only accumulates), scrolls its texture and deletes it once it has
+   no points and no object */
 // @retail 0x17bc40
 void function_17bc40(real dt)
 {
@@ -443,28 +419,30 @@ void function_17bc40(real dt)
 		if (elapsed > 0.0f && (definition->unknown24 > 0.0f || definition->unknown28 > 0.0f))
 		{
 			real remaining = elapsed;
-			real rate = definition->frame_rate;
+			real rate;
 
-			if (rate > 0.0f)
+			if (definition->frame_rate > 0.0f)
 			{
+				rate = definition->frame_rate;
 				if (definition->flags02 & 0x20)
 					rate = contrail->scale * rate;
-				do
-				{
-					real step = 1.0f / rate - contrail->frame_time;
-
-					if (!(remaining >= step))
-					{
-						contrail->frame_time += remaining;
-						break;
-					}
-					function_17bf80(contrail);
-					remaining -= step;
-				} while (remaining > 0.0f);
 			}
 			else
 			{
 				contrail->frame_time += elapsed;
+				remaining = 0.0f;
+			}
+			while (remaining > 0.0f)
+			{
+				real step = 1.0f / rate - contrail->frame_time;
+
+				if (!(remaining >= step))
+				{
+					contrail->frame_time += remaining;
+					break;
+				}
+				function_17bf80(contrail);
+				remaining -= step;
 			}
 
 			real a = definition->unknown24;
