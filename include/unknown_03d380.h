@@ -50,7 +50,7 @@ void function_1c2b10(void);
 void function_1c29d0(void);
 void function_1c2890(void);
 void function_1c2910(void);
-void __stdcall function_1c39c0(void *p, long value);
+void __stdcall function_1c39c0(void *p, bool value);
 void function_1c2a10(void);
 void __stdcall function_1e75d0(dword value);
 void __stdcall function_72c70(dword value);
