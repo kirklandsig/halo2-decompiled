@@ -976,6 +976,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // declared perpendicular first 841; the sine declared ahead of the cosine 841; the time read ahead of the nearby
 // scale 841 (all five the same code). Still blocked by retail's expansion of the transform helpers (their file is
 // /Ob1). All restored.
+// M3 lane 5 r264 (reduced-image screen, control 841, with 0x17e490, 0x17ed70 and 0x12ccf0 MATCH): the matrix's
+// forward and left rows through vector3f_assign 842; the texture residency test in its De Morgan form 841 (same
+// code); the result assigned from the two texture getters (`get || 0x12ce00`) 842 (3598 B); the recent entry's
+// lifetime as one conditional expression 897 (3625 B); the aspect read through a short view of the bitmap size 841
+// (same code). Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
