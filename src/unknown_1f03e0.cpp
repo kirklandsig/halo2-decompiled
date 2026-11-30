@@ -1796,6 +1796,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // high-normal rows read from state->facing directly 249; the history sum regrouped 88, through shape_dot 250; the
 // input pointer declared after the flags 90. On main: one, two or three of the damping, direct and gravity bits
 // without `!= 0` 592-600/589-600/196; 1-7 unused locals (diagnostic) 316-563.
+// M3 lane 5 r264 (reduced-image screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control
+// 198): the output's gravity bit as one masked store 340 (3037 B); the history tick test as `previous + 1 == now` 209;
+// gravity cleared as one conjunction 467 (3066 B); the ground push test as `expiry <= now` 427; the history block's
+// settings bit as a mask test 405. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

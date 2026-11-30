@@ -1332,6 +1332,32 @@ real function_30bf0(vector3f *v);
 // named pointer to the gravity globals (at the product or first of all) 216, with the clamp 215 (same code: the
 // pointer stays a scratch temporary). A forced-ranking search on the 202 form (60 decisions): the search's best 202,
 // so more than three decisions remain.
+// M3 lane 12 r206 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
+// registers masked). Reading: retail holds the physics-globals pointer in EDX through the entry block as a value the
+// allocator colours in its first pass, so the forced speed and time scale pointers find no register at entry and
+// are loaded at their tests (EAX), the result flag takes BL, and the forced arm can be the plain fall-through arm
+// with the parameter still on the stack; here that pointer is a scratch temporary coloured last, so the forced
+// pointer takes EDX from entry. Diagnostic: two real reads through a named pointer in the entry block give retail's
+// EDX and the late loads (262 at 990 B with its extra add, every caller kept; with the plain forced arm first 256 at
+// 988 B, 34 masked, every caller kept, where the same arm without it loses all six). What makes the pointer such a
+// value: a named pointer with two uses even when the two reads fold into one (a dead second read is dropped first and
+// changes nothing, 202/216 on the forms below; the getter called twice leaves it a temporary). Forms (parts: C = the
+// `if (0.0f > gravity) gravity = 0.0f;` statement, D = `(2.0f * a)` at both divisions, P = path distance after the
+// vertical speed, F = the forced arm first and plain): the max written out with the global read twice 217 (callers
+// lost: the scale moves to an XMM argument), + D P 208 (callers lost); with the getter twice 256 (985 B), + D P 257;
+// the max through a named pointer 265 (995 B: the pointer in EDX but the floor is not threaded), + D P 265; as
+// `x < 0 ? 0 : x` + D P 265, as `x > 0 ? x : 0` + D P 265; as an if/else statement 274 (997 B, callers lost), + D P 276,
+// ahead of the delta.k line + D P 265; named pointer with the first test on the product again 256 (985 B), + D P 256;
+// C tested on the product again + D P 254 (987 B), without D P 256 (990 B); C with the gate on the product + D P 252
+// (983 B), with both + D P 254 (988 B); the getter with C tested on the product + D P 256, in the gate + D P 252; the
+// first test as an outer `if` with the gravity inside + D P 239 (callers lost), with the gravity ahead + D P 256, as
+// an early return of the linear call + D P 252 (975 B, callers lost); member accessors on a derived view + C D P F
+// 231 each (callers lost); a reference to the pointed-to object + C D P F 231 (callers lost). LEAD 194 at 983 B, every
+// caller kept (held as a patch; match-only parts: a named pointer read through a const reference, C, D and F):
+// 88 rows off with stack offsets masked, 37 with registers masked; with P as well 196 (33 masked); without F 204 (985
+// B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
+// F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
+// discriminant base), delta.j's register and the time clamp's memory form.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -2663,7 +2689,7 @@ struct s_type_1e6529
 	real scale;
 	byte unknown58[0x78 - 0x58];
 	real unknown78;
-	short material_index;
+	c_type_47f957 material_index; /* constructed NONE, the store retail has ahead of each 0xd6660 call */
 	short unknown7e;
 	void const *unknown80;
 	byte unknown84;
@@ -2984,7 +3010,6 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 		{
 			s_type_1e6529 data;
 
-			data.material_index = NONE;
 			function_d6660(&data, damage_index);
 			data.unknown84 = (*(definition_bytes + 0x128) & 0x3f) | 0x80;
 			data.flags |= 0x1008;
@@ -3085,7 +3110,6 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 		if (area_index != NONE)
 		{
 			s_type_1e6529 data;
-			data.material_index = NONE;
 			function_d6660(&data, area_index);
 			data.unknown84 = *(definition_bytes + 0x128) & 0x3f;
 
@@ -3617,7 +3641,7 @@ real function_11ce20(vector3f const *a, vector3f const *b);
 real function_1201a0(vector3f *v, vector3f const *fallback);
 void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
 struct s_globals_element;
-s_globals_element *function_188690(short index);
+s_globals_element *function_188690(c_type_47f957 index);
 void function_184060(long unknown3c, long unknown59, s_type_1e6529 *data, long unknown50);
 void function_a85c0(long projectile_index, s_collision_result_1697c0 const *collision, vector3f const *direction,
 	bool unknown, real scale_a, real scale_b);
@@ -3857,7 +3881,6 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 		{
 			s_type_1e6529 damage;
 
-			damage.material_index = NONE; /* retail stores it first; 0xd6660 then writes its default */
 			function_d6660(&damage, damage_definition_index);
 			damage.flags |= 8;
 			damage.unknown84 = *((byte *)definition + 0x128) & 0x3f;
@@ -3871,7 +3894,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 			function_d7b80(&damage, collision->object_index, collision->node_index, collision->unknown44,
 				collision->unknown5a, &collision->normal);
 			if (function_188690(damage.material_index))
-				material_index = damage.material_index;
+				material_index = damage.material_index.m_index;
 			scale_b = damage.unknown78;
 		}
 	}
@@ -3962,7 +3985,6 @@ no_effects:
 	{
 		s_type_1e6529 damage;
 
-		damage.material_index = NONE; /* retail stores it first; 0xd6660 then writes its default */
 		function_d6660(&damage, damage_definition_index);
 		damage.flags |= 8;
 		damage.origin = collision->point;
@@ -3970,7 +3992,7 @@ no_effects:
 		damage.direction = *velocity;
 		function_30bf0(&damage.direction);
 		damage.unknown84 = *((byte *)definition + 0x128) & 0x3f;
-		damage.material_index = collision->unknown24;
+		damage.material_index.m_index = collision->unknown24;
 		damage.unknown80 = projectile_get_material_response(definition, c_type_47f957(collision->unknown24));
 		damage.location = collision->location;
 		damage.unknown7e = *(short *)((byte *)projectile + 0x1a8);

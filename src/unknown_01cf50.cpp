@@ -484,13 +484,7 @@ void function_15780(long stage, long mode)
 	}
 }
 
-struct s_buffer_pair
-{
-	long first;
-	long second;
-};
-
-s_buffer_pair g_5093c0;
+short_rectangle2d g_5093c0;
 
 void *g_5093b0;
 
@@ -711,15 +705,12 @@ long g_5093c8;
 long g_5093cc;
 
 // @retail 0x13d50
-void function_13d50(s_buffer_pair const *values, long mode, long count)
+void function_13d50(short_rectangle2d const *bounds, long mode, long count)
 {
 	/* The count remains on the stack in retail. */
 	(void)&count;
-	long first = values->first;
-	long second = values->second;
 	g_5093c8 = mode;
-	g_5093c0.first = first;
-	g_5093c0.second = second;
+	g_5093c0 = *bounds;
 	g_5093cc = count;
 }
 
@@ -3566,6 +3557,14 @@ bool function_128c0(s_128c0_settings const *settings)
     }
     return result;
 }
+namespace D3D {
+    void __stdcall BlockOnResource(D3DResource *resource);
+    namespace PixelJar {
+    void __stdcall FindSurfaceWithinTexture(D3DPixelContainer *container, D3DCUBEMAP_FACES face, unsigned int level,
+        byte **bits, dword *pitch, dword *width, dword *height, dword *slice);
+    }
+}
+
 // score 60 (was 62): the locked rectangle is now used directly (no pointer to the whole local) and each row's
 // address is computed from its index, which is the form retail's strength-reduced row loop comes from (row offset
 // from top * pitch, plus pitch per row; the left edge and the pointer read again each row). Still differs: retail
@@ -3700,33 +3699,32 @@ bool function_128c0(s_128c0_settings const *settings)
 // @retail 0x13d80
 void function_13d80()
 {
-    if (g_5093c8 && (short)(g_5093c0.first >> 16) >= 0 && (short)g_5093c0.first >= 0 &&
-        (short)(g_5093c0.second >> 16) <= 640 && (short)g_5093c0.second <= 480)
+    if (g_5093c8 && g_5093c0.left >= 0 && g_5093c0.top >= 0 && g_5093c0.right <= 640 && g_5093c0.bottom <= 480)
     {
         D3DSurface *surface = D3DDevice_GetBackBuffer2(0);
         D3DSURFACE_DESC description;
         D3DSurface_GetDesc(surface, &description);
         if (description.Size == description.Width * description.Height * 4)
         {
-            D3DLOCKED_RECT locked;
-            D3DSurface_LockRect(surface, &locked, NULL, 0);
-            locked.pBits = (void *)((dword)locked.pBits | 0xf0000000);
-            if (locked.pBits)
+            byte *bits;
+            dword pitch, width, height, slice;
+            D3D::BlockOnResource(surface);
+            D3D::PixelJar::FindSurfaceWithinTexture(surface, (D3DCUBEMAP_FACES)0, 0,
+                &bits, &pitch, &width, &height, &slice);
+            bits = (byte *)((dword)bits | 0xf0000000);
+            if (bits)
             {
-                long width = (short)(g_5093c0.second >> 16) - (short)(g_5093c0.first >> 16);
-                long height = (short)g_5093c0.second - (short)g_5093c0.first;
-                byte const *source = (byte const *)g_5093c8;
-                for (long y = 0; y < height; ++y)
+                long columns = g_5093c0.right - g_5093c0.left;
+                long rows = g_5093c0.bottom - g_5093c0.top;
+                for (long y = 0; y < rows; ++y)
                 {
-                    dword *pixel = (dword *)((byte *)locked.pBits + ((short)g_5093c0.first + y) * locked.Pitch) +
-                        (short)(g_5093c0.first >> 16);
-                    for (long x = 0; x < width; ++x)
+                    for (long x = 0; x < columns; ++x)
                     {
-                        long value = source[x] * g_5093cc;
+                        long value = ((byte const *)g_5093c8)[y * columns + x] * g_5093cc;
                         byte level = (byte)(value < 0 ? 0 : value > 255 ? 255 : value);
-                        *pixel++ = (((((dword)level << 8) | level) << 8 | level) << 8) | level;
+                        ((dword *)(bits + (g_5093c0.top + y) * pitch))[g_5093c0.left + x] =
+                            (((((dword)level << 8) | level) << 8 | level) << 8) | level;
                     }
-                    source += width;
                 }
             }
             D3DSurface_UnlockRect(surface);
@@ -4137,6 +4135,15 @@ bool g_55e6bc;
 // nested running-index form with the array: the scale ahead of the matrix selection 19; `k` declared ahead of the scale
 // 10; an inner axis pointer 16; `scale *` first 10; the last two terms grouped 16; the terms written k, i, j 10; `long i`
 // outside the loop 10.
+// M3 lane 14 r173 (h2m fast; control 17). Reading: the matched 0x15720 loads both planes ahead of the device stores
+// and keeps two unused stack parameters (every caller pushes two zeros), so one inline getter storing both planes
+// through pointers was tried as the common source: called on 0x15720's own parameters it loses them (13 there, `ret`
+// for `ret 8`, the far load sunk again, and 0x13630 26), and called on two locals here 138 (589 B: the planes are
+// loaded at the entry). Loop forms on this body: a walking column pointer (`column[-4]`, `column[0]`, `column[4]`,
+// stepped once a row) 1013 (1339 B: the loop is unrolled whole), started at the first row instead 1013; the
+// projection's rows through a pointer to rows of four (`clip[2][i]`) 21; four named axis pointers after `scale`
+// with this body's two output pointers 19; the three axes through one pointer to the existing vector type
+// (`axes[1].j`) 25. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
