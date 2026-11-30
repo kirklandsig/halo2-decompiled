@@ -74,7 +74,7 @@ real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, poin
 long function_2197f0(real gain);
 long __stdcall function_18ae50(long a, long b, real const *values);
 typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_portal_path_compare compare, void const *context);
+#include "array_sort.h"
 extern real g_44a0b4;
 
 static inline void portal_path_set_bit(dword *bits, long index)
@@ -411,8 +411,8 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 			distances[i] = FLT_MAX;
 	}
 	{
-		real scratch;
-		sort_4byte(&scratch, order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
+		c_array_sorter sorter;
+		sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
 	}
 	if (count)
 		*count = 0;
@@ -447,7 +447,7 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 	}
 }
 
-// score 295 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): Frame 0x42c versus 0x428. The starting cluster is in EBX and both
+// score 280 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): Frame 0x42c versus 0x428. The starting cluster is in EBX and both
 // BSP table bases stay live through the walk. (Earlier header: 305, was 315.)
 // The 0x42c frame, starting cluster in EBX and cached BSP table bases still differ.
 // Earlier comparisons were 315 and 354. Advancing the required index at the row latch brought the
@@ -835,6 +835,10 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // the 21 form: the index bound by `short const &` or `short &` ahead of the test 23 each, read through a `short const *`
 // 23 (folded each time, ranks unchanged); a short copy declared inside a nested distance test 21, a long copy there 302;
 // on the 4 form the copy `short const` 4 (same code), `long` 64. Body unchanged.
+// M3 lane 4 r276: 295 -> 280 from the sort call alone. The sort is now a member of the sorter object of
+// include/array_sort.h (no scratch argument); the object takes no frame word, so the frame is retail's 0x428 (the
+// call-scoped scratch forms above measured the same 280). The starting cluster in EBX and the cached table bases
+// are still open.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -896,8 +900,8 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 		if (!bit_vector_test(valid, i))
 			distances[i] = FLT_MAX;
 	}
-	real scratch;
-	sort_4byte(&scratch, order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
+	c_array_sorter sorter;
+	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
 	if (count)
 		*count = 0;
 	long limit = bsp->environment_count < 2 ? bsp->environment_count : 2;

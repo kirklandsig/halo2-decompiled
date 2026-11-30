@@ -1491,6 +1491,11 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // Split reading: the second split pass marks three constants, an unpieced one (the 0x80 constant), the first index, the
 // count and two others; any one-step shift ahead of the first index (one float split fewer, one constant piece fewer,
 // or the 0x80 constant drawing a piece) gives retail's order. All restored.
+// M3 lane 14 r171 (fast screen with 0x21be20, 0x21b870, 0x126df0, 0x12a810, 0x21b0e0 and 0x127e20, MATCH each run; control
+// 2): the promotion index bound as `long const &` to its widened read 2; the curve bound as `bool const &` 14; the
+// playing, definition, promotion and curve lookups in an inner block that leaves only the curve live at the call 2;
+// the playback's definition index bound as `long const &` and used for the definition lookup 2; the index declared
+// ahead of the iterator with the loop test written `NONE != (index = ...)` 2. All restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

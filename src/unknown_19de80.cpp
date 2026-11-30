@@ -308,7 +308,7 @@ static inline bool teams_enabled_19e1c0()
 }
 
 /* writes the text of one token for the event, returning its length */
-// score 303 (was 390): the text address copied from ESI after the name calls, two destination loads' places and the later arms' scratch registers still differ (r204's note below).
+// score 219 (was 303): the text address copied from ESI after the name calls, two destination loads' places and the later arms' scratch registers still differ (r204's note below).
 // MiniMax D (11-20, round 132): no new form, no lower score (390): the body is unchanged. With an ordinary result the
 // four name and team copy tails still merge into one block (691) and the volatile result keeps them apart but frames
 // 0x208 against retail's 0x204, so retail's ranking (the result in ESI, the token length in EDI, the event in EBX, the
@@ -1155,6 +1155,20 @@ static inline bool teams_enabled_19e1c0()
 // 293; on that 267 form a `long` local team 321 (the byte compare becomes a dword compare), the local team widened
 // into a named long ahead of the buffer clear 267 (same code), the two name functions in a file of their own or defined
 // ahead of this one 267 (same code: the copy from ESI stays).
+// M3 lane 3 r326 (h2m fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; plain check with the file and the caller
+// 0x15f120): kept 303 -> 219 (1446 B): in the local-team arm the player is a named pointer read at both uses (the team
+// test and the score call), which forms retail's player address (`add eax, edx`) and keeps the effect-player arm's tail
+// whole as retail; the team read at each use without the pointer 255. Left in that arm: the team is read twice (the
+// buffer clear between the test and the call orders the second read after it), where retail reads it once into AL and
+// jumps to the cause-team arm at the buffer clear; lead (a one-use local, match-only): the test on the field and a long
+// team local read after it 260 (1433 B, that arm then exactly retail's). Also: one function-scope team for both score
+// arms 303 (same code); the name helpers' buffer as `word *const` 303 (same code); the buffer declared ahead of
+// `remaining` 303 (same code); a block-scoped buffer in every arm 302 on the old body (the score-to-win field load then
+// moves ahead of the clear as retail), 428 on 219 (frame 0x208), 305 with the team read at each use; on 219 a player
+// pointer in the spawn-time arm 284 (that arm exactly retail's, but the effect-player tail merges again); both
+// match-only arm forms together 330 (1411 B); the opponent compare as `best_score <= function_1587f0(team)` 219 (same
+// code). Reading: the 8 bytes saved by the ESI copies move the opponent loop's top so it loses retail's 3-byte
+// alignment filler, which shifts the opponent and local arms by one instruction.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
@@ -1254,11 +1268,11 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			char team = event_player_get(player_index)->team;
-			if (team != NONE)
+			s_event_player *player = event_player_get(player_index);
+			if (player->team != NONE)
 			{
 				text[0] = 0;
-				function_159130(function_1587f0(team), text);
+				function_159130(function_1587f0(player->team), text);
 				count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
 				if (count < 0)
 					count = remaining;

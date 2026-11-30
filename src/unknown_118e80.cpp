@@ -1394,6 +1394,15 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // copy 6, through a destination pointer local 6, copying component by component 101 (1051 B: SSE moves); a two-use
 // pointer to the move output's velocity for the copy and the 0x1c4b00 argument 40 with the bool formal, 14 without.
 // Still BLOCKED-BY 0x1ec690 (a stub) for the copy's j load; the bool formal alone raises this function.
+// M3 lane 13 r173 (fast screen with 0x1c4b00, 0x119020, 0x119c10, 0x1eb6f0, 0x1e55d0, 0x10b010, 0xb77d0 and 0x119bc0;
+// control 14). The move output's two capture paths found: 0x1eb6f0 read its own `output` parameter through its address
+// (that local is now removed there, 0x1eb6f0 still matches) and the 0x1ec690 stub. HELD recipe (held as a patch):
+// 0x1c4b00's last parameter `bool` in its definition and all 13 declarations (every file and caller is this machine's
+// now) with the lookup and the +0x88 copy as a file-local inline writer taking (index, linear, angular): 6; that with
+// 0x1eb6f0's parameter-address local removed 6; with the 0x1ec690 call's output argument NULL in 0x1e55d0 (diagnostic)
+// 6; with both MATCH. So only the stub is left: BLOCKED-BY 0x1ec690. Its existing disabled draft cannot be switched on
+// as it stands (measured, put back: 0x1c4b00 133 at 340 B, 0x119020 143, 0x2909b0 131, 0xb77d0 49, 0x1ed340 45,
+// 0x10b010 41, 0x119c10 40, 0x2901e0 29, this 87).
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {

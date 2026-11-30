@@ -280,8 +280,7 @@ struct s_physics_model_material
 
 /* the sort routines (unknown_13dcd0.cpp); the third parameter is never read.
    impact_sort_compare returns a long (retail sets all of eax) */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 void impact_type_update(long impact_index, long rigid_body_index_a, long rigid_body_index_b, s_impact *impact);
 long impact_new(s_impact_data const *data, long type);
 long __stdcall impact_sort_compare(long impact_index_a, long impact_index_b, void *context);
@@ -876,6 +875,10 @@ struct s_227af0
 // second call's axis through a pointer local inside the fallback block 6; the third call's forward through a const
 // cast 4 (same code); the cross arm and the bounds arm exchanged with the condition negated 4 (same code: neither the
 // layout nor the ranks follow the arms' source order), with the fallback's axis local 6. Body unchanged.
+// M3 lane 2 r167 (fast screen with 0x227810 MATCH; control 4): the shape arm's matrix declared at function scope 4,
+// the bounds arm's locals (the bounds record, both 3x3 matrices, `i`) at function scope 4 (the same code each); the
+// shape arm's two zero stores chained 6; the chain nested as `if (shape == NONE) { cross / bounds } else { shape }`
+// 385; diagnostic, not keepable: the first length named plus the fallback axis in a pointer local 28.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2644,9 +2647,9 @@ void function_227280(void)
 	}
 	if (count > 1)
 	{
-		long temporary;
+		c_array_sorter sorter;
 
-		sort_4byte(&temporary, g_50213c, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
+		sorter.sort_4byte(g_50213c, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
 	}
 	for (i = 0; i < count; i++)
 	{

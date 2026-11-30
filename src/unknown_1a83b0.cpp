@@ -924,6 +924,18 @@ s_1a8a10 g_4453c0[] =
 // (`[1] = 0 - [0]`, `[3] = 0 - [2]`) 17 (same code). Diagnostic (the opening inline-depth pragma dropped, reverted): the
 // first switch as a forced-inline helper writing the point through an out pointer 213 (592 B; 0x1f57a0 expands) and j is
 // still read once, so an inlined out-pointer write is not what splits retail's two j loads. Restored.
+// M3 lane 6 r260 (h2m fast with 0x1a8c30, MATCH each run; control 17). Tested whether the point's y store can end the
+// reuse of j when the point is part of an escaping local whose declaring block is open where the actor pointer is
+// formed: the point and the four values as one six-real array declared at the function's top (the values passed from
+// its third element) 27 (j read once); that with the facing copy written in each arm between the x and y stores 41;
+// the same copy-in-arms form with the array declared in the inner block 41 (j read once in all three, so no store
+// to a local splits the reads here, whatever its scope). Reading: retail's forward product takes the copy of i and its
+// left product the original, and its j is multiplied in place for the forward sum and read again for the negation,
+// which is what the compiler does when the forward products come first in expression order; the left sum is still
+// emitted first. Forms with no named sums, each of the four stores holding its whole expression (the repeats are
+// merged): stores written [3], [1], [2], [0] in retail's term orders 33, in main's term orders 33; [3], [2], [1], [0]
+// 32; [2], [3], [0], [1] 32; [0], [1], [2], [3] 25 (first difference +0x75 or +0xa6: the forward sum is then emitted
+// first, as in the listed forward-first forms). Body unchanged.
 // @retail 0x1a8a10
 bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {

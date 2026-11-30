@@ -2415,8 +2415,7 @@ struct s_1e4e0_record
 extern dword g_4b8348;
 extern real g_4b8494;
 void function_35aa0(void);
-typedef bool (__stdcall *t_sort_2byte_compare_function)(word, word, void const *);
-void sort_2byte(void *unused, word *elements, unsigned long count, t_sort_2byte_compare_function compare, void const *context);
+#include "array_sort.h"
 
 struct s_depth_sort_record
 {
@@ -2572,8 +2571,8 @@ void function_1e370(void)
 	for (long i = first; i < g_4b6280.count; ++i)
 		indices[i - first] = (word)i;
 	{
-		long scratch;
-		sort_2byte(&scratch, indices, g_4b6280.count - first, function_1e700, g_4b6280.records);
+		c_array_sorter sorter;
+		sorter.sort_2byte(indices, g_4b6280.count - first, function_1e700, g_4b6280.records);
 	}
 	for (long i = 0; i < g_4b6280.count - (long)g_4b6280.unknown04; ++i)
 	{
@@ -4121,6 +4120,11 @@ bool g_55e6bc;
 // M3 lane 8 r252 (fast; control 17): the matrix's first 13 reals read through the existing transform4x3f
 // (`view->forward.k` and so on) with main's accumulator rows 21; with `output[k++]` written-out sums 31, the view
 // declared right after `matrix` 31; `real const *const matrix` 17 and `constants` as a 4 x 4 array 17 (same code).
+// M3 lane 2 r167 (fast screens; control 17). Reading: no retail instruction anywhere forms the address of either
+// depth-plane global (all 31 references are plain loads and stores, the writers 0x12a50, 0x13450 and 0x13630
+// included), so an exposure would have to come from source whose address folds away during inlining. Forms: the row
+// accumulator declared at function scope 17 and `long i` at the top 17 (the same code each); each column as one sum
+// times the scale, no accumulator, 25; `next` declared ahead of `row` 19; `long i` at the top reused by the 0.15 loop 19.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
