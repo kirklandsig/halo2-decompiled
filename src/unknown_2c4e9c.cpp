@@ -3484,6 +3484,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // field with the stores chained 36 (87 B); the id assigned inside the field test with an `else map_id = NONE;` after
 // the walk 30 (the dead arm goes); the `== NONE`-first if/else id with the stores chained 13 (80 B, the NONE-default
 // code); the if/else id with the pool stored first and the stores chained 36 (87 B). All restored.
+// M3 lane 11 r185 (fast screen with 0x2c9a58, matched in each unless noted; control 30): the guard negated with an empty
+// first arm and the walk in the else 30; the looked-up entry and definition named in the loop body with `return` at the
+// hit 30; the id bound as a `long const &` to the field 30 (the three the same direct EBX load); the iterator declared at
+// function scope ahead of the id with `if (map_id == NONE) return;` and the walk unnested, `return` at the hit 30;
+// re-measured the found flag in the loop condition 40 (90 B); the entry read from the list's pool by the iterator's
+// absolute index 53 (100 B; 0x2c9a58 8). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

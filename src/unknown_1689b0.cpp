@@ -2499,6 +2499,18 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // cap as `count = point_count; if (count > 8) count = 8;` 552 (masked 236); the edge loop's counter as a `short` 581
 // (2873 B, masked 231); the nearest test written `separation < nearest` 551 (same code); the closest point copied row by
 // row 611 (2906 B). Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551, aligned 363, masked 142). Frame reading
+// (slot packing and the back end's quicksort reproduced): retail's density-1000 cells hold the nearest distance at
+// +0x50, the face count, edge radius, edge count and face radius at +0x78..+0x84 and a strength-reduced point cursor at
+// +0x88, which the sort gives only for the creation order nearest, face count, cursor, edge count, face radius, edge
+// radius; here the counter, the nearest distance and the four tallies reach their four references in that order only
+// if the counts gain a reference. Retail's entry stores the tallies edge count, edge radius, face count, face radius.
+// Forms: the tallies declared in that order 550 (retail's store order; cells unchanged; a declaration move, under the
+// bar); on it: the zero-based edge loop with the successor written in the second call 602 (2885 B, masked 139); the
+// available radius through distance3d re-measured 559; the along-edge value through vector3d_from_points3d and dot3f
+// 587 (2895 B); `return true`/`return false` with no result local re-measured 630 (2866 B); the zero-based loop with
+// the successor named at the loop top (retail divides there, before the first point) 619 (2904 B, masked 125). Body
+// unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

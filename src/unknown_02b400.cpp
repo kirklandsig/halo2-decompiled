@@ -937,6 +937,13 @@ inline void point2f_set(point2f *point, real x, real y);
 // writes it (its own `end`/`begin` copies, the else on the globals) 402; only the else on the globals 384 (2758 B, two
 // subtractions). Left: the three far - near subtractions, crossing arm 1's index formed before the draws, the point
 // copied to the coordinates through integer registers, the weight_first square (`mulss xmm0, xmm0`, retail xmm0, xmm1).
+// M3 lane 7 r246 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 476): retail's first crossing arm forms
+// its wrapped index before the draws (the modulo's branch keeps it there) while the second forms its address after
+// them, as a helper taking only the point pointer would give. Forms: a forceinline helper filling a point with two
+// draws, called at all six sites 493 (2726 B); a point pointer for the second loop's element used by the two
+// subtractions and the two coordinate copies 483; the coordinate stores in index order 476 (same code); the bitmap
+// phase written out at each use with no double local 500 (2806 B: retail stores the rounded value before the double's
+// home); the phase as a real local 556 (2696 B). All restored.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
