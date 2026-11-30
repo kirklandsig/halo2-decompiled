@@ -578,28 +578,6 @@ static inline real contrail_scale_if_17c0e0(word flags, word mask, real scale, r
 	return value;
 }
 
-// score 54 (was 54): one instruction left, the velocity k line's product (below).
-// Tried (full build with stand-in SDK headers, where this function starts at 54, not the SDK build's 96): the test
-// that the marker has not moved evaluated into a bool first (`bool same_place = false; if (previous) same_place =
-// !memcmp(...) && !force; if (same_place)`) 28; not kept, a test-and-set flag stays only in a byte match.
-// Roasted-Codes (draft #1567, released 2026-11-27; fast reduced-image checks from the same 54 baseline, 1115 of 1111
-// bytes): one instruction is left, retail folds the current point's `velocity.k` into `t` at its last use (`mulss xmm3,
-// [ebx+0x30]` ahead of the j add) where ours loads it separately. Same code as now: either operand or addend order in
-// the k line, the scale product reversed, `1.0f - t` unnamed, `t`/`s` declared per marker, an early `continue` on a
-// failed allocation. The velocity through a `vector3f &` 63 at 1114 B (folds j, not k), through `vector3f_assign` 69,
-// into a local vector then assigned 113 at 1139 B, through an inline interpolate helper 97 at 1117 B; the position
-// stored after the velocity 72; `t` computed ahead of the `j < point_count` test 226 at 1111 B (the division moves
-// ahead of the branch, k still unfolded). The permuter's best of 173 whole-image tries is the bool test above.
-// M3 lane 7 r243 (plain; control 54): the operand order of these products ignores their spelling (`point->scale * t`
-// for the scale line, `t * point->velocity.k` for k: same code); retail folds k because its fraction is a value that
-// dies there, not the named `t`: the k line's fraction written out as `(real)j / (real)point_count` 19 at 1111 B (the
-// fold and retail's schedule; left are `t` in xmm4 and `s` in xmm3, swapped: the new temporary takes three of t's
-// references, so the allocator ranks `s` above `t`, 320 vs 256); that with `s` written out at each use, or with the scale
-// line's fraction written out too, keeps the swap; every use written out 38 (the fraction then leads every product).
-// Same code: float parentheses around either k-line product or the j line's (one to three pairs), `real t = j /
-// (real)point_count`, `t`/`s` declared at the top of the point loop. The velocity through a copy of 0x1a58b0's file's
-// vector interpolate helper 97 (1117 B, as before); `t *= point->velocity.k` ahead of the k sum still loads k into a fresh
-// register (reduced-image screen). Lead only: a written-out value is kept only with a match.
 // @retail 0x17c0e0
 void function_17c0e0(long contrail_index, short count, bool force)
 {
@@ -673,7 +651,8 @@ void function_17c0e0(long contrail_index, short count, bool force)
 							point->position = position;
 							point->velocity.i = previous->velocity.i * s + point->velocity.i * t;
 							point->velocity.j = previous->velocity.j * s + point->velocity.j * t;
-							point->velocity.k = previous->velocity.k * s + point->velocity.k * t;
+							/* the k weights spelled out: retail multiplies the fraction into velocity.k in place */
+							point->velocity.k = previous->velocity.k * (1.0f - t) + point->velocity.k * ((real)j / (real)point_count);
 						}
 						point->next_index = contrail->point_indices[i];
 						contrail->field_x92e145[i]++;
