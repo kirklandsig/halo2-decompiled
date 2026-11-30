@@ -964,6 +964,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // `chosen = -1; break;` 1069 (3763 B); the second loop's index as a dword 837 (same code); the position through the
 // existing transform4x3f_apply_point call 1163 (3284 B, a call here; 0x17ee20 then 2); the matrix pointer declared at
 // the top 867 (3582 B). Body unchanged.
+// M3 lane 7 r246 (h2m fast with 0x17ee20 and 0x17e490; the reduced image builds this function at 841, control 841):
+// the sequence clamp through the PIN macro other files define 841; the result declared first 841; the two axes
+// declared perpendicular first 841; the sine declared ahead of the cosine 841; the time read ahead of the nearby
+// scale 841 (all five the same code). Still blocked by retail's expansion of the transform helpers (their file is
+// /Ob1). All restored.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

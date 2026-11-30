@@ -451,6 +451,10 @@ void function_254200(void)
 // bitmap lookups in the other order 9; the lookups through the existing 0x137550 (index 0) and the texture and
 // dimension block through the existing 0x14390, with `inline` on both definitions, 4 (0x254200 150, 0x2548f0 512);
 // the colour copied into a local just before the colour call 218 (1133 B: the copy stays). All restored.
+// M3 lane 7 r246 (H2M_FAST with 0x254200 MATCH and 0x2548f0 2; control 4): the point read into two scalar reals from
+// the parameter in place of the point copy 111 (1113 B); the size parameter doubled in place (no size local) 19; the
+// colour helper's products declared red, green, blue 9; the depth as a `real const` named just ahead of the primitive
+// start 4; the colour call written with its three products as arguments 4 (both the same code). All restored.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
