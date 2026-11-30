@@ -1073,6 +1073,11 @@ extern "C" void _ReadWriteBarrier(void);
 // `(state->flags & 4) != 0` 6; the state cast after the barrier with the flags byte read into a `byte` there 6; the
 // point copied through a `point3f const &` 6; the busy test as `!(actor->unknown26c != NONE)` 6; no state local, the
 // slot cast at each use 6 (all the same code). Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6; barrier kept): a forced-ranking
+// search over 40 scheduler decisions finds no match (the slot's load is not in the entry region). Forms: the flags'
+// bit 2 as a one-bit field overlaying the flags byte, tested directly 6, through TEST_FIELD_BIT 6; the state cast
+// after the actor lookup 6; the actor pointer const 6; the state cast at the NONE block's top 6 (all the same code).
+// Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
