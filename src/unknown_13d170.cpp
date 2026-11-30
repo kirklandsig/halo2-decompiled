@@ -1151,6 +1151,21 @@ struct s_physical_block_iterator
 // 93 lead, as retail, but loaded ahead of the salt so the pool data takes ECX); retail's `mov edx, edi` copy for the
 // second test says its best.offset value lives across both tests' blocks, which no spelling of the test gave. Body
 // unchanged.
+// M3 lane 16 r206 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all
+// MATCH each run; control 201; body unchanged). GB8's two match-only leads rebuilt on this tree: the case-0 helper with
+// the two-stage insert 96 (1213 B, first difference +0x338), that with the shared head-test bool 83 (first +0x356).
+// Read against retail, the 83 form is retail's code but for three places: the deletion walk (retail loads the best
+// offset once into EDI, adds it into the pages register, copies it to EDX for the second compare and builds the datum
+// index in ECX; the 96 form has the index right and adds the other way round, the 83 form builds the index in EBX),
+// the head test (the bool is materialised, `sete dl; test dl, dl`, where retail branches on the compare), and the
+// head's non-empty arm (retail forms the first block's address with `lea` and stores through it). Allocator reading
+// of the two leads: in the 96 form the NONE constant's value covers the allocation's result test as well and wants
+// EDI, so the result takes EBX; in the 83 form it starts at the head test and the result takes EDI as in retail.
+// Walk forms on both leads (96 / 83 each, the same code as the lead in all eight): the best offset in a local inside
+// the walk with `pages + offset`, with `offset + pages`, with the end named too, with the block's offset named too.
+// A forced-ranking search on the 96 form (45 single decisions): best 90 (the walk's sum register), 98 with the lowest
+// instruction distance (the element base in EBX, first difference back at +0xcb); two and three of the differing
+// register picks together 94 to 98, so the lead needs more than three decisions at once and stays a lead.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
