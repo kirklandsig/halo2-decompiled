@@ -1922,6 +1922,20 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // lane 4 r254's form re-measured), as one conditional initialiser 659 (same code); case 1's rate quotient through an
 // inline holding the tick length in a local (`return rate / seconds;`) 158, the same inline without the local 158 (same
 // code each). Body unchanged.
+// M3 lane 12 r206 (fast screen with 0x1e6120 MATCH, 0x118700 14, 0xdfa60, 0xe59e0 and 0xe4770 MATCH each run; control
+// 158). Lead 139, not kept at review (parameter order is match-only and 139 is not a byte match): 0x1e6120's rate
+// parameter declared second to last, ahead of the crouch amount (its
+// definition, both declarations, both calls). Retail evidence: at this call (0xdc9b5-0xdca0f) retail takes its scratch
+// registers in the order crouch amount (EAX, 0xdc9c0), rate (the tick pointer in ECX, the definition in EDX), flag
+// byte (ECX), count (EAX, 0xdc9de), then the state name (EBX) for the compare, and a caller sets its arguments up
+// last to first; the rate travels in XMM0, so the pushes do not show its place. Case 1's whole setup is then
+// retail's, instruction for instruction; 0x1e6120 matches in either order and its other caller (0x118700) is
+// unchanged. The rate as the last parameter 153 (its loads then come ahead of the crouch amount's). On 139: the
+// walking preload lead 116 (first +0x84), with the joined material store as well 98 (first +0x8c: beyond the frame
+// offsets only one add's operand order in the case 6 eye lookup, one store's place and the `lea ebx` ahead of the
+// 0xe59e0 call still differ there; both parts stay match-only). Diagnostics on 158: case 1's float through a
+// two-parameter inline (amount and count, the count as a byte or a long) 158 each, through an inline taking the
+// seconds and the count 158 (same code: an inline's arguments are substituted back, so they do not pin the order).
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -7799,6 +7813,24 @@ bool function_e63b0(vector3f const *aim, bool flag)
 // nearest point written straight into `target` (no second point) 276 (1595 B); the two nearest points and the gap
 // declared at function scope 219 (same code); the target's z read once into a named local for the clamp's two tests
 // 219 (same code). The byte match of rounds 30/157/180 stays HELD (it costs 0x1c4590 and 0x24cf66).
+// M3 lane 12 r206 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219).
+// The held recipe re-measured on today's tree: MATCH in the screen and in a plain check, which again loses 0x1c4590
+// (5), 0x24cf66 (2) and 0x54590 (2): still HELD. Why the recipe needs both of its new parts, from the compiler's operand
+// ranks (a product puts the higher-ranked operand first; a local's rank is its symbol number, a member of a local
+// aggregate is numbered where the body first names it, and the symbols of expanded helpers come after every symbol
+// of this function): (1) the normalize's `scale * j` and `scale * k` come out retail's way (the component loaded,
+// then multiplied by the scale) only while the body never names direction.j or direction.k itself, so the two
+// angle lines have to read the vector through a pointer, which the existing 0x11df30 does; (2) the last product of
+// each dot is retail's only when the copy's own symbol is numbered after the frame's members, which a local of this
+// function never is and the local of an expanded helper is. Forms without a new helper (three-way clamp, named
+// self/other, cross3f_staged in each): main's copy and three dot3f rows 117 (1615 B); the three dots as arguments of
+// one vector3f_assign with no copy 239 (1597 B), with 0x11df30 239 (1593 B); the copy kept with the three dots as
+// arguments of one vector3f_assign 117 (1615 B, same code as the rows), that with 0x11df30 38 (1624 B, first +0x573:
+// only the copy's i products and the registers after them differ), with the copy declared at its assignment or ahead
+// of the frame 38 each (same code), with cross3f 46, with main's written-out cross rows 60 (1630 B); main's rows with
+// 0x11df30 117. The one-caller helper without 0x11df30 113 (1624 B: only the normalize's two products differ);
+// diagnostics on that form (1-3 unused locals at the top, an unused prototype ahead of the function) 113 each, so
+// the normalize does not follow the count of earlier symbols, only whether the members are named in the body.
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {

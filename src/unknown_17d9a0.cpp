@@ -361,6 +361,14 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // first at the latch 388; the buffer pointer declared inside the loop with the output loop reading the carried
 // `points` 387 (same code); the normalisation tested without its `length` local 387 (same code); `current` declared
 // at the top of the loop body 387 (same code); the counter declared last among the loop's locals 390.
+// M3 lane 13 r175 (fast screen with 0x22bbca, 0x120790, 0x17d900, 0x17e670 and 0x17fd20; control 387). Rank reading of
+// the loop head: the edge pointer's sum sorts the scaled edge index (the 17th symbol) ahead of the edge-table load (through
+// mesh, the 11th), so the index dies before the table base is loaded and the base takes EAX; retail loads the base first
+// (EDX, the index still live in EAX), which the sort gives only with the index numbered no more than two after mesh.
+// Same code each (387): one edge index for both walks declared after the face pointer, after the counts, first of all,
+// or after the angle (a bare declaration does not renumber); the edge through a file-local forceinline accessor
+// (mesh, edge index) in both walks, in the clipping loop only, or taking (edge index, mesh); the reverse flag through a
+// forceinline helper (mesh, edge index, face index) ahead of the edge pointer.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -976,6 +984,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // declared perpendicular first 841; the sine declared ahead of the cosine 841; the time read ahead of the nearby
 // scale 841 (all five the same code). Still blocked by retail's expansion of the transform helpers (their file is
 // /Ob1). All restored.
+// M3 lane 5 r264 (reduced-image screen, control 841, with 0x17e490, 0x17ed70 and 0x12ccf0 MATCH): the matrix's
+// forward and left rows through vector3f_assign 842; the texture residency test in its De Morgan form 841 (same
+// code); the result assigned from the two texture getters (`get || 0x12ce00`) 842 (3598 B); the recent entry's
+// lifetime as one conditional expression 897 (3625 B); the aspect read through a short view of the bitmap size 841
+// (same code). Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

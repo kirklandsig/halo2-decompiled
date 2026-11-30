@@ -1117,6 +1117,10 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // 664, 664, 664, 669, 477, 477 (main is at its best symbol count), and 5-7 of them on the two-expression and if/else
 // forms 686-697 with the first difference at +0x122 (both cells and the 4-byte homes retail's up to there; the
 // opening normalize's squares, the planar copies' slots and the stack y value remain). Body unchanged.
+// M3 lane 3 r328 (H2M_FAST with GB15's companion list; control 462): the input's planar copy as a brace initializer
+// from its two members 509 (3512 B), the facing's 501 (3515 B); the perpendicular as a unary negation 462 (same code);
+// the turn factor's cap as `MIN(local_20, local_27)` 463; the translated target computed inside the side-select arm
+// that reads it 770 (3445 B, first difference +0x4e).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

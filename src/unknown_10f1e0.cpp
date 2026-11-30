@@ -759,6 +759,13 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // the alternate flag copied into a `bool const` in the loop, ahead of the fill or at the top 2 / 2 / 2 (all the same
 // code: the copy is coalesced); the marker's node index named once for the test, the call and the set 43; the unit,
 // definition and model lookups after the fill 189 (498 B). All restored.
+// M3 lane 1 r186 (h2m fast with 0x113ba0, 0x113c60, which stay matched; control 2), aimed at the constant candidates
+// that take the freed numbers ahead of the state's back-edge piece: the pair-name tests against an unsigned
+// 0xffffffff 2; the entry's index tests against it 2 (both the same code: the constant is one candidate whatever its
+// type); the three entry lookups indexed through a 16-bit cast instead of the 0xffff mask 158 (519 B: 16-bit loads),
+// the model lookup alone 139 (519 B); the pair-name test through a file-local inline predicate for both names 2; the
+// fill value written `false` 2; the object index copied into a local for the unit lookup and the first query 2 (all
+// the same code); the render-model index read once ahead of the loop instead of the model pointer 67.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)

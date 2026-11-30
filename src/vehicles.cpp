@@ -993,6 +993,15 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // helper by reference) ranks below every member, so all rows turn member-first: 205 at 1144 B (aligned 63, masked 12;
 // y is then loaded ahead of the divide as retail, but x too); the same through a statement macro with a
 // function-level reciprocal 361 (1206 B); the reference-local y 107 (same code).
+// M3 lane 3 r328 (H2M_FAST with 0xef4f0 and 0x2053c0, both MATCH; control 107). Allocator reading: the 1.0 constant
+// ranks 73 (36 of it in the blend normalize's block, where the divide reuses it as the reciprocal) against the
+// normalised heading x at 68; a forced-ranking search with the 1.0 at 67 gives 94 (1.0 in XMM3, the entry schedule
+// retail's but for one faddp). Rank reading of the helper rows: the members number 15/19 (forward), 25/27 (heading)
+// and 30/160 (blend) against the helper's reciprocals 176/180/184, so every row is reciprocal-first, where retail's y
+// rows need y above the reciprocal. Forms: the helper's y row first 106; its members read into its own locals first
+// 512 (929 B: the helper is no longer expanded); scaled into a local point and copied back 512 (929 B); the fallback
+// copied member by member 262 (1120 B); the speed root as one expression 114. Diagnostic (a cast, reverted): the rows
+// through a real array view of the point 107 (same code).
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -2901,6 +2910,12 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // products flip), that pointer used by overlay 1's cross as well 17, declared right after the vehicle lookup 15; the
 // kind loop on its own `long kind` counter 13, the final loop on its own counter (the kind loop's declared in its
 // `for`) 13 (both: overlay 1's cross flips, the three reloads after the kind loop keep their order). All restored.
+// M3 lane 2 r169 (reduced-image screen with caller 0xf0f50 MATCH, control 9): the six overlay arms' test and play
+// through one file-local inline (`overlay.index != NONE && state->channel_play(channel, overlay, 0)`) taking the
+// overlay by value 458 (2045 B, a copy per arm), the same as `__forceinline` 458, taking it by const reference 17 (2027 B:
+// the cross and the forward-speed products flip, the SIB pair and the three reloads stay); the six overlays through
+// one `c_type_709360 *overlays` pointer at every find and arm 506 (2043 B); that pointer with the by-value inline 531
+// (2052 B). All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -4330,6 +4345,11 @@ real g_47ff30 = 2.5f;
 // the mass field 710 (frame 0xfc, first difference +0x66; aligned 459, masked 249), that with the transform position
 // as three zero stores 707 (aligned 493, masked 249). The bank rotation's spelling does not move the frame or the
 // head's registers here.
+// M3 lane 13 r175 (fast screen with 0x2053c0, 0x2056e0 and 0xef4f0, MATCH throughout; control 672). The operand order of
+// the maximum-speed product follows the count of surviving operators ahead of it (modulo 4), and the bool cast of a
+// bit test is one of them: the boost test without its cast, or written `(flags348 >> 4) & 1`, 766 (3232 B, same code
+// as each other); the bit-23 test that way 725 (3244 B, either spelling); both 738 (3230 B); the boost product in its
+// own parentheses 716 (3228 B), with the bit-23 test's cast dropped as well 709 (3226 B).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5688,6 +5708,20 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // the trig homes swapped); nested helpers (the rotation as cross plus the rows helper, the pitch as negation, trig,
 // forward rows and the rows helper, taking a double or real angle) 168 / 169 (829 B), with angle-only cases and one
 // shared call after the switch 246 (892 B), with the pitch helper's negation ahead of its trig 258 (910 B).
+// M3 lane 13 r175 (fast screen with 0xf4800; control 118; aligned = difflib rows with addresses masked, 114 for this
+// body). Reading with the late-merge rules measured on 0x146660 (a copy that falls into the shared label survives a
+// copy that jumps to it, and the merge runs back while the instructions agree): retail keeps the roll path's rows and
+// the default arm jumps into them at the sine load, so both paths carried the up rows and the default arm's copy jumped
+// to a label the roll path's copy fell into; the merge stops at the sine load only because the two cosine products
+// differ, which needs the roll path's up.i load ranked above the cosine (a level of 2 or more) and the default arm's
+// below it (level 0). Re-measured: the 163 lead (bool flag, setter fallback, shared rows after a goto) 163 at 792 B,
+// aligned 33 (left: the dot's i term, the fallback copy, three first-cross products, the per-arm product, the pops'
+// places); the rows and left cross in both paths with the default arm returning 148 at 806 B, aligned 90 (the merge
+// keeps the default arm's copy there and the roll code moves behind the else arm, the reverse of retail); that with the
+// aggregate fallback 121 (797 B, aligned 117); the 163 lead with the aggregate fallback 132 (784 B, aligned 74). The
+// rows in both paths with the default arm jumping to the shared left cross and the aggregate fallback, with 0 to 7
+// unused locals: 132, 130, 124, 124, 126, 126, 128, 132 (aligned 70, 70, 65, 61, 63, 63, 67, 70; merged whole each
+// time), and one to three parenthesis pairs around the tested fraction change nothing at any count.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -6841,6 +6875,13 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // (limit 2) 827 (2899 B), for 0xe00057d (limit 5) 828 (2903 B); the forward-speed case's clamp as `MAX(speed, 0.0f)`
 // 757 at retail's 2974 B (aligned 344: it reverses the case's arm order, where retail stores the zero arm first as
 // main's ternary does; under the bar).
+// M3 lane 3 r328 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH; control 759): the tag table local
+// as a const pointer 759 and 0x1300057e's larger ratio through MAX 759 (both the same code); the result declared
+// without a value and zeroed on each path that leaves it at zero (both call cases' else arms, the 0xb000713 gear break,
+// 0xe00057c, the 0xe000583 and 0xf000584 breaks) 756 (2977 B: the result then takes retail's XMM1, the zero is remade
+// per site); that with 0xe00057c's zero as an else arm 751 at retail's 2974 B (LEAD, match-only: it moves the
+// initialiser into the arms, and retail's entry copies the zero into the result ahead of the dispatch); the same
+// zeros with the initialiser kept 756 (2977 B).
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -7833,6 +7874,13 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // (408); the named-bool loop over a `long` index 1118 (5126 B, unrolled again). The named-bool loop with retail's arm
 // order on main's body 1017 (5107 B, aligned 917/809/416: the best aligned structure so far, lead). Left: the frame,
 // the down-counter, and the index/offset register swap at entry.
+// M3 lane 3 r328 (H2M_FAST with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0, all MATCH; control 959). Allocator
+// reading: the index's first register piece runs from entry to the side-flip calls at priority 8 and takes EDI after
+// the offset (71) took ESI; retail's piece ends at 0xf44a0. Forms: the flip check and the 0xf44a0 call through a
+// file-local inline helper with its own index copy 1290 (4979 B); the dive sign written inside the climb product 1122;
+// the reversal loop as one conditional store per pass over the function-scope index 1064 (5123 B, still unrolled);
+// both negations through the existing vector3f_negate_ab 1054 (5075 B), the axis flip only 959 (same code), the
+// backward vector only 1054 (5075 B).
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

@@ -1403,6 +1403,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // load merged late into `movzx edx, di` where retail has `mov edx, edi; and edx, 0xffff`; 0x151aa0 64, 0x152bf0 41); the
 // player getter indexing by `(word)player_index` 16 (140 B); the player declared bare and assigned after the result 27
 // (137 B); the reload as `(&tail_player_get(player_index)->unit_index)[0]` 5 (same code).
+// M3 lane 16 r207 (fast screen with 0x152bf0, MATCH; control 5): the lookup's index read through a 32-bit bit-field
+// view of the field 17 (merged early: the plain-read code); the hand set by an if/else on `primary`, with the plain
+// lookup 17 and with the getter reload 5 (same code each); on the getter-reload form the hand typed `byte` 42 (141 B),
+// `short` 35 (139 B), `dword const` 5 (same code). No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
