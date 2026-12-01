@@ -189,9 +189,9 @@ bool c_session_client::function_06de10(s_session_remote *remote)
 }
 
 // @retail 0x6de50
-void session_owner_initialize(s_session_owner *owner_, long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
+void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
 {
-	s_session_owner_view *owner = (s_session_owner_view *)owner_;
+	s_session_owner_view *owner = (s_session_owner_view *)this;
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->mode = 0;
 	owner->unknown40 = unknown40;
@@ -327,9 +327,9 @@ static inline short session_random_range(short lower, short upper)
 }
 
 // @retail 0x70190
-void session_state_matchmaking_initialize(c_session_state_matchmaking *state_, s_session_owner *owner)
+void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session_owner *owner)
 {
-	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)state_;
+	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner, 6, true, false);
 	bool &initial_flag = state->unknown97c;
 	initial_flag = false;

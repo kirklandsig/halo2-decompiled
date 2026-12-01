@@ -57,7 +57,7 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
 void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
@@ -1515,7 +1515,7 @@ struct s_shape_state;
 struct s_shape_carrier_contact;
 struct s_direction_rotation_input;
 void function_1f1460(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
-void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks);
+void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* parameter order from retail's call setups, which load the register
@@ -1527,7 +1527,7 @@ void function_1e5af0(void *physics, vector3f const *forward, vector3f const *up,
  switch (*(byte *)physics)
  {
  case 1: function_1f1460((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
- case 2: function_1faa20((vector3f *)up, (byte *)output, (vector3f *)forward, (long *)((byte *)physics + 0x10)); break;
+ case 2: function_1faa20((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
  case 3: function_1ecf50((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
  case 4: break;
  case 5: break;

@@ -292,6 +292,11 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // conditional expression 60; the clock product passed straight into the curve call, re-measured, 46; one named push
 // product for all three rows 46; the wind vector declared ahead of the cell index 46 (the 46s the same code). Body
 // unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46): the clock pointer read once
+// at the top of the function 46; delta built by an aggregate initializer 46; the ticks named for the product, measured,
+// 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
+// cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
+// Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {

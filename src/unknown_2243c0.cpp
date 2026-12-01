@@ -1067,6 +1067,25 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // coloured first and takes ECX (the 152 form). One more candidate referenced in the head block puts the block pointer
 // first again (112 against 111); the reference chain's bound elements supply three (128 against 123), which is why the
 // chain keeps the table in EDI.
+// M3 lane 8 r256 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117). The lookup as
+// one local record whose fields are the chain's values, as the matched 0x4b2d0 and 0x16610 write the same chain (tag
+// instance, parameters, the fallback tag's data, the template, tables, entry, range, pass entry, pass definition,
+// records, record, program definition), with the four cache zeros after the material lookup: 91, first +0xec, the
+// whole head then retail's code (in-place fallback mask with the table in EDI, arg_3/arg_4 in ESI/EBP, the unfused
+// stage load, the dead pass `lea`, the material definition in EDI); not kept: the fields are one-use named parts
+// (held as a patch). Steps: the record with the fallback inline 116, the zeros moved 111, 0x4b2d0's field order 111;
+// the record filled by a forceinline helper taking the indices by value 96, `program` set just before 0x1c590 74, the
+// program definition a field 41, the fallback tag's data a field 39 (only the late +0xd8 read left). The late read
+// on these forms 60-82: arg_0 then ranks under local_11 (124 vs 148) and arrives on the stack (0x224d90 36); the tag
+// field read twice in the head (one arg_0 reference more, as in the old chain) 138 vs 146; the program bound as
+// `long const &` to its field (a candidate in the draw block, as retail's `mov esi,[esi+0x100]; mov eax,esi` shows)
+// 144 vs 148; without the template field 142 vs 142 (a tie, local_11 first) and the template pick moves to ECX;
+// without the pass-definition field arg_0 ranks first (140 vs 136, 0x224d90 MATCH, the late read exact) but the head's
+// picks move, 38. A forced-ranking search on the tie form: local_11 in EBP for EBX gives 2. Not moving the two ranks:
+// local_11's load and `+ 0x1c` split (named, const reference, two statements), the value cache's method 0x173c10, a
+// named cache pointer, a named row pointer, the 0x1bbf0 tag bound, the flags read through the context's stored
+// pointer, the tag re-read in the fallback (62) or in the call arm (86: a real reload), the vertex declaration as a
+// record field 144 vs 148. Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

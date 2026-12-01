@@ -350,6 +350,10 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // with the call in its condition 72; a constant size (diagnostic) 69; the call in a loop body 47 (GB r16's dead loop)
 // and 50 (a one-pass `for`): steering, not kept. Every straight-line form costs the same and only a loop body lowers
 // it: still BLOCKED by the link-wide threshold.
+// M3 lane 3 r329 (H2M_FAST, 0x1d3f0 in brackets; control 99 (77)): the device-member palette creation with its status
+// ignored and `return *out != NULL;` 99 (96); the C-form creation so 99 (96); the success-test macro around the member
+// creation 86 at 43 B (96; the status code's padding); `*out = palette; return *out != NULL;` 99 (96); a named
+// `created` bool with `*out = created ? palette : NULL;` 93 at 36 B (96). The SDK call stays out of line in each.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
