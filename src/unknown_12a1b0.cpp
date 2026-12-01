@@ -516,6 +516,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // with `inline` on 0x16bc00 as well 161 (281 B); so retail's expansion of the next-datum function is not what keeps
 // 0x11bed0 a call. The walk with each sound through datum_get_inlined 191 (300 B); the `for` with datum_get_inlined 100
 // (194 B). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
+// Advancing before the location query scored 94 with an absolute slot and 152 with a salted
+// datum. Checking each occupied slot or skipping free slots scored 202 each. Both retain
+// the location call at 93 bytes. Skipping gaps at the latch scored 93, scanning a cached
+// or live bitmap word 125 or 107, and walking occupied runs 129. Testing the adjacent slot
+// before scanning past a gap scored 90 with an absolute slot and 173 with a salted datum.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

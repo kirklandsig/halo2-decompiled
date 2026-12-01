@@ -845,6 +845,9 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // vertical add and register copy but grows to 4263 B against retail's 4259 B. Held as a patch.
 // Computing angular acceleration at admission or after quaternion decomposition scored 808 each with cached
 // coefficients; reading both fields at use scored 824 (frame 0x1d0) and 835 (0x1cc), against retail's 0x1d4.
+// The entry frame is four bytes larger. Three activity states 967, previous-activity bit 972,
+// admitted-list activity bit 973, paired activity branches 957. Advance on retention 844,
+// consume and retry a removed slot 886, replace only interior slots 811, validated component 893.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
