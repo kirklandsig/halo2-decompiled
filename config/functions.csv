@@ -3367,7 +3367,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000f8eb0,4682,game,speed,a16 pad,,,00024590 00030bf0 000b7360 000b75a0 000b7740 000b8540 000b8b70 000b9b90 000b9d20 000badc0 000bba20 000bef30 000f87f0 000faa30 000faa60 000fc030 000fc330 000fd410 000fd460 0011d000 0016ba40 0017bbd0 0017c880 001897c0 001c4b00 001ca690 001ca9f0 001e9700,src/projectiles.cpp,todo
 000fa100,101,game,speed,a16 pad,,,000f8eb0,src/projectiles.cpp,matched
 000fa170,46,game,speed,a16 pad,,,,src/projectiles.cpp,matched
-000fa1a0,983,game,speed,a16 pad,,,00030bf0 000fa580,src/projectiles.cpp,todo
+000fa1a0,983,game,speed,a16 pad,,,00030bf0 000fa580,src/projectiles.cpp,matched
 000fa580,277,game,speed,a16 pad,,,,src/projectiles.cpp,matched
 000fa6a0,270,game,speed,a16 pad,,,000fa1a0 000fa580 001e96a0,src/projectiles.cpp,matched
 000fa7b0,105,game,speed,a16 pad,,,001e96a0,src/projectiles.cpp,matched
