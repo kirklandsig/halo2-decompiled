@@ -1936,6 +1936,16 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // 0xe59e0 call still differ there; both parts stay match-only). Diagnostics on 158: case 1's float through a
 // two-parameter inline (amount and count, the count as a byte or a long) 158 each, through an inline taking the
 // seconds and the count 158 (same code: an inline's arguments are substituted back, so they do not pin the order).
+// GA r42 (15 fast trials with 0xdd360/0xdfa60/0xe59e0/0xe4770/0x1e6120/0x1e6360/0x1e67a0/0x1e67f0/0x1e6850 MATCH and
+// 0xe0c70 63; control 158 at 2828/2828 B, +0x51, al 173, mk 21): single-return inline helper (`long result; ... return
+// result;`) for pill/sphere material 132 (2828 B, +0x8c, al 151: drops material to 3 stack refs, placing definition at
+// +0x8 and material at +0x9c; one caller, match-only); `material |=` ternary diagnostic 132 (same code, folded 0|x,
+// match-only); case-6 `unknown434`/`distance`/`velocity` before `vector3f_add_scaled` 154 (2828 B, mk 20, fixes
+// target_position.z store order after velocity; under bar alone, + single-return material helper 127 at al 150); 2-caller
+// pill helper shared with 0xe0c70 158, speed factor swap 158, globals*2e4 order 158, separated `target_position =
+// position` 158, case-1 mul order 158, `unknown434`/`velocity` before `vector3f_add_scaled` then `distance` 158 (same
+// code each); slowdown local before 0xdfa60 593 (2832 B); explicit component `target_position` adds 180 (split z after
+// velocity 176); negated facing branch 160; if-set `turning` 179. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4806,6 +4816,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // under the test 568 (2726 B, homes back to +0x12); the pitch rows on the field with no heading pointer 583 (2734 B).
 // Jump targets put our extra bytes in small pieces: -2 by +0x28b, +4 by +0x321, +10 by +0x3e4, +4 by +0x7e6, +10 at
 // the end; in the 0x390 block retail reads the current weapon after the 0xe5d50 call as a 16-bit value.
+// GA r42 (16 plain checks with 0xdd360/0xe1c40 MATCH and 0xdc5c0 unchanged at 158; control 569 at 2722/2712 B,
+// aligned 374, masked 132): 509 HELD (2715/2712 B, 650/650 rows, aligned 347, masked 129); reverted at review: the turned_j staging is a statement-order change (kept only when it
+// finishes a byte match) and the helper calls alone measure 566-572, under the keep bar. The form used existing
+// cross_product2d/dot_product2d (vector2f_products.h) for the 2D planar/overshoot/0.98f products (fixing [ebx+4]
+// addressing), existing cross3f for the clamp-arm crosses (matching its 19-row turned=side x up schedule), and staging
+// turned_j before writing turned.i then turned.j (matching retail's planar store order, pitch i/j x87 order, and
+// realigning the mode-6 second-weapon, yaw-clamp, and tail blocks). Also tried: vec2 products alone 566 (2712 B,
+// mk 132); pitch addends swapped 569 (mk 129); heading*cos+axis*sin + vec2 566 (2712 B); turned_j alone 613 (2738 B);
+// vec2 + turned_j 600 (2727 B); vec2 + double pitch 575 (2716 B, fr 0x7c); switch(physics_mode) 589 (2728 B); dual
+// switch 599 (2736 B, changed +0x11 / special +0x12); rate/limit as if-override 603 (2727 B); anim switch + rate/limit
+// if 607 (2731 B); anim switch + vec2 + clamp cross3f without turned_j 572 (2703 B, mk 122); anim switch + kept form
+// 508 (2719 B, al 342, mk 125; + pitch swap 508; + unit_get_current_weapon + limit-if + double pitch 592, fr 0x7c).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
