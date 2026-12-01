@@ -1038,6 +1038,9 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // the pitch axis's cross written forward-first in its i row and up-first in its j and k rows 130 (same code); the pitch
 // axis as a brace initialiser 130 (same code). A forced-ranking search over 30 scheduler decisions in the region of the
 // first difference finds none that moves it. Body unchanged.
+// Planar pair first, with the yaw sine before the pitch delta, before its clamp, before adding current
+// pitch, or after the add: 251/140/128/128. With the pitch sine before the final side-axis subtraction:
+// 253/141/131/131. All reach the guard displacement at +0x179. NOT kept: order; 128 gains two.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)
