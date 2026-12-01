@@ -861,6 +861,10 @@ struct s_24e9c7_points
 // 139 (742 B); across i as `(0.0f - forward_j) * size` 138 (739 B); the side products with the half width on the
 // right 125; the up point as `0.0f - result * forward_i` and `0.0f - forward_j * result` 139 (738 B: an explicit
 // `0.0f -` is not the unary minus here); the half width converted to real at its definition 125. Body unchanged.
+// Empty-table first 166, outer nonnegative sequence test 165, direct fallback first 174.
+// Exhaustive fallback index 141, fallback index set before the sequence lookup 189.
+// Optional sequence pointer 166, separate bitmap and bounds selection 173, deferred sprite bounds 186.
+// The early across-Y spill and the returned height's home still differ.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
