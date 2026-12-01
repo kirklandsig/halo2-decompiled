@@ -57,7 +57,7 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
 void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b7360(long object_index);
 void function_bba20(long object_index);

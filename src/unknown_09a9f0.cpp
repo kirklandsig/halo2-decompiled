@@ -1247,6 +1247,18 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // does not end the data pointer's reach). Reading: a store at a join gives retail's object read without any second
 // store on the valid path, but this build threads a retest only when the join holds nothing else (and then merges
 // the lookups), so the form that joins, stores and is then threaded was not found.
+// M3 lane 15 r165 (h2m fast with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8; R = retail's shape,
+// no second store, plain index, re-measured 77 at 160 B). A block operation that leaves no store behind as the thing
+// that ends the data pointer's reach (diagnostics, on R, ahead of the object read): a zero-length memset of the entity
+// 52 (180 B); a zero-length memcpy of the entity onto itself 39 at 176 B (the data pointer is reloaded through the kept
+// table pointer, but the scaled index stays shared and the copy leaves `xor ecx, ecx` and an EDI set-up behind); an
+// empty-record assignment through the entity pointer 77 (removed before the lookups are merged); the zero-length copy
+// with the object read on the entity's field 53 (183 B), with the attach argument on the field as well 52 (180 B: the
+// index is then really re-read from the field where retail copies it from EAX, so retail's second lookup is on the
+// local). Retests an early pass cannot fold (the flagged arm clearing the field and the local in one `index != NONE &&
+// flagged` test, the valid block under the retest): `index + 1 != 0` 63 (177 B), `(index ^ NONE) != 0` 67 (178 B),
+// `~index` 67 (178 B), `index > NONE` 45 (181 B), `(dword)index < 0xffffffff` 45 (181 B); each retest stays in the code,
+// none is folded after the lookups are merged. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

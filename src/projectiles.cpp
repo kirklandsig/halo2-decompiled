@@ -1358,6 +1358,19 @@ real function_30bf0(vector3f *v);
 // B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
 // F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
 // discriminant base), delta.j's register and the time clamp's memory form.
+// M3 lane 12 r207 (fast screen with 0xfa580, 0xfa170 and the six matched callers, all MATCH; on last round's 194
+// lead, difflib-aligned rows 143, 73 with stack offsets masked, 22 with registers masked too). Reading: this build
+// turns `-1.0f / x * root` into `root / x * -1.0f` (x87 `fld root; fdiv; fmul -1`) where retail keeps `fld -1.0;
+// fdiv; fmul root`, and retail forms the discriminant base in the distance square's register (the square stored,
+// then multiplied by a and 4 in place) where ours copies a. Forms on the lead: the scale parameter named for the
+// gravity and scaled in place 194 (same code); `root * (-1.0f / (2.0f * a))` 194 (retail's x87 order; aligned
+// 142/71/20); that with the time clamp as `t = product; if (0.001f > t) t = 0.001f; else if (t > optimal_time) t =
+// optimal_time;` 249 (975 B: both bound stores tail-merge, since optimal time has no register of its own where retail
+// keeps it in XMM0 from the forced test on); that with `a` declared ahead of the distance square 231 (994 B; the
+// entry through the root is then retail's with registers masked, but the discriminant base holds XMM0 across the
+// arms, where retail gives it no register and its own frame cell: the cause of the 0x2c frame); the discriminant
+// base written out at both uses 231 (same code). A forced decision leaving the discriminant base uncoloured gives
+// retail's 0x30 frame (270: the other XMM choices shift). Body unchanged.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -3153,7 +3166,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 void __stdcall function_1ca9f0(long object_index, long unknown);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
 bool function_b9d20(long object_index);

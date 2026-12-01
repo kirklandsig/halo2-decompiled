@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-01: 11037 functions match
+
+```
+matched 11037 of 11326 game functions (2342148 of 2786206 bytes, 84.06%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 406 (#1647): `0x1a8a10` match.
+
+## 2026-11-30: 11036 functions match
+
+```
+matched 11036 of 11326 game functions (2341616 of 2786206 bytes, 84.04%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1646: `0x118700` match.
+
+## 2026-11-30: 11035 functions match
+
+```
+matched 11035 of 11326 game functions (2340582 of 2786206 bytes, 84.01%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1643: `0x1c0b80` match.
+
+## 2026-11-30: 11034 functions match
+
+```
+matched 11034 of 11326 game functions (2339313 of 2786206 bytes, 83.96%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1608: closer scores and notes, no new match.
+
 ## 2026-11-30: 11034 functions match
 
 ```
