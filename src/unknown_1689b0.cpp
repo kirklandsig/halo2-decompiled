@@ -1536,6 +1536,31 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // `dword test_world = (flags & 1) != 0;` 22, `long test_world = (flags & 1) ? 1 : 0;` 22 (the dword mask's code each);
 // the bool mask with the entry test on `flags & 1` itself 96; the query call written in the found test (no found
 // local) 4 (same code); the dword mask with the collision global named once for both calls 22 (re-measured).
+// M3 lane 11 r187 (fast screen over this file's markers plus the six listed above; control 4, dword-mask form 22;
+// traces run on the same image, since the single-address image builds this function differently). Reading added to
+// the ledger: `flags` itself ranks 27 in the first pass but has no register there (it is tested as a byte, and EBX
+// carries the second call's collection argument), and while it waits every candidate that needs no byte register
+// pays 4000 for EBX (diagnostic: with the flag tests on bits 10/11 EBX scores 101 in place of 4101, and the mask
+// still takes EDI at 0), so the dword mask reaches EBX only when EDI is already taken, i.e. the collision pointer
+// coloured first. `(void)&position; (void)&ignore_object; (void)&ignore_parent;` leave the entry block at eight
+// candidates (diagnostic, 22). Forms: no mask local with the entry test as three flag tests and `found && (flags &
+// 1)` 22; the dword mask with the entry test as three flag tests 22; the dword mask with `(bool)test_world` at the
+// found test 22 (all the dword mask's code); `long test_world = (byte)flags & 1;` 244 (898 B); the dword mask with
+// the found arm as `if (found) if (test_world & flags)` 214 (898 B); a dword entry flag with the bool mask derived
+// from it 249 (901 B). All restored.
+// M3 lane 6 r264 (h2m fast over this file's markers plus the six listed above; control 4, dword-mask form 22). The
+// dword mask's ledger per candidate: the entry block counts eight (the five integer parameters, the constants 0 and
+// 1, the mask), and the mask's three references there (the copy, then the `and` as a use and a definition) weigh 6
+// each; the collision pointer has one counted use in each call block (its load from the global is not counted). So
+// the pointer colours first only if the mask is defined in a block after the entry block (three candidates there:
+// 14) or the entry block counts four. A forced-ranking search (40 builds on the two candidates): only the pointer
+// coloured first or the mask picked into EBX matches; the mask moved to 35, 41, 47 or 49 and the pointer to 28 or 37
+// do not. Forms on the dword mask: an empty `do {} while (false);` between the clear and the mask 22, around the
+// clear 22, ahead of the clear 22 (straight-line code stays one block); the position, the two ignore indices, or all
+// three read through pointers to the parameters (0x1697c0's idiom) 22 / 22 / 22, with the collection parameter so
+// too 22 (the pointers fold away, and the parameters still count in the entry block); on main's bool mask those
+// three pointers 4 (same code). Diagnostic: one variable for the mask and for the flags after the second call 214
+// (898 B: the flags then sit in EBX from the entry). Body unchanged.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

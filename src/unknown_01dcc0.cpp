@@ -657,6 +657,30 @@ long g_55e6c0;
 // 29, after the select's store 132 (496 B), after the format call 124 (496 B); an inline clamp helper with early returns 29,
 // clamping its parameter in place 166, with a result local 166, as one returned ternary 29; the field stored in each arm of
 // the chain, after the packing 153 (495 B), where main stores it 139 (495 B). All restored.
+// M3 lane 11 r187 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; round 185's lead re-measured 29
+// at 484 B). Allocator view of the lead with its score terms: the clamp (36) is coloured with EAX, EDX and EBX free
+// and no term against EAX, so it takes EAX; the height's top piece (24) then sees EAX wanted by the count's top piece
+// (the clamp's copy partner) and takes EDX. Besides the two rankings, a neighbour of the clamp that wants EAX while
+// the clamp is coloured would give retail's pick: the whole count wants EAX (the format call takes it there) but is
+// cut two picks earlier, when the data pointer takes EBP, and the result flag wants EAX but is not live there (it is
+// set again at each exit). Forms on the lead: the last row and column named for the packing 29; a `dword` clamp
+// local 29 (both the lead's code); the clamp as a seeded 0 with `if (count >= 0) levels = count > 4 ? 4 : count;` 43;
+// the height stored after the clamp is computed 160 (493 B); the format call ahead of the size-word select 65; the
+// clamp copied from `count` and bounded by two statements 166 (497 B, re-measured). All restored.
+// M3 lane 5 r266 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29; round 185's lead re-measured
+// 29 at 484 B). Ledger of the lead, per block: the clamp 36 = +4 in each of three arm blocks and +24 for its store in
+// the join block (twelve candidates there, so the store alone is worth 24); the height's top piece 24 = +12 at its
+// store (six candidates), +20 at the packing, -8 for the four arm blocks it crosses; the data pointer 49 is coloured
+// before both and cuts the count. So no form with the merged clamp stored in the join block and the height read twice
+// there can put the height first: retail needs a third height reference ahead of the packing or a clamp whose store is
+// not weighed in that block. Forms on the lead: the height stored a second time just ahead of the packing 161 (495 B:
+// both stores stay and the height takes a callee-saved register), stored a second time after the packing 161 (495 B);
+// the width stored a second time ahead of the packing 139 (495 B); both stored a second time 165 (500 B) (across the
+// clamp's join a repeated field store is not removed, so a shared size helper that stores the dimensions again is not
+// the missing read); the clamp's store written between the pitch and the packed word 29 (the lead's code), inside a
+// one-pass `do { } while (false)` 29 (same code: no block boundary is left); the height term computed on a 64-bit copy
+// of the height, or shifted as a signed or an unsigned 64-bit value and truncated, 29 each, through a `long const *` to
+// the parameter 29 (the four the lead's code: the conversions and the address fold). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

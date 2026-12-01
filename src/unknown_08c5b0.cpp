@@ -467,6 +467,32 @@ static inline long bungienet_user_voice_setting(short kind)
 // local 5; the kind read and the selection inside a block that closes ahead of the lookup 5 (the index then loads first);
 // the selector as a template on the kind's type 56 (71 B); `changed` declared just ahead of the old-setting read 4 (same
 // code). All restored.
+// M3 lane 11 r187 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator view with its score
+// terms: request and kind 20 each, the request ahead on its stamp and given EAX with no term against it; besides a
+// third kind reference, a kind preference for EAX, or the request left live through one more block, would give
+// retail's pair, and retail shows neither a copy between the kind and an EAX value nor a later request use). All
+// with the existing kind read: the setting seeded 1 with `if (kind == 1) setting = available ? payload : kind;` 34
+// (102 B); a three-way selector (`kind != 1`, then not available giving `kind`, then the payload) 40 (107 B); the
+// index read through the pending-message header's own field 4; the kind by a two-byte copy with a `long const`
+// index 4; a single-exit `bool result` assigned again in the notify arm 4; the index read through a block-scoped
+// const view of the request 4 (the four 4s the same code). Re-measured: the controller looked up ahead of the
+// selector 15; the setting seeded 1 with nested tests 15. All restored.
+// M3 lane 5 r266 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: the entry block
+// references five candidates, the request's two loads and the kind's load and compare give 20 each, the request ahead
+// on its stamp, 8 against 6, so only a kind reference or definition in a later block, or the request live through a
+// block that does not use it, changes the order). The result word copied by value as a one-short record (no volatile)
+// 4 (the existing read's code: a record copy also keeps the load out of the compare), that with the index read first
+// 5, that record passed by value to a file-local inline around the selector 4 (same code); a plain read with the
+// failing results folded to one value after the reads (`if (kind != 1) kind = 0;`) 4 (the existing read's code with no
+// volatile: the second definition keeps the load in a register and is gone before registers are chosen, so the stamp
+// stays), that with the existing read 4, with the index read first 5, with the fold inside the selector 5; a plain
+// read narrowed to a received flag (`kind == 1 ? 1 : 0`) 32 (95 B, folded compare); a plain read with the selector's
+// default split on the header's 4 flag (the dispatcher sets it for result 6) into two arms giving 1, 32 (95 B: equal
+// arms on another value merge before registers are chosen, unlike r104's arms on the kind itself). The kind widened and
+// truncated back (a conversion that might hold one more reference): a plain read through a 64-bit value 32, through a
+// 64-bit local given to the selector as a short 32, as a shift left and right by 16 32 (95 B each, folded compare); the
+// existing read through a signed or an unsigned 64-bit value 4 / 4, through a long 4, into a long local 4, the index
+// through a 64-bit value 4 (the five the same code: every conversion folds where it is written). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

@@ -956,6 +956,25 @@ inline void point2f_set(point2f *point, real x, real y);
 // 473 (2747 B: loaded as reals, as retail, but early; one-use locals, under the bar); the point copied as a point2f
 // local 478 (2756 B). Retail shares `1.0f - t` in the weights arm (only its register differs), so the unshared
 // far - near is specific to the span.
+// M3 lane 14 r175 (fast screen with 0x27520, 0x25a10, 0x22bbca and 0x17d9a0 MATCH, 0x28580 151; control 476 at 2742 B,
+// aligned 137 with stack offsets masked, 81 with registers masked too). Lead, held as a patch (the same code as
+// round 185's own-copies form, so a local/global mix here; the new part is that it can be one shared helper): a
+// `static __forceinline` inverse-depth-span helper in the frame storage header carrying matched 0x27520's text (its own
+// end and begin copies for the test, the two globals for the else value), called at 0x27520's two sites, which stay
+// MATCH, and for the inverse span here: 402 at 2758 B, 656 instructions as retail and three subtractions, but the
+// helper's copies take a second register pair where retail keeps one (aligned 152, register-masked 84). The same helper
+// returning the clamped span with `1.0f /` at the three calls 402 (0x27520 MATCH); as a plain `inline` 402 with 0x27520
+// lost (552 B: its first site becomes a call). On the helper form: the call ahead of the step 402; the largest-distance
+// clamp reading the global 403; no far and near locals here (the globals at each use) 492; the step as `/ 4.0f` 402.
+// Other forms on main: an explicit real conversion on the span in the test, in the else value, in both, in the step,
+// or in the step with a double round trip in the else value 476 each (same code: a conversion node does not keep the
+// subtractions apart); the reciprocal computed in double and rounded 510; the two depths through by-value inline
+// getters of the header at the test and the else value 511 (still one subtraction), with the far and near locals
+// from the getters as well 511; with 0x27520 written on the getters everywhere, 0x27520 loses its match (408 B, its
+// subtractions merge), with the getters only for its end and begin copies it stays MATCH; the turn's product in a
+// real conversion ahead of or after the negation 511 (the turn then subtracts from the angle field as retail, three
+// instructions shorter, aligned 131), the whole turned angle in a real conversion 476 (same code); that turn form with
+// round 185's diagnostic span mix 436. No four-real setter exists in the headers for the weights and coordinates rows.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
