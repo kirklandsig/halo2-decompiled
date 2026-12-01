@@ -471,6 +471,16 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // vertical step as `y = 50.0f + y` 14; the pulse delay converted implicitly in the value20 product 14 (the three the
 // same code); the draw pass's sprite choice ending in `else continue;` in place of the NONE test 144 (838 B). All
 // restored.
+// M3 lane 7 r248 (fast screen with 0x2008fc 0x200891, both MATCH; control 14, the sprite pointer form 12). Allocator
+// reading on the pointer form: the half-height local and the draw block's piece of the stepped x both rank 162 (nine
+// units each: the local its copy, the `y - h` use, the in-place `h + y` and one copy out; the piece its copy from the
+// product, the in-place add and two uses), and the tie stamps fall with the order of definition in the block (pulse
+// 254, half width 247, half height 240, product 237, stepped x 234), so the earlier-defined half height colours first.
+// Retail's pair needs the stepped x defined ahead of the half-height local with the height chain still ahead of the
+// product. Forms, all through a new by-value corners helper (not kept): the step and the corners in one forceinline
+// helper taking the advance, the half width and the half height as an expression argument (no half-height local) 12 on
+// the pointer, 14 on main; the same helper taking the half-height local 12; a corners-only helper called after the step
+// with the half height as an expression argument 18 (the after-the-step code); that helper taking the local 12.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

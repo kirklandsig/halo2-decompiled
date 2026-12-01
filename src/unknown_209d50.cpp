@@ -440,6 +440,19 @@ static inline void *function_xc5914d(long thread_index, short size)
 // result copy made after the init block 90 (270 B), the element as `arguments + argument_index` 12 (same code).
 // Reading of the null-first listing: it reaches 277 B with no frame slot at all (no `push ecx`), so its length is a
 // coincidence; retail's slot holds the pointer as a memory value. Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x2099f0, which stays matched; control 12; volatile-free forms): the frame allocator
+// given an out-reference parameter (NULL at the other two calls) and the first allocation's pointer kept in a one-pointer
+// record written through it ahead of the size update, the result from the return value 95 (266 B), the result read back
+// from the record 95, the record written after the size update 95; the out-reference a plain pointer-to-pointer with the
+// result read from the variable 95 (all four promoted: the 95 form's code); the pointer in a brace-initialised
+// one-pointer record 95, in a brace-initialised one-element array 95; a two-member record with a partial brace
+// initialiser 78 (280 B: only the implicit second member gets a frame home). Diagnostic (reverted at once): the
+// pointer-to-pointer form with the pointer's address stored to a probe global 32 at 283 B: the home store then kills
+// the size read (`add word ptr [frame + 0xc], si`) and the result's reload sits at retail's place with its source
+// register gone, so retail's home is not an aliased local (its size read survives the home store). Colouring order
+// compared: volatile-free, the merged pointer/result value starts at the allocation's lea, overlaps the first frame and
+// scores EAX 2 against it, so the frame takes ESI; in the kept body the result starts after the frame's last use (the
+// size store) and the frame takes EAX as in retail.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

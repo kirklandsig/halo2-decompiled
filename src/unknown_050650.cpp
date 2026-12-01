@@ -2563,6 +2563,13 @@ struct s_actor_looking_structure_view
 // second product written axis j first 6, cross k's first product written so as well 6 (same code each: the written
 // order does not reach these ties); the helper's parameters axis first 17 (the ties flip, and the vector's j then
 // leads the dot's j product); cross i's k read through a pointer to the member 145 (928 B, diagnostic). Restored.
+// M3 lane 2 r171 (fast screen with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the clamp through
+// a two-argument maximum macro with each argument parenthesised, floor first, on the named score 23 (same code), the
+// named score first 25; the three-product sum itself as the macro's second argument (written once, expanded twice) 39
+// (first +0x55), as its first argument 41; `dot3f(&directions[i], &forward)` as the macro's argument 142 (928 B),
+// forward first 142 (928 B). Reading of retail's nine rotation products: the candidate's k leads the axis j, the axis j
+// leads the candidate's i and j, and every candidate member leads the axis i and k, so no single rank shared by the three
+// candidate members gives them.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
