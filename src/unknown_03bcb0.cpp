@@ -1314,6 +1314,15 @@ s_3c9a0_matrix g_4c1b68;
 // on the 207 form: retail keeps the matrix products in registers through the corner sums (each is used four times)
 // and reads the near corners back from g_4c1b08, where ours keeps the negated near y in a register and reads the
 // row's second product from memory.
+// M3 lane GB r42 (26 fast trials on the new FLOOR 285 base; 0x3c9a0/0x16a90/0x3bf00 MATCH and 0x3c3c0 61 throughout;
+// body unchanged): dropped tangent2 (CSE'd tan*scale) or inline edge_y helper 285 (mk 156 -> 149); real_point3d_set on
+// g_4c1b68.position before scale, z/x/y/scale, camera.x/y directly in g_4c1b38, real corners[4][3], and [1] before [0]
+// all 285; column-order g_4c1b38 286; named near_angle = fov * 0.04f 279 (1330 B, -6 under bar); existing vector3f_scale
+// 270 (1335 B, NOT kept: frame 0x68 moves away from retail 0x4c, al 290); scoped near/far blocks without tangent2 233
+// (1387 B, breaks fptan CSE, mk=221; 2-call edge setter 233), with tangent2 253; three axis loops 315 (fr=0x54, mk=121),
+// + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
+// the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
+// [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -2036,7 +2045,7 @@ bool __stdcall function_1c8a0(D3DPRIMITIVETYPE type, word const *indices, long c
 void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil);
 bool __stdcall function_3bd00(real height, dword color);
 
-// score 74 (was 150): logic walked against retail, no logic or behaviour difference (calls, argument order, 0x7c==0 test,
+// score 61 (was 74): logic walked against retail, no logic or behaviour difference (calls, argument order, 0x7c==0 test,
 // 0x100000 and >>19 flags, 12de70/3c270 order, both loops match). What differs is the frame: retail has none (push ebp after
 // the first test, push ebx/esi/edi after the second, three epilogues, spills in the render/clear argument slots [esp+0x14]/
 // [esp+0x18]); ours reserves one local slot (push ecx) so everything is pushed up front, shifting the rest. Retail also
@@ -2053,67 +2062,80 @@ bool __stdcall function_3bd00(real height, dword color);
 // or tested at its use 220; the depth argument as 0 (same code); a copied tag for 0x1bbf0 (same code); the element
 // read as i * 12 + base or as a long array with [i * 3] (74, same code); the NONE test as an if around the inner loop,
 // the bitmap pointer typed at its definition, the second tag read at both uses (all 74, same code).
+// M3 lane GB r42 (24 fast + 1 plain, all 30 file/caller/flipper peers MATCH): kept single-exit nested `if`s around
+// `return true;` (74 -> 61 plain, exact retail 646/646 B, first diff +0x50, matching the prologue and all three
+// shrink-wrapped epilogues verbatim). Left: BLOCKED-BY 0x14b60 (`push 0x10` vs retail `mov eax, 0x10`, moving both
+// loop alignment pads) and outer loop `add eax, [esp+0x14]; mov eax, [eax]` vs `mov ecx, [esp+0x14]; mov eax, [ecx+eax]`.
+// Tried: first early + second nested 74; split second early 74; `bool result = true` early 74 / nested 61; nested three
+// returns 61; 12-byte record pointer/array, dword/long base arithmetic, `long *` index, `byte *` entry, inline element
+// getter, member function, `if (bitmap_tag != NONE)` (all 61 on nested base / 74 on early base); a typed block-header
+// pointer 87; entry null ternary 58 (extra branch, not retail); separate `tag` locals / nested `tag != NONE` / plain
+// calling convention 74 each; inline predict helper 290 (491 B).
 // @retail 0x3c3c0
 bool __stdcall function_3c3c0(bool render, bool clear)
 {
     byte *structure = (byte *)g_4e0348;
-    if (*(long *)(structure + 0x214) <= 0) return true;
-    byte *state = *(byte **)(structure + 0x218);
-    if (*(real *)(state + 0x7c) == 0.0f || !render) return true;
-    function_3ca90(state);
-    long tag;
-    if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+    if (*(long *)(structure + 0x214) > 0)
     {
-        s_tag_instance *instance = g_4e3b44 + (short)tag;
-        byte *material_reference;
-        switch (*(dword *)instance->unknown00)
+        byte *state = *(byte **)(structure + 0x218);
+        if (*(real *)(state + 0x7c) != 0.0f && render)
         {
-        case 0x5052544d:
-        case 0x70727433:
-            material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
-            break;
-        default:
-            material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-            break;
-        }
-        byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
-        byte *table = *(byte **)(material + 0x5c);
-        long first = **(word **)(table + 4) & 0x1ff;
-        long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
-        long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-        byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
-        long shader_index = *(long *)(shader + 0x100);
-        dword flags = *(dword *)(shader + 0x118);
-        render = (bool)((flags >> 19) & 1);
-        if ((bool)((flags >> 20) & 1)) function_3bea0();
-        if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
-        if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
-        byte *geometry = *(byte **)(state + 0xc);
-        function_1cbb0(1, 1, shader_index);
-        function_151c0((real const *)g_4c1b38);
-        function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
-        function_1c710(g_51f0f0);
-        memset(g_4c1a90, 0, 0x78);
-        function_1bd50(g_4c1a90);
-        function_1cdd0(0, 0);
-        function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
-        function_12d50(false, 0, 0);
-        function_3bf00(state);
-        function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
-    }
-    tag = *(long *)(state + 4);
-    if (tag != NONE)
-    {
-        byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-        for (long i = 0; i < *(long *)(references + 4); ++i)
-        {
-            long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
-            if (bitmap_tag == NONE) continue;
-            byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
-            for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+            function_3ca90(state);
+            long tag;
+            if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
-                if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                s_tag_instance *instance = g_4e3b44 + (short)tag;
+                byte *material_reference;
+                switch (*(dword *)instance->unknown00)
+                {
+                case 0x5052544d:
+                case 0x70727433:
+                    material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
+                    break;
+                default:
+                    material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                    break;
+                }
+                byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
+                byte *table = *(byte **)(material + 0x5c);
+                long first = **(word **)(table + 4) & 0x1ff;
+                long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
+                long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
+                byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
+                long shader_index = *(long *)(shader + 0x100);
+                dword flags = *(dword *)(shader + 0x118);
+                render = (bool)((flags >> 19) & 1);
+                if ((bool)((flags >> 20) & 1)) function_3bea0();
+                if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
+                byte *geometry = *(byte **)(state + 0xc);
+                function_1cbb0(1, 1, shader_index);
+                function_151c0((real const *)g_4c1b38);
+                function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
+                function_1c710(g_51f0f0);
+                memset(g_4c1a90, 0, 0x78);
+                function_1bd50(g_4c1a90);
+                function_1cdd0(0, 0);
+                function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
+                function_12d50(false, 0, 0);
+                function_3bf00(state);
+                function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+            }
+            tag = *(long *)(state + 4);
+            if (tag != NONE)
+            {
+                byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                for (long i = 0; i < *(long *)(references + 4); ++i)
+                {
+                    long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
+                    if (bitmap_tag == NONE) continue;
+                    byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+                    for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+                    {
+                        byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
+                        if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                    }
+                }
             }
         }
     }
