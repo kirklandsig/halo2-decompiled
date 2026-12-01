@@ -581,6 +581,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // session-state exits setting a named flag that guards the main arm 376 (the same code); the exits as an if/else with the
 // main arm under `!local_3 && <the first state test again>` 507 (1629 B); the exits under one `||` guard with the first
 // test repeated inside 488 (1629 B). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// The typed owner context, roster as three-dword identities, full session summary layout, and carrying
+// the members-ready result into the transition all score 376. A pending fallback mode scores 408,
+// publishing the result after both mode calls 419, accumulating timeout at the property join 438,
+// joining missing inputs and failed ratings 412, and resolving indefinite or timed waiting in a flag 435.
+// The secondary state still occupies ESI across the variant lookup for the expanded data getter.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
