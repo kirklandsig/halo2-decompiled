@@ -3156,6 +3156,35 @@ finish:
 // 14, 13, 9, 8, then 19, 18, 17, 5) and come out in that order. One loop counter at function scope 2; the identity
 // table read and written through the platform's 12-byte user-id type with a typed table pointer 67 (585 B); the mask
 // test without its cast 2; the globals' mask field typed dword 2; the zero identity typed as that user-id record 2.
+// M3 lane 11 r187 (fast screen with 0x53610/0x53de0/0x55060/0x560e0, all MATCH each run; every form run in four
+// images: alone, and with 0x8df50, 0x7f070 or 0x193560 added; this body reads 2, MATCH, 2, 2 there and 2 in the full
+// build). Cause: the two reloads come out in ascending piece number, and pieces are handed out as the split
+// candidates are walked in ascending candidate number, so the players pointer reloads first only when its candidate
+// number is above the mask's. The named values (the two inlined lookups' results and session pointers, the loop
+// index, the identity pointer) always fill the same six candidate slots, but which value gets which slot changes
+// with the image (players 4 and mask 17 in one, mask 10 and players 17 in another, same source); the unnamed
+// candidates keep their numbers, and renaming a local or reordering declarations never moves a slot. Forms: both
+// lookups written out with this function's own locals (two block-scoped session pointers), players declared first,
+// 2 in all four images; that with the mask declared first and assigned after the players block 2 in all four; that
+// with one function-scope session pointer for both lookups 2, MATCH, 2, 2 (it follows the image again); the mask
+// initialised at its declaration ahead of the players lookup 201 (601 B); the shared players lookup written with
+// early returns (no result local) 157 in all four images, the shared mask lookup so 168 in all four. All restored:
+// no form at 2 or below is stable, and the own-locals forms are copies of the two inline lookups written out by hand.
+// M3 lane 6 r264 (fast screens in three reduced images: alone, with 0x8df50 and with 0x8e240 added; this body reads
+// 2, MATCH, 2 there; allocator traces in eight images). The six named values take candidate numbers 3, 4, 10, 11, 12
+// and 17: the mask lookup's session pointer is always 11, and the other five (the first loop's index, the players
+// result, the mask result, the identity pointer, the players lookup's session pointer, in that order) move together
+// one place along the ring of numbers 3, 4, 17, 10, 12 from one arrangement to the next: index 3, players result 4,
+// mask result 17 (alone, or with 0x7f070 or 0xb3de0: 2); index 4, players result 17, mask result 10 (with 0x8df50,
+// 0x193560 or 0x74aa0: MATCH); index 17, players result 10, mask result 12 (with 0x8e240 or 0x6b4a0: 2). So there
+// are five arrangements and two of them match (the mask result numbered under the players result). What moves the
+// arrangement: the image, and (diagnostics on the lone image, not kept) the players lookup's two locals renamed or
+// the two lookups' definitions exchanged, each two places on; nothing inside this body does. Forms, each in the
+// three images: the identity ternary written in the memcmp call (no identity local) 2/MATCH/2, the identity typed
+// `const long *` 2/MATCH/2, `changed` declared at the function's top 2/MATCH/2 (the same code each); the stored
+// identity addressed in the memcmp call (no `previous` local) 4/2/4, that with the ternary there too 4/2/4. No form
+// is independent of the arrangement, and a change picked to move it would only fit the current image (none was
+// tried in the full build). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

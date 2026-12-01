@@ -1155,6 +1155,32 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // 322 (1091 B). On the swap callee as (collection, player, update, other) (re-measured 32: the swap call retail's row for
 // row; left the occupied key sum, which then lands in ECX, and through it the last record's reads): the occupied key from
 // `&collection->players[i]` 32 (same code); an occupant pointer named ahead of the occupied update 40. All restored.
+// M3 lane 11 r187 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Rank view of the last
+// reassociation pass, read for each form: the occupied key's terms sort [start inverse 0x1df40, configuration cursor
+// 0x1d840, collection 0x10180, 4]; a named local, a reference-bound local and a local of an inlined accessor all rank
+// by their small symbol numbers (0x10180, 0x102c0, 0x10360), a load ranks 0x14008, and only operation nodes
+// (0x102xxxx) rank above the two strength-reduction temporaries, so retail's collection-first sum needs the base to
+// reach that sort as an unflattened operation node (a `watcher + 0x88` sum shared by several uses), not as a
+// variable of any kind. Forms: the slot search and the swap given `&watcher->players` with the key and the updates
+// still through `collection` 28; a reference bound to the watcher's players for the key with `collection` taken
+// from its address 28; `collection` from a forceinline accessor at every use (diagnostic, a one-caller helper) 28;
+// a collection pointer named inside the occupied block for the key and its update 28 (re-measured; all four the same
+// key sum); diagnostic, the loop-top player as a function-scope pointer stepped in the loop header 299 (1095 B: the
+// key then gets a stepped term of its own). All restored.
+// M3 lane 5 r266 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28; the swap order
+// (collection, player, update, other) re-measured 32). Rank view re-read with the symbol numbers: the key's last sort is
+// [inverse start #1786, cursor #1730, collection #12, 4]; ranks wrap at 2048, but the two temporaries are 56 apart, so
+// a uniform shift cannot put both under a base numbered 12 (the base would need a number above 56 and the shift a
+// window of a few values), and retail's order needs the base numbered after them. Loop optimiser view: its merge pass
+// replaces the index product by the walking player pointer plus a difference (the inverse start; pairs of reduced
+// variables with the same step and two references merge, those with three or more do not); with an invariant base the
+// key is one more reduced variable that pairs with the others and is not merged, so it keeps a cursor of its own.
+// Forms: `collection` set between the loops and read only by the occupied key, the slot search, the swap and the three
+// applies given `&watcher->players`, 277 (1072 B, the key's own cursor), on the swap order 276; the players array
+// named between the loops (`players = watcher->players.players`) for the key, the calls given `&watcher->players`, 288
+// (1091 B), on the swap order 281; on the swap order the occupied key through a file-local inline key getter
+// (collection, index) 32 (same code), on main's order 28 (same code); on the swap order the occupied index named in
+// the block for the record's index and the key 32 (same code). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

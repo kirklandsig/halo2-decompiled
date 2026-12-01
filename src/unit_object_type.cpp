@@ -4930,102 +4930,6 @@ bool __stdcall function_c6b90(long unit_index, long name, real *value, bool *act
    speed in a cone around the unit's aim on top of the unit's velocity
    (capped at 4 unless the unit's +0xc0 bit 1 is set), and deletes it in
    state 1 when it has nowhere to go and is not a predicted copy (0xa7670) */
-// MiniMax A (11-20): no new form, no lower score (2): the one difference left is the swapped pair in the cone call's
-// setup - this build forms the forward pointer (`add ecx, 0x168`) before the x87 spill of the sampled speed
-// (`fstp dword ptr [esp + 0x18]`) where retail spills first; the max angle, the forward pointer, the result pointer
-// and the seed as named locals, and the seed passed directly, all measure 2 with the same pair swapped, so the order
-// is the scheduler's and not the source's: BLOCKED-BY 0x146320 (src/unknown_146240.cpp).
-// MiniMax A (11-20): no new form, no lower score (2): the x87 speed spill and the pointer add are in the other order
-// MiniMax B (11-19): no new form kept, no lower score (2): the only difference left is the order of two instructions -
-// the x87 spill of the sampled speed (`fstp dword ptr [esp + 0x18]`) sits after `add ecx, 0x168` here and before it
-// in retail, and both write the same slot and pass the same pointer. This round tried the speed's expression with the
-// sum and the product swapped, without the explicit cast, and with the direction declared before it: all three give
-// the same two instructions, so the placement is the scheduler's and not the expression's; the file was restored.
-// Named locals for the cone's forward pointer, for its angle and for its result pointer measure 2 as well, and the
-// cone call moved up next to the sampled speed measures 129.
-// The rest of the call setup (the forward, result and seed operands) still follows the cone helper's own convention in
-// a file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax I (11-16): no new form, no lower score (4): the body is retail's length and the frame agrees, and only the four instructions that set up the random_vector_in_cone call differ - this build forms the forward, result and seed operands while retail spills the sampled speed first and forms them after - and that order is the cone helper's own convention in a file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax S (11-16): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone call are still in the other order - this build forms the forward, result and seed operands while retail spills the sampled speed first - and that order is the cone helper's own convention in a file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax C (11-15): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone call are still in the other order - this build forms the forward, spill, seed and result operands while retail spills the sampled speed first and then forms the forward, result and seed ones - and that order is the cone helper's own convention in src/unknown_146240.cpp, which this lane may not edit; the eight source shapes tried before all give these four bytes, and the permuter (300 s, 5 tries) found nothing below its baseline of 4: BLOCKED-BY 0x146320.
-// MiniMax D (11-15): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone
-// call are still in the other order, and the callee's parameter order cannot be changed from here: this file's
-// declaration of 0x146320 is fixed by the callee's own mangled name in src/unknown_146240.cpp, so the argument order
-// that produces retail's setup is not expressible in this file: BLOCKED-BY 0x146320.
-// MiniMax A (11-14): no new form, no lower score (4): only the four instructions that set up the random_vector_in_cone
-// call are in the other order - retail spills the sampled speed first and then forms the forward, result and seed
-// pointers, this build forms the pointers first - and the callee's parameter list is in src/unknown_146240.cpp:
-// BLOCKED-BY 0x146320.
-// MiniMax H (11-14): no new form, no lower score (4): the cone call's four setup instructions are still in the other order, and that order is the cone helper's own convention in a file this lane may not edit; the eight source shapes tried before all give these four bytes.
-// MiniMax D (11-14): no new form, no lower score (4): the cone call four setup instructions are still in the other order - retail spills the sampled speed first and copies the seed last, while this build forms the pointers first; the callee 0x146320 parameter list is in src/unknown_146240.cpp: BLOCKED-BY the callee.
-// MiniMax B (11-13): no new form, no lower score (4): the cone call's four setup instructions are still in the other order: retail spills the sampled speed first, then the forward pointer, then the result pointer and the seed, while this build forms the pointers first.
-// MiniMax G (11-13): no new form tried this round, no lower score (4): the frame is retail's and the four
-// instructions that set up the cone call keep their order - the sampled speed's spill, the forward pointer, the output
-// pointer and the seed copy - while retail spills the speed first and copies the seed last; the callee 0x146320 and
-// its parameter list live in src/unknown_146240.cpp, which this lane may not edit, so the setup stays as it is.
-// MiniMax H (11-12): no new form, no lower score (4): the frame is retail's and every instruction agrees except the four that set up the cone call; that callee 0x146320 lives in src/unknown_146240.cpp, which this lane may not edit.
-// MiniMax S (11-11): no new form, no lower score (4): the frame is retail's and every instruction agrees except the
-// four that set up the cone call - retail spills the sampled speed first and then forms the forward pointer, the
-// output pointer and the seed copy, ours forms the forward pointer before the spill and the seed before the output
-// pointer; eight source shapes of that setup (pointer locals, a float local, speed first, the seed as a global or a
-// pointer) all leave the same four instructions in a different order, and the callee's parameter list lives in
-// src/unknown_146240.cpp:
-// BLOCKED-BY 0x146320.
-// MiniMax I (11-11): no new form, no lower score (4); the cone call's argument setup is scheduled
-// differently - retail spills the sampled speed first and then forms the forward pointer, the output
-// pointer and the seed copy, ours forms the forward pointer before the spill and the seed before the
-// output pointer, and the named forms of that setup all compile to the same four instructions.
-// MiniMax G (11-12): no new form tried this round, no lower score (4): the cone call's argument setup still has
-// the sampled-speed spill and the seed copy in the other order, and the callee itself lives in another lane's file.
-// MiniMax H (11-13): no new form, no lower score (4); the cone call's four setup instructions are in the other order: retail spills the sampled speed first, then the forward pointer, then the result pointer and the seed, while this build forms the pointers first.
-// MiniMax I (11-15): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone call are still in the other order - retail spills the sampled speed before it forms the forward pointer - and that order is the cone helper's own convention, whose file this lane may not edit. The two swaps are the spill of the sampled speed against the forward pointer's offset and the result pointer against the seed copy.
-// MiniMax E (11-20): no new form, no lower score (2): the one difference left in the whole body is the swapped pair in the cone call's setup - retail spills the sampled speed (`fstp dword ptr [esp + 0x18]`) and only then forms the forward pointer (`add ecx, 0x168`), this build forms the pointer first - and that order is the cone helper's own convention, whose file this lane may not edit: BLOCKED-BY 0x146320 (src/projectiles.cpp).
-// MiniMax A (11-20): no new form, no lower score (2): the only difference left in the body is the swapped pair in
-// the cone call's setup - retail spills the sampled speed (`fstp dword ptr [esp + 0x18]`) and only then forms the
-// forward pointer (`add ecx, 0x168`), this build forms the pointer first and spills after it; splitting the speed
-// expression so the draw stays before the call and the float tail after it moves the spill to `[esp + 0x10]` and
-// breaks the body (98), keeping the tail in place loses the constant fold (117) and scaling the draw first (38),
-// so the order is the scheduler's tie-break rather than the source's: BLOCKED-BY 0x146320.
-// score 4 (was 4): cone setup differs: retail spills sampled speed before forming the forward
-// pointer, then forms the output pointer before copying the seed. Ours swaps both pairs.
-// The 0x98 frame and every other instruction agree.
-// existing length/dot helpers, direction lifetime/name and named angle 13;
-// existing random-real helper 111; scale/add component loops 80/13; seed global at each
-// use, compound adds, direction-first adds, speed-first scaling 13 each; speed scaled
-// before the cone call 120; every squared-length operand order compiles the same.
-// cone result pointer local, separate thrown-speed local, two-use scale snapshot, seed renamed,
-// velocity at function scope and forward pointer local 4 each; existing scale helper 80;
-// inline-product scale helper 93; direction pointer used throughout 48.
-// Round 204: existing random-range call 38; raw generator, force-inline step declaration,
-// named normalized fraction, shared velocity addition and first/second/both library copies 4 each.
-// Frame and all other instructions agree; the cone argument setup remains.
-// MiniMax R (10-31): no new form, no lower score.
-// Round 1 of #1049, all 4: scale * 0.3926991f in a named max_angle local (before or after the seed local);
-// speed and direction declared up front with a separate assignment; forward and result pointers as named locals;
-// `speed = speed * scale`. Retail's order (fstp, forward, result, seed) is the source order of the call's
-// arguments after the spill; ours emits the forward pointer before the spill and the result after the seed.
-// Permuter (25 min on #1049, about 450 variants): nothing below 4.
-// MiniMax R (11-11): no new form tried this round, no lower score (4): the body is retail's length and the frame agrees; the four differences stay the two swapped pairs, and the named forms of that setup compile to the same four instructions.
-// MiniMax A (11-13): no new form tried this round, no lower score (4): only the four instructions that set up
-// the random_vector_in_cone call are in the other order - retail spills the sampled speed first and then forms
-// the forward, result and seed pointers, this build forms the pointers first - and the callee's parameter list
-// is in src/unknown_146240.cpp: BLOCKED-BY 0x146320.
-// MiniMax S (11-17): no new form, no lower score (2): the only difference left is that retail spills the sampled speed before it forms the forward, result and seed operands, where this build forms them first; that order comes from the cone helper's own convention in another file: BLOCKED-BY 0x146320 (src/projectiles.cpp).
-// MiniMax A (11-19): no new form, no lower score (2): the one difference left in the whole body is a single
-// swapped pair in the cone call's setup - retail spills the sampled speed (`fstp dword ptr [esp + 0x18]`)
-// and only then forms the forward pointer (`add ecx, 0x168`), this build forms the pointer first and spills
-// after it; every other instruction, the frame and the length agree. The spill is the x87 value's store,
-// which has to happen before the call, and the `add` is the last piece of the forward argument, so the order
-// of the two is the scheduler's tie-break rather than the source order (inferred, not measured). A permuter
-// run (5 plain tries and then 13 annealing tries over the whole body, 373 s) found no variant below 2: the
-// annealing walk's variants scored 2 eight times, 6, 15 and 90 once each and two failed to build. The order
-// comes from the cone helper's own convention, whose file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax G (11-20): no new form, no lower score (2): the one difference left is the order of the x87 spill and
-// the cone helper's forward-pointer step, and that helper's convention belongs to another file: BLOCKED-BY 0x146320.
-// MiniMax H (11-20): no new form, no lower score (2): the order of the x87 spill.
-// and the cone helper forward-pointer step; the helper convention is in another file.
-// A max-angle local and a forward-pointer local keep the same two differences (2); moving the speed
-// computation later scores 40. BLOCKED-BY 0x146320.
 // @retail 0xce6b0
 void function_ce6b0(long unit_index, long name, long object_index, real scale)
 {
@@ -5042,7 +4946,9 @@ void function_ce6b0(long unit_index, long name, long object_index, real scale)
 	function_b9a90(object_index);
 	function_10b360(object_index);
 	dword *seed = &g_4e7408->unknown0;
-	real speed = 0.8f + (1.2f - 0.8f) * ((real)random_next(seed) * (1.0f / 65535.0f));
+	/* a draw in [0.8, 1.2]; the conversion of the whole sum (what a range helper returning a real would make)
+	   puts the speed's store ahead of the cone call's pointer setup, as retail has it */
+	real speed = (real)(0.8f + (1.2f - 0.8f) * ((real)random_next(seed) * (1.0f / 65535.0f)));
 	object->linear_velocity = *g_4687a4;
 	*(vector3f *)((byte *)object + 0x94) = *g_4687a4;
 	vector3f direction;
@@ -5799,6 +5705,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // vector through this file's existing unit_vector_to_frame (declared ahead) 262 (684 B: it stays a call); the local's rows
 // reading the direction at each use, no component locals, 262 (682 B); the aim copied into forward member by member,
 // i, j, k 173 (767 B) and k, j, i 173 (767 B); the yaw minimum test as `yaw < limits[0]` 169 (same code). Restored.
+// M3 lane 4 r281 (fast screen with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169). Packer reading: frame objects are
+// packed by size ascending and then by references, so yaw and pitch as two 4-byte objects go first and take the two
+// dead argument homes; as one 8-byte object they cannot, `up` joins their slot and the local vector opens the slot
+// `forward` joins, which is retail's frame (the s_view_angles form listed above, same 169). Forms: yaw and pitch
+// declared ahead of the local vector 169, at the top of the enabled block 169, at function scope 169 (all the same
+// code); on the s_view_angles form: the clamped direction written back into the local vector 169, into the forward
+// basis vector 169, into the up basis vector 169; its components written out with the forward component's cosine
+// uncast 169, all three uncast 169, the forward product cast as a whole 169, as `cosine * cos(yaw)` 169 (all the same
+// code). Operand ranks of the final rows: each scale outranks its matrix component, so every product is (scale,
+// component); retail's forward term is (component, scale).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -10054,6 +9970,21 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // whichever file it comes from, so retail reads the weapon through the unit pointer). On the 333 form the pool's
 // pass-2 web (entry, weapon and boarding lookups, retail's EDI web) ranks 45 against the unit index's 50, but a
 // forced-ranking search raising the pool above it gives 461, so that ranking alone is not the entry's cause.
+// M3 lane 14 r175 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Rank view of
+// the ray rows' third products: each operand ranks as its base pointer's definition number x 0x20 plus twice the
+// field offset, and the higher rank is loaded first; the reach (the weapon definition pointer, the 19th definition,
+// +0x1b8) outranks the aim (the unit pointer, the 5th, +0x168..0x170) by 0x230 to 0x260, so retail's aim-first products
+// need the aim's base defined at least five (six for the i row) definitions after the weapon definition pointer. Forms:
+// the weapon definition pointer declared after one, two, three or all five of the block's other locals 127 each; declared
+// bare at the function's top ahead of the unit 127; with the block's two scalars there too 127 (same code each: the
+// number follows the first assignment, not the declaration); all six block locals declared bare ahead of the unit 152,
+// after the function's other locals 152 (aligned 76: the vectors' function scope moves their homes and the loads
+// around them, the products stay reach-first); a second unit pointer copied just ahead of the loops for the three aim
+// reads 127, copied inside the inner loop 127, for the j and k rows only 127 (the copy folds back to the unit); an aim
+// pointer formed just ahead of the loops 517; a fresh lookup of the unit just ahead of the loops 554 (2253 B); the reach
+// through a typed real pointer formed once 127 (folds back); the three third products each in an explicit real
+// conversion 151 (aligned 57: the j row's product then loads the aim first as retail, the i and k rows keep the reach
+// first and each row's sum order changes).
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
