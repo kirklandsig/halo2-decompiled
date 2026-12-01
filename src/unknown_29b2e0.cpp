@@ -1038,6 +1038,9 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // the pitch axis's cross written forward-first in its i row and up-first in its j and k rows 130 (same code); the pitch
 // axis as a brace initialiser 130 (same code). A forced-ranking search over 30 scheduler decisions in the region of the
 // first difference finds none that moves it. Body unchanged.
+// Planar pair first, with the yaw sine before the pitch delta, before its clamp, before adding current
+// pitch, or after the add: 251/140/128/128. With the pitch sine before the final side-axis subtraction:
+// 253/141/131/131. All reach the guard displacement at +0x179. NOT kept: order; 128 gains two.
 // M3 lane GB r40 (20 fast trials across 3 batches with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20, 0x1e5450 and 0x146320 MATCH
 // unless noted; control 130 at 1707/1706 B, +0x101, al 214, mk 127; body unchanged): putting `PIN_126660` in both arms of
 // both turn-rate sign tests (`if (!(0.0f > cur * d)) { limit *= arg_4; d = PIN_126660(...); } else d = PIN_126660(...);`)
