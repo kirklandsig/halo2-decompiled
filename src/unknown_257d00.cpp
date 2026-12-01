@@ -3067,6 +3067,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // pointer then loads late as retail, but 0x258a00 7: its flag read no longer rises above the two stores), the same
 // through two address-taking pointer locals in 0x258a00 426 (0x258a00 7), the result global set as `*&g = ...` 429
 // (same code).
+// M3 lane 11 r186 (fast screen with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130; control 429; body unchanged). A forced-ranking
+// search over 24 single allocator decisions leaves every one at 429 (first difference +0x4f), so the first difference is
+// the block layout, not a register choice. Forms: case 7/8 leaving early when bit 4 is clear and falling into case 0's
+// flag test 429 (same code); case 10 as `unknown8c == false` 429 (same code); case 11's object read through a `short *`
+// 429 (same code); case 14's request pointer named ahead of the state flag store 429 (same code); case 9 as one
+// expression, `local_3 = arg_1 != unknown018 || !playing` 497 (2432 B); case 20's else arm as `local_3 = b0 == NONE ||
+// d1` with no test 523 (2432 B).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

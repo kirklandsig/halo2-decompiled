@@ -2622,6 +2622,15 @@ bool function_106280(long object_index, long *out_index, byte *out_entry);
 // ahead of the loop 171; the magazine pointer to const 171 (all three the same code); the base read into a named
 // local ahead of the loop 190 (860 B), on main 210 (846 B); on main, the magazine fields read straight through the
 // definition (no pointer) 225 (844 B). All restored.
+// M3 lane 16 r207 (fast screen with 0x1008f0, 0x106280, 0xbadc0, 0xb8d30; control 83). On the magazine-pointer-first
+// form (re-measured 171 at 846 B; an aligned diff leaves 29 lines against main's 62): the frame, the slots and the
+// loop's candidate registers are retail's; left are the loop head (the magazines base in a scratch ECX where retail
+// has ESI, because our scaled weapon index is still live in ESI at the head and is reloaded at the latch), and the
+// marker, position-copy, charge and final blocks, whose scratch registers are each one cursor step on from retail's
+// (ours EAX, ECX, EDX where retail has EDX, EAX, ECX): the scratch cursor advances once for the base temp, so those
+// blocks follow the loop head. A forced-ranking search on that form over 134 cut and reload-flag decisions and 48
+// picks finds none below 169. Forms on it: the pointer as `definition->magazines + i` 171 (same code); the state
+// read ahead of the flag's declaration 184 (839 B); the state typed `short` 170 (848 B).
 // @retail 0x100520
 void function_100520(long weapon_index, s_weapon_status *status)
 {
@@ -4763,7 +4772,7 @@ bool function_1fddd0(long actor_index, point3f const *origin, vector3f *directio
 short function_15cca0(long player_index, byte code);
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 void __stdcall function_a7870(long object_index);
 void function_fa100(long projectile_index);
 transform4x3f *function_b8c00(long object_index, long *node_count);
@@ -5088,6 +5097,13 @@ struct s_weapon_projectile_creation
 // step behind the mode read); with the mode-4 helper given the caller's mode 1117 (5213 B); with the rotation in place
 // (three cross terms named) 1172 (5150 B); the in-place rotation alone with the dot summed i, k, j 1211 (5146 B); that
 // with the axis copied ahead of the angles 1209 (5146 B). Body unchanged.
+// M3 lane 6 r262 (fast screen with 0x1055b0, 0x101fb0 and 0x103e60 MATCH; control 1121): the special marker's upper bound
+// read at its one use with no local 1121 (same code); the turn drawn inside the first rotation call with no local (the
+// same draw order) 1121 (same code); the clipped point copied into the origin member by member 1140 (5213 B); both
+// bounds read at each use with no locals 1154 (5197 B); the inherited-speed clamp as a conditional expression 1121
+// (same code). Frame reading: retail packs the synchronized point directly below the creation block and the clipped
+// point directly above it, so its clipped point carries 3 weighted references (density between the damage block's 220
+// and the creation block's 306) where ours carries 4 (333). All restored.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5308,7 +5324,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 {
                     real minimum = WEAPON_REAL_AT(barrel_definition, 0x58) * scale +
                         WEAPON_REAL_AT(barrel_definition, 0x70) * (1.0f - scale);
-                    random_vector_in_cone(&g_4e7408->unknown0, &creation.forward, &creation.forward, minimum, spread);
+                    random_vector_in_cone(&g_4e7408->unknown0, &creation.forward, minimum, spread, &creation.forward);
                 }
                 if (WEAPON_BIT_AT(barrel_definition, 0, 7))
                 {

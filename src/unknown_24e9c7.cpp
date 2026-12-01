@@ -854,6 +854,13 @@ struct s_24e9c7_points
 // forward_i }` scaled by the size through planar_scale (the negation then comes first, as retail) 139 (742 B), with the
 // side products written vector first 139 (same code); one side vector set to the perpendicular and scaled twice through
 // planar_scale (size, then half width) 144 (745 B). Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH; control 125). Frame packer reading: an object may
+// join a home up to twice its size, so retail's layout fits the side pair (only its j stored) joining a 4-byte home
+// founded ahead of the result, where this build gives `back` its own 8-byte home below the 4-byte cells. Forms: the
+// across pair as a point local set member by member with across i as `size * (0.0f - forward_j)`, the side from it,
+// 139 (742 B); across i as `(0.0f - forward_j) * size` 138 (739 B); the side products with the half width on the
+// right 125; the up point as `0.0f - result * forward_i` and `0.0f - forward_j * result` 139 (738 B: an explicit
+// `0.0f -` is not the unary minus here); the half width converted to real at its definition 125. Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

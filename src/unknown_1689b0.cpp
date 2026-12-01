@@ -1527,6 +1527,15 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // collection local for the three collection calls; the hits record's address in a pointer for both calls; that with
 // the leaf-mask words in a named pointer too; the collision global read into a named local for both calls; the query
 // result held in a `long` (on main 4, same code). All restored.
+// M3 lane 16 r207 (fast screen over this file's markers plus the six listed above; control 4, dword-mask form 22). A
+// forced-ranking search on the dword mask: only the collision pointer coloured ahead of the mask, or the mask given
+// EBX, is a byte match; the pointer raised to 28 or 37 is not. Ledger: the mask 44 = entry block +48 (cost 6 x 8
+// candidates: the five integer parameters, the constants 0 and 1 and the mask) and +4 at the found test, less 1 and 7
+// where it lives across the second entry test and the query call; the pointer 22 = +14 at the query call (7) and +10
+// at the second call (5), less 2. So the pointer needs 22 more, or the mask's entry block 4 fewer candidates. Forms:
+// `dword test_world = (flags & 1) != 0;` 22, `long test_world = (flags & 1) ? 1 : 0;` 22 (the dword mask's code each);
+// the bool mask with the entry test on `flags & 1` itself 96; the query call written in the found test (no found
+// local) 4 (same code); the dword mask with the collision global named once for both calls 22 (re-measured).
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2511,6 +2520,12 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // 587 (2895 B); `return true`/`return false` with no result local re-measured 630 (2866 B); the zero-based loop with
 // the successor named at the loop top (retail divides there, before the first point) 619 (2904 B, masked 125). Body
 // unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551). Forms: one average scale declared
+// ahead of the sums and assigned in each average arm 552 (2879 B; the averages still copy the inverse and multiply the
+// sums from memory, z before y, where retail loads each sum and multiplies by the inverse x, y, z); the plane distance
+// as one expression in all six term orders 550 each (2878 B, the same code for every order); the side test's dot
+// product with its operands swapped 551, the perpendicular dot swapped 551, the point-count cap written
+// `point_count < 8 ? point_count : 8` 551 (same code each). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

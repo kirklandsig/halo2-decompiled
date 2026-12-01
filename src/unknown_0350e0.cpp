@@ -4091,6 +4091,15 @@ real magnitude3d(vector3f const *v);
 // re-measured 181 (1030 B, masked 85); a file-local in-place rotation in retail's operand spelling (dot3f(axis, vector),
 // the projection term first) called with `(real)sin(angle), (real)cos(angle)` 181 and with named sine and cosine 181
 // (same code as the header's); that rotation taking a `double` sine and cosine 396 (822 B). Body unchanged.
+// M3 lane 11 r186 (fast screen with 0x24590 and 0x30bf0, both matched; control 170). Frame packer reading: the raw current
+// length is a three-reference temp placed when only b's and a's slots exist, so it joins a's (+4); retail's cosine (stored
+// once, read from memory three times) and the rotation's partial-sum spill (+8) are four-reference objects placed ahead of
+// it, so it joins the cosine's cell. Forms: the in-place rotation of `first` through a file-local inline helper taking the
+// sine and cosine as `real const &` (j and k cross terms named first) 181 (1030 B; the references fold, the cosine still
+// takes a register); that called with `(real)sin(angle), (real)cos(angle)` bound to the references 183 (1030 B); the j and
+// k cross terms named ahead of the rows into a separate `rotated` 170 (same code); the rotation as vector3f_scale of the
+// axis, vector3f_add_scaled of first by the cosine, cross3f(&axis, &first) and vector3f_add_scaled by the sine 186 (1025 B);
+// the sine and cosine written through out-pointers of a file-local inline helper 170 (same code: the addresses fold).
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
@@ -4681,6 +4690,12 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // 217, with an entry pointer for the sum 234 (so it keeps R149's form). The index growth loop without the repeated
 // test: 375 on main, 373 with the decay form (masked 24), 216 with the repeated test alone. The recipe with the
 // index growth loop is held as a patch (2; it still needs the always-true test in pass 3).
+// M3 lane 11 r186 (fast screen with 0x4b160, MATCH each run; control 317): pass 3 re-testing the swapped-in entry through a
+// label after the swap (`if (last >= i) goto retest;`, no `--i`) 340 (1335 B); pass 4 through a file-local forceinline
+// helper taking (state, start, pointer to `last`, step) 394 (1351 B); `last` declared after the limit clamp 396 (1307 B);
+// pass 3 comparing the creation stamp with a copy of the global read once ahead of the loop 393; pass 3's guard as
+// `requested > limit` (the request was clamped; the same test after the clamp) 323: the pass-3 head then loses its jump
+// over the alignment pad, but the guard compares the two limits where retail compares the count. Body unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -6518,6 +6533,14 @@ void function_32ce0(long object_index, real opacity)
 // retype alone (4) is under the keep bar; a lead. On it: the first colour member by member as well 355 (1372 B);
 // the rectangle read through a `short_rect const *` 266 (1422 B, match-only: a pointer that renames a global); that
 // with top and bottom each formed just ahead of its clamp 266; the clamp move alone 314 (same code).
+// M3 lane 16 r207 (fast screen with 0x3a550 and 0x1650a0, MATCH, callers 0x31170 210 and 0x404b0 197; control 323).
+// Allocator reading of the entry: the resource index ranks 42 (its NONE compare in the entry block with 7 candidates,
+// and the in-place lookup arithmetic, cost 14 x 2) over the light frame pointer 37 (+24 at the aggregate first-colour
+// copy, +26 at the later reads, less 13 where it lives across the resource and resource-field tests), so the index
+// takes EAX and the frame EDX, the reverse of retail; the frame needs 6 more (it loses a tie). Forms: the resource as a
+// conditional expression 323 (same code); the lookup with the index term first 323 (same code); the resource test
+// written `!= NONE` with the lookup arm first 327; the resource defaulted to 0 and set under `!= NONE` 360 (1364 B);
+// the field-0x4c store as one conditional expression 323 (same code).
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

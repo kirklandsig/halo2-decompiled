@@ -883,6 +883,20 @@ struct s_227af0
 // between the fallback and the third cross 58, right after the first cross 28; the shared-count test as
 // `reference_count < 2` 6 (the test block changes); the fallback axis through a block-local pointer 6 (lane 8 r252's
 // form, re-measured). Body unchanged.
+// M3 lane 14 r173 (h2m fast with 0x227810 MATCH each run; control 4). Per product: retail's first two crosses are the
+// same (ours swaps `normal->j * axis->i` in the second), and its third has `normal->i * forward->j` with normal
+// first. Forms: the cross written through a block macro (no helper parameters) at the first two sites 14, at all
+// three 20, at the second only 18, the third only 14, the first only 26, the second and third 8, the first and
+// third 16; the whole perpendicular block in a file-local inline helper taking (normal, forward, left) 686 (1427 B:
+// it stays out of line), as `__forceinline` 6 in six parameter orders (the first two crosses are then alike as in
+// retail, but both swap `normal->j * axis->k`, and the third is unchanged); a two-argument helper for the forward
+// axis with the third cross left in the body 6 (also with `normal` kept for the third cross, as plain inline, with
+// the parameters reversed, or returning its result for the third cross's argument); on that helper one axis pointer
+// local reassigned for the fallback 22, two axis locals 261, the first length named 6. Body unchanged.
+// M3 lane 1 r187 (h2m fast with 0x227810 MATCH each run; control 4): the shape arm's component named first as in the
+// bounds arm 4 (same code); one function-scope component for the shape and bounds arms 422 (1692 B); the second
+// cross's axis as `&g_4687a8[0]` 4 and the third cross's forward as `&forward[0]` 4 (the same code each); the
+// threshold compared as a double literal 343 (1714 B). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

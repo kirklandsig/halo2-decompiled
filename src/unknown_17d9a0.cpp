@@ -361,6 +361,20 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // first at the latch 388; the buffer pointer declared inside the loop with the output loop reading the carried
 // `points` 387 (same code); the normalisation tested without its `length` local 387 (same code); `current` declared
 // at the top of the loop body 387 (same code); the counter declared last among the loop's locals 390.
+// M3 lane 13 r175 (fast screen with 0x22bbca, 0x120790, 0x17d900, 0x17e670 and 0x17fd20; control 387). Rank reading of
+// the loop head: the edge pointer's sum sorts the scaled edge index (the 17th symbol) ahead of the edge-table load (through
+// mesh, the 11th), so the index dies before the table base is loaded and the base takes EAX; retail loads the base first
+// (EDX, the index still live in EAX), which the sort gives only with the index numbered no more than two after mesh.
+// Same code each (387): one edge index for both walks declared after the face pointer, after the counts, first of all,
+// or after the angle (a bare declaration does not renumber); the edge through a file-local forceinline accessor
+// (mesh, edge index) in both walks, in the clipping loop only, or taking (edge index, mesh); the reverse flag through a
+// forceinline helper (mesh, edge index, face index) ahead of the edge pointer.
+// M3 lane 4 r280 (H2M_FAST with 0x22bbca and 0x120790, both MATCH; control 387). Frame packer reading: retail's cells
+// run count, face, iteration, the mode-index temp, other_count; here the counter has three references (EDX carries
+// it from the latch into the loop head), so it sorts behind other_count and the temp. One edge index for both walks
+// initialised from the face's first edge right after the face pointer 393 (1781 B: the first edge is then read once),
+// just ahead of the plane lookup 385 (1781 B), after the angle 393 (1781 B); the first-pass test as `!iteration` 387,
+// the counter initialised ahead of the edge index 387 (same code each).
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -976,6 +990,22 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // declared perpendicular first 841; the sine declared ahead of the cosine 841; the time read ahead of the nearby
 // scale 841 (all five the same code). Still blocked by retail's expansion of the transform helpers (their file is
 // /Ob1). All restored.
+// M3 lane 5 r264 (reduced-image screen, control 841, with 0x17e490, 0x17ed70 and 0x12ccf0 MATCH): the matrix's
+// forward and left rows through vector3f_assign 842; the texture residency test in its De Morgan form 841 (same
+// code); the result assigned from the two texture getters (`get || 0x12ce00`) 842 (3598 B); the recent entry's
+// lifetime as one conditional expression 897 (3625 B); the aspect read through a short view of the bitmap size 841
+// (same code). Body unchanged.
+// M3 lane 5 r265 (reduced-image screen, control 841, same peers MATCH). Frame reading: the packer places locals in
+// dead argument homes first and redoes the packing without them when the rest of the frame is 0x70 bytes or more;
+// retail's rest is 0x60 (basis, tangent, perpendicular, normal and three cells), so it keeps result, the nearby count
+// and the direction length in the homes of preparation, unknown2 and state. Ours keeps the scale helper's input and
+// scaled copies and the two direction vectors in memory (its pointer may point to either copy), where retail's expanded
+// transforms read their input into scalars. Forms: the scale helper as a copy scaled in place 900 (3551 B); the scale
+// arm scaling into the output and rotating it in place 1140 (3833 B); the matrix's up stored right after its position
+// 841 (same code); the transform's input read from the placement 876 (3579 B); the normal copied after the axis
+// declarations 841 (same code). Diagnostic: no matrix pointer, the bitmap read back through the preparation's field
+// and the orientation bounds from matrix.up together (re-measure) 918 (3651 B) though preparation then takes EBP and
+// definition EBX as in retail; with the copy-then-scale helper 858 (3625 B). Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
