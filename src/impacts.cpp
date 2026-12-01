@@ -893,6 +893,10 @@ struct s_227af0
 // axis with the third cross left in the body 6 (also with `normal` kept for the third cross, as plain inline, with
 // the parameters reversed, or returning its result for the third cross's argument); on that helper one axis pointer
 // local reassigned for the fallback 22, two axis locals 261, the first length named 6. Body unchanged.
+// M3 lane 1 r187 (h2m fast with 0x227810 MATCH each run; control 4): the shape arm's component named first as in the
+// bounds arm 4 (same code); one function-scope component for the shape and bounds arms 422 (1692 B); the second
+// cross's axis as `&g_4687a8[0]` 4 and the third cross's forward as `&forward[0]` 4 (the same code each); the
+// threshold compared as a double literal 343 (1714 B). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
