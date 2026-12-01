@@ -1259,6 +1259,25 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // flagged` test, the valid block under the retest): `index + 1 != 0` 63 (177 B), `(index ^ NONE) != 0` 67 (178 B),
 // `~index` 67 (178 B), `index > NONE` 45 (181 B), `(dword)index < 0xffffffff` 45 (181 B); each retest stays in the code,
 // none is folded after the lookups are merged. Body unchanged.
+// M3 lane 5 r266 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout unless noted; control 8; R =
+// retail's shape, no second store, plain index, re-measured 77 at 160 B; F = the field-read form with the store and
+// attach through 0xbb780, re-measured 67 at 176 B; S = F with the entity's first field read into a local, stored back
+// and passed to 0xbb780, re-measured 39). The link store as a 4-byte record assignment on R (the object's field and
+// the entity's first field viewed as a one-long record) 77 (R's code: a record copy of one long is no barrier between
+// the lookups); the header test through a by-value one-pointer view of the table's data on F 67, through a by-value
+// one-pointer view of the table pointer on F 67, the data view on S 39 (each the base form's code: on the field-read
+// forms the by-value copy is merged, where on R it gave the reload, lane 10 r121's 42). 0xbb780 reading its own index
+// parameter once through its address: R 77, F 67, and 0xbb780 itself 14 (47 B: the index leaves EAX for the stack).
+// 0xbb780 reading its own value parameter once through its address (0xbb780 MATCH): R 77; F 39, S's code exactly
+// without the stored-back field (retail's head to +0x3a, both indexes masked again from EAX, but the data pointer
+// held in EBP across both lookups and the entity's first field read ahead of the object lookup, where retail reloads
+// the data through the kept table pointer and reads the field after it); both parameters so 39 (0xbb780 14). On that
+// value-address form, the seven mixes of the local and the entity's field for the NONE test, the header test and
+// 0xbb780's index: 77 (160 B) for every mix that reads the local anywhere, 39 with the field at all three. The object
+// read's mask taken on a widened index (`(dword)((__int64)object_index & 0xffff)`, meant to keep the two index
+// expressions apart without the movzx): signed 42 with the second store and 77 (160 B) without, unsigned 42 and 77 (the
+// wide mask folds to the plain one and is shared); a 64-bit `% 0x10000` with the store 90 (195 B, real code); the index
+// through a short widened again with the store 8 (same code). Body and 0xbb780 unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
