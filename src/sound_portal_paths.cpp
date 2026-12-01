@@ -349,6 +349,11 @@ __forceinline long portal_path_gain(real distance, real range)
 // limit as `count > 64 ? 64 : count` 287; the distance as the travel plus the disk distance added in a second statement
 // 287; the seed's sound index named once for the four seed stores 360; the fill loop's reset ahead of its order store
 // 290; both range tests written with the limit on the right 287. Still BLOCKED-BY 0x14b240's write summary.
+// Selecting the endpoint by a conditional value, separate arms, an advanced endpoint pointer,
+// or a first-endpoint default scored 326, 358, 356 and 357. All four give the starting cluster
+// EBP and move the first difference to +0x28, where the cluster-table load still differs.
+// Prefilling distances, sort ordinals, or both scored 642, 686 and 662. Filling missing
+// distances and sort ordinals in separate passes after the walk scored 337.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
