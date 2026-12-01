@@ -1051,6 +1051,41 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // through a by-value accessor for the pass lookup, for both lookups; the pass lookup through a named pointer to its
 // table entry. The pass tag bound as a `long const &` to an accessor's result 59 (first +0x50: arg_3 then loads into
 // EBP); the pass lookup's masked index so bound 59 (the same code). Body unchanged.
+// M3 lane 16 r201 (fast with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117; body unchanged): the
+// group test reading the instance at each use (no instance pointer) 165 (first +0xe); the stage block's element 0 read
+// through its data pointer directly 117 (same code); the +0xd8 flags read after the vertex search 132; the flags read and
+// the search both ahead of the context's first store 147; the flags read between the two cache tests 149 (0x224d90 36).
+// M3 lane 16 r204 (fast with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117, aligned 56; body unchanged): the
+// head and stage ranges read as a 9-bit bit-field of a word record 117, the stage alone 117; the block-element accessor
+// as a pointer set and then advanced (`element = address; element += index * size`) 117; typed reference-returning
+// element accessors (plain forced inlines) with by-reference readers 117, with the members read in place 117 (same
+// code each: all of these fold); a typed block template with a reference-returning `operator[]` and member readers 117
+// at 545 B (the template operators stay out of line even when forced inline: three calls), with the pass tag masked by
+// a member reader 156 (556 B). Ranking read, main against the in-place fallback mask: the block pointer is 8 x n(head
+// block) = 104; the tag table is 2 x n(entry) + 2 x n(fallback) + 6 x n(head) - 1, 101 on main and 105 with the mask
+// (the 0xffff constant is then one more candidate in the entry and fallback blocks), so with the mask the table is
+// coloured first and takes ECX (the 152 form). One more candidate referenced in the head block puts the block pointer
+// first again (112 against 111); the reference chain's bound elements supply three (128 against 123), which is why the
+// chain keeps the table in EDI.
+// M3 lane 8 r256 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117). The lookup as
+// one local record whose fields are the chain's values, as the matched 0x4b2d0 and 0x16610 write the same chain (tag
+// instance, parameters, the fallback tag's data, the template, tables, entry, range, pass entry, pass definition,
+// records, record, program definition), with the four cache zeros after the material lookup: 91, first +0xec, the
+// whole head then retail's code (in-place fallback mask with the table in EDI, arg_3/arg_4 in ESI/EBP, the unfused
+// stage load, the dead pass `lea`, the material definition in EDI); not kept: the fields are one-use named parts
+// (held as a patch). Steps: the record with the fallback inline 116, the zeros moved 111, 0x4b2d0's field order 111;
+// the record filled by a forceinline helper taking the indices by value 96, `program` set just before 0x1c590 74, the
+// program definition a field 41, the fallback tag's data a field 39 (only the late +0xd8 read left). The late read
+// on these forms 60-82: arg_0 then ranks under local_11 (124 vs 148) and arrives on the stack (0x224d90 36); the tag
+// field read twice in the head (one arg_0 reference more, as in the old chain) 138 vs 146; the program bound as
+// `long const &` to its field (a candidate in the draw block, as retail's `mov esi,[esi+0x100]; mov eax,esi` shows)
+// 144 vs 148; without the template field 142 vs 142 (a tie, local_11 first) and the template pick moves to ECX;
+// without the pass-definition field arg_0 ranks first (140 vs 136, 0x224d90 MATCH, the late read exact) but the head's
+// picks move, 38. A forced-ranking search on the tie form: local_11 in EBP for EBX gives 2. Not moving the two ranks:
+// local_11's load and `+ 0x1c` split (named, const reference, two statements), the value cache's method 0x173c10, a
+// named cache pointer, a named row pointer, the 0x1bbf0 tag bound, the flags read through the context's stored
+// pointer, the tag re-read in the fallback (62) or in the call arm (86: a real reload), the vertex declaration as a
+// record field 144 vs 148. Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

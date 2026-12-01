@@ -1424,6 +1424,35 @@ void function_143250(
 // and s35_r2_r3_r3 842 (frame 0x2fc each), `r6_r4` after `r4_r2` 1446, `r5_r1` ahead of `s105_s2` 717 (same code),
 // `s7_s105` after `r6_r4` 712. A search on the 712 form over the products whose first definition comes in another
 // order than retail's (each moved next to its retail neighbour, 28 forms) found only the 710. Body unchanged.
+// M3 lane 16 r201 (fast screen with 0x143250, MATCH each run; control 939; body unchanged): the band-three 1/14 factor as a
+// file-scope named constant 939, the 1/28 factor named 939, both named 939 (the named constants fold, same code; retail
+// keeps 1/14 in XMM5 from entry 23's last term through entry 25); entry 24's cube as a named product just above it 939;
+// entry 24's 1.5 factor written first 939 (same code each). Reading: per-cell reference counts over the scalar homes
+// differ by more than one split (ours-only cells 3, 6x3, 7x3, 9; retail-only 2x2, 4, 5x3, 8, 10x2, the same 718 references),
+// so the extra retail cell comes with several different slot joins, not one value kept apart.
+// M3 lane 7 r244 (fast screen with 0x143250, MATCH each run; control 939, frame 0x2fc, aligned 777, 214 with stack offsets
+// masked; body unchanged). Aimed at round 175's reading that retail copies the fresh s35 * r2 product into a second
+// register and multiplies the copy by r3_r3 (the value then keeps a cell of its own, the missing frame word): a second
+// local with the same `s35 * r2` initialiser. Beside the first and read by the r3_r3 product 1389 (10786 B, frame
+// 0x2fc, masked 218); declared ahead of the first 1389 (same code); declared just ahead of the r3_r3 product 1389 (same
+// code); beside the first and read by the r4_r4 product 939 (same code as main: the two fold); declared first and read
+// by the r4_r4 product 939 (same code); read by both square products with the first left for entry 27 1388 (10786 B).
+// The copy that appears is not retail's and the frame stays one cell short.
+// M3 lane 4 r279 (fast screen with 0x143250, MATCH each run; control 939; body unchanged). Reading from the allocator's
+// frame view: homes are packed in one list (size, then reference count, ties by the point an object reached its
+// count), and each object joins the newest home it does not interfere with. The band-2 products that band 3 forms
+// again are shared temporaries whose second reference is band 3's declaration, so band 3's declaration order picks
+// which band-3 product's home each joins. On r271's 710 form (held as a patch): `r4_r1` moved after `r3_r1_r6` and
+// `r6_r6` after `r3_r0_r7` 710 (same score; every shared temporary then joins retail's home); with `r2_r1` ahead of
+// `r5_r4` 712; with `s105_r0_r0_r6` back ahead of `r1_r0_r7` 815 (one cell short again); that with `s105_r1_r1_r6`
+// after `r7_r7_r0` 712; that with `r7_r7_r0` ahead of `s105_r1_r1_r6` instead 442 (10773 B, frame 0x300, first
+// difference +0x117; every frame cell holds retail's values; held as a patch, declaration moves are match-only). Left
+// on the 442 form: instruction order only (34 of 1769 instructions differ as a multiset): retail runs the shorter of
+// two independent product chains first and places several matrix stores later, and keeps the 1/14 factor in XMM5 over
+// entries 23 to 25.
+// On the 442 form: band 2 naming its `r6 * r4` product 1028 (10736 B: one more local repacks the frame); the 1/14 factor
+// as a local for entries 23 to 25 1028 (10736 B, the same repacking); entry 10's left part written with `s5_s15`
+// first 442 and entry 0's sum written `r3 * r1` first 442 (same code each); band 3's entry 8 as one sum 1185 (10750 B).
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {

@@ -1143,6 +1143,56 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // folded, a jump-padded loop head, the rotations' operand sides and the tail); two returns with `local_13` at function
 // scope alone 266 (2888 B, aligned 67); the earlier held lead (`local_6` first and `local_13` at function scope) rebuilt
 // on this main 314 (aligned 87). Leads only: both moves are declaration moves past stores, kept only with a match.
+// GA39 (29 valid fast trials across 2 batches with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0=567; control 265 at
+// 2889/2886 B, +0x1d; body unchanged): on HEAD (265), `vector3f_assign(arg_3, 0, 0, 0)` 265 (same code), tail `k, j, i`
+// dots 277 (`mk=88`), explicit `local_5` assigns 416 (`667/667`), explicit `local_14` assigns 448, tail `*arg_3` copy 669,
+// `*arg_3 = *g_4687a4` 697, direct 3-term tail sums (either order) 698. On the 76 lead (rebuilt 76 at 2888/2886 B, 667/667
+// insns, +0x91, al=140, mk=35): `arg_3` scalar locals 78, tail `k, j, i` dots 97, `3scales+2adds` 266 (no `k_real_max` 583
+// at 2886 B), `scale+add_scaled+scale+add` (with `local_t` or reusing `local_18`) 451 (al=117, matches final 28 tail insns
+// verbatim; no `k_real_max`/no `OBJECT_DATUM_GET` 551 at 2886 B), direct 3-term tail sums 438, `*arg_3` copy 314, `local_19`
+// default-then-if 373 (exact 2886/2886 B, fd=+0x297), `cross3f` at cross 1/2/3 279 each, `*arg_3 = *g_4687a4` without
+// `k_real_max` 681; ray-rank probes: `local_20 = 0.f` before `local_19` for all 4 rays 316, split (rays 0/1 on pre-`local_19`
+// `local_20 = 0.f`, rays 2/3 via helper) 450 (confirms retail's exact `mulss` order in all 4 rays, shifts `[esp+0x10]` to
+// `[esp+0x14]`), reusing `local_4` for rays 0/1 451, helper `*arg_3` mul 315.
+// M3 lane 6 r257 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265; body unchanged).
+// Reading: the side vector's three reloads at the end of the fallback arm are join reloads, which the allocator emits
+// in ascending split-piece number (ours i, k, j; retail k, j, i), so declaration order cannot move them. On the 76
+// lead (rebuilt, 2888 B): the side vector declared after the two axis pointers 76 (same code); the fallback arm's
+// pointer assignments swapped 78; the side fallback as `vector3f_assign` from the global's members 573 (2903 B); the
+// tail's third column as `vector3f_scale` into the cross local plus `vector3f_add` 451 (2893 B: the extra inline
+// instance renumbers symbols, so the first cross's operand order moves), that with the side vector after the pointers
+// 451, with the point array back in the block 208 (2893 B).
+// M3 lane 11 r182 (fast screens with the same peers; control 265, the 76 lead rebuilt 76 at 2888 B): on the lead, the
+// two side-vector corners computed first 101; the tail's sum started from the side vector's term (retail's add
+// operand order) 308 (2866 B); the tail's three rows written out in retail's term order 544 (2861 B). On main: the
+// output zeroing as one chained assignment 448 (2893 B); the no-hit constant as a named file constant alone 265
+// (same code). Body unchanged.
+// M3 lane 14 r172 (h2m fast with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Retail keeps the
+// success byte in memory from the entry store and returns `mov al, 1` on the inactive path (the known-true value
+// rematerialised); ours keeps that entry piece in BL. Forms: the ray loop as a plain `for (local_17 = 0; local_17 < 4;
+// local_17++)` 681 (2829 B); the active test as `0.0f < local_2->field_48` 265 (same code); the hit flags declared ahead
+// of the minimum 265 (same code); the output zero stored after the hit flags 265 (same code); the success flag declared
+// after the object and tag lookups 276 (2875 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading: retail
+// negates a fresh read of the half width for each of the last two corners (`xorps; subss [ebp+0x14]` twice), so its
+// corner stores are in the alias group of the tag-block loads, which needs the point array's block open where the
+// tag-block pointer is formed. Scope forms: the point array at function scope alone 539 (on this body); the ray vector
+// declared outside the ray loop 265 (same code); the three basis vectors at function scope 265 (same code); the root
+// output declared first in the steering block 265 (same code). The active arm's up pointer assigned before the forward
+// pointer 618 (2910 B).
+// M3 lane 12 r206 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265, aligned 204, 90
+// with registers masked). Rays: the operand ranks on this body are the four helper roots at symbols 480, 481, 484 and
+// 487 against the angle limit at 208, so each product is root x angle; retail's rays 0 and 1 are angle x root. Helper
+// forms (the root's symbol was the idea: a result variable that the two plain assignments could share): the helper's
+// clamp result stored back into its root local and returned 613 (2877 B, aligned 205: the output-fraction block
+// changes, the two ray products do not); the result in a second named local 613 (same code); the product named ahead
+// of the clamp 265 (same code as the control); a local started from the limit and multiplied by the root 265 (same
+// code); the root written through the out pointer and read back for the product 466 (2866 B). The root output
+// declared ahead of the two totals 265 (same code). Re-measured on today's body: two returns 627 (2878 B, first
+// +0x40, aligned 177); two returns with the point array at function scope 266 (2888 B, 667/667 rows, first +0x91,
+// aligned 98, 50 masked), that with the result-variable helper 616 (2887 B). Reading of the entry: retail pushes EBX
+// and ESI only inside the active block and stores the flag's 1 as an immediate, so its flag has no register piece at
+// entry; the inactive path's return is the literal there (two returns give exactly that).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

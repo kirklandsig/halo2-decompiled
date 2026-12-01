@@ -921,6 +921,37 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // 353/367, +0x147), hoisting the SSE `y * cos` product before `jne` and placing unity in XMM2 without a helper, but not
 // kept (match-only one-use locals, store/condition order and element reread; loop-head `fstp; fld`, `cos * y` operand
 // order, second normalizer store order and tangent dot order remain).
+// M3 lane 3 r322 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305; body unchanged): the loop
+// distance's sum written y term first 305 (same code: ours still forms dy first on x87 where retail forms dx first,
+// and the order does not follow the spelling); the ratio clamp against `1.0f` 365 (1717 B, first difference +0xab);
+// the arccosine clamp against `1.0f`/`-1.0f` 385 (1692 B); both 398 (1685 B); the facing test against `0.0f`
+// re-measured 361 (1740 B).
+// M3 lane 4 r274 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305): both near-arm sine selections
+// with the condition inverted 307; the near rows' x value named beside `turned_y` 305; the near arm's cosine, sine and
+// turned y declared together at its top 305, with the named x row 305; the side flag written `1 == local_7` 305 (same
+// code each). Body unchanged.
+// M3 lane 11 r183 (h2m fast with 0x298c30 and 0x29a190, both MATCH unless noted; control 305, aligned 257, masked 166
+// of 420 rows). GB r33's lead rebuilt 248 (1738 B, aligned 73, masked 38). On it, one remaining difference at a time:
+// the emitter's angle parameter as a const reference 244 (1734 B, aligned 69: the angle is then copied as an integer and
+// compared from memory as retail does); the distance kept as a double for the near test with a real copy for the rest
+// 276 (1725 B); the distance's `(real)` cast dropped 248 (same code); the x and y deltas named (double) with the sum
+// written y squared first 233 (aligned 63: dx is then formed first and dy squared first, as retail; with the unnamed
+// sum written y term first 244, dy still first); named deltas with the double distance 245 (1726 B, aligned 63); that
+// with the reference angle 249 (1722 B, aligned 59, masked 30: retail's `fstp st(2); fstp st(0); fst` head, but the
+// distance, cosine and wrapped-angle cells then sit at +0x14/+0x18/+0x1c for retail's +0x1c/+0x28/+0x14); on that the
+// cosine and sine locals declared at the function's top or the loop body's top 249 and the y row written trig value
+// first 249 (same code each); the facing y read into a local ahead of each quarter turn's cosine 422 (0x29a190 684:
+// the incoming registers change), read once at the near arm's top 234 (1734 B, aligned 60); `y * cosine` staged ahead
+// of the side test 464 (0x29a190 684). Best: the reference angle with the named deltas 229 (1734 B, first difference
+// +0x194, aligned 59, masked 31; held as a patch, match-only like the lead). Left on it: the near arm's `y * cosine`
+// (retail loads the facing y into XMM1 ahead of each cosine store and multiplies by the cosine's cell; here the
+// cosine is loaded and multiplied by the field, and the facing y's field load carries the lowest rank a leaf can
+// have, so only a local copy of y comes first), the second normalisation's in-place scale, the far arm's tangent-dot
+// register pair, the ordinal store's place and the loop pad. Body unchanged.
+// M3 lane 4 r279 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305): the side flag written
+// `local_7 != 0` 303 (1728 B); the facing dot written x term first 305; the far arm's delta and the target point each
+// set member by member instead of an aggregate initialiser 305 and 305 (same code each); the arccosine clamp's `else
+// if` as a second plain `if` 330 (1740 B). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

@@ -882,6 +882,42 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the field (the busy sibling's arm spelling with the cache block kept) 27 (same code); the count stored after the block
 // read with the time fix through the field and no time pointer 79; the time test as the sibling's age (object time
 // minus block time, tested against zero) 59.
+// M3 lane 12 r201 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27; still BLOCKED-BY 0x223e00): the loop's
+// release arm as a new forceinline helper taking (block, block index), called with the field read, 27; the same helper as
+// a plain static inline 27; the guard's physical block local declared above the guard 27; the guard's block named in a
+// local for the test 27; the time fix through a `long &` bound to the physical block's time 27 (same code each).
+// M3 lane 13 r171 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the loop arm's base from the guard's
+// physical block local 87 (248 B: the pointer is kept across the busy calls); the release base named before the linked
+// test 27 (its loads sink into the arm); the linked test as `local_1 && local_1->runtime_linked` 45 (269 B); the arm as
+// `if (!linked) continue;` then the call 27; the base as `g_4e6494 + (offset << page_shift)` 27 (same code each but the
+// first and third). Still BLOCKED-BY 0x223e00.
+// M3 lane 13 r173 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27). HELD (held as a patch, code back to
+// main; needs the user's OK: a new one-member record type): the loop's linked test reading `cache_block->block` plainly
+// and the release call's group read through a file-local inline accessor that returns the cache block's block pointer as
+// a one-pointer record by value (`cache_block_group(cache_block).group`) MATCH, in the fast check of all 16 functions of
+// this file and in a full check (0x12e290 gained, nothing lost). The record copy is not merged with the test's read, so
+// the test's block goes to EDX and the copy is forwarded as retail's `mov esi, edx` after the page-shift read; the tail
+// then matches as it stands. Retail shows no store and reload of the pointer, so the form is the user's decision. Also:
+// the block local kept for the test with the record read for the release MATCH (same code); the record read named in a
+// group local inside the arm MATCH (same code); the record read at both the test and the release 30 (267 B, two loads);
+// the record read at the test with a plain read for the release 38 (268 B).
+// M3 lane 16 r207 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the tail's pointer formed offset
+// first (`pointer_offset + (byte *)block`) 27, as `&((byte *)block)[pointer_offset]` 27 (same code each); the loop's
+// release address named at the top of the loop body ahead of the count's store 90 (271 B: the address is held across
+// the busy calls); re-measured: a group local inside the tail's arm 27, a physical block local inside the release arm 27.
+// M3 lane 1 r188 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH; control 27). Allocator reading: retail's
+// tested block is a one-block scratch value in rotation (EDX) and the argument a second load that a late pass turns
+// into `mov esi, edx`; here every second read the optimiser can see through joins the tested value before allocation
+// (one candidate with three references, ESI by its argument preference). Forms for the release call's group, the test
+// keeping the block local: a 64-bit read of the field truncated back to a pointer (the form that matched 0xbd090's
+// index) at the field's address 27, at the cache block's byte offset 27, through a byte-pointer cast of the field's
+// address 27, named in a long first 27, with the test reading the field 27 (all the same code as the base); a 64-bit
+// read of the job and block fields shifted down 32 bits, signed or unsigned, 126 (298 B: a real 64-bit shift), with
+// the test reading the field 126; a 4-byte `memcpy` of the field into a group local 27 (same code); round 85's field
+// pointer taken before the loop re-measured 14 (266 B), with the wide read through that pointer 14, with the group
+// and the base named in that order in the arm 14 (same code each: the arm's own load still follows the pool data load);
+// the roles reversed, the linked test through the wide read with the argument reading the field 27, with the block
+// local kept for the argument 27 (same code as the base).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

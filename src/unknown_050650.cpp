@@ -1185,6 +1185,44 @@ struct s_collision_result_buffer_1697c0
 // out 239; all match-only (the wrapper's body by hand), a lead. A forced-ranking search on the 124 form found no single
 // decision below it. Also `best_fraction < fraction` 239 and `0.f < best_fraction` 239 (same code); a named ray-length
 // constant 294 (1440 B).
+// M3 lane GA r38 (31 valid untried fast trials across 3 batches with 0x297660/0x297a50/0x2980d0/0x24590 MATCH, 0x297d30 23
+// unless noted; control 239 at 1427/1423 B, +0x31; body unchanged): clean trials without reused trig locals (direct in-place
+// wrapper removal 256, 0x297d30 147; cross-TU rotate_direction direct/reused 787, breaks 0x297660; header normalize3d +
+// best_direction first + NONE before ray 265; early-return norm + best_direction first + NONE before ray 244) all tie or
+// regress. Match-pursuit leads on reused/separate trig pairs (not kept without a byte match): reused sine/cosine +
+// best_direction first + NONE before ray 122 (1427 B, +0x89; with dot3f normalizer 122, with early-return norm 248 at 1423 B,
+// with dot3f in rotate_in_place 124 at 1423 B breaking 0x297d30 to 144, with axis_rotation.h 253); reused sine/cosine +
+// header normalize3d + best_direction first + NONE before ray 124 at exact 1423/1423 B (matches the entire 48-ins yaw
+// rotation 1-to-1 in opcode/operand order and the entire 92-ins tail verbatim; cosine-declared-first 124); separate
+// pitch/yaw trig pairs + single-exit normalize3d (or single-exit magnitude3d normalizer, z-prefixed names, scoped blocks,
+// or pitch-local/yaw-wrapper) 153 (1427 B, +0x3f: reproduces retail's exact {draws, pitch_sine, yaw_cosine} vs
+// {pitch_cosine, yaw_sine} transfer-slot swap, only magnitude coalesces with the wrong slot); separate/scoped/asymmetric
+// trig pairs on actor_looking_normalize3d 246/246/246/246/253 (1423 B); single reused sine/cosine 248/129.
+// M3 lane 2 r166 (fast screen with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH, 0x297d30 23; control 239): the
+// fallback test written `best_fraction > 0.f && !clear` 239; the collision buffer, the candidate or the ray declared at
+// function scope 239/239/239; the pitch axis length named before its zero test 239 (all the same code). Re-built lane GA
+// r38's lead (one reused sine/cosine pair at the call site, the header normalizer, the best vector first, the collision
+// index before the ray) 124 at 1423 B: the head is then a pure register renaming (zero XMM1 for retail's XMM2, the pitch
+// axis j XMM2 for XMM1, i XMM7 for XMM5) and the yaw trig homes are swapped; a forced-ranking search of 24 single
+// decisions on it gives 103 at best, so it stays a lead (match-only: the wrapper's body by hand). Body unchanged.
+// M3 lane 11 r185 (fast screen with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH, 0x297d30 23; control 239): the pitch
+// axis by aggregate initialiser 269 (1430 B); the collision index stored ahead of the ray's scale 239; `result = true;`
+// ahead of the output copy 239; the fallback test nested (`if (!clear) { if (best_fraction > 0.f) ... }`) 239; the
+// collision arm tested `!clear` first with the success in the else 239 (the 239s the same code). Allocator reading
+// (SSE registers): the pitch axis's j value lives across the whole loop (B2..B11, 458) and is coloured after the rotation
+// block's temporaries (828 and below), which already hold XMM0-XMM5, so it takes XMM6 where retail has XMM1; the zero
+// (32, B1..B2) then finds XMM1 free (retail XMM2). All restored.
+// M3 lane 5 r264 (reduced-image screen with 0x297d30 (23), 0x297660, 0x297a50, 0x2980d0 and 0x24590 (MATCH); control
+// 239): the in-place rotation helper returning its vector 239; the pitch axis declared ahead of `clear` 239; the
+// attempt counter declared at function scope with the flags 239 (the three the same code); the pitch-axis normaliser
+// test as `<= 0.f` 219 (not closer: comiss/jb for retail's equality test, the prologue reorders, first difference
+// +0x6); the fallback copying the best direction out and normalising the output in place, re-measured, 344 (1396 B,
+// 0x297660 4). Body unchanged.
+// M3 lane 16 r208 (fast screen with 0x297d30 (23) and 0x297660 (MATCH); control 239): both draws passing the file and
+// line (as other callers of the random range do) 239 (same code); the hit fraction read as a typed member of the shared
+// collision result (a header field at +4) 295 (1439 B, first +0x2); `result` declared last, after the pitch axis 266;
+// the header normalize3d at the success and fallback normalizations only 239 (same code); the rotation wrapper passing
+// the float overloads of sine and cosine 242 (0x297d30 145). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2470,6 +2508,61 @@ struct s_actor_looking_structure_view
 // to forward declared ahead of the candidate array 142 (928 B); the clear as `forward.k = 0;` 23 (same code); the angle as
 // `(real)(i * 0.785398185)` (a double product) 150 (928 B); the angle wrapper passing `(real)sin(angle)` and
 // `(real)cos(angle)` straight to the in-place helper 23 (same code here; 0x296e60 269). Restored.
+// M3 lane 14 r167 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched throughout; control 23): the
+// trace distance read into a named real before its 0.2 product 69 (first difference +0x55); the normalized length named
+// before its test 144 (928 B); both 141 (927 B); the in-place helper's rows written scalar-first (`cosine * vector->i`,
+// `sine * cross_i`) 23 and its projection written versine-first 23 (both the same code). Diagnostics: one unused
+// initialised long at the top 33; a no-op `* 1.f` on the angle 132 (928 B). Restored.
+// M3 lane 8 r250 (fast screen with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the direction
+// counter declared ahead of its for statement 23; the best index and best score declared ahead of the candidate array 23,
+// best score first 25; the structure view read ahead of the actor lookup 40 (first +0x1b); the angle written
+// `0.785398185f * (real)i` 23. Lane 3 r277's merged helper (sine, dot, cosine) re-measured on today's 0x296e60: this
+// function 6, 0x296e60 239 -> 295 (1439 B), so still not kept. Restored.
+// M3 lane 2 r165 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Rank reading:
+// the score's three products sort by forward's member symbols (k numbered at its clear, then j and i at the score), so
+// any spelling that mentions forward's members directly keeps i, j, k; retail's i, k, j needs j numbered ahead of k.
+// Forms: each score product wrapped in a `(real)` conversion 62 (diagnostic); the score as `dot3f(&directions[i],
+// &forward)` with the clamp as an if and `score = fraction * score` 128 (928 B); the i term first, then `+= k + j` 124
+// (928 B); `i + (k + j)` in one expression 142 (928 B); no `structure` local (the global read at the count and the
+// pointer) 144 (927 B). Restored.
+// M3 lane 15 r161 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the pathfinding
+// pointer through 0x298c30's file's existing forced-inline structure getter (declared here) 37 (first +0x55); a pointer to
+// the actor's location for the sector index, origin and output index (seven uses) 243 (899 B); the result declared after
+// the pathfinding lookup 32 (first +0x30); the loop test written `i != 8` 60; the selected direction bound by `vector3f &`
+// 23 (same code). A const pathfinding pointer does not convert to the header overload. Restored.
+// M3 lane 6 r260 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Retail's
+// products pair the up axis's j with the candidate so that the candidate's k comes ahead of it and the candidate's i
+// and j behind it, so the score was written to set the candidate's k (or j) apart in a statement of its own: the k
+// product first, then `+= j + i` 142 (928 B), then `+= i + j` 142 (928 B); the j product first, then `+= i + k` 128
+// (928 B), then `+= k + i` 128 (928 B). Lane 3 r277's merged helper (sine, dot, cosine) re-measured 6 with 0x296e60
+// 239 -> 295, and on it the k product first then `+= j + i` 56, then `+= i + j` 56, the j product first then
+// `+= i + k` 60 (0x296e60 295 in all three). Restored.
+// M3 lane 4 r277 (fast screen with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the first trace's
+// blocked byte named in a bool before its test 33; the loop bound written from the candidate array's element count 23
+// (same code); the pathfinding pointer chosen inside the outer test 94 (first +0xb); the selected test as
+// `dot3f(&forward, best)` 23; the structure view as a pointer to const 23 (both the same code); re-measured: 0x2105b0
+// writing into the specification's vector 154 (909 B), the fraction set by if/else after the trace 144. The shared
+// in-place rotation spelled as the Halo CE rotate-about-axis routine (projection from `dot3f(axis, vector)`, cross terms
+// axis-first, rows cosine-first) 144 (925 B; 0x296e60 239 -> 249), the same with the dot written out 23 (same code).
+// Restored.
+// M3 lane 2 r170 (fast screen with 0x296e60, 0x297660, 0x2980d0 and 0x24590; control 23). Rank reading of the rotation's
+// dot: the three candidate reads (through the loop's walking pointer) share one rank and the three up-axis reads take
+// three others, so every product puts the candidate first; retail's axis-j-first product needs the axis j to rank
+// above the candidate and the candidate's k above the axis j. Forms: the candidate through a named `vector3f *`
+// pointer for the copy, the rotation, the trace and the score 139 (first +0x53); the fraction initialised ahead of the
+// candidate copy 23 (same code); the clamp as an if with `score *= fraction` 141; the candidate array declared at the
+// function's top 23 and the trace record there 23 (same code each). Diagnostics: K unused initialised longs at the
+// top, ahead of the candidate array or at the loop-body top give 33 for K = 1 and 23 for K = 2 to 8 at all three
+// places, so these ranks do not follow the source symbol count. Restored.
+// M3 lane 15 r165 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Rank reading on
+// lane 3 r277's merged helper (rebuilt 6, 0x296e60 282): in the last sort every candidate member ranks level with the
+// axis j, so the three products that pair them keep the order the first sort left; in the first sort the members
+// reached through the helper's two pointer parameters rank by the parameter's number plus twice the member offset,
+// which puts the axis j above the vector's k, and retail's `v.k * axis.j` needs the vector's k above the axis j while
+// the axis j stays above the vector's j: two pointers numbered apart cannot give both. Forms on that lead: cross i's
+// second product written axis j first 6, cross k's first product written so as well 6 (same code each: the written
+// order does not reach these ties); the helper's parameters axis first 17 (the ties flip, and the vector's j then
+// leads the dot's j product); cross i's k read through a pointer to the member 145 (928 B, diagnostic). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

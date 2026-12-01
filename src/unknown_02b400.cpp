@@ -443,7 +443,23 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
-// Score 221 in a full build with stand-in SDK headers (was 256): up is the shared cross3f of right and the forward
+// score 206 (was 221): the cutting plane's distance is now accumulated on the member in three statements (221 -> 206
+// in the plain check). Held lead (layout flipper): right through the existing cross3f_staged of the forward and up
+// vectors and backward through the existing vector3f_negate_ab of the forward vector (this body writes both out)
+// 137, with the accumulation 122, at 1278 B in the plain check, but the full check then loses the matched 0x1c4590
+// (0 -> 5) and 0x24cf66 (0 -> 2), so main's hand-written right and backward stay. Still differs from +0x11 (the right
+// vector's three components take xmm0..xmm2 in another order; the helper form fixes that and leaves +0x28a: the bounds
+// copy and the half sizes interleave in another order, the near-plane block's registers, retail keeping the plane's
+// i, j, k, d in xmm2, xmm3, xmm0, xmm1, and the scaling's shared factor). Tried (M3 lane 15 r158, plain check; the
+// reduced image builds this body differently; a forced-ranking search over 40 single decisions on the helper form,
+// with its callees kept, finds nothing below 122), each on the helper form: the half sizes computed before the bounds
+// copy 123, 107 with the next two (lead, not kept: a statement order); the fabs sum written i then j 136, 121 with the
+// accumulation (gain under the bar); the plane rotation through the existing matrix_transform_vector with its header
+// included earlier 147 (first +0x30: the earlier include flips the second cross product's operand order); the bounds
+// typed as the existing box2f and copied by aggregate assignment 122 (same code); the flip through
+// vector3f_negate_ab on the plane's normal 124; the near-plane branch storing d first 122; the scaling written
+// `reciprocal * plane.i * scale` 122 and as `*=` 122.
+// Earlier 221 in a full build with stand-in SDK headers (was 256): up is the shared cross3f of right and the forward
 // vector (retail loads each field and multiplies by a register), and the half sizes multiply size by scale.
 // Roasted-Codes (draft #1563, released 2026-11-27; body left as above, 221 at 1278 of 1278 bytes): the half sizes
 // computed before the bounds copy, the fabs sum written i then j and plane.d accumulated on the member in three
@@ -453,6 +469,38 @@ struct s_2fd90_projection
 // stable base. A fixed two-component plane-scaling loop (reduced image) 102 at 1279 B, 105 on the member-accumulator
 // base: it puts i before j and worsens the prefix and output stores, where retail wants j first with the reciprocal
 // as the destination. A whole-image permuter run from the 191 form (141 tries) found nothing lower.
+// M3 lane 5 r259 (H2M_FAST; plain where noted): right through the existing cross3f of the forward and up vectors and
+// backward through the externally linked vector3f_negate of src/unknown_0b7740.cpp 122 at +0x28a in the plain check,
+// 0x1c4590 and 0x24cf66 still matched; through the header's vector3f_negate_ab instead the same 122, but the plain check
+// then loses 0x1c4590 (0 -> 5) and 0x24cf66 (0 -> 2) (a new header-helper instance in this file). Held under the layout
+// flipper rule (which of the two helpers is called would be chosen by the flippers), so main's hand-written right and
+// backward stay. On the 122 form the allocator ranks right.i, j and k equal (164) and colours them in creation order;
+// retail's colours need right.i coloured last, which cross3f gives. It still differs from +0x28a: the bounds copy and
+// the half sizes interleave in another order, the near-plane block's colours and its sum's operand order (retail keeps
+// plane.d as the destination), and the scaling block. Also tried: right through cross3f alone 216 (colours retail's,
+// three products load the other operand first), with the `f` pointer as cross3f's first operand 204, `f` for both
+// crosses 288 (1258 B), named `forward` for both 288; with 1-7 unused initialised locals (diagnostic) 202, 198, 194, 194,
+// 194, 196, 198; that with 1-3 redundant parentheses on backward's first negation 194 each; the vector3f_negate_ab form
+// with 1-7 unused locals (diagnostic) 122, 122, 124, 126, 146, 140, 126. On the 122 form: the near-plane else arm's
+// zeroes as two statements 126, chained j first 126; plane.d's last two products written plane first 122 (same code);
+// the cutting plane read k, j, i 128; the fabs sum written i then j 121.
+// M3 lane 6 r258 (fast screen with the callees 0x2fb70 and 0x141590 listed, which reproduces the plain 206; 0x1c4590 and
+// 0x24cf66 still MATCH): right through the existing cross3f with the `f` pointer as its first operand 204 (re-measure),
+// through cross3f_staged the same way 204, through cross3f of the view's forward and up 216 (right's colours become
+// retail's; the j and k products then load up first where retail loads forward); `f` used for every forward read
+// (both crosses and backward) 288 (1258 B); backward as a copy of the forward vector negated in place 340 on the
+// cross3f form, 349 on this body (1305-1308 B, the copy goes through memory). Body unchanged.
+// M3 lane 3 r326 (h2m fast with 0x2fb70 and 0x141590; control 206). The held helper form re-measured 122 (aligned 93,
+// first +0x28a; the reduced image needs a function of 0xb7740's file listed, or the negate stays a call: 315). Forms
+// on this body: the scaling's shared factor named once 206 (same code); the scaling written `scale * reciprocal *
+// plane.i` 206 (same code); the near-plane else arm storing d first 206 (same code); the cutting plane's fields read
+// at each use with no i/j/k locals 244; the far distance read after the reciprocal 206 (same code).
+// M3 lane 6 r263 (h2m fast with 0x2fb70 and 0x141590; control 206). Allocator reading: right.i, j and k rank equal (164)
+// and colour by creation stamp (i 75, j 68, k 62: the first statement is stamped last), so i takes XMM0; retail needs
+// j, k, then i (XMM0, XMM1, XMM2). Forms: the `f` pointer for every forward read of right 206 (same code); an up
+// pointer for right's up reads 208, with the `f` pointer for every forward read 208; right's rows written j, k, i 206
+// (the schedule follows the statement order, so the rows move with the colours); the forward read directly in every
+// row (no pointer) 208.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -491,7 +539,9 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
         plane.i = inverse->up.i * k + inverse->left.i * j + inverse->forward.i * i;
         plane.j = inverse->up.j * k + inverse->left.j * j + inverse->forward.j * i;
         plane.k = inverse->up.k * k + inverse->left.k * j + inverse->forward.k * i;
-        plane.d = cutting_plane->d * inverse->scale + inverse->position.z * plane.k + inverse->position.y * plane.j + inverse->position.x * plane.i;
+        plane.d = cutting_plane->d * inverse->scale + inverse->position.z * plane.k;
+        plane.d += inverse->position.y * plane.j;
+        plane.d += inverse->position.x * plane.i;
     }
     else
     {
@@ -758,12 +808,14 @@ PRIVATE __forceinline double filter_random_fraction(void)
 
 inline void point2f_set(point2f *point, real x, real y);
 
+#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+
 /* standard (frame alignment): retail's prologue realigns this frame itself
    (and esp, -8), which our build does for such a function only when its
    address escapes. It takes no arguments, so the marker changes no call.
    The body doesn't match yet, but with the marker its prologue is
    retail's; its caller 0x25a10 doesn't match yet either. */
-// score 513 (was 529): the aligned 0xb8 frame agrees. The exit displacement leads to a body 64 bytes
+// score 476 (was 511): the aligned 0xb8 frame agrees. The exit displacement leads to a body 64 bytes
 // short (the first cosine and the cube now take retail's float constants). Float angle literal 593;
 // float angle literal with promoted camera component 597; named double cosine 596; named double
 // turn increment 597; named distance span 596; plain phase pointer 597; direct phase field 597; double
@@ -859,6 +911,51 @@ inline void point2f_set(point2f *point, real x, real y);
 // if-wrap 529; real bitmap phase with floor((double)phase) 572/554 (fr=0xa8); real_point3d_set relative 533; x = scale * x
 // 529; one_minus_t local 529; 0>pin+1-t on 513 513; max+subeq on 513 546; diag same-TU far/near getters 558; diag 3-subss
 // far-near mix 518 (420 on 513, exact 3 subss).
+// M3 lane 5 r259 (H2M_FAST with 0x25a10, 0x22bbca, 0x17d9a0, 0x28580 and 0xb7740; control 513, 2718 B): retail's three
+// far - near subtractions need three distinct expressions (round 36's diagnostic mixes a global into each operand of the
+// span's ternary); natural spellings keep one. The span's ternary on the globals with the step on the locals 545; the
+// step on the globals 545; the span as an if-assigned local 542; the step as `/ 4` 513; the step's clamp written
+// constant-first like the others 513 (same code; all at 2718 B).
+// M3 lane 1 r183 (fast screens with 0x25a10, 0x22bbca, 0x17d9a0, 0x28580 and 0x38450): kept 513 -> 511: the phase read and
+// written through the state directly (no volatile pointer), which gives retail's store order around the floor call
+// (aligned 150 -> 147). Tried: the angle and the ring through the state (no pointer locals) 513 each (same code); on 511:
+// the first loop through the record array expression 511 (same code); atan2 written into the turn (no angle_delta
+// local) 546 (the turn is then retail's `fpatan; fmul; fchs; fsubr [mem]` exactly, but the 4 bytes saved add loop
+// padding; aligned 146); angle, ring and records all read directly 516; far and near read from the globals at every use
+// 511 (aligned 145, still one subtraction); the span clamp written value-first 511. Left: the three far - near
+// subtractions, crossing arm 1's wrapped index formed before the draws, the weight clamps' homes, and the stack homes
+// of the loop counter and radius (+0x24/+0x28 swapped).
+// M3 lane 3 r326 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 511). Frame reading from a
+// back-end trace: the loop index's slot and the radius's slot (shared with the draws' integer temps) tie at density
+// 1500 and the packer's sort leaves the radius first (+0x24) where retail has the index there; retail also gives the
+// fraction its own slot above the cosine (+0x44) where this build shares the bitmap's slot (+0x20). Forms: the radius
+// renamed to sort before or after the index 511 / 511 (same code: frames above 0x80 bytes sort by density, not names);
+// the first crossing arm's wrapped index named ahead of the draws re-measured 491 (2734 B, match-only); a point
+// pointer in each crossing arm passed to point2f_set 529 (2702 B).
+// M3 lane 1 r185 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 511). Kept 511 -> 476 (2742 B): the
+// weights arm's three clamps written `PIN(product, 0.0f, 1.0f)` (the PIN macro other files define), so each clamped
+// weight is a new value rather than a variable clamped in place: the fraction then gets retail's own slot (+0x44), the
+// bound the bitmap's slot (+0x20), the third weight retail's +0x14 spill and the second weight XMM4; the function's other
+// hand-expanded clamps written through PIN as well (same code). Tried on 476: atan2 folded into the turn (retail's
+// `fsubr` from the angle field) 511 (same length, the turn rows exact but the rest shifts); `1.0f - t` named once for
+// both products 481. Diagnostic and match-only (local/global mixes): the span's test on `g_4857e0 - near_distance` and
+// its else on `far_distance - g_4857dc` 374 (2758 B, three subtractions as retail); the span written as matched 0x27520
+// writes it (its own `end`/`begin` copies, the else on the globals) 402; only the else on the globals 384 (2758 B, two
+// subtractions). Left: the three far - near subtractions, crossing arm 1's index formed before the draws, the point
+// copied to the coordinates through integer registers, the weight_first square (`mulss xmm0, xmm0`, retail xmm0, xmm1).
+// M3 lane 7 r246 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 476): retail's first crossing arm forms
+// its wrapped index before the draws (the modulo's branch keeps it there) while the second forms its address after
+// them, as a helper taking only the point pointer would give. Forms: a forceinline helper filling a point with two
+// draws, called at all six sites 493 (2726 B); a point pointer for the second loop's element used by the two
+// subtractions and the two coordinate copies 483; the coordinate stores in index order 476 (same code); the bitmap
+// phase written out at each use with no double local 500 (2806 B: retail stores the rounded value before the double's
+// home); the phase as a real local 556 (2696 B). All restored.
+// M3 lane 6 r263 (h2m fast with 0x25a10, 0x22bbca, 0x17d9a0 and 0x28580; control 476). The range test as `far <= near`
+// 476 (same code); the span clamp written `span >= 0.0001f ? span : 0.0001f` 476 (same code); one named span for the
+// step and the clamp 477 (2741 B); the coordinates' point read into two real locals ahead of the coordinate stores
+// 473 (2747 B: loaded as reals, as retail, but early; one-use locals, under the bar); the point copied as a point2f
+// local 478 (2756 B). Retail shares `1.0f - t` in the weights arm (only its register differs), so the unshared
+// far - near is specific to the span.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -919,18 +1016,17 @@ void function_27aa0(void)
     *angle = (real)turned;
     real cosine = (real)cos(turned);
     real sine = (real)sin(turned);
-    real volatile *phase_reference = (real volatile *)&state->phase;
-    real stepped_phase = *phase_reference - *(real *)(definition + 0xc) / (step < 0.0001f ? 0.0001f : step) * relative.position.z;
-    *phase_reference = stepped_phase;
+    real stepped_phase = state->phase - *(real *)(definition + 0xc) / (step < 0.0001f ? 0.0001f : step) * relative.position.z;
+    state->phase = stepped_phase;
     real crossing = (real)floor((double)stepped_phase);
-    *phase_reference = (real)((double)*phase_reference - crossing);
+    state->phase = (real)((double)state->phase - crossing);
     long *ring = &state->ring;
     *ring -= (long)crossing;
     while (*ring < 0) *ring += 4;
     while (*ring >= 4) *ring -= 4;
     if (crossing < 0.0f) point2f_set(&state->points[(*ring + 3) % 4], random_real_28580(), random_real_28580());
     else if (crossing > 0.0f) point2f_set(&state->points[*ring], random_real_28580(), random_real_28580());
-    if (state->phase < 0.0f || *phase_reference >= 1.0f) return;
+    if (state->phase < 0.0f || state->phase >= 1.0f) return;
     real offsets[4] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
     for (long i = 0; i < 4; ++i)
     {
@@ -940,8 +1036,7 @@ void function_27aa0(void)
                 state->previous_time / *(real *)(definition + 0x28);
             real rounded = (real)value;
             records[i].bitmap = (long)floor(value) % *(long *)(bitmap + 0x44);
-            records[i].fraction = rounded - (real)floor(value) < 0.0f ? 0.0f :
-                rounded - (real)floor(value) > 1.0f ? 1.0f : rounded - (real)floor(value);
+            records[i].fraction = PIN(rounded - (real)floor(value), 0.0f, 1.0f);
             if (records[i].bitmap < 0)
             {
                 if (!g_55e6c4) g_55e6c4 = 1;
@@ -973,13 +1068,10 @@ void function_27aa0(void)
         if (*(real *)(definition + 0x28) != 0.0f)
         {
             real t = ((s_27aa0_record *)g_4b9c74 + 1)[index].fraction;
-            real bounded = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
-            real weight_third = t * t * weight;
-            weight_third = weight_third < 0.0f ? 0.0f : weight_third > 1.0f ? 1.0f : weight_third;
-            real weight_second = (t * 2.0f) * (1.0f - t) * weight;
-            weight_second = weight_second < 0.0f ? 0.0f : weight_second > 1.0f ? 1.0f : weight_second;
-            real weight_first = ((1.0f - t) * (1.0f - t)) * weight;
-            weight_first = weight_first < 0.0f ? 0.0f : weight_first > 1.0f ? 1.0f : weight_first;
+            real bounded = PIN(fraction, 0.0f, 1.0f);
+            real weight_third = PIN(t * t * weight, 0.0f, 1.0f);
+            real weight_second = PIN((t * 2.0f) * (1.0f - t) * weight, 0.0f, 1.0f);
+            real weight_first = PIN(((1.0f - t) * (1.0f - t)) * weight, 0.0f, 1.0f);
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[0] = weight_first;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[2] = weight_third;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[1] = weight_second;
@@ -987,8 +1079,8 @@ void function_27aa0(void)
         }
         else
         {
-            real bounded = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
-            real clamped = weight < 0.0f ? 0.0f : weight > 1.0f ? 1.0f : weight;
+            real bounded = PIN(fraction, 0.0f, 1.0f);
+            real clamped = PIN(weight, 0.0f, 1.0f);
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[0] = 0.0f;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[1] = clamped;
             ((s_27aa0_record *)g_4b9c74 + 1)[index].weights[2] = 0.0f;
@@ -1094,6 +1186,22 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // transform, and retail's `if (!wrapped)` branch order. Writing the scale with vector3f_scale (normalize3d.h) gives 741
 // but flips 0x1c4590 and 0x24cf66. Left: the fade product folds 25.0f * 256.0f, the two lifetime arms tail-merge, and
 // transform 2's operand order.
+// M3 lane 1 r183 (fast screens with 0x36b50, 0x38390, 0x27aa0, 0x22bbca and 0x25a10; body unchanged), combinations of forms
+// measured alone above: the three jitter draws through random_real_range_28580(-1.0f, 1.0f) with the admission test as
+// `!inside && active <= limit` 844 at retail's 3483 B (aligned rows 565 -> 562); all nine plus-or-minus-one draws through
+// it 842 (3503 B), with the admission order 844 (3486 B); that with the vertex pointer declared in each arm 866 (3504 B:
+// the state in EBX and `ret 4` as retail, but the frame 0xd4 against 0xd0 and 0x36b50 258 -> 286); the spawn arm then
+// reading the vertex element at each use 888. Every register after the entry follows from the state's register.
+// M3 lane 1 r186 (h2m fast with 0x36b50, 0x38390, 0x27aa0 and 0x22bbca; control 832, 305 of 856 rows equal once aligned
+// with stack offsets masked; body unchanged): every draw through the file's random helpers (the nine plus-or-minus-one
+// draws, the two state ranges and the 0.1 to 0.8 lifetime through random_real_range_28580, the three velocity draws as
+// random_real_28580() times the state's scale, no double constant left) 874 at 3512 B (aligned 335, the most so far);
+// with the admission test as `!inside && active <= limit` 843 (3494 B, aligned 246); with the plain `j < start + count`
+// loop as well 855; with the vertex pointer declared in each arm instead 900 (3528 B: the state in EBX, 0x36b50 258 ->
+// 286); the admission order alone re-measured 844 at retail's 3483 B (aligned 211); the structure global read at both
+// uses with no local 832 (same code); the body under `if (function_12de70(...))` with one `return true` 850 (3504 B).
+// Retail's latch keeps both element offsets and the down counter in memory, pushes only ESI, EDI and EBP, and never
+// writes EBX: the state arrives there and stays for the whole function.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
@@ -1353,147 +1461,46 @@ void function_1cf80();
 bool function_143c0(long, short, short, real);
 
 
-// score 175 (was 189): GB24's 174 form is not kept (declaration order and one-use locals are kept only on a byte match):
-// declaring result before lines, particle before vertex (fixing both loop induction homes
-// [esp+0x14]/[esp+0x1c]), and naming the per-tick displacement components delta_x/delta_y/delta_z = velocity * scale
-// matches the line arm verbatim (lines 175-278, 189 -> 174, 1420/1420 B, al=96). Earlier (310 -> 189): initializing
-// the draw result before the geometry check restores the early true byte and puts the failure exit after the draw exit.
-// The state still arrives in EAX, and the shader slot load and primitive submission differ. Short player sample 362; direct SDK
-// W-buffer state 365; separate primitive branches 421, with a fresh mode read 422; named partition
-// end 365; shader mode helper 364; shader slot helper 378.
-// The unqualified vertex cursor restores the stack-passed state but shortens the draw body.
-// Unqualified vertex 409, with live primitive branches and a real width 459. Typed state 344,
-// real line width 352, current mode selecting the primitive 366, partition offset 340,
-// positive age branch 344, previous point setter 346, typed shader slot 344, indexed vertex 371.
-// NOT kept: the partition-offset loop gains four at retail length.
-// With the ordinary vertex cursor, selected primitive 409, common final submission 509,
-// final width assigned with color 509, submitted position snapshots 436, aggregate previous
-// point 409, direct SDK width and separate begins 474, vertex element reference 409,
-// shared displacement setter 408. The stack state comes back in six forms; each shortens
-// the push-buffer code and raises the score.
-// M3 lane 3 r310 (fast screen, control 344). Kept: the three vertex writes given the platform's vertex-register
-// constant (-1) where the body passed 0 (retail's method word is 0x101518 at all three, ours was 0x101a00; same count,
-// a real behaviour fix); point-scale A and B set from the scale local, as a float zero read through its address the
-// way the C value is (retail stores a float zero; a separate named zero is the same code) 310. Not kept: the primitive chosen in a local under a fresh mode-word test with the
-// line width read as a float (retail compares the mode word again and passes the width through a stack copy) 299,
-// with the player count as a short (retail's 16-bit compares) 296: the fresh test re-reads the mode word that `lines`
-// holds at every other use (a mix), and without it the same arm under `lines` is 316, with the `long` count 317; the
-// short count alone on 310 is 310. Tried: the non-volatile cursor with the named zero 366 (1357 B,
-// aligned rows 96 against 172); three named point-scale floats 352; one scale local set to 0 and then 1 310 (same
-// code); a by-value float-bits helper for A and B 352, for all three 351; the existing 0x1cbe0(0, 0, 22) for the
-// shader slot read 349 (retail's add and load pair, aligned 172 -> 160), with the non-volatile cursor 397, on the 299
-// form 350 (1424 B), with the short count 348; separate primitive arms with a fresh mode test 360 (1368 B: both begin
-// calls stay out of line), with the non-volatile cursor 406 (1319 B); a named line-mode bool selecting the primitive
-// 357; the primitive selected under `lines` 317; the width under `lines` with the conditional begin argument 326 (1432
-// B); the `!= 2` arm first 315 (1425 B); the state read once through its address 310 (stack-passed but held in EDI:
-// retail keeps the constant 2 there), on the 296 form 319 (1429 B); the 296 form with the non-volatile cursor 339 (1387
-// B). Diagnostic, not kept: a forced-inline wrapper for the begin call (both arms expanded, as in retail) with the
-// non-volatile cursor, the slot helper and the short count 251 at retail's 1420 B (aligned 101). Our link leaves a
-// begin site under two tests out of line where retail expands both (the inliner's limit, not a spelling). Left on that
-// form: the constant 2 not held in EDI, the point-scale zero passed through the stack, the loop's induction homes and
-// the line arm's product order. On the 296 form: the line arm's products written scale first 296, the state factor
-// first 296, `(velocity * scale) * factor` 295; the zero `real const` 296; 1-12 dead longs at the top 296 each (not a
-// symbol-count state).
-// M3 lane 5 r247 (fast screen, plain 189; aligned counts against retail in brackets, main 168): kept: the begin call
-// through the SDK's force-inline member form in each arm of `if (lines)` (the line width read into a float local and
-// passed by its bits in the line arm, retail's stack copy), with the plain vertex cursor: both begin sites expand as
-// in retail and the state arrives on the stack in EBP, 310 -> 189 (102). On that form: the cursor volatile again 359
-// (1456 B); the width read straight as a dword 325 (1398 B, one begin site stays out of line); the arms tested on a
-// fresh mode-word compare 173 (92); the point arm first on `!lines` 206 (90), on a fresh `!= 2` compare 279 (80); the
-// player count as a short 204 (96), with the point arm first 216 (83), with that on the fresh compare 265 (73); the
-// existing 0x1cbe0(0, 0, 22) for the shader slot read 319 (106), with the point arm first and the short count 319
-// (62), on the fresh compare 252 (70); the member forms for every device call (same code); the point-scale zero for
-// A and B through a by-value float-bits helper 342 (62: both stored straight from XMM0 as retail); the particle
-// pointer declared ahead of the vertex pointer 266 (73, retail's load order, the stride homes still swapped). Left:
-// retail keeps the constant 2 in EDI from entry (both mode compares, the depth-buffer value, the line primitive),
-// which also gives retail's zero in ESI, the records pointer in EDI through the loop and the pop order. The allocator
-// ranks the second alpha (-6, created later) ahead of the constant 2 (-6 to -10 in these forms); a forced-ranking
-// search that puts the constant first gives aligned 34. 0x36b50 now pushes the state as retail (aligned 173 both).
-// Round 159 (m3 lane 14, fast): the mode word read at every use (no bool) 366; a fresh mode compare at the begin arms
-// only 173 (re-measured), there and at the point-scale call test 167 (the constant 2 then sits in EDI from entry as in
-// retail), in the loop as well 363. On the 167 form: the point arm first on the fresh `!= 2` compare 111, with the
-// player count as a short (retail's 16-bit compares) 86 at 1420 B; the line arm first with the short count 145. Match-
-// only lead (a bool and fresh compares of the same word mixed): left on it are the shader slot read (retail add 0xb0
-// then load +4; a typed slot read, a slot pointer and an index spelling all fold to one load, 86; the existing 0x1cc30
-// stays a call 343, 0x1cbe0(0, 0, 22) 313), the sete / flag order at entry, the point-scale zeroes stored straight from
-// XMM0, and retail testing the bool (not the word) before the point-scale call. Without the 167 form the constant
-// stays out of EDI: the short count alone 204, with the point arm first 265, the typed slot read alone 189 (same code).
-// GB24 (43 valid fast trials across 3 batches, 189 -> 174 not kept): naming per-tick displacement delta_x/y/z = velocity * scale
-// 175 (al=98, exact line arm); + result before lines 175 (al=96, mov bl,1 before sete); + particle before vertex 174 (
-// fixes [esp+0x14]/[esp+0x1c] homes). Also tried: vector3f scaled 269 (1427 B); vector3f_add_scaled 278; inline g_509418 189/175;
-// dt+length locals 235; union scale 189 / union zero only 188 (174 with delta); by-value float-bits helper (A/B, all) 338/338
-// (al=99/98, emits retail's movss [mem],xmm0 for A/B); switch(mode) default/case 2 208 (197 with delta); case 0/1/2 349 (1431 B);
-// typed s_391f0_state 189; vector3f_scale (normalize3d.h) 270/265; signed alpha 297; A/B before enables 338; loop end local 202;
-// divisor if-chain 175; records after reset 175; points=!lines 175; diagnostic fresh != 2 at both pointscale & begin + float-bits
-// + particle-first + short players + parens reaches al=45 at 1420 B (lines 176-348 verbatim; not kept, mixed mode test).
-// M3 lane 7 r235 (fast screen, plain 175): kept, the line arm's per-tick displacement grouped as
-// `(particle->velocity.i * scale) * factor` in all three rows, 189 -> 175 (the line arm is retail's: velocity times
-// scale, then the state factor; no new names). Tried on main's body: the age test enclosing the arms in place of
-// `continue` 189; `result` declared after `lines` 189; the element pointers as `&records->vertices[i]` 189 (all three
-// the same code); the geometry test as an early `return true` with `result` declared at the 0x39780 call 352 (1406 B).
-// On the 175 form: the player count as a short 190; the point arm first on `!lines` 195; the loop bound named
-// `last` 175, a const records pointer 175, the clamp's inner ternary parenthesised 175 (all three the same code).
-// M3 lane 11 r175 (h2m fast with 0x36b50 and 0x1cbe0). Lead (held as a patch; each piece is kept only with a match):
-// `result` declared ahead of `lines`, the shader slot through the existing 0x1cbe0(0, 0, 22) (as matched callers in
-// two other files do), point-scale A and B from a by-value float-bits helper (retail stores XMM0 straight to both), the
-// begin arms on a fresh `!= 2` compare with the point arm first, and the player count a short: 348, where only the
-// constant 2 misses EDI; with the point-scale call test on a fresh compare as well 72, every other row byte-exact (that
-// test is retail's bool). Allocator reading on the 348 form: the constant 2 ranks -7 against the second alpha's -6 (it
-// pays 9 for the 9-candidate block after the geometry test and 5 for the point arm's two blocks); a forced-ranking
-// search gives a byte match with the constant raised by 2 (to -5 or 1) or the second alpha lowered by 2 (to -8; -14
-// misses). The point-scale test sits in the alphas' block: there the bool makes 13 candidates (the second alpha +78)
-// where the fresh compare makes 12 (+72, and +12 for the constant). Tried without moving it: the line arm reading the
-// global at each use 348, the state factor named once 286, the rgb named once 345 (frame 0x44), a named loop end 348,
-// a named geometry pointer 348, the line width and point-scale C through the float-bits helper 348 each, the
-// parameter typed `byte *` 348; a redundant `if (count > 0)` around the loop
-// puts 2 in EDI but emits its test (198, 1432 B), the loop's own `first < first + count` folds (348). Earlier steps: a
-// short mode local compared at each use 335 (the word takes EDI); the begin-only fresh compare 173, with the short count
-// 285, with the point arm first too 265; the mode word named for the entry bool and the begin compare 167, with the point
-// arm first 142, plus 0x1cbe0 145, plus the float-bits A and B 244, plus the short count 223 (aligned to the loop pad).
-// M3 lane 7 r237 (h2m fast with 0x36b50 and 0x1cbe0). Lane 11 r175's 72 lead rebuilt (72), with retail's bool at the
-// point-scale call test 348. Lead (held as a patch; each piece is kept only with a match): on that 348 form the records
-// pointer read at the top, ahead of the geometry test, 14 at 1420 B: the allocator then ranks the constant 2 above
-// the second alpha (-4 against -6: the entry block gains one referenced value and the block after the geometry test
-// loses two) and every row is retail's but the records load, which now comes ahead of the geometry call. Tried on the
-// 348 form: the second color's operands swapped 348; the begin arms as a switch on the mode 300; the line arm first on
-// `== 2` 348; `result` declared after `lines` 348; the reset flag stored ahead of the records read 348; the age test
-// enclosing the arms 348; `count * g_485600` 348; the particle pointer ahead of the vertex pointer 349; the age test as
-// `<= 0.0f` 348; the loop's arms swapped on `if (lines)` 342; the existing reset helper 0x1bbd0 at both sites 358
-// (1394 B, a call; diagnostic with `inline` on its definition, not kept: 348, the same counts as the written pair); the
-// plain begin call in either arm 382 (1383 B, out of line); the geometry test as an early `return true` 355 (1408 B).
-// M3 lane 3 r320 (h2m fast). Lane 7 r237's 14 lead rebuilt (14); with the records read back after the geometry test,
-// where retail reads it, 348. Allocator reading on that 348 form: the constant 2 ranks -7 (+6 in the entry block of
-// six candidates, -9 in the block after the geometry test, whose nine candidates include the state base and the
-// records value only for the records read) against the second alpha's -6; a forced-ranking search matches only with
-// the constant raised by 2 or the second alpha lowered by 2 (no decision on the state, slot, result or constant 3
-// does). Tried on the 348 form: the records declared bare at the top and assigned after the test 348; a pointer to
-// the records field taken at the top 348; the geometry block pointer named at the top 348; a const reference to the
-// records field bound at the top 348 (all fold to the same code); the player count clamped back into the short, as
-// the sibling 0x38450 writes it, 346 (165 on the 14 lead); `result` left uninitialised and set true in an else arm
-// of the geometry test 347; `lines` declared ahead of `result` 348; the 0x39780 result named first 348; both alphas
-// typed `long` 345 (the constant 2 still -7 against -6).
+dword function_1cbe0(long mode, dword index, long slot_index);
+
+/* a real's bits passed by value: the point-scale zeroes go to the device
+   straight from the SSE register, as retail stores them */
+static __forceinline dword real_bits_391f0(real value)
+{
+    return *(dword *)&value;
+}
+
+// MATCH (M3 lane 6 r263, built on lane 3's 348 form; landed together with the 0x58ee0 and 0x146320 matches): the
+// shader slot is set through the existing 0x1cbe0(0, 0, 22); point-scale A and B take a float zero's bits by value
+// (retail stores the zero straight from an SSE register); the begin arms test the mode word again (`!= 2`, point arm
+// first); the player count is a short; and the geometry call's result is named in a bool ahead of its test. Without
+// any one of these pieces the function did not match (the earlier notes, in git history, list each form's score).
+// Alone this form drops the matched 0x185be0 and 0x24cf66 in the whole-image link; with the 0x58ee0 and 0x146320
+// matches in the same build all of them stay matched (0 lost).
+/* draws the weather particles of one state as points or as lines
+   (lines from each particle's previous position, faded by two alphas) */
 // @retail 0x391f0
 bool __stdcall function_391f0(void *state_address)
 {
     byte *state = (byte *)state_address;
-    bool lines = *(short *)(state + 0x6c) == 2;
     bool result = true;
-    if (function_12de70((s_geometry_block_info *)(state + 0x40), 3))
+    bool lines = *(short *)(state + 0x6c) == 2;
+    bool geometry_ready = function_12de70((s_geometry_block_info *)(state + 0x40), 3);
+    if (geometry_ready)
     {
         s_38450_records *records = *(s_38450_records **)(state + 0x68);
         g_4670bc = 1;
         function_16b10((s_render_reset_state *)g_485b48);
-        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0xb4), 0);
+        function_1cbe0(0, 0, 22);
         function_12fa0((byte *)&g_485618, g_48568c, false, g_4858b8);
         result = function_39780(lines);
         if (!lines)
         {
             D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, TRUE);
             D3DDevice_SetRenderState(D3DRS_POINTSCALEENABLE, TRUE);
-            real scale = 0.0f;
-            D3DDevice_SetRenderState(D3DRS_POINTSCALE_A, *(dword *)&scale);
-            D3DDevice_SetRenderState(D3DRS_POINTSCALE_B, *(dword *)&scale);
-            scale = 1.0f;
+            D3DDevice_SetRenderState(D3DRS_POINTSCALE_A, real_bits_391f0(0.0f));
+            D3DDevice_SetRenderState(D3DRS_POINTSCALE_B, real_bits_391f0(0.0f));
+            real scale = 1.0f;
             D3DDevice_SetRenderState(D3DRS_POINTSCALE_C, *(dword *)&scale);
         }
         dword first_alpha = (dword)(long)(*(real *)(state + 0x70) * 256.0f) << 24;
@@ -1509,17 +1516,17 @@ bool __stdcall function_391f0(void *state_address)
         D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
         if (!lines) function_143c0(*(long *)(state + 4), 0, 3, 0.0f);
         function_1cf80();
-        if (lines)
+        if (*(short *)(state + 0x6c) != 2)
+        {
+            D3DDevice::Begin(D3DPT_POINTLIST);
+        }
+        else
         {
             real width = *(real *)(state + 0x7c);
             D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&width);
             D3DDevice::Begin(D3DPT_LINELIST);
         }
-        else
-        {
-            D3DDevice::Begin(D3DPT_POINTLIST);
-        }
-        long players = *(short *)((byte *)g_4e8c20 + 8);
+        short players = *(short *)((byte *)g_4e8c20 + 8);
         long divisor = players < 1 ? 1 : players > 4 ? 4 : players;
         long count = records->count / divisor;
         long first = g_485600 * count;

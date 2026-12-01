@@ -1975,6 +1975,28 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // first 871; the capacity tests written `function_193300(variant) < capacity || function_1932c0(variant) > capacity` 871;
 // the machine id array declared ahead of the group count store 871 (all three the same code); the party spread computed
 // once after the party scan (`last - first`, NONE - NONE = 0 when none qualify) 907 (2748 B). Body unchanged.
+// M3 lane 3 r322 (fast screen with 0x73530, MATCH each time; control 871; body unchanged; still BLOCKED on the link-wide
+// inlining split): the first group-size histogram fill as a plain indexed loop 923 (2716 B); the two team-type tests
+// as one block 908 (2752 B); the allowed imbalance read once into a local 975 (2648 B: retail calls it twice); the
+// machine id array declared before the player loop 871 (same code); the group test through the summary's group
+// array 931 (2716 B).
+// M3 lane 4 r274 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0; control 871): `available`
+// computed ahead of the type-5 scan 866 (2784 B, 0x73530 8); `adding_group` declared beside `result` at the top 881;
+// the histogram declared bare and cleared by memset 892 (2764 B); teams and team size in one declaration 871 (same
+// code); the first two together 874 (2796 B, 0x73530 8). Body unchanged; still the link's inline split.
+// M3 lane 11 r183 (h2m fast with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250 and 0x631f0, all
+// MATCH; control 871 at 2780 B, aligned 1016, masked 415). Local shapes read from retail's lower half, each measured
+// alone: the party histogram as 16 longs (retail clears and increments dwords) 911 (2748 B, aligned 997, masked 379),
+// declared bare and cleared by memset 936 (2716 B); the balance result as `if (!balance(...)) result = false;` (retail
+// tests AL and stores it to the result byte) 905 (2752 B); both 932 (2720 B, aligned 990); a pointer to the output's
+// imbalance used for the call, the zero store and the excess test (retail keeps that address in ESI) 904 (2764 B,
+// aligned 1074); all three 898 (2764 B). Each shortens the body further from retail's 2828 B while the opening stays
+// displaced, so the score rises. Still BLOCKED on the link's inline choice for the opening 0x192e60 call. Body
+// unchanged.
+// M3 lane 4 r279 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300 and 0x1932c0; control 871): the output clear
+// first, ahead of the variant lookup, 870 (2796 B, 0x73530 8); the capacity read first 873 (2784 B, 0x73530 8); the
+// summary read first 860 (2796 B, 0x73530 8); the type-5 machine scan ending in `break` 887 (2768 B); `result`
+// declared between the summary and the capacity read 871 (same code). Body unchanged; still the link's inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

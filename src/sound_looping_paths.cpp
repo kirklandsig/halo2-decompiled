@@ -1116,6 +1116,26 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // reuse 819, either target store order 785, the one-use source and slot 787. Reading: retail copies the choice count into
 // the dead query-count cell (+0x10) at the head of the choice-to-target loop and reads the bound there; with the count in
 // a record the stores through the choice pointer keep that load in the loop. Body unchanged.
+// M3 lane 15 r159 (reduced-image screens with 0x18bb80 and nine callees, the eight matched ones MATCH; control 837,
+// aligned 1151): the inside flag computed right after the query, ahead of the choice loop 915 (aligned 1108); the
+// muted flag as `!g_509420` 837 (same code); the target's audible flag cleared and then set under the test 915
+// (aligned 1153); the repair scan's sound pointer taken at the match inside the loop 838 (aligned 1095); the primary
+// source decided ahead of the target loop 906 (aligned 1172). Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x18bb80 and ten callees, the nine matched ones MATCH each run; control 837 at 3327 B,
+// frame 0x4dc against retail's 0x4e0; A = difflib-aligned unmatched lines with addresses masked / stack offsets masked
+// too, 1015/594 for the control). The existing-list scan's NONE guard as its own `continue` 837 (same code); the existing
+// index stored and the count incremented in two statements 837 (same code); the choice bound as `choice_count < 2` 837
+// (A 1016/595); the fade scan's datum index written at its one use 845 (A 1024/609); the fade scan's in-use test as a
+// plain mask `!(sound->flags & 0x200)` 857 (3309 B, A 1000/591); the override's suppression gain computed once ahead of
+// its loop 959 (3384 B: retail computes it inside the loop). Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0 and
+// 0x219650, all MATCH each run; control 837, difflib-aligned 646, 443 with stack offsets masked, 262 with registers
+// masked too). Reading: retail's 34 code references to 0x44a0b4 include 0x2195f0's own `< -64.0f` compare, so the
+// floor is the shared -64.0f constant (the literal form was measured before, 866, same code). Forms: a long choice
+// count incremented first with every store through `&choices[choice_count - 1]` 977 (3260 B, aligned 690); the
+// repair scan's two flag tests under one `& 6` gate with the other sound named 925 (3304 B, aligned 640), the gate as
+// `flags & 4 || flags & 2` 908 (3304 B); the planar fraction as a value divided in place with one shared pin 913
+// (3327 B); the flags-8 scale named once for the three products 904 (3327 B, aligned 645). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

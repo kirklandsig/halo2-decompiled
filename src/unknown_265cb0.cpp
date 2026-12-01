@@ -1229,6 +1229,49 @@ real function_30bf0(vector3f *vector);
 // facing`) with scoped `facing_secondary`/`facing_primary` + `PIN` + split + `seat` 136 (1313 B; inline `distance_squared`
 // 136); on `PIN` + split + `seat` (70 at 1310 B, `range * scale` same 70): + `dot3f` plane + `vector3f_add_scaled` clipped
 // 80 (1310 B), + `vector3d_from_points3d` delta 72 (1310 B, mk=32, fixes first-cross k row).
+// M3 lane 3 r322 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged): the
+// existing staged cross helper for the first seat cross, for the second, and for both 84 each (the same code: the
+// subtracted products' operand order does not follow the helper's spelling); the plane's distance through the
+// existing dot3f, origin first or normal first, 138 each (1308 B, retail's length, but the tier tail is laid out
+// with four pops per exit). Diagnostic dead-local scan K = 8..30: 84/84/86/138/138/82/82/82 repeating every 8 (the
+// 1308-byte state at K = 3, 4 mod 8), no state under 82.
+// M3 lane 4 r275 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged).
+// Retail's seat loop compares each seat result with the maximum in memory, stores it back and loads both maxima once
+// after the loop. The maxima as `secondary` / `primary` themselves (their addresses passed to 0x263740, no facing
+// copies) with the facing flag 196 (1328 B), with the test written in the `if` 199 (1331 B): this build then keeps a
+// register copy of each maximum in step inside the loop (load, compare, register copy, store). On that form the two
+// updates as conditional assignments 199, written `secondary < a` 199, primary updated first 199 (the same code
+// each); on main the updates written `facing_secondary < a` 84 or as conditional assignments 84 (the same code).
+// M3 lane 16 r206 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged).
+// Frame model, checked on a packer listing of each form: the frame is over 0x80 bytes, so its cells are ordered by
+// references x 1000 / size. Retail's order (result, secondary maximum, primary maximum, clip amount with the squared
+// distance, scale, motion with side, range, seat count, plane with up, seat cursor, delta, a, b, seats) needs the two
+// maxima at 5 references each, the squared distance at 3 (it is then packed after the seat loop's two temporaries and
+// the clip amount joins it instead of a temporary), the range at 4 and the scale at 5. This body counts the maxima at
+// 4 (address, compare, store, one copy load), the squared distance at 2 (one reload) and the range at 5 (a reload in
+// each block ahead of the join). Retail's extra reference on the maxima and the distance is a second block that loads
+// all three: the loads stood on both exits of the facing arm (the loop's exit and the path around the seats) when the
+// frame was packed, and were merged afterwards.
+// Forms: the clip amount pinned to [0, 1] and then tested `> 0` 97 (1308 B; the range's first load is then XMM0 and it
+// counts 4); the maxima as `secondary` / `primary` themselves, their addresses passed to 0x263740, no facing flag and
+// no copies 199 (1331 B); both together 183 (1334 B): every cell, the range's first load and all code up to the seat
+// loop are then retail's (first difference +0x27, a jump distance), and the packer listing shows the maxima at 5, the
+// distance at 3 and the amount joining it. Left on that form: this build keeps each maximum in a register through the
+// seat loop (a load ahead of the loop, a reload after the 0x263740 call, a register copy at each update) where retail
+// compares and stores in memory and loads both at the arm's exits. Allocator ledger: each maximum is one value over
+// the loop, the plain arm and the tier tests, 5 references x 2 less 8 for its three reload points = 2, so it gets a
+// register; this body's separate maxima have 3 references (-2) and stay in memory. Forced compiles: both maxima left
+// uncoloured 127 at retail's 1308 B (the tier tests then load at each use and the two cells swap), one alone 176; the
+// six in-loop reload decisions changed singly or together 183 (same code); a forced-ranking search over 76 other
+// single decisions, best 183. On the 183 form: the two occupant tests merged 180 (1331 B); a and b declared at the
+// top of the facing arm 183; the updates as conditional expressions 183; the plain arm's secondary first 204; the
+// primary updated first 183; the plain arm written first 183. On this body: the copies at the end of the facing arm
+// (one `if` / `else`, no flag) 142 (1313 B), with the pin 150. Diagnostic (removed): the occupant lookup called
+// through a wrapper that stores through a pointer leaves the maxima in memory in the loop but in the tier tests too
+// (147 at 1319 B, the tier tests duplicated).
+// Lead: the direct maxima with the pinned amount are the form whose frame is retail's; what is missing is one fewer
+// counted reference (or one more reload point) on each maximum, so that the loop's part stays in memory while the
+// tier's part keeps XMM1 and XMM2.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {

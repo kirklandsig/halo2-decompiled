@@ -710,6 +710,25 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // 0x44); the texture size alone 286, the texture data alone 286 (frame 0x44 each); on the lead, the size in a named
 // local passed to the retry helper 293 (aligned 41), the skippable flag in main's direct form 302 (1082 B, aligned 73).
 // Not moved (kept only with a match).
+// M3 lane 7 r244 (fast screen with the body in the /arch:SSE Bink file, as the exception allows; that file's functions
+// and 0x155e50/0x1568d0/0x1565e0/0x1566c0/0x156620 MATCH every run; round 200's lead rebuilt reads 294 at 1087 B, aligned
+// 18). Reading of the two entry zero stores: both go to the dword 0x18 into the memory-status record's block and sit just
+// ahead of the clear's own store to that dword, so they are two dead stores to something that shares that block.
+// Layout probes (diagnostic only, removed at once): two zeroed 4-byte locals in sibling blocks share one cell in the low
+// scalar area (frame +8) and are scheduled after the clear (99 at 1098 B, aligned 18); one such local zeroed twice the
+// same (frame +4, 99); two 8-byte arrays in sibling blocks with element 0 zeroed share the base of the record's block and
+// are scheduled first (100, aligned 19). So retail's pair reads as the member 0x18 into an aggregate of 0x1c bytes or
+// more declared in two sibling inline bodies ahead of the memory-status helper, not as a scalar local.
+// Forms on the lead: the texture format and copy flags zeroed at the top and filled through an inline out-parameter
+// helper before the width and height stores 294 (aligned 18, same code: the stores vanish), declared bare 294, filled
+// right after the memory-status helper 294; the texture size and data zeroed at the top with the creation through an
+// inline wrapper that has its own two outputs and copies them out 294 (aligned 22), that wrapper without the top
+// initialisers 294 (aligned 22), a wrapper that forwards the two pointers with the top initialisers 138 (1098 B, frame
+// 0x48, aligned 66: round 200's form again). Not moved (kept only with a match).
+// M3 lane 14 r174 (fast screen with this file's markers and 0x12bf90, all MATCH; control 272), in this file: `large`
+// as the masked dword (retail keeps flags & 0x100 in a stack dword and tests it at the movie open) 282 (1102 B); the
+// movie opened per arm (retail's two argument setups joining one call) 277 (1106 B); both 283 (1108 B); the volumes
+// declared ahead of the bins in both arms 272 (same code); the texture size and data declared bare at the top 272.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

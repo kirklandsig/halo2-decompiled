@@ -899,13 +899,8 @@ long function_e5670(long unit_index);
 bool function_14af40(bool value, point3f const *point, vector3f const *vector, long object_index,
     bool a, void *surface, point3f *hit_point);
 long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, long flags, bool value);
-/* the collision a surface query starts from, passed by value */
-struct s_surface_query_source
-{
-    void *collision;
-};
-
-bool function_14b120(s_surface_query_source source, void *surface);
+struct s_structure_collision_result;
+bool function_14b120(s_structure_collision_result const *collision, void *surface);
 
 extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 extern vector3f const g_4406f0[5] =
@@ -960,8 +955,7 @@ long function_d2bb0(void *source, s_effect_color_query *query)
     byte surface[0x38];
     s_effect_color_query **query_reference = &query;
     long result = 2;
-    s_surface_query_source query_source = { source };
-    if (function_14b120(query_source, surface))
+    if (function_14b120((s_structure_collision_result const *)source, surface))
         result = function_d1e10(surface, *query_reference, 0, 0);
     return result;
 }
@@ -1871,6 +1865,26 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // base multiply 512, early inv_square 526, post-pin inv_square LHS 238, mix helper 280, x84d9e8 304). Remaining pockets
 // on the 145 lead: single-test `test eax, ebx`, the 4-reg cyclic shift of limited_base and `1-square` (`xmm3/1/0/2` vs
 // `xmm1/3/2/0`), and lighting_rotate's dot/cross schedule.
+// M3 lane 3 r322 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10 MATCH, all unchanged; control 529;
+// body unchanged): on main, the blend's product written lightmap first 553 (2195 B); the first luminance summed red
+// first 529, the second luminance red first 529, the value pin through the file's pinned_real 529, the bias added
+// ahead of the lightmap channels 529 (the same code each).
+// M3 lane 4 r275 (fast screen with 0xd4080 378, 0x3db00, 0xd1e10, 0x117c80 and 0x13b390 MATCH, 0x3dfe0 21; control 529;
+// body unchanged): the scan's two flag tests exchanged (low bit first) 530; one test against `mask | 1` 570; the low
+// bit folded into the mask's declaration 570; the mask as a signed long 529, the mask written first in each test 529,
+// both tests written `!= 0` 529 (the same code each).
+// M3 lane 16 r206 (fast screen with 0xd4080 378 and 0x3db00 MATCH on main; body unchanged). All on lane GA r35's
+// retail-order lead, re-measured 145 at 2189 B with 0xd4080 180 and 0x3db00 MATCH. The scan's flags word named after
+// or ahead of the mask 157 / 157, no mask local 158, a scan entry pointer 145 (same code): `test ebx, eax` stays. A
+// forced-ranking search over 54 single decisions: best 133 (the result's register), 142 for the blend block (the green
+// base ranked one lower); no single decision turns the blend's four registers (the base red, green and blue rank 204,
+// 207 and 210 by how long each waits for the block, the complement 204, where retail's registers need the complement
+// first and red ahead of blue and green), so the lead still needs several at once. Symbol-count diagnostic (unused
+// locals at the top, removed): uninitialised 1 to 8 give the same code; initialised to zero 157, 167, 159, 156, 161,
+// 161, 159, 155, and with 3 or 4 the scan test is retail's `test eax, ebx` (first difference +0x2b) while the lead's
+// hand-ordered products turn the other way, so the lead's operand orders fit one symbol count and retail's another.
+// The lead with the rotation through the existing dot3f and cross3f on the live axis and normalize3d for the first
+// normalize 374 (0xd4080 290), with 1 to 7 initialised unused locals 374, 373, 373, 374, 375, 377, 374.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

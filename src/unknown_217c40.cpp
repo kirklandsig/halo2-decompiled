@@ -291,6 +291,41 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // written constant first, `1.0f - 1.637f * absolute`, 25; the second offset after both magnitudes 25; both offsets and
 // both magnitudes in second-first order 25 (all three the same code); the sign factors as `-1.0f : 1.0f` 656 (1908 B);
 // the two quadrants in second-first order 29.
+// M3 lane 7 r241 (fast screen with 0x12b450/0x12b690, both MATCH each run; on the kept 25 body): the trigger conversions
+// moved ahead of the first stick 583 (1984 B); the clamp as a single-exit if/else-if with a result local 579 (2048 B);
+// both maxima written `c < s ? s : c` 25; the clamp taking its bounds as defaulted parameters 25; the first atan2 result
+// named as a double with the real angle converted from it 25 (the last three the same code).
+// M3 lane 3 r324 (fast with 0x12b450/0x12b690 MATCH; control 25, the fabs-at-each-use form re-measured 2). Forms: the
+// controller loop as `for (long local_0 = 0; local_0 != NONE; )` 25, on the at-each-use form 2; the input state chosen
+// by an if/else-if chain (NULL, the shared state, the indexed state) 25, on the at-each-use form 2; the second stick's
+// absolute offset also written at each use (both sticks alike) on the at-each-use form 2 (all the same code). Only the
+// two hoisted constant loads differ in each 2.
+// M3 lane 16 r205 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): the first absolute offset as a
+// ternary negation (`offset < 0.0f ? -offset : offset`) 501 (2040 B), `offset > 0.0f ? offset : -offset` 501, both
+// sticks that way 564 (2076 B); the first absolute offset taken right after the first offset (ahead of the second
+// offset and the magnitudes) 334 (2016 B); offsets and magnitudes per stick (first offset, first magnitude, second
+// offset, second magnitude) 25 (same code). On the fabs-at-each-use 2 form the allocator numbers 1.0 candidate 37 (27
+// references) and the scale as candidate 112 (4 references), both live through the loop; a forced-ranking search
+// (12 single decisions) leaves the two entry loads, the first difference, in the first scheduler region.
+// M3 lane 2 r169 (reduced-image screen; control 25, the fabs-at-each-use form re-measured 2 with 0x12b450/0x12b690
+// MATCH; every form below on that 2 form). Allocator trace of the 2 form: the float literals are candidates created in
+// first-appearance order (1.0f, the scale, -1.0f, ..., zero) and stamped in the reverse, the entry loads come out by
+// falling stamp (1.0f, scale, zero), and the scale's register copy is a separate late-numbered candidate live through
+// the whole loop like 1.0f; so only the scale appearing ahead of the first `1.0f /` in the optimized body gives
+// retail's entry pair, as the earlier rounds found. Forms: the no-input arm written first (`if (!local_1) { clear }
+// else { ... }`) 546; the scaled coordinates in named locals ahead of the angle, boosted by `*=` and then clamped 521
+// (frame 0x48, the scale no longer held in a register); the input state chosen by one nested conditional expression 2
+// (same code); the scale folded into the boost (`scale * (1.0f / maximum)` with the maximum named) 529 (1988 B); the
+// products written `scale * (coordinate * boost)` 2 (same code). Diagnostics (dead probe locals at the function top,
+// restored at once): 1-5 of them 2 each, 6-7 3, 8-9 4, 10-16 537 (1996 B): the symbol count moves other things in
+// steps of two but never the entry pair (first difference +0xc in every one).
+// M3 lane 8 r257 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25, the fabs-at-each-use
+// form re-measured 2: only the two entry loads). Forms: each stick's angle, boost and two clamped products in one
+// file-local helper taking the raw pair's address and the axes (the scale literal inside it, the angle returned),
+// called for both sticks, as a forceinline on the at-each-use form 537 (1996 B: 1.0 still first, the scale and -1.0
+// then both held in registers), on the kept body 538, as a plain `inline` 797 (1772 B: called, not expanded); the
+// first stick's raw coordinates read once into named `short` locals for atan2 and the products 604 (1948 B) on
+// either body (the conversions are then shared and the products move ahead of the trig). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

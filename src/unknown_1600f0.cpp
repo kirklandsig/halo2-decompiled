@@ -1848,6 +1848,46 @@ PRIVATE inline long score_string_list_1608e0()
 // named inside the clamp arm 738 (2840 B: the conversion moves ahead of the zero test); the viewer pointer computed
 // after the scores pointer 700; the team range test as one unsigned compare 708 (2856 B); the player row number stepped
 // at the end of the player loop 689; the team activity as one boolean expression 706 (2856 B). Body unchanged.
+// M3 lane 2 r163 (H2M fast with 0x161420 and 0x1600f0, MATCH each run; control 679). A forced-ranking search over
+// 30 single decisions found none below 679 (the 4-byte frame gap is not one allocator choice). Forms: the row total and
+// the height summed team count first 678; the row total declared after the height 683; the time flag as a ternary
+// (`flag1128 ? true : score_to_win != 1`) 696; the alternate score stored ahead of the score flag 684; the listed rows
+// named once for the row total and the height 679 (same code). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x161420 and 0x1600f0, MATCH each run; 0x1603f0 reads 253 there with a
+// caveat on its callee, as before; control 679, aligned 597, registers and slots masked 227). Forms on this body: x/y
+// as a two-short point copied whole into the row position, title edges from the point, the screen height ahead of x,
+// with the height still volatile 697 (2888 B); that with the height plain 692 (2879 B, frame 0x79c, first difference
+// +0x20, aligned 551, masked 197: retail's frame and length without either volatile); the height plain alone 737
+// (2840 B); the score-width test written inside the name width and again for the score width, on this body, 640
+// (2879 B, aligned 604; it measured 699 at 2906 B on an earlier base; a computed value written out, kept only with a
+// match); that with the time width inside the name width too, on the plain-height point form, 697 (2888 B, masked
+// 157), with the time width named first 696 (masked 168); the row number counted from 0 on the point form 690
+// (2879 B, masked 193), with the double test 698 / 697 (2888 B, masked 153 / 164); the counted row number with the
+// double test on this body 599 (2888 B, but aligned 642: the positional score falls while more rows differ, and
+// it keeps the volatile height); lane 4 r213's lead written out again by hand 652 (2879 B, first difference +0x2,
+// masked 133; its player loop order was not recovered exactly). Reading of retail's title bounds: the top and left
+// edges are 16-bit copies and take the still-live registers of the computed y and x, while the bottom and right
+// edges and the header advance read the point from its slot as dwords after the title-text call, so nothing there
+// needs the call to write the point; in the whole-copy forms this build reuses the copy's dword for those sums
+// and keeps it in EBP across the call, which is what costs the panel EBP. The ranking on the point form: the
+// panel's whole-function value is not coloured (its cost over the blocks that do not name it is not positive) and
+// its first piece ends at the score flags; retail's first piece runs on through the title and the widths.
+// Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: this build turns the four
+// fades into one reciprocal of the fade count (the header's 0/n and 1/n, then the rows multiply), where retail divides
+// at every fade by the converted row total kept in its own cell. Forms: the row number counted from 0 through the header
+// with the fade-count local 679 (same code: the reciprocal stays); that with the row total converted at each division (no
+// fade-count local) 684 (four true divisions, but the second header fade folds `1 / n * 0.5` into `0.5 / n`); the
+// halving written `/ 2.0f` 684 (same code); that with the height plain 738 (2840 B); the halving written first,
+// `0.5f * ((real)row_number / (real)total_rows)`, 679 (2879 B: true divisions at all four fades with no fold, retail's
+// header fade sequence; frame still 0x798). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: the allocator colours
+// x (140) before the local player (63) and only EBX is left for x, so x takes EBX and the player EDI where retail has
+// the player in EBX and x in EDI; retail also reads the screen's left edge twice (in the width's 16-bit subtraction
+// and again in x's add) where this build loads it once into a register. Forms: the local player declared just ahead of
+// the scroll test 709; the width as a `long` 679 (same code); the screen height computed between the width and x 680
+// (retail's load order for the width, the two rectangle dwords and x, but the left edge still loaded once, into EBP);
+// on that, x written left edge first 680, and the width written inside x's expression 680. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

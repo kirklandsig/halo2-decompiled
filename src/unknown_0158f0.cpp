@@ -291,11 +291,69 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (96); a compare with the OK code 99 (96); the failure test into a local palette with both arms storing `*out` 87 at
 // 42 B (77); the status named, then the success test 86 (96); an early `return false` on the failure test 91 at 38 B
 // (96). The nested call stays out of line in each.
+// M3 lane 8 r249 (fast screen, 0x1d3f0 in brackets; control 99 (77)): `__fastcall` 99 (77); the NULL test as `if
+// (palette)` with the success arm first 99 (77); the size read into a local of the SDK's palette-size type 99 (77);
+// the result and flag declared ahead of the call 99 (77); `result = palette; created = palette != NULL;` 103 at 26 B
+// (96). Reading: retail's inlined body calls the default allocator directly at each site, so the title's
+// allocation override (0x12280, its switch folded on the constant attributes) was expanded inside the SDK body
+// before that body was expanded here; the SDK call stays out of line in every straight-line form.
+// M3 lane GA r37 (11 valid untried fast trials + 2 diag with `0x1d3f0` and file peers; control 99 at 30/95 B, `0x1d3f0`
+// 77; body unchanged): 4-case `switch (index)` passing constant `D3DPALETTE_*` literals 53 (76 B, jump table still
+// calling `CreatePalette2` out of line), named `bool created = (*out = ...) != NULL` 103 (26 B, `0x1d3f0` 96),
+// `((D3DDevice *)g_407488)->CreatePalette` 87 (42 B), 6-entry initialized `D3DPALETTESIZE` table 99, shared template
+// tail helper across `0x158f0`–`0x15b10` 103 (breaks `0x158f0`/`9b0`/`a60`), success early return 99, ternary assign
+// return 99 (`0x1d3f0` 96), template create wrapper 99, `D3DDevice_CreatePalette != S_OK` with 2-arm tail 99, const fn
+// ptr 98, `index >= 0 && index < 6` bounds guard 90 (39 B); diag `/Ob1` 99, scoped `#pragma optimize("t", on)` +
+// `auto_inline(on)` + `inline_depth(255)` 99. `D3DDevice_CreatePalette2` (`d3d8ltcg`) stays out of line in
+// every non-loop form.
 // GB r37 (12 untried fast trials with 0x1d3f0 and file peers; control 99 at 30/95 B, 0x1d3f0 77, body unchanged):
 // __fastcall without noinline 99 (0x1d3f0 75), void **out / D3DPalette *&out / struct-wrapped g_43e8d8 / 2D
 // g_43e8d8[1][6] / inline size getter / long const index / pre-initialized result+created with 2-arm assign all 99
 // (77); D3DDevice::CreatePalette with FAILED/SUCCEEDED + 2-arm tail 87 at 42 B (77, spurious HRESULT padding, not
 // kept); if (out) guard 96 (33 B); index >= 0 ternary guard 95 (34 B). CreatePalette2 stays out of line in every form.
+// M3 lane 7 r242 (reduced-image screen with 0x1d3f0; control 99 (77)): the SDK's status-returning entry tested for
+// failure and both arms setting the result and flag 87 at 42 B (77); the failure test with an early `*out = NULL;
+// return false;` 87 (77); the success test with the result and flag preset and one arm 78 at 50 B (72: the gain is the
+// status code's `setne; dec; test 0x8007000e` padding, not retail's code); the device-pointer C entry with the failure
+// test 87 (77); the size named as the SDK's palette-size type after the result and flag declarations 99 (77). Reading:
+// the out-of-line library copy here already holds the allocation override folded to the default allocator (as retail's
+// inlined body), and the matched 0x158f0/0x159b0/0x15a60 get the texture call inlined from a library member the build
+// links as an object, while the palette member is the one pulled from the library; the call is kept out of line by the
+// link-wide inlining limit, not by this source (blocked by the build's library member handling).
+// M3 lane 5 r260 (fast, 0x1d3f0 in brackets; control 99 (77)). Diagnostic links: the SDK's palette member linked as an
+// object with the other held members, last or after four different members, 99 (77) each, so its link place is not
+// the cause; the whole-program inlining threshold raised from the build's value: one to ten steps 99 (77), eleven
+// steps and more (up to 69) inline the SDK call with retail's body at 95 B (3 left, the library-call targets) and
+// 0x1d3f0 at 65. The call's inline cost sits just above this build's threshold: BLOCKED by the link-wide threshold
+// (a build setting; DECOMPILING.md calls its value a sharp optimum for the matched code). Forms: the free override's
+// __forceinline declaration dropped 99 (77; both overrides still match); the alloc override's default arm after the
+// switch 99 (77); both arms written flag first with the success test first 99 (77); the free override's 0x82 arm
+// breaking to the shared default call 99 (0x122c0 10); the alloc override as an if chain 99 (0x12280 30).
+// M3 lane 12 r205 (fast screen with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60; control 99 (0x1d3f0 77)). Idea:
+// the SDK body's inline cost counts the two overrides expanded in it, and they read the allocator id through the
+// address of their attributes argument, which cannot fold on the constant attributes until late. Forms (every one 99
+// at 30 B, 0x1d3f0 77, the three texture functions kept): the alloc override's id as `(attributes >> 16) & 0xff` (the
+// override still matches); both overrides that way (both still match); both as `(byte)(attributes >> 16)` (0x12280
+// 22, 0x122c0 21); both through a by-value copy of the attribute record (both still match); the shift form with the
+// free override's 0x82 arm read plainly (both still match); the shift form without the two forced-inline declarations
+// (the three texture functions 1 each); the alloc override as an if chain on the shifted id (0x12280 12). So the id's
+// spelling does not move the call's inline cost either: still BLOCKED by the link-wide threshold. Side result, kept:
+// the free override (0x122c0) matches with its 0x82 arm written plainly (no volatile read, no renamed argument).
+// M3 lane 12 r206 (one-file link-time builds of this file with the overrides' file and the SDK library, searching for
+// the smallest inlining threshold that expands the SDK call here: with the build's ballast linked in it is 92, the
+// full image's figure against the build's 81; without the ballast 72, with a 2,000-function ballast 85, with 18,000
+// again 92, so the cost grows with the program up to a plateau). Small-link figures, control 72: both overrides kept
+// out of line (diagnostic; fast screen 99, the three texture functions 3 each) 75; both overrides cut down to their
+// default call (diagnostic) 72; the alloc or the free override's id as a shift 72 each; no `__forceinline` declarations
+// 73: the overrides' text is no part of the cost. Call-site forms: the result stored straight through `out` 72; the
+// call inside the NULL test 72; the size read into a local 72; the SDK's status-returning member 72; a retry `while`
+// with the call in its condition 72; a constant size (diagnostic) 69; the call in a loop body 47 (GB r16's dead loop)
+// and 50 (a one-pass `for`): steering, not kept. Every straight-line form costs the same and only a loop body lowers
+// it: still BLOCKED by the link-wide threshold.
+// M3 lane 3 r329 (H2M_FAST, 0x1d3f0 in brackets; control 99 (77)): the device-member palette creation with its status
+// ignored and `return *out != NULL;` 99 (96); the C-form creation so 99 (96); the success-test macro around the member
+// creation 86 at 43 B (96; the status code's padding); `*out = palette; return *out != NULL;` 99 (96); a named
+// `created` bool with `*out = created ? palette : NULL;` 93 at 36 B (96). The SDK call stays out of line in each.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

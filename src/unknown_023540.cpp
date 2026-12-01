@@ -427,6 +427,18 @@ static inline bool structure_has_matching_samples(void)
 // with named sine products 211/232/228; the rotation as matrix3x3 211 (same code as the array). LEADS (match-only
 // forms): the k complement written at each use with named sine products ahead of the squares and the complement
 // after the squares 157 (987 B, aligned 114), the sine products declared j, i, k 151 (988 B).
+// M3 lane 14 r170 (fast screen, control 194): the rotation is the same nine terms, in the same element order, as the
+// matrix builder 0x39e50 inlines from its own file (axis, cosine, sine, matrix3x3; xy/xz/yz from 1 - cosine). Retail's
+// x87 `sine * axis.i` is the code generator's fallback when all eight XMM registers are live (three squares, two sine
+// products, 1 - ii, the constant 1, cosine), i.e. a builder that forms the sine products up front. That builder here as
+// is (a local copy, diagnostic) 192, with the trig written as its arguments 193, cosine computed first 193. Builder
+// bodies (diagnostic copies, each a twin unless shared): sine products up front with the elements in the copy's order
+// 225 (1009 B), up front with retail's element order (squares, sine products, then f.i; xy: l.i, f.j; l.j; xz: u.i,
+// f.k; u.k; yz: u.j, l.k) 163 at 987 B with retail's 0x68 frame and the x87 product, the sine products ahead of the
+// squares 161, as named scalars 222, spelled sine-first 163, k/j/i order 171, scaled in place 206, through the shared
+// vector scale 165/165. LEAD (not kept): the 161 body put in the shared builder makes 0x39e50 334 -> 385, so the
+// builder cannot take it; what is left on the 161 form is the axis load order (retail loads j and k for the sine
+// products first, then i, j, k for the squares) and the XMM numbering (the constant 1 in XMM6).
 // @retail 0x22850
 void function_22850(void)
 {
@@ -2440,6 +2452,10 @@ dword function_1cc30(long index);
 dword __cdecl function_131fc0(real alpha);
 // MiniMax E (11-17): no new form, no lower score (140): the flag byte is still loaded into cl before the branch where retail loads it into al after it, and the value stored to the global still comes after that load where retail stores it first; the body's length matches retail's (1729 bytes).
 
+// score 14 (was 14; earlier 100, was 140): main keeps the 14 form (u by division, inverse_height named, corner-order
+// defaults); width and height trade homes 0x10/0x14 (ten lines) and the bottom edge's two v products load the
+// coordinate first where retail loads the reciprocal's home first (four lines). The point2f size form gives 4
+// (match-only: it groups two locals to move their homes). Stacked score lines below merged into this note (m3 lane 5 r258).
 // MiniMax A (11-20): no new form, no lower score (4): the bottom pair's v multiply has its operands in the other order, and spelling it reciprocal-first gives the same code, so the spelling does not set the operand order
 // MiniMax E (11-16): no new form, no lower score (140): the body's length matches retail's, but this build still hoists the preserve_alpha load above the `simple` branch where retail loads it after, and the callee at 0x131fc0 that decides the reload lives in src/unknown_131e50.cpp, which this lane may not edit.
 // MiniMax D (11-14): no new form, no lower score (140): frame and length agree, but the byte test load is still hoisted above the global store where retail keeps the store first; the preserve_alpha load that is hoisted instead comes from the callee 0x131fc0 in src/unknown_131e50.cpp: BLOCKED-BY the callee.
@@ -2468,16 +2484,16 @@ dword __cdecl function_131fc0(real alpha);
 // register, this build keeps the reciprocal in the destination register and multiplies by the coordinate; the
 // permuter found nothing below 4 (80 tries), and a named reciprocal always gives the coordinate first while an
 // inline reciprocal duplicates the reciprocal.
-// score 4 (was 14; earlier 100, was 140): at retail's 1729 bytes everything up to the default rectangles equals retail (the
+// Earlier line, point2f form 4 (was 14; earlier 100, was 140): at retail's 1729 bytes everything up to the default rectangles equals retail (the
 // flag loads, the short arm's reload and the two parameter-home writes included). Left: the bottom edge's two vertex
 // products, where retail loads the coordinate and multiplies by the reciprocal's home and this build loads the
 // reciprocal and multiplies by the coordinate (see the round above).
-// score 14 (was 14; earlier 100, was 140): at 1733 bytes against 1729 everything up to the default rectangles equalled retail (the
+// Earlier line 14 (was 14; earlier 100, was 140): at 1733 bytes against 1729 everything up to the default rectangles equalled retail (the
 // MiniMax A (11-20): 14 -> 4 (fast): the bitmap's width and height are now one point2f (x = the width, y = the
 // height, both 1.0f before the bitmap test), which puts their homes at retail's 0x10 and 0x14; the reciprocals and
 // the default rectangles now match retail, and only the bottom edge's two v products keep this build's operand
 // order (writing the reciprocal first does not change this build's code).
-// score 4 (was 14): the body is now retail's length (1729 bytes) and every instruction matches except the bottom
+// Earlier line, point2f form 4 (was 14): the body is now retail's length (1729 bytes) and every instruction matches except the bottom
 // edge's two v products, where retail multiplies the stored reciprocal by source[3] and this build puts source[3]
 // in the register first.
 // Earlier score 14 (was 14; earlier 100, was 140): at 1733 bytes against 1729 everything up to the default rectangles equalled retail (the
@@ -2794,6 +2810,48 @@ dword __cdecl function_131fc0(real alpha);
 // NOT kept (coordinator screen, MiniMax H 11-20): the named local height replaced by its expression at each use (kept only with a byte match); the named local width replaced by its expression at each use (kept only with a byte match): `width = 1.0f`; the body is main's again.
 // NOT kept (coordinator screen, MiniMax A 11-20): the named local height replaced by its expression at each use (kept only with a byte match); the named local width replaced by its expression at each use (kept only with a byte match): `width = 1.0f`; the body is main's again.
 // NOT kept (coordinator screen, MiniMax B 11-21): the named local height replaced by its expression at each use (kept only with a byte match); the named local width replaced by its expression at each use (kept only with a byte match): `width = 1.0f`; the body is main's again.
+// M3 lane 5 r258 (fast screen, on the point2f 4 form; control 4): dead locals (1, 2, 3, 5, 8, 13) right after the
+// inverse-height definition or just ahead of the third vertex 4 each (no symbol-count state there either); a
+// forced-ranking search (54 single colouring, pick, priority, height, cut, flag, cost and alias decisions) finds no
+// match, so the bottom pair's operand choice is code generation, not allocation; a forceinline per-vertex helper
+// taking the destination coordinates by pointer 697 (1957 B, the platform's vertex call is expanded), with the
+// helper calls at inline depth 1 788 (2024 B); `real const inverse_height` with the bottom pair as `source[3] / size.y`
+// 72 or `source[3] * (1.0f / size.y)` 72 (1735 B, two homes again); the bottom coordinate bound to a const reference
+// 4 (same code); a named copy of it 433 (1725 B). Body unchanged.
+// M3 lane 14 r168 (h2m fast), at 14: renames that reverse the two dimensions' name order (`awidth`, `size_x`/`size_y`,
+// `horizontal_size`/`vertical_size`, `u_extent`/`v_extent`) 14 each (same code: these homes follow first definition,
+// not names); the point2f size form re-measured 4 (field stores or brace initialiser alike). Reading on it (operand
+// ranks): the four v products rank source[2] and source[3] at the same level (two leaves of one period, 0x14008) with
+// inverse_height just below (0x12940), so all four load the coordinate first; retail's bottom pair needs source[3]
+// one level lower than source[2], so something between the second and third vertex counts differently in retail.
+// Diagnostic: one to three redundant paren pairs round the second vertex's u quotient 4 each (no shift). All restored.
+// M3 lane 8 r252 (fast; control 14): half extents named for both destination rows 28; the bitmap clamps as
+// `if (!(1.0f > w)) width = w;` 405 (1717 B); `width = height = 1.0f;` chained 12 (only the first two stores swap:
+// the homes stay swapped); the bitmap's two shorts through one short pointer 369 (1727 B); both reciprocals named
+// with u as `source[x] * inverse_width`, inverse height declared first 85, inverse width first 77 (1733 B).
+// M3 lane 14 r173 (h2m fast; control 14; the point2f size form rebuilt 4, only the bottom edge's two v products
+// left). Reading of retail's first vertex: the top coordinate is loaded ahead of both divides and the two
+// reciprocals share one 1.0f copy; the u products always load the reciprocal, the top v products the coordinate
+// and the bottom v products the reciprocal, with one home each. Forms on the point2f form: the four position calls
+// through a `__forceinline` helper taking x and y by value 4 (same code), 14 on this body; one helper per vertex
+// taking the coordinate by value and the position by reference 4, by pointer 4 (same code each, once both platform
+// calls in it are kept out of line; 697 at 1957 B otherwise, as lane 5 r258 measured), 14 on this body; the
+// position by value too 159 (1793 B: the bottom pair then loads the reciprocal first as retail, with the positions
+// held across the coordinate call); the far depth as a named constant for the eight position arguments 4, declared
+// after the reciprocal 4, not const 4, for the z argument only 4; `inverse_height` assigned again ahead of the
+// third vertex 86 (1745 B: the divide is repeated), 96 on this body; a second reciprocal local for the bottom edge
+// 87 (1745 B); the coordinate pair named per vertex (`real u`, `real v` in a block, u first or v first; one
+// function-scope pair assigned ahead of each call, either order; `v` alone; `u` alone) 4 each (same code).
+// Rank reading on the point2f form (the last operand sort of each product): the four source reads are numbered
+// temporaries, source[2] and source[3] both at 10, source[0] at 11, source[1] at 12, with `inverse_height` just
+// under 10 and the width's reciprocal at 15, so every v loads the coordinate and every u the reciprocal; retail
+// needs source[3] under `inverse_height` and source[2] over it. Diagnostics with the per-vertex helper (the position
+// by value at chosen vertices only, 16 to 32 bytes longer each): by value at the third vertex alone, at the third
+// and fourth or at the second and third, both bottom products load the reciprocal as retail (the source[3] read is
+// then numbered 8); at the first, the second or the first two, none does; at the third vertex with only y by value
+// the same flip (1737 B), with only x by value no flip. So one float temporary holding destination[3] ahead of the
+// third vertex's v is what separates the bottom read from the top one; no form found that makes it without the
+// load and store it costs.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -4478,6 +4536,56 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 // selector 937; the selector folded into the shifted local, `(dword)(small ? 5 : 4) << 24`, 976 (4840 B); both as
 // `dword` 9 (same code); the shifted local as a copy then `<<= 24` 9 (same code: folded); the selector as `4 +
 // small` 961. The reload pairs are placed in ascending piece order (the constant's piece first). Body unchanged.
+// M3 lane 4 r273 (h2m fast; control 9): the stage-one input words built with the SDK's combiner-input macro this body
+// already uses for stages 4, 5 and 7 (no shifted local) 4, with stage two's alpha word so too 4 (the shift then
+// matches, but it is the shift written at both uses: not kept); on that 4 form the alpha selector inside the macro
+// 947 (4840 B), both selectors inside the macros 975 (4840 B), the whole/fraction clamp as two statements 4. Reading:
+// the float split pass splits the span (defined at the reciprocal) ahead of the 1.0f constant and hands out free
+// numbers 116, 115, 107, 72, 78, 97, 94, 96, 85, 86, so the span's long piece is 115 and the constant's 96; the span's
+// first piece would need the fourth free number or later. Body unchanged.
+// M3 lane 8 r251 (fast screen; control 9; lane 13 r155's 4 form re-measured 4): the stage-one constant word stored
+// after the two input words 279, on the 4 form 274 (the word clamp then follows the clear); the alpha selector declared
+// ahead of the input selector 24, on the 4 form 19; the word clamp ahead of both selectors 975 (4840 B); on the 4 form
+// a named copy of the span for the exponent search 4 (same code). Body unchanged.
+// M3 lane 8 r252 (fast; control 9): the word clamp as a braced block of two stores 9; `bool const extra_texture` 9;
+// mode zero's state block as `if (skip_state) ; else` 9; both selectors and the shifted word typed `dword` together 9
+// (all the same code); both selectors typed `short` 937 (+0x5b). Body unchanged.
+// M3 lane 2 r167 (fast; control 9): `small` typed `byte` 9, `allow_negative` typed `byte` 9, `allow_small` typed
+// `bool` 9, the shifted stage-one word `dword const` 9 (the same code each); both selectors declared right after the
+// clear 975 (4840 B). A forced-ranking search on this body (30 builds near the shift) finds nothing below 9.
+// M3 lane 15 r162 (h2m fast; control 9): the range test as `low < high` 9 and the small-scale depth as `depth /=
+// 256.0f` 9 (the same code each); the alpha selector declared ahead of the input selector 24 (as lane 8 r251); high
+// scaled by the inverse distance before low 18; the offset clamp without its zero store (the initialiser's zero kept)
+// 1072; high's fixed-point floor ahead of low's 1144 (4840 B). Body unchanged.
+// M3 lane 14 r173 (h2m fast; control 9; lane 4 r273's macro form re-measured 4, only the two reload pairs left).
+// Reading of the float split on the macro form: the values split at calls are taken in number order, low (one
+// piece), the span (two), maximum (one), then the constants 0.0f and 1.0f (three each), and the pieces take the
+// numbers of the five floor-call temporaries and of mode one's five field reads, the three highest first; the span's
+// long piece therefore always gets a higher number than the 1.0f constant's and is reloaded after it. With lane 8
+// r205's span copy the fifth and sixth numbers handed out are high as well, and with `offset` after `maximum` the
+// 1.0f constant takes the fifth, one under the span's (113 against 114). On the earlier result-variable body the
+// same two forms numbered maximum and low ahead of the span, which put the span one place later (114 against 115,
+// retail's order). So the macro form with those two forms needs maximum numbered ahead of the span, or one more
+// split piece ahead of the 1.0f constant; the numbers of the float values reshuffle only when a float value changes
+// between a named local and a compiler temporary (the distance scaling by division moved the span first). Forms on
+// the macro form: the low, high and fixed floors through the existing 0x2b460 wrapper 4 (same code, same numbers);
+// the quantizer's direct floor through it 766 (4816 B), all five 766, on this body 771; the distance scaling as
+// `low /= g_48565c; high /= g_48565c;` 4; the skip-state block's blend disable through the blend-mode setter
+// 0x142f0(10) 1209 (4880 B: the prologue changes). With the span copy and `offset` after `maximum` (4): the copy
+// defined ahead of the state block, ahead of `fixed` or at the exponent search 4 each (5 each without the moved
+// `offset`); the distance scaling by division 4; `width`, `exponent`, `fixed`, `depth` or `extra_texture` declared
+// bare at the top 4 each; one function-scope `gain` 4; mode one's colours declared apart or second first 4; the
+// scaled high bound named for its two uses 4; the centre named in the center arm 4; the division, scaled-high,
+// centre and shared-gain forms in all eleven combinations of two or more 4 each; the range test held in a named bool
+// 4, on the plain macro form 4. Of these only the division and the scaled-high name change the float numbering at
+// all (the named centre, the shared gain and the named test leave every number as it was; with the scaled high bound
+// named the pair is 115 against 114, one short again). Body unchanged.
+// M3 lane 1 r187 (h2m fast; control 9; lane 13 r155's 4 form re-measured 4, the forms below on it): mode one's colour
+// reads through `color3f` casts 4 (same code); the distance scaling after the mode switch 44; the small block scaling
+// high ahead of low 6; `inverse_span = maximum;` after the center/shift/clip chain 281; mode one's three colour
+// products with the alpha factor first 4 (same code). Reading: after the depth-bias call the two reloads are one
+// scheduler tie (height 2 each, ties kept in code-generation order, the 1.0f constant's reload created first); a
+// forced-ranking search (30 builds) lifting the span reload's height by one fixes one of the two pairs. Body unchanged.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)

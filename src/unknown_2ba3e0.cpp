@@ -256,6 +256,47 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // operands swapped 61). Forms: the wind vector zero-initialised at its declaration 59 (674 B), with round 171's form
 // 69 (680 B); a clock pointer local read twice 46 (same code), with vector3f_scale + vector3f_add 47; round 171's form
 // with the add written `vector3f_add(&delta, &particle->velocity, ...)` 29.
+// M3 lane 11 r179 (H2M_FAST with 0x2b8da0 and 0x2ba3a0, MATCH throughout; control 46; round 171's form rebuilt 7 at
+// 665 B). Rank reading: with the scale product passed as the scale helper's argument (no `amount *=`) the helper's
+// scale ranks 200, still below wind.i (202), so wind.i stays the loaded operand. Forms on main's clock: the spin and
+// push products named, then vector3f_scale + vector3f_add 47; vector3f_add_scaled straight into the velocity with the
+// product as its scale 61 (647 B); the clock read through a const reference to the globals record 46 (same code); the
+// wind cell index as `short` 59 (647 B); the time as converted ticks, then `time *= rate` 46.
+// M3 lane 7 r242 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, MATCH throughout; round 171's form rebuilt 7 at 665
+// B). Rank reading (pass 2): the amount ranks as symbol 197 and wind i/j/k as 202/206/210; with the product passed as
+// the scale argument the helper's scale is 200; retail needs wind.i below the scale and wind.j, wind.k above it. Forms
+// on round 171's form: the scale product passed as the argument 7; the existing externally linked `__forceinline` scale
+// of 0x10af20's file through a declaration (as 0x1c20f0's file calls it) 7 (same ranks after the link-time inline); a
+// pointer to the wind vector passed only to the scale 29 (the pointer is folded before the sort, wind ranks 207-211,
+// and the velocity's i add then takes the delta first); the scaled amount written as a product in each row 41 (677 B:
+// the product flattens to wind x amount x push). Reading: an offset-0 load through a pointer whose symbol is 0 mod 8
+// would rank below the amount and the offset loads of j and k above it (retail's split), but the address of the local
+// is always folded first, so no form here reaches it.
+// M3 lane 11 r182 (fast screen with 0x2b8da0 and 0x2ba3a0; control 46, aligned 17): the ticks cast explicitly 46; the
+// product rate-first 46; the clock pointer read into a local ahead of the wind lookup 46; `amount = amount * ...` 46;
+// an inline product helper binding its by-value parameters to references 44 (aligned 9: the rate unfolds, the ticks
+// stay folded; a one-caller helper, not kept). Compile-only, every natural spelling (by-value helper, copy built in
+// place, clock pointer, converted ticks then `*=`, record by const reference, out-parameter getters, `*&` reads) folds
+// both loads. Body unchanged.
+// M3 lane 13 r174 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46; round 171's form with
+// vector3f_scale + vector3f_add rebuilt 7 at 665 B, its one difference the i row). Rank reading of that form's last
+// sort: the amount ranks 0x118a0 (symbol 197) and the wind members 0x11940, 0x119c0, 0x11a40 (202, 206, 210), so all
+// three rows take the wind member first; retail's i row needs the first member at or below 196 with the other two
+// above 197, that is, a direct mention of wind.i ahead of the amount's declaration that adds no expression node (the
+// dead store of round 254 adds one and turns the velocity add). Forms on round 171's form: one index variable for
+// both property loops 7; delta declared ahead of wind 7; wind declared at the top of the particle loop 7; the last
+// two together 7 (each the same code). On main: one index variable for both loops 59. Body unchanged.
+// M3 lane 5 r264 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46). Rank reading on main's
+// body (last sort): the amount ranks as symbol 193 and wind i/j/k as 195/199/203, so every row takes the wind member
+// first. Forms: the hand-written rows with the velocity through vector3f_add 47; the wind cell index as one
+// conditional expression 60; the clock product passed straight into the curve call, re-measured, 46; one named push
+// product for all three rows 46; the wind vector declared ahead of the cell index 46 (the 46s the same code). Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46): the clock pointer read once
+// at the top of the function 46; delta built by an aggregate initializer 46; the ticks named for the product, measured,
+// 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
+// cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
+// Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
