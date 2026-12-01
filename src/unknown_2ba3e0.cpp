@@ -297,6 +297,9 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
 // cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
 // Body unchanged.
+// Phase offset before wind sample or cell selection, raw phase property at those points, offset between ticks or
+// duration and the product, curve input accumulated in the same two orders: 46/60/46/46/46/46/56/56. The clock
+// operands still fold and the wind products differ.
 // M3 lane GB r40 (22 fast trials with 0x2b8da0 and 0x2ba3a0 MATCH throughout; control 46 at 664/664 B, +0xc9, al=40,
 // mk=15; body unchanged): a constructor-initialised `(long ticks, real rate)` pair (or with a `.sec()` method, or fed
 // by `function_146650()`) unfolds both clock loads verbatim without reference-bound locals, scoring 10 (665 B, mk=6) on
