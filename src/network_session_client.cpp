@@ -1171,6 +1171,11 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // 98, on the pair 105; the two loops through the existing membership getter 0x5a680 (`membership->member_count`,
 // `->members`, `->player_mask`, `->players`) on the 8 form 8, on the 36 form 36 (same code each: the getter is inlined
 // and its pointer propagated back), without the reference-bound mask 100 / 108. Body unchanged.
+// M3 lane 3 r330 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms
+// rebuilt 8 / 36). Forms on the 36 form (callers 69/94 in each): an explicit output cursor stepped in the
+// for-increment 40; the loop bound as `i != 16` 37, as `i <= 15` 37; both loop arrays as pointer sums 36; the tail's
+// live test on a named state 36; the bit named ahead of the mask read 36 (the three the same code); the bit bound by
+// reference as well as the mask 108. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

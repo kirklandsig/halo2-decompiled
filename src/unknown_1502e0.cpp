@@ -1407,6 +1407,17 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // view of the field 17 (merged early: the plain-read code); the hand set by an if/else on `primary`, with the plain
 // lookup 17 and with the getter reload 5 (same code each); on the getter-reload form the hand typed `byte` 42 (141 B),
 // `short` 35 (139 B), `dword const` 5 (same code). No lower score.
+// M3 lane 7 r248 (fast screen with 0x151aa0, 43 each time, 0x152bf0, MATCH, and 0x14f820, 701 at retail's 2740 B each
+// time; control 5, the plain-read form 17). Ledger of the plain-read form re-read: the unit index 59 (entry block 4 units
+// at 8 candidates, lookup block 2 at 9, each call arm 6, less 3) against 42 for the unit and 42 for the slot (4 units in
+// the lookup block, 6 in the weapon block); a tie already goes to the slot, so the lookup block's one read is the whole
+// gap. Forms on the plain-read form, 17 each with the plain-read code: the lookup's index through a file-local inline
+// accessor returning the field widened to 64 bits and truncated at the call; read through a pointer to an enum type of
+// the field's width; the weapon test through the existing 0xcbd50 (re-measured on today's 0x14f820, which keeps both
+// calls in every form). The `__unaligned` qualifier on the lookup's read is refused by this compiler (C4235).
+// Diagnostics, removed at once: the held handle-record accessor rebuilt three ways on today's main (a plain record
+// filled and returned by value, one built by a constructor, the record as the object getter's by-value parameter)
+// 17 / 17 / 17: each folds into the plain read, so the held form's exact spelling matters and none of these has it.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1877,6 +1888,9 @@ void function_150820(dword *bits, bool local_only)
 // true;` 47; the hand computed right after the player, ahead of the result, 62 (202 B); the slot and weapon index
 // declared bare at the block top 43; the unit held as the generic object with the casts at its two reads 43; the hand
 // declared with the result and assigned in the block 43.
+// The two named hand slots selected before the pointer-based or handle-based weapon lookup gave 96/96. The
+// current-weapon getter for primary with the two secondary lookup forms gave 104/104. Computing the hand after
+// slot or policy selection gave 80/79. An indexed secondary slot or a secondary-only unit receiver gave 104/120.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

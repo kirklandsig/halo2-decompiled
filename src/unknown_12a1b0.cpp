@@ -1527,6 +1527,16 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // lookup's index, the promotion index, the set-up's first index, the guard, the three looked-up pointers and a doubled
 // identity on the fade's index) 2 each, same code, so a by-value inline copy is gone before the allocator numbers
 // anything. Body unchanged.
+// M3 lane 5 r266 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2). Split pass
+// re-read: the pieces go NONE 4, zero 19, 0xffff 15, first index 14, count 21, from the free numbers 4, 19, 15, 14, 21,
+// 12, 22; four numbers lie above the next link's 21 (the dropped AND-1 constant, the two float loads and the fade's
+// index copy) and three constants draw ahead of the first index, so one number fewer or more above 21, or one piece
+// more between the first index and the count, gives retail's order. Forms: the fade-out half of 0x126df0 written in
+// place on the loop's element (no index copy), with the flag through 0xbfe40, 32 (first difference +0xc: the element
+// and the table global trade registers), with the flag as `|= 0x80` 34, through this file's own view of the element as
+// the track restart code below writes it 16 (first difference +0xbb); three more unread long parameters after the
+// first index, passed at both calls, 2 (same code: unread parameters get no number); the walk's index as a `long &`
+// bound to the iterator's index with the loop on the step's result 2 (same code). All restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -3291,6 +3301,10 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // source pointer loaded straight into ESI where retail loads it into EDX and copies it to ESI for the aggregate copy
 // (retail's pool base takes ESI); the gains clear's `lea`; two swapped float cells (+0x54, +0x60); then the track loop's
 // roles as listed. Body unchanged.
+// DL281: The early flags load into BL and the later track-register allocation remain. Existing tag references,
+// explicit valid-offset scope, positive replacement admission, nested crossfade, grouped fade eligibility,
+// missing-end continue and paired timed/ordinary end arms each 597. End-mode-first dispatch 643.
+// Optional definition for both listener bounds 716, selected together with the lookup key 769.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
