@@ -10056,8 +10056,8 @@ void function_0496f0();
 extern bool g_485a74;
 
 // MATCH (was 70): the body is render_mode_begin (include/selected_source_pass.h), which its expanded copies share. The
-// culling test goes through an inline predicate, the enabled flag is declared first, and the last switch lists modes
-// 10, 11, 3/16 and 17, each with its own store.
+// culling test is a named bool, the enabled flag is declared first, and the last switch lists modes 10, 11, 3/16 and
+// 17, each with its own store.
 // @retail 0x44370
 bool __stdcall function_44370(long mode)
 {

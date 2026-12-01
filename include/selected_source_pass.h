@@ -25,12 +25,6 @@ void function_445d0();
 void function_0495e0();
 void function_0496f0();
 
-/* the frame modes that draw every face */
-PRIVATE inline bool frame_mode_culling_disabled(void)
-{
-    return g_485898 >= 4 && g_485898 <= 7;
-}
-
 PRIVATE __forceinline bool render_mode_begin(long mode)
 {
     bool enabled = true;
@@ -67,7 +61,8 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
             if ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1)) function_14b60(1, 0xffffff, 0.0f, 0);
             else function_14b60(0x60, 0, 1.0f, 0);
         }
-        if (!frame_mode_culling_disabled()) function_15680(settings->cull_mode);
+        bool cull = g_485898 < 4 || g_485898 > 7;
+        if (cull) function_15680(settings->cull_mode);
         else function_15680(0);
         switch (mode)
         {
