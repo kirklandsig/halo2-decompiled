@@ -1193,6 +1193,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // locals 544, the raised point declared at function scope 544, the unit pointer declared at function scope 544 (each
 // the same code), the self-unit test ahead of the 0x26c flag 609; on main, the location declared with the opening
 // locals 718 (same code), the self-unit test ahead of the 0x26c flag 743. Body unchanged.
+// M3 lane 3 r328 (H2M_FAST with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): the sphere's grown radius named once for both list adds 860 (3722 B); the two marker side
+// tests through `(real)fabs` 718 (same code); the location's two arms swapped 718 (same code); the moving flag as a
+// word 721; one transform pointer for the sphere (the object matrix unless it has a node) applied once 911 (3681 B).
+// M3 lane 3 r329 (H2M_FAST with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718). Rank reading of the entry dot: its k and j products sort on the two pointer parameters'
+// address ranks (the previous direction's above the direction's), the i product ties and keeps the written order;
+// retail needs the direction's rank at least the previous direction's, which only the held parameter-order lead gives.
+// Forms: the two direction flags declared bare and set by `straight = aligned = true;` 720; the entry dot `real const`
+// 718; the unit's location copied with memcpy 718; the unit's object named in a block for the location copy 718 (the
+// three the same code); the self-unit pointer as one ternary 887. All restored.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

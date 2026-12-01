@@ -429,6 +429,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // M3 lane 8 r254 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the flag as `byte` 23 (same code), as
 // `long` 140 (419 B); the counter's `long i = 0;` moved into the pane block after the flag 66, ahead of the flag 66; the
 // byte flag with the model loop's test written `animating == true` 24. Body unchanged.
+// M3 lane 1 r187 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text result declared in its
+// `if` condition with the flag test nested 23; that with the model result declared in its condition too 23; an explicit
+// `return;` closing the body 23; the model's start reading `(*screen).animation.type` 23; the block-18 loop's counter
+// reset as `i = 0;` ahead of `for (; ...)` 23 (all five the same code). A forced-ranking search (40 builds: pane, model
+// and text ranks and picks, cuts, flags) found nothing below 23: the swapped resets are peephole forms, not colouring.
+// Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
