@@ -2322,6 +2322,12 @@ void function_27dd10(void)
 // the component 2 (0x288570 3, 0x289580 78); the three counter resets as one chained assignment 2 (0x285750 2,
 // 0x288570 120, 0x289580 2, 0x28aaa0 2); the empty group's step as `arg_5 = arg_5 + 8` 2; the root-scale guard as
 // `!local_0 && !arg_3` 2; the output pointer as `&table[local_4]` 2 (round 60's form re-measured). All restored.
+// M3 lane 13 r176 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): function_288573's blend-1 arm as a `switch` on the component 2; that arm with the rotation case last
+// (`if (arg_1 != 0) ... else`) 2; function_288571's clamp as two nested ifs 2, its two tests in the other order 2; the
+// wrapper's index and bit-flags locals initialised 2; function_288573 taking the node index as its first parameter 2
+// (all six the same code everywhere); the wrapper passing the inheritance through a named const reference 2 (0x281b60
+// 62); re-measured the blend-1 arm's decode target in a named source pointer 307 (1731 B). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

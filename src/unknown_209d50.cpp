@@ -434,6 +434,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // as `!(index < count && type == ...)` volatile-free 90 (same code as the first); volatile-free with `result = NULL`
 // between the expression update and the index step 95 (266 B); volatile-free with the index read once into a `short
 // index` for the element and the step (`argument_index = index + 1`) 92 (287 B).
+// M3 lane 1 r187 (h2m fast with 0x2099f0, which stays matched; control 12, volatile-free 95 and null-first 83
+// re-measured): the type test with the parameter type on the left, volatile-free 87 (283 B), with the volatile home
+// 96 (300 B); with the volatile home, `result = NULL` between the expression update and the index step 14, the
+// result copy made after the init block 90 (270 B), the element as `arguments + argument_index` 12 (same code).
+// Reading of the null-first listing: it reaches 277 B with no frame slot at all (no `push ecx`), so its length is a
+// coincidence; retail's slot holds the pointer as a memory value. Body unchanged.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
