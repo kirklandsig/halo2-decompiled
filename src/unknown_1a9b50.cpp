@@ -1713,6 +1713,10 @@ static __forceinline long real_to_long(real value);
 // three direction rows written i, j, k 382; the alignment dot written i first 382; the first dot written i first 382
 // (same code each); the first dot named before its divide 381, with the 1 added after the quotient 381 (a gain of 1,
 // not kept); the actor lookup ahead of the entry tests 489 (1909 B). Body unchanged.
+// Planning before the active-unit test 500, snapshot of active state 455, three-way motion
+// selection 516, pending or active state before planning 500. Returning the admission predicate
+// gives 525/514/525/525. The entry rejection still needs the early false return and the
+// planning block's two out-of-line prop lookups together.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

@@ -1819,6 +1819,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // state width and the next width each as a ternary select 503 (2600 B) / 518 / 509 (2588 B); the u advance moved up
 // to just after the vertex u stores 605 (2604 B). A forced-ranking search over those float candidates' costs and ranks
 // found no single decision that moves the count.
+// P674: One perpendicular for modes 0/1/2, vertical or horizontal edges first: separate
+// neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
+// edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
+// retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

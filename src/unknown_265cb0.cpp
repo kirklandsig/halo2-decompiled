@@ -1301,6 +1301,10 @@ real function_30bf0(vector3f *vector);
 // BLOCKED-BY 0xc8f60: this call needs the lookup's register use unknown here while 0x274470 keeps it known.
 // The same case as 0x104150 with 0xb7930 (src/weapons.cpp): there too one retail caller does not carry a float
 // register across a call that another retail caller (0x293130) does.
+// An optional player object or facing vector, a selected vector after skipping empty seats,
+// and a selected occupant before the player test scored 150/166/166/180. Seeding two separate
+// seat maxima from the actor outputs with those admissions scored 221/228/228/243, growing the
+// frame to 0x358. All eight still store the initial result at ESP+0xc against retail's +8.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -3383,6 +3387,10 @@ real function_2683f0(long actor_index, long node_index, short type)
 // started NULL at the loop top 365; that plus the found slot in a long local 372; the relative difference ahead of the
 // velocity copy 253; the distance test right after the direction normalize 172; the reference query after the two
 // vectors 283 (2898 B). Body unchanged.
+// P674: Gate the unit handle on the player result, by conditional value or guarded assignment
+// 158/158. Gate the datum pointer instead, testing its unit directly or selecting the handle
+// 363/363. With the existing player getter the four forms score 838/838/833/833 and reserve
+// 0x84 instead of 0x80. The two scans, contact-head addressing and later direction reloads remain.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
