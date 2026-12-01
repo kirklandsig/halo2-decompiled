@@ -3305,6 +3305,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // explicit valid-offset scope, positive replacement admission, nested crossfade, grouped fade eligibility,
 // missing-end continue and paired timed/ordinary end arms each 597. End-mode-first dispatch 643.
 // Optional definition for both listener bounds 716, selected together with the lookup key 769.
+// Retail reselects the successor table on both edges of the phase walk. Selecting it
+// once at walk entry, after track-mode selection, or on entry to active processing
+// scored 653/661/683. Indexing the selected table at both reads 608. For-loop step
+// with the two indexed reads 597, with one table 653. Guard-scoped alternate with
+// one table or two table selections 680/670. Both moved the first difference to +0x1c.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
