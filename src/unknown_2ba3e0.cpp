@@ -185,6 +185,118 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
     }
 }
 
+// score 46 (was 46): everything up to the wind call matches. Left: retail loads the clock's ticks into ECX and
+// its rate into XMM0 before `cvtsi2ss xmm1, ecx; mulss xmm1, xmm0` (six bytes longer than the folded loads, a
+// sequence no other retail function has), and in the velocity scale retail stores +0x34 first and forms the i row
+// as the scaled amount times wind.i (copy, then the memory operand) where ours loads wind.i and runs the j/k products
+// first. Tried: a file-local seconds helper taking the converted ticks (46), taking long ticks (46), fed by the
+// ticks getter 0x146650 (46), forceinline (46); the time computed before the wind call (51) or before the wind lookup
+// (62); compile-only, every spelling of the product (named ticks and rate, a clock pointer local, rate first, `*=`)
+// folds both loads.
+// 664/664 B (+0xc9, 5 int3 pad); prologue, cache, both property loops and wind lookup match retail
+// byte-for-byte. Two remaining sites: (1) retail unfolds g_510c54->game_time into ecx and rate into xmm0 before
+// cvtsi2ss xmm1, ecx / mulss xmm1, xmm0 (ours folds both memory loads); (2) retail copies linear amount into xmm1 and
+// folds wind.i (`movaps xmm1, xmm0; mulss xmm1, [esp+0x28]`) after storing +0x34 and before mulss xmm2/xmm3.
+// GB r18 (22 fast trials): function_146650() inlined ticks*rate 46, rate*ticks 46; amount/linear_amount declared before
+// wind 46/46, with 0x146650 46/46; vector3f_add_scaled 61 (647 B); scale_particle_vector_2b in place + vector3f_add 58
+// (677 B, dead wind stores); direct velocity+= without delta 61 (647 B); prop[0] before prop[2] 61 (647 B); delta=wind
+// + scale_particle_vector_2b 225 (735 B); vector3f_scale before +0x34 store 48, +0x34 after velocity 62; delta k/j/i
+// order 46; vector3f_scale + vector3f_add 47 (matches +0x34 store ahead of mulss xmm2/xmm3); swapped phase sum 46;
+// double time 70 (637 B); separate linear local 47; inline ticks-to-sec with local rate 46; repeated linear expr 55;
+// wind pointer 46; vector3f_scale with inline linear expr 47.
+// Round 171: the clock read into two reference-bound locals (`long ticks = ...; long &t = ticks; real rate = ...;
+// real &r = rate; real time = t * r;`) gives retail's whole time block (ticks in ECX, rate in XMM0, time the sum's
+// destination) 10 (665 B); with `vector3f_scale(&wind, amount, &delta)` and vector3f_add for the velocity 7 (665 B: only
+// the i row still loads wind.i and multiplies by the amount where retail copies the amount and multiplies by wind.i; a
+// steering form without a match, not kept). With that clock: vector3f_add of vector3f_scale(&wind, ...) 36 (683 B),
+// vector3f_scale and the three += 10, vector3f_scale in place 39 (683 B). The i row did not move in a reduced-link
+// screen for 0-33 dead locals at the top or 1-8 before wind or amount, wind or amount declared at the top, a linear
+// local (by value, reference or const reference), the scale expression passed inline, the rows in any order or
+// spelling or added straight to the velocity, vector3f_add_scaled, the in-place particle scale, a direction pointer or
+// reference, or the +0x34 statement after the scale or after the add. Without it: delta.i as wind.i * amount 46;
+// `time += properties_values[1] * scale` before the call 56 (652 B), with the ticks getter 56; the converted ticks
+// bound by reference (`real &seconds = ticks; seconds *= rate;`) 43.
+// Round 233 (on round 171's clock, each product's operand order read from its operands' ranks: retail needs wind.i
+// ranked below the scale and wind.j, wind.k above it; ours numbers all three wind values after the scale): manual
+// rows + vector3f_add 7; vector3f_scale of `amount * properties_values[0]` + vector3f_add 7, + the three += 11 at
+// 664 B (the j row then flips instead), the += in the five other orders 17-20; a linear local + scale + += 10, +
+// vector3f_add 29; vector3f_add of vector3f_scale(...) 7; the matched 0x2b98b0's array-loop add after the scale 7,
+// after the scale expression 7, after the manual rows 7, the rows as a loop as well 34.
+// AO r6 (fast with 0x2b8da0 MATCH; control 46): the wind lookup through the existing 0x211b30 (location at +0x1c) 112
+// (611 B: called, not inlined); the amount as `scale * (phase - 0.5f)` 46; no phase local 59 (647 B); a velocity
+// pointer for the three adds 47; no time local (the product inside the call) 46; the ticks getter converted and then
+// `time *= rate` 46; a named curve input 56 (652 B); the +0x34 product as `properties_values[2] * amount` 46.
+// M3 lane GA r28 (36 fast trials with all 9 matched peers in this file MATCH throughout; control 46 at 664/664 B, +0xc9,
+// 177/174 insns, al 17, mk 15): member function `s_particle_properties_2ba::function_2ba100(...) const` 46 (same code);
+// value copy `s_game_time_globals gt = *g_510c54;` / by-value inline helper 184/184 (701 B); `game_time_get_seconds()`
+// 57 (673 B); `s_particle_cache_2ba` inline methods 46; `vector3f_scale(&wind, amount * properties_values[0], &delta)`
+// with `+=` 47 (flips `j` row to `movaps+mulss [esp+0x2c]` while `i` stays `movss+mulss`), with `vector3f_add` 52
+// (655 B), `properties_values[0] * amount` 47/52, with loop add 53 (651 B); `thiscall` + `vector3f_scale` + `vector3f_add`
+// 47 (al 13, mk 11), + inline mul + `+=` 47; `real wind[3]` 46; `point3f wind` + `vector3f_add` 47 (al 13, mk 11).
+// Match-pursuit (same-file inline rvalue getters bound to `const &` helper parameters, not kept without match):
+// `ticks_mul_cref(function_146650(), rate_getter())` 44 (664/664 B, 174/174 insns, al 9, mk 9: unfolds `movss xmm0,
+// [eax+4]; mulss xmm1, xmm0` cleanly while cross-file `0x146650` folds `cvtsi2ss`), with `lvalues` / ticks-only / casts
+// 46 each; with `thiscall` + `vector3f_scale(&wind, amount * properties_values[0], &delta)` + `vector3f_add` 44 (664/664
+// B, 174/174 insns, al 5, mk 5: exact `+0x34` store and velocity load/add/store schedule); both same-file inline getters
+// into `const &` + `vector3f_scale` + `vector3f_add` 45 (al 15), + inline mul 44 (al 5, mk 5: `long const &` still folds
+// `cvtsi2ss`), + `thiscall` / `linear` pre-`wind` / `wind.n[0..2]` / `prop0`-first 44 each (al 5, mk 5), + `k,j,i` rows
+// 44 (al 7, mk 5), + `wind` at top / `delta` pre-`wind` / scale-first helper / plain struct `wind` 45 each. Body unchanged at 46.
+// M3 lane 7 r238 (fast, on round 171's clock with vector3f_scale + vector3f_add, 7 at 665 B: only the i row differs).
+// The allocator numbers the wind components when they are first read, after the amount: with hand-written rows
+// the amount ranks 197 and wind i/j/k 199/203/207, so wind.i stays the product's first operand; retail needs it
+// below the amount. Dead locals before the amount or before wind shift both alike. Tried: the lookup's output passed
+// as the first member's address 7 (ranks unchanged); hand-written rows on `wind.n[0..2]` 7; the amount as
+// `phase - 0.5f` then `*= scale` 7; a real member at +0x34 (the particle's three uses) 7, on main's body 46 (same
+// code); the amount as a const reference to the product with a separate scaled local 7.
+// M3 lane 6 r254 (H2M_FAST with 0x2b8da0 and 0x2ba3a0, MATCH throughout; control 46; round 171's clock with
+// vector3f_scale + vector3f_add rebuilt 7 at 665 B). Rank reading on that form: the amount ranks 197 and the wind
+// members 202/206/210, numbered at their first direct mention inside the scale; retail needs wind.i below the amount
+// and wind.j, wind.k above it. Diagnostic (reverted): a dead `wind.i = 0.0f;` ahead of the lookup numbers wind.i first
+// and gives retail's i-row product, but the velocity i add then takes the delta first (56 at 669 B; with the add's
+// operands swapped 61). Forms: the wind vector zero-initialised at its declaration 59 (674 B), with round 171's form
+// 69 (680 B); a clock pointer local read twice 46 (same code), with vector3f_scale + vector3f_add 47; round 171's form
+// with the add written `vector3f_add(&delta, &particle->velocity, ...)` 29.
+// M3 lane 11 r179 (H2M_FAST with 0x2b8da0 and 0x2ba3a0, MATCH throughout; control 46; round 171's form rebuilt 7 at
+// 665 B). Rank reading: with the scale product passed as the scale helper's argument (no `amount *=`) the helper's
+// scale ranks 200, still below wind.i (202), so wind.i stays the loaded operand. Forms on main's clock: the spin and
+// push products named, then vector3f_scale + vector3f_add 47; vector3f_add_scaled straight into the velocity with the
+// product as its scale 61 (647 B); the clock read through a const reference to the globals record 46 (same code); the
+// wind cell index as `short` 59 (647 B); the time as converted ticks, then `time *= rate` 46.
+// M3 lane 7 r242 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, MATCH throughout; round 171's form rebuilt 7 at 665
+// B). Rank reading (pass 2): the amount ranks as symbol 197 and wind i/j/k as 202/206/210; with the product passed as
+// the scale argument the helper's scale is 200; retail needs wind.i below the scale and wind.j, wind.k above it. Forms
+// on round 171's form: the scale product passed as the argument 7; the existing externally linked `__forceinline` scale
+// of 0x10af20's file through a declaration (as 0x1c20f0's file calls it) 7 (same ranks after the link-time inline); a
+// pointer to the wind vector passed only to the scale 29 (the pointer is folded before the sort, wind ranks 207-211,
+// and the velocity's i add then takes the delta first); the scaled amount written as a product in each row 41 (677 B:
+// the product flattens to wind x amount x push). Reading: an offset-0 load through a pointer whose symbol is 0 mod 8
+// would rank below the amount and the offset loads of j and k above it (retail's split), but the address of the local
+// is always folded first, so no form here reaches it.
+// M3 lane 11 r182 (fast screen with 0x2b8da0 and 0x2ba3a0; control 46, aligned 17): the ticks cast explicitly 46; the
+// product rate-first 46; the clock pointer read into a local ahead of the wind lookup 46; `amount = amount * ...` 46;
+// an inline product helper binding its by-value parameters to references 44 (aligned 9: the rate unfolds, the ticks
+// stay folded; a one-caller helper, not kept). Compile-only, every natural spelling (by-value helper, copy built in
+// place, clock pointer, converted ticks then `*=`, record by const reference, out-parameter getters, `*&` reads) folds
+// both loads. Body unchanged.
+// M3 lane 13 r174 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46; round 171's form with
+// vector3f_scale + vector3f_add rebuilt 7 at 665 B, its one difference the i row). Rank reading of that form's last
+// sort: the amount ranks 0x118a0 (symbol 197) and the wind members 0x11940, 0x119c0, 0x11a40 (202, 206, 210), so all
+// three rows take the wind member first; retail's i row needs the first member at or below 196 with the other two
+// above 197, that is, a direct mention of wind.i ahead of the amount's declaration that adds no expression node (the
+// dead store of round 254 adds one and turns the velocity add). Forms on round 171's form: one index variable for
+// both property loops 7; delta declared ahead of wind 7; wind declared at the top of the particle loop 7; the last
+// two together 7 (each the same code). On main: one index variable for both loops 59. Body unchanged.
+// M3 lane 5 r264 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46). Rank reading on main's
+// body (last sort): the amount ranks as symbol 193 and wind i/j/k as 195/199/203, so every row takes the wind member
+// first. Forms: the hand-written rows with the velocity through vector3f_add 47; the wind cell index as one
+// conditional expression 60; the clock product passed straight into the curve call, re-measured, 46; one named push
+// product for all three rows 46; the wind vector declared ahead of the cell index 46 (the 46s the same code). Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46): the clock pointer read once
+// at the top of the function 46; delta built by an aggregate initializer 46; the ticks named for the product, measured,
+// 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
+// cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
+// Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
@@ -510,17 +622,33 @@ void function_247070(s_object_246eb0 const *particle, s_particle_impact const *i
 
 real g_55e618;
 
-// MiniMax E (11-16): no new form, no lower score (102): the sweep and collision homes still sit twelve bytes below retail's and the body is still twelve bytes longer; retail's dot product adds its terms in another order, a spelling the coordinator has already reverted.
-// MiniMax I (11-17): no new form, no lower score (102): retail adds the dot's three terms as
-// (v.i*n.i + n.k*v.k) + n.j*v.j while this build reassociates the same sum to (n.k*v.k + n.j*v.j) + n.i*v.i;
-// writing the sum with += restores retail's order but measures 103, and the sweep and collision homes still sit
-// twelve bytes below retail's, so the first difference stays at +0xfe.
+// MiniMax A (11-20): no new form, no lower score (102): the sweep and collision homes still sit twelve bytes below
+// retail's (sweep +0x38 and collision +0xa4 against +0x44 and +0xb0), and the reflection block still keeps the
+// perpendicular's i and k in registers and spills its j, where retail keeps the perpendicular's i and j in
+// xmm5/xmm6, spills its k at +0xac and spills the tangent's i and j at +0x38/+0x3c; the dot's three products are
+// still summed in the other order; the velocity read at each use and the dot written as three statements both
+// measure worse, and the permuter made five tries over this body without beating its baseline of 93 differing
+// instructions.
+// MiniMax E (11-20): no new form, no lower score (102): the four homes still sit where this build puts them (ours sweep +0x38, perpendicular +0x44, collision +0xa4, tangent +0x100 against retail's tangent +0x38, sweep +0x44, perpendicular +0xa4, collision +0xb0), and the reflection block's spill order is unchanged.
+// MiniMax E (11-20): no new form, no lower score (102): the four homes still sit where this build puts them (ours sweep +0x38, perpendicular +0x44, collision +0xa4, tangent +0x100 against retail's tangent +0x38, sweep +0x44, perpendicular +0xa4, collision +0xb0), and the reflection block's spill order is unchanged; the dot's three products written the way retail adds them measures 103, the same sum written with explicit parentheses measures 191, the tangent kept as three scalars instead of one vector3f measures 188, and a 300-second permuter run over the body (15 tries) found nothing below the baseline, so all of them were reverted and the body stands.
 // score 102 (was 102): the sweep and collision homes sit twelve bytes below retail's (+0x38/+0xa4 against +0x44/+0xb0)
 // because the reflection block spills differently (retail copies dot for perp.i/j, multiplies perp.k in place and spills
 // tangent.i/j and perp.k). M3 lane 8 r165 (fast): perpendicular and tangent declared ahead of the dot 102 (same code);
 // the rebound coefficient named once for the three final rows 102 (same code); keep computed after the tangent 197
 // (1536 B, frame moves); the +0x34 scale ahead of the three rows 103; the normal pointer declared before the coefficient
 // loop 102 (same code).
+// MiniMax B (11-18): no new form, no lower score (102): this build still reassociates the dot product's three products to (n.k*v.k + n.j*v.j) + v.i*v.i where retail sums them as (v.i*n.i + n.k*v.k) + n.j*v.j (writing the sum with += restores retail's order but measures 103), and retail's sweep still sits at [esp+0x44] with the collision record at [esp+0xb0] where this build has [esp+0x38] and [esp+0xa4].
+// MiniMax R (11-17): no new form, no lower score (102): the dot product's three products are still summed in the other order and the perpendicular vector's slot still sits below the sweep's where retail keeps it above the collision result; MSVC canonicalises the sum and allocates the slots by liveness, so neither the operand order nor the declaration order moves them (three forms tried and reverted).
+// MiniMax E (11-16): no new form, no lower score (102): the sweep and collision homes still sit twelve bytes below retail's and the body is still twelve bytes longer; retail's dot product adds its terms in another order, a spelling the coordinator has already reverted.
+// MiniMax I (11-17): no new form, no lower score (102): retail adds the dot's three terms as
+// (v.i*n.i + n.k*v.k) + n.j*v.j while this build reassociates the same sum to (n.k*v.k + n.j*v.j) + n.i*v.i;
+// writing the sum with += restores retail's order but measures 103, and the sweep and collision homes still sit
+// twelve bytes below retail's, so the first difference stays at +0xfe.
+// MiniMax H (11-18): score 102 (was 102): no new form, no lower score; the sweep and collision homes still sit
+// twelve bytes below retail's (+0x38/+0xa4 against +0x44/+0xb0) and the dot's three products are still summed
+// in the other order; the position set through the existing real_point3d_set was measured again at 245, so the
+// plain stores stay. Nine spellings of the dot's three terms compile to the same instructions (102), the typed
+// particle record is the same code (102), and the velocity read through a pointer measures 194.
 // MiniMax G (11-10): no new form, no lower score (102): the sweep vector and the collision record both sit twelve bytes lower here than in retail (sweep +0x38 against +0x44, record +0xa4 against +0xb0), so retail's frame holds twelve bytes more before the sweep; the aggregates this body declares do not account for that gap.
 // MiniMax S (11-09): no new form, no lower score (102); retail's sweep and collision homes
 // sit twelve bytes higher in the frame than ours (F+0x44 against F+0x38), the local handed to
@@ -830,6 +958,270 @@ real g_55e618;
 // result 179. In all four the three products come first with a copy of the normal component as the destination
 // (retail copies the dot, interleaves the tangent rows and multiplies the k row in place), so the perpendicular gets
 // no home and the frame is 0x118: a reference-bound temporary behaves as a named local here. Body unchanged.
+// DH397: Existing i/k/j dot with velocity snapshot, field pointer or direct field, using grouped rows, interleaved rows or the scale helper 103/211/103/194/195/194/200/201.
+// NOT kept: The snapshot with grouped rows or the scale helper scores 103 at the original frame and length. The field forms change the frame and regress. None recovers the retail sweep, collision and reflection spill homes. The original body is restored.
+// M3 lane 7 r179 (fast with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH each time; control 102). On the coordinator's lead (a
+// once-computed dot that keeps the written-out form's code): round 75's base rebuilt (normal locals, velocity pointer, position
+// setter, the dot written at each of the three products) 64 at 1537 bytes (aligned with addresses masked 14); on it the dot
+// computed once: a named real from the existing dot3f 180; a function-scope real assigned in the block 189 (1533 bytes); a real
+// declared ahead of the normal locals and assigned after them 189; the dot held in perpendicular.i with j and k from it and i
+// scaled last 193; the named real renamed to sort after or before the normal locals (`speed_along_normal`, `a_dot`) 189 each
+// (the same code: names do not order the product's operands). Every once-computed form multiplies a copy of the normal by the
+// dot (frame 0x118, first difference +0x2); only the compiler's own temporary for the repeated expression is copied and scaled
+// in place as retail does. Body unchanged.
+// M3 lane 7 r184 (fast; control 102, aligned 60, masked 22): the projection as an inline split helper (dot written
+// v.j*n.j + n.k*v.k + v.i*n.i, the along part as the normal times the dot, the across part as the velocity minus it)
+// called on the particle's velocity 109 (1539 B, frame 0x118, aligned 79), with the across part behind an
+// `if (across)` 109 (same code); called on the velocity copy 101 (1548 B, frame 0x124, aligned 60); on that the across
+// part through vector3d_from_points3d 102, the along part through vector3f_scale 102, both 101; 1..7 dead locals
+// (diagnostic) on this body 102-103 and on the copy-helper form 101-102: the homes do not move.
+// M3 lane 2 r102 (fast; control 102). Reading: with any named dot ours copies each normal component and multiplies it by
+// the dot (three copies, the dot kept to the end); retail copies the dot for perp.i/j and multiplies it in place for
+// perp.k, which is what the compiler does only for its own temporary of a repeated expression. On the current body: the
+// velocity pointer, the position setter and the dot written in each product 75 (1536 B; lead only, as before); the
+// same with the dot named once 188 (frame 0x118); that with one to seven dead initialised locals 188/186/186/186/188/189/
+// 189 (diagnostic: the dot's first term turns to retail's side, the products do not); the products written normal first
+// 188 (same code); the normal components in named locals declared ahead of the named dot 190. Body unchanged.
+// M3 lane 3 r263 (fast; base 102). LEAD: an early-evaluated value argument. On round 75's 44 form (re-measured 44 now that
+// 0x1697c0 matches, so its match did not lift the block), passing the value through an inline accessor that returns the value
+// type by value, or as an explicit temporary `c_placement_value(*(c_placement_value const *)&...)`, moves its load to the
+// block's top and the position stores after impact.index, as retail; with the value type two bytes the load is a word into a
+// temporary (accessor 211, temporary 207); with a second short member (four bytes, made up) the load is retail's dword:
+// accessor 114 (1539 B), temporary 59 (1535 B, masked 46), but in EAX where retail has EDX, so every later block rotates one
+// step (round 158's named short did the same). Two probe copies between dummy globals ahead of the block leave the value in
+// EAX (the probe takes EDX). On the accessor form: direct position stores before/after the index 241/241 (frame changes),
+// named sums 116, the setter as its own statement 165, `keep * field` 114 (same code). On lane 3 r194's 179 form: `real dot;`
+// declared ahead of the normal locals 179, the dot bound to vector3f_scale's scale 179 (same code: the dot * normal operand
+// sides follow neither); 1..7 dead locals 179/179/181/181/190/189/179; on the body 102/102/103/103/103/102/102.
+// M3 lane 11 r120 (fast with 0x2ba3e0 and 0x2b8da0, both MATCH; control 102): on the velocity pointer with the position
+// setter, the dot written at each product re-measured 75 (1536 B, aligned 24; with plain position stores 121 at 1549 B); dot
+// once: a named real 188 (1536 B, frame 0x118), from dot3f either operand order 188, with the perpendicular through the
+// existing vector3f_scale 188, as vector3f_scale's argument (dot3f or the written-out sum, no named dot) 188 each; with
+// plain position stores 194 (1541 B). Diagnostic (reverted): K initialised dead locals at the top of the named-dot form, K
+// = 1..6, 8, 10, 12, 16, 20, 24, 28, 186 to 189 each: the copied-and-scaled normal is not a symbol-count effect.
+// M3 lane 14 r118 (fast with 0x2ba3e0, 0x2b8e10 and 0x246cd0; aligned 84): the velocity copied as one aggregate
+// (`vector3f velocity = particle->velocity;`) 223 (1556 B, first difference +0x48, aligned 136), with the dot through
+// dot3f 223; the final rows written coefficient-first 102 (same code); the tangent after the position stores 102 (same
+// code); the tangent as a copy of the velocity minus the perpendicular in place 283 (1598 B). Retail reads v.j/v.k from
+// memory in both the dot and the tangent and loads v.i twice, spilling tangent.i/j to the 12 bytes below the sweep.
+// M3 lane 15 r106 (fast with the file's ten other functions, all unchanged): the velocity copy as one aggregate initialiser
+// 223 (1556 B); displacement/sweep and perpendicular/tangent each in one declaration 102 (same code); the final rows as
+// `keep * tangent - coefficients[1] * perpendicular` 102 (same code); perpendicular and tangent interleaved per component
+// 209 (1550 B, frame changes); no velocity copy, the particle's velocity field read at each use 199 (1543 B). Homes on the
+// base: ours sweep +0x38, perpendicular +0x44, collision +0xa4, tangent +0x100; retail tangent +0x38 (i, j spilled), sweep
+// +0x44, perpendicular +0xa4 (k spilled), collision +0xb0. All restored.
+// M3 lane 1 r130 (fast with 0x2ba3e0 and 0x2b8da0, both MATCH each time; control 102, aligned 60/60 instructions unmatched
+// ours/retail, masked 22/22; body unchanged, all forms match-only). Reading: retail loads velocity.i twice from [ebp + 0x28]
+// (the second is a reload of the dot's destroyed first term, not another access path), reads j and k through the velocity
+// pointer in the dot and in the tangent rows, and multiplies the dot's copy by each normal component. On the velocity
+// pointer with normal locals, the dot written at each product, named position sums and plain stores after the impact
+// index: 81 (1535 B, aligned 22/22); tangent rows interleaved with the perpendicular rows 76; the dot's first term read
+// as particle->velocity.i with the tangent's through the pointer 61 (1537 B, first difference +0x2e7, aligned 23/23:
+// retail's two velocity.i loads), interleaved 60; the tangent's first term direct instead 81, interleaved 76; both direct
+// 174 (1541 B), interleaved 173. Without the normal locals (normal->i at each use): 77 (1538 B, aligned 20/20),
+// interleaved 79, with the position sums unnamed before or after the impact index 123 each (1550 B). Through existing
+// helpers: the perpendicular by vector3f_scale with the written-out dot as its scale 188 (frame 0x118), with dot3f as its
+// scale 189, the tangent by vector3d_from_points3d as well 189; `dot3f(velocity, normal) * normal->i` at each row 172
+// (1540 B, but aligned 18/17, the closest block: the i term is then the normal's copy times memory and the j term the
+// loaded one, where retail has them the other way), with normal locals 176; the dot in dot3f's i, j, k order with the
+// first term direct 176 (tangent direct) and 77 (tangent through the pointer); dot3f at each row with the tangent's first
+// term direct 172; dot3f(&particle->velocity, normal) with no pointer local 269 (1597 B). A compile-only build of this
+// file does not reproduce the block (the particle takes another register and nothing survives the placement call in
+// XMM), so forms here need the real build. Left on the 61 form: the normal components' registers (retail i XMM1, k XMM2,
+// j XMM4, loaded as needed), the position sums' order with `lea ebx` among them, the value argument's load at the block
+// top, and the flags test ahead of the final rows.
+// AC597: Typed placement output; surface construction at call, construction before position, and copy
+// before position; typed output with call construction or early copy; initialization before position
+// with call or early construction: 102/102/242/242/102/242/102/242.
+// M3 lane 12 r155 (fast; control 102): the dot through the existing basis_dot_xzy (i, then k, then j, retail's order)
+// on the velocity copy 103 (same length); on a `vector3f const *velocity = &particle->velocity` pointer (tangent read
+// through it) 194 (1541 B); with the position through real_point3d_set 188 (1536 B); on the copy with the setter 245 (1570 B);
+// the perpendicular through the existing vector3f_scale with the dot as its argument (no named dot): basis_dot_xzy on the
+// pointer 108 (1538 B, frame 0x118: the perpendicular loses its home), with the setter 188 (dot3f the same 188), on the
+// copy 103. All restored.
+// Miss guard, distant-hit guard and both guards score 231/196/225. Miss-first chains with
+// the positive or negative distance test score 231/225. A saved hit with a joined failure
+// store at the tail or before the response scores 141/141. Both guards with a query-local
+// hit record score 274. NOT kept: sweep and collision homes remain displaced and scores rise.
+// Sweep and collision homes still sit twelve bytes below retail. Complete surface offset through
+// scale with separate stores 217, with vector addition 220; aggregate offset and point setter 279;
+// early complete offset 261; scale offset and point setter 279. Sweep workspace reused for tangent
+// 243 or perpendicular 261; displacement workspace reused for perpendicular 102.
+// NOT kept: the contact-offset and sweep reuse forms raise the score. The displacement reuse ties.
+// M3 lane 2 r116 (fast with 0x2ba3e0 and 0x2b8da0, both MATCH; control 102): perpendicular and tangent declared at the
+// countdown block's top beside displacement and sweep 102 (same code); displacement and sweep declared at the function's
+// top beside the cache 110; keep computed just ahead of the final rows 138 (1534 B, frame changes); the velocity copy as
+// three scalar reals 102 (same code); the final rows as a plain component loop 102 (unrolled, same code). Ours still
+// spills perp.j (+0x48) and tangent.i (+0x100), retail tangent.i/j (+0x38/+0x3c) and perp.k (+0xac).
+// M3 lane 13 r128 (screened with 0x2ba3e0 and 0x2b8da0, both MATCH; control 102): the dot as `real const` 102; the velocity
+// copy ahead of the normal pointer and keep 102; the perpendicular as a three-term aggregate initialiser 102 (all the
+// same code); the +0x34 scale ahead of the three final rows 103; the tangent through the existing vector3d_from_points3d
+// (perpendicular to velocity) 102.
+// One vector for the displacement and sweep, seeded from the scaled
+// components or with the shared scaler. Back up and extend per coordinate
+// 247/247. Back up then extend by component stores, the in-place particle
+// scaler or the point setter and shared scaler 246/246 in all three forms.
+// NOT kept: all reach 1541 bytes but leave the sweep and hit record displaced.
+// M3 lane 2 r121 (fast with 0x2ba3e0, 0x2b8da0, 0x2b8e10, all MATCH unless noted; control 102, aligned/masked 60/43).
+// Round 75's form rebuilt 44 (1537 B, aligned/masked 9/8); on it the value as an explicit temporary of a four-byte value
+// type 59 (1535 B, 30/9): its load is early but in EAX and every later scratch register is one rotation step off, so that
+// temporary is not a rotating scratch value, where retail's EDX is one. Reading: retail's block is what main's plain
+// body gives when the collision record does not count as captured. Diagnostics on main's body, all restored: the
+// collision query 0x1697c0 handing a scratch record to both callees that take one (0x244980 and 0x169510) 380 (1540 B:
+// frame homes at retail's offsets, the value pushed ahead of the position stores, x stored through the position pointer
+// and y, z through the particle, as retail); only the 0x244980 call cut 102, only the 0x169510 call cut 102 (same code
+// each); with the 0x169510 call cut, 0x244980's ray-cast callback given no record 380, the callback not handed to the
+// cast 374; with the 0x244980 call cut, 0x169510's call to itself given no record 380, its transform helper given none
+// 102, its record as a reference parameter 102 (0x169510 still MATCH); a never-taken call from 0x244980 back to the
+// particle dispatcher, so that this function and the query sit on one call cycle, 104. So in this build the record is
+// captured through exactly two statements: 0x244980 storing the record pointer in the callback it hands to the cast, and
+// 0x169510 passing the record to itself. A compile-only build of this file orders the position stores first too, so an
+// unknown callee is the pessimistic case. Retail's 0x169510 also pushes its own record parameter at the recursive call,
+// so what frees retail's block is still open. BLOCKED-BY 0x169510 (a contributor's) and 0x244980.
+// M3 lane 16 r162 (fast with 0x2ba3e0 and 0x2b8da0, both MATCH; control 102). LEAD 42 (1537 B, first difference +0x2e7,
+// aligned 26; match-only; build/r162/lead-0x2b9060-42.patch in m3-lane16's worktree): lane 1 r130's 61 form rebuilt from
+// its note (velocity pointer, normal components in locals, the dot written at each product with its first term read as
+// particle->velocity.i, named position sums stored after impact.index), then (a) the normal locals declared k before j
+// (orders kji/kij/ikj 59, ijk/jik/jki 61: n.k takes retail's XMM2), (b) the final rows stored as `particle->velocity.x =`
+// (59, aligned 32 -> 28: retail's [ebp + 0x2c] stores and the hoisted 0x34 product), (c) the flags word read at each of
+// its 14 uses as `*(word *)((byte *)particle + 2)` with no `flags` pointer (42: the `test byte ptr [ebp + 2], 2` then
+// hoists above the rows as retail; a pointer local blocks it). (c) alone on this body 99. Left on 42: the dot's
+// association (ours (j + k) + i, retail (i + k) + j), the value argument's load at the block top with the position
+// stores after impact.index, one `mov word ptr [esp + 0xec], bx` slot earlier in the collision setup. Diagnostics:
+// the five other dot term orders and both operand orders 61 each (same code); 1..8 dead initialised longs ahead of the
+// normal pointer 42/42/42/47/47/47/47/47 (from 4 on the i term goes first); with the normal locals declared j, k, i and
+// 4 dead longs 47 at aligned 18: retail's whole dot/perpendicular/tangent block (only the load order of v.i, the value
+// load and the position sums' order differ; build/r162/diag-0x2b9060-47-retail-dot.patch); other declaration orders
+// with 4 dead longs 44/42/44/42; `real x, y, z;` and/or `vector3f perpendicular, tangent;` declared at the block top
+// in place of the dead longs 44/44/44 (k, i, j: 42); keep/velocity/normal declaration orders 59 each; the value
+// argument copied into a local at the block top 210 (on the 47 diagnostic) / 218 (a word load, as lane 3 r263 found).
+// Later, LEAD 39 (1537 B, first difference +0x36a, aligned 24; build/r162/lead-0x2b9060-39.patch): on 42,
+// `collision.value.unknown24 = NONE;` ahead of `start.x -= displacement.i;` (the collision setup's word store then
+// schedules as retail's); the same store ahead of the displacement block 79, after the first sweep row 75, after the
+// second displacement row 74. On 39 with the normal locals j, k, i and 4 dead longs (diagnostic) 44, aligned 16: only
+// v.i's load order, the value argument's load at the block top and the position stores after impact.index left. The
+// value copied into a local ahead of the block: with the word-sized value type 208 (1545 B, word load into a temporary);
+// with a made-up second short member (four bytes) 59 (1535 B): the dword load and the position stores then sit where
+// retail has them, but the value takes EAX for retail's EDX, later scratch registers rotate one step and the miss arm's
+// flag store tail-merges with the countdown arm's (two bytes short); that copy moved after the velocity pointer, among
+// the normal locals, ahead of the perpendicular or of impact 59 each (same code), ahead of the coefficient loop 250.
+// M3 lane 16 r166 (fast with 0x2ba3e0 and 0x2b8da0, both MATCH each run; control 102; round 162's lead re-measured 39 at
+// 1537 B, aligned 24 by this round's counter; everything below is on that lead and match-only). Retail stores x through
+// the position pointer (`movss [ebx], xmm1`) and y, z through the particle, the code of the existing real_point3d_set
+// given `&particle->position`: that setter nested as the call's third argument 39 (aligned 23), with the sums written
+// in its arguments 40, with the impact index set ahead of the sums 39, as its own statement 39, its result named 39
+// (same code each: the three stores still run ahead of the value's load and all go through the pointer register).
+// The value type with a second short (four bytes; retail copies a dword) passed directly 39 (same code); copied into
+// a local at the block top, after the normal pointer or after `keep` 70 each (1535 B, aligned 52: the dword load and
+// the stores then sit where retail has them, but the copy takes EAX for retail's EDX and every later scratch register
+// is one step off, as rounds 162 and lane 3 r263 found); the two-byte type copied there 214. An inline tail helper
+// taking the value by value (index store, setter, placement call; eight parameters) 68 (aligned 54, the value in EAX
+// again), with the value as its first parameter 68, with the normal locals declared j, k, i 66; a five-parameter helper
+// with the setter nested at its call 39 (same code as the nested setter), with j, k, i 42. Reading: with the value
+// passed directly its load is retail's EDX (the scratch rotation is in step) but late; any earlier copy is a named
+// value that takes EAX. Retail's early EDX load is an argument's own load made before the position stores. Body unchanged.
+// M3 lane 8 r213 (H2M_FAST with 0x2ba3e0/0x2b8da0, both MATCH; control 102): the velocity copy as one aggregate
+// assignment 223 (1556 B); impact.index set ahead of the position stores 102 (same code); `collision.value.unknown24 =
+// NONE;` ahead of the displacement block 134; the tangent rows after the position stores 102 (same code); the tangent rows
+// interleaved with the perpendicular rows 209 (1550 B, frame moves). The record's capture (0x244980's callback field, which
+// reaches the cast through 0x2df720 and 0x301800's virtual callback, and 0x169510's self call) still decides the block.
+// Component walks for velocity capture, perpendicular, tangent or contact position 605/605/605/600;
+// perpendicular and tangent in separate or paired walks 599/591; paired with indexed velocity
+// capture, and also indexed contact publication 600/595.
+// NOT kept: The closest component walk pairs the projection and tangent at 591 and 1715 bytes.
+// The first mismatch moves into the prologue at +0xc.
+// M3 lane 2 r129 (h2m fast with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH; control 102): the displacement scoped in its own
+// block inside the countdown arm 102 (same code); the final rows written `keep * tangent - coefficients[1] * perpendicular`
+// 102 (same code); both coefficient loops through one forceinline helper taking the remaining mask by pointer 103 (the
+// matched sibling 0x2ba100 writes its loop out); `collision.value.unknown24 = NONE;` ahead of the three start rows on this
+// body 100 (-2); the countdown as a long 247 (1538 B). BLOCKED-BY 0x169510 and 0x244980 (the record's capture), as above.
+// M3 lane 8 r217 (h2m fast with 0x2ba3e0, 0x2b8da0, 0x2b8e10, all MATCH; control 102). Match-only forms on lane 16 r162's lead,
+// re-measured 39 at 1537 B: the dot through the existing basis_dot_xzy at each product (retail's i, k, j term order) 54 (1538 B,
+// first difference back at +0xfe); with &particle->velocity as its argument 260 (1593 B); with the normal locals i, j, k or j, k, i
+// 54/54; with the tangent's first term read through the particle 54; the position through real_point3d_set nested in the call 39
+// (same code). Left on 39: the dot's first term (ours n.j*v.j, retail v.i*n.i) and the value argument's early EDX load,
+// BLOCKED-BY 0x169510 and 0x244980 as above. Body unchanged.
+// M3 lane 8 r219 (h2m fast with 0x2ba3e0, 0x2b8da0, 0x2b8e10, all MATCH; control 102): retail's dot term order (i, k, j) is the
+// existing basis_dot_xzy's: through it on main's copy 103 (the `+=` order); on `&particle->velocity` with the copy kept for the
+// tangent 201 (1557 B); no copy, the tangent from the particle 200 (1543 B); a velocity pointer for the helper and the tangent
+// 194 (1541 B); no copy, the tangent through the existing vector3d_from_points3d 198 (1543 B). Retail reads v.i twice from the
+// particle and v.j, v.k through a pointer to the velocity. Body unchanged.
+// Back up the sweep origin with the shared point difference or point setter.
+// direct particle position 254/254, position snapshot 102/103.
+// With the shared sweep scale, direct 256/256 and snapshot 129/130.
+// Frame stays 0x124 and the sweep/collision slots remain displaced.
+// M3 lane 3 r297 (H2M_FAST with 0x2ba3e0 and 0x2b8da0, both MATCH unless noted; control 102, aligned [exact, stack masked,
+// registers masked] 84/69/40; body unchanged). The velocity through a pointer with the dot named once: v.i read from the
+// particle for the dot and the tangent, v.j and v.k through the pointer, the pointer handed to the placement call 197
+// (1542 B, the frame changes) [103/75/50]; every component through the pointer 194 (1541 B) [102/75/52]; the pointer for
+// the dot with the copy kept for the tangent 202 (1557 B) [68/57/46]; no pointer and no copy, the particle's fields at each
+// use 199 (1543 B) [110/83/54]; the pointer typed const and not handed to the call 197 (same code as the first).
+// Diagnostics, removed at once: the collision call given a scratch record, so that the record local is never handed to a
+// callee, 342 (1535 B) [129/113/53]: the value's early EDX load and the tangent.i home at +0x38 are then retail's, the
+// position rows still store x and y ahead of the call setup; the call's point and vector arguments cut 524 (1385 B; the
+// sweep setup folds away, so it says nothing about them). BLOCKED-BY 0x169510 and 0x244980 (the record's capture) stands;
+// 0x1697c0 also reads its point and vector parameters through their addresses, which captures a caller's local in the
+// same way (measured on 0x1fe620 this round), and its file is on this round's avoid list.
+// M3 lane 1 r159 (H2M_FAST with 0x2ba3e0 and 0x2b8da0, both MATCH; control 102): the perpendicular through the existing
+// vector3f_scale 102; the contact position through the existing vector3f_add_scaled 102; the tangent through the existing
+// vector3d_from_points3d with the velocity copy kept 102; the scale and the point difference together 102; the impact
+// record declared at function scope 102 (the same code each: the homes do not follow these). BLOCKED-BY 0x169510 and
+// 0x244980 (the record's capture) stands. Body unchanged.
+// M3 lane 11 r163 (H2M_FAST with 0x2ba3e0 and 0x2b8da0, both MATCH each run; control 102, difflib-aligned 84; body
+// unchanged). Reading of the frame: retail keeps tangent.k in a register across the placement call and spills perp.k
+// into the perpendicular's home; this build does the reverse on every pointer form, so the perpendicular has no home
+// (frame 0x118). The cause is the perpendicular rows' operand order: retail multiplies a copy of the dot by each normal
+// component and the k row in place (dot first), ours multiplies a copy of the normal component by the dot, because the
+// normal's components are first referenced inside the dot's own statement and so rank above the dot as product
+// operands. Forms: the contact point staged in a local point and assigned whole 286 (1594 B, frame 0x130), with the
+// velocity pointer 232 (1560 B), assigned after the impact index 286 / 232; the contact coordinates in three named
+// reals stored after the impact index 245 (1570 B); that with the velocity through a pointer (dot, tangent and the
+// placement argument) 189 (1536 B, frame 0x118, aligned 81: the normal stays in XMM1/XMM4/XMM2 for the dot, the
+// perpendicular and the contact rows, the three stores sink behind the call set-up as retail, tangent.i/j sit at
+// +0x38/+0x3c and the first two rows after the call are retail's bytes; left are the dot's i and j operand orders,
+// the dot-first perpendicular rows, the value's late load and the frame; build/r163/lead-0x2b9060-pointer-scalar-
+// contact.patch); on it the contact coordinates computed ahead of the dot 233 (1547 B, frame 0x11c), the
+// perpendicular through the existing vector3f_scale 189 (same code), that with the tangent through the existing
+// vector3d_from_points3d 189 (same code). Re-measured: the velocity at each use 199, through a pointer 194.
+// M3 lane 12 r185 (h2m fast with 0x2ba3e0 and 0x2b8da0, both MATCH each run; control 102; body unchanged): the velocity
+// bound by a const reference in place of the copy 194 (1541 B, first +0x2: the pointer forms' code); the normal through
+// a const reference 102 (same code); the perpendicular as three named scalars 147 (frame 0x11c); the tangent as three
+// named scalars 113 (1541 B, frame 0x118, aligned 146 against 122); the final rows written from the velocity and the
+// perpendicular with no tangent vector 113 (the same code as the scalar tangent); the flags word through a reference
+// 102 (same code). Lane 16 r162's lead rebuilt on this tree 39 (1537 B, frame 0x124, first +0x367): what is left on it
+// is the dot's first product (ours n.j * v.j, retail v.i * n.i), the value argument's load at the block top and the
+// three position stores after the impact index, the last two BLOCKED-BY 0x169510 and 0x244980 (the record's capture).
+// M3 lane 11 r166 (h2m fast with 0x2ba3e0 and 0x2b8da0, both MATCH each run; control 102, with registers, XMM numbers and
+// stack offsets masked 40; body unchanged). The velocity through a `vector3f *` to the particle's field handed to the
+// placement call, the perpendicular through the existing vector3f_scale with basis_dot_xzy as its scale argument: with the
+// tangent through the existing vector3d_from_points3d 194 (1541 B, masked 52); that with the contact position through
+// the existing vector3f_add_scaled 193 (1540 B); the tangent as member statements through the pointer 108 (1538 B, masked
+// 48; lane 12 r155's form re-measured); the dot named once ahead of vector3f_scale with the helper tangent 194; the member
+// tangent with the vector3f_add_scaled position 193. BLOCKED-BY 0x169510 and 0x244980 (the record's capture) stands.
+// M3 lane 5 r246 (H2M_FAST with 0x2ba3e0, 0x2b8da0, 0x2b8e10, all MATCH; control 102). Operand ranks (a diagnostic print
+// of the back end's reassociation sort): the normal's components read through `normal` number after `dot` (0x12740+
+// against 0x11fc0), so each perpendicular row copies the normal component where retail copies the dot; retail's rows
+// need dot above the three normal reads. A forced-ranking search (16 single decisions) found none below 102. Forms: the
+// normal copied into a local vector for the dot and the rows 229 (1564 B); the perpendicular through vector3f_scale 102
+// (same code); the velocity copy as one assignment 223 (as listed); the perpendicular rows k, j, i 103; the tangent rows
+// k, j, i 102. Body unchanged.
+// M3 lane 12 r196 (fast screen with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH each run; control 102). Frame reading: the
+// packer sorts the 12-byte objects by references per byte; ours spills tangent.i and perp.j around the placement call
+// (tangent 2 references, sorted last at +0xf0; perpendicular 3, ahead of the cache), retail spills tangent.i, tangent.j
+// and perp.k (the tangent then has 4 references and packs below the sweep at +0x28, the perpendicular sits above the
+// cache, which is the twelve bytes the sweep and the record move up). So the homes follow the reflection block's spill
+// choice. Forms: the normal's three components named ahead of the dot 102; the dot declared ahead of the normal pointer
+// and assigned in place 102; the dot const 102; the perpendicular as an aggregate initialiser 102 (the same code each);
+// each perpendicular row as a copy of the dot then `*=` the normal component 190 (1545 B). Body unchanged.
+// M3 lane 14 r164 (H2M_FAST with 0x2ba3e0 and 0x2b8da0, both MATCH each run; control 102, difflib-aligned 84). Ranks
+// (pass 2 of the back end's sort): the velocity copy's components weigh 0x1f20..0x1fa0 and `dot` 0x1fc0, while the
+// normal's components, fields of the collision record whose address goes to 0x1697c0, weigh 0x2740..0x27a0, so each
+// perpendicular row sorts the normal first where retail copies the dot; 0x1697c0 also reads its point and vector
+// parameters through their addresses, which captures this function's start and sweep locals. Forms: `keep` computed
+// after the perpendicular rows 217 (1550 B); the contact position through the existing real_point3d_set 245 (1570 B);
+// the velocity copy ahead of the normal pointer 102 (same code); the rows through a `real const &` bound to the dot 102
+// (same code); 6/12/18/24/30 dead initialised longs right before the dot 102 each; the dot accumulated in three
+// statements (`dot = v.i * n.i; dot += n.k * v.k; dot += n.j * v.j;`) 103. Body unchanged.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)

@@ -225,6 +225,8 @@ bool function_1b8eb0(long actor_index, long object_index, short seat_index, bool
 	return result;
 }
 
+/* whether one of the object's seats is free for the actor: false as soon as a listed vehicle is flagged
+   at +0x3b4 or a hostile occupant is found */
 // score 3 (was 3): at the 0xc8200 call (now in retail's (unit, object, seat) order, which loads
 // the unit last as retail) ours reloads the seat pointer into ECX and reads the object at once;
 // retail reloads it into EAX and loads the seat index in between. Before the reorder ours loaded
@@ -340,6 +342,35 @@ bool function_1b8eb0(long actor_index, long object_index, short seat_index, bool
 // block-local unit, same code); the unit accessor returning `long const &` 3 (same code as the body); unit and object
 // accessors together 4; the seat through an accessor returning `short const &` 3 (same code), with the unit accessor
 // 3, with the object accessor 3. Restored.
+// M3 lane 15 r96 (fast with 0x1b8eb0/0x11b0c0/0x11ade0, which stay matched): a redundant `if (0 < count)` guard around the
+// loop 101 (388 bytes); a trivial inline accessor for the 0x1b8d80 object argument 3 (same code); a `const &` to the seat in
+// an else block for both unoccupied-arm calls 99 (368 bytes); the unit index read once at function scope with `unknown3b4
+// != 0` 109 (389 bytes); both unoccupied-arm tests through an inline helper taking the seat by `const &` 95 (frame 0x310: the
+// seat address is no longer spilled, its fields read through ESI). Restored.
+// Round 118 (m3 lane 10, fast with 0x1b8eb0/0x11b0c0/0x11ade0, all matched each time): a pointer local to the
+// seat-index field at the bit11 block top for all three calls 3 (same code); a forceinline helper taking (unit, seat
+// pointer) for the 0xc8200 test 74 (frame 0x310, 380 bytes); a `const &` to seats[i] at the bit11 block top for all
+// three calls' arguments 103 (363 bytes); pointer locals to both the object-index and seat-index fields there 102 (392
+// bytes); the seat-index field pointer with 0xc8200 nested under the 0x1b8d80 test and a block-local unit index 3
+// (reload EAX as retail, but the order is reload, unit, seat, object where retail has reload, seat, object, unit).
+// Restored.
+// Round 117 (m3 lane 11, fast with 0x1b8eb0/0x11b0c0/0x11ade0/0xc8200/0x1b8d80/0xc8f60/0x1df560, all matched each time): a
+// `long const &` bound to the seat's object index in the innermost block and passed to 0xc8200 3 (same code); a `short
+// const &` bound to the seat index there 3 (same code); an `s_object_seat const &` bound to seats[i] there for both
+// arguments 73 (380 bytes, the block-scoped pointer's code); a loop-top seat pointer with its address taken (`(void)&seat;`)
+// for the object argument 3 (same code); that pointer read through a `s_object_seat *const *` at the call 3 (same code).
+// Diagnostics: with `last_object_index` (a plain stack operand) as the object argument the setup loads seat, object, unit,
+// last to first; with the definition-flags pointer declared after the object block (round 54's 84 form) the seat address is
+// first formed in EAX at the loop top and the 0xc8200 setup is retail's four instructions exactly. So the reload returns
+// to the register the address was formed in, and from EAX the arguments load last to first; retail forms the address in
+// ECX (EAX holds the scaled index there) and still reloads it into EAX, as if the stored address and the reloaded
+// pointer were two values. Restored.
+// M3 lane 15 r101 (fast with 0x1b8eb0/0x11b0c0/0x11ade0, all matched each time): the vehicle reservation test through an
+// inline helper taking the object index 3 (same code); the hostile-team test through an inline (team, other team) helper
+// 54 (first difference +0x61); the 0xc8200 call through an inline helper taking (actor, object, seat) 33 (381 bytes: the
+// seat is widened); the whole seat definition as the loop-top pointer, tested as `definition->flags.bit11`, 3 (same code);
+// a `const &` to the seat in an else block for the 0x1b8d80 arguments and the 0xc8200 seat, the 0xc8200 object still
+// indexed, 99 (368 bytes). Restored.
 // @retail 0x1b8f30
 bool function_1b8f30(long actor_index, long object_index)
 {
@@ -370,9 +401,9 @@ bool function_1b8f30(long actor_index, long object_index)
 
 			if (occupant != NONE)
 			{
-				short team = object_get(occupant)->team;
+				s_slot_object_view *occupant_object = object_get(occupant);
 
-				if (team != actor->unknown024 && function_1df560(team, actor->unknown024))
+				if (occupant_object->team != actor->unknown024 && function_1df560(occupant_object->team, actor->unknown024))
 				{
 					result = false;
 					break;
@@ -451,83 +482,6 @@ PRIVATE __forceinline void function_1b9201(long arg_0, vector3f *arg_1)
 		matrix_transform_vector(object_node_matrix(object_get(local_0->parent_index), local_0->parent_node), &local_0->forward, arg_1);
 }
 
-// score 8 (was 8; 11 earlier): native 0x2c frame and 541-byte length; first +0x79.
-// Count and index now occupy ESI/EBP as retail; the inclusive last-index bound
-// decrements the count and uses js/jle instead of native cmp/jle and cmp/jl.
-// The selected pointer's NULL store still uses a separate EAX zero.
-// MiniMax C (11-11): 6 (was 8), NOT kept (coordinator 11-11: a guard the loop test already implies is match-only; body at 8): the seat count test around the scan keeps the count in ESI and the index in EBP as retail does and brings the native cmp/jl with it; the exclusive bound without that test still gives 11 with the count in EBP and the index in ESI, and the seat pointer's zero still lands in EAX where retail reuses the index's zero. Swapping the two declarations compiles byte-identically, the index declared in the for statement gives 11 with the count in EBP and the index in ESI, and writing the test the other way round (index against count) gives the same 11 with the count in EBP. This round also tried: the seat pointer held as a dword and as an int with the address cast at the use, the seat pointer initialised from the index, the count test written against the literal zero, the scan written as a while loop with the increment at the bottom, and the NULL store split from the declaration with the index declared first — every one of them gives the same six differences, with the count test still against a second zero in EAX; the index declared inside the count test moves the seat pointer's stack slot and scores 135. A permuter run with annealing over the function (146 tries) found nothing below the baseline.
-// MiniMax H (11-11): no new form, no lower score (8); the body is unchanged, because a seat-count test with the
-// index declared before it reaches 6 by putting the count in ESI and the index in EBP, but that test repeats the
-// loop's own bound and is not kept, and the exclusive bound (11), the count in a local (11), the index declared
-// before the seat pointer (8) and a guarded do-while (11) all either move the count to EBP and the index to ESI
-// or keep the decremented count and js/jle where retail has cmp/jle and cmp/jl.
-// MiniMax C (11-10): no lower score (8); a seat-count test around a scan whose index is declared before that test puts the count in ESI and the index in EBP and keeps the native cmp/jl, but the test compares against a second zero in EAX and the selected pointer's NULL store takes that zero too (6); the same test written with the index folds into the loop (11), the reversed spelling of it keeps a constant test (6), a count read before the flags test hoists the load (14), a last-seat local is 108 with the inclusive bound and 118 with a strict one, and the inclusive bound with the index declared before the loop is byte-identical to the kept body.
-// MiniMax C (11-10): no new form, no lower score (8); the exclusive bound gives 11 with the count in EBP and the index in ESI (the reversed comparison 12), a seats local with the exclusive bound 23 and with the inclusive bound 27, an explicit count guard 135 and a while loop with the index declared first 23 — every exclusive form moves the count to EBP and the index to ESI.
-// MiniMax I (11-08): no new form, no lower score (8); the exclusive bound with the count in a local, the index declared before the seat pointer and the reversed comparison all give 11 or 12 with the count in EBP and the index in ESI.
-// MiniMax R (11-06): no lower score (8); the exclusive bound 11, the same with the count in a local 11, the index declared before the seat pointer 11, both together 11 and the inclusive bound with a local count 26 all move the count to EBP and the index to ESI; a long count local with the index declared before the seat pointer is 11 as well, and a short count makes the compiler compare in 16 bits and rewrites the loop.
-// MiniMax E (11-06): no new form, no lower score.
-// Exclusive bound with the index declared before the seat pointer 11, the same
-// with the count in a local 11, a widened int copy of the index 11, an
-// exclusive while loop 11 and a neq bound 12: every exclusive bound moves the
-// count to EBP and the index to ESI, so retail's ESI count and EBP index stay
-// out of reach while the inclusive bound keeps them and loses the cmp/jl.
-// Earlier forms: a seat-count-minus-one local 8, not kept (one-use local);
-// explicit positive-count guard 6, not kept (redundant test), and 135;
-// index declared before the loop 8/11; reversed comparison 9; seat pointer
-// after the count 108; enclosing-block index initialization 14; count local
-// 11/14; function-scope seat pointer 67; unchanged recompile 11.
-// A 179-trial permuter run stayed at 8; three other runs hit their time limit.
-// Shared forward helper 302; state after/between vector declarations 11;
-// split/function-scope state 11; const seat/state 11; result between lookups 11;
-// split seat initialization 11; index-first plus state after vectors 11.
-// P323: direct exclusive bound 11; inclusive conditional seat publication 8;
-// exclusive conditional/failure-first publication 11/11; exclusive bound with
-// seat_index/selected_seat/target_state names 11/11/11; complete direct tag
-// reads at every use 27. All at 541 bytes; original complete body restored.
-// MiniMax A (11-11, second pass): no new form, no lower score (8); the seat scan's preamble is still the whole difference: retail keeps
-// the count in ESI and the index in EBP, tests the count against the index's own zero register (cmp esi,ebp) and stores the selected
-// pointer NULL from that register, while our build materialises a second zero in EAX for both the test and the store. The exclusive
-// bound (11), the count compared with the index (12), the count in a local (11), the while form (11), a 32-bit index (144), a seat-count
-// test around the scan (135) and the count read before the guard (67, which also moves the whole prologue) all fail to give retail's
-// registers; only a test that repeats the loop's own bound puts the count in ESI and the index in EBP, and that one is not kept.
-// MiniMax E (11-04, not kept, m3 review: the 8 -> 6 rests on a seat-count test
-// that repeats the loop's own bound, a redundant compare kept only with a byte
-// match; main's loop restored): with that test the count and the index occupy
-// ESI/EBP as retail and the loop test is cmp/jl; retail keeps the index's zero in
-// EBP for that test and for the selected pointer's NULL store, ours materialises
-// a second zero in EAX for both. The index declared before the test 6; the same
-// with the count in a local 11, the test as count != 0 6, a
-// while loop 6, a seats local 25, a pointer loop 139, the index inside the
-// loop 135, the test as i < count 11.
-// MiniMax G (11-10): no new form, no lower score (8); ten loop spellings (the bound exclusive or inclusive, the count in a local or read again, the seats array in a local, a while form, the index widened or narrowed) all give 11, 23 or 27, because every exclusive bound moves the count to EBP and the index to ESI where retail keeps the count in ESI and the index in EBP, and the inclusive bound keeps them but needs the decremented count and js/jle instead of retail's cmp/jle and cmp/jl.
-// MiniMax R (11-10): no new form, no lower score (8); the body is unchanged, and the seat scan's inclusive
-// bound still needs the decremented count and the separate zero that retail does not.
-// MiniMax A (11-11): no new form, no lower score (8); the seat scan preamble is the whole difference: retail keeps the count in ESI and the index in EBP, tests the count against the index own zero register (cmp esi,ebp) and stores the selected pointers NULL from that register, while our build materialises a second zero in EAX for both the test and the store; every exclusive spelling (for, while, the count in a local, the index declared first, the count compared with the index) moves the count to EBP and the index to ESI (11 or 12), and a seat-count test around the scan keeps retail registers and the native cmp/jl but our build still materialises the EAX zero (6, not kept: the test repeats the loops own bound).
-// P453: index-plus-one bound 39; position/forward/direction output objects
-// at function scope 8/8/8, all three 8; earlier angle declaration 8;
-// direction aggregate initialization 8; position/forward declarations
-// exchanged 8. NOT kept: no gain; original scan and callee inputs retained.
-// Round 240 (m3 lane 3, fast): the exclusive bound with 1..8 unused locals at the top 11 each (no numbering phase);
-// a per-iteration element pointer with the exclusive/inclusive bound 11/8; the seat block typed as the tag array
-// (`s_tag_array seats`, the element read from its address, 0x1ba090/0x1bb570 updated) exclusive/inclusive 11/8;
-// the bit test as `if (!bit3) continue;` inclusive/exclusive 8/11. Every exclusive form keeps the count in EBP,
-// the index in ESI and the zero web (guard, NULL store, first index) in EAX.
-// Round 106 (m3 lane 1, fast): the exclusive bound with a named long count, names count/i, seat_count/i, z_count/a_index
-// and a_count/z_index, 11 each (names do not decide the registers); the selected seat written through a pointer to it,
-// exclusive/inclusive 11/8 (same code); the scan as a forced-inline helper returning the seat 11, filling an out-parameter
-// 11; `short i = NONE; while (++i < tag->seat_count)` 11. Every exclusive form keeps the count in EBP, the index in ESI
-// and the guard's zero in EAX, the first pass's extended index.
-// Round 185 (m3 lane 6, fast): the exclusive bound with the update as `seat = bit ? &seats[i] : seat;` 11 (same code as the
-// plain exclusive bound); the flags at +0xbc declared as the dword they are 8 (same code); `result` declared first,
-// inclusive/exclusive 8/11; `register` on the index, exclusive 11; the flags test as `(flags & 1) == 0`, exclusive 11. The
-// state pointer after the scan takes EBP in both builds: retail gives EBP to the index (its zero also serving the guard and
-// the NULL store, the first extended index a separate `xor eax, eax` after the guard), ours to the count.
-// Round 125 (m3 lane 16, fast; control 8): the exclusive bound with the element as a reference (`s_vehicle_seat_definition
-// &candidate = tag->seats[i];`) 11; the scan in a forced-inline helper that takes the object index and looks the object and tag
-// up again 151 (557 bytes: the lookups are not merged); the exclusive bound against `long const &seat_count = tag->seat_count;`
-// 11; the seats pointer as a reference in the loop 11; the whole tag as a const reference (`tag.` at every use, exclusive) 11.
-// Reading: in every exclusive form the first extended index's zero (EAX) is placed ahead of the guard, so the guard compare and
-// the NULL store take it; retail places that `xor eax, eax` after the guard, leaving the index's own zero (EBP) for both.
 // @retail 0x1b9200
 bool function_1b9200(long object_index, long prop_index)
 {
@@ -537,11 +491,18 @@ bool function_1b9200(long object_index, long prop_index)
 
 	if (prop_index != NONE && tag->unknown1f0 == 6 && object->parent_index == NONE)
 	{
-		result = true;
-		if (!(tag->flagsbc & 1))
+		/* Each arm sets the result: with one store ahead of the test the scan's
+		   count and index trade registers and the cleared seat takes its own zero. */
+		if (tag->flagsbc & 1)
+		{
+			result = true;
+		}
+		else
 		{
 			s_vehicle_seat_definition *seat = NULL;
-			for (short i = 0; i <= tag->seat_count - 1; i++)
+
+			result = true;
+			for (short i = 0; i < tag->seat_count; i++)
 			{
 				if (TEST_FIELD_BIT(tag->seats[i].flags.bit3))
 					seat = &tag->seats[i];
@@ -764,8 +725,8 @@ extern "C" void _ReadWriteBarrier(void);
 // add (208 bytes), so the slot load is the one cause. The flags test inverted with its arms swapped 38; the slot
 // read through its address, then the barrier, then the actor 44; the flags through a seat-selection pointer at
 // slot+0x1c formed at the top (0x1ba5c0's view), no barrier, 44; the 0x86 arm with its own final store and
-// return 14; the 0x86 test inverted (`< 7` arm first) 22; a 600 s fast annealing permuter run (its reduced image
-// scores the original 6): 53 tries, none below 6.
+// return 14; the 0x86 test inverted (`< 7` arm first) 22; a 600 s fast annealing permuter run (its reduced
+// image scores the original 6): 53 tries, none below 6.
 // Round 85 (fast; a compile-only screen reproduces this function exactly): slot used in both successors of the
 // NONE test (diagnostic, an extra store in an else) 52 (240 bytes), the load is still not hoisted, unlike
 // 0x1b22e0 where the use sits in a join block; the existing seat-selection view for the flags test 6; the point
@@ -830,6 +791,305 @@ extern "C" void _ReadWriteBarrier(void);
 // between the state and the actor lookup 6; the actor as a typed array element of the pool's data 6; the
 // state as a reference-bound local (the copy not folded back), with/without the barrier 6/44 (the copy is
 // still propagated and the slot loaded after the branch).
+// Round 210 (m3 lane 4, fast): a forced-inline accessor returning the slot as the 0x4c state, called before the
+// actor lookup or after the barrier 6/6 (same code), without the barrier 44 (208 bytes); a flags byte read after
+// the barrier and tested in the NONE block 6 (forwarded to its use), without the barrier 44; the state as the slot's
+// data block minus 0xc, no barrier, 44 (folds back to the slot).
+// Round 117 (m3 lane 11, fast; a compile-only build of the file still reproduces this function): `switch
+// (actor->unknown26c) { case NONE: ... }` for the outer test, no barrier, 44 (208 bytes); an early exit for a NULL state
+// ahead of the busy test, no barrier 60 (219 bytes: the slot loads in the entry block, the base moves to ESI and the
+// test stays), with the barrier 56 (217); the third parameter read as the type's element (as 0x1ba3f0 does), unused, no
+// barrier 44; the slot walked as a byte cursor (`cursor[0x22]`, `cursor += 0x34` before the point copy), no barrier 44,
+// with the barrier 6 (same code); the busy test through a `long *` to the 0x26c field, no barrier 44. Screened
+// compile-only (each the no-barrier code): `register` on the state, the actor or both; a `goto` to the final store for a
+// busy actor; the state defined again in an else arm or under `if (list)`; the slot held in a by-value one-pointer
+// aggregate parameter. Diagnostics (reverted): a store of the slot pointer itself into the actor's 0x424 field in the
+// entry block gives retail's first eleven instructions exactly (42, 213 bytes, first difference +0x25: the slot loads
+// right after the data base, the 0x26c compare stays in memory, the base stays in EDX); a store of it into 0x450, a NULL
+// test stored as a bool, or a two-use memory load there keep the load in the entry block but move the base to ESI or
+// pull the 0x26c load into EDX. Reading: retail's entry needs a use of the slot pointer's own value in the entry block (a
+// dereference sinks to its use); no code-free form of such a use is known.
+// Round 144 (m3 lane 12, fast; control 6): the busy field in a named `long target_index`, with/without the barrier 6/44
+// (208 bytes); the state formed as a const pointer from the parameter inside the NONE block, with/without the barrier
+// 6/44; the point copied through a `point3f const &`, with/without the barrier 6/44; `s_slot_4c const *const state` 6
+// (all the 6s are the base's code); the 0x86 test written `> 6` 8.
+// M3 lane 15 r101 (fast): the final 0x450 store written first, ahead of the busy test 52 (189 bytes, no tail copies); a
+// `point3f const *` to the point formed in the flags arm 6 (same code); the 0x86 arm storing 0x420 before 0x41c 8; no
+// barrier with the state declared at the head of the NONE block 44 (208 bytes); no barrier, actor first, the point bound
+// to a `const &` at the top and copied from it 44 (208 bytes). Diagnostic (not counted): 1-4 dead initialised locals at
+// the top, with the barrier 6 each, without it 44 each, so the slot load is no symbol-count tie. Restored.
+// M3 lane 11 r122 (fast, each without the barrier): the actor index cast to a word for the lookup 10 (a movzx load);
+// the busy test first with its own 0x450 store and each arm ending in its own store 46 (212 bytes); `(void)list;`
+// after the lookup 44; the point copied through a by-value local in the arm 50 (212 bytes); the point flag read into
+// a bool ahead of the actor lookup 44. Compile-only (same code as the no-barrier body): a const reference to the
+// point at the top, the state NULL test joined to the busy test, the busy field in a long, the flags bool at the
+// top, a point pointer at the top; flags /G6, /Ob2, /Oi-, /Ot leave the slot load after the branch.
+// M3 lane 15 r108 (fast with 0x1ba3f0/0x1ba990, both MATCH; control 6): the busy test as an empty first arm of one flat
+// else-if chain, with the barrier, 6 (same code); the flags arm's point copied through a `point3f *` to the actor's
+// destination point, with the barrier, 9; the body as a forced-inline member function of a view derived from the 0x4c
+// state, called on the slot, with/without the barrier at its top 6/44 (208 B); the busy field in a `long` read right after
+// the actor lookup, then the state, then the barrier, 49 (210 B). Compile-only diagnostics (not counted): a second
+// definition of the state (a NULL fallback) after or before the actor lookup puts the slot load in the entry block but
+// moves the data base to ESI; a real slot read after the outer if, with or without the barrier, loads the slot just
+// before the jne (after the compare: an allocator load is not hoisted); `#pragma optimize` g off, s on, y off are all
+// further off. Retail's entry needs the state as a real, unpropagated definition made after the data-base load.
+// M3 lane 16 r148 (fast with 0x1ba3f0/0x1ba5c0, both MATCH each time; control 6): the flags byte bound to a `byte const &`
+// at the top, without/with the barrier 44 (208 B)/6 (same code); a discarded `(void)state->flags;` read at the top, no
+// barrier, 44 (removed); the point copied through a block-local `point3f` in the flags arm, no barrier, 50 (212 B). The
+// slot load still sinks to the NONE block in each.
+// M3 lane 12 r154 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, each with the barrier): the state assigned again from
+// the slot at the head of the NONE block 6; the NONE test in a bool read through a `bool const &` 50 (212 B); a second pointer
+// to the slot for the point copy 6; the 0x86/0x50c arms' 0x41c/0x420 stores through a forced-inline setter 6; the busy field
+// bound to a `long const &` for the NONE test 6 (all the 6s the same code: the slot still loads after the jne).
+// M3 lane 3 r276 (fast with 0x1bca20, 0x1ba3f0, 0x1ba5c0, all MATCH; control 6): the 0x50c arm as a call to the existing
+// callback 0x1bca20 (its body is that arm) 58 (192 B, the call stays out of line), with `inline` on its definition 58
+// (still a call), with `__forceinline` on its definition 46 (211 B: inlined, but the barrier makes it look the actor up
+// again), the same without the barrier 46 (212 B, the no-barrier entry). Compile-only screen (same code as the barrier
+// body or the no-barrier body): the state as `&slot->type` cast, with/without the barrier; the state declared after the
+// actor ahead of the barrier; `&((s_slot_4c *)slot)[0]` without the barrier; the flags test through a const cast of the
+// slot without the barrier.
+// M3 lane 7 r199 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state typed as a tail view of the slot's
+// data block (`(tail *)slot->unknownc`, offsets 0xc lower), declared after the actor with the barrier 31 (207 B), before
+// the actor with the barrier 29, with the actor as a typed array element of the pool's data and the barrier 31; that
+// tail view used for the flags test only (the point still through the state) with the barrier 6 (same code); a
+// `byte const *` to the flags byte formed from the data block after the actor, with the barrier 6. Compile-only (exact
+// here): a tail view used once is folded and sunk like the plain cast; a zero offset added through an `long` local, and
+// the data block minus the header size, fold back to the plain cast (44 code without the barrier). Reading: only a
+// pointer variable with two uses and a non-copy definition is anchored where it is defined; the data block anchors the
+// slot load at entry (retail's schedule) but its +0xc temporary holds EDX at allocation, so the data base goes to ESI.
+// M3 lane 16 r156 (fast, control 6): reads of the slot parameter through its own address after the actor lookup:
+// volatile, then the barrier after the lookup and a second barrier after the read 28 (205 B); volatile after `actor, barrier`
+// 29; the state declared bare first and assigned by a volatile read after the lookup, no barrier, 49 (210 B); a plain read
+// through a `s_slot *const *` to the parameter between two barriers 6, and after the lookup ahead of the barrier 6 (both
+// the base code: the barrier does not pin a parameter read). Reading: each volatile form loads the slot in the entry
+// block (after the data base as retail when the read follows the lookup), but ESI's save then moves to the entry and the
+// data base folds into the add or takes ESI; retail keeps the ESI save in the flags arm (shrink-wrapped) and the data base
+// in EDX. Re-measured: volatile read first, without/with the barrier 50/29; after the lookup, then the barrier 31.
+// M3 lane 16 r163 (fast, control 6): the barrier at the top of the body, ahead of the state and the lookup, 44 (208 B);
+// no barrier at the top and one at the head of the NONE block 43 (208 B); no barrier with the busy field bound to a
+// `long const &` for the test 44 (208 B); the state declared after the barrier 6 (same code); the slot's data block typed
+// through `slot->unknownc` (the slot-data-block form) declared first, no barrier, 50 (210 B). Diagnostic (reverted): an
+// empty `if (actor->unknown26c == NONE && state) ;` after the barrier folds (6, same code).
+// M3 lane 4 r237 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags byte read into a local after the actor
+// lookup, ahead of the barrier, and tested in the NONE block 38 (205 B, first +0x1e: the entry is then retail's through the
+// add, the slot loaded into ECX between the data base and the mask, but the flags byte loads in the entry block into DL where
+// retail reads it into BL inside the NONE block); the same flags local declared first 45; actor, state, flags local, barrier
+// 38; a second actor lookup for the NONE test with the barrier 53 (212 B); the barrier moved ahead of the final 0x450 store 51
+// (190 B). Reading: a read through the slot pinned in the entry block gives retail's entry schedule exactly; retail's own
+// entry load has no such read.
+// M3 lane 7 r201 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6; each without the barrier): the state through an
+// inline helper returning a one-pointer aggregate by value, declared after or before the actor, 44/44 (208 B: folded, no
+// block boundary); the NONE block as `while (...) { ...; break; }` 44 (same code); as a loop on a flag set at its end,
+// `while (!done && ...)` or `while (... && !done)`, 44/44 (the back edge is folded before any hoisting). Diagnostics
+// (reverted, not keepable): the NONE block as a one-pass counted loop, `for (pass = 0; pass < 1 && ...; pass++)` or with
+// the busy test as a `break` inside, 75 (230 B) each, and `for (bool pending = true; pending && ...; pending = false)` 79
+// (229 B): the loop stays, but its invariant slot load is hoisted into the entry block exactly where retail has it (the
+// first six instructions are retail's: slot into ECX right after the data base, then the mask, the multiply and the add
+// ahead of a memory compare), so retail's entry is what a hoisted load ahead of a block boundary gives; an unreachable
+// call taking the slot parameter's address (the parameter then lives in memory and the state copy is pinned where it is
+// written), state first 50 (210 B), actor first 49 (210 B): the load is in the entry block but the data base moves to ESI
+// and the 0x26c value to EDX, as the volatile forms. Reading: retail needs both the load in the entry block and a block
+// boundary between the actor's add and the 0x26c compare; a real statement there or a loop preheader gives both, a
+// pinned copy alone does not. No loop spelling found that is removed after the hoist.
+// M3 lane 6 r220 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the compiler's write-only barrier in place of the
+// read/write barrier 6 (same code: the slot load still sinks, so the barrier is not what holds it below the branch); the busy
+// test through a file-local inline `actor->unknown26c == NONE` predicate, no barrier, 44 (208 B), with the barrier inside the
+// predicate 6 (same code); the state taken after the actor lookup by a 4-byte memcpy of the parameter, no barrier, 44; the
+// state as a pointer-to-integer round trip after the lookup, no barrier, 44. Compile-only (exact here, each the barrier or
+// no-barrier code): a label ahead of the busy test, the busy test inside `do ... while (0)`, an inline getter returning the
+// 0x26c field, a result-style inline predicate, the barrier inside an inline lookup helper, the state defined or assigned
+// again after the barrier. Diagnostics: a NULL test of the state after the lookup loads the slot before the compare but
+// moves the data base to ESI; a slot read in the join block loads it after the compare.
+// M3 lane 15 r127 (h2m fast; control 6): the state picked by the busy test (`state = actor->unknown26c == NONE ? slot :
+// NULL`, then `if (state)`) 57 (215 B, a branchless select); the slot parameter typed `long` (table entry cast) 6; the
+// third parameter typed `long` 6; `__assume(state != NULL)` with a redundant `state &&` in the busy test 6 (the guard goes
+// before allocation); the flags test through the slot's own data member (`slot->unknownc[0x22 - 0xc] & 4`) 6 (all the
+// 6s the same code).
+// M3 lane 1 r145 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6; a compile-only build of the file is exact
+// here): the slot's 0x1c seat-selection view (0x1ba5c0's) used for both the flags test and the point copy, formed at the
+// top with the barrier 29 (the pool pointer takes EDX, the data base folds into the add, ESI pushed at entry); formed
+// after the actor lookup and the barrier 31 (207 B: the slot loads after the data base as retail, the data base takes
+// ESI); formed between the lookup and the barrier 31 (same code); formed at the head of the NONE block 6 (same code); a
+// one-use point or flags pointer formed after the lookup, before or after the barrier, 6 each (same code: it sinks).
+// Reading: a two-use pointer at a non-zero offset anchors the slot load in the entry block, but its offset temporary
+// holds a scratch register at allocation, so the data base goes to ESI.
+// M3 lane 16 r170 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state as a platform typedef declared at
+// the head of the NONE block, with the barrier, 6 (same code); the flags arm's point copy through a `point3f *` to the actor's
+// destination 9; no barrier with the busy test written `actor->unknown26c + 1 == 0` 42 (205 B: `mov edx, [eax+0x26c]; inc
+// edx`, the slot still loads after the branch); no barrier, actor first, the busy test with both sides cast to `dword` 44
+// (208 B); the NONE test joined with `&& state`, with the barrier, 47 (209 B).
+// M3 lane 7 r212 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state converted through a two-member
+// shared-storage local after the lookup 6; the state as the address of the slot's first member (zero offset, two uses) after the
+// lookup 6; retail's entry order spelled out (the pool's data named, the state cast, then the actor arithmetic, then the
+// barrier) 6; that order with the slot's data block as a two-use tail view in place of the cast 29 (205 B: the slot loads
+// right after the pool pointer as retail, but the pool pointer takes EDX, the data base folds into the add and ESI's
+// push moves to the entry); that order with a second state copy for the point 6; the flags test through a file-local
+// inline predicate taking the state by const reference 6. Diagnostics (reverted at once): the volatile read after the
+// lookup with the barrier 31, the same with the 0x420 store changed to 5 (no shared 4 in EDX) 44 with the data base
+// still in ESI, so ESI is not taken because of the shared constant: an anchored slot value overlaps the data base.
+// M3 lane 14 r143 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): a dead early copy of the 0x450 store after
+// the barrier, the final store kept, 33 (205 B: the early store is not eliminated and takes EDX for its constant); the
+// same with no barrier 40; the early store between the lookup and the barrier 33; the 0x450 store also at the head of
+// the NONE block 42 (211 B); the state declared NULL and assigned from the slot after the lookup 6 (same code).
+// M3 lane 3 r296 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the busy test as a guard (`if (busy !=
+// NONE) { 0x450 store; return; }`) with the barrier 14 (209 B), without it 46 (212 B); the busy test as a one-case switch
+// (`case NONE:` ... `break;`) with the barrier 6 (same code), without it 44 (208 B); the state as a `s_slot_4c *const &`
+// bound to the parameter (a reinterpreting reference), ahead of or after the actor, 6/6 (same code).
+// M3 lane 4 r249 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, each with the barrier): the state read through a
+// `s_slot *const *` to the parameter as the first statement 6; the 0x86 test as `!(... < 7)` 6; actor first, then the state,
+// then the barrier and `(void)list;` 6; the busy test as `!(... != NONE)` 6; the flags test through a cast of the slot
+// parameter at the test 6 (all the same code: the slot still loads after the jne). Without the barrier re-measured 44 (208 B).
+// M3 lane 1 r157 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH each time; control 6, no barrier 44 at 208 B). By-value
+// copies (an inline accessor returning a small aggregate by value, the form that matched 0x151b80), each without the
+// barrier: the state through a one-pointer aggregate copied from the parameter's own home, declared first or after the
+// actor, 44/44 (folded); the vehicle index through a one-long aggregate accessor in the test 44 (same code), named at the
+// top ahead of the state 44; the flags byte through a one-byte aggregate accessor in the arm 39 (205 B: `mov dl, [ecx +
+// 0x22]; test dl, 4`, the constant 4 no longer shared, the slot still loads after the jne); that copy named at the top
+// after the actor 38 (205 B, first +0x1e: retail's first seven instructions exactly with no barrier, the slot into ECX
+// after the data base and the 0x26c compare in memory, but the byte loads in the entry block into DL and ESI is pushed
+// there), named ahead of the actor 50 (210 B), with the barrier after it 38 (same code as without); the copy at the top
+// unused with the plain test in the arm 44/44 (dropped early, named or discarded); the copy joined to the busy test as
+// an always-true term 44; actor and state through a two-pointer aggregate returned by value from an inline routine 49
+// (210 B: the slot loads in the entry block after the 0x26c load, the data base in ESI), filled through an out-pointer
+// 44; the state through a one-pointer aggregate built from the parameter and returned by value 44; the seat group
+// (0x1c..0x23) copied by value at the top and its flags tested 86 (237 B, a real stack copy), through an accessor 86,
+// the four bytes from 0x20 60 (218 B), the 0x14-byte seat selection 116 (260 B). Diagnostics (reverted): a self-copy
+// `state->flags = state->flags;` at the top 38 (the store goes, the load stays in the entry block and feeds the arm's
+// test: the 38 code), `state->flags |= 0;` 38; self-copies of another byte, of the 0x1c dword, of the header or of the
+// point 44 each (dropped early). Reading: a statement that reads through the state between the actor lookup and the
+// busy test gives retail's entry and memory compare with no barrier, but every such read tried leaves its own load in
+// the entry block; retail's entry statement leaves only the slot load.
+// M3 lane 13 r145 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state converted through `(void *)` 6;
+// the actor as an `s_actor_view &` with the barrier 6; the busy test held in a named bool after the barrier 6 (all three
+// the same code); a second barrier at the head of the NONE block 7; a second barrier ahead of the state and the lookup
+// 6 (same code).
+// M3 lane 12 r179 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags tested through a bool set ahead of
+// the barrier, `bool point_target = (state->flags & 4) != 0;` 38 (208 B: the test and `setne` in the entry block); the
+// flags as a `long` local read ahead of the barrier 37 (205 B, first +0x1e: retail's entry through the add, the slot into
+// ECX right after the data base, but the flags `movzx` into EDX in the entry block and ESI pushed there); that local read
+// first, ahead of the actor lookup, 44 (first +0x5); read after the barrier 6 (same code: it sinks); actor, `long` flags
+// local, no barrier, 44 (208 B). A read through the slot anchored by the barrier always brings its own load into the
+// entry block; retail's entry has the slot load alone.
+// M3 lane 13 r150 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6; each without the barrier): the actor assigned in
+// the busy test's condition 44 (208 B); the busy test as an empty first arm of one flat else-if chain 44; a second state
+// pointer for the point copy 44; the state assigned again from the slot at the head of the NONE block 44 (all the no-barrier
+// code). Matched functions found by a scan for a stack parameter loaded in the entry block and read after its branch
+// (0x1b22e0, 0x25fe50, 0x227600) read it on both paths or after the join; matched 0x1c14b0 (actor test, then a slot test)
+// loads the slot after the branch, as ours does here.
+// M3 lane 15 r140 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6; aimed at keeping the state from being
+// copy-propagated into the slot): the state started NULL, then assigned from the slot ahead of the actor lookup 6; started
+// NULL and assigned after the lookup, then the barrier 6, the same without the barrier 44 (208 B); started NULL and
+// assigned after the barrier 6; declared bare and assigned after the lookup 6 (the 6s the same code: the dead first store
+// is removed before the copy is propagated). Matched functions that load a stack parameter in the entry block and read it
+// only on the fall-through path (0xa8dd0, 0xc40f0, 0x195820) use it in two sibling arms or through its address.
+// M3 lane 6 r238 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Reading from the allocator's side: the slot
+// is a register candidate over the NONE block and the flags arm only, and its load from the parameter home is placed in
+// front of its first use, which is after the branch; retail's load sits in the entry block after the pool and data loads
+// (it takes ECX once the pool pointer is dead and is scheduled ahead of the mask), so retail's slot is defined in the
+// entry block after the actor lookup, and with ECX and EDX both held there the 0x26c compare stays on memory without a
+// barrier. Diagnostic (a volatile read of the parameter after the lookup, with the barrier; never in the tree): 31, and
+// no single forced register or schedule choice on it gives retail's code, so that anchored read is not retail's shape
+// either. No barrier: the state set NULL in an else arm of the busy test 44 (208 B); the state started NULL and assigned
+// from the slot at the head of the NONE block 44; the busy field in a named long read after the state 44; the actor
+// looked up through a `long const &` to the index parameter 44; the slot read through a `s_slot *const &` to the
+// parameter 44; the state read through a `s_slot_4c *const &` to the state local 44. With the barrier: the actor looked up
+// through a `long const &` to the index parameter 6 (same code).
+// M3 lane 13 r155 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, no barrier 44 at 208 B): the flags test as a
+// one-bit bit-field member of a view of the slot (`byte point_target : 1` at 0x22), with the barrier 6 (same code),
+// without it 44, without it and the actor first 44; no barrier with the state through a file-local inline accessor
+// taking the slot by reference (`slot_view_4c(*slot)`) 44; no barrier with the pool's data named, then the state, then
+// the actor as `&actors[index & 0xffff]` 44; no barrier with the state read out of a two-pointer shared-storage local
+// declared after the actor 44 (all the no-barrier code); the final 0x450 store through its own `actor_get(actor_index)`
+// lookup, without/with the barrier 77 (229 B) / 71 (226 B): the lookup after the arms' stores is not merged with the
+// first. Allocator search on the no-barrier body (24 forced register picks and rankings): none changes the entry, the
+// slot is no candidate in the entry block at all, so the load's place is decided before allocation.
+// M3 lane 13 r157 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): allocator view: the slot is a register value
+// over the NONE block and the flags arm only, so its load is placed before allocation; 40 forced scheduling choices in the
+// entry block give 6 each. No barrier: `(void)slot;` after the lookup 44 (208 B), `(void)list;` 44; the flags and point
+// through a view of the slot's data block formed first 50 (210 B: the slot then loads in the entry block into ECX, but the
+// pool pointer takes EDX, the data base ESI and the 0x26c load is hoisted into EDX ahead of the add), formed after the
+// lookup 49 (210 B), between a named pool data read and the written-out lookup 50.
+// M3 lane 7 r229 (fast with 0x1ba3f0/0x1ba5c0, both MATCH each time; control 6). The allocator gives the slot
+// one piece over the NONE block only (its load sits where the block starts), and a forced-ranking search over 300
+// single scheduling decisions finds no match, so the entry-block load is decided before scheduling. Forms (each read
+// after the barrier, tested in the NONE block): the flags byte in a local 6; that with a `point3f const *` to the point
+// for the copy 6; the flags in a `long` 6; the test held in a bool 6 (all four the same code: the read sinks into the
+// NONE block with the slot load); the flags byte local with no barrier 44 (208 B).
+// M3 lane 2 r152 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each without the barrier: `__assume(slot !=
+// NULL)` as the first statement 44; the state as `slot ? (s_slot_4c *)slot : NULL` 44; the flags test held in a bool
+// inside the NONE block 44; the point bound by `point3f const &` at the top for the copy 44; the state declared inside
+// the NONE block 44 (all the no-barrier code, 208 B). The listed data-block form (FORMS-slot-data-block) does not fit:
+// retail reads +0x22 and adds 0x34 to the slot itself.
+// M3 lane 5 r249 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, each with the barrier): the point copied as
+// the actor's whole target aggregate (`*(u_actor_target const *)&state->point`) 6 (same code); the point through the existing
+// three-real point setter 42 (213 B); the second parameter typed as the state itself (no cast local, the table entry cast)
+// 6 (same code); the point copied ahead of the 0x420/0x41c stores 40 (207 B); the busy field read into a named long
+// between the lookup and the barrier, tested after it, 49 (210 B).
+// M3 lane 14 r161 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): no barrier, the pool pointer named first,
+// then the state, then the actor from the pool's data 44 (208 B); no barrier, the flags test written `!= 0` 44; no
+// barrier, the flags byte bound to a `byte const &` after the actor and state 44; the actor as the pool's data plus a
+// `(word)` index, no barrier 10 (205 B: `movzx` index load, register compare of 0x26c), with the barrier 48.
+// M3 lane 2 r159 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the masked index named first (`long
+// absolute_index = actor_index & 0xffff;`) and the lookup written out on it, no barrier 44 (208 B), with the barrier 6
+// (same code); the NONE block's reads and stores through an `s_actor_view &` bound at its head, no barrier 44; the 0x86
+// and 0x50c tests nested in an else block, no barrier 44; the actor set to the pool's data and then advanced by the
+// masked index (two definitions), no barrier 44. Scheduler view (diagnostic): without the barrier the 0x26c load is
+// formed from the index and the data base and scheduled ahead of the add, so it is not folded into the compare; the
+// barrier keeps it after the add, where the compare folds it, but the slot stays a candidate of the NONE block and its
+// flags arm only, so its load is placed in the NONE block.
+// M3 lane 8 r247 (fast reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6; parameter-read diagnostics,
+// each reverted at once, with the barrier unless stated): the state from a volatile read of the slot parameter at the
+// top 29 (the slot loads first, the pool goes to EDX and the data load folds into the add); after the lookup, before
+// the barrier 31 (207 B, ESI pushed in the entry block); after the barrier 29 (the slot load lands after the compare);
+// the pool's data named first, then the volatile slot read, then the lookup written out 29 (the named data is
+// substituted at its use, after the read, and folds), the same without the barrier 50 (210 B); the slot read once
+// through a `s_slot *const *` to the parameter at the top 6 (same code: the indirection folds).
+// M3 lane 5 r257 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, no barrier 44 at 208 B): the state bound as
+// `s_slot_4c &state = *(s_slot_4c *)slot;` (`state.` at each use) 44, with the barrier 6 (same code); the actor bound as
+// `s_actor_view &actor = *actor_get(actor_index);` with no barrier 44; the flags test written `(flags & 4) == 4` with no
+// barrier 44; the actor looked up first and the state after it with no barrier 44 (listed above at 41, re-measured);
+// the slot read once through a `s_slot *const *` to the parameter with no barrier 44. Allocator view on main: the slot is
+// one candidate over the NONE block and the flags arm only (B2..B3), so its load is placed at B2's head; retail's
+// load sits in the entry block, as if a copy of the slot made there survived to allocation and was then coalesced.
+// M3 lane 15 r158 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the point copied by a 12-byte memcpy, with
+// the barrier 6 (same code), without it 44 (208 B); one flat chain with the busy test inverted first and each path ending
+// in its own 0x450 store, with the barrier, 45 (208 B); the body as a `__forceinline` routine taking (actor, state), called
+// with the lookup and the cast as arguments, no barrier, 44; the same taking (state, actor) 44. Diagnostics (semantics
+// changed or a parameter reused, reverted at once): the NONE block's head made a loop join by a goto from the 0x50c arm
+// 49 (212 B: the slot loads at the head of the NONE block, ahead of the join, so a multi-predecessor head does not move
+// the load into the entry block); the slot parameter reassigned to the point's address in the flags arm 6 (same code).
+// Allocator view: the slot is one candidate over B2..B3; any candidate that covers B1 conflicts with B1's pool and data
+// temporaries at block granularity, which is why every anchored form sends the data base to ESI.
+// M3 lane 12 r202 (h2m fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags read through a seat-selection
+// pointer at +0x1c (0x1ba5c0's view) declared at the top 6 (folds, same code), without the barrier 44; the point's
+// address named at the top and copied through it 6; the state cast declared after the lookup and the barrier 6 (same
+// code); the barrier moved ahead of the lookup 44 (208 B). A forced-ranking search over 30 scheduler decisions finds no
+// match: the slot's load is not in the entry block's region at all. All restored.
+// M3 lane 14 r171 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each with the barrier: an empty
+// `do {} while (false);` join marker as the busy test's else arm 14 (209 B: the tail stores are laid out again, the slot
+// still loads after the compare), as the else arm of the NONE block's chain 14 (209 B), right after the barrier 6, between
+// the lookup and the barrier 6, at the end of the flags arm 6 (same code). All restored.
+// M3 lane 11 r184 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6; barrier kept): the flags test as
+// `(state->flags & 4) != 0` 6; the state cast after the barrier with the flags byte read into a `byte` there 6; the
+// point copied through a `point3f const &` 6; the busy test as `!(actor->unknown26c != NONE)` 6; no state local, the
+// slot cast at each use 6 (all the same code). Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6; barrier kept): a forced-ranking
+// search over 40 scheduler decisions finds no match (the slot's load is not in the entry region). Forms: the flags'
+// bit 2 as a one-bit field overlaying the flags byte, tested directly 6, through TEST_FIELD_BIT 6; the state cast
+// after the actor lookup 6; the actor pointer const 6; the state cast at the NONE block's top 6 (all the same code).
+// Body unchanged.
+// M3 lane 13 r176 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6, no barrier 44 at 208 B; each without
+// the barrier): the state kept in the third parameter's variable (assigned from the slot, read through a cast) 44; the
+// slot copied into the third parameter and back ahead of the state cast 44; the slot parameter cleared after the point
+// copy (a later store to the parameter) 44 (the three the no-barrier code: the copies are propagated and the dead store
+// dropped); the state picked by a ternary on the busy test and tested as a pointer 62 (218 B); the busy test joined to
+// the flags test with the other two arms under a second busy test 41 (209 B: the 0x26c value loads into ECX and the
+// data base moves to ESI). Body unchanged.
+// M3 lane 3 r330 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6): the arms as a `do { if (busy)
+// break; ...; break; } while (false)` with the barrier 14 (209 B), without it 46 (212 B); with the barrier, the state
+// through an integer round trip of the slot 6 and a const reference to the state declared after the barrier 6 (same
+// code); the flags arm's point copied ahead of its 0x420/0x41c stores 40 (207 B); no barrier, actor first, the busy
+// field in a named long and the slot joined to the busy test 50 (212 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -1533,6 +1793,49 @@ bool __stdcall function_f5d10(long vehicle_index, long bit, bool set);
 void function_26ee40(s_joint_behavior_state *behavior);
 void function_1f86a0(long actor_index);
 
+// score 123 (was 123): the 0x20 mask is compared against 0x20 at both uses, so the masked byte keeps the
+// magnitude retail's spill holds instead of being normalised to 0/1, and the build is now retail's exact 861 bytes.
+// Left: the frame is still 0x10 against retail's 0x14 (retail spills the 0x20 mask byte to frame+0x03 and keeps the
+// loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in memory), so the tail's
+// frame offsets stay four bytes low, and in the head retail takes the actor index in EDX and reads the object table's
+// data ahead of the actor's index arithmetic.
+// MiniMax D (11-20, round 132): no new form, no lower score (123): the body is unchanged. The frame is still 0x10
+// against retail's 0x14 (retail spills the masked flags byte to its own stack byte and keeps the loop entry in EBX, this
+// build keeps the mask in BL and the entry in memory), the actor index still arrives in ECX where retail keeps it in
+// EDX, and the split around the two root calls follows the memory summary of 0xbaf40, whose file this lane may not
+// edit.
+// MiniMax S (11-20): no new form, no lower score (123): retail keeps the iterator entry in EBX and spills the raw mask byte to its own stack byte where ours keeps the normalised mask in BL and the entry in a stack slot, and the frame is 0x10 against retail's 0x14.
+// M3 lane 15 r124 (H2M_FAST with 0x1b8c80, 0x1ba990, 0x1b9e70, all MATCH each run; control 123): the mask built in two
+// steps through a byte reference (`byte &mask = specified; mask = flags; mask &= 0x20;`) 243 (867 B: frame 0x14 and the
+// mask byte at +0x13 as retail, but the whole flags byte then holds BL across the root calls for the bit-6 test and the
+// entry stays in memory); that with plain truth tests for both mask uses 244 (868 B); with the bit-6 test written as a
+// shift and mask 243; the loop's element pointer declared const 123 (same code); the two-step mask with the decline test as
+// an and/or chain 250 (873 B). Body unchanged.
+// MiniMax H (11-20): no new form, no lower score (123): the flag bytes take AL and ECX where retail takes CL and EDX, the frame is 0x10 against retail's 0x14, and the default block sits before the final tests.
+// MiniMax B (11-19): kept, 134 -> 123: the 0x20 mask compared against 0x20 (its only possible values) at both uses
+// keeps the masked byte's magnitude, which is what retail's spill holds, and the build takes retail's exact 861
+// bytes; what is left is the frame (0x10 here against retail's 0x14 - retail spills the masked byte to frame+0x03
+// and this build keeps it in BL, so the tail's frame offsets stay four bytes low) and the head, where retail takes
+// the actor index in EDX and reads the object table's data ahead of the actor's index arithmetic. Measured and
+// reverted: the mask written at both uses with no local 244 (868 bytes, though it does give retail's 0x14 frame and
+// the byte at frame+0x03, because the mask is then computed twice); the mask as a bool 241; the mask declared at
+// function scope 123 with the same code; the mask compared with != 0 at the second use 134; the first root call's
+// result in a local 241; `same` assigned in an if 141; the decline condition written without the ternary 235; the
+// decline split into a nested if/else with the accept block twice 294. A permuter run over the body (540 s, 45 tries)
+// found nothing below the kept 123 - its best was the baseline.
+// byte and keeps the loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in
+// memory), and in the head retail takes the actor index in EDX and reads the object table's data ahead of the actor's
+// index arithmetic. The tail from the seat-definition lookup on agrees but for frame offsets.
+// MiniMax G (11-18): no new form, no lower score; the masked flags byte still lives in BL here
+// while retail spills it to F+3 and keeps the loop entry in EBX, so the frame is still 0x10 against retail's 0x14, and
+// the incoming actor index is still taken in ECX where retail keeps it in EDX; the split around the two root calls is
+// decided by the memory summary of 0xbaf40, whose body is in src/unknown_0bad50.cpp: BLOCKED-BY 0xbaf40. Measured and
+// reverted: the 0x20 mask test written at both uses with no local 244 (868 bytes); the mask as a bool 241 and as a short
+// 253 (878 bytes); the mask declared at function scope 134; the two root calls compared the other way round 134; the
+// same test written as an if with the two results in locals 241; one local holding the four true arguments, the seat
+// test split in two and the flags or written as an assignment (together and one by one) 134 each; the permuter's only
+// lower form (123) swaps joint_decline's two arguments, and the callee reads its first parameter as the actor index
+// (retail puts the actor index in EAX at that call), so the swap is not kept.
 // MiniMax I (11-16): no new form, no lower score (134): what still differs is the frame, 0x10 here against retail's
 // 0x14 - retail spills the masked flags byte to the stack and keeps the loop entry in EBX where this build keeps the mask
 // in BL and spills the entry - and the incoming actor index stays in ECX where retail keeps it in EDX; the memory summary
@@ -1557,10 +1860,10 @@ void function_1f86a0(long actor_index);
 // dword at F+0x18), so retail's 0x14 frame is reached only when the byte itself is spilled at F+3 - that is what
 // keeps our mask in BL and our loop entry in memory where retail keeps the entry in EBX; no form of this body
 // moves the byte out of BL.
-// score 134 (was 134): MiniMax R (11-15): no new form, no lower score; the frame is still 0x10 against retail's 0x14
+// MiniMax R (11-15, at 134, was 134): no new form, no lower score; the frame is still 0x10 against retail's 0x14
 // and retail still takes the object pool base in the prologue where this build reads it in the middle of the opening,
 // and the lookup's memory summary belongs to 0xbaf40, whose body is in src/unknown_0bad50.cpp: BLOCKED-BY that file.
-// score 134 (was 134): 861 bytes as retail; frame 0x10 (retail 0x14): retail spills the 0x20 mask byte to
+// Earlier head (134, was 134): 861 bytes as retail; frame 0x10 (retail 0x14): retail spills the 0x20 mask byte to
 // F+3 and keeps the loop entry in EBX (home F+4, reloaded after the root calls), ours keeps the mask in BL
 // and the entry in memory (one more reload before the joint index shifts the tail); retail also takes the
 // object-header data in the prologue and reads the flags once above the slot-flag test.
@@ -1948,6 +2251,173 @@ void function_1f86a0(long actor_index);
 // and 1406), same code 134. Open, scheduling only: retail re-reads the flags at 0x1ba26b after the object-index store
 // where ours reuses the earlier load (the slot-view store forms are listed above); the allocation and frame difference
 // stay as listed.
+// M3 lane 1 r119 (fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70, all MATCH; control 134, aligned 109, register and slot
+// masked 49; the tail from the seat-definition lookup on already agrees but for frame offsets). The head differs too:
+// retail takes the actor index in EDX and reads the object table's data into ESI ahead of the actor's index
+// arithmetic, ours takes it in ECX and reads the table after the unit index is formed. The unit through
+// object_header_get(...)->object 134 (same code); the unit's index named first 134 (same code); the unit looked up
+// after the slot views 134 (same code); the object table read into a local ahead of the actor (diagnostic) 134 (same
+// code); the early test straight on the lookup 134 and the slot views ahead of the lookups 137 re-measured. In the
+// loop: the two roots named inside `if (specified)` with `same` started false 241; `same` by a conditional expression
+// 223; the selection's root called first 134 (same code). The FORMS slot data-block form is round 39's 134 (same code).
+// Nothing kept. Open as before: retail gives EBX to the loop entry (saved after the early return), spills the mask
+// byte and frames 0x14.
+// M3 lane 4 r218 (fast with 0x1b8c80/0x1ba990/0x1b9e70, all matched; control 134): the state and selection pointers
+// formed after the parent test 233, the selection alone after it 233; joint_index declared at the top 134 and ahead of the
+// iterator 134 (same code); the +0xc slot flag read through the state view's byte 134 (same code). Body unchanged.
+// M3 lane 15 r107 (fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70, all MATCH; control 134): the mask declared ahead of the
+// loop and assigned in it 134; the iterator declared above the early return 134; the accept arm as a bare `break` with
+// `if (entry) joint_index = entry->unknown4;` after the loop 134 (threaded back into the accept arm); the decline test
+// negated with the accept call first and the decline in the else 134 (all the same code); the decline as `u && (!bit40 ||
+// !same) || !u && specified && !same` 240 (866 B); re-measured: the element's root named inside `if (specified)` 241.
+// Retail lays the decline block and the iterator step right after the bit-0x40 test; ours keeps the tests together.
+// M3 lane 11 r131 (fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70/0x1ba5c0, all MATCH; control 123, aligned 82, register
+// and slot masked 28; the accept-first predicate with a plain non-zero mask re-measured 134, aligned 83, masked 24). Aim:
+// a mask that lives in memory without being a register candidate, which is what retail's frame shows. On the accept-first
+// form, all the same code (134): the mask's address discarded as a statement; a one-element array; a two- and a
+// four-element array; a one-member and a two-member aggregate; a byte-and-long overlay; a pointer to the mask read at both
+// tests; an inline test taking the mask by const reference; the same-root test in an inline function taking the mask by
+// pointer, taking it by value, or comparing two named roots; the whole predicate in an inline function (declining or
+// admitting, as a conditional expression or as two returns). The optimizer promotes every one of them back into BL.
+// Named roots under `if (specified)` 245 (one or two locals); `same` by a conditional expression 228.
+// Diagnostics, reverted at once: a volatile mask 259 (879 B: frame 0x14 and the mask at +0x13, but the flags byte is then
+// shared across the root calls in BL and the entry stays in memory); the root calls through a stand-in that writes a
+// global 132 with the mask local (mask still in BL), 136 with the mask used only after the calls, 229 with no mask local;
+// one, two and one-at-the-top extra uses of the entry (stores to a scratch global) 254/251/249: with two the entry gets a
+// callee-saved register with a home and the first root borrows it, retail's shape, but the register is EDI (the actor
+// leaves it for the loop) and the mask keeps BL. So the mask wins BL from every other value however it is spelled, and a
+// second byte value shared across the root calls takes BL when the mask cannot; retail's loop has neither in BL.
+// M3 lane 16 r150 (fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70, all MATCH; control 134, aligned 109, register-masked 49).
+// Same code as this body (134): the joint index declared and set to NONE first with the early exit returning it; the
+// search loop moved whole into an inline function that returns the found index (forced inline; left to the compiler it
+// stays out of line, 467 at 639 bytes); the iterator's three stores in an inline set-up function; a first-entry inline
+// function (the three stores and the first step) driving a `for` loop; the mask as the only member of a local aggregate;
+// the mask's address taken in a no-op statement (diagnostic). One function-scope mask byte also assigned above the
+// slot-flag test and tested in both arms 231 (862 bytes: `and al, 0x20` there, where retail keeps the whole flags
+// byte in AL for two `test al, 0x20`). Diagnostic, reverted at once: a volatile mask on this body 254 (879 bytes, frame
+// 0x14 and the mask at +0x13, but the flags byte is then shared across the root calls in BL and the entry stays in
+// memory). Re-measured: the slot views ahead of the actor 137. Reading of retail's head: the incoming actor index sits in
+// EDX because ECX already belongs to the iterator address for the first step (retail forms that address ahead of the
+// actor-index store), the unit index chain stays in ECX and the object table goes to ESI because EAX is not free there;
+// none of the forms above moves either.
+// M3 lane 2 r117 (fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70, all matched; control 123, aligned 105,
+// register-masked 48): the mask, the entry, both, the `same` flag and the element each read through a const reference
+// 123 (five forms, all the same code as this body). Diagnostics (reverted at once): a call to an unresolved function
+// at the top of the loop body 245 (867 B), after the mask 249 (869 B), after `same` 245 (874 B); the mask stays in BL
+// and the entry in memory in all three. `inline` on 0xbaf40 and 0xbaf80's definitions (diagnostic, full check) leaves
+// this function unchanged and loses eight matched callers elsewhere, so 0xbaf40's memory summary, the lever the notes
+// above left open, is not the cause; open as before: retail gives EBX to the loop entry (with a home it reloads after
+// the roots), spills the mask byte and frames 0x14.
+// M3 lane 2 r120 (fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70, all MATCH; control 123; a/m = aligned / register-masked
+// aligned unmatched lines, control 82/48): the found block's flags read into a byte local ahead of the slot-flag test 140
+// (863 B, a 82/49); the default arm's five stores through the slot state view in the siblings' order (object, near, seat,
+// far, flags) 249 (878 B: the slot pointer takes EBX); only the default object store through the slot state view
+// (`state->unknown1c = element->object_index;`) 230 (862 B, a 79/45): that gives retail's found block exactly - the flags
+// load hoisted above the slot-flag branch with `test al, 0x20` in both arms and the flags re-read after the object store -
+// because a store through one view and reads through the other are not disambiguated. Loop, with the 0x20/0x40 reads split
+// between the selection view and the slot state view: `same` from the selection's flags, the decline's 0x20 and 0x40
+// through the state view, no mask local 235 (868 B, a 62/49): the entry then takes EBX with its home and root 1 borrows EBX
+// (retail's loop allocation), but the state reads stay slot reloads and nothing is stored at F+0x13; five other splits
+// 234/243/236/245/235 (865-867 B); `same` from `(selection->flags & 0x20) == 0x20` with the mask local assigned after it
+// (or before it) and used only by the decline 243 (867 B, a 68/29, first difference +0x4): frame 0x14 and the masked byte
+// spilled at F+0x13 as retail, but the full flags byte is then shared into BL for the 0x40 test (retail re-reads memory) and
+// the entry stays in memory; that with `(flags & 0x20) &&` and `specified &&` 244 (a 70/32); the decline's 0x20 through the
+// state view with the mask local 235; the state view for `same` and the selection's for the decline 227 (862 B, a 79/50);
+// the 0x40 test through the state view on the mask-after form 235 (the mask back in BL). With the found-block store on top:
+// the mask-after form 245 (868 B, a 65/26), the no-mask split 237 (869 B, a 59/46). Reading: the masked byte, the full flags
+// byte and the entry contest BL/EBX; retail spills the mask, re-reads the flags and gives the entry EBX, which none of these
+// gives at once. Body unchanged.
+// M3 lane 1 r141 (fast with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70 and 0x1ba5c0, all MATCH each run; control 123 at 861 B,
+// aligned 105, register-masked 50). The slot data-block form of build/m3-reports/FORMS-slot-data-block.md is round 39's 134
+// (listed above); it does not apply here. Reading: retail tests the spilled mask as a plain non-zero byte (`mov cl, [esp +
+// 0x13]; test cl, cl`), re-reads the flags from memory for the 0x40 test after the two root calls, and in the tail loads the
+// flags byte once ahead of the slot's byte test and tests `al, 0x20` in both arms, reloading it for the 0x29 update after
+// the object index store (the index takes EAX). Forms: the mask assigned inside the same-root test with plain non-zero tests
+// 134 (the code of the plain-mask form: the mask keeps BL); that with `== 0x20` at the later test 123 (same code as this
+// body); the same-root result set under `if ((specified = flags & 0x20) != 0)` 241; the mask computed ahead of the element
+// lookup 242 (864 B); the loop as `for (entry = first; entry != NULL; entry = next)` 123 (same code), as `entry = first;
+// while (entry != NULL) { ...; entry = next; }` 123 (same code), with the joint index read through the entry after the loop
+// 123 (threaded back, same code), the `for` with plain non-zero mask tests 134. Diagnostic, removed (a local copy serving
+// one of two reads of the same flag): the flags tested directly in the same-root test and the mask local read only at the
+// later test 244 (868 B) but frame 0x14 with the mask at +0x13 and aligned 90: the raw flags byte then takes BL across the
+// root calls for `test bl, 0x40`, so the entry still has no register. Tail: the else arm's 0x29 update written last (after
+// both radii) 122 (aligned 99: the seat, far radius and flags stores then come in retail's order; a statement order, one
+// point, not kept), object, near, seat, far, flags 122 (same code), object, flags, near, seat, far 124, object, near, far,
+// seat, flags 124; a bool read from the 0x20 bit ahead of the slot's byte test and used in both arms 236 (866 B), with the
+// update last 236; the flags byte in a local there 140, with the update last 139. Body unchanged.
+// M3 lane 11 r145 (H2M fast with 0x1b8c80/0x1b8d40/0x1ba990/0x1b9e70/0x1ba5c0, all MATCH each run; control 123): the
+// decline as nested ifs (`if (element->unknown86) { if (!bit40 || !same) { decline; continue; } } else if (specified &&
+// !same) { decline; continue; }` then the accept) 252 (881 B); the slot's bool read and set as `state->unknown0c[0]` 123
+// (same code); the decline's 0x20 test re-read from the flags with the mask local only in `same` 243 (867 B, first
+// difference +0x4); the decline's test through a bool named from the mask after `same` 241 (866 B); every selection field
+// read and written through the slot state view (`state->unknown1c`, `seat_index`, `flags`, `unknown28`, `unknown2c`, the
+// siblings' spelling), the selection kept only for 0x1b9e70's argument, 220 (864 B). Body unchanged.
+// M3 lane 1 r148 (H2M fast with 0x1b8c80/0x1ba990/0x1b9e70, all MATCH each run; control 123): diagnostic re-run of the
+// no-mask-local form (244, 868 B): the flags load is shared across both root calls (so the root call is treated as
+// writing nothing), the 0x20 result is spilled to [esp+0x13] as retail, and only the shared flags byte in BL for the 0x40
+// test keeps the entry out of EBX. New forms: joint index declared first with the sibling 0x1b47b0's `for` iterator loop
+// 123 (same code); the selection pointer declared after the parent test 234 (862 B); no state local (slot cast at the
+// element-index and timer stores) 123 (same code); no mask local with both 0x20 tests through `state->flags` 243 (865 B);
+// the decline decided by a positive `accept` bool (`u ? (flags & 0x40) && same : specified != 0x20 || same`) 123 (same
+// code). Body unchanged.
+// M3 lane 6 r225 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123, aligned 105, masked 48):
+// the two-step byte-reference mask (`byte &mask = specified; mask = flags; mask &= 0x20;`) with the bit-0x40 test through the
+// slot state view 235 (866 B: the mask is back in BL once the flags byte no longer contests it), with plain non-zero mask
+// tests 234 (865 B); no mask local, both 0x20 tests through the selection and bit 0x40 through the state view 235 (same
+// code: the shared mask temp takes BL too), with non-zero tests 234; the mask local read from the state view with bit 0x40
+// from the selection 245 (867 B). Reading: any byte value live across the two root calls (mask local, shared mask temp or
+// the shared flags byte) takes BL; retail has none (mask spilled at F+3, flags re-read for bit 0x40, entry in EBX).
+// M3 lane 1 r160 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123): the iterator's three
+// stores as the first statements, ahead of the actor and unit lookups 248 (865 B: the early return gets its own epilogue);
+// `same` started false and set under `if (specified)` re-measured 240; the element's root named under `if (specified ==
+// 0x20)` and compared with the selection's 240; the entry's index named ahead of the element lookup and used once 123
+// (same code); the decline and the join attempt taking the actor index from the iterator record 123 (same code); the
+// accept arm as a bare `break` with the joint index read through the entry after the loop 123 (same code). Diagnostics
+// (reverted): one unused local ahead of the element, between the mask and the same-root test, or ahead of the entry
+// declaration 123 each (same code: the contest is not a symbol-count tie). Reading of retail's loop: the first root's
+// result takes EBX across the second root call and the entry is reloaded from its home after it, the actor stays in EDI
+// and the mask is the only value left without a register; ours gives the root EDI (reloading the actor every pass) and
+// the mask BL. Body unchanged.
+// M3 lane 3 r305 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Allocator reading:
+// in the first colouring pass the allocator ranks the mask byte above the loop entry, 88 against 45 (the mask's copy
+// and `and` count three references in the loop's first block, which references eight values, where the entry counts
+// one), so the mask takes EBX and the entry is split into pieces with no register; the flags byte load is a shared
+// value whose 0x40 use is re-read from memory. In the no-mask-local form the shared flags byte and the shared mask
+// rank 56 each against the entry's 45, the flags byte takes EBX and the mask is spilled as retail. Retail needs the
+// entry ranked above both (it would win a tie at 56, being created later). Forms: the entry declared in the `while`
+// condition 123; one element local shared by the loop and the tail 123; the flags read through a `byte const &` for
+// the mask and the 0x40 test 123; the entry as a pointer to const 123 (same code each); re-measured the no-mask form
+// with plain truth tests 244 (868 B). Body unchanged.
+// M3 lane 13 r154 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123, aligned 105). The
+// head's data-first lookup (retail loads the object table's data before the actor's index arithmetic and takes the
+// actor index in EDX): the object table's data bound to an `s_object_header_view *const &` ahead of the actor lookup and
+// indexed for the unit 130 (863 B, aligned 102: the actor index then arrives in EDX as retail, but the object data
+// loads ahead of the actor data, into ECX; match-only form); that reference declared after the actor lookup 222 (863 B);
+// that first form with the decline decided by an if/else flag 130. On the body: the state and selection views declared
+// ahead of the actor lookup (they come from the parameter) 126; the decline decided by `bool decline;` set in an if/else
+// on unknown86 123 (same code); the decline arm ending in `continue` with the accept test as its own `if` 123 (same
+// code). Body unchanged.
+// P657: Typed slot-data member 148; one selection guard around root rejection/admission 237/260;
+// three-way agreement with a default or exhaustive tests 263/252; agreement-first rejection/admission
+// 256/252; named selection requirement 248; rejection set by the three tests 240; entry name 123.
+// NOT kept: all keep frame 0x10; the three-way result frees the mask but the full flags byte takes BL.
+// The opening loop still spills the entry in place of the mask, and the actor index arrives in ECX.
+// M3 lane 12 r188 (h2m fast with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123, aligned 82). Tracer
+// readings: in the head the object table's data load is ready at cycle 0 but is given EAX, which the actor index work
+// holds until cycle 20, so it is emitted after that work; retail gives it ESI and loads it right behind the actor
+// table. 24 single forced allocator and scheduler decisions (colour picks, priorities, cuts, flags, heights, ready
+// cycles) gave nothing below 123. Forms: the decline test's mask as a plain truth test 134; both mask tests as truth
+// tests 134; the entry's element index named once for the lookup and the accept 242; the unit through the existing
+// OBJECT_DATUM_GET macro 123 and through object_header_get 123 (same code each). Body unchanged.
+// M3 lane 6 r251 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Allocator reading:
+// the mask byte ranks 88 (its loop-top block references eight values) against the entry's 45; the mask forced down to
+// 40 (a forced compile, not source) gives the 0x14 frame and the mask at +0x13 but 244, the shared flags byte then
+// holding BL across the root calls; a forced-ranking search (30 single decisions) found nothing below 123. Forms: both
+// post-loop 0x20 tests as `(flags >> 5) & 1` 123 (same code); the decline as two tests (`u86 && !bit40`, then
+// `(u86 || specified) && !same`) with two decline calls 256 (881 B: the calls stay apart, so retail has one call
+// site); `same` as `specified == 0x20 ? roots equal : false` 223; the decline's bit 6 as `!((flags >> 6) & 1)` 123
+// (same code); the decline ternary's arms swapped with the test negated 232 (863 B); re-measured the tail's byte flags
+// local 140. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
@@ -1967,8 +2437,8 @@ long __stdcall function_1ba090(long actor_index, s_slot *slot)
     {
         s_4c_element *element = (s_4c_element *)element_502424_get(entry->unknown4);
         byte specified = selection->flags & 0x20;
-        bool same = specified && function_baf40(element->object_index) == function_baf40(selection->object_index);
-        if ((element->unknown86 ? !(selection->flags & 0x40) || !same : specified && !same))
+        bool same = specified == 0x20 && function_baf40(element->object_index) == function_baf40(selection->object_index);
+        if ((element->unknown86 ? !(selection->flags & 0x40) || !same : specified == 0x20 && !same))
             joint_decline(actor_index, iterator.reference.unknown0);
         else if (function_26ecc0(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
         {

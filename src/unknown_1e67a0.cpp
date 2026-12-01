@@ -5,6 +5,7 @@
 #include "globals.h"
 #include "unknown_0259d0.h"
 #include "vector_products.h"
+#include "axis_rotation.h"
 #include "reciprocal_normalize.h"
 
 struct s_shape_contact;
@@ -56,7 +57,7 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
 void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
@@ -680,7 +681,6 @@ struct s_physics_initial_state
  long material;
 };
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
 
 PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f *result)
 {
@@ -689,7 +689,27 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
  result->k = a->i * b->j - a->j * b->i;
 }
 
-// score 114 (was 114): frame 0x18 and sample home agree; rotation products, side-dot and exit scheduling remain.
+// MiniMax S (11-20): no new form, no lower score (114): the first difference is inside the inlined rotation helper, whose body lives in src/unknown_1eb8a0.cpp, a file this lane may not edit; the block copies, the side crosses and the snap exit's copy follow from it.
+// MiniMax B (11-18): no new form, no lower score (114): the first difference is still inside the shared inlined rotation helper, whose source is in another lane's file, so the block copies, the side crosses and the small-turn exit remain.
+// MiniMax B (11-19): no new form, no lower score (114): the first difference is still inside the shared rotation
+// helper, whose source is in src/unknown_1eb8a0.cpp, so the block copies, the side crosses and the small-turn exit are
+// not this file's to change; the reduced image omits that file, so the fast score also carries that caveat.
+// MiniMax G (11-19): no new form, no lower score (114), body unchanged. The score depends on the reduced image: alone the
+// function reads 409 (1167 B against retail's 1382) because the rotation helper is not inlined; with an address from the
+// helper's own file (0x1eb640) in the same check it reads 114 (1389 B) with the helper inlined. The first difference is
+// inside that inlined helper (its source is in src/unknown_1eb8a0.cpp, which this lane may not edit): retail copies the
+// vector's component with `movaps` and multiplies the axis from memory, ours loads the axis and multiplies by the vector's
+// register, and that swap moves the whole rotation block's register roles.
+// MiniMax I (11-20): no new form, no lower score (114): the first difference is still inside the shared rotation helper, whose source lives in another file, so the block copies and the side crosses are not this file's to change.
+// score 111 (was 114): frame 0x18 and sample home agree; rotation products, side-dot and exit scheduling remain.
+// M3 lane 11 r123 (compile-only screen with the rotation helper pasted in, which reproduces this body's rotation; the
+// axis products' sides as a signature, retail j/k-with-j/k copy-first, ours load-first): no-code reads of the rotated
+// vector's or the axis's components before the call, all 64 subsets: the axis reads change nothing, any vector read
+// turns more products load-first; 0-7 extra referenced locals: never copy-first; the rotated copy built field by field,
+// through vector3f_assign or assigned after its declaration, or declared at the function top: same or worse; the seven
+// input copies in 60 random orders: identical rotation; four helper bodies (crosses first, an input copy, a cross
+// aggregate, a staged result): none gives retail's sides. So the sides follow the helper body (BLOCKED-BY 0x1ecf50's file,
+// which holds the helper), not this caller. Fast: the rotated copy taken from the forward parameter 194.
 // Earlier header detail: 114 at r76): Frame 0x18 and sample home agree; rotation products, side-dot and exit scheduling remain.
 // Earlier copy of the first line (114, was 114; 114 at r76): Frame 0x18 and sample home agree; rotation products, side-dot and exit scheduling remain.
 // MiniMax D (11-16): no new form, no lower score (114): the permuter searched this file for 303 s (31 tries, 5 worse
@@ -1181,6 +1201,239 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // 236 (1382 B), both 394 (1423 B); a `vector3f const *axis = &state->up;` for the rotation only 144 (1397 B). Reading of
 // the listing: in the rotation, retail keeps every product with axis.j or axis.k text-ordered (vector copy, axis from
 // memory) while ours loads axis.j/axis.k first; the axis.i products and those with vector.i agree in both.
+// DH397: Each cross consumed with its side dot, shared or separate storage and three alignment-test placements, then the staged shared cross 229/234/220/229/216/228/236/219.
+// NOT kept: Sequentially consuming each cross changes the matching frame and shortens the body well past retail. The separate workspace with the alignment result after both sides is closest at 216. Rotation products, side dots and output scheduling remain. The original body is restored.
+// Turned-vector forward and backward range output with initialized, block, forward-range or
+// backward-range input scored 110/110/193/193 each. NOT kept: 110 gains four points and
+// calls a copy routine where retail loads and stores the three components directly.
+// Deep round 410: shared forward sample 226; rotation input point setter 205; rotation input
+// memcpy 114; rotation input aggregate 192; angle before forward sample 125; shared axis copy
+// 246; small-turn exit 114; rotated heading memcpy 114. NOT kept: the block copies and
+// small-turn exit tie at 114. The shared forward and axis values, point setter, aggregate input
+// and angle-first setup all regress. The axis-memory rotation products, oriented side products
+// and forward-copy scheduling still differ.
+// m3 lane 5 r196 (fast with 0x24590/0x1cd6c0/0x1ecf50, all MATCH; control 114): the rotation through the existing header
+// rotate function_x84d9e8 (include/axis_rotation.h: the vector's k read into a local first, the dot written out) 111 (1393 B:
+// the rotation's four axis-first products are unchanged, the turn block's first cross lines move; 3 points, under the bar);
+// on it lane 1's single-store lead 111, the moved-away flag preset false and set in its test 108 (1391 B, a flag form), the
+// side crosses through cross3f_staged 112 (1389 B). A private rotate reading only the vector's j and k into locals first
+// (diagnostic, to test whether those two ranking ahead of the axis gives retail's copy-first products) 118 (1393 B: the four
+// products stay axis-first, v.j/v.k swap XMM5/XMM6). Body unchanged.
+// Scale the sampled angle in place with sine only, cosine only, sine then cosine,
+// or cosine then sine staged. After the forward copy 186/190/187/191, before it
+// 199/202/198/201. NOT kept: frame 0x18 stays, the trig sequence moves away from
+// retail and every form shortens to 1364–1366 bytes against 1382.
+// Shared up-field pointer 148, shared forward-field pointer 165, both field pointers
+// or references 150/150, both at sampling or entry 150/376, pointer or reference
+// fields with staged crosses 148/148. NOT kept: native rotation multiplicands
+// and final direction copies remain different.
+// m3 lane 1 r120 (fast with 0x24590/0x1cd6c0/0x1ecf50, all MATCH; control 114). A compile-only copy with the rotation helper's
+// text pasted in reproduces the real floating-point stream but three lines. In it, no-code mentions (`(void)rotated.j;` and
+// the like) of the rotated copy's or either cross's components, before the rotation, after it or inside the turn block, turn
+// every rotation product (masked count 129 to 210 against 66); mentions of the state's up or forward fields change nothing.
+// A 450-form combination screen (exit form, the eight side-dot argument orders, test order, five moved-away spellings,
+// float trig, alignment order, cross helper per cross, cross order) is lowest with the old cross through cross3f_staged and
+// the side dots as (up, old) * (new, up) or (new, up) * (old, up); in the real build those give: staged old cross with
+// (up, old) * (new, up) 112 (1393 B), on the single-store exit 112, with the preset flag too 109 (1391 B); (new, up) *
+// (old, up) with the staged old cross, single-store exit and preset flag 109, on this body 112; the staged old cross alone
+// 112 (1389 B); staged old cross, (up, old) * (new, up) and the preset flag 109. Body unchanged.
+// Named side projections before moved-away 170, with one direction store 171, or after
+// moved-away with one direction store 133. Shared axis rotate with projections after each cross 216,
+// before moved-away 170, after moved-away 150, with one direction store 111, or with named projections
+// and one direction store 133. NOT kept: the 111 form gains three and grows to 1393 bytes.
+// The axis-memory products and side/exit schedules still differ.
+// Round 187 (m3 lane 8, fast with 0x1ecf50, MATCH each time; control 114): a dead-local count scan extended past round
+// 178's 0-7 (diagnostic): 8-30 dead locals give 112 (8), 116, 139, 139, 150, 163, 139 (1393 B), 145 (1397 B), 112 (16), 194,
+// 150, 139, 150, 166, 140, 145, 114 (24), 139 (26), 150 (28), 140 (30): period 8, never below 112, and the first difference
+// stays at the rotation's first product in every state, so the rotation is not a symbol-count state here. Forms: the
+// rotated copy from the `forward` parameter 194 (1395 B); the snap exit copying the stored goal (`state->facing_goal`)
+// 172 (1399 B); the side dots over the `up` parameter 201 (1369 B); the alignment dot and the old cross over the
+// `forward` parameter 257 (1395 B); the velocity scale read from `speed_scale` 366 (1365 B).
+// M3 lane 15 r102 (fast with 0x24590/0x1cd6c0/0x1ecf50, all MATCH; control 114): the velocity rows as `scale * movement.x`
+// 114 (same code); the rotation angle computed before the forward copy 125 (1388 B); the angle product written into both
+// trig calls 144 (1382 B: every rotation product turns load-first); the snap exit with `flags |= 32` ahead of the goal
+// copy 107 (1384 B: the gain is the shorter `or [mem], 0x20`, not retail's register update; an order picked by score, not
+// kept); the goal copied through a named local first 140 (1382 B: the copy folds back to the interleaved form, but the
+// extra local turns the rotation). Retail's exits load all three dwords (ESI/EDX/EAX) and the flags (EBX) before storing,
+// in both exits; no spelling here gives the three-register copy.
+// M3 lane 16 r140 (fast with 0x24590/0x1cd6c0/0x1ecf50, all MATCH; control 114). Dead-local scans (diagnostic, removed),
+// K unused `long` locals at the top, K = 0..31: 114 140 150 150 139 163 166 144 | 112 116 139 139 150 163 139 145 | 112 194 150
+// 139 150 166 140 145 | 114 114 139 150 150 166 140 145 (period 8; the first difference stays at +0x1f3 for every K but 17);
+// with the rotation through include/axis_rotation.h's helper (111 at K = 0, as listed), K = 1..15: 151 150 150 150 163 166
+// 147 112 113 150 139 150 163 139 145. No symbol count gives retail's copy-the-vector, axis-from-memory products, so they are
+// not a numbering state here. The axis passed as the `up` parameter instead of the state's copy: rotate_direction 277
+// (1396 B), the header helper 292 (1398 B). Body unchanged.
+// M3 lane 16 r142 (fast with 0x24590/0x1cd6c0/0x1ecf50/0x1e5af0, all MATCH; control 114): the velocity rows through the
+// existing vector3f_scale (normalize3d.h) 166 at retail's 1382 B (the velocity block stays retail's; the rotation's
+// products change order: the inlined parameters move the product canonicalisation), with the `scale` local kept 166;
+// diagnostic, K = 1..16 dead initialised locals on that form: 150 145 122 149 139 150 139 163 166 144 112 116 139 150 150
+// 163 (first difference +0x1f3 for every K, never retail's copy-first products); that form with include/axis_rotation.h's
+// helper for the rotation 163; that form with round 112's preset-false moved-away flag 162 (1375 B).
+// M3 lane 16 r150 (fast with 0x24590/0x1cd6c0/0x1ecf50/0x1e5af0, all MATCH; control 114, aligned 89, register-masked 75).
+// Diagnostics on a private copy of the rotate (the shared one sits in an Avoid file this round; a copy stands only with
+// a match): the axis read into three locals first 253 (1437 B: the axis then lives in registers, so retail's per-use
+// [ebp+N] reads are not locals); the vector read into three locals first 192 (1397 B); the three crosses ahead of the
+// dot 187 (1373 B); the rows stored k and j through locals after i 178 (1392 B); every product written axis first (and
+// cosine, axis and sine first in the rows) 112 (1389 B, aligned 88: the rotation lines unchanged, one turn-block cross
+// line moves; two points from a copy, not kept). Reading of the listing: by product, retail loads v.i first only
+// against a.i, and the axis first against v.i, while it loads v.j and v.k first against every axis component; ours
+// lets v.j and v.k outrank a.j and a.k (the axis is then loaded first against them).
+// M3 lane 2 r110 (fast with 0x1ecf50/0x24590/0x1cd6c0, all MATCH; control 114): `moved_away` as `(a && b) ? true : false` 114
+// and as `alignment > 0.99f ? alignment > dot : false` 114 (same code); named `sine` then `cosine` float locals for the
+// rotation 150 at retail's 1382 B (every rotation product turns axis-loaded-first, the dot's i term too), `cosine` then `sine`
+// 154, with the nested ternary 150; the rotated copy's alignment dot in a named local ahead of the test 140 (1382 B). Reading of
+// the nine rotation products: retail multiplies the copied vector component by the axis from memory everywhere except the
+// vector's i against the axis' j and k, where it loads the axis; ours loads the axis first whenever its component is j or k.
+// Body unchanged.
+// M3 lane 2 r114 (fast with 0x1eb640; control 114): a same-file copy of the rotation helper, so it is inlined at compile
+// time instead of at link time (diagnostic) 114 (same code: the inlining stage does not place the rotation products);
+// the rotated vector renamed turned / direction / new_forward / a_rotated 114 each (same code); one vector for the
+// sampled movement and the rotated forward (on the rotate_direction body) 176 (1385 B: the axis loads are hoisted even
+// further, so retail's memory operands do not come from the vector being address-exposed); no `animation` cast local
+// (cast at each use, a symbol-count diagnostic in the direction the dead-local scan never took) 145 (1397 B); no
+// `state` cast local 145 (1397 B).
+// M3 lane 14 r126 (fast with 0x24590, 0x1cd6c0, 0x1ecf50 and 0x1e5af0, all MATCH; control 114 at 1389 B, aligned [exact,
+// stack masked, registers masked] 89/88/55; body unchanged; rotate_direction's file is held again this round). Reading
+// of the two exits: the copies at the function's entry are interleaved in retail too (`state->control = *control` and
+// the rest), so the exits' load-all-then-store through ESI/EDX/EAX is another source form, and it is the same three
+// registers at both exits: one vector local set in each path and stored once, which the compiler then duplicates into
+// both. Forms: a direction local set from the rotated vector after the rotation, overwritten with the goal in the snap
+// path (no early return), one store at the end 180 (1388 B, 152/149/115: the snap exit loads all three before storing,
+// with the flag update between, but the copy from the rotated vector is read early and stays live across the turn test);
+// that with the flag update ahead of the goal copy 166 (1383 B); the direction set in the snap path with a `snapped`
+// flag and from the rotated vector under `if (!snapped)` 145 at retail's 1382 B (153/155/115: both exits are then
+// retail's but for the i and j registers, ESI and EDX the other way round, yet the two new locals turn every rotation
+// product); the snap exit through a goal copy with the flag update between the copy and the store 134 at 1382 B
+// (142/143/111); both exits through an inline setter taking the vector by value, by const value and by const reference
+// 114 each (same code: the parameter folds away); the whole turn test in an inline helper returning the vector by value
+// 580 (it stays out of line, 988 B here), forced inline 199 at 1382 B (first difference +0x2). With lane 1's preset
+// moved-away flag: on the by-value setter 94 (the lead's own code), on the direction local 176, on the goal copy 244
+// (1431 B). 1 to 7 unused (never referenced) locals on the flag form 145 each (dropped before they count). Nothing kept.
+// M3 lane 12 r160 (fast with 0x1eb640; control 114): 0-7 initialised unused locals 114/140/150/150/139/163/166/144
+// (1-6 give 1382 bytes; unlike never-referenced ones they count), but the four axis-by-vector products of the inlined
+// rotation keep this build's operand sides at every count; the angle scaled in place without the rotation local 186
+// (1365 bytes); the velocity scale read at each use 206 (1395 bytes); the axis copied into a local vector 230 (1406
+// bytes); `angle` declared before `movement` 114 (same code). Still BLOCKED-BY the rotation helper in src/unknown_1eb8a0.cpp.
+// Calculate sine, cosine, sine then cosine, or cosine then sine before copying
+// forward: 125/136/163/166. The same with the shared axis-rotation helper:
+// 122/133/163/166. Two early trig results reach 1382 bytes at higher scores.
+// M3 lane 2 r118 (fast with 0x24590/0x1cd6c0/0x1ecf50/0x1e5af0, all MATCH; control 114; the first difference is still in the
+// rotation helper, whose file is another lane's this round): initial_cross's j row as `b->i * a->k - a->i * b->k`,
+// `b->i * a->k - b->k * a->i` and `a->k * b->i - b->k * a->i` 114 each (same code: the product operands are
+// canonicalised); both crosses through the existing cross3f 114 (same code); a second pointer name for the facing goal
+// used by the snap copy 140 at retail's 1382 B (the snap exit shortens, every rotation product turns); `rotated`
+// declared as the function's first local and assigned in place 114; the movement, angle and rotated locals all
+// declared at the function top 114 (same code).
+// Calculate sine, cosine, sine then cosine, or cosine then sine before copying
+// forward: 125/136/163/166. The same with the shared axis-rotation helper:
+// 122/133/163/166. Two early trig results reach 1382 bytes at higher scores.
+// M3 lane 6 r217 (fast with 0x24590/0x1cd6c0/0x1ecf50/0x1e5af0, all MATCH; control 114 at 1389 B, aligned 61, masked 36):
+// the side dots from the `up` parameter 201 (1369 B); the alignment dot and old cross from the `forward` parameter 257 (1395 B,
+// masked 33); a named pointer to the state's forward for the copy, both turn reads and both exits 165 (1382 B); the velocity
+// scale from the `speed_scale` parameter 366 (1365 B); the velocity copied from the movement and scaled in place 213 (1390 B).
+// Body unchanged.
+// M3 lane 11 r141 (fast with 0x24590/0x1cd6c0/0x1ecf50/0x1e5af0, all MATCH; control 114 at 1389 B, aligned [exact, stack
+// masked, registers masked] 61/59/35; body unchanged; the rotation helper's file is another lane's again). Re-measured on
+// today's tree: the goal copied into the rotated local with one store at the end (no early return) 114 (47/47/29: both
+// exits are then retail's load-all-then-store form; a tie); that with the moved-away flag preset false and set in its
+// test 77 at 1387 B (45/45/27); the preset flag alone 94 (59/57/33). New: the flag preset false and assigned the second
+// comparison under `if (alignment > 0.99f)` 117 at 1391 B with or without the single store (the false arm keeps its own
+// `xor dl, dl`, so it is not retail's preset). Reading of the 77 form by product: in the rotation retail loads the vector's
+// j and k first against every axis component and the axis' j and k first against the vector's i; in the old cross it
+// loads the state's forward i first against both goal components where this build loads the goal first (the forward's k
+// and j agree); the new cross and the side dots then differ only in the registers that follow. The same component of
+// the state's forward is the odd one in both places, so the order is a ranking of the operands, not of the helpers'
+// written sides (which earlier rounds swapped without effect).
+// M3 lane 7 r205 (H2M fast with 0x1eb640 and 0x1e5af0, 0x1e5af0 MATCH each time; control 114 at 1389 B): the component
+// pointer computed just before the 64 flag test, after the five flag statements 398 (1415 B); the turn block reading the
+// state's copy of the goal for the alignment dot, both crosses, the moved-away dot and the snap copy 293 (1435 B); the
+// rotation done in place on the state's forward with the turn block reading the old forward from the `forward` parameter
+// (no rotated copy, no final store) 256 (1351 B), the same through include/axis_rotation.h's helper 253 (1354 B); the
+// rotated forward stored right after the rotation, the turn block reading the old forward from the parameter and the snap
+// overwriting it with no early return 268 (1383 B). Re-measured (listed): the 64 flag as `!(word & 2)` 367 (1356 B); the
+// velocity scale read at each use 206 (1395 B). Body unchanged; the rotation products still follow the helper in
+// src/unknown_1eb8a0.cpp (another lane's file this round).
+// M3 lane 7 r207 (h2m fast with 0x1eb640, MATCH; control 114): re-measured on this tree the moved-away flag preset
+// false and set in its test 94 (1387 B), the two cross calls swapped 124 (1382 B), lane 1 r83's combination 75 (1387
+// B) and the turned copy from the forward parameter 194; new: the flag form with the crosses swapped 111 (1382 B); lane
+// 1 r83's combination with the crosses swapped 78 (1382 B: left are the movement vector's home, which retail shares
+// with the turned copy, and the rotation helper's product sides); the rotation axis from the up parameter 277 (1396
+// B). The first difference is still inside the rotation helper (src/unknown_1eb8a0.cpp, locked this round).
+// M3 lane 11 r149 (H2M_FAST with 0x1eb640 and 0x1e5af0, both MATCH; control 114): the snap exit through a goal copy
+// (`vector3f goal = *facing_goal;` then the store and the flag) 140 (1382 B); the flag update ahead of the snap copy
+// 107 (1384 B: our flag update is then `or [edi+0x14], 0x20`, retail loads, ors and stores it between the goal's loads
+// and stores; a statement order picked by score, under the bar); the moved-away dot as `dot3f(&rotated, facing_goal)`
+// 114 (same code); a named pointer to the state's forward for the alignment dot and the old cross 165 (1382 B); the old
+// side dot named ahead of the test 140 (1382 B); the snap exit through the existing vector3f_assign 122 (1397 B), both
+// exits through it 171 (1383 B). Body unchanged; the first difference is still inside rotate_direction
+// (src/unknown_1eb8a0.cpp, another lane's file this round).
+// M3 lane 15 r128 (plain checks with 0x1ecf50/0x26e090 MATCH and 0xe3910 79, 0xd0080 58, 0x1eb8a0 603 unchanged; control 114):
+// ours already sums the rotation's dot j, k, then i as retail; only the operand side of the four products of the vector's
+// j/k with the axis's j/k differs. The shared rotation helper's dot written out `v.j*a.j + v.k*a.k + v.i*a.i` 111 (1393 B,
+// products unchanged), written axis-first 111 (same code); its cross terms computed j, k, i 114 and its rows projection
+// term first 114 (same code); the rotated copy renamed 114 (same code). Helper and body restored.
+// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the rotation through include/axis_rotation.h's helper in place of rotate_direction 111 (1393 B; plain
+// check agrees, every matched function of the file unchanged). KEPT as the shared spelling (count lowered).
+// M3 lane 14 r148 (fast; control 111): one redundant paren pair around a float expression (a velocity row, the rotation
+// angle product, the small-angle test) 109/110 at retail's 1382 B, two pairs 122/123 (1389 B), three 189/190 (1362 B);
+// around a bare identifier or the trig arguments 111 (no change): a period-4 shift of the later code, the rotation's
+// four products never move (steering, under the bar, not kept); the velocity rows reading `state->scale` at each use
+// 194 (1391 B), with one paren pair 197 (1382 B); the axis through a `vector3f const &` to `state->up` 111 (same code).
+// M3 lane 3 r302 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned exact/register-
+// masked 73/57). Same code (111 each): the rotation angle written `g_510c54->rate * angle`; `angle` declared ahead of
+// `movement`; the two cross vectors declared new-first. Lane 11 r141's single store re-measured on this base (the goal
+// copied into `rotated` under the side test, the flag set there, no early return, the one `state->forward = rotated;`
+// store) 111 at 1393 B but aligned 52/45 (both exits retail's load-all-then-store; a positional tie, not kept); with the
+// moved-away flag preset false and set by its `if` 108 at 1391 B, aligned 49/42 (match-only flag form); on that, the
+// side-dot product's operands swapped 108 (same code), the two cross calls swapped 94 at 1382 B but aligned 99/76
+// (positional only). Left on the 108 form: the rotation helper's four products (axis component loaded first where
+// retail copies the vector's register), the old cross's two products and the side dots' evaluation order. Body unchanged.
+// M3 lane 5 r242 (control 111 at 1393 B; A = instructions left unpaired after aligning the two listings, 76 at the
+// control; body unchanged). How the product sides are chosen: the operands of each float product are sorted by a rank,
+// equal ranks keeping their written order. In this build the axis' j and k reads (memory through the state pointer)
+// rank above every local, the rotated copy's three components, the projection and the two cross terms rank as locals
+// below them, and the axis' i read ranks below all of those; retail's sides need the copy's j and k at or above the
+// axis' j and k with the copy's i and the projection still under them, so retail's j and k do not rank as plain locals
+// of this function. Forms: one local for the movement vector and the rotated copy (retail's two share one home) 178
+// (A 205: the copy's components still rank as locals and every axis read is loaded first). Diagnostics on a file-local
+// copy of the rotation helper, each reverted at once: only the i component named 152 (A 187); no component named 112
+// (A 105); j and k named 118 (A 84); all three named 192 (A 185). None turns the four products of the copy's j and k
+// with the axis' j and k.
+// M3 lane 16 r185 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73, register-
+// masked 57). Rank reading of the rotation's products: the axis' j and k reads rank as loads through one symbol
+// (0x14008), the rotated copy's k, j and i as temporaries just under it (0x11fe0, 0x11fa0, 0x11ee0) and the axis' i
+// read lowest (0x10008); retail forms the four j/k products in copies of the vector's registers, so there the copy's j
+// and k rank above the axis reads and its i below them: with the axis symbol one step lower (0x12008) the three
+// temporaries would have to sit four to nine entries later. Re-measured: the moved-away flag preset false and set by
+// its `if` 108 (1391 B, aligned 70/54); the single store (goal copied into the rotated vector, no early return) 111
+// (aligned 52/45); both 108 (aligned 49/42: both exits are retail's, the four rotation products, three cross
+// products and the order of the two side dots are left). New, on the two together: the six flag updates through a
+// file-local inline setter taking the flags' address and a mask 354 (1398 B), taking the state and a bit number 267
+// (retail's 1382 B, aligned 145), the first five only 346 (1374 B); the setter on main's body 361 (1400 B); the axis as
+// a named pointer local for the rotation and both side dots 145 (1395 B), for the rotation only and declared ahead of
+// the copy 163 (retail's 1382 B, aligned 143); the `up` parameter as the rotation's axis 356 (1385 B), for the side
+// dots too 373 (1361 B). Body unchanged.
+// Positive/complementary combined turn admission before sampling 336/336, before velocity
+// publication 208/208, before the angle gate 204/204, and before the forward copy 193/193.
+// The rotation multiplicands, side products and final direction copies still differ.
+// M3 lane 5 r245 (h2m fast with 0x1e5af0 and 0x1eb640, both MATCH; control 111 at 1393 B, sequence-aligned 73 rows
+// exact, 57 with registers masked; body unchanged): the velocity scale from the speed parameter instead of the stored
+// field 365 (1369 B); the rotation axis copied by value into a local 248 (1422 B); the six flag bits built in a local
+// word and stored once 397 (1326 B); `angle` declared ahead of `movement` 111 (same code); the rotation angle computed
+// ahead of the forward copy 122.
+// M3 lane 7 r234 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). Operand-rank
+// reading of the rotation: the axis' j and k loads rank above the copy's j and k (retail's sides need them between the
+// copy's j/k and its i); the rank follows the pointer the loads go through, not declarations (the movement, angle and
+// cross declarations moved: same ranks). Forms: no `component` local (the flag test reads the component's word
+// directly) 401 (1419 B); a `vector3f *velocity` pointer for the three velocity rows 151 (1382 B); the rotation's axis
+// as `&((s_physics_initial_state *)output)->up` 109 (1382 B: the axis loads rank higher still, the four products
+// unchanged; a second spelling of the state pointer, under the bar); the rotation in place on the state's forward with
+// a `previous` copy for the turn block (no final store) 222 (1389 B); initial_cross's rows in k, i, j order 115.
+// M3 lane 13 r165 (h2m fast with 0x1e5af0 MATCH; control 111 at 1393 B). The shared rotation helper taking its axis
+// and vector parameters into locals first (as unknown_18c250.cpp's rotation does), axis first 140 at retail's 1382 B
+// (aligned worse) with 0x1ff360, 0x2551f0 and 0x26d570 lost, vector first 183 (1369 B) with the same three lost; the
+// turn test as `turning && c` 113; the two cross vectors declared ahead of the alignment dot 111 and the alignment test
+// as `0.5f < alignment` 111 (same code each). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
@@ -1235,7 +1488,7 @@ void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animat
   {
    vector3f rotated = state->forward;
    real rotation = angle * g_510c54->rate;
-   rotate_direction(&rotated, &state->up, (real)sin(rotation), (real)cos(rotation));
+   function_x84d9e8(&rotated, &state->up, (real)sin(rotation), (real)cos(rotation));
    if (c && turning)
    {
     real alignment = dot3f(facing_goal, &state->forward);
@@ -1259,9 +1512,10 @@ void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animat
 }
 
 struct s_shape_state;
+struct s_shape_carrier_contact;
 struct s_direction_rotation_input;
-void function_1f1460(s_shape_state const *ground, vector3f *up, vector3f *forward, byte const *state);
-void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks);
+void function_1f1460(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
+void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* parameter order from retail's call setups, which load the register
@@ -1272,8 +1526,8 @@ void function_1e5af0(void *physics, vector3f const *forward, vector3f const *up,
 {
  switch (*(byte *)physics)
  {
- case 1: function_1f1460((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (byte *)output); break;
- case 2: function_1faa20((vector3f *)up, (byte *)output, (vector3f *)forward, (long *)((byte *)physics + 0x10)); break;
+ case 1: function_1f1460((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
+ case 2: function_1faa20((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
  case 3: function_1ecf50((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
  case 4: break;
  case 5: break;

@@ -11,6 +11,7 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
 void function_11d180(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
 struct s_motion_adjustment
@@ -86,7 +87,7 @@ struct s_tree2d
 
 /* the leaf of the tree the point is in, or NONE */
 // @retail 0x1fa590
-long function_1fa590(long index, s_tree2d const *tree, point2f const *point)
+long function_1fa590(long index, point2f const *point, s_tree2d const *tree)
 {
 	while (index != NONE)
 	{
@@ -110,7 +111,7 @@ long function_1fa590(long index, s_tree2d const *tree, point2f const *point)
 }
 
 // @retail 0x1fa5e0
-long *function_1fa5e0(long index, s_tree2d const *tree, long unknown)
+long *function_1fa5e0(s_tree2d const *tree, long index, long unknown)
 {
 	long *result = 0;
 
@@ -360,6 +361,11 @@ short function_120850(vector3f const *v);
 real *function_120810(real const *point, short axis, byte side, real *out);
 short function_296230(long object_index);
 
+// Matched in a full build with stand-in SDK headers (was 63): the two file-local callees take their parameters in
+// the order (tree, index, unknown) and (index, point, tree), which gives the caller's register-argument moves
+// retail's order; the range test of case 3 is split into its own arms; the leaf value is read through a
+// reference-bound local.
+// Before:
 // score 63 (was 79): the plane lookup is the argument of the axis call, so the plane and the
 // projected point no longer share a stack slot and the frame is retail's 0x18. Left: retail has
 // the result in edi and the structure index in ebx (here reversed), and passes the projected
@@ -414,7 +420,9 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
                 {
                     s_contact_surface_owner *owner = &table->owners[owner_index];
                     long first = owner->first;
-                    if (first == NONE || surface_index < 0 || surface_index > owner->last - first)
+                    if (first == NONE)
+                        result = NONE;
+                    else if (surface_index < 0 || surface_index > owner->last - first)
                         result = NONE;
                     else
                     {
@@ -430,7 +438,7 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
                 s_slot_entry_list *bsp = g_4e0340;
                 if (bsp && surface_index != NONE)
                 {
-                    long *leaf = function_1fa5e0(surface_index, (s_tree2d *)table, object_index);
+                    long *leaf = function_1fa5e0((s_tree2d *)table, surface_index, object_index);
                     if (leaf)
                     {
                         byte *surfaces = *(byte **)((byte *)bsp + 0x2c);
@@ -440,7 +448,9 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
                         byte side = ((real *)&plane)[axis] > 0.0f;
                         point2f projected;
                         function_120810((real const *)point, axis, side, (real *)&projected);
-                        result = function_1fa590(*leaf, (s_tree2d *)table, &projected);
+                        long value = *leaf;
+                        long const &kept = value;
+                        result = function_1fa590(kept, &projected, (s_tree2d *)table);
                     }
                 }
             }
@@ -455,16 +465,23 @@ real function_30bf0(vector3f *v);
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
+/* facing comes second: both retail callers (0x1197b0, 0xe01d0) form the facing address only after the settings and
+   control addresses, the order a right-to-left evaluation of (object_index, facing, settings, control, ...) gives.
+   With facing that early its i component outranks the test's forward.i read unless two named values come ahead of
+   that read (speed_squared, limit_squared) and the cross product reads forward.i through the forward pointer, with
+   the up pointer the older symbol; the operand orders below are retail's only in that arrangement */
 // @retail 0x1faf80
-bool function_1faf80(long object_index, void const *settings_pointer, vector3f const *control,
-    real threshold, vector3f *facing, real *turn)
+bool function_1faf80(long object_index, vector3f *facing, void const *settings_pointer, vector3f const *control,
+    real threshold, real *turn)
 {
     s_slot_object_view *object = object_get(object_index);
     real const *settings = (real const *)settings_pointer;
     vector3f desired;
-    if (object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
-        object->velocity.k * object->velocity.k < 0.25f &&
-        ((vector3f *)object->unknown094)->i * ((vector3f *)object->unknown094)->i + ((vector3f *)object->unknown094)->j * ((vector3f *)object->unknown094)->j + ((vector3f *)object->unknown094)->k * ((vector3f *)object->unknown094)->k < g_557c70 * g_557c70 &&
+    real speed_squared = object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
+        object->velocity.k * object->velocity.k;
+    real limit_squared = g_557c70 * g_557c70;
+    if (speed_squared < 0.25f &&
+        ((vector3f *)object->unknown094)->i * ((vector3f *)object->unknown094)->i + ((vector3f *)object->unknown094)->j * ((vector3f *)object->unknown094)->j + ((vector3f *)object->unknown094)->k * ((vector3f *)object->unknown094)->k < limit_squared &&
         control->i * control->i + control->j * control->j + control->k * control->k < 0.0001f &&
         object->forward.k * facing->k + object->forward.j * facing->j + object->forward.i * facing->i > threshold)
         desired = object->forward;
@@ -479,11 +496,11 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f c
                 desired = *facing;
         }
     }
-    vector3f *forward = &object->forward;
     vector3f const *up = (vector3f const *)((byte *)object + 0x7c);
+    vector3f *forward = &object->forward;
     vector3f left;
     left.i = forward->j * up->k - *(real const *)((byte *)object + 0x80) * forward->k;
-    left.j = up->i * forward->k - up->k * object->forward.i;
+    left.j = up->i * forward->k - up->k * forward->i;
     left.k = up->j * forward->i - up->i * forward->j;
     real value = (facing->k * left.k + facing->j * left.j + facing->i * left.i) * 3.3333332538604736f;
     value *= control->i;
@@ -513,66 +530,33 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f c
     return true;
 }
 
-// MiniMax S (11-06): no new form, no lower score: the idle arm still pairs and adds its products in a different order from retail's, and the sine, the cosine and the axis keep different homes; the body is still 15 bytes longer than retail.
-// Statement-by-statement walk against retail (b6E, 11-06; every score here is a fast check, 221 as committed, the
-// full build 214): no logic or structure difference found. Active arm (0x1faa38-0x1fac9a): up and forward copies from
-// state+0x100 and +0xf4, c7840 call with {-pi, pi, -pi, pi} and settings+0x88/+0x8c, angle stored as a float at
-// 0x1faae7 and reloaded for both fcos (0x1faaf7) and fsin (0x1fab4e), cos and sin rounded to float (fstp at
-// 0x1fab40 and 0x1fab6d), dot summed j, k, i, then Rodrigues terms (a + b) - c, projection summed k, j, i, the
-// zero-length reset at 0x1fac5d and the final angle == 0 clear at 0x1fac87 all agree in order and direction.
-// Idle arm (0x1facad-0x1faea6): both crosses, the zero reset to g_4687a8/g_4687ac, the two reloads of state+0x28
-// (0x1fad9c, 0x1fadaf), base scaled by cos, axis scaled after the trig, up = axis * sin + base, projection and
-// the three normalisations agree too. Remaining difference is scheduling only (retail loads axis.j and axis.k
-// before fcos and reloads the angle for fsin; ours dups it with `fld st(0)`). Also tried: cross3f before the
-// trig 235 (1161 bytes, the retail size), cross3f between sin and dot 223, cross3f after cos+dot and before sin 221.
-// score 214 (was 214): frame 0x28 agrees; angle/trig homes, the x87 angle copy (ours `fld st(0)`, retail reloads
-// the angle from its home for fsin in both arms) and projection/product scheduling remain. Earlier, 214 from 251:
-// trig homes and projection registers differ;
-// shared trig scope 254; sine declared first 251; forward projection loop 235;
-// rotation loop 246; idle base loop 235; projection plus base loops 235; all loops 246.
-// pointer scale loop 239; fixed do scale 237; idle reconstruction loop 235;
-// two-component idle projection loop 235; native bounds pair 235.
-// global optimization off 721; size optimization 409; inline depth zero 362;
-// active rotation scope 235; idle sine after scaling 235.
-// active/idle/both real trig 233/235/233; shared weighted axis 214 plain kept;
-// weighted cross 218; both weights 258; output cosine scale 235; real trig plus axis 226.
-// Earlier at 214: frame 0x28 agrees; angle/trig homes and projection scheduling remain. Active angle
-// name 214; external up reference 212; forward reference 216; both output references
-// 178 (held: reference aliases of the two parameters); external velocity reference 214.
-// Round 67 (m3 lane 13, plain; fast is unreliable here): the existing rotate_direction (forced inline in
-// src/unknown_1eb8a0.cpp) for the hand rotation with `(real)sin(angle), (real)cos(angle)` 249 (1182 bytes, aligned
-// 178 -> 154), with named cosine and sine 250 (1182, aligned 137); the existing rotate_vector_170d70 250 (same code);
-// sine after the dot 214 (same code); the idle angle field read at each trig call 214 (loads merged). Kept: the
-// shared cross3f in place of a file-local copy of it, 214 (same code). The active arm is 4 bytes and the idle arm
-// 11 bytes longer than retail's; the idle crosses differ in product operand order (`movss mem; mulss reg` against
-// retail's `movaps reg; mulss mem`).
+// Matched with the forward vector as the first parameter, the global up named for the first call, the length of the
+// axis named and the double cosine and sine in both arms: the named length and the conversions each add a value that
+// the operand ranks of the later products follow (with the parameters in the old order 8).
 // @retail 0x1faa20
-void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks)
+void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {
     if (*ticks > 0)
     {
         *up = *(vector3f const *)(state + 0x100);
         *forward = *(vector3f const *)(state + 0xf4);
+        vector3f const *global_up = g_4687b0;
         byte *settings = *(byte **)(state + 8);
         real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -3.1415927410125732f, 3.1415927410125732f };
         vector3f *velocity = (vector3f *)(ticks + 1);
-        function_c7840(NULL, up, g_4687b0, g_510c54->rate, velocity, limits,
+        function_c7840(NULL, up, global_up, g_510c54->rate, velocity, limits,
             *(real *)(settings + 0x88), *(real *)(settings + 0x8c));
         vector3f axis = *velocity;
-        real angle = function_30bf0(&axis) * g_510c54->rate;
+        real length = function_30bf0(&axis);
+        real angle = length * g_510c54->rate;
         real cosine = (real)cos(angle);
         real sine = (real)sin(angle);
-        real dot = (up->j * axis.j + up->k * axis.k + up->i * axis.i) * (1.0f - cosine);
-        vector3f cross;
-        cross3f(up, &axis, &cross);
-        vector3f_scale(&axis, dot, &axis);
-        up->i = up->i * cosine + axis.i - cross.i * sine;
-        up->j = up->j * cosine + axis.j - cross.j * sine;
-        up->k = up->k * cosine + axis.k - cross.k * sine;
-        real projection = up->k * forward->k + up->j * forward->j + forward->i * up->i;
-        forward->i -= up->i * projection;
-        forward->j -= up->j * projection;
-        forward->k -= up->k * projection;
+        rotate_direction(up, &axis, sine, cosine);
+        vector3f offset;
+        vector3f_scale(up, dot3f(up, forward), &offset);
+        forward->i -= offset.i;
+        forward->j -= offset.j;
+        forward->k -= offset.k;
         if (function_30bf0(forward) == 0.0f)
         {
             *up = *g_4687b0;
@@ -592,20 +576,19 @@ void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *t
             base = *g_4687a8;
             axis = *g_4687ac;
         }
-        real angle = *(real const *)(state + 0x28);
-        real cosine = (real)cos(angle);
-        real sine = (real)sin(angle);
-        for (long component = 0; component < 3; ++component)
-            base.n[component] *= cosine;
+        real cosine = (real)cos(*(real const *)(state + 0x28));
+        real sine = (real)sin(*(real const *)(state + 0x28));
+        vector3f_scale(&base, cosine, &base);
         function_30bf0(&axis);
         up->i = axis.i * sine + base.i;
         up->j = axis.j * sine + base.j;
         up->k = axis.k * sine + base.k;
         function_30bf0(forward);
-        real projection = up->k * forward->k + up->j * forward->j + forward->i * up->i;
-        up->i -= forward->i * projection;
-        up->j -= projection * forward->j;
-        up->k -= projection * forward->k;
+        vector3f offset;
+        vector3f_scale(forward, dot3f(up, forward), &offset);
+        up->i -= offset.i;
+        up->j -= offset.j;
+        up->k -= offset.k;
         function_30bf0(up);
     }
 }

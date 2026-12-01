@@ -216,6 +216,17 @@ inline real function_10e8e0(real t);
 
 #define VIBRATION_VERSION 0x96c
 
+/* a key's time and value, converted only for the current curve version */
+static inline void vibration_key_read(s_vibration_curves const *curves, s_vibration_key const *key, real *time, real *value)
+{
+	if (curves->version == VIBRATION_VERSION)
+	{
+		*time = (real)key->time * curves->time_scale;
+		*value = (real)key->value * 0.0001f;
+	}
+}
+
+/* blends each channel's curve value at the time into the previous output and keeps the twelve largest */
 // @retail 0x10de40
 void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, real time, real blend, bool skip_special)
 {
@@ -248,11 +259,10 @@ void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, rea
 			s_vibration_channel *channels = curves->channels;
 			s_vibration_key *keys_base = (s_vibration_key *)(channels + channel_count);
 			real t_first, v_first, t_last, v_last, t_key, t0, v0, t1, v1;
-			s_vibration_channel *channel;
-			real *prior;
-			long c;
-			for (c = 0, channel = channels, prior = previous; c < channel_count; c++, channel++, prior++)
+			for (long c = 0; c < channel_count; c++)
 			{
+				s_vibration_channel *channel = &channels[c];
+				real *prior = &previous[c];
 				s_vibration_key *keys = keys_base + channel->key_offset;
 				real result = 0.0f;
 				bool skip = skip_special && (c == 0x12 || c == 0x13 || c == 0x14);
@@ -260,13 +270,8 @@ void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, rea
 				if (key_count > 0 && !skip)
 				{
 					s_vibration_key *last = key_count > 1 ? keys + key_count - 1 : keys;
-					if (curves->version == VIBRATION_VERSION)
-					{
-						t_first = (real)keys[0].time * curves->time_scale;
-						v_first = (real)keys[0].value * 0.0001f;
-						t_last = (real)last->time * curves->time_scale;
-						v_last = (real)last->value * 0.0001f;
-					}
+					vibration_key_read(curves, keys, &t_first, &v_first);
+					vibration_key_read(curves, last, &t_last, &v_last);
 					if (t_first >= time || key_count == 1)
 					{
 						result = v_first;
@@ -279,12 +284,13 @@ void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, rea
 					{
 						long prev = NONE;
 						s_vibration_key *key = keys;
-						for (long k = 0; k < key_count; k++, key++)
+						for (long k = 0; k < key_count; k++)
 						{
 							if (curves->version == VIBRATION_VERSION)
 							{
 								t_key = (real)key->time * curves->time_scale;
 							}
+							key++;
 							if (t_key > time)
 							{
 								prev = k - 1;
@@ -316,43 +322,46 @@ void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, rea
 							}
 						}
 					}
-				}
 
-				result = (result - *prior) * blend + *prior;
-				real magnitude = (real)fabs(result);
-				if (!(magnitude < 0.0001f))
-				{
-					if (used < 12)
+					result = (result - *prior) * blend + *prior;
+					real magnitude = (real)fabs(result);
+					if (!(magnitude < 0.0001f))
 					{
-						out_values[used] = result;
-						out_indices[used] = c;
-						used++;
-					}
-					else
-					{
-						real smallest = 3.4028235e38f;
-						long smallest_index = 0;
-						for (long i = 0; i < 12; i++)
+						if (used < 12)
 						{
-							if (smallest > real_sign_cleared(out_values[i]))
-							{
-								smallest = (real)fabs(out_values[i]);
-								smallest_index = i;
-							}
+							out_values[used] = result;
+							out_indices[used] = c;
+							used++;
 						}
-						if (magnitude > smallest)
+						else
 						{
-							out_values[smallest_index] = result;
-							out_indices[smallest_index] = c;
+							real smallest = 3.4028235e38f;
+							long smallest_index = 0;
+							for (long i = 0; i < 12; i++)
+							{
+								if (smallest > real_sign_cleared(out_values[i]))
+								{
+									smallest = (real)fabs(out_values[i]);
+									smallest_index = i;
+								}
+							}
+							if (magnitude > smallest)
+							{
+								out_values[smallest_index] = result;
+								out_indices[smallest_index] = c;
+							}
 						}
 					}
 				}
 			}
 
-			for (long i = 0; i < used; i++)
+			if (used > 0)
 			{
-				output->indices[i] = (signed char)out_indices[i];
-				output->values[i] = real_to_signed_byte(out_values[i] * 128.0f);
+				for (long i = 0; i < used; i++)
+				{
+					output->indices[i] = (signed char)out_indices[i];
+					output->values[i] = real_to_signed_byte(out_values[i] * 128.0f);
+				}
 			}
 		}
 	}

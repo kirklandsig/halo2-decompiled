@@ -1032,247 +1032,8 @@ static __forceinline dword player_weapon_flags(s_tag_instance *tags, long weapon
 }
 
 long function_cbd50(long unit_index, short weapon_index);
+bool function_101640(long weapon_index);
 
-// score 57 (was 215): frame 0x18 and the 1006-byte length agree and the code is retail's but for the push order and one
-// register pair: retail keeps the pool pointer in EDI and the slot/weapon temporaries in ESI (ours the other way round), so
-// EBX is pushed at entry in retail and only around the first two loops here. Round 254 below.
-// MiniMax S (11-16): no new form, no lower score (144): the body was re-measured and did not move; the three-point
-// form from the review stays out because it rests on the second lookup of the same unit, the re-read pool global and
-// the locals holding NONE until they are set, so the tag table still stays enregistered (EBX) through the first loop,
-// the player still spills and the frame stays 0x1c against retail's 0x18.
-// MiniMax S (11-16): no new form, no lower score (144): the tag table still stays enregistered (EBX) through the first loop, so the player spills and the frame stays 0x1c against retail's 0x18, and the player, pool and tag homes are still not retail's; the counted-phase forms and the permuter tried before all leave the same code.
-// MiniMax S (11-15): no new form, no lower score (215): the tag table still stays enregistered (EBX) through the first
-// loop, so the player spills and the frame stays 0x1c against retail's 0x18, and the player, pool and tag homes are
-// still not retail's; the counted-phase forms tried this round (the bit-3 tests in a second loop after the lookups,
-// the pending lookup ahead of the held one, the weapon's own flags read once ahead of the slot loop, the mode clears
-// chained) all regress or leave the same code, and the grouping that moves the tag table's home is not a form the
-// review keeps.
-// Earlier 215 (was 215): the tag table stays enregistered (EBX) through the first loop, so the player spills (frame 0x1c against 0x18).
-// Earlier header correction: the 144 once on this line belonged to 0x152660.
-// m3 lane 3 r250 (fast with 0x151aa0/0xcbd50, control 215): retail loads the tag table lazily in both arms of the hand
-// loop (ECX at the loop exit) and the weapon_index parameter lazily in the slot copies (EBP, reloaded at the joins),
-// where ours hoists both to dominating points; retail's held arm reads the weapon through the first lookup's unit but
-// re-reads player->unit_index and the pool data for the pending lookup (ours shares the index and slot pointer). Forms:
-// the count declared first 216; the slot weapon read at each use (no held_weapon local) 215; held and pending declared
-// ahead of the player 215; the held weapon in a named local stored into held[hand] and used for the bit-3 test 215; the
-// slot loop's tests nested 215. Diagnostic, reverted: the tag table's address taken at file scope 325 (it is then
-// reloaded after the mode stores, which retail does not do, so retail's lazy loads are allocation, not aliasing).
-// m3 lane 5 r185 (fast with 0xcd7b0/0xcbd50/0x151aa0/0x151940, control 215): the bit-3 tests in a second loop after the
-// lookups 293 (1008 B); held and pending as one `long weapons[2][2]` 215 (same code); the pending lookup ahead of the
-// held one 207 (the pool pointer then takes EDI as retail, but retail reads the held slot first, so the order is against
-// retail's: not kept); `short hand` in the first loop 310 (1027 B); the weapon's own flags read once ahead of the slot
-// loop 371 (902 B); the mode clears as chained `modes[hand + 2] = modes[hand] = false;` in the first loop, the parent
-// loop or both 215 (same code).
-// M3 lane 6 r180 (fast): retail reads each held and pending weapon through its own lookup (the slot and the weapon from
-// one lookup, the unit index re-read from the player for each); 0xd1540's form per iteration (a pool copy per weapon,
-// the slot read and `weapon = NONE; if (slot != NONE) weapon = ...` on it, then stored) gives the one-lookup-per-weapon
-// shape but 274 (the pending lookup reuses the unit index, so the shared index takes shl + [a + b + 8]); the held weapon
-// on the function's pool with one pending copy 274; both copies ahead of the loop 274; the pending copy ahead of the
-// loop 274; the held result also used in the bit-3 test 274; a file-local inline with 0xcbd50's body taking the pool
-// (0x152660's lead) for both 304 (988 bytes: the four reads merge). The tag table and player homes did not move.
-// MiniMax I (11-14): no new form, no lower score (215): a named local for the tag table, that local assigned inside
-// the first loop and the flag helper reading the global itself all keep the table enregistered in EBX and the player
-// spilled (frame 0x1c against retail's 0x18), while a cached unit index (301) and the unit local for the two slot
-// reads (308) are worse.
-// MiniMax S (11-11): no new form, no lower score (215): retail computes the pool element address before the prologue's register saves and keeps it whole in ebp, while this build splits the multiply from the base add, keeps the pool pointer in a register of its own and frames 0x1c against retail's 0x18.
-// MiniMax G (11-12): no new form, no lower score (215): eight forms tried this round (unit local dropped or re-derived, pool and tag table hoisted or reloaded, player in a register or spilled) all score above 215; retail still inlines the weapon-slot lookup and derives the unit twice per iteration where ours calls function_cbd50.
-// MiniMax E (11-09): no new form, no lower score (254); taking the tag table straight from the global in every loop reaches retail's 1006 bytes but scores 275, and hoisting the copy to the declaration keeps the same 254 with the same code.
-// MiniMax H (11-06): the permuter's best form (246) needs a volatile cast, hand-written helper bodies and a
-// player expression that reads differently, so only its legal part was kept and it gives 284; the tag table
-// declared without an initializer and the first loop's stores written through byte pointers both give 254,
-// the same code; the two mode stores of the first loop written through a byte pointer give 254 again, the
-// same code, so the store's type does not decide the table's reload.
-// MiniMax H (11-06): retail keeps g_4e0300 in edi, the player in ebp and the weapon index in a stack slot,
-// spills the unit at [esp+0x14] and loads g_4e3b44 inside the two arms of the first loop, keeping it in ecx
-// for the rest; ours keeps the pool in ebx, the tag table in ebp and the unit in ecx, and the loads and the
-// frame slots are the first difference.
-// MiniMax H (11-06): the flag helper takes the tag table as an argument and 0x1509e0 keeps the table in a
-// local, so the table is a local copy rather than a hoisted global; the score drops to 254 and the first
-// difference moves to +0x9, where retail loads the player pool's data before the index arithmetic.
-// MiniMax H (11-06): the pool pointer as a local, with every lookup through pool->data, gives retail's shape of
-// a held pool pointer with the data re-read at each use, but the pool lands in EBX, the player stays on the
-// stack and the frame grows to 0x1c, 296; the score stays 284.
-// MiniMax H (11-06): writing both slot lookups as if/else instead of ?: puts the branch between the two unit
-// derivations, as in retail, and the score drops to 280; the player still lands in ebx instead of ebp, the pool
-// is still re-read from the global in the loop and g_4e3b44 is still hoisted into ebp.
-// MiniMax H (11-06): the shared object getter takes the pool and 0x1509e0 keeps it in a local, so the pool
-// pointer is held in a register and its data is re-read at each use, as in retail; the score drops to 275 and
-// the length is retail's 1006 bytes; the player still lands in ebx instead of ebp, the pool in ebp instead of
-// edi, and g_4e3b44 is still hoisted into edi instead of being loaded into ecx inside the loop.
-// held and pending now come from the existing slot-to-weapon function 0xcbd50 (the idiom matched
-// 0x1e83c0 uses), which gives retail's per-slot `or r, -1; cmp si, -1; je; movsx; mov` code and the pool's data reload
-// inside each lookup, and the tag table is read from its global at each flag test (no `tags` local). Still different:
-// our build keeps the tag table in EBX for the whole function and the pool in EBP, so the player spills to the stack
-// (frame 0x1c against 0x18); retail keeps the player in EBP and the pool in EDI and loads the tag table lazily into ECX.
-// Earlier, at 254 (was 275):
-// The logic matches retail block by block (reads, flag bits 3/4/22/23, stores, count >= 2 pass); only the
-// register allocation differs. Retail keeps g_4e0300 in edi for the whole function, keeps the player in ebp
-// and loads g_4e3b44 lazily into ecx inside the loop; this build keeps the pool in ebx, the player in eax and
-// hoists g_4e3b44 into ebp, so the prologue and the first loop differ and the rest of the function shifts
-// with them.
-// register allocation differs. Retail keeps g_4e0300 in edi for the whole function and loads g_4e3b44 lazily
-// into ecx, with the player in ebp; this build reloads g_4e0300 every iteration of the first loop and hoists
-// g_4e3b44 into ebp, so the player and temporaries land in other registers. Retail's first loop is not
-// aligned (no pad before it), ours is.
-// Tried (scores): taking the parameters' addresses (322, the old form, 962 bytes), `if/else` instead of `?:`
-// for the slot lookups (286), locals for held/pending weapon (295), inline helpers for the held/pending weapon
-// lookups (295), writes through &held[hand] (287), a local copy of g_4e0300 passed to helpers (286, 1019
-// bytes), one 4-entry array for held/pending (295), a struct for them (292), do-while with a hand<2 guard (284),
-// the pool pointer as a local with the getter taking the pool (275), the same with the lookup written out (275),
-// the same with the modes stored as bytes (275) and the same with the flag test nested (275), the tag table as
-// a local passed to the flag helper (254), the same with the local set at the top of the loop body (264), the
-// same with the local read inside the loop (264) and the same with the modes stored as bytes (264).
-// bytes), one 4-entry array for held/pending (295), a struct for them (292), do-while with a hand<2 guard (284).
-// AC502: Shared object getter at initial/held/pending/flag lookups, complete main/all
-// receivers, immutable receivers and direct tag-field access: 284 each. Original getters,
-// include set and body restored; pool/player/tag-table allocation remains.
-// Round 552: original ternary producers with direct first-loop do/while, then native slot/final/both
-// loops on each entry graph 284/636/284/636/284/636/284/636. All loops, observations, helper and complete body restored.
-// NOT kept: no score gain or byte match.
-// P295: Original ternary results with delayed held/both publication, completed held-slot scope,
-// immutable results and readonly slot receivers: 284/281/284/281/284/281/284/281.
-// NOT kept: three-point gain and one-use pending receiver; pool/player/tag carriers remain.
-// Y559: Bounded slot count char/short/int/dword, entry then count-phase zero
-// declaration: 287/283/284/284/305/293/294/294. NOT kept: one-point lead below
-// the keep gate; retained pool/player and lazy tag-table ownership remain.
-// Y561: Initial hand selector char/short/word/dword 345/345/345/284;
-// final hand selector char/short/word/dword 283/282/282/284. NOT kept:
-// two-point best below the gate; native full-width selectors/body restored.
-// Y563: Count-slot rejection guards/held guard/Boolean accumulation/rejection plus
-// accumulation, final guarded/early-exit tail: 284/284/318/318/284/284/318/318. NOT kept:
-// no gain; original count admission, field observations and complete body restored.
-// N353: Existing complete slot selector at held/pending/inventory subsets 1-7
-// 288/294/295/337/337/351/346; all with direct slot arguments 346.
-// NOT kept: no qualifying gain; original pool/player/tag acquisition and body restored.
-// DH340: Initial held/pending/modes array walks, subsets 1/2/4/3/5/6/7 then complete
-// plain-step graph: 275/275/284/208/275/275/208/208. NOT kept: the 275 forms grow
-// to 1012 bytes; paired 208 forms keep 1006 bytes but grow frame 0x18 to 0x1c and
-// add a one-use pending receiver. Original indexed producers and full body restored.
-// DH349: Existing nested player/object getter policies ordinary/forced/unhinted,
-// eight nonbaseline pairs, all 284. Original getters and full body restored;
-// native pool/player retention and delayed tag-table acquisition remain.
-// DH351: Existing raw flag pointer/reference returns with local/direct object input
-// 284 each; native bit-field pointer/reference returns 253 each; bit-field value return
-// 290. NOT kept: pointer forms add a flag-address calculation absent in retail; value form regresses.
-// F382: Direct held/pending array-element producers, default-valid/exhaustive-valid/
-// exhaustive-sentinel arms at individual sites and asymmetric pairs: 293/279/283/277/283/277/287/289.
-// NOT kept: best gain seven is below the gate; original ternaries and full body restored.
-// N372: Initial/attached chained false stores and absent-held continuation, seven subsets,
-// then complete flag rejection: 284 each at 1006 bytes with frame 0x18. Original body
-// restored; retained pool/player and lazy tag-table homes remain.
-// DL265: Flag producer table-base domains late/early, then caller-owned object input/byte output:
-// 284/284/284/284/284/284/284/284/284/284. NOT kept: unmatched base/input/output ownership; helper/body restored.
-// Retained pool/player and lazy tag-table allocation remain.
-// N384: Existing whole-metadata pointer/reference result, mutable/read-only and
-// captured/direct object input: eight 284. No field-address result is introduced, but
-// native pool/player/tag homes remain. Original getter and entire body restored.
-// Round 73 (m3 lane 11, fast): held/pending as a NONE default then a slot test 286; positive ternaries 282; one
-// unit_index local for the three lookups 300 (992 bytes); a short hand counter 345 (1053 bytes); the flags helper
-// as plain inline 284. Diagnostics: a char store through modes between the held and pending lookups gives retail's
-// first loop (g_4e0300 hoisted, both lookups redone, no loop pad, lazy g_4e3b44) at 308; held/pending stores
-// through element pointers do not (292).
-// Round 96 (m3 lane 12, fast): held/pending as a NONE store then a guarded store 286; both through the matched slot-to-weapon
-// function 0xcbd50 295 (retail's exact per-slot `or r, -1; cmp si, -1; je; movsx; mov` code, but the held and pending lookups stay
-// shared and the frame grows to 0x1c), with the mode clears chained 295, with the held value in a named local for the store and
-// the flag test 295. Diagnostics: that form with the arrays' addresses taken 288
-// (1009 bytes), the original with them taken 301 (1020 bytes), held stored through an element pointer 287: none redoes the lookups.
-// Round 78 (m3 lane 11, fast): per-lookup pool copies (held_objects / pending_objects, as 0xe8de0 reads its hands) declared
-// first with the named current/next pointers 303 (1020 bytes; the held, pending and flag lookups each reload pool->data from
-// EDI as retail, but the player spills and the frame grows to 0x1c), declared after `pool` 303, written in place 303, the entry
-// unit through the global 303, one copy for pending only 303; the copies with held/pending as ternaries 285 (1006 bytes, frame
-// 0x18, pool in EDI; the player lands in EBX, the tag table is hoisted into EBP), with `tags = g_4e3b44` at the loop top or
-// before the flag test 285/285, with the tags before the test and if/else stores 291; the ternaries alone 292; the copies with
-// a NONE store then a guarded store 279 (aligned rows 148 against 227: retail's reloads, but held and pending share one
-// unit_index read where retail re-reads [ebp+0x2c], and the loop top is still padded); the existing 0xcbd50 for held with a
-// pending copy and if/else, ternary or 0xcbd50 pending 309/305/293; the copies with 0xcbd50 for both 276 (1010 bytes, four
-// lookups per iteration); player pointer copies per lookup 279 (same code); the player re-derived per lookup through
-// tail_player_get with the NONE store, with ternaries, alone 289/306/297; a file helper taking the pool and the player 642
-// (647 bytes).
-// P393: Attachment admission before the paired clear traversal, positive/complementary
-// bool/byte/short/long: 254/254/254/254/254/254/254/254. NOT kept: one-use outcomes remain unmatched;
-// pool/player carriers and lazy tag-table acquisition remain. Original whole body restored.
-// Round 160 (m3 lane 6, fast, confirmed plain): NONE-default weapon locals stored after both lookups 303 (992 bytes); a
-// NONE store then a guarded store with the pool global 286; 0xcbd50 for both with the `tags` local kept 215, with the
-// pool global as well 293, with both slots read from the entry unit 308 (1023 bytes); 0xcbd50 with the tag-table global
-// and the pool global 295. On the kept form: the existing bit-3 getter 0x101240 for the held test 215, the existing
-// bit-22/23 getter 0x101640 for the count test 213, both 213 (both inline; gain under 8, not kept).
-// P402: Attachment output walk, lower/upper range, direct hand count, while range and cursor stepped at use:
-// 263/300/252/254/263/300/263/300. NOT kept: best native-length form gains only two; original indexed
-// attachment clear and entire body restored. Pool/player and lazy tag-table homes remain.
-// T77: Live unit-index field references mutable/read-only and pointer before pool acquisition
-// 303/303/303; first-loop-only references 254/254; real weapon/paired-slot array references
-// 254/254; paired selected-slot field references 280. NOT kept: no native pool/player/tag
-// ownership equality; original lookups, observations and complete body restored.
-// Round 172 (m3 lane 5, fast): the pool copy declared before the player lookup 215 (identical code); the bit-3 held
-// flag test moved ahead of the pending lookup 309 (1020 bytes); the last loop's arms as `if (hand == 0) ... else if
-// (held[1] ...)` 228; the entry unit lookup moved down to the parent test 286. Diagnostics (copy/global mixes, not
-// keepable): the held slot through the pool copy and the pending slot on the global 295 (1018 bytes, aligned 72
-// against 155: the pending query then gets its own data load as retail), the reverse 293 (1022 bytes); both slots on
-// the global 295 (the copy is then propagated, round 160's form). See 0x152660's note: in these trials 0xcbd50's own
-// lookup shared loads with caller lookups on the global, not with lookups through a pool copy that stays a real
-// variable; every way found of keeping the copy real while the slot reads use the global is a copy/global mix. No
-// other untried natural form is left (the notes above cover lookups, selectors, scopes, types, flag producers and
-// walks).
-// MiniMax B (11-11): no new form, no lower score (215); retail computes the pool element address before the
-// prologue's register saves and keeps it whole in ebp, while this build splits the multiply from the base add,
-// keeps the pool pointer in a register of its own and frames 0x1c against retail's 0x18.
-// MiniMax G (11-11): no new form, no lower score (215); retail keeps the player in ebp and the pool in edi and
-// reloads the tag table inside the loop, this build keeps the tag table in ebx and the pool in ebp and spills the
-// player to a stack slot, so the frame is 0x1c against retail's 0x18; the pool global used directly (295), the tag
-// table read inside the loop or before it (215 each), the helper reading the tag table global itself (215) and
-// both of those with the pool global (293) all leave the player in a slot or in a volatile register.
-// T90: Inventory count pass through end-tested for/count-plus-cursor/while/outer
-// cursor, each mutable/read-only: 608/608/215/215/608/608/608/608.
-// End-tested cursors recover frame 0x18 but roll the count pass to 675/1006 bytes; counted cursors tie 215.
-// NOT kept: No native pool/player/tag ownership equality; original inventory index and complete body restored.
-// M3 lane 12 r118 (fast, 0xcbd50 still matched): `count` declared first 216; the held/pending arrays declared before the player
-// 215 (same code); the flag helper plain inline on this body 215; a `short` slot counter 624 (659 B, the slot loop no longer
-// unrolled); the last loop's `hand == 1` arm indexing `held[hand]`/`modes[hand]` 213 (1007 B, gain under the gate). On that 213
-// form: the count test through the existing 0x101640 getter 211 (1007 B), the held test through the existing 0x101240 getter 213,
-// both 211; on the 211 form: the flag helper reading the tag table global itself 211 (same code), `hand != 0` for the arm 221,
-// `count` declared after the unit lookup 211. Best 211 is a gain of 4, under the gate; body restored.
-// P437: Held/pending/inventory/player lexical identities 215 each; immutable player/pool,
-// read-only inventory and fixed shared flag result 215 each. NOT kept: frame 0x1c versus 0x18
-// and native pool/player/tag homes unchanged; original complete body and helpers restored.
-// P440: First-loop do/while with the existing slot provider, and held/pending/paired/output/held-output/all walks: 215/215/330/329/313/215/330/313.
-// NOT kept: Native player/pool/tag homes remain; direct entry ties and genuine producer cursors regress. Original complete body restored.
-// P456: standard one-element zero clears across initial/attached/final output phases, all seven
-// complete phase families 215 each; one complete attached four-Boolean clear 309 at 988/1006 bytes.
-// NOT kept: no gain; original Boolean stores, all slot providers and complete body restored. The tag
-// table still hoists, player/pool homes remain nonnative and frame stays 0x1c versus 0x18.
-// P458: Retained slot-provider count char/short/word/dword, entry then count-phase lifetime:
-// 293/216/216/215/292/274/274/273. NOT kept: late count restores frame 0x18 but regresses length; player/pool/tag homes remain; original complete body restored.
-// P460: Complete count-admission/retained-pair outcomes in bool/byte/short/long on the retained slot-provider graph: eight 215. NOT kept: extra frame word and player/pool/tag homes unchanged; complete body restored.
-// P495: Actual count-pass flag/weapon workspaces and shared three-phase hand induction, seven subsets,
-// then both signed-short slot transports on that graph: eight 215 at 1006 bytes. NOT kept: no native
-// frame/player/pool/tag recovery; every producer, observation, slot provider and complete body restored.
-// P507: Complete uncounted/excluded slot counts byte/short/long/dword:
-// 293/295/292/292/275/313/313/313. NOT kept: no native qualifying-count/frame/player/pool/tag equality; original complete body restored.
-// P532: Independent full-width held/pending/inventory handles in dword/unsigned-int,
-// then full flag words in long/int: 215/215/215/215/215/215/218/218. NOT kept:
-// no native player/pool/tag or frame repair; original complete body restored.
-// P546: Direct and branch-defined clear admissions at initial pair, final second,
-// final first and final pending outputs: 215/215/227/215/276/235/215/230. NOT kept:
-// no exact result-lifetime repair; native player/pool retention, lazy tag-table
-// acquisition and frame 0x18 versus 0x1c remain. Original full body restored.
-// P581: Original-site scalar memcpy at full flag/tag ordinal/inventory weapon, seven
-// subsets, then complete scalar memmove: 215/215/215/215/215/215/215/325. NOT kept: no exact native frame/player/
-// pool/tag ownership; original private flag producer, all observations and complete body restored.
-// M3 lane 2 r92 (fast with 0xcbd50, control 215): retail merges each 0xcbd50 weapon read with its own slot lookup and
-// re-reads player->unit_index and the pool data for every later lookup (pending, flag reads), so the player carries two
-// reads a pass and keeps EBP; ours shares the held lookup with the pending slot read. Forms: every lookup on the global (no
-// pool copy) 295 (the held slot and weapon then share one lookup as retail, but the pending slot joins it too); the held
-// lookup on the global with the pending one through the pool copy 293 (1022 B: held as retail, pending reloads but its
-// weapon read does not merge); the slot reads as `(&unit->held_slots[0])[hand]` (unit_object_type.cpp's matched spelling)
-// 215 (same code); no player local (the getter at each use) 233 (1010 B). Diagnostic: the held/pending stores through
-// pointer locals 287 (the stores do not make the later lookups reload: the compiler resolves the pointers).
-// M3 lane 3 r254 (fast with 0x152660, 0x152580, 0xcbd50, 0xcbe60; confirmed plain): the hand loop's two weapons as matched
-// 0x13c250 reads its slot weapons, `unit_weapon_in_slot(unit_weapon_view_get(unit), <slot>)` in place of function_cbd50 (the
-// slot test and weapon read then share one lookup and each statement looks the unit up again, as retail) 148 (1006 B); with
-// the last loop's `hand == 1` arm indexing `held[hand]`/`modes[hand]` like the other arm (held[1] then stays in a register
-// across the loop, retail's ESI) 57; the one-use pool copy dropped for the global 57 (same code); the unit read through
-// unit_weapon_view_get 57 (same code); `count` declared first 257; the arrays declared before the player 57; every lookup
-// through a two-use pool copy 57; held_weapon declared without its initialiser 57; the 22/23 flag word read at each use 57.
 // @retail 0x1509e0
 void function_1509e0(long player_index, long weapon_index, bool *modes)
 {
@@ -1304,8 +1065,7 @@ void function_1509e0(long player_index, long weapon_index, bool *modes)
 		long held_weapon = unit->weapons[slot];
 		if (held_weapon != NONE && !(bool)((player_weapon_flags(g_4e3b44, held_weapon) >> 4) & 1))
 		{
-			dword flags = player_weapon_flags(g_4e3b44, weapon_index);
-			if (!((bool)((flags >> 22) & 1) || (bool)((flags >> 23) & 1)) || held_weapon != held[1] || held_weapon != pending[1])
+			if (!function_101640(weapon_index) || held_weapon != held[1] || held_weapon != pending[1])
 				count++;
 		}
 	}
@@ -1369,7 +1129,9 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 	return result;
 }
 
-// score 17 (was 17):
+// score 5 (was 5): the lookup reads the unit index again through the player getter, which gives every register of
+// retail's; left is the first player address, `mov edx, [edx + 0x44] ... add edx, eax` where retail has
+// `add eax, [edx + 0x44]; mov edx, eax` (the getter's sum is a shared temp). Earlier first lines: 5 (was 17); 17 (was 17).
 // MiniMax C (11-06): no new form, no lower score; the unit index still lands in ESI where retail keeps it in EDI and the object table pointer lands in EDI where retail keeps ESI.
 // MiniMax D (11-06): no new form, no lower score (17): the unit index still lands in esi where retail keeps it in
 // edi and the object table pointer lands in edi where retail keeps esi; this round a read-only player, a read-only
@@ -1462,6 +1224,200 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // + 0x212)`, `((long *)(unit + 0x218))[slot]`) 17; a unit-index local for the test and both calls with the lookup
 // reading `player->unit_index` 17; an object getter taking the index as `long const &` at the lookup 17; the lookup's
 // argument as `*(long *)((byte *)player + 0x2c)` 17 (all the same code: each read merges as early as the plain one).
+// M3 lane 10 r117 (fast): diagnostic, the lookup reading another player field (a separate load through the same player
+// pointer) gives every retail register with retail's player address (13, only the changed field), so retail's lookup
+// read is a load through the player pointer kept apart from the test's read; NONE, mode and code constants changed one
+// at a time and either call's unit-index use removed never flip the pair. Forms: the slot read through the lookup in
+// place with the weapon through the unit local (0xa9030's split) 17, the reverse 17; a second player pointer from the
+// getter for the lookup, at the top, after the result or in the block, 5/5/5 (the getter-reload code); a plain or const
+// copy of the player pointer, or a `long const &` to the field, for the lookup 17/17/17; test, lookup and call reads
+// each through the player pointer or the getter in place, with the result before or after the player (14 forms), best
+// 5 (lookup through the getter), the rest 26-68; the player fetched again ahead of the lookup 26 (parameter in EDX).
+// M3 lane 6 r192 (fast with 0x152bf0), the lookup's unit-index read only: as `*(word const *)&player->unit_index` 38, every
+// register retail's with retail's player address, left `movzx edx, di` for `mov edx, edi; and edx, 0xffff` (a narrow read
+// stays a separate load until after allocation); `(word)` and `(short)` conversions 38/38 (same code); full-width reads as
+// `(long)*(void *const *)&`, `*(unsigned long const *)&`, `*(int const *)&`, `*(&player->previous_unit_index - 1)` and
+// `(&player->unit_index)[0]` 17 each (merged early); `(word)tail_player_get(player_index)->unit_index` 43.
+// M3 lane 16 r138 (fast; control 17): the weapon test as `(slot == NONE ? NONE : unit->weapons[slot]) != NONE` 17; the
+// unit through the shared unit_weapon_view_get with unit_weapon_in_slot(unit, (&unit->current_weapon_index)[hand]) 17;
+// the mode test through the existing function_138880() 17 (inlined here, same code); the e68c0 code from the hand
+// (`hand ? 0x13 : 9`) 60 (148 B); a forceinline hand-weapon helper taking the unit index and hand (lookup, slot and
+// NONE-default weapon inside) 17 (all the same code). Re-measured: the getter-reload lead 5 (player address still
+// `mov edx, [edx + 0x44] ... add edx, eax`).
+// M3 lane 6 r201 (fast with 0x152bf0; control 17), forms that might keep the lookup's unit-index read apart from the
+// test's until after allocation: the hand through an inline routine writing an out-parameter 17; an object getter that
+// masks its own index parameter (`object_index &= 0xffff;`) 17; the slot and weapon through an inline routine writing a
+// weapon out-parameter 17; the lookup's index through an inline routine writing an out-parameter 17; the index as an
+// unsigned 16-bit bit-field view of the field 17, a signed one 38; as a truncated 64-bit read 17; as a one-member
+// aggregate copied from the field 17; as a `memcpy` of the field into a local 17 (every 17 the same code: each is
+// folded into the plain read before allocation); the unit through a getter returning NULL for NONE with the block
+// under `if (unit)` 52 (144 B).
+// M3 lane 12 r152 (fast with 0x152bf0; control 17): `s_tail_player *const &kept = player;` ahead of or after the result
+// with the lookup reading `kept->unit_index` 17/17; the unit pointer bound to a `*const &` for the slot and weapon reads 17;
+// the slot test through a `short const &` 17 (all the same code); a redundant `result = false;` at the top of the tested
+// block 33 (140 B).
+// The 5 form now on main (was 17), with stand-in SDK headers: the unit index passed to the object lookup is read again through
+// `tail_player_get(player_index)`. That read is not folded into the test's, so the index is a register value of its
+// own and the object table gets esi as in retail. Left: the first player address is formed as
+// `mov edx, [edx + 0x44] ... add edx, eax` where retail has `add eax, [edx + 0x44]; mov edx, eax`.
+// M3 lane 4 r232 (fast; control 5). Forms that drop the second getter call fall back to 17 with ESI/EDI exchanged: a
+// block-local copy of the unit index bound by `long const &` for the lookup 17; a second player pointer bound by
+// `*const &` 17; the lookup's read as `*(long *)((dword)player + 0x2c)` 17; an object-index local written through a
+// `long &` in two steps 17; an entry local bound by `long const &` with the test and calls on the local and the lookup on
+// the reference 46, the other way round 46. Second reads that keep the getter's sum shared stay at 5 with the same code:
+// integer arithmetic with the index term first 5; the field offset folded into the index term 5; a players-array local
+// for the player and the second read 5; an absolute-index local shared by both lookups 5; a block-local copy of the pool
+// pointer 5. The second getter's index as `(word)player_index` 65 (151 B): an address whose tree differs stays a real
+// second load, so the late merge needs the same tree and the shared sum comes with it.
+// With stand-in SDK headers, 17 -> 5: the unit index passed to the object lookup is read again through
+// M3 lane 15 r117 (fast with 0x151aa0; file control 5, 0x151aa0 43): the player getter written index-first
+// (`(index & 0xffff) + (s_tail_player *)data`, file-wide) 5 (same code); the test through the getter with the player
+// local declared in the block 26 (137 B); the unit lookup ahead of `hand` 13; guard-clause returns in place of the
+// result local 44 (140 B); `NONE != player->unit_index` 5; `NONE != slot && NONE != unit->weapons[slot]` 5 (same code).
+// Matched 0x151c10 and 0x151940 open the same way and fold the data load into the add; here the getter reload gives the
+// data two uses at code generation, so it is loaded into EDX first.
+// M3 lane 16 r163 (fast with 0x152bf0, MATCH; control 5): the lookup's index as a narrow read through the player with an
+// explicit `& 0xffff` 38 (the entry is retail's; left `movzx edx, di`); a pool copy local for the first player address
+// 5 (same code); the hand as `primary ? 0 : 1` 5 (same code); the getter-reload read narrowed (`*(word const *)&` of the
+// getter's field) 43; the test through the getter with the lookup through the player 27 (138 B, a repeat).
+// M3 lane 2 r123 (fast; control 5): the player bound as `s_tail_player *const &` to the getter's result 17 (plain reads)
+// and 5 (with the getter reload, same code); the player as an `s_tail_player &` 17, with the getter reload 5 (same code);
+// the first player address in the byte-offset spelling with the typed getter reload 5, the reverse 5, the reload as a
+// byte-offset `long` read of +0x2c 5 (all the same code). Diagnostics, reverted at once: a compiler barrier intrinsic
+// between the test and the lookup on the plain-read form 44 (139 B: retail's `add eax, [edx + 0x44]; mov edx, eax`
+// opening returns, so retail keeps the player live for a second read, but here the two reads are never merged and the
+// unit index takes ESI); a call of the existing empty 0x175f40 at the same place 17 (expanded to nothing before the
+// early merge, same code as the plain read).
+// M3 lane 14 r133 (fast with 0x151aa0, 43 each time; control 5): the first player as the array element
+// `&((s_tail_player *)data)[index & 0xffff]` with the lookup's read through the getter 5 (same code); the slot and weapon
+// test through an inline helper taking the unit index as `long const &` 17; on the 17 form `short hand = primary ? 0 : 1`
+// 38 (139 B); the e68c0 arm as `if (call) result = true;` 65 (150 B); the lookup's getter assigned back into the player
+// pointer inside the call argument 26 (137 B).
+// M3 lane 1 r144 (fast; control 5, the plain-read form 17 with retail's opening `add eax, [edx + 0x44]; mov edx, eax`, so
+// only the ESI/EDI pair is open there): the getter reload with the index masked twice 5 (same code); the unit fetched
+// ahead of the hand with the mode arms negated and swapped 30; a unit-index local for the test and calls with the lookup
+// reading the field, result declared first 35 (138 B); the plain-read lookup index masked again at the call 17 (same
+// code); the unit index read through the getter into a local for the test and calls with the lookup through the getter
+// again, no player local 46. Diagnostic: both of 0x14f820's calls kept out of line (an inline-depth pragma pair around
+// them, reverted) 17, so our build's inlining of this function into 0x14f820 does not set the pair.
+// M3 lane 14 r139 (H2M_FAST with 0x151aa0 and 0x152bf0; control 5, the plain-read form 17): on the plain-read form the
+// lookup inside a conditional expression that repeats the unit test (`unit = index != NONE ? lookup : NULL`) 17; the
+// lookup's index read through the address of the player local (`(*player_reference)->unit_index`) 17; an object getter
+// taking its handle as a const reference of another integer type (a converted temporary) 17; the lookup's index through
+// a const member accessor of the player record 17 (all four the same code as the plain read: each folds into the test's
+// read before allocation). On the getter-reload form the first player fetched through a read of the player index
+// parameter's own address 55 (144 B: the parameter then arrives on the stack). Diagnostics, reverted: an extra early
+// use of the slot on the plain-read form 41 (142 B, the unit index keeps ESI and the slot moves to DX), so the slot's
+// use count does not hand it ESI; every read through the getter with no player local re-measured 46 (all four reads
+// merge early, the index in ESI): only a mix of the player local and the getter keeps the lookup's read apart. The
+// sibling 0x151aa0 is one exchange off in the same way (retail player ESI, hand EDI): in both, retail's registers come
+// only when the unit lookup's index read is a value of its own at allocation.
+// M3 lane 3 r296 (H2M_FAST with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5): diagnostics, not keepable: the
+// compiler read/write barrier intrinsic after `result` 48 (142 B), at the head of the tested block 64 (150 B), right after
+// the player 49 (142 B). Forms: the unit pointer typed const 5 (same code); `player` assigned again from the getter as
+// its own statement ahead of the lookup, the lookup reading `player->unit_index`, 26 (137 B).
+// M3 lane 4 r249 (h2m fast with 0x151aa0 and 0x152bf0; 0x151aa0 43, 0x152bf0 MATCH each time; control 5): on the getter-reload
+// form the mode read into a `long mode` local 5 (same code); the weapon test as an early `return result;` inside the slot
+// test 51 (143 B); `long hand = !primary;` declared at function scope after the result 28; the reload as `[0].unit_index` 5
+// (same code); the e68c0 code as `hand ? 0x13 : 9` 54 (146 B).
+// M3 lane 1 r157: HELD, a byte match not kept: the unit lookup's index read through a new file-local accessor that
+// returns a one-member record by value (a long handle copied from unit_index) matches this function and 0x151aa0 (43) in
+// the full check, 0 lost. The same one-member return-record device is held elsewhere for the user's ruling, so the body
+// stays as it was.
+// M3 lane 13 r145 (h2m fast with 0x152bf0, MATCH each time; control 5): `__assume(player->unit_index != NONE)` at the
+// head of the tested block on the plain-read form 17, ahead of the hand 17, on the getter-reload form 5 (folded each
+// time); the file's player getter with its data pointer in a local 5 (0x151ea0 then 13), with its result in a local 5;
+// a pool copy for the unit lookup declared first 5, after the result 5; the unit lookup ahead of the hand 13 (repeat);
+// on the getter-reload form the test and calls through a `long const &` to the field 11 (137 B), through a unit-index
+// local re-bound by `long const &` 45. Diagnostic (a compiler barrier, not keepable): a unit-index local for the test
+// and calls with a barrier ahead of the lookup's `player->unit_index` gives retail's whole entry (player address
+// `add eax, [edx + 0x44]; mov edx, eax`, unit index EDI, object data ESI) at 10 (137 B): the lookup's read stays a real
+// `mov edx, [edx + 0x2c]` ahead of the pool loads where retail has the late-merged `mov edx, edi` after them; barrier
+// ahead of the hand 12, with the local declared in the block 10. So retail's lookup read is a separate load at
+// allocation through the player local itself, not through a recomputed address. Recomputed second reads with
+// shallower trees all give the getter-reload code (5, the player address still `mov edx, [edx + 0x44] ... add edx,
+// eax`): a players-array local and a masked-index local shared by the player and the reload as `players[index]` 5, as
+// `players + index` 5; the index local alone with the global's array at both 5; the index local for the player with the
+// getter reload 5; the players local for the player with the getter reload 5.
+// M3 lane 16 r181 (h2m fast; control 5): on the plain-read form (17) the code is retail's with only ESI/EDI exchanged
+// (unit index against the pool-table/slot web; the opening is retail's there). `result = false;` again at the head of
+// the tested block 33 (140 B) plain-read, 5 getter-reload (same code); the unit pointer read through a `const &` 17/5
+// (same code each); both dispatch arms reading the unit index again through the getter, lookup plain 41 (142 B); a
+// second named player local from the getter for the lookup 5 (the getter-reload code); the unit through the shared
+// object getter in place of the file's 17/5 (same code each; 0x151aa0 43, 0x152bf0 MATCH).
+// M3 lane 1 r164 (h2m fast with 0x151aa0 and 0x152bf0; control 5): on the plain-read form the allocator ranks the unit
+// index 59 (five references once the lookup's read is merged with the test's) and gives it ESI first; the object data
+// pointer (90) takes EDX because the player is dead by then, where retail's player stays live into the lookup block
+// (its second read merged only after allocation) so the data takes ESI and the index EDI. Forms: the player typed as a
+// pointer to const 5 (same code); the hand as a bool 42 (141 B); a second member name overlaying unit_index read for the
+// lookup 17 (merged early like the plain read); the lookup and both calls through the getter with the test through the
+// player 46; the result declared ahead of the player 27 (137 B).
+// M3 lane 2 r160 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5, the plain-read form 17). Ledger
+// of the plain-read form: the unit index ranks 59 (entry block 32, lookup block 18, each call arm 6, -3 where it is
+// live unreferenced) against 42 for the unit pointer and 42 for the slot, so it is coloured first and takes ESI; with
+// the lookup's read a load of its own it would rank 32 and the slot would take ESI, as retail. Forms: a file-local
+// getter of a player's unit taking the player pointer 17 (merged early); the hand declared ahead of the player at
+// function scope with the plain lookup 51 (140 B); the plain lookup with both calls reading the unit index again
+// through the player getter 41 (142 B); the plain lookup through a named object-header pointer 17; a unit-index local
+// for the test and both calls with the lookup reading the field 17 (the last two the plain-read code).
+// M3 lane 16 r200 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5). Rank reading: on this body the
+// player sum is one value shared by the player and the lookup's reload (live into the lookup block), so it is built in
+// EDX; on the plain-read form the sum folds into the player index's own EAX value and the player is a copy (retail's
+// opening) while the unit index ranks 59 against the slot's 42. Forms: the file's player getter spelled index-first 5,
+// as `&array[index & 0xffff]` 5 (both the same code; 0x1508e0, 0x151940, 0x151c10 and 0x152bf0 stay matched); the guard
+// through the getter with the lookup and both call arguments through the player 27 (138 B); the player fetched inside
+// the guarded block with the guard through the getter 26 (137 B); the guard and the lookup through the getter with the
+// call arguments through the player 64 (150 B).
+// M3 lane 14 r167 (H2M_FAST with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5): the player address built in
+// two steps (`player = data; player += index & 0xffff;`) with the getter reload 5 (same code), with the plain-read
+// lookup 17 (the plain-read code); `result` given false in an else arm of each test with no initial value, getter
+// reload 49 (139 B), plain read 48 (140 B); 0xa9030's hand as `!primary` with the hand local only for the slot read 42
+// (143 B).
+// M3 lane 13 r170 (fast with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5), on the getter-reload form: the slot
+// typed `long` 35; the mode test as `!= 4` with the 0xe68c0 arm first 17; the hand typed `dword` 5 (same code); the
+// 0xe68c0 result compared `!= false` 19 (141 B); the hand as `primary ? 0 : 1` 5 (same code). No lower score.
+// M3 lane 1 r182 (fast screen with 0x152bf0, MATCH; control 5): a forced-ranking search over 16 single decisions finds
+// nothing below 5 (the opening is the shared player sum, not a register choice). On the getter-reload form: the hand as
+// `primary ^ 1` 41; as `1 - primary` 17 (139 B); the slot read with `!primary` in place and the hand local only for
+// 0xa9030 42 (143 B); the slot and weapon tests nested 5 (same code); the hand declared first at function scope 52
+// (141 B). No lower score.
+// M3 lane 8 r253 (fast screen with every function of this file; control 5, the plain-read form 17): the file's object
+// getter reading its own index parameter through its address, plain-read 17 and getter-reload 5 (the read is folded
+// before the early merge either way, and matched 0x1509e0 falls to 349); the two parameters declared in the other
+// order with both call lines changed, getter-reload 5 and plain-read 17 (same code; 0x152bf0 MATCH, 0x151aa0 43); the
+// player record's unit index typed unsigned, getter-reload 5 and plain-read 17 (same code). No lower score.
+// M3 lane 4 r276 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5, the plain-read form 17). A
+// const reference bound to a converted copy (the form that gave 0x7aec0 its extra candidate, a narrowed byte there)
+// folds here when the copy has the field's width; on the plain-read form: the lookup's index through a `dword const &`
+// bound to the field, declared in the block after the hand 17, ahead of the hand 17; through a `long const &` bound to
+// `(long)(dword)` of the field 17; such a `dword const &` copy at function scope for the test and both calls with the
+// lookup reading the field 17; the copy for the lookup and both calls with the test on the field 17 (all five the
+// plain-read code); a `word const &` bound to the narrowed index 38 (the narrow read's code, `movzx edx, di`); a
+// signed 64-bit copy bound by const reference and truncated at the lookup 90 (167 B, the copy stays in the frame), an
+// unsigned one 60 (149 B); a `void *const &` bound to the index cast to a pointer 17 (folded).
+// M3 lane 7 r245 (fast screen with 0x151aa0 and 0x152bf0; control 5, the plain-read form 17). Ledger of the plain-read
+// form: the unit index ranks 59 (entry block +32, lookup block +18, each call arm +6, -3 unreferenced) over the slot's 42;
+// on main the shared player sum is its own candidate (50, entry and lookup blocks), so the index sum is not computed in the
+// player index's register and copied as retail does. Forms: the file's object getter indexing by `(word)object_index`, on
+// main 43, on the plain-read form 38 (every register retail's, retail's opening: the lookup's read becomes a separate 16-bit
+// load merged late into `movzx edx, di` where retail has `mov edx, edi; and edx, 0xffff`; 0x151aa0 64, 0x152bf0 41); the
+// player getter indexing by `(word)player_index` 16 (140 B); the player declared bare and assigned after the result 27
+// (137 B); the reload as `(&tail_player_get(player_index)->unit_index)[0]` 5 (same code).
+// M3 lane 16 r207 (fast screen with 0x152bf0, MATCH; control 5): the lookup's index read through a 32-bit bit-field
+// view of the field 17 (merged early: the plain-read code); the hand set by an if/else on `primary`, with the plain
+// lookup 17 and with the getter reload 5 (same code each); on the getter-reload form the hand typed `byte` 42 (141 B),
+// `short` 35 (139 B), `dword const` 5 (same code). No lower score.
+// M3 lane 7 r248 (fast screen with 0x151aa0, 43 each time, 0x152bf0, MATCH, and 0x14f820, 701 at retail's 2740 B each
+// time; control 5, the plain-read form 17). Ledger of the plain-read form re-read: the unit index 59 (entry block 4 units
+// at 8 candidates, lookup block 2 at 9, each call arm 6, less 3) against 42 for the unit and 42 for the slot (4 units in
+// the lookup block, 6 in the weapon block); a tie already goes to the slot, so the lookup block's one read is the whole
+// gap. Forms on the plain-read form, 17 each with the plain-read code: the lookup's index through a file-local inline
+// accessor returning the field widened to 64 bits and truncated at the call; read through a pointer to an enum type of
+// the field's width; the weapon test through the existing 0xcbd50 (re-measured on today's 0x14f820, which keeps both
+// calls in every form). The `__unaligned` qualifier on the lookup's read is refused by this compiler (C4235).
+// Diagnostics, removed at once: the held handle-record accessor rebuilt three ways on today's main (a plain record
+// filled and returned by value, one built by a constructor, the record as the object getter's by-value parameter)
+// 17 / 17 / 17: each folds into the plain read, so the held form's exact spelling matters and none of these has it.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1470,7 +1426,7 @@ bool function_151b80(long player_index, bool primary)
 	if (player->unit_index != NONE)
 	{
 		long hand = !primary;
-		s_player_pickup_unit *unit = (s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index);
+		s_player_pickup_unit *unit = (s_player_pickup_unit *)tail_object_get(g_4e0300, tail_player_get(player_index)->unit_index);
 		short slot = unit->held_slots[hand];
 		if (slot != NONE && unit->weapons[slot] != NONE)
 		{
@@ -1508,6 +1464,16 @@ void function_150820(dword *bits, bool local_only)
     }
 }
 
+// MiniMax E (11-20): no new form, no lower score (43): the plain body keeps retail's instruction sequence exactly and differs only in the register rotation; the getter reload at the lookup gives retail's registers (player esi, hand edi, unit index edx) but folds the player address into a lea (73), the reload at the unit test gives the same registers at 24 but folds the field address into the lea as well, and a unit-index local inside the block drops the player pointer altogether (77).
+// score 43 (was 43): The four-byte frame and 210-byte extent agree. Player and hand occupy the opposite saved registers.
+// Earlier score 43 (was 43): The 210-byte extent agrees. The saved player and hand are exchanged between ESI and EDI, and
+// Frame and extent agree. The player, hand and first unit handle use different registers.
+// Previously noted: The 210-byte extent agrees. The saved player and hand are exchanged between ESI and EDI, and
+// the first unit-index load uses ECX instead of EDX.
+// Earlier score 43 (was 43): The 210-byte extent still agrees. Retail uses ESI for the player, EDI for the hand and EDX for the unit index. This build assigns those values to EDI, ESI and ECX.
+// Earlier score 43 (was 43): a one-step scratch rotation (ours ECX/EAX/EDX where retail has EDX/ECX/EAX) and the player/hand
+// ESI/EDI exchange. LEAD (round 209, end of this note): the unit lookup reading the index again through the player
+// getter leaves only the player address (aligned 3).
 // MiniMax S (11-16): no new form, no lower score (43): the whole difference is still the one register rotation - retail keeps the player record in esi, the hand in edi and the unit index in edx, this build keeps them in edi, esi and ecx - and the two bodies are 210 bytes with the same instruction sequence; the hand's width, the declaration order and the hand test's spelling all leave the rotation where it is.
 // MiniMax S (11-15): no new form, no lower score (43): the whole difference is still the one register rotation -
 // retail keeps the player record in esi, the hand in edi and the unit index in edx, this build keeps them in edi,
@@ -1520,7 +1486,7 @@ void function_150820(dword *bits, bool local_only)
 // keeps the player in ESI, the unit index in EDX and the hand in EDI, this build keeps them in EDI, ECX and ESI - and the
 // two bodies are 210 bytes with the same instruction sequence; no hand width, declaration order or result spelling tried
 // before moves it, and the permuter has found nothing below 43.
-// score 43 (was 43): player and hand exchanged between ESI and EDI, with the scratch roles rotated (retail unit index
+// Earlier at 43: player and hand exchanged between ESI and EDI, with the scratch roles rotated (retail unit index
 // EDX, primary ECX, hand EAX; ours ECX, EAX, EDX); 0x151b80 shows the same exchange.
 // m3 lane 3 r250 (fast with 0x151b80/0xa8f80/0xcd4e0, control 43): `long hand = primary == false;` 43 (same code);
 // `bool result;` declared first and assigned after the player lookup 43 (same code); hand passed as `(short)hand` to
@@ -1724,11 +1690,204 @@ void function_150820(dword *bits, bool local_only)
 // P582: Original-site hand/signed held-slot/selected-weapon scalar memcpy, seven
 // subsets, then complete scalar memmove: 43/43/43/43/43/43/43/170. NOT kept: no native ESI-player/EDI-hand equality;
 // original producers, signed conversions, complete body and game-call tuples restored.
-// score 43 (was 43): MiniMax D (11-17): no new form, no lower score (43): the whole difference is still one register
+// M3 lane 4 r209 (fast with 0xcd7b0/0x151940/0x14f820/0xa8f80/0xcd4e0, control 43): the mode test through the existing
+// `function_138880()` (0x151940's spelling) 48 (208 bytes: the call stays out of line here); the unit as an
+// `s_unit_weapon_view *` with the slot weapon through `unit_weapon_in_slot(unit, (&unit->current_weapon_index)[hand])` 43
+// (same code); the cd4e0 arm as `result = function_cd4e0(...) || result;` 87 (198 bytes); the unit pointer declared
+// ahead of the hand and assigned after it 43 (same code). LEAD, 0x151b80's getter-reload lead (a hand reload,
+// match-only): the unit lookup as `tail_object_get(g_4e0300, tail_player_get(player_index)->unit_index)` 73, but only
+// 3 aligned rows differ: every register is retail's, left is the player address, `lea esi, [eax + edx]` where retail
+// has `add eax, edx; mov esi, eax` (0x151b80's leftover on that lead as well). On it: the reload also at the cd7b0
+// argument 18 (212 bytes, aligned 7); the reload only at cd7b0 70; only at the unit test 24 (aligned 10); at the lookup
+// and the test 50; the result declared first 73; the unit_weapon_in_slot spelling 73 (same code); the player as a
+// pointer to const 73 (same code); the hand computed after the unit lookup 75 (208 bytes). Also the unit test through
+// the getter with the player fetched inside the block (0x151b80's 26 form) 18 (212 bytes, aligned 7). Every form on this
+// lead turns the player address into a shared temp formed by `lea esi, [eax + edx]`.
+// Earlier score 43 (was 43): MiniMax D (11-17): no new form, no lower score (43): the whole difference is still one register
 // rotation - retail keeps the player record in esi, the hand in edi and the unit index in edx, this build keeps them in
 // edi, esi and ecx - and both bodies are 210 bytes; the rotation starts at the entry block, where retail reuses edx (the
 // pool data pointer's register) for the unit index and leaves ecx free for the policy byte, and this build reuses ecx (the
 // table's register) and takes the policy byte in al, and no declaration order, hand width or result form in the list moves it.
+// shared player pool getter 43; shared player pool getter for separate unit read 73; shared player pool
+// getter at both player reads 73; shared ordinal for two player lookups 73; shared record displacement
+// for two player lookups 73; direct object header index after separate player read 73; common success
+// after dispatch with sole exit 63; common success after dispatch with failure return 106. NOT kept: the
+// separate lookups recover those three registers but combine the player-address calculation into LEA and
+// Earlier score worse. The shared success paths change the extent and regress. The original body was restored.
+// MiniMax A (11-17): no new form tried this round, no lower score (43): a register rotation only (retail keeps the player in esi, the unit index in edx and the hand in edi, this build keeps them in edi, ecx and esi, and the primary byte follows in cl against al); the body, the length (210) and the calls agree.
+// M3 lane 16 r136 (fast with 0x151b80/0xcd7b0/0xa8f80/0xcd4e0/0x14f820; control 43, aligned 64 rows): round 209's lead
+// re-measured 73 (aligned 3: `lea esi, [eax + edx]` for retail's `add eax, edx; mov esi, eax`); the unit test through the
+// getter with the player fetched in the block 18 (212 bytes, aligned 7). New: a unit_index local read through a second
+// getter call ahead of / after the player 71 / 73 (208 bytes); the getter returning through a local, as `&players[index
+// & 0xffff]`, as a byte offset times the record size, or forceinline 43 each (same code); an inline accessor for the
+// player's unit index at every read or at the two late reads 60 (212 bytes), only at the test or only at the lookup 43
+// (same code); the player local as `*const` or pointer to const 43 (same code); the body as a plain-inline helper taking
+// (player, primary), (player, hand), (player index, primary) or (player reference, primary) 251/245/276/251 (the helper
+// stays out of line), forceinline 43 (same code). A 45-form combination screen (the unit index through the player, a
+// `long const *` declared after the player, a second getter call at the lookup, or a reference in the block; the hand
+// before or after the unit or as `primary ? 0 : 1`; a held-slots or weapons pointer; the late arguments through the
+// pointer; modes declared first; the cd4e0 arm as an if): best 73 with aligned 3 (the lead again), nothing lower than
+// 43, no match. Every form that makes the player address a shared temp gets retail's registers with `lea`; every form
+// that keeps it a plain local gets `add`/`mov` with the player/hand and unit-index/slot registers exchanged.
+// Typed and byte base advances, normalized input with getter or typed advance, const indexed player, and unsigned
+// player/object slot remainders all score 43. The typed base advance with independent unit lookup scores 73. NOT
+// kept: it restores the saved-register roles but still folds the player add and move into LEA.
+// Shared post-query unit-index refresh, with mode first, with an index reused from before the
+// query (with or without mode first), with two const snapshots, and with the mode test first:
+// six at 49. Separate lookup with shared refresh 75, also read through the getter at the
+// query 40. NOT kept: the latter gains three, combines the player add and move into LEA,
+// and mixes player lookups. The 210-byte starting body and its saved-register exchange remain.
+// Full-width unsigned remainder at the object-header ordinal, extraction/parameter domain,
+// typed subscript/byte stride and direct/named ordinal: 43 each. The player and hand
+// still occupy EDI and ESI instead of ESI and EDI.
+// NOT kept: the shared ordinal forms also take the matched pickup caller to 277 in preview.
+// Round 264 (m3 lane 3, fast with 0x151b80 17, 0x14f820, 0x151940 and the callees; control 43): the cd4e0 arm as
+// `else if (function_cd4e0(...)) result = true;` 47; `result = true;` ahead of the a8f80 call 71 (215 bytes); the mode
+// test inverted with the cd4e0 arm first 72 (219 bytes); the hand as `bool` 89 (197 bytes); the hand set to 0 and then
+// to 1 under `if (!primary)` 45 (211 bytes). Body unchanged.
+// ESI player, EDX unit index and EDI hand still differ. Canonical object header table,
+// canonical player displacement/indexed table/read-only displacement with either header
+// lookup, and canonical displacement with a direct header read all score 43 at 210 bytes.
+// The types and lookup source were restored.
+// Two Boolean rows indexed by hand or selected by policy 43/88. Hand-pair field by policy or slot
+// ordinal 88/78, post-query pair copy or reference 88/88, first-row reference 43, separate hand
+// availability tests 78. NOT kept: neither workspace changes the saved player/hand allocation at
+// 210 bytes. The shorter and longer variants regress. The opening body is restored.
+// Integer player address converted at lookup 43, Integer player base advanced before conversion 43, Integer
+// player address converted after unit admission 43, Integer player address used for every unit index read 43,
+// Byte unit-header displacement before typed access 43, Integer unit-header address before typed access 43,
+// Integer player address and separate unit-index lookup 73, Integer player and unit-header addresses 43. NOT
+// kept: The separated player lookup recovers the saved registers but folds the player address into LEA and raises
+// the score. The other seven address forms preserve the original allocation and tie.
+// M3 lane 10 r131 (fast with 0x151b80 (17 throughout), 0x151940, 0x151c10, 0x14f820, 0xcd7b0, 0xa8f80, 0xcd4e0; control
+// 43). Reading: retail triples the object index into a fresh register (`lea ecx, [eax + eax*2]`) and chains the pool
+// base through EAX where ours triples in place and chains the base through EDX; both follow from which scratch
+// registers are busy (retail: unit index EDX, primary CL, hand EAX copied to EDI at once), so the entry allocation is
+// the one cause. Diagnostic, reverted: the object lookup's mask as 0xfffe 43 with the same registers (the pair is not
+// tied by the two identical 0xffff masks). `long hand = !primary;` after the result and ahead of the unit-index test
+// 61 (202 B); the lookup's unit index through `s_tail_player *const &owner = player` 43; the hand assigned through a
+// reference bound to it 43; the weapon and 0xcd7b0 tests in a named bool read through a const reference 43; the
+// held-slot and weapon arrays through named pointers 43 (all four the same code); the unit index through `long const
+// &unit_index = player->unit_index` for the lookup and the 0xcd7b0 argument 73 (214 B).
+// conditional hand enumerator 43; paired hand enumerator assignments 43; primary hand enumerator default 45;
+// secondary hand enumerator default 45; conditional hand enumerator with captured eligibility unit 43; paired
+// hand enumerator assignments with captured eligibility unit 43; primary hand enumerator default with captured
+// eligibility unit 45; secondary hand enumerator default with captured eligibility unit 45.
+// NOT kept: The conditional and paired assignments tie at 43. The explicit defaults add one byte and score 45.
+// Sharing the eligibility unit index leaves both results unchanged. The original body is restored.
+// Shared table and absolute slot with the player bound before the guard, before the hand,
+// after the hand, or after the initial unit read: 32/28/28/71 with either player type.
+// Indexed unit reads throughout 74/74, one unit index through the mode query 43/43.
+// NOT kept: 32 folds the player address into the unit field address. The 28 forms add a
+// unit reload before the query and grow to 213 bytes. The consistent forms tie or regress.
+// Local word ordinal 64, word ordinal before hand 64, word ordinal after header table 64, word ordinal with
+// captured prequery handle 64, separate admission with word ordinal 67, separate admission with full ordinal 18,
+// word ordinal with signed-byte slot 67, separate admission with signed-byte slot 20. NOT kept: The word ordinal
+// produces MOVZX. Separate admission restores the saved roles at 18 and 20 and folds the player add and move into
+// LEA. It reloads the unit handle. The 18-point form grows to 212 bytes.
+// unit-index field pointer 73, unit-index field reference 73, selected query output pointer 43, selected query
+// output reference 43, indexed object header pointer 70, indexed object header reference 70, selected query
+// output pointer after the call 43, nested query with selected output pointer before the call 43. NOT kept: The
+// field aliases fold the unit field address into LEA and leave the saved registers exchanged. The header forms
+// lengthen the body and the query output forms tie.
+// Direct policy at the slot 93, at both commands 82, at the mode and commands 118, or at both array lookups 87.
+// Selected mode as result 95, weapon presence refined into result 101, command-first result 95,
+// or shared failure exit after command rejection 63. NOT kept: the best variant grows by nine bytes
+// and retains the saved-register exchange.
+// Typed player remainder 43, player byte-displacement remainder 43, typed remainder with shared unit index 43, byte
+// displacement with shared unit index 43, both typed remainders 43, both byte displacements 43, named typed
+// remainder 43, named byte-displacement remainder 43. NOT kept: All eight forms preserve the full-width mask and
+// tie at 210 bytes. The player, hand and initial unit index keep their opening registers.
+// M3 lane 1 r134 (fast with 0x151b80, 17 throughout; control 43, register-masked aligned 1: the hand's copy into its
+// saved register sits ahead of the unit index's mask in retail and behind the `lea` in ours). One to seven dead
+// initialised locals 43 each (same code: not a local-symbol-count state); a named unit_index local for the test, the
+// lookup and the 0xcd7b0 argument, declared after or ahead of the result, 43 / 43 (same code); a true
+// `__assume(player != NULL)` ahead of the result, after it or inside the block 43 each; `__assume(unit != NULL)` after
+// the lookup 43; `__assume(hand == 0 || hand == 1)` 43 (all the same code). Reading across the two functions: in both
+// the value live from the entry block and the block's own value exchange ESI and EDI against retail, but in opposite
+// directions (here retail gives the entry-level player ESI and the hand EDI; in 0x151b80 it gives the entry-level
+// unit index EDI and the slot ESI), so no single rule of "first value takes ESI" or of reference counts with one
+// weight for nested blocks fits both; the unit index's scratch register (EDX in retail, ECX in ours) moves with it.
+// M3 lane 14 r131 (fast with 0x151b80, 5 throughout; control 43): the hand as `short` 81 (217 B); `long const hand` 43
+// (same code); a second player local fetched again in the block (`tail_player_get(player_index)`) for the lookup and the
+// three call arguments, the guard through the first, 18 (212 B), and the guard through the getter with the player
+// local fetched in the block 18 (same code): retail's player ESI / hand EDI / unit index EDX, but the player's add and
+// move fold into `lea esi` and the unit index is read again after the guard (match-only lead); a block-local copy of
+// the player (`owner = player`) 43 (the copy folds: only a second getter call moves the registers); the re-fetched
+// player only for the two late arguments 87 (224 B); the guard, the lookup and the 0xcd7b0 argument through the getter
+// with the late arguments through a block player 65 (214 B); the unit index read once through the getter into a named
+// local (guard, lookup, 0xcd7b0 argument) with a block player for the late arguments 71 (210 B), with the result
+// declared after it or the player fetched ahead of the hand 71/71, the 0xcd7b0 argument through the block player 70.
+// Assignment in the admission test for initial unit, player, both, held slot, weapon, both
+// inventory indices, unit receiver plus slot, or unit and inventory indices: 43 each.
+// NOT kept: All eight tie at 210 bytes and keep the player and hand in the exchanged registers.
+// MiniMax G (11-20), NOT kept at review: reading the unit index again through the player getter at the object lookup
+// and at the 0xcd7b0 argument scores 18 (was 43) and gives the player ESI and the hand EDI, but it rereads a value the
+// player local already holds (kept only with a byte match), so the code is main's. What is left is the player address folded
+// into one LEA instead of retail's add and move, the unit index read a second time, and the policy byte in DL.
+// M3 lane 11 r140 (H2M_FAST with 0x151b80, 5 throughout; control 43): one fewer use of the hand, to let the player outrank
+// it for ESI: `!primary` in place of the hand only at the 0xcd4e0 argument 89 (200 B); only at the held-slot index 43
+// (same code: CSE'd with the hand); at the 0xcd4e0 and 0xa8f80 arguments 82 (207 B); at the 0xcd4e0 argument and the
+// modes index 89 (200 B); at the held-slot and modes indexes 43 (same code).
+// Sequential query and availability result 105, conditional query declaration 43, direct policy output
+// selection 88, complementary policy arms 77, command-mode assignment in the test 80, conditional command
+// result 95, captured eligibility index with sequential results or conditional declaration 105/43. NOT kept:
+// the declaration forms tie at 210 bytes; the other forms regress or change extent.
+// MiniMax R (11-20): score 43 (was 43): no new form; the player still takes edi and the hand esi where retail takes the
+// player esi and the hand edi, and the unit index still takes ecx where retail takes edx, so the whole body stays one
+// register rotation off; the only form that gives retail's registers (18) rereads the unit index through the player
+// getter and stays match-only.
+// M3 lane 5 r222 (H2M_FAST, control 43): on the 73 lead (the lookup through the getter) every register is retail's and the
+// only rows left are retail's `add eax, edx; mov esi, eax` folded into `lea esi, [eax + edx]` (the re-read merges the sum
+// with the player). Forms from the const-reference family: the player read through `s_tail_player *const &kept = player`
+// at every use on the 73 lead 73, at the guard only 73; the player bound as `s_tail_player *const &player =
+// tail_player_get(player_index)` on the 73 lead 73, on main 43; the kept reference only at the two late reloads on main 43
+// (all the same code as their bases: the reference folds).
+// NOT kept (M3 review 11-21, MiniMax C 11-20): the unit index read again through the player getter at the object lookup
+// and the 0xcd7b0 argument scores 18 (retail's player ESI, hand EDI, unit index EDX) but is a reread device, kept only
+// with a byte match; left on it: the player address folded into one LEA, a second unit-index read, the policy byte in DL.
+// M3 lane 8 r215 (h2m fast with 0x151b80 (5 throughout)/0xa8f80; control 43, register-masked aligned 6): diagnostics,
+// restored at once: one extra unconditional use of the player (its pointer stored to a file-static after the hand) 74
+// (216 B, masked 7: the player then takes ESI and the hand EDI, retail's roles, with the store's own rows left); the same
+// extra use of the hand instead 74 (masked 7, no exchange). So the exchange is a one-reference ranking tie that the
+// player loses by one, as 0x178c80's colour B does. Forms: the unit as a pointer to const 43 (same code); the arms' unit
+// index read once into a local ahead of the mode test 49; a second player pointer for the two arms 43 (the copy folds).
+// M3 lane 5 r228 (h2m fast with 0x151b80 (5 throughout); control 43): a redundant `result = false;` at the head of the
+// unit block 69 (202 B), at the head of the slot block 68; a trivial forceinline (player) accessor for the unit index at
+// the NONE test, the object lookup, the 0xcd7b0 argument or the 0xa8f80 argument 43 each (same code: no scratch rotation),
+// at the 0xcd4e0 argument 60 (212 B); the hand typed `dword` 43; the player as a pointer to const 43; the hand or the unit
+// pointer declared bare ahead of the player and assigned in the block 43/43 (all same code); the mode test's arms swapped
+// (`!= 4` first) 72 (219 B).
+// Slot and mode selections from the long hand ordinal, separately or together 83/78/99.
+// Primary-entry-first equivalents 83/78/99, signed slot assigned in both arms 87, query-scoped mode selection 78.
+// NOT kept: All forms grow past 210 bytes and retain the saved player/hand exchange.
+// The four-byte frame and extent agree. Player EDI and hand ESI remain exchanged against retail.
+// Primary-selected mode with compound/nested query 88/88; slot/mode selection and late hand 77/77.
+// Secondary bool through both reads and late hand 88/88; late hand with byte slot 83/83.
+// NOT kept: The 210-byte late-hand form puts the player in ESI but passes primary in a register and grows the frame to eight bytes. All forms raise the score.
+// M3 lane 1 r157: HELD, a byte match not kept: the one-member handle record described in 0x151b80's note, used at this
+// function's unit lookup, matches it (43 -> MATCH); held with 0x151b80 for the user's ruling, body unchanged.
+// M3 lane 16 r200 (fast screen with 0x151b80, 5 each time, and 0x152bf0, MATCH; control 43). Rank reading: the hand (46) is
+// coloured ahead of the player (27) and takes ESI, the unit index (50) takes ECX where retail has EDX; a forced-ranking
+// search over 40 decisions gives 18 for the unit index in EDX alone and 29 for the hand in EDI alone, no match (two
+// decisions apart). Forms: the 0xcd4e0 arm as `else if (...) result = true;` 47; the modes array at function scope 43;
+// only the 0xcd7b0 argument re-read through the player getter 70; the hand as `primary ? 0 : 1` 43; the slot-to-weapon
+// step through the existing 0xcbd50 43 (identical code).
+// M3 lane 7 r244 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x152bf0, 0x151c10; control 43). Ledger of the
+// first cost pass: the unit-index value 50 (entry block 32, lookup block 18, argument block 4, less 4), the unit and the
+// slot 44 each (lookup block 36, weapon block 8), the hand 46, the player 27 (entry 32, two late re-reads 12, less 17
+// across the four blocks between). Retail's registers need the unit and the slot coloured ahead of the unit-index value
+// (the slot then takes ECX and leaves it EDX) and the player ahead of the hand; with retail's own instructions in every
+// block neither count moves. A rebuild of the held accessor form as a plain inline returning a one-member record 43
+// (folded: the same ledger). Forms: the weapon read written at both uses with no weapon local 43; the three admission
+// tests as nested ifs 43; the result declared ahead of the player 43; an early return on a missing unit 80 (199 B); the
+// modes array declared with the hand 43 (the 43s are all the same code).
+// M3 lane 14 r174 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x14f820 and the callees; control 43). Ledger: the
+// hand 46 (its definition block +36 at nine candidates) over the player 27 (entry +32, the two late reads +12, less 17
+// across the four blocks between), so the hand takes ESI. The cd4e0 arm as an else block holding `if (...) result =
+// true;` 47; the hand computed right after the player, ahead of the result, 62 (202 B); the slot and weapon index
+// declared bare at the block top 43; the unit held as the generic object with the casts at its two reads 43; the hand
+// declared with the result and assigned in the block 43.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

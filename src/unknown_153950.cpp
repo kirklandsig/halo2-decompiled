@@ -385,6 +385,8 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 }
 
 void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_170d70.cpp */
+union vector2f;
+real function_11cc90(vector2f const *a, vector2f const *b); /* src/unknown_11cc90.cpp */
 
 // @retail 0x154d70
 void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
@@ -406,6 +408,24 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 	slot->flags |= 1;
 }
 
+// score 2 (was 13): one product is left: the inlined rotation's projection dot multiplies v.i by axis.i where
+// retail multiplies axis.i by v.i. M3 lane 2 r161 (h2m fast with 0x170d70 and 0x11cc90, plain check agrees): the
+// dot, clamp, clamped arc-cosine and sign test are matched 0x11cc90's body, and with the update test written in the
+// `if` itself (no one-use bool) the link-time inliner expands the existing 0x11cc90 at this site as retail does; with
+// that call the rotation's sine and cosine passed straight to the rotate call and the scaled duration named once for
+// its two stores give 2. Steps: the call with the bool kept 399 (978 B, the call stays out of line); the call with
+// the test in the `if` 16; plus sine and cosine passed straight 10; plus the named duration 2. Ablations: the call and
+// the named duration with the sine and cosine locals kept 16; no call, named duration, sine and cosine passed straight
+// 21; no call, named duration only 23. On the 16 form: the timer read at each use 24, v declared before w 16, the
+// view entry folded into the angles copy 229, the angle declared then assigned 16. On the 10 form: only the cosine
+// named 34, only the sine named 10, both named cosine first 34; non-const casts for the call 10; a forward-vector
+// pointer local 15; the duration scaled from the input bounds 161 (1104 B); named planar pointers for the call's
+// arguments 397 (the call is then not expanded); a named time-globals pointer 86 (1104 B); a pointer to the slot's
+// vector for the cross, normalize, rotate and scale 50. On the 2 form: the duration product written the other way
+// round 2, the timer stored before the duration 2; dead-local scans (1-16 at the top or just ahead of the rotate
+// call) 4-23, none at 0, so the last product is no symbol-count state.
+// Also on the 2 form: a forward-vector pointer local for the stores, the cross and the rotate call 48 (1106 B); a
+// pointer to the slot's vector for the rotate and scale calls 19.
 // MiniMax C (11-16): no new form, no lower score (13): all thirteen differences are the j and k rows of the inlined
 // rotation, whose term order is the shared rotate_vector_170d70 helper's own text in src/unknown_170d70.cpp, a file
 // this lane may not edit.
@@ -442,7 +462,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // projection * axis before vector * cosine (rotate_slot_vector); a same-behaviour twin picked for this caller, not kept
 // (twin ruling); build/held/lane8-r134-154df0-twin.patch. Kept only through the shared helper (one text for every caller).
 // MiniMax G (11-12): no new form, no lower score (13): the j and k rows of the inlined rotation still differ and follow the shared rotate_vector_170d70 text in src/unknown_170d70.cpp, which this lane may not edit; a copy of that helper written for this caller is a same-behaviour twin and was not kept.
-// score 13 (was 13): only the j and k rows of the inlined rotation differ: retail adds
+// Earlier note at 13 (was 13): only the j and k rows of the inlined rotation differ: retail adds
 // projection * axis + vector * cosine (u.j loaded before the u.i store), ours the other way round
 // (the i row agrees).
 // Tried: norm scalar 67; nested norm tests 64; early 2D cross 207; direction copy loop 271;
@@ -585,22 +605,52 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // MiniMax I (11-15): no new form, no lower score (13): all thirteen differences are still the j and k rows of the inlined
 // rotation, whose helper (rotate_vector_170d70) is defined in src/unknown_170d70.cpp and not in this lane's file; no
 // spelling of the call made from here produces retail's operand order for those two rows.
-// score 13 (was 13): unchanged this round: only the j and k rows of the inlined rotation still differ, and the
+// Earlier note at 13 (was 13): unchanged this round: only the j and k rows of the inlined rotation still differ, and the
 // rotate helper's own text decides the order of the two products; that helper is in src/unknown_170d70.cpp, which
 // this lane may not edit.
 // MiniMax E (11-17): no new form, no lower score (13): all thirteen differences are still the j and k rows of the inlined rotation, and the rotation helper (0x170d70) is defined in src/unknown_170d70.cpp, which this lane may not edit.
-// score 13 (was 13): unchanged this round: the inlined rotate helper computes the `projection * axis` term after the
+// Earlier note at 13 (was 13): unchanged this round: the inlined rotate helper computes the `projection * axis` term after the
 // `v * cosine` term in the j and k rows; the helper's text is in src/unknown_170d70.cpp.
 // MiniMax S (11-15): no new form, no lower score (13): only the j and k rows of the inlined rotation differ, where the
 // helper adds the projection term after the cosine term and retail adds it before; the helper's own text fixes that order
 // and it lives in another file.
+// b16E (11-17) walk against retail, fast build on r852 (0x170d70 in the image; control 13): statements, offsets,
+// jcc senses, draws, flag store and the i row agree with retail; only the j and k rows of the rotation differ
+// (retail 0x1551ba-0x1551fb: v.j loaded at 0x1551ba before the i store, then (axis.j * projection) + (v.j * cosine),
+// k likewise; ours adds v * cosine first and loads v.j after the store). The lanes' premise that the shared helper's
+// TEXT in src/unknown_170d70.cpp decides this is refuted: j,k rows projection-first 13, all three rows 13, every
+// row-sum order (7), cosine/v and axis/projection factor orders (9 more) 13, 0x170d70 MATCH in each; a same-file
+// rotate_slot_vector twin (static, inline, forceinline) with j,k projection-first or with the helper's text 13.
+// Retail's own 0x170d70 shows v-first i and projection-first j,k rows from the same text; matched 0x1055b0 and
+// 0x177d10 spell v-first text: no retail evidence for a helper change. Helper local orders: 4 of 18 keep 13/MATCH,
+// the other 14 give 24-47 (0x170d70 46-110); parameters v-first (6 orders) 13, axis first 19. function_259d0 as
+// random * range + lower 13 (lerp form 171); `volatile real scale` 17 (retail loads the scale at 0x155204 after the
+// k store at 0x1551fb, ours hoists it once xmm0 is free). No outside piece changed; the operand order follows
+// register state, not any text.
+// M3 lane 12 r197 (fast screen with 0x170d70 in the image, MATCH each run; control 13; body unchanged). Row reading: retail
+// builds all three rotation rows as axis * projection + v * cosine; this body does so for i only (j and k cosine first).
+// The order is a symbol-numbering state: unused-local diagnostics just ahead of the rotate call (16 or 24 of them) give
+// 8 with i and j in retail's order and only k left; ahead of the sine/cosine they act like ones at the top (period 8,
+// products only). Forms: `sinf` for the rotation's sine 21, `cosf` for its cosine 21, both 33 (re-measured); the sine
+// and cosine declared bare at five earlier points with their assignments in place 13 each (same code); the update
+// condition tested directly 57 (1105 B; k row then retail's); the view entry folded into the angles copy 228. Lead:
+// the dot, clamp, clamped arc-cosine and sign test are the body of matched 0x11cc90 (called with w, v), which retail
+// expands here; a call to it stays out of line (399, 978 B), also with `inline` on its definition (a held form;
+// measured, reverted); a same-file forceinline copy of that body (diagnostic, a twin) gives all three rows in retail's
+// order at most symbol counts but moves the dot/cross products (39-45, exit one byte early).
+// M3 lane 5 r258 (fast screen with 0x170d70 and 0x11cc90, both MATCH each run; control 2): the timer read at each use 10;
+// the view angles passed straight to the direction call 266 (1082 B), with the timer read at each use 265; the forward
+// vector through the existing vector3f_assign 8 (k row and the dot's i term off); a grid of the timer read at each use,
+// vector3f_assign, the duration unnamed and cross3f for cross3f_staged (all 15 combinations) 8-44, none below 2; dead
+// locals 1-16 ahead of the condition on the vector3f_assign form 4-23 (no 0); the shared rotation's projection as
+// dot3f(v, axis) or dot3f(axis, v) 6/4 here but 0x29b2e0 130 -> 214 (so the helper text stays); a forced-ranking
+// search (16 colouring, pick, priority, cut and flag decisions) has no match, so the last product is code generation.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
 	real timer = (real)slot->timer80;
 
-	bool update = bounds->duration > timer || priority > slot->priority9c || (priority >= slot->priority9c && bounds->duration > g_510c54->rate * timer);
-	if (update)
+	if (bounds->duration > timer || priority > slot->priority9c || (priority >= slot->priority9c && bounds->duration > g_510c54->rate * timer))
 	{
 		vector3f w;
 		vector3f v;
@@ -618,25 +668,13 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 
 		if (fabs(length_sq3f(&v) - 1.0f) < 0.0001f && fabs(length_sq3f(&w) - 1.0f) < 0.0001f)
 		{
-			real dot = v.i * w.i + w.j * v.j;
-			real angle;
-			real cross;
-
-			if (-1.0f > dot)
-				dot = -1.0f;
-			else if (dot > 1.0f)
-				dot = 1.0f;
-			angle = (real)acos((-1.0f > dot) ? -1.0f : ((dot > 1.0f) ? 1.0f : dot));
-			cross = v.j * w.i - v.i * w.j;
-			if (0.0f > cross)
-			{
-				angle = 0.0f - angle;
-			}
+			real angle = function_11cc90((vector2f const *)&w, (vector2f const *)&v);
 
 			slot->bounds = *bounds;
 			slot->priority9c = priority;
-			slot->bounds.duration = (real)g_510c54->field_2_3 * slot->bounds.duration;
-			slot->timer80 = (short)slot->bounds.duration;
+			real duration = (real)g_510c54->field_2_3 * slot->bounds.duration;
+			slot->bounds.duration = duration;
+			slot->timer80 = (short)duration;
 			slot->forward.i = (real)cos(angle);
 			slot->forward.j = (real)sin(angle);
 			slot->forward.k = 0.0f;
@@ -646,10 +684,7 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 			cross3f_staged(&slot->forward, g_4687b0, &slot->vector);
 			function_30bf0(&slot->vector);
 
-			real s = (real)sin(rotation);
-			real c = (real)cos(rotation);
-
-			rotate_vector_170d70(&slot->vector, &slot->forward, s, c);
+			rotate_vector_170d70(&slot->vector, &slot->forward, (real)sin(rotation), (real)cos(rotation));
 			vector3f_scale(&slot->vector, scale, &slot->vector);
 			slot->flags |= 2;
 		}
@@ -716,6 +751,10 @@ struct s_player_axes_153d10
 	vector3f up;
 };
 
+/* the cross and dot block: MSVC orders the operands of each product and sum by
+   its own expression keys, so the k row's parenthesized products, its forward.j
+   read through the forward pointer and the forward dot accumulated in two
+   statements give retail's operand orders (any other spelling flips one of them) */
 // score 2 (was 2): one product is built with its operands in the other order: retail multiplies up.k by
 // forward.i, ours multiplies forward.i by up.k. Everything else is identical. Retail keeps every
 // cross product's text order; ours orders all six by the axis pointers' age. Round 14 (plain):
@@ -816,6 +855,38 @@ struct s_player_axes_153d10
 // 345 at 1335 B): the second unit index as one ternary 2 (same code); as `unit_index = NONE;` then the lookup under the
 // player test 63 (1296 B); the cross as three named scalars feeding relative.i (real build) 47; delta declared after
 // the cross 121 (1303 B); all three dots written delta-first 2 (same code).
+// Round 138 (m3 lane 12, fast with 0x154d70, 0x154df0, 0x155240, 0x170d70; control 2): delta as three statements in
+// k, j, i order 35; this product's up.k read through the array form of up (`[2]`) 2, its forward.i through the array
+// form of forward 2, the i row's up.k through the array form 2 (all the same code: the array reads fold before the
+// operands are ordered); this product written forward first in the text 2 (same code: the compiler orders the two
+// operands itself, so the text order of this product never reaches the code).
+// m3 lane 14 r109 (fast with 0x154d70, 0x154df0, 0x155240, 0x170d70; control 2): forward.i named once for its two cross
+// products, ahead of the cross 113 (1297 B: the named leaf takes a register) and between the i and j rows 111 (1297 B);
+// the cross as a `real[3]` 2 and delta as a `real[3]` 2 (both the same code); the up dot's k leaf read through the axes
+// view (the rest through the up pointer) 20 (the k row and both i-row second products now load up first, this product
+// unchanged); the forward dot's i leaf through the axes view 24 (every product loads up first but this one); one leaf
+// through the axes view: the forward dot's k 26, its j 13, the up dot's j 19, its i 10 (each flips forward.k's two
+// products or all six; up.k against forward.i never moves alone).
+// Round 142 (m3 lane 12, fast with 0x154d70, 0x154df0, 0x155240, 0x170d70; control 2). Diagnostics with K dead
+// initialised locals (`long unused_k = 0;`): at the function top K = 0..26 gives 2 except K = 3/4/5, 11/12, 19/20
+// (101/102/16, 101/16, 101/16), period 8, and in every state the six cross products stay as they are (only the i terms
+// of the forward/up dots flip); the same pattern with the locals after the target fetch, after the axes view or between
+// the two axis pointers; after the `up` pointer or after delta nothing moves. So the hand-written cross does not follow
+// the symbol count. Forms, each scanned over K = 0..7 at the top: cross3f(&axes->forward, &axes->up, &cross)
+// 8/6/8/105/106/24/10/6 (the cross products now move with K; the first two stay up-first in every state); a file-local
+// textbook-order cross helper called the same way, the same eight states; with dot3f for the three dots in either
+// argument order 10/10/10/105/104/22/6..10. LEAD: cross3f(forward, up, &cross) through the two axis pointer locals
+// 105/104/104/106/107/100/101/103, and at K = 5 all six cross products are retail's (fj*uk fk*uj fk*ui fj*ui uk*fi
+// fi*uj), the first form that separates up.k's two products; there the delta components take other registers (xmm1,
+// xmm5, xmm4 for retail's xmm4, xmm5, xmm3) and two dot terms flip. On that form: dot3f dots in either argument order
+// the same eight states; cross3f_staged the same eight states; 1-7 dead locals between delta and the cross call 105
+// each (no effect: only symbols ahead of the axis pointers count); the axis pointers declared after delta the same
+// eight states; delta through vector3d_from_points3d 115/116/116/109/102/112/113/113 (1294-1299 bytes). Untried: other
+// ways to bring the delta registers back on the pointer-helper form at K = 5 (mod 8), then natural symbols for the K.
+// Same-role locals merged (round 142, after one shared loop index matched 0x12eb00): one unit-index variable for both
+// lookups 2, one player-index variable for both 2, both 2 (all the same code); the owner's position fetched into the
+// vector that later holds the relative direction (no separate target point) 2 (same code); delta and the relative
+// vector as one vector through three named dots 112 (1302 bytes).
 // @retail 0x153d10
 void __stdcall function_153d10(long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real priority, bool directional)
 {
@@ -929,9 +1000,10 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
                 vector3f relative;
                 cross.i = axes->forward.j * axes->up.k - axes->forward.k * axes->up.j;
                 cross.j = axes->forward.k * axes->up.i - axes->up.k * axes->forward.i;
-                cross.k = axes->forward.i * axes->up.j - axes->forward.j * axes->up.i;
+                cross.k = (axes->forward.i * axes->up.j) - (forward->j * axes->up.i);
                 relative.i = cross.k * delta.k + cross.j * delta.j + cross.i * delta.i;
-                relative.j = forward->k * delta.k + forward->j * delta.j + forward->i * delta.i;
+                relative.j = forward->k * delta.k + forward->j * delta.j;
+                relative.j += forward->i * delta.i;
                 relative.k = up->k * delta.k + up->j * delta.j + up->i * delta.i;
                 *(real *)((byte *)slot + 0x8c) = relative.i;
                 *(real *)((byte *)slot + 0x90) = relative.k;
@@ -971,16 +1043,9 @@ static inline real random_real_1546f0(dword *seed)
 
 static inline void point_set_1546f0(point3f *point, real x, real y, real z)
 {
-	point->x = x;
-	point->y = y;
 	point->z = z;
-}
-
-static inline void cross_product3d_1546f0(vector3f const *a, vector3f const *b, vector3f *result)
-{
-	result->i = a->j * b->k - a->k * b->j;
-	result->j = a->k * b->i - a->i * b->k;
-	result->k = a->i * b->j - a->j * b->i;
+	point->y = y;
+	point->x = x;
 }
 
 /* the rotation by the angle about the unit axis, with no translation */
@@ -988,30 +1053,24 @@ static __forceinline void rotation_from_axis_1546f0(transform4x3f *matrix, vecto
 {
     real s = (real)sin(angle);
     real c = (real)cos(angle);
-    real ii = axis->i * axis->i;
-    real jj = axis->j * axis->j;
-    real kk = axis->k * axis->k;
+    vector3f squares;
+    squares.i = axis->i * axis->i;
+    squares.j = axis->j * axis->j;
+    squares.k = axis->k * axis->k;
     vector3f sine_axis;
     sine_axis.i = axis->i * s;
     sine_axis.j = axis->j * s;
     sine_axis.k = axis->k * s;
     matrix->scale = 1.0f;
-    real forward_i = (1.0f - ii) * c + ii;
-    real t = 1.0f - c;
-    real tij = (t * axis->j) * axis->i;
-    real left_i = tij - sine_axis.k;
-    real forward_j = tij + sine_axis.k;
-    real left_j = (1.0f - jj) * c + jj;
-    real tk = t * axis->k;
-    real tki = tk * axis->i;
-    real up_i = tki + sine_axis.j;
-    real forward_k = tki - sine_axis.j;
-    real up_k = (1.0f - kk) * c + kk;
-    real tkj = tk * axis->j;
-    real up_j = tkj - sine_axis.i;
-    real left_k = tkj + sine_axis.i;
-    matrix3x3 rotation = {{forward_i, forward_j, forward_k}, {left_i, left_j, left_k}, {up_i, up_j, up_k}};
-    matrix->rotation = rotation;
+    matrix->forward.i = (1.0f - squares.i) * c + squares.i;
+    matrix->left.i = (1.0f - c) * axis->j * axis->i - sine_axis.k;
+    matrix->forward.j = (1.0f - c) * axis->j * axis->i + sine_axis.k;
+    matrix->left.j = (1.0f - squares.j) * c + squares.j;
+    matrix->up.i = (1.0f - c) * axis->k * axis->i + sine_axis.j;
+    matrix->forward.k = (1.0f - c) * axis->k * axis->i - sine_axis.j;
+    matrix->up.k = (1.0f - squares.k) * c + squares.k;
+    matrix->up.j = (1.0f - c) * axis->k * axis->j - sine_axis.i;
+    matrix->left.k = (1.0f - c) * axis->k * axis->j + sine_axis.i;
     matrix->position.z = 0.0f;
     matrix->position.y = 0.0f;
     matrix->position.x = 0.0f;
@@ -1039,61 +1098,63 @@ struct s_flag_word_bits
 	word bit15 : 1;
 };
 
-// score 484 (was 521): flags 5 and others read through a word bitfield view give retail's load-and-shift; the rest still differs.
 // @retail 0x1546f0
 void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
 {
     if (local_index == NONE)
         return;
     s_game_speed *speed = g_510c5c;
-    if (speed->flags & 1)
+    dword flags = speed->flags;
+    if (flags & 1)
     {
         real amount = *(real *)&speed->value20;
         transform4x3f transform = *g_4687d0;
         if (speed->timer24 > 0)
         {
-            if (TEST_FIELD_BIT(((s_flag_word_bits *)&speed->flags)->bit1))
+            if (flags & 2)
                 amount *= (real)speed->timer24 / (real)speed->timer26;
             else
                 amount *= 1.0f - (real)speed->timer24 / (real)speed->timer26;
         }
-        amount = 0.0f > amount ? 0.0f : (amount > 1.0f ? 1.0f : amount);
+        if (0.0f > amount)
+            amount = 0.0f;
+        else if (amount > 1.0f)
+            amount = 1.0f;
         s_random_globals *random = g_4e7408;
         g_502120->value228 = amount;
-        /* retail advances the seed three times and then reads it once for all three axes
-           (0x1547cc-0x154806, again at 0x154888-0x1548d0): the third draw scales every axis */
-        random_real_1546f0(&random->seed);
-        random_real_1546f0(&random->seed);
-        real shake = random_real_1546f0(&random->seed) * 2.0f - 1.0f;
-        function_141ce0(shake * speed->angles[0] * amount, shake * speed->angles[1] * amount,
-            shake * speed->angles[2] * amount, &transform);
-        random_real_1546f0(&random->seed);
-        random_real_1546f0(&random->seed);
-        shake = random_real_1546f0(&random->seed) * 2.0f - 1.0f;
-        point_set_1546f0(&transform.position, shake * speed->point.y * amount, shake * speed->point.x * amount,
-            shake * speed->point.z * amount);
+        function_141ce0((random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[0] * amount,
+            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[1] * amount,
+            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[2] * amount, &transform);
+        point3f pos_offset;
+        point_set_1546f0(&pos_offset, (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
+            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.x * amount,
+            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.z * amount);
+        real_point3d_set(&transform.position, pos_offset.x, pos_offset.y, pos_offset.z);
         function_142a60(matrix, &transform, matrix);
     }
     else
     {
         s_speed_slot *slot = &speed->slots[local_index];
-        if (slot->timer80 > 0 || TEST_FIELD_BIT(((s_flag_word_bits *)&slot->flags)->bit1))
+        if (slot->timer80 > 0 || (slot->flags & 2))
         {
+            s_speed_bounds *bounds = &slot->bounds;
             real amount;
-            if (TEST_FIELD_BIT(((s_flag_word_bits *)&slot->flags)->bit1))
+            if (slot->flags & 2)
                 amount = 1.0f;
             else
             {
-                real duration = slot->bounds.duration;
-                real elapsed = (duration - (real)slot->timer80) / duration;
+                real duration = bounds->duration;
+                real age = duration - (real)slot->timer80;
                 real priority = slot->priority9c;
-                amount = priority * function_17ca10(1.0f - elapsed, *(short *)&slot->bounds.unknown04[0]);
+                word curve_type = *(word *)&bounds->unknown04[0];
+                real curve_val = function_17ca10(1.0f - age / duration, (short)curve_type);
+                amount = curve_val * priority;
             }
             transform4x3f transform;
             vector3f axis;
-            cross_product3d_1546f0(g_4687b0, &slot->forward, &axis);
-            rotation_from_axis_1546f0(&transform, &axis, amount * slot->bounds.unknown04[1]);
-            real distance = slot->bounds.unknown04[2] * amount;
+            cross3f(g_4687b0, &slot->forward, &axis);
+            rotation_from_axis_1546f0(&transform, &axis, amount * bounds->unknown04[1]);
+            real distance = bounds->unknown04[2] * amount;
             vector3f offset;
             offset.i = slot->forward.i * distance;
             offset.j = slot->forward.j * distance;
@@ -1103,34 +1164,39 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
             transform.position.z = slot->vector.k * amount + offset.k;
             function_142a60(matrix, &transform, matrix);
         }
-        if (slot->timer82 > 0 || TEST_FIELD_BIT(((s_flag_word_bits *)&slot->flags)->bit2))
+        if (slot->timer82 > 0 || (slot->flags & 4))
         {
             transform4x3f transform = *g_4687d0;
             s_game_time_globals *time = g_510c54;
             real amount;
-            if (TEST_FIELD_BIT(((s_flag_word_bits *)&slot->flags)->bit2))
+            if (slot->flags & 4)
                 amount = 1.0f;
             else
             {
                 real duration = slot->values50.value[0];
-                real elapsed = (duration - (real)slot->timer82 * time->rate) / duration;
+                real age = duration - (real)slot->timer82 * time->rate;
                 real priority = slot->priority98;
-                amount = priority * function_17ca10(1.0f - elapsed, *(short *)&slot->values50.value[1]);
+                word curve_type = *(word *)&slot->values50.value[1];
+                real curve_val = function_17ca10(1.0f - age / duration, (short)curve_type);
+                amount = curve_val * priority;
             }
             real elapsed = (slot->values50.value[0] - (real)slot->timer82 * time->rate) / slot->values50.value[5];
             real curve = function_17c900(*(short *)&slot->values50.value[4], elapsed);
             real scale = (slot->values50.value[6] * curve + (1.0f - slot->values50.value[6])) * amount;
-            real distance = slot->values50.value[2] * scale;
-            distance = distance > 0.0f ? distance : 0.0f;
-            real angle = slot->values50.value[3] * scale;
-            angle = angle > 0.0f ? angle : 0.0f;
+            real raw_distance = slot->values50.value[2] * scale;
+            real distance = raw_distance > 0.0f ? raw_distance : 0.0f;
+            real raw_angle = slot->values50.value[3] * scale;
+            real angle = raw_angle > 0.0f ? raw_angle : 0.0f;
             if (slot->timer7c > 0)
             {
                 real fade = (real)slot->timer7c * time->rate * 2.0f;
                 distance += slot->values6c[2] * fade;
                 angle += slot->values6c[3] * fade;
-                g_502120->entries[local_index].value80 = slot->values6c[0];
-                g_502120->entries[local_index].value84 = slot->values6c[1];
+                real value80 = slot->values6c[0];
+                real value84 = slot->values6c[1];
+                s_speed_table_entry *entry = &g_502120->entries[local_index];
+                entry->value80 = value80;
+                entry->value84 = value84;
             }
             function_1544e0(&transform, distance, angle);
             function_142a60(matrix, &transform, matrix);

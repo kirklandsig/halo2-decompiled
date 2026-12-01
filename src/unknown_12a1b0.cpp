@@ -11,6 +11,7 @@
 #include "crc.h"
 #include "unknown_218ac0.h"
 #include "unknown_221810.h"
+#include "unknown_21e230.h"
 #include "unknown_124f90.h"
 #include "vector_products.h"
 #include "bit_vector.h"
@@ -336,6 +337,15 @@ void looping_sound_controllers_synchronize(bool initial_playback)
 
 void function_11bed0(s_location *location, point3f const *point);
 
+// score 80 (was 93): The frameless prologue saves the wrong index register. The spatial query expands and the loop carries an element pointer.
+// Earlier measurement 80 (was 93): the location query 0x11bed0 is still expanded here where retail calls it out of line, and the
+// walk keeps the element pointer where retail keeps a packed datum index; a pool local with the typed stride, the
+// inlined next-used scan and a sign test on the slot index reaches 80 (222 bytes); no one-use local here.
+// Earlier at 93 (was 93): Called location-query boundary and native datum/element homes remain; restore the complete opening executable body.
+// Earlier measurement 93 (was 93): Called location-query boundary and native datum/element homes remain; restore the complete opening executable body.
+// MiniMax G (11-20): no new form, no lower score (93): 0x11bed0 is still expanded here where retail calls it out of line.
+// MiniMax H (11-19): no new form, no lower score (93): the location query 0x11bed0 is still expanded here where retail calls it out of line, and its inline eligibility is fixed in src/unknown_11bed0.cpp, which this lane may not edit.
+// MiniMax I (11-19): no new form, no lower score (93): the location query 0x11bed0 is still expanded here where retail calls it out of line, and its definition is in src/unknown_11bed0.cpp, which this lane may not edit; the one form that reaches 0 needs the redundant `&& data && sound` pointer tests, which the redundant-test ruling rejects. BLOCKED-BY 0x11bed0.
 // MiniMax E (11-15): no new form, no lower score (93): the call boundaries agree with retail's except that 0x11bed0 is expanded here where retail calls it out of line, and its definition is in src/unknown_11bed0.cpp. BLOCKED-BY 0x11bed0.
 // MiniMax D (11-15): no new form, no lower score (93): a hand-written index walk (the pool in a local, the datum
 // index, the 0xd4 stride and data_next_absolute_index_inlined) was measured at 156 (277 bytes against retail's 217)
@@ -344,7 +354,6 @@ void function_11bed0(s_location *location, point3f const *point);
 // MiniMax E (11-16): no new form, no lower score (93): the location query 0x11bed0 is still expanded here where
 // retail calls it out of line, and its inline eligibility is fixed in src/unknown_11bed0.cpp, which this lane
 // may not edit, so the call boundary and the register homes that follow it stand. BLOCKED-BY 0x11bed0.
-// score 93 (was 93): Called location-query boundary and native datum/element homes remain; restore the complete opening executable body.
 // MiniMax C (11-14): no new form, no lower score (93): the location query is still expanded here and the walk still keeps the iterator struct where retail keeps a packed datum index, so the call boundary and the register homes behind it stand; the callee's inline eligibility is fixed in another file.
 // MiniMax H (11-12): no new form, no lower score (93); 0x11bed0 stays expanded in every form tried, so retail's call is not caused by our spelling of it.
 // MiniMax A (11-11): no new form, no lower score (93); the location query (0x11bed0) is still expanded here while
@@ -450,7 +459,7 @@ void function_11bed0(s_location *location, point3f const *point);
 // retail calls it out of line, and its inline eligibility is fixed in src/unknown_11bed0.cpp, which this lane may
 // not edit, so the call boundary and the register homes that follow it stand. BLOCKED-BY 0x11bed0.
 // MiniMax E (11-17): no new form, no lower score (93): the location query 0x11bed0 is still expanded here where retail keeps it out of line, and its definition is in src/unknown_11bed0.cpp, which this lane may not edit (BLOCKED-BY 0x11bed0).
-// score 93 (was 93): unchanged this round: the location query 0x11bed0 is still expanded where retail calls it
+// Earlier at 93 (was 93; a second score line, merged in round 104): unchanged that round: the location query 0x11bed0 is still expanded where retail calls it
 // out of line, and its inline eligibility is fixed in src/unknown_11bed0.cpp, which this lane may not edit.
 // M3 lane 7 r161 (fast with 0x11bed0/0x11be90/0x14a280/0x1d48f0/0x125920/0x1e1500/0x1697c0/0x17c0e0/0x16bc00): round 88's
 // index walk (0x21cf80's spelling) as a guarded do-while 161 (281 B), the same code as the while walk. 0x11bed0 is
@@ -462,19 +471,65 @@ void function_11bed0(s_location *location, point3f const *point);
 // retail calls it out of line, and its inline eligibility is fixed in src/unknown_11bed0.cpp, which this lane may
 // not edit; the one form that scored lower (83) needs a one-use pointer to the call's result, a banned form.
 // BLOCKED-BY 0x11bed0.
-// @retail 0x21a100
+// MiniMax H (11-18), NOT kept (coordinator): a datum walk with a pool local reached 0 only with `&& data && sound`
+// added to the audible test, pointer tests implied by the reads before them that steer LTCG to call 0x11bed0 out of
+// line; the 10-30 redundant-test ruling rejects that form (as lane 3 r166's same match, 11-04). Body back at 93.
 // MiniMax C (11-17): no new form, no lower score (93): the location query 0x11bed0 is still expanded here while retail calls it out of line, and its inline eligibility is fixed in src/unknown_11bed0.cpp, which this lane may not edit, so the call boundary and the register homes that follow it stand; the one form that scored lower (83) needs a one-use pointer to the call's result, a banned form. BLOCKED-BY 0x11bed0.
+// M3 lane 2 r104 (fast with 0x11bed0/0x11be90/0x14a280/0x1d48f0/0x125920/0x1e1500/0x1697c0/0x17c0e0/0x16bc00/0x16bbc0,
+// control 93; 0x11bed0 stays expanded in all nine): round 88's index walk re-measured 161 (281 B); on it the type test
+// and the call inside a static inline helper taking the source 160, taking the sound 161, the same helper as a plain
+// `inline` 160 (the decision is taken after the helper is expanded into the loop, so a helper does not make the site
+// colder); that helper on the native iterator 93 (same code). One step site, `long index = NONE; while ((index =
+// step(data, index)) != NONE)`: through next_sound_datum 88 (207 B: the scan is then a call at the latch too, a
+// shorter body further from retail, aligned 101 as the control), through the real 0x16bbc0 139 (155 B, it stays a
+// call), through an inline step with the inline scan 127 (258 B: the header is not duplicated, so retail's folded
+// first step needs two sites); the real 0x16bbc0 for the first step with the inline scan at the latch 118 (249 B).
+// BLOCKED-BY 0x11bed0's inline decision: with it out of line round 88's walk is retail's code.
+// Skip ineligible entries before each update, update consecutive eligible runs,
+// seek before entry and at the latch, or skip at entry and after updates:
+// element cursor 206/215/227/225; salted datum cursor 311/318/353/355.
+// NOT kept: the additional scan paths increase the score and leave the
+// location query expanded. Original traversal restored.
+// Shared bitmap latch 80, shared entry and latch or inlined entry 126/126,
+// packed entry via pool or sound helper 97/118, sound helper with shared latch
+// 118, and shared bitmap absolute while/for 88/90. NOT kept: the latch ties,
+// and the other forms raise the score without restoring the location call.
+// Absolute slot with signed or sentinel guard 88/90; sentinel guard with pool stride 92; element traversal with pool stride 78.
+// Signed audible interval or separate low and high nibble tests on the typed cursor 83/81, salted cursor 164/167.
+// NOT kept: the pool-stride form gains two points, and the spatial query still expands.
+// M3 lane 6 r239 (fast with 0x11bed0, its other callers, 0x16bc00/0x16bbc0 and the walk siblings; control 80): the type
+// test and the 0x11bed0 call in a new plain helper taking the source, on 0x219d90's walk, 89 (197 B: the walk becomes
+// retail's handle loop, but this /Ob1 file keeps the helper out of line); that helper `static` 89; defined in the location
+// query's /O2 file 160 (281 B: the link expands the helper and then 0x11bed0 at the loop site); `__forceinline` here 160;
+// the /O2-file helper on the current body 80 (same code). Our link expands callees from /O2 files and never from /Ob1 ones,
+// the reverse of retail for 0x11bed0 and 0x16bbc0. Still BLOCKED-BY 0x11bed0.
+// M3 lane 3 r315 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, all MATCH; control 80): the first sound as the
+// latch's conditional expression 80; the latch's sound set by an if 80; the call through a second name for the sound 80;
+// the pool global used directly (no pool local) 80 (same code each); the latch through the called 0x16bc00 123 (170 B).
+// The site is expanded one test level deeper than retail (the inliner's calibration, as for 0x25d740 at 0x261510): the
+// spellings above leave its enclosing tests unchanged, and the forms that add tests are implied ones. Body unchanged.
+// M3 lane 16 r197 (H2M_FAST with 0x11bed0, 0x11be90, 0x14a280, 0x1d48f0, 0x125920, 0x1e1500, 0x1697c0, 0x17c0e0,
+// 0x16bc00, 0x16bbc0, 0x219d90 and 0x219cc0; control 80): retail passes 0x11bed0 its point in EDX and its location in
+// ESI, a link-time register convention, so that function was generated at link time and only declined by the inliner.
+// 0x219cc0's walk 161 (listed); a `for` through record_pool_next_used at both sites 139 (listed); diagnostics, reverted at
+// once (a held form): that with `inline` on 0x16bbc0's definition 98 (236 B: 0x16bbc0 expands, 0x11bed0 still expanded),
+// with `inline` on 0x16bc00 as well 161 (281 B); so retail's expansion of the next-datum function is not what keeps
+// 0x11bed0 a call. The walk with each sound through datum_get_inlined 191 (300 B); the `for` with datum_get_inlined 100
+// (194 B). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
+// @retail 0x21a100
 void looping_sound_update_locations(void)
 {
-	s_record_pool_iterator iterator;
-	iterator.data = LOOPING_SOUNDS;
-	iterator.datum_index = NONE;
-	iterator.index = -1;
-	for (s_type_5ef569 *sound = (s_type_5ef569 *)data_iterator_next_calling(&iterator); sound;
-		sound = (s_type_5ef569 *)data_iterator_next_inlined(&iterator))
+	s_record_pool *data = LOOPING_SOUNDS;
+	long index = function_16bc00(data, 0);
+	s_type_5ef569 *sound = 0;
+	if (index >= 0)
+		sound = (s_type_5ef569 *)data->data + index;
+	while (sound != 0)
 	{
 		if (sound->source.audible == 1)
 			function_11bed0(&sound->source.spatial.location, &sound->source.spatial.position);
+		index = data_next_absolute_index_inlined(data, index + 1);
+		sound = index >= 0 ? (s_type_5ef569 *)data->data + index : 0;
 	}
 }
 
@@ -556,7 +611,7 @@ struct s_looping_track_links
 	char track_index;
 	byte flags;
 	char synch_state;
-	byte unknown07;
+	char unknown07;
 	dword field_8_4;
 	dword permutations;
 	long next_sound_index;
@@ -687,7 +742,9 @@ static inline long track_sound_iterator_next(s_track_sound_iterator *iterator)
 	if (iterator->count > 0 && iterator->index != NONE)
 	{
 		s_looping_track_links *links = &track_sound_get(g_4e637c, iterator->index)->loop;
-		iterator->index = links->next_sound_index != iterator->first ? links->next_sound_index : NONE;
+		iterator->index = links->next_sound_index;
+		if (links->next_sound_index == iterator->first)
+			iterator->index = NONE;
 	}
 	iterator->count++;
 	return iterator->index;
@@ -1239,11 +1296,250 @@ struct s_looping_promotion_table
 void function_126df0(short curve, long new_sound, long old_sound, real duration);
 
 /* fades out every playing sound of a track's ring over a duration in seconds */
+// score 2 (was 0): matched until 2026-11-24, when the ring's shared step became store-then-test (the user's trade:
+// 0x21be20, 0x21b870 and 0x21b0e0 match with it). Left: the two reloads after the 0x12a810 call, ours the first index
+// (`mov ecx, [esp + 0x24]`) then the count (`mov edx, [esp + 0x18]`), retail the count then the first index.
+// M3 lane 14 r154 (reduced image with 0x126df0, 0x12a810, 0x21be20 and 0x21b870; the three ring users MATCH at every
+// run). Cause: the count and the first index both lose their registers across the call and are split around it; each
+// split piece takes the next free candidate number, and the two reloads come out in piece-number order. The free
+// numbers are those of values that died before allocation: the float constant and the duration, the fade's inlined
+// index copy, the step's next-link value and the fade's element. With the old one-store step the next-link value
+// stayed a value of its own, so the pieces were 14 for the first index and 12 for the count; with this step it is
+// merged into the index and its number (21) is handed to the count ahead of 12. Three constants (NONE, zero and the
+// 0xffff mask) are split ahead of the first index and take the first three free numbers; one of those more or less,
+// one short-lived constant or float more or less, or the next-link number freed in another place would give
+// retail's order. Forms on this step, 2 with the same piece numbers unless noted: the promotion pointer, the
+// definition or the playing element unnamed 2/2/2; `short` promotion index 9 (287 B); the flags word named 2; the
+// curve as a conditional expression 2, preset true and cleared under the flag 29; the definition index named 2; the
+// element through the track view 2; the curve cast at the call 2; the index declared ahead of the iterator 2; a
+// const promotion pointer 2; the promotion index unnamed 43; the duration copied to a local 2, read through its own
+// address 2; the promotion accessor written out, with or without its table local 2/2; a named copy of the index for
+// the fade call 2; the iterator built from a named copy of the first index 2; an early-return guard 2; the loop on
+// the step's result with the body's index read from the iterator 2; `long` curve 44; the flag test as a shift and
+// mask (four spellings), as `== 0` or through a bitfield member (two spellings) 2 each; no index local 2; the call or
+// the lookup alone through `iterator.index` 2/2; the index declared in the loop body 2. In the index forms only the
+// fade's index copy moves in the free order, never the next-link number. Later the same round: the curve converted
+// into a named short for the call 2; the promotion index narrowed into a named short for the lookup 9 (287 B), with
+// the named curve 9; the fade call's index or the looked-up index copied from the iterator inside the loop 2/2; the
+// promotion byte named as a char and then widened 2 (each named copy moves one free number, the count's piece stays
+// 21). The shared step with the wrap test in a bool ahead of the store, or with a copy of the index returned ahead of
+// the count step: 2 with the same pieces (0x21be20 and 0x21b870 MATCH); the next link read through `long const &`
+// (from the links pointer or straight from the lookup) 13/13 (0x21b870 7, 0x21be20 10); the compare written `first ==
+// next` 3 (0x21b870 1, 0x21be20 1).
+// Earlier rounds' forms on this step, moved here from the notes of 0x21be20 and 0x21b0e0 when those matched (in the
+// first four paragraphs "this" is 0x21be20, in the last two "this body" is 0x21b0e0):
+// M3 lane 6 r232 (h2m fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870; control 24): the shared step spelled `index = next;
+// if (next == first) index = NONE;` (one helper for all four users) gives this function MATCH and 0x21b870 MATCH, but 0x21bd00 2
+// (its two latch reloads, count then first in retail, come out first then count). On that step, 0x21bd00's score: the step
+// `index = NONE; if (next != first) index = next;` 64 (this 45, 0x21b870 33); 0x21bd00 without its duration pointer 2, with an
+// early return 2, reading `iterator.index` in the body 2, without the guard 96; its parameter or the iterator's count or first
+// field renamed to sort first or last 2 each; the step's two tests nested 2, `NONE != index` 2, `count = count + 1` 2; its body
+// with the header lookup first 55, the curve written at the call 28, the playback lookup folded into the definition lookup 2;
+// 0x126df0's fade-out half with `1000.0f * duration` 2, the curve and start stores swapped 4, the start and end stores
+// swapped 4 (0x126df0 2 each); `__assume(first_sound_index != NONE)` inside 0x21bd00's guard 2; its guard as `NONE !=` 2; the
+// iterator initialised count, index, first 4 (this 2, 0x21b870 2); the iterator laid out count, first, index or first, count,
+// index 3/3 (this 2: only the count slot's displacements move, the reload order stays first then count). Restored.
+// M3 lane 3 r300 (h2m fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870; control 24). On round 232's shared step S1
+// (`index = links->next; if (links->next == first) index = NONE;`: this MATCH, 0x21bd00 2, its count and first-index reloads
+// after the fade-out call swapped), this / 0x21bd00: the compare written `first == next` 1/3; the step as an if/else (`== first`
+// arm NONE) 24/MATCH; the stored field compared 47 (201 B)/71; a whole-sound pointer read twice 47 (208 B)/52; a copy of the
+// index returned ahead of the count step MATCH/2; the wrap test in a bool ahead of the store MATCH/2; an early return in the
+// stepped arm MATCH/2; `count++ > 0` 34/57; the index tested ahead of the count 4/6; the first field typed `dword` MATCH/2;
+// iterator set-up orders index-first-count 2, index-count-first 2, count-first-index 4, first-count-index 4, a chained
+// `index = first = ...` 2 (0x21bd00 each). 0x21bd00 bodies on S1: index declared first 2; the duration pointer inside the
+// guard 2; iterator and index at function scope 2; `short curve` 28; the playing lookup through iterator.index 2; the curve
+// test passed straight 28; the curve as `(flags & 0x400) == 0` 2; the call given `*reference` 2; `char` promotion index 10;
+// the header as an if-set local 43; the playing lookup folded into the definition lookup 2; the promotion read at the
+// curve 2; diagnostics 1-4 dead longs 2 each and 1-3 paren pairs on the curve 2 each (not a phase). 0x21b0e0 305 -> 418 on
+// S1. LEAD, HELD (twin form): S1's step written out by hand in this body (`for (;;)` with the step, then `break` on NONE),
+// the shared helper unchanged: this, 0x21bd00, 0x21b870, 0x126df0 and 0x12a810 all MATCH (check.py --fast too), 0x21b0e0
+// 305 unchanged; not kept, a per-site spelling of the shared step.
+// M3 lane 4 r255 (h2m fast with 0x21bd00, 0x21b870, 0x126df0 and 0x12a810; control 24). S1 re-measured: this MATCH,
+// 0x21b870 MATCH, 0x21bd00 2 (only the latch's two reloads after the 0x12a810 call: retail the count `[esp+0x18]` then
+// the first index from the parameter's home `[esp+0x24]`, ours the reverse), 0x21b0e0 305 -> 418 (so S1 alone also
+// raises that user). On S1: the next index named first (`next = ...; index = next; if (next == first) ...`) 47 (201 B;
+// 0x21bd00 71, 0x21b870 32); 0x21bd00's guard on the iterator's own first field after it is built 0x21bd00 77 (this and
+// 0x21b870 MATCH); the count stepped first (`long count = iterator->count++; if (count > 0 && ...)`) 23 (213 B; 0x21bd00
+// 51, 0x21b870 16). In 0x126df0 (file free this round) the fade-in gain as one conditional expression 37 (205 B;
+// 0x126df0 15). Restored.
+// M3 lane 4 r257 (h2m fast with 0x126df0, 0x12a810, 0x21bd00, 0x21b870 and 0x21b0e0; control 24). Measured ranking:
+// the allocator colours the index ahead of the element, 166 against 144, and the first one coloured takes ESI. 120 of
+// the index's 166 come from the shared step's stepped arm (five references to it in a block that touches six values:
+// the mask and the multiply are done on the index itself); the element has 80 from the stores after the gain's join
+// and 40 from the lookup block. On equal weight the element (created later) would go first, so 22 more for the
+// element or 22 less for the index is the whole difference; one more value referenced in the post-join block would
+// give exactly 164 each. The store-then-overwrite step gives the index 98 (three references in the stepped arm, the
+// lookup done on a copy), which is why this function matches with it. On that step 0x21bd00's two rows are a
+// scheduling tie: its two latch reloads have equal height and come out in the order of their split pieces' numbers;
+// with main's step the count's piece takes the lower free number, with the other step the first index's does
+// (main's next-link temporary keeps one number busy that the other step frees), and no spelling below moves that.
+// Forms: the store-then-overwrite step with the lookup written without the by-value helper MATCH (0x21bd00 2, same
+// code as with the helper), main's step with it 24; on the store-then-overwrite step, 0x21bd00's body with the
+// promotion index unnamed 43, the promotion-table accessor written out without its table local 2, a for loop whose init and
+// step are the next call 116 (318 B), an endless loop with its own exit 2, a do-while around a guarded body 2, no
+// index local outside the loop (a body copy of iterator.index) 2. Main's conditional step with no links local 54
+// (207 B; 0x21bd00 71, 0x21b870 32), with a named next link 54 (same code), with a whole-sound pointer 46 (208 B;
+// 0x21bd00 52, 0x21b870 8, 0x21b0e0 418), the compare written `first != next` 24 (0x21bd00 1, 0x21b870 1), a named
+// next link and no links local 54. 0x21b0e0 with the store-then-overwrite step: 418, aligned rows 167 -> 153. Restored.
+// M3 lane 3 r293 (h2m fast with round 139's sixteen addresses; control 305). With the file's one ring step (the second
+// step spelling is a held twin), round 139's natural parts alone: the sounds array by memset 335; the request's view at
+// 0xa0 305 (frame 0x12c); the pitch through a bounds pointer and `lower` 304; a count local per pitch-range for-init 368;
+// the active bit at each use 442; the char NONE store 426 (1907 B); memset + 0xa0 335, + lower 410, + counts and the bit
+// 442, + the char store 331 (frame 0x128, first +0x39). The shared step itself respelled (`index = next; if (next ==
+// first) index = NONE;`, all four users): 0x21be20 MATCH, 0x21b870 MATCH, 0x21bd00 2 (its latch reloads count and first
+// in the other order), this body 418, with the natural parts 268 (1907 B), 311 without the char store. 0x21bd00's two
+// reloads on that step, 2 unless noted: the iterator's fields in the five other orders 3/2/3/3/3, `0 < count`,
+// `++count`, `count += 1`, the compare written `first == next` 3, a named next 71, the initialiser in three other orders
+// 2/4/2, and three placements of its own locals: none restores its order.
+// M3 lane 5 r238 (h2m fast with 0x21bd00, 0x21be20, 0x21b870, 0x21b940, 0x126df0, 0x128020 and 0x125b40; control 305).
+// The blocker is still the shared ring step: written `index = next; if (next == first) index = NONE;` it gives 0x21be20
+// MATCH, 0x21b870 MATCH, this body 418 and matched 0x21bd00 2 (its latch reloads the first index and then the count,
+// retail the count and then the first index). 0x21bd00 on that step, all 2 (same code): without its address-of line,
+// with an early-return guard, the existing sound_class_definition_get accessor fed a named long index
+// (fed the char read directly 43), no index local (`iterator.index` at both uses), no `__stdcall` keyword; the permuter
+// cannot search it (its reduced image reads 79 for the full image's 2). The step as `index = NONE; if (next != first)
+// index = next;` 452 here (1939 B; 0x21b870 33, 0x21bd00 64, 0x21be20 45). Lane 14 r139's recipe rebuilt on this file
+// with the shared step: 455 (1939 B; aligned 103 exact / 18 register-masked); on it the ring walk with no index local
+// (`while (track_sound_iterator_next(&iterator) != NONE)` and `iterator.index` at both uses) 295 at retail's 1923 B and
+// 535 instructions (aligned 97 / 14: the walk and the approach block are then retail's but for the index in EAX for
+// ECX); with the entry looked up at each use too 358 / 428; the four setup statements in all 24 orders on that form
+// 295..307, none with the mask store ahead of the gains. Not kept: the recipe is a stack of match-only forms.
+// M3 lane 3 r308 (h2m fast with 0x126df0 and 0x12a810; this body reads 87 without them). The two reloads tie in the
+// scheduler (equal height and successors) and follow their split pieces' numbers. The split pass takes NONE, zero and
+// the 0xffff mask, then the first index, then the count, and hands out free numbers in the order 4, 19, 15, 14, 21,
+// 12, 22 (19 and 15 are the duration and the 1000.0f constant). So the first index gets 14 and the count 21. One
+// split value more or fewer below the count, or one float or dead value more or fewer ahead of 14, would give
+// retail's order. Forms, 2 unless given: the definition through the existing sound_definition_get 2 (same code), with
+// the playing element unnamed 2, with no index local (`long index = iterator.index;` in the body) 2; the promotion lookup
+// through the out-of-line 0x221810 116 (236 B, a call); `long index = NONE;` 2 (removed before allocation).
+// M3 lane 4 r261 (fast screen with 0x21be20, 0x21b870, 0x126df0, 0x12a810 and 0x21b0e0; control 2). The allocator's
+// split pass: the integer candidates numbered below the first index are the NONE, zero, 0xffff and 0x80 constants; the
+// pieces draw numbers in candidate order from the freed list 4, 19, 15, 14, 21, 12, 22 (19 and 15 are the float
+// duration and 1000.0f), the 0x80 constant draws none, so the first index gets 14 and the count 21. Forms, 2 unless
+// given: 0x126df0's fade-out arm with a named `long milliseconds` 2 (0x126df0 MATCH); 0x126df0 with one sound pointer
+// declared at its top for both arms 2; its fade-out gain named ahead of the lookup 64, the lookup after the gain call
+// 64 (0x126df0 45 each); one milliseconds local at 0x126df0's top for both arms 2 (0x126df0 52, 0x21be20 63); the
+// definition through sound_definition_get with its promotion_index field 2 (same code). Diagnostics: the call's
+// duration `* 1.0f` 2, `* 2.0f` 26 (294 B), `(real)(double)duration` 2. All restored.
+// M3 lane 3 r310 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870; control 2). The integer pieces draw from
+// the numbers no integer candidate holds: the dropped AND-1 constant of the curve test (4), the two float
+// loop-invariant loads (19 the 1000.0f constant, 15 the duration), then 14, 21, 12, 22. 1000.0f as a file-scope named
+// constant in 0x126df0 2 (same pieces: it folds); the iterator set-up as the for-init 2. The ring step as one
+// conditional expression (`index = next == first ? NONE : next`, either compare) gives this function MATCH and
+// 0x21b870 MATCH but 0x21be20 24 (its index and element pointer swap ESI and EDI: the allocator ranks the index 166
+// against the element's 144, 120 of it from five index references in the stepped block; a forced-ranking search
+// gives a byte match with the index at 143). On that step: a named next with no links local 71 (0x21be20 54,
+// 0x21b870 32), as an if/else 71, with the links local kept 71; `first == next` 1 (0x21b870 1, 0x21be20 24); the
+// if/else step re-measured 0 (0x21be20 24); 0x21be20's element named ahead of its state test 24, its state test as
+// an early `continue` 24; 0x126df0's fade-in end time named 24. 0x21be20 needs one more candidate referenced in its
+// post-join store block (164 each, the element then wins the tie) or 22 fewer index points. All restored.
+// M3 lane 1 r170 (h2m fast with 0x21be20, 0x21b870, 0x126df0, 0x12a810 and 0x21b0e0; control 2; 0x126df0's file was held
+// by another lane, so only this body was respelled): the curve as `(flags & 0x400) != 0x400` 22 (293 B); const
+// definition and promotion pointers 2 (same code); a `dword` index 85 (298 B); the curve as `== 0 ? true : false` 2
+// (same code); the definition looked up by `(word)` index 49. By the free-number reading above, the order flips if the
+// curve's dropped AND-1 constant or the fade's index copy were not freed ahead of the first index.
+// M3 lane 7 r232 (h2m fast with 0x126df0, 0x12a810, 0x21be20 and 0x21b870; control 2). The two reloads are an equal
+// height tie in the post-call block and come out in code-generation order (first index, then count). The split pass
+// draws pieces for NONE, zero, 0xffff, the first index, the count, then the two hoisted global loads; the 0x80 constant
+// draws none. Forms: const-qualified parameters 2; the curve as a `short` from `? 0 : 1` 28; the promotion index named
+// `class_index` 2; the ring index named `sound_index` 2; the curve as `(~flags & 0x400) != 0` 4. Diagnostic: five, six or
+// seven dead longs 2 each (no symbol-count phase).
+// M3 lane 3 r316 (fast screen with 0x21be20, 0x21b870 and 0x126df0, MATCH each time; control 2). The split pass draws
+// pieces in candidate order (NONE, zero, 0xffff, the 0x80 constant drawing none, the first index, the count) from a free
+// list topped by the dropped AND-1 constant and the two float loads, then the last two numbers freed before allocation
+// (14, then 21); the reloads follow the pieces, so retail's order needs the fourth entry above the fifth. Forms: `short
+// curve` 28 and the curve passed straight 28 (both listed, re-measured); a const playing element 2; the iterator as an
+// aggregate initialiser `{ first, first, 0 }` 2 (first index 15, count 21); the walk on the step's result with
+// `iterator.index` at both uses 2 (15/21); the duration copied to a local at the call 2; 0x126df0's parameters named
+// `new_sound`/`old_sound` 2; the playing element named `sound` 2. All restored.
+// M3 lane 6 r252 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run; control 2). The second
+// split pass splits NONE, zero, 0xffff, the 0x80 constant (no piece), the first index, the count and the two table
+// globals, in that order. Forms: the curve in a `byte` local 2; `bool const curve` 2; the promotion index passed without
+// its `(short)` cast 2 (same code each); the iterator built ahead of the guard 77; diagnostic: the lookup chain in an
+// inline helper returning the curve 161 (191 B). All restored.
+// M3 lane 12 r198 (h2m fast with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2): an unread
+// trailing `long` parameter passed 0 at both calls 2 (0x21a250 597 unchanged), the same parameter leading 2; the promotion byte as a typed `char`
+// field at +2 of the playback definition (0x21c400 MATCH) 2, the same field passed straight to the class lookup 43;
+// the curve as `!TEST_FIELD_BIT((flags >> 10) & 1)` 2 and `!TEST_FIELD_BIT(flags & 0x400)` 2. The split list read
+// again: free numbers 4, 19, 15, 14, 21, 12, 22, pieces for NONE, zero, 0xffff, then the first index (14) and the
+// count (21); one free number or one split constant ahead of them more or fewer gives retail's order. All restored.
+// M3 lane 5 r257 (h2m fast with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2). The split
+// pass marks the 0x80 constant of the flag set too, but it draws no piece (it is referenced only in the store block);
+// so the pieces stay NONE, zero, 0xffff, first index, count. Forms, 2 each (same code): the iterator laid out index,
+// first, count (the count keeps its slot); `register` on the walk's index; the curve as `(bool)(~(flags >> 10) & 1)`;
+// the playing element declared at the guard's scope and assigned in the loop; all five loop-body locals declared at
+// the guard's scope and assigned in the loop. All restored.
+// M3 lane 8 r250 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run; control 2). Reading of the
+// split pass: the pieces are handed out in candidate order from a free list whose fourth and fifth entries are the last
+// two values freed before allocation, the inlined fade's index-parameter copy (freed last) and the step's next-link
+// value (freed just before it); the first index takes the fourth, the count the fifth (21, the next link) in every
+// natural form, so retail's order needs the copy numbered above the next link. Forms, 2 unless given (first index /
+// count pieces): the playing element through the existing track_sound_get 2 (14/21; the count renumbered); the
+// definition through sound_definition_get with the record's promotion_index field 43, through sound_definition_get
+// with the char read 2; the fade given `iterator.index` 2 (15/21); the walk on the step's result with the index read
+// from the iterator in the body 2 (15/21); all 22 combinations of those four 2 or 43, the count 21 in each; the
+// duration through a `real const *` to the parameter 2 (13/21); the curve as `== 0 ? true : false` 2; the definition
+// index as `(word)` 49; in 0x126df0's fade-out arm (MATCH each) the gain, the milliseconds or the index in a named
+// local 2 each (removed before numbering, like every named copy here). Diagnostics, reverted at once: a volatile read
+// of the duration at the call 49 (298 B; first index 21, count 11: the copy is then numbered above the next link);
+// `duration + 0.0f` 2 (folded; 13/21); an unrelated volatile local 19 (numbering unchanged, 14/21); a second fade call
+// with NONE for both sounds 2 (folds; 13/21). Restored.
+// M3 lane 12 r202 (h2m fast with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2; first index /
+// count pieces): the promotion index as a `char` local passed straight to the lookup 10 (14/21, code changes at +0xc);
+// the curve as a `short` set by `(flags & 0x400) ? 0 : 1` 28 (15/21); the guard as an early return 2 (14/21); the
+// playing element unnamed, its definition index read inline 2 (14/21); the curve passed with a `(short)` cast 2 (14/21).
+// Split reading: the second split pass marks three constants, an unpieced one (the 0x80 constant), the first index, the
+// count and two others; any one-step shift ahead of the first index (one float split fewer, one constant piece fewer,
+// or the 0x80 constant drawing a piece) gives retail's order. All restored.
+// M3 lane 14 r171 (fast screen with 0x21be20, 0x21b870, 0x126df0, 0x12a810, 0x21b0e0 and 0x127e20, MATCH each run; control
+// 2): the promotion index bound as `long const &` to its widened read 2; the curve bound as `bool const &` 14; the
+// playing, definition, promotion and curve lookups in an inner block that leaves only the curve live at the call 2;
+// the playback's definition index bound as `long const &` and used for the definition lookup 2; the index declared
+// ahead of the iterator with the loop test written `NONE != (index = ...)` 2. All restored.
+// M3 lane 11 r184 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2): the two
+// loop pieces are the uncoloured first index and count, reloaded at the latch in piece order. Forms, 2 each (same
+// code): `__assume(index != NONE)` at the loop body's top; the fade's duration through a `real const &` bound at the
+// guard; the walk's index declared `= NONE`; the iterator built in a `for` initialiser with the step in its test; the
+// playback definition pointer const-qualified. Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2). A
+// forced-ranking search over the scheduler gives a byte match with one decision: the count's latch reload raised from
+// height 2 to 3 (or the first index's lowered from 2 to 1); the two reloads tie at height 2 and come out in node
+// order. The conditional ring step re-measured: this MATCH, 0x21b870 MATCH, 0x21be20 24 (its index ranks 158 against
+// the element's 152: +120 from the stepped block, the element +84 from the post-join store block with seven
+// candidates referenced, so one more candidate there would give 164 against 156; 0x21b0e0 not re-measured). On that
+// step 0x21be20's state test through track_sound_get 24, that pointer named 24, the walk as a `for` with the set-up in
+// its initialiser 24, the loop on the step's result with `iterator.index` at both uses 24, a body copy of
+// `iterator.index` 24. On main's step: the promotion flags' bit 10 as a one-bit field overlaying the flags word, read
+// `!field` 2, through TEST_FIELD_BIT 2, as `field ? false : true` 2, as `field == 0` 2 (same code each); the promotion
+// index as a `short` local passed straight 9 (287 B). Restored.
+// M3 lane 13 r176 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run unless noted; control 2).
+// Split pass re-read: it marks NONE, zero, 0xffff, the 0x80 constant (no piece), the first index, the count and two
+// globals and draws pieces from the free list 4, 19, 15, 14, 21, 12, 22, where 4 is the single-block AND-1 constant
+// (dropped after the first pass), 19 and 15 the two float loop-invariant loads (freed by the float pass) and the rest
+// values removed before allocation; the first index draws the fourth and the count the fifth. Forms: the curve preset
+// true and cleared by an `if` 29 (listed, re-measured); the fade's index through a `(long)(dword)` round trip 2; the
+// curve from the flags word's high byte (`& 4`) 28; the curve declared with the iterator and assigned in the loop 2;
+// the duration in a `real const` local in the guard 2; the fade's NONE as `(short)NONE` 2; the walk as a first step,
+// an `if` and a do-while on the step 116 (318 B); in 0x126df0's fade-out arm the flag bit set directly 8 (0x126df0 6),
+// an early `return` for NONE 2, the flags address in a named pointer 2, the gain in a named local 2, the end-time
+// store ahead of the start-time store 4 (0x126df0 2), the time through a double product 13 (0x126df0 9). Diagnostic
+// (reverted): a file-local identity inline around each of twelve values (the fade's four arguments, the playing
+// lookup's index, the promotion index, the set-up's first index, the guard, the three looked-up pointers and a doubled
+// identity on the fade's index) 2 each, same code, so a by-value inline copy is gone before the allocator numbers
+// anything. Body unchanged.
+// M3 lane 5 r266 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2). Split pass
+// re-read: the pieces go NONE 4, zero 19, 0xffff 15, first index 14, count 21, from the free numbers 4, 19, 15, 14, 21,
+// 12, 22; four numbers lie above the next link's 21 (the dropped AND-1 constant, the two float loads and the fade's
+// index copy) and three constants draw ahead of the first index, so one number fewer or more above 21, or one piece
+// more between the first index and the count, gives retail's order. Forms: the fade-out half of 0x126df0 written in
+// place on the loop's element (no index copy), with the flag through 0xbfe40, 32 (first difference +0xc: the element
+// and the table global trade registers), with the flag as `|= 0x80` 34, through this file's own view of the element as
+// the track restart code below writes it 16 (first difference +0xbb); three more unread long parameters after the
+// first index, passed at both calls, 2 (same code: unread parameters get no number); the walk's index as a `long &`
+// bound to the iterator's index with the loop on the step's result 2 (same code). All restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
-	/* retail keeps duration on the stack */
-	real const *reference = &duration;
 	if (first_sound_index != NONE)
 	{
 		s_track_sound_iterator iterator;
@@ -1254,139 +1550,15 @@ void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 			s_sound_playback *playing = SOUND_PLAYBACK_GET(index);
 			s_looping_playback_definition *definition = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
 			long promotion_index = (char)definition->unknown02[0];
-			s_tag_header *header = g_4e034c->header ? g_4e034c->header_alt : NULL;
-			s_looping_promotion_table *promotions = (s_looping_promotion_table *)g_4e3b44[header->datum_index & 0xffff].bytes;
-			s_looping_promotion *promotion = &promotions->entries[(short)promotion_index];
+			s_looping_promotion *promotion = (s_looping_promotion *)sound_class_definition_get((short)promotion_index);
 			bool curve = !(promotion->flags & 0x400);
 			function_126df0(curve, NONE, index, duration);
 		}
 	}
 }
 
-// score 24 (was 24): retail's code is this loop with 0x126df0 inlined (its fade-in half); the
-// index and the element pointer have ESI and EDI the other way round. Earlier: the state load was
-// folded before the element pointer was formed and the final looping store was scheduled early;
-// pool at each use 66; count declared first 66; count renamed 66; state guard 66;
-// plain for 66; iterator record 66; count-first iterator record 66; flag mask 66;
-// shared iterator helper reading the next link at each use 64; the shared iterator record
-// (first, index, count; next link read at each use) 35 (kept).
-// playing at function scope, const playing, reversed state comparison, pool declared after
-// the iterator, index before the iterator and looping before the duration store 35 each;
-// conditional fade gain and named fade-gain result 37 each; getter repeated for the final store 81.
-// Consistent per-use element receivers 94; canonical iterator for 59; both 113;
-// canonical iterator continue 35; curve after endpoints 35; computed endpoint first 35;
-// native word flag store 35; native word flag test/store 25, plain confirmed at 207/210 bytes.
-// Element/state fold and early flag store remain.
-// Native iterator-index receiver: word mask/shifted bool/bitfield/zero-first
-// 25/35/35/30; the same with force-inline getter 25/35/35/30.
-// Element formation and final flag-store schedule remain.
-// Native word flag snapshot inside/before state with mask and first/last publication 75 each;
-// boolean extraction under each lifetime/publication 82 each. Restored.
-// Round 73: the bitfield looping test (retail's shr/test) 35; the flag set through 0x0bfe40 (retail's
-// store order) 35; the state tested through the getter and the element taken in the branch 24; the
-// 0x126df0 call with the state tested through this file's getter 42, through the callee's own
-// SOUND_PLAYBACK_GET 24 (kept); then a one-use sound local, index first, iterator index, pool local,
-// NONE-first loop test, `2 ==`, `index = NONE` and the state read through iterator.index 24 each.
-// Round 15: convention already retail's (EBX, ret 8); `continue` on state != 2, early return,
-// iterator fields index-first, iterator/both at function scope 24 each. Compile-only with a
-// forced-inline 0x126df0 copy gives retail's index EDI/element ESI when the count gets EBX;
-// with the first index in EBX (LTCG) ours swaps them.
-// Round 57: aggregate iterator initialization 24; first-initialized index 24; iterator pointer 50;
-// index declared after initialization 24; first-next while/do-while 64/64; current-index rename 24;
-// named state predicate 24 (one-use local, restored). Plain checks throughout; original body restored.
-// Lane 18 round 15 (fast with 0x126df0, 0x12a810 and the matched siblings; it reproduces 24): 0x126df0's
-// fade-in gain as a ternary 37 (0x126df0 15); one `sound` local shared by 0x126df0's two halves 24; the
-// iterator's next link tested `== first ? NONE :` 24; both iterator helpers __forceinline 24, only the
-// next helper 24; a __forceinline declaration of 0x126df0 in this file 24. Diagnostic: without the state
-// test the first index leaves EBX for the stack and the index takes EDI (48), so the conditional arm
-// weighs into the tie. A 600 s fast annealing permuter run: 64 tries, none below 24 (its reduced image scores the
-// original 57, so it cannot see this tie).
-// Round 58: a bool-returning next with the body reading iterator.index 24; the same with a `long index` copy in the
-// body 24; the element pointer at function scope 24; the first index copied to a local 24; the register parameter
-// second / last (stack order unchanged) 24/24; a pointer to the state field 24; the element as a reference 24; a
-// pointer to iterator.index 24; next as `long next` with a test, as a double store, as a one-read local 49/47/54 (207/201/207
-// bytes; 0x21b870 32, 0x21bd00 71). Diagnostic, not keepable (0x126df0's body written out): an element local tested and used in
-// the loop gives retail's index EDI/element ESI but folds the state load (`mov al, [esi + edx + 2]; add esi, edx`) 35 (211
-// bytes), six other element spellings 35; the test through the macro with that local 24 (index ESI again).
-// A private next with pointers to the iterator's count/first/both 24/24/24, to its index (alone or with the others) 50 (212 bytes).
-// Round 142 (fast with 0x126df0, 0x12a810 and 0x21bd00): the state in a two-use char local 24; `long curve` with a cast at the call
-// 24; the state through the pool's data directly 24; `iterator.index` as the call's argument 24; `continue` with an element local 24;
-// for-loop init and step 64; a duration test ahead of the state 66; 0x126df0 with a time local 24 (0x126df0 still matches), with a
-// gain local 29 (0x126df0 50). Other address lists on --fast give 69 here, so keep that list.
-// An inline fade-in helper taking the element pointer, called with a named element local: all registers retail's, 35 at 211 bytes,
-// only the state read left (`mov al, [esi + edx + 2]; add esi, edx; cmp al, 2` for retail's `lea esi, [edx + eax]; cmp byte ptr [esi + 2], 2`);
-// the same 35 with an embedded assignment, state in a char or long local, `2 ==`, a cast of this file's getter, a predicate helper, the element
-// at loop scope, a byte cast, an index guard ahead or around the state test, `continue`, a flag read first, a second view, the state test
-// inside the helper. With the state read through the macro the element is a CSE temp again: 24 at 210, with or without the local.
-// Round 108: only iterator construction forced inline 24; an ordinary inline provider declaration 24; the iterator's
-// element getter forced inline 24; a comma-separated assignment/test condition 24; an empty-step for 24; index declared
-// before the iterator 24; an unsigned index 47 (215 bytes); the provider call in its own lexical block 24. The matched
-// provider, gain query and both iterator siblings stayed matched. Original body and declarations restored.
-// Round 89 (m3 lane 12, fast with the same list): the ESI/EDI tie follows element against index weight: a volatile local reading a field through
-// the macro in the arm (diagnostic, reverted) 62 (226 bytes, unchanged order), two 58 (231 bytes, index EDI and element ESI as retail), one ahead of
-// the state test 73 (229 bytes, unchanged); a volatile copy of the index 44 (214 bytes, unchanged). The state test written twice 24 (it threads
-// away before the tie). A force-inline fade-in helper taking the index in place of the 0x126df0 call 24. Iterator fields set here in place of
-// its helper: first then index from first 24, count first 25, index then first from index 24. In 0x126df0: every field through the macro 132
-// (134 bytes; 0x126df0 82), the gain stores 74 (0x126df0 76), bit test and flag store 80 (0x126df0 72), one gain store with a ternary 37 (0x126df0 15).
-// Round 169 (lane 4, fast with the same list; 0x126df0's file was off limits): duration or curve read once through
-// its own address 24/24; the iterator set up ahead of the NONE guard 58 (205 bytes); the guard folded into the loop
-// condition with the iterator set up unconditionally 58 (205 bytes); the state compared as an unsigned byte 24.
-// Round 71 (lane 14, fast with the same list; both builds already `ret 8`): the loop index renamed sound_index, z_index or
-// a_index and the iterator renamed 24 each; an element local in the body tested and the call kept 24; the element local
-// declared at function scope 24; the state in a one-use byte local 24; the state test through an inline predicate 24.
-// Matched 0x21bd00 gets retail's index EDI / element ESI with a named element that is also read before the inlined call.
-// Round 79 (fast, `ret 8` in both builds): the next helper reading the index into a local and storing it once 64 (205
-// bytes; 0x21bd00 54); the body reading `iterator.index` with no index local 24; the state through this file's
-// track_sound_get view 24, as a named view pointer 24, `long index = NONE;` at the function top 24 (all same code).
-// Round 222 (m3 lane 3, fast with the same list): the state test moved into the call as `state == 2 ? index : NONE` 24; a
-// 32-form screen of iterator or index declared first x no element local or a named element local x `if` block or early-return
-// guard x macro or track-view lookup x `index` or `iterator.index` at the lookup and the call: 24 in all 32 (same code).
-// Round 148 (m3 lane 8, fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870, all matched each time): the iterator's index set
-// from its first field 24 (round 89's form again once inlined); the next link test as if/else stores 24; const parameters 24;
-// both iterator helpers taking the iterator by reference 24; 0x126df0's fade-in half setting the fading bit directly in place
-// of the 0x0bfe40 call 25 (0x126df0 5); a const links pointer in the next helper 24. Diagnostic re-measure: the forced-inline
-// fade-in helper on a named element 35 at 211 bytes (index EDI, element ESI as retail; the offset is computed in the element's
-// register, `mov esi, edi; and; imul; mov al, [esi + edx + 2]; add esi, edx`, where retail forms it in EDX and `lea esi, [edx + eax]`);
-// the element formed offset first, `(index & 0xffff) * size + data`, the same code (35).
-// Round 110 (m3 lane 16, fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870, all matched each time; both builds `ret 8`,
-// retail's caller 0x21a250 pushes duration then curve and loads the first index into EBX, the declared order): a true
-// `__assume(index != NONE)` at the top of the loop body 24; `register` on the index 24; the iterator laid out index, first,
-// count (count's frame home unchanged) 24; diagnostic, 0x126df0's fade-in `sound` renamed to sort before every index name
-// 24 (0x126df0 still matched; reverted); a true `__assume(first_sound_index != NONE)` inside the guard 24. All the same code:
-// neither facts, layout order nor local names move the ESI/EDI tie. The layout swap may repeat round 15's "iterator fields
-// index-first" and the rename repeats the closed names dimension; no untried natural source form was found this round.
-// Round 237 (m3 lane 3, fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870, all matched each time; both builds `ret 8`):
-// the state test and the 0x126df0 call in a forceinline function taking the index (its parameter a copy of the loop's
-// index) 24, that function plain inline 24; a body-scoped copy of the index for the test and the call 24; an endless
-// loop with its own exit 24; the loop test on the next call's result with the body's index read from the iterator 24.
-// All the same code: a second name for the index does not split its weight, and the element stays the lighter value.
-// M3 lane 16 r117 (fast with 0x126df0, 0x12a810, 0x21bd00, 0x21b870; `ret 8` and 210 B in both builds): the state
-// lookup's index read as `*(long const *)&iterator.index` 24, the same read for the 0x126df0 call 24 (the iterator is fully
-// promoted, so 0x151b80's second-read lever has no load to split); a const element local 24 (same code); diagnostics: the
-// call given `iterator.first` 80 (228 B), the index as the fade-out argument 62 (187 B).
-// M3 lane 7 r165 (fast with 0x126df0, 0x12a810, 0x21bd00, 0x21b870 and 0x21a250; control 24): in the shared next helper,
-// the count's increment folded into the test as `count++ > 0` 45 (211 B; 0x21b870 29, 0x21bd00 57); the index tested
-// ahead of the count 27 (the two tests swap, the tie stays; 0x21b870 4, 0x21bd00 4); the two tests nested 24 and
-// `++iterator->count` 24 (same code); this function declared `__stdcall` 24 (same code). Helpers and body restored.
-// Round 91 (m3 lane 15, fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870, all matched each time; both builds
-// `ret 8`): the iterator's two helpers as member functions (begin/next) at all four users 24 (0x21b0e0 305 unchanged);
-// that with a named element local tested and the call kept 24; the loop on `next() != NONE` with the body reading
-// `iterator.index` and an element local 24; the iterator built by a constructor in its declaration in both fade
-// functions 24; the index declared in the for statement 24. Diagnostic: a probe global store of 0, 1, -1 or 2 at entry
-// leaves the element in EDI.
-// M3 lane 5 r190 (fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870, all matched each time; `ret 8` and 210 B in both
-// builds): two unused leading parameters (the looping sound and the track index, the caller passing them) 24 (LTCG drops
-// them; 0x21a250 unchanged); the call under a redundant `index != NONE` 24; the outer NONE guard dropped (the iterator
-// yields NONE first anyway) 72 (194 B). Diagnostics: a store in an `else` arm of the state test 50 (221 B) and the next
-// helper without its index test 55 (205 B) both leave the index in ESI, so one use more or less does not flip the tie.
-// The permuter refuses it (its reduced image scores 57 against the full 24, with or without the four contexts).
-// M3 lane 5 r193 (fast with 0x126df0, 0x12a810, 0x21bd00 and 0x21b870, all matched each time; `ret 8` and 210 B in both
-// builds): the index as a `long const &` bound to iterator.index with the loop testing the next call's result 24 (same
-// code). Diagnostics with a forceinline fade-in helper taking the element (0x126df0's first half written out, not
-// keepable): the element as a `*const &` bound to the macro's rvalue 35 (211 B), from a named pool-data local 35, as an
-// `s_sound_playback &` passed to a reference-parameter helper 35, declared at function scope 35. All keep retail's
-// registers (index EDI, element ESI) with the state load hoisted above the element's add (`mov al, [esi + edx + 2];
-// add esi, edx`): the offset is computed in the element's register whenever the element is a named variable.
+// Matches (2026-11-24) with the ring step stored and then tested; with one conditional store the index and the
+// element pointer take ESI and EDI the other way round (24).
 // @retail 0x21be20
 void looping_sound_fade_in(long first_sound_index, short curve, real duration)
 {
@@ -1431,6 +1603,7 @@ struct s_looping_detail_request
 	vector3f offset;
 	byte unknown68[0x8c - 0x68];
 	short tracking_data_size;
+	byte unknown8e[0xa0 - 0x8e];
 };
 
 // MiniMax I (11-16): no new form, no lower score (110): retail calls the first-player query 0x14dde0 out of
@@ -2024,381 +2197,16 @@ bool function_21c190(s_type_5ef569 *sound, s_type_06b94f *track, long sound_inde
 }
 
 long function_125f70(long definition_index, s_looping_detail_request *request, long *reason);
-// MiniMax I (11-16): no new form, no lower score (305): the frame is still 0x11c against retail's 0x128 - this
-// file's view of the detail request stops at 0x90 where retail's play state is 0xa0 - and retail still keeps the
-// playback pointer in EDI where ours keeps it in a stack slot; extending the request's view to 0x9c gives 301, a
-// gain of four that the keep bar drops, and to 0xa0 it overshoots the frame by four bytes.
-// MiniMax D (11-15): no new form, no lower score (305): the pitch bounds read through a pointer to the pair (as retail does, `lea ..+8` with the lower short at +0 and the upper at +2) measures 305 on its own, and the parenthesised pitch sum that adds the playing pitch before the lower bound (retail's order) measures 418 in the plain build and 478 in the reduced one, because naming the pair flips the gain approach's add and shifts every later row; both are reverted and the body stands.
-// MiniMax C (11-14): no new form, no lower score (305): the detail request's view still stops at 0x8e bytes; extending it to 0x9c gives retail's frame of 0x128 and scores 301, under the keep bar, and to retail's 0xa0 bytes it is four bytes over again.
-// MiniMax H (11-14): no new form, no lower score (305): the frame is still 0x11c against retail's 0x128, the
-// playback pointer is still in a slot where retail keeps it in EDI, and the pitch-range counts are still read once
-// into a stack slot; the permuter's search over the body reached 304 in its first try before it was stopped at its
-// time limit.
-// MiniMax E (11-16): no new form, no lower score (305): the frame is still 0x11c where retail's is 0x128, because
-// retail holds the sound play state in the frame and this file's view of the detail request stops at 0x90; the
-// form that gives the request 0x125f70's full 0xa0-byte tail measures 305 again with a 0x12c frame, so it is
-// not kept; the playback pointer, the definition, the ring homes and the pitch-range counts still differ.
-// MiniMax S (11-16): score 305 (was 305): no new form; the length 1923 agrees but this build's frame is 0x11c
-// against retail's 0x128, so every stack slot is off by 0xc from the first store on; the missing locals are what
-// keep the two apart.
-// score 305 (was 305): the frame is 0x11c where retail's is 0x128, because the 0xa0-byte sound play
-// state is passed on (this file's view of the detail request stops at 0x90); retail also keeps the
-// playback pointer in EDI where ours keeps it in a slot, and reads each pitch-range loop's count
-// once into a stack slot. The definition, index and ring homes still differ.
-// MiniMax G (11-06): no new form, no lower score; the first difference is at +0x2, where retail stores the
-// outer datum index at +0x14 and this build stores it at +0x1c, and the frame is 0x11c against retail's 0x128.
-// MiniMax E (11-11): no new form tried, no lower score (305 in the plain build, 479 in the reduced one,
-// whose frame is 0x118 against retail's 0x128): the frame is still short of retail's because the 0xa0-byte
-// sound play state is passed on, retail still keeps the playback pointer in EDI where ours keeps it in a
-// slot, and each pitch-range loop's count is still read once into a stack slot; the mask-bit and gain-copy
-// forms tried this round (467, 491) are worse and are reverted, so the body stands.
-// MiniMax E (11-05): no new form, no lower score.
-// At 307: extending the detail request to retail's 0xa0 bytes (the callee 0x125f70
-// reads it as a 0xa0-byte play state) makes the frame 0x12c, four over retail's 0x128, and the
-// Earlier header detail: does not move; the homes differ by 4, 8, 28 and 36 bytes, so ours is not a shift of
-// retail's layout: the original body is restored.
-// Lane 14 r57 (plain, from 305): the range gain through the existing decibels_add 432 (1939 bytes); track_definition
-// renamed 305 (no slot moves); the two arrays declared at the update block's top 419 (and they would be filled
-// on every pass); the replacement lookup and creation given the definition_index local 429 (1908 bytes; retail
-// holds the definition index in EBX across the find call but reads it from the record); sounds filled by memset
-// alone 306.
-// Lane 18 round 14: approach_126660 now takes (value, delta, maximum) and forms the lower bound
-// itself, as every caller passed `0 - maximum, maximum` (0x1269f0 matched with it): the gain
-// step's call 307 -> 305 (plain).
-
-// MiniMax H (11-12): no new form, no lower score (305); the sound-event block's gain sum and the two getter stores are unchanged.
-// MiniMax B (11-11): no new form, no lower score (305): retail folds the pair's +8 into the lea that forms its
-// address and reads the two words at +0 and +2, ours forms the element base and reads them at +8 and +0xa; the frame
-// stays 0x11c against retail's 0x128.
-// Earlier: frame 0x128 matched with the stop helper out of line;
-// index homes, definition register and ring traversal still differ.
-// Separate noinline declaration 501; wide selection full 502 (reduced 315);
-// reduced control 429; indexed tracks 495; loop pool 427; ring pool 429; all pools 427;
-// indexed fills 389; shared lower pitch 427; array creation order 430; early ring plus wide selection 315.
-// Reduced-only improvements restored; the full image did not validate the width gain.
-// Round 235: request/ring/seed lexical lifetime subsets and entry request with both,
-// eight reduced ties at 461; unchanged reduced control 461 (frame 0x124, fade callee caveat).
-// Complete executable body restored; ordinary frame/index homes remain 501.
-// Round 185: Outer/track index, range arrays/mask and ring/seed/count role-name groups, seven
-// subsets and alternate complete lexical order: reduced 461 each. Original names, executable body,
-// existing call boundaries and all field observations restored.
-// J185: direct range bounds full 469; with indexed tracks and consistent pools full 457 kept.
-// Reduced control 429; clamp/real table/both 429/451/451; bounds with clamp 384, with real table/both 494/494;
-// native outer iterator 514. On bounds: indexed/selection/both 373/476/469; pools/indexed+pool/selection+pool/all 369/358/474/460.
-// On 457, activity Boolean/previous byte/range-word subsets 476/481/398/494/527/492/527; long previous with both 536.
-// Width and producer tails restored; original calls, selected type and arithmetic grouping retained.
-// Round 189: Full control 457, reduced control 358. tag at each use 533f; playback at each use 494f; direct
-// track definition 478f; class at each use 476f; tag and class 537f; ring for 358f; header memset 457f; all tags
-// with ring for 566f.
-// Original body retained; frame 0x11c versus 0x128 and index/tag/ring homes remain. No reduced-only gain selected.
-// Round 421: track/detail count snapshots and shared range ordinal, seven subsets:
-// reduced 513/510/474/401/407/520/474; all with full-width selection 511. Reduced
-// control 521/1908 differs from full 457/1923. Shared ordinal plain 457 (tie);
-// all executable forms restored. Frame and index/range/ring homes remain.
-// Lane 13 round 24 (previous note 457, was 457): the gain step through the existing approach_126660 (moved with
-// PIN_126660 into include/unknown_124f90.h; retail's clamp-plus-gain adds) 307 (kept). Before it, the request view
-// given its full 0xa0 bytes 455 (frame 0x12c). On 307: the pitch bounds through a bounds pointer with a named lower
-// bound 306; with the 0xa0 request 306; one pitch-range count local 370 (playback moves to EDI); the count in each for
-// 365 (frame 0x138); the entry gain through decibels_add 433.
-// Lane 5 round 113 (previous note 307, was 455; plain): the second pitch-range loop bounded by a count local read
-// between the loops 377 (frame 0x128 as retail, first difference +0x39, playback in EDI as retail, aligned 144 of 535
-// against 168; the scalar slots come out permuted and the iterator index and `active` spill); with the 0xa0 request
-// 380; the count in the second for's init 377; the count declared before the 0x2000 test 377; one count local bounding
-// both loops 462 (1939 bytes).
-// Round 254: Reduced shared full request type with no/first/second/both long range counts,
-// first/second/both short counts and both byte counts 479/491/497/363/465/451/469/508. All restored.
-// Ordinary full-request/two-long-count form 370 at 1923 bytes; rejected against full 307.
-// Lane 9 round 67 (plain, from 305): the getter at each use for the range gain store 410 (the pool data
-// is reloaded between the stores; retail forms two entry addresses from one data load); a count local
-// before each pitch-range loop 365 (frame 0x128, first difference +0x39; the update branch through the
-// 0x218f50 call is retail's: track EBX, playback EDI, previous BP); with 0x21b940's bounds-pointer pitch
-// 460 (1939 bytes: the gain step's inlined add flips); with the sounds filled by memset(0xff) instead 374
-// (the 0x2000 block's stores, pool EDX, iterator count ESI and immediate NONE tests are retail's; frame
-// 0x11c; the second loop keeps index and track index in EBX/EBP and &sounds[i] in EDI where retail keeps
-// the track definition in EBP and NONE in EBX, and `active` spills); with that and the 0xa0 request 374
-// (frame 0x12c: the `active` spill is the one extra slot). The pitch sum still adds the lower bound first.
-// Round 48 (m3 lane 11, plain): NONE held in EBP across the whole update block is what pushes the playback
-// pointer out of EDI. Both pitch-range loops declaring `count = playback->pitch_range_count` in the for init
-// 365 (frame 0x128 and retail's EDX/EAX array-initialisation registers, but 20 scalar slots plus the 0x90
-// request where retail has 16 plus 0xa0, first difference +0x39); that with the 0xa0 request 368 (frame
-// differs again); that with the pitch through a bounds pointer and a named lower bound as in 0x21b940 460
-// (1939 bytes); the count in the first loop's init only 427 (1907 bytes); both counts with the gains array
-// declared before the sounds 366.
-// Round 439: entry declarations of detail reason, selected range and current ring result, all
-// seven subsets, 479 reduced each; all three plus the replacement result 479 reduced.
-// Original producers, observations, loops and entire body restored (reduced control 479, full 305).
-// Lane 18 round 17 (plain where marked, else an LTCG link of this file's generated unit with 133 objects that
-// reproduces the full listing, 304 there for 305): what retail shows is (a) a count local per pitch-range loop
-// (`for (long i = 0, count = ...; i < count;` 363; read once and reassigned 364/429), (b) the sounds cleared with
-// memset(sounds, NONE, sizeof(sounds)) (the iterator loop is then retail's: count in ESI, pool in EDX, NONE as an
-// immediate; 367 with (a)), (c) the mask bit tested at each use in the second loop, which CSEs into EDI after jump
-// threading and is tested twice as retail (440 with (a)/(b); the `active` local as dword spills, as bool 353), (d)
-// gains[i] copied into a long before `*(real *)&` (retail's copy in track_definition's slot) 247, plain 246 at
-// 1923 bytes (kept nothing: (c) and (d) are kept only on a match). On that 246 form: all 24 orders of iterator,
-// memset, gains and mask 246-250; gain stores as two gets 353, entry + get 366, through decibels_add 303-458;
-// without the modifier bounds pointer and named lower (0x21b940's form) 252; the bounds as a {lower, upper} sub-struct
-// pointer (retail's `lea ebx, [..+2]`, same count); the 0xa0 request (same count); arm 1 nested, created-arm orders,
-// no short cast 247-367; track_definition/current/count declarations moved 247. Diagnostic (volatile reads of
-// index and track_index at the creation call, reverted) 323: the frame becomes 0x128 with retail's homes, but the
-// creation constant takes EBP where retail holds NONE in EBX and track_definition in EBP; renames move no home.
-// Round 128 (m3 lane 6, plain): retail's frame is 16 scalar slots, the two arrays and a 0xa0-byte request with
-// nothing shared (0x40 + 0x48 + 0xa0 = 0x128); ours has 17 slots (playback and `active` spilled, no count) and the
-// 0x90 request. Retail's count slot lets playback die before the second pitch-range loop, so `active` takes EDI
-// there and NONE sits in EBX. Tried: `gains` declared before `sounds` 305 (identical code); one count local read
-// before each loop 460 (1939 bytes, frame 0x128, playback in EDI as retail, but the iterator counter spills and
-// &sounds[i] takes EDI); that with the gain through the existing decibels_add 481 (1955 bytes, frame 0x12c);
-// the 0xa0 request with decibels_add 432 (1939 bytes); all three 481 (1955 bytes, frame 0x13c).
-// Round 48 (m3 lane 11, plain): NONE held in EBP across the whole update block is what pushes the playback
-// pointer out of EDI. Both pitch-range loops declaring `count = playback->pitch_range_count` in the for init
-// 365 (frame 0x128 and retail's EDX/EAX array-initialisation registers, but 20 scalar slots plus the 0x90
-// request where retail has 16 plus 0xa0, first difference +0x39); that with the 0xa0 request 368 (frame
-// differs again); that with the pitch through a bounds pointer and a named lower bound as in 0x21b940 460
-// (1939 bytes); the count in the first loop's init only 427 (1907 bytes); both counts with the gains array
-// declared before the sounds 366.
-// Round 442: exclusive activity arms, inactive/active order and active-only gain tail
-// 489/489/489 reduced; with independent per-pass counts 492/493/394; active-only tail with
-// complete request storage and both/no count snapshots 394/488. Reduced control 479;
-// active-only tail/counts plain 379 at 1924 bytes (baseline 305/1923), restored.
-// Round 289: positive state work region, process-before-release arm, nested update/handle
-// admission, seven subsets: 305 each; complete graph with native full request 305.
-// Original guards, request, frame and complete body restored.
-// Round 291: Native integer activity/mask domains long/short/word: 305/304/304/410/410/304/304/304.
-// One-point forms rejected; original dword mask/activity, request and range loops restored.
-// Round 247: Actual first-pass gain-output, second-pass sound and gain-input cursor subsets, then all
-// with full request extent: 442/406/384/460/453/432/432/432; original body and helpers restored.
-// Round 250: standard fill_n for sounds/gains/both 547/565/564; fill 547/563/564;
-// both complete initialization phases reversed with fill_n/fill 564/564. Original arrays,
-// initializer lists and header set restored; frame/playback/NONE and range/ring homes remain.
-// Round 308: native physical sound/detail/playback flag domains, seven subsets and shared gain-add
-// Round 308: boundary 479/486/452/438/494/469/469/488 reduced (control 479); sound/detail plain 421,
-// Round 308: playback word plain 467 against full 305. Original real types and complete body restored;
-// Round 308: frame 0x11c versus 0x128 and playback/NONE/range homes remain.
-// Round 137 (m3 lane 6, plain; --fast is not usable here, its reduced image scores 477 on the request trial):
-// the detail request given 0x125f70's full 0xa0-byte play-state tail 305 (frame 0x12c); the pitch sum with
-// playing->pitch first 305, with the lower bound first 305 (both same code); sounds and gains filled by one
-// plain 9-step loop 335; `long selected` 427 (1908 bytes).
-// AC485: intrinsic attenuation/track-gain/output bit-copy subsets 1..7, then all
-// with independent range counts: 482/349/481/479/481/349/481/490 fast (control 479, full 305).
-// NOT kept: one-use captures without a match; original body restored, frame/homes remain.
-// F349: Detail-only definition/time/alternate rejection continuations, subsets 1..7,
-// then preparation rejection: 479/479/479/380/380/380/380/380 fast (control 479).
-// Alternate rejection alone plain 305, tying baseline; original full body restored.
-// Frame 0x11c/0x128 and request/playback/NONE/range homes remain.
-// B383: Native real views of the existing input/output gain fields, each/both,
-// each with complete request storage, then both with per-pass counts and either
-// request extent: 479/477/477/477/477/477/335/335 fast (control 479, full 305).
-// NOT kept: no exact representation match; original fields and body restored.
-// N342: Independent sound/gain/both counted/both endpoint initialization 468/484/468/483 reduced;
-// first-use mask counterparts 467/482/467/499 (control 479). Sound-only counted fill plain 306
-// versus 305 at retail length, no lost match. NOT kept: no full-image gain; mask combinations
-// lack a byte match. Original arrays, mask, request, loops and complete body restored.
-// B387: Native detail-time/entry cursors and read-only detail, seven subsets, then immutable
-// parent binding: 479/491/479/491/479/491/491/491 (reduced control 479, full 305).
-// Original full body restored; request/frame, playback/NONE and range/ring homes remain.
-// P298: Detail-query acceptance in bool/byte/short/long, complete short-circuit results
-// 305/305/305/305; query-failure completion 442/442/444/443. Exact-only carriers restored;
-// native frame and playback/NONE/range/request homes remain.
-// M343: Canonical inactive-range predicate bool/byte/short/long with original request
-// 417/417/414/416; actual full request 417/417/411/416. NOT kept: retail keeps the raw mask
-// in EDI and no predicate form matches. Original mask, request and full body restored.
-// J247: Coordinated query/preparation/stop/scanner inline contracts, original/full request:
-// 305/305/305/305/305/305/305/305. NOT kept: no gain; scanner raises 73 other scores.
-// Original complete body, request and every contract restored; frame and range/ring homes remain.
-// J249: Existing getter/ring-constructor/ring-step force-inline contracts 305/305/305.
-// Vector-bit setter/test/both 439/419/435, with extra word indexing and a higher control score.
-// Existing single-word flag setter 305; with canonical Boolean activity 444; then actual full
-// request 442 (native frame 0x128, 1923 bytes, first +0x39), native per-pass counts 464
-// (frame 0x134, 1939 bytes), sound-array memset 369 (frame 0x128, 1907 bytes).
-// NOT kept: all regress or tie; final extent moves away from native. Original helpers,
-// request, mask, counts, fills and complete body restored; frame/range/ring homes remain.
-// F358: Class gain-rate snapshot/zero-rate-first/read-only receiver, seven subsets, then immutable pitch modifier:
-// 478/479/479/495/478/479/495/495 (unchanged fast 479; full 305). NOT kept: snapshot 478 versus preview 479 gains only one and grows to 1924/1923 bytes; original observations, providers, request, loops and body restored.
-// B400: One reused range-sound handle with producer/entry declarations, independent pass counts
-// and native complete request: 482/482/465/465/480/480/465/465 fast (control 479, full 305).
-// Native request/producer handle restores frame 0x128 and first +0x39, plain 439 at 1923 bytes.
-// NOT kept: no exact match or full gain; original observations, arrays, request and body restored.
-// B408: Independent first/second range ordinals word/long, long/word, word/word,
-// byte/long, long/byte, byte/byte, signed-byte/long, long/signed-byte:
-// 508/525/503/510/524/520/380/482f (control 479f, full 305). First signed byte
-// plain 426 at 1907/1923 bytes, frame 0x11c; NOT kept: no full gain or native frame.
-// Original long ordinals, count reads, request and complete body restored.
-// DH334: Named computed gain difference/pitch interval/detail milliseconds, seven subsets,
-// then complete stages with a named pitch offset: 479 each reduced (control 479, full 305).
-// NOT kept: no gain or native frame recovery; original complete body restored.
-// Y581: Actual playing/playback/modifier track-owned workspace subsets 1..7:
-// 479 reduced each; all with complete native request 477 (control 479; full 305).
-// NOT kept: two reduced points without equality or ordinary gain; original
-// acquisitions, pointer scopes, request and full body restored. Frame/range homes remain.
-// J257: Actual gain-step/pitch/random-delay scalar residence, double subsets and complete clamped-pitch producer:
-// 456/535/344/541/456/535/541/563. NOT kept: no byte match; scalar precision forms lack equality and do not jointly recover native frame and playback/range ownership.
-// Original executable source restored; allocation gaps remain.
-// DH371: Actual release/stopped/gain-rate/update/range-blend/ring-match/pitch/detail
-// Boolean guard results: 479/479/479/479/452/479/479/479 reduced (control 479, full 305).
-// NOT kept: unmatched one-use outcomes; range-blend retains reduced frame 0x118/0x128.
-// Original request, observations and complete body restored; native frame/range/ring homes remain.
-// Round 53 (m3 lane 2, plain; positional/aligned/masked aligned, baseline 305/192/80). Lead, not kept (positional rises): a
-// named count for the second pitch loop (`long count = playback->pitch_range_count;`, retail's `mov [esp+0x38], eax`) with
-// 0x21b940's `s_short_bounds *bounds` and named lower: 372 at 1923 bytes, 142/70, frame 0x128 and the first 150 lines exact.
-// Left on it: NONE stays in EDX through the iterator loop, so the pool takes ESI and the iterator's count goes to memory
-// (retail count ESI, pool EDX, `cmp ecx, -1`), which shifts the arrays by 0x10 (ours +0x60/+0x84, retail +0x50/+0x74); the
-// array stores run gains first (retail sounds first). Tried: bounds alone 418/194/80; request padded to 0xa0 305/192/80
-// (frame 0x12c), with the bounds 418/194/80, with counts 368/181/73 and 378/147/75, with both 462/186/76 (frame 0x138, too
-// large); plain loops for the array inits 335/218/99, 334/216/99 (NONE leaves EBP, playback still spilled); chained or named
-// constant inits 305/192/80; count in both loops 365/179/71, first only 427 (1907)/179/78, one local for both 460
-// (1939)/187/77, both with bounds 460/184/74; second only 375/145/73; on the lead, gains declared first 373/143/69, mask
-// first 373/143/68, iterator first or mask between 372/142/70. `--fast` is off here (reduced 479), use the plain check.
-// AC559: Shared update-input positive/complementary bool/byte/short/long residence:
-// 479/479/492/495/473/473/461/552 reduced (control 479; full 305). NOT kept:
-// native stack ingress/frame not recovered; original parameter observations and body restored.
-// Round 152 (m3 lane 6, plain): the pitch sum grouped `((upper - lower) * gain + pitch) + lower` (retail adds the playing
-// pitch first) 418; the existing 0x2198f0 for the controller lookup 456 (1907 bytes: it stays a call, but the previous range
-// takes BP and the track EBX as in retail, while NONE moves to EDI and playback stays spilled); `dword sounds[9]` 305 (same
-// code); the track definition declared in the 0x2000 block 471; the active test as `pitch >= minimum && pitch <= maximum`
-// without the clamp 429 (1907 bytes). NONE is still CSE-d into a callee-saved register from the controller test on.
-// Round 154 (m3 lane 5, plain): memset(sounds, NONE, sizeof(sounds)) with the request given its full 0xa0 bytes 306 (frame
-// 0x12c: 17 scalar slots plus 0xa0); on the memset, the iterator initialised before the arrays and the mask 396; on the memset,
-// 0x21b940's bounds pointer and named lower 411 (the sum still adds the lower bound before the playing pitch); the counts in
-// both for inits with the memset and the bounds pointer 371 (1907 bytes). Lane 18's four forms with the bounds pointer
-// rebuilt 248 (diagnostic: the bit test at each use and the long copy of gains[i] are kept only on a match). At 248 the frame
-// slots are retail's set in another order plus one: the second pitch loop keeps the outer index and track index in EBX/EBP
-// (each used once, in the creation call) where retail holds NONE in EBX and track_definition in EBP, so track_definition
-// keeps its own slot instead of sharing it with the gains copy. On 248: the range entry's two stores through two getter calls
-// 419 (1939 bytes; the store reloads the pool data, where retail loads it once and forms both addresses before either store).
-// b5O walk (11-06, statement by statement against retail 0x21b0e0..0x21b860): one change to retail's evaluation order, later dropped (below). The pitch sum is
-// ((range * gain) + playing pitch) + lower bound: retail adds the playing pitch first (0x21b320 mulss, 0x21b325 addss
-// [esi+0x90], 0x21b32d addss xmm0 = lower) and never rounds between them; the unparenthesised form compiled lower
-// first, so the grouping is written out: 305 -> 304 in the fast check, 418 in the full build (below); callers/callees unchanged. Every other block agrees with retail:
-// update test and 0x21b070 call, gain approach, controller seed, 0x2000 path (sounds/gains init, ring walk, mask,
-// 0x21b940 argument order, gain store through a dword), replacement path (0x21b870/0x21b940/0x126df0), detail loop
-// (flag tests, the x87 delay sum with no float store before the __ftol2 at 0x21b7b1) and the datum advance.
-// What differs is only layout: 16 scalar slots plus the 0xa0 request in retail against 17 here, because `active`
-// (retail EDI) and the sounds[i] address are spilled; fast check with callers/callees 304 at 1923 bytes.
-// Lane 12 r102 (plain; all with 0x1269f0, 0x125920 and 0x126660 still MATCH): the rise from 305 to 418 between
-// batches r717 and r728 comes from the b5O walk's parenthesised pitch sum (fast said 304): in the full build the gain
-// approach (approach_126660) then loads the gain and adds the step (`movss xmm1, [ecx+0x10]; addss xmm1, xmm0`) where
-// retail adds the gain to the step as a memory operand (`addss xmm0, [ecx+0x10]`), and every later instruction shifts.
-// Kept: the sum without those parentheses, 418 -> 305 (the same C++ expression, `a * b + c + d` already groups as
-// `((a * b) + c) + d`; the parentheses only steered the optimizer, and that grouping was kept on a fast 304). The cost:
-// this build then adds the lower bound before the playing pitch, where retail adds the playing pitch first. Retail's
-// order comes only with forms that flip the approach: the parentheses 418, the sum split as `pitch = range * gain +
-// playing->pitch; pitch += lower;` 418. The playing pitch written first 305 (lower bound still first); a named lower
-// (0x21b940's spelling) 418 (lower bound first, approach flipped too). The helper written `*value = PIN_126660(...) +
-// *value;` 418 (identical code; its three matched users unchanged). Lead: a form with retail's pitch order that leaves
-// the approach's memory-operand add alone.
-// Round 108 (m3 lane 9, plain): the request given its full 0xa0 bytes 305 (re-measure, frame 0x12c); the gain levels as the
-// existing s_decibels type where they are declared (gains[9], the track definition's and the track sound's level, the sum
-// `track_definition->value08 + gains[i]`, which copies gains[i] through a stack slot as retail does) 388 (frame 0x118, masked
-// aligned 80 -> 69); that with the 0xa0 request 384 (frame 0x128 as retail, first +0x39, masked 67, 1925 B; 0x21b940 stays
-// matched; lead: NONE then sits in EBP from the controller test on, where retail compares with -1 and loads NONE into EDX for
-// the sounds fill); `long current;` before the iterator 305 (same code); `bool active = (active_mask & (1 << i)) != 0;` 388;
-// `if (sound->state != 2) { ... }` without the `continue` 305 (same code).
-// M3 lane 10 r89 (plain; positional, then stack-masked/register-masked aligned counts, baseline 305/192/80). The gain
-// store as the existing level type, `s_decibels gain = *(s_decibels const *)&track_definition->value08 + *(s_decibels
-// const *)&gains[i];` (0x21e330's and 0x124f90's spelling; operator+ takes its operand by value, so gains[i] is copied
-// through a stack slot as in retail) 388 at 1925 bytes, 176/69, frame 0x118; with the request given 0x125f70's full
-// 0xa0 bytes (A) 384, 174/67, frame 0x128 as retail. On that: a count per pitch loop in the for init (C) and the
-// sounds by memset(NONE) (M) 362 at 1909, 117/49; C alone 393 (1939, frame 0x134); M alone 391; with 0x21b940's
-// bounds pointer and named lower (B) 359 at 1909, 114/46; with the mask bit tested at each use (X, match-only)
-// 345 at 1923, 119/39 (the iterator loop is then retail's but for EAX/ECX); the setup statements ordered mask,
-// sounds, gains, iterator 334, 117/37 (sounds, mask, gains, iterator 345; mask, sounds, iterator, gains 334;
-// sounds, mask, iterator, gains 344; mask, iterator, sounds, gains 334). Without D: ACMBX 368 at 1907, 93/42;
-// lane 18's long copy of gains[i] (ACMBXd) re-measured 248, 134/50, frame 0x12c. Left on the 334 form: in the second
-// pitch loop retail holds NONE in EBX and track_definition in EBP where ours holds the datum and track indices;
-// retail stores the mask clear before the gains; the pitch sum still adds the lower bound first.
-// Lane 12 r104 (plain, 0x21b940 MATCH throughout): retail's pitch block here is 0x21b940's instruction for instruction
-// (`lea ..+8` bounds pointer, playing pitch added before the lower bound). Re-measured as an inline helper in
-// 0x21b940's spelling (same code as the listed forms): 418 (gain and base pitch by value, or the track and playing sound),
-// with the memset 411, with that and a count per pitch-range loop 371 (1907). New: that helper called after the seed 350
-// (1908). On the memset (control re-measured 306; it keeps the approach's memory-operand add): the sum split as `pitch =
-// range * gain + playing->pitch; pitch += lower;` 307 (retail's add order and retail's approach, one line shifted there);
-// that with a count local in each pitch-range loop's init 372 (1907; the whole update head then takes retail's registers:
-// track EBX, playback EDI, previous BP, playing ESI, g_4e637c reloaded); that with the bounds through
-// `s_short_bounds *bounds = &..pitch_bounds` 369 (1907; the head through the 0x218f50 call is retail's but for slot
-// offsets); that with lane 18's match-only (c) mask bit at each use and (d) gains[i] copied into a long 246 at 1923
-// (lane 18's count). Left at 246: frame 0x11c, the first loop's mask update loads/ors/stores where retail ORs into
-// memory, and the second loop holds index and track index in EBX/EBP where retail holds NONE and track_definition.
-// R149 (m3 lane 7, plain; register-and-stack-masked aligned counts in brackets, control 305 [80]): retail reads the pitch
-// bounds through a pointer (`lea ..+8`), keeps NONE out of a register from the controller test to the 0x2000 block
-// (ours CSEs it into EBP there; memset breaks that) and in the second loop keeps index and track index in memory (pushed
-// from their homes) so NONE gets EBX. Re-measure (with the new reason of reading the residue): memset + 0x21b940's bounds
-// spelling + a count in each for init 371 at 1907 B [61] (left: lower bound added first, the mask OR loaded/stored, the
-// second loop's index/track index in EBX/EBP, gains[i] copied as a dword); the one-use track_definition pointer replaced
-// by `definition->tracks[track_index].value08` on the body 369 [83], on that form 493 (1907 B) [63]; on that form
-// `bool active` 369 [60]; the count local in the second loop only 366 [63].
-// Round 113 (m3 lane 9, plain): the gain sum's operands swapped 305 (same code); the flag byte stored before the gain
-// sum 305 (masked 80 -> 77); `previous_pitch_range` read before the pitch sum 429 (1907 B). Retail copies gains[i] as a
-// dword into a stack temp and adds it to the track level from there (the existing s_decibels operator+ by value), loads the
-// pool data once and forms the record address twice (eax for the +0x63 byte, ecx + edx for the +0x94 level). Combining
-// the listed s_decibels sum with the listed getter stores: the sum through one getter with the byte through a second
-// 434 (1939 B: the copy is retail's, but the pool data is reloaded
-// after the store and the index product is shared); an entry pointer for the byte with the s_decibels store through a
-// second getter 465 (1939 B: the block is retail's but for the one shared index product).
-// M3 lane 11 r96 (plain, with 0x21b940, 0x1269f0, 0x125920, 0x126660 MATCH each time; second number the aligned count, control
-// 305 / 216): retail reads both short pairs through a pointer to the pair (`lea ..+8` for the pitch bounds, `lea ..+2` for the
-// range's minimum/maximum). The range pair through `s_short_bounds const *range = (s_short_bounds const *)&bounds->minimum` 418 /
-// 221 (the gain approach's add flips, as with every form that names part of the pitch block); that with the pitch bounds pointer
-// 418 / 218; a block-level `long range_count = playback->pitch_range_count;` ahead of the second pitch loop 375 / 193 (frame 0x128
-// and the whole update head as retail: first difference +0x39, homes off by 4 or 8); that with a `long count` ahead of the first
-// loop too 365 / 216; a `short track_index` loop variable 465 / 230 (1891 bytes). On the second-loop count form the second loop
-// still loads the datum index and the track index into EBX/EBP (one use each, in the creation call) and the sounds[i] address into
-// EDI with `active` in a slot, where retail holds NONE, track_definition and `active` there and indexes sounds[i] at each use:
-// those 14 bytes are what every natural combination listed above is short of.
-// P444: first signed-short range ordinal 420f; second signed-short range ordinal 464f; native previous-range value 464f; exhaustive seed result 454f; preparation result 479f; pitch-bounds pointer only 479f; pitch-bounds record lvalue 479f; real request flag field 479f.
-// NOT kept: no byte match or supported native frame/result recovery; original complete body restored.
-// MiniMax G (11-13): no new form, no lower score (305): the frame is 0x11c against retail's 0x128, and the
-// outer index, the definition and the ring homes still differ; the forms in the note below all score 305 or
-// more, so the body stands.
-// T103: Actual permutation-table input cursor alone, with per-pass counts, sound/gain/
-// both local input cursors, gain output, all cursors and complete request storage:
-// 466/482/417/436/431/433/515/517 (fast control 305). NOT kept: no byte equality;
-// native indexed input observations, request, range/ring homes and full body restored.
-// P495: Actual track-storage/tag cursors and readonly track receiver, seven subsets, then readonly parent:
-// 389/519/479/426/389/519/426/426 reduced, control 479/1908; single track cursor plain 465/1923.
-// NOT kept: ordinary regression from 305; native frame and playback/range/ring homes remain. Full body restored.
-// M3 lane 14 r95 (plain with 0x21b940, 0x1269f0, 0x125920, 0x126660, all MATCH): in every form the second pitch-range loop
-// hoists the datum index and track index (one use each, in the creation call) into EBX/EBP and keeps &sounds[i] in EDI
-// with the active bit spilled, where retail holds NONE, track_definition and the active bit there and indexes sounds[i] at
-// each use. New: the two arrays, the mask, the iterator and its current index declared at the update block's top (chained
-// fills) 305 (same code); 0x21b940's bounds spelling with the one-use step written into the approach call 418 (the approach
-// add still flips, lower bound still first); one `long i` shared by both pitch-range loops 305 (same code); a count in both
-// for-inits with the iterator set up ahead of the fills 361 (count alone re-measured 365: the fill's NONE stays in EDX and
-// the iterator count goes to memory); the gains array declared ahead of the sounds array 305 (same code).
-// P521: Current request declaration at function/datum/live-datum/detail scope, original then complete API storage:
-// Complete storage recovers reduced frame 0x128 and first +0x39, but only two points and 1908/1923 bytes.
-// 479/479/479/479/477/477/477/477. NOT kept: no exact native request/frame/owner recovery; original complete body restored.
-// P523: Actual ring first/index/count full-width signed bitfield domains, seven
-// subsets then complete int units: eight reduced 479 (control 479, full 305). NOT kept:
-// no native frame/ring recovery; original iterator, helpers, request and body restored.
-// P525: Actual signed range-count/base and track/detail-count full-width field storage,
-// each, range pair, outer pair, first three and complete graph: eight reduced 479 (control 479, full 305).
-// NOT kept: native frame/request/range homes remain and no byte equality; original fields and complete body restored.
-// Round 248 (m3 lane 3, plain; 0x21b940, 0x1269f0, 0x125920, 0x126660 and 0x125b40 stay matched). A = the request given
-// 0x125f70's full 0xa0 bytes, D = the gain sum through the existing s_decibels operator+ (lane 10 r89's spelling), M = the
-// sounds filled by memset(NONE), C = a count in both pitch-range for-inits, S = the pitch sum split as `... + playing->pitch;
-// pitch += lower;`: ADCMS 360 (1909 bytes), AMS 307, DMS 396 (1925 bytes), ADM 391 (1925 bytes, first +0x39), ACS 462
-// (1939 bytes). Retail's gain store reads gains[i] into a stack temporary and the result through a second one (an
-// aggregate operand by value and an aggregate result), and 0x219f80 returns its level in EAX; 0x219f80 is a contributor's,
-// so its return type was not changed.
-// P562: Shared gain/update playing and playback lookups, complete clamp-bound
-// values, their subsets and immutable full bounds: 469/502/518/458/468/503/522/522 reduced
-// (control 479, full 305). NOT kept: repeated native input observations and the
-// conditional upper-bound load do not match; original complete body restored.
-// P583: Actual paired created/replacement handle presence outcomes, positive/
-// complementary bool/byte/short/long: 479/479/479/479/479/479/479/479 (reduced control 479; full 305). NOT kept: no exact native
-// NONE/playback/frame recovery; original handle tests, request and complete body restored.
-// M3 lane 1 r114 (plain): on the 246 form (memset, split sum with bounds pointer, count per for-init, mask bit at each
-// use, long gain copy) the second loop's creation call given 0 for the datum and track indices (diagnostic) 360 (1907 B):
-// that loop then keeps track_definition in EBX and 0xc2800000 in EBP but never NONE, so NONE is no register candidate
-// there in this build (retail: `or ebx, -1` before the loop). On the 246 form: `dword sounds[9]` 246; the whole 0x2000
-// block as a forceinline helper 246 (same code); gain copy and sum before the entry lookup 246; the 0xa0 request with
-// the range read through an s_short_bounds member at +2 246 (frame 0x12c, retail's `lea ebx, [..+2]`).
-// MiniMax I (11-17): no new form, no lower score (305): the frame is still 0x11c against retail's 0x128 and the
-// native request, range and pitch homes still sit at other offsets.
-// score 305 (was 305): MiniMax D (11-17): no new form, no lower score (305 plain, 479 on the reduced image): the frame is
-// still 0x11c against retail's 0x128 and the native request, range and pitch homes still sit at other offsets; the second
-// pitch-range loop still hoists the datum index and the track index into EBX/EBP (one use each) and keeps &sounds[i] in EDI
-// with the active bit spilled, where retail holds NONE, the track definition and the active bit there and indexes
-// sounds[i] at each use, and the forms the earlier rounds list all measure 305 or more.
+// Matches (m3 lane 14 r154, from lane 14 r139's lead) with: the sounds cleared by memset and the mask cleared ahead
+// of the gains; a count local in each pitch-range loop; the pitch through a bounds pointer and `lower`, with the
+// range-times-gain and playing pitch grouped ahead of `lower` (retail adds the playing pitch first; without the
+// grouping pair the full build adds `lower` first, 2); the first loop's range pair read through a pointer at its
+// minimum (bounds->minimum / maximum: 4); the active bit tested at each use; the range sound's index named, with the
+// entry looked up from the name and the level stored through a second lookup of sounds[i] (retail's two index
+// products; through `entry`: 236 at 1907 B); the range's level copied into a long ahead of the sum (retail's stack
+// copy; gains[i] read directly: 119); the links' last byte typed char and set to NONE; the detail request's view at
+// 0xa0 bytes; the track definition declared ahead of the track; and the ring step stored and then tested. The
+// reduced image shows the full build's pitch order only with 0x127e20 on its address list.
 // @retail 0x21b0e0
 void function_21b0e0(bool update)
 {
@@ -2416,8 +2224,8 @@ void function_21b0e0(bool update)
 			looping_sound_definition *definition = (looping_sound_definition *)g_4e3b44[sound->definition_index & 0xffff].bytes;
 			for (long track_index = 0; track_index < definition->track_count; ++track_index)
 			{
-				s_type_06b94f *track = (s_type_06b94f *)sound->track_storage + track_index;
 				looping_sound_track_definition *track_definition = &definition->tracks[track_index];
+				s_type_06b94f *track = (s_type_06b94f *)sound->track_storage + track_index;
 				track->completed_count = 0;
 				if (sound->state == 2)
 					continue;
@@ -2439,8 +2247,9 @@ void function_21b0e0(bool update)
 					s_looping_track_sound *playing = track_sound_get(g_4e637c, track->sound_index);
 					long definition_index = playing->definition_index;
 					s_looping_playback_definition *playback = (s_looping_playback_definition *)g_4e3b44[definition_index & 0xffff].bytes;
-					s_looping_pitch_modifier *modifier = &((s_looping_sound_tables *)g_51ebd4)->pitch_modifiers[playback->playback_index];
-					real pitch = ((real)modifier->pitch_bounds.upper - (real)modifier->pitch_bounds.lower) * track->gain + playing->pitch + (real)modifier->pitch_bounds.lower;
+					s_short_bounds *pitch_bounds = &((s_looping_sound_tables *)g_51ebd4)->pitch_modifiers[playback->playback_index].pitch_bounds;
+					real lower = (real)pitch_bounds->lower;
+					real pitch = (((real)pitch_bounds->upper - lower) * track->gain + playing->pitch) + lower;
 					c_class_219e90 *controller = controller_get(sound->controller_index);
 					if (controller->definition_index == NONE)
 						random_next(&controller->field_8_4);
@@ -2449,9 +2258,10 @@ void function_21b0e0(bool update)
 					short selected = function_218f50(playback, previous_pitch_range, pitch);
 					if (playback->flags & 0x2000)
 					{
-						long sounds[9] = { NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE };
-						long gains[9] = { 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000 };
+						long sounds[9];
 						dword active_mask = 0;
+						memset(sounds, NONE, sizeof(sounds));
+						long gains[9] = { 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000, 0xc2800000 };
 						s_track_sound_iterator iterator;
 						long current;
 						track_sound_iterator_new(&iterator, track->sound_index);
@@ -2461,25 +2271,24 @@ void function_21b0e0(bool update)
 							if (entry->definition_index == definition_index && entry->state == 2)
 								sounds[entry->pitch_range_index] = current;
 						}
-						for (long i = 0; i < playback->pitch_range_count; ++i)
+						for (long i = 0, count = playback->pitch_range_count; i < count; ++i)
 						{
 							s_permutation_set *set = &g_51ebd4->sets[playback->pitch_range_base + i];
-							s_looping_pitch_bounds *bounds = &((s_looping_pitch_tables *)g_51ebd4)->bounds[*(short *)((byte *)set + 2)];
+							short const *range = &((s_looping_pitch_tables *)g_51ebd4)->bounds[*(short *)((byte *)set + 2)].minimum;
 							gains[i] = looping_sound_pitch_attenuation(playback, set, pitch);
-							real clamped = pitch < (real)bounds->minimum ? (real)bounds->minimum :
-								pitch > (real)bounds->maximum ? (real)bounds->maximum : pitch;
+							real clamped = pitch < (real)range[0] ? (real)range[0] :
+								pitch > (real)range[1] ? (real)range[1] : pitch;
 							if (clamped == pitch)
 								active_mask |= 1 << i;
 						}
-						for (long i = 0; i < playback->pitch_range_count; ++i)
+						for (long i = 0, count = playback->pitch_range_count; i < count; ++i)
 						{
-							dword active = active_mask & (1 << i);
-							if (!active && sounds[i] != NONE)
+							if (!(active_mask & (1 << i)) && sounds[i] != NONE)
 							{
 								function_127320(sounds[i], 8);
 								sounds[i] = NONE;
 							}
-							if (active && sounds[i] == NONE)
+							if ((active_mask & (1 << i)) && sounds[i] == NONE)
 							{
 								long created = function_21b940(index, definition_index, i, (short)track_index, 2, &seed);
 								if (created != NONE)
@@ -2490,12 +2299,14 @@ void function_21b0e0(bool update)
 									sounds[i] = created;
 								}
 							}
-							if (sounds[i] != NONE)
+							long sound_index = sounds[i];
+							if (sound_index != NONE)
 							{
-								s_looping_track_sound *entry = track_sound_get(g_4e637c, sounds[i]);
-								real gain = *(real *)&track_definition->value08 + *(real *)&gains[i];
-								entry->track_value = *(dword *)&gain;
-								entry->loop.unknown07 = 0xff;
+								s_looping_track_sound *entry = track_sound_get(g_4e637c, sound_index);
+								long gain_bits = gains[i];
+								real gain = *(real *)&track_definition->value08 + *(real *)&gain_bits;
+								track_sound_get(g_4e637c, sounds[i])->track_value = *(dword *)&gain;
+								entry->loop.unknown07 = NONE;
 							}
 						}
 					}
@@ -2568,12 +2379,15 @@ struct s_looping_channel_effects
 
 struct s_looping_channel_properties
 {
-	dword flags;
-	long format;
-	real pitch;
-	long gain_bits;
-	byte unknown10[0x2c - 0x10];
-	long controller_index;
+	struct
+	{
+		dword flags;
+		long format;
+		real pitch;
+		long gain_bits;
+		byte unknown10[0x2c - 0x10];
+		long controller_index;
+	};
 	s_looping_channel_effects effects;
 };
 
@@ -2696,6 +2510,19 @@ struct s_looping_chunk_tables
 	s_looping_chunk *chunks;
 };
 
+/* the pitch range and the permutation a playing track sound is on */
+static __forceinline s_permutation_set *track_sound_pitch_range(s_looping_track_sound const *playing)
+{
+	s_looping_playback_definition *playback = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
+
+	return &g_51ebd4->sets[playback->pitch_range_base + playing->pitch_range_index];
+}
+
+static __forceinline s_looping_permutation *track_sound_permutation(s_looping_track_sound const *playing)
+{
+	return &((s_looping_permutation *)g_51ebd4->chances)[track_sound_pitch_range(playing)->first_index + playing->permutation_index];
+}
+
 struct s_unknown_5c;
 struct s_sound_permutation;
 struct s_permutation_group;
@@ -2710,187 +2537,31 @@ void function_12a1b0(short voice_index, s_looping_track_sound *sound, s_looping_
 void function_21f8a0(long channel_index, s_looping_channel_properties const *properties, s_looping_effect_playback const *effects);
 void __stdcall function_21f720(s_looping_impulse_parameters const *parameters);
 void function_21fa80(long channel_index, s_looping_channel_properties const *properties, s_looping_effect_playback const *effects, bool force);
-// MiniMax C (11-14): no new form, no lower score (339): the frame is still eight bytes short of retail's and the homes are not a shifted copy of each other; the two helpers retail keeps out of line live in other files, so their call boundaries stand where they are.
-// MiniMax H (11-14): no new form, no lower score (339): the frame is still 0x4b4 against retail's 0x4bc, the
-// stack slots are still not a shifted copy of each other, and the inlined 0x221810 and 0x12a420 stay as they are;
-// the permuter's search over the body (35 tries, 305 s) found no variant below the baseline.
-// MiniMax E (11-16): no new form, no lower score (339): the frame is still 0x4b4 where retail's is 0x4bc and the
-// stack slots are still not a shifted copy of each other (ours has homes at 0x74, 0x78 and 0x94 that retail does
-// not use, and retail has 0x64, 0x80, 0x84 and 0x9c that ours does not), so retail carries two more dword locals
-// in a different order; the inlined 0x221810 and 0x12a420 stay as they are, in other files. BLOCKED-BY 0x221810.
-// MiniMax E (11-17): no new form, no lower score (339): the frame is still 0x4b4 where retail's is 0x4bc, because retail zeroes 0xb and 0x111 dwords where this build zeroes 0x11e dwords at another offset; the permuter (27 tries) found no better variant.
-// score 339 (was 339): the frame is 0x4b4 where retail's is 0x4bc, and the stack slots are not
-// a shifted copy of each other: ours has homes at 0x74, 0x78 and 0x94 that retail does not use,
-// and retail has 0x64, 0x80, 0x84 and 0x9c that ours does not, so retail carries two more dword
-// locals in a different order and the gap cannot be closed by padding;
-// retail reads the track value and the source scale before the clear, the one-fill clear and the
-// inlined 0x221810 (BLOCKED-BY 0x221810, another file) and the inlined 0x12a420 at the
-// stop_channel site remain (0x12a420 now stays out of line, as retail has it).
-// stop_channel site remain.
-// MiniMax C (11-14): no new form, no lower score (339): the frame is still eight bytes short of retail's and the homes are not a shifted copy of each other; the two helpers retail keeps out of line live in other files, so their call boundaries stand where they are.
-// MiniMax A (11-11): no new form, no lower score (339); the frame is still 0x4b4 against retail's 0x4bc and the
-// two slots we use ([esp+0x44] and [esp+0x34]) sit eight bytes below retail's ([esp+0x4c] and [esp+0x3c]), so
-// retail carries two more dword locals than we do; retail also reads the track value and the source scale before the
-// clear and calls 0x221810 and 0x12a420 out of line, while ours expands both. The helpers live in other files, so
-// their call boundaries cannot be moved from here, and the statement walk the earlier rounds recorded found no
-// behaviour difference. The original body is kept.
-// MiniMax R (11-05): retail's pitch has no `+ lower` term and reads the scale before the clear; the early-scale, bounds-pointer, byte-view, nested and memset forms score 450-545, the shift tests 339: no new form, no lower score.
-// MiniMax G (11-04): the pitch bounds read through a `s_short_bounds *` 339, the same bounds with a
-// named lower 339, an early `real scale` local 485 and one declared after the bounds 513: no lower score.
-// MiniMax E (11-11): no new form tried, no lower score (339): the frame is still 0x4b4 against retail's
-// 0x4bc and the two slots we use ([esp+0x44] and [esp+0x34]) sit eight bytes below retail's ([esp+0x4c]
-// and [esp+0x3c]), so retail carries two more dword locals in a different order; retail also reads the
-// track value and the source scale before the clear and calls 0x221810 and 0x12a420 out of line, and
-// those helpers live in other files, so their call boundaries cannot be moved from here and the body
-// stands.
-// Earlier at 339 (was 339): the frame is 0x4b4 where retail's is 0x4bc, and the stack slots are not
-// a shifted copy of each other: ours has homes at 0x74, 0x78 and 0x94 that retail does not use,
-// and retail has 0x64, 0x80, 0x84 and 0x9c that ours does not, so retail carries two more dword
-// locals in a different order and the gap cannot be closed by padding;
-// retail reads the track value and the source scale before the clear, the one-fill clear and the
-// inlined 0x221810 (BLOCKED-BY 0x221810, another file) and the inlined 0x12a420 at the
-// stop_channel site remain.
-// Earlier: frame 0x4b4 versus 0x4bc (retail reads the track value and the source scale before the
-// clear), the one-fill clear, 0x221810 inlined (BLOCKED-BY 0x221810) and 0x12a420 inlined at the stop_channel site remain.
-
-// MiniMax H (11-12): no new form, no lower score (339); the frame is still 0x4b4 against retail's 0x4bc.
-// Earlier: frame 0x4b4 versus 0x4bc, entry snapshots and the class lookup expansion still differ.
-// Full-width permutation selection keeps its values; both index widths 529 (three-point tail dropped),
-// chunk width alone 560, state width 550, frame names/property declaration 550; existing next-chunk
-// helper with short/long/wide selection 556/568/536; direct gain fields 526 (six-point tail dropped),
-// direct modifier fields 529 (three-point tail dropped), direct voice index/shared lower pitch 532.
-// Round 179: whole clear 511; two whole subobject clears 527; zero aggregate 476; branch chunk 532;
-// zero-first Doppler 526; whole clear/branch 471; wide branch 532; split clear/both results 527;
-// aggregate with chunk/Doppler/both 525/517/471; aggregate direct gain/modifier/both 510/479/510.
-// Whole clear/branch with direct gain fields 447 kept; modifier/both 468/447. On 447, zero-first
-// Doppler 471; wide chunk 443 (four-point tail dropped); direct sound index/lower pitch 447/447.
-// Round 235: last-chunk char/short/long/dword 532/531/533/533; each with one exit
-// 532/531/533/533. One-point short result restored; missing frame bytes remain.
-// Round 185: Primary-track truth byte/signed-byte/short/long 532/532/540/544; with complete native
-// modifier copy 597/597/609/611. Original Boolean predicate, modifier receiver, scalar observations,
-// helpers and complete body restored.
-// J185: native long old synchronization count 414 fast/plain kept; branch permutation/seed/both 447/447/447;
-// each with long count 414, all with short count 467. On 414, short selection/wide chunk/both 481/457/490;
-// direct controller observations alone/with selection/with chunk/with both 663/680/663/691.
-// The existing count snapshot remains before decrement; all extra producer, receiver and width forms restored.
-// Round 189: base flag clear 527; effect flag clear 523; both flag clears 534; inner gain carrier 414; post-
-// decrement count 414; headers plus gain 534; headers plus count 534; all producers 534; consumer-owned pitch
-// 498; controller property arms 414; pitch plus property arms 498.
-// Original body retained; frame 0x4b4 versus 0x4bc, initial scalar homes and class-query expansion remain.
-// Round 421: continuation before terminal stop 345 (plain kept), 1936/1929 bytes; on it,
-// short permutation/long chunk/both 450/422/461; effect receiver alone/with those
-// 345/450/422/461. Original widths, effects and call tuples retained.
-// Lane 17 round 2: retail clears the properties as two aggregates (first dword stored, then 11 dwords; the
-// effects' first dword, then 0x111 dwords): the base fields grouped in a nested struct with `= {{0}, {0}}`
-// gives exactly that clear but 503 (1955 bytes); `= {0}` on the flat struct 478; the pitch bounds read
-// through a bounds pointer with a named lower bound 345 (retail's `lea [ecx+edx*4+8]`); both 503; early
-// track-value/scale snapshots (diagnostic) 501; properties declared at entry 345; total gain as successive
-// statements 345. Retail also calls 0x221810 out of line where ours inlines it (its file is another lane's),
-// and snapshots the track value and the source scale before the clear (frame 0x4bc).
-// Lane 13 round 24 (previous note 345, was 414): the gain parameter updated in place and passed as bits 335 (kept: one
-// slot seeded from the argument, as retail shows); both sums through decibels_add 505; the parameter typed long
-// (0x1293f0 passing its bits) 335 (same code). On 335: the base fields as an unnamed nested struct with `= {{0}, {0}}`
-// (retail's two fills exactly) 497; with the bounds pointer 497; plus early track-value/scale locals (diagnostic) 516
-// (retail's frame 0x4bc); the bounds pointer alone 335; the initialized-flag test through the flags word 335.
-// Lane 5 round 113 (previous note 335, was 345; fast, agrees with plain): the nested base struct with `= {{0}, {0}}`
-// 497; the playback lookups through the existing sound_definition_get 335 (same code); the stop flag through
-// word_flags_set at the state-else site 419, at both sites 419; the gain sum above the clear 333 (under the keep bar),
-// with the nested clear 498.
-// Y499: retained gain-parameter graph, early track-gain/source-scale/source-gain
-// input subsets 1-7: 339/467/465/464/462/481/481; all with flat zero aggregate 492.
-// Exact-only one-use snapshots all restored; frame remains 0x4b4/0x4bc with scalar homes,
-// class-query boundary, clear regions and stop-call expansion unresolved.
-// Round 142 (fast; aligned count in brackets, control 339 [257]): the nested base struct with `= {{0}, {0}}` 496 at 1953 [257]; early
-// track-gain and scale locals 465 at 1937 [237]; both 502 at 1958 [240]; `primary` after the clear 345 at 1932 [213], with the early
-// locals 485 at 1942 [276], with the gain sum ahead of the clear 345 at 1932 [217]; `pitch` after the clear 466 at 1935 [244]; the total
-// gain in its own local 349 at 1936 [263]. Retail tests `primary` before the clear, so the 213 is not its shape.
-// P304: Native gain/flag-byte/effect views, subsets 1/2/4/3/5/6/7 then readonly modifier:
-// 339/411/339/411/339/411/411/411. Flag-byte forms reach 1929/1929 but retain frame 0x4b4/0x4bc and regress.
-// Original types/views, receivers and full body restored; early scalar/clear/query homes remain.
-// MiniMax G (11-04): the pitch bounds read through a `s_short_bounds *` 339, the same bounds with a
-// named lower 339, an early `real scale` local 485 and one declared after the bounds 513: no lower score.
-// Lane 13 round 66 (fast; aligned in brackets, control 339 [257]): retail's two extra slots are the track value
-// ([esp+0x28]) and the source scale ([esp+0x48]), copied with integer moves before the clear, and it copies the gain
-// into its own slot as matched 0x1251e0 does for its `s_decibels` sum. The sum as `s_decibels`, `unknown08 +
-// (track_value + s_decibels(gain))` 469 [262] (1940 bytes); written as 0x1251e0 writes it, with `*(s_decibels *)&gain`
-// on the right, 485 [234] (1945, retail's gain copy appears); that stored back into the gain parameter 485 [234].
-// Diagnostics (one-use captures): the track value and scale read into locals before the clear, with the first sum 498
-// [206] (1960, frame 0x4bc), with the 0x1251e0-style sum 503 [201] (1965). Restored.
-// b4G (11-06) statement-by-statement walk against retail 0x21c400-0x21cb86: no logic/behaviour difference found (fields,
-// offsets, condition directions, callees, argument order, branch shape, float order all agree: unknown08 + (track_value +
-// gain) 0x21c590-0x21c5a4, pitch = (upper - lower) * gain + pitch + lower 0x21c53c-0x21c565, doppler (scale * ...) 0x21c687-0x21c69e,
-// gain + permutation->gain at 0x21c6f3 and 0x21cb3d; the only fstp dword is the 0x12a9d0 result at 0x21c67d, as ours).
-// Width evidence, NOT kept (aligned diff lines 153 at 339): the controller snapshot is byte-wide in retail (mov cl, al /
-// and cl, 0x7f at 0x21c752-0x21c757 and the 0xff in cl, as 0x128ca0's `byte local_14`): `char synch_count` makes that
-// block exact but scores 405 (1932 bytes; later code drifts, aligned lines 152); a byte + else-arm form 428; the permutation
-// index as `short` (retail's word store 0x21c82f, cmp ax, 0xffff at 0x21ca1c) 432 (aligned 189); stop_requested as a byte
-// or at the state-else site (retail 0x21c77f `or byte [esi+4], 0x40`, ours caches the flags word) with the char count
-// 374 at 1929 bytes. Still open: frame 0x4bc (the two early snapshots, [esp+0x48] scale at 0x21c50e and [esp+0x28] track
-// value at 0x21c526), 0x221810 and 0x12a420 inlined by ours (retail calls both at 0x21c62b and 0x21c783/0x21ca5d).
-// MiniMax B (11-11): no new form, no lower score (339); the frame is still 0x4b4 against retail's 0x4bc and the
-// calls to 0x221810 and 0x12a420 are still expanded here while retail keeps them out of line; both callees are
-// declared in files this lane may not edit (src/unknown_221490.cpp and src/unknown_124f90.cpp).
-// Round 113 (m3 lane 9, fast with 0x12a420, 0x221810, 0x12a1b0, 0x21c190; 0x12a420's only caller is this function):
-// 0x12a420 through a voice pointer local 338 (0x12a420 9, 42 B), as one expression 338 (0x12a420 3); both sites stay
-// expanded either way. Retail copies the track value ([esp+0x28]) and the source scale ([esp+0x48]) with integer moves
-// before the two-part clear and copies the gain parameter into its own slot for the sum. Re-measured: the gain sum
-// above the clear 337. New: that sum as the existing s_decibels operator+ 484 (1945 B); the sum above an `= {0}`
-// initialiser 467 (1942 B); the stop flag set after the 0x12a420 call at both sites 418 (1931 B); the effect through
-// track_definition->effect 339 (same code); the final 0x21fa80 call passing voice->channel_index 503 (1929 B); the
-// controller doppler as if/else 339 (same code); the doppler arms swapped (no controller first) 354.
-// MiniMax G (11-13): no new form, no lower score (339): the frame is 0x4b4 against retail's 0x4bc, and the
-// early scalar, primary and last-chunk homes still differ; the forms in the note below all score 339 or more,
-// so the body stands.
-// MiniMax G (11-14), NOT kept (coordinator: the 339 -> 321 comes from a bool set by the loop-flag test and read by
-// the next `if` (`flag0`), a form kept only with a byte match; main's `&&` chain already calls "has next sound" only
-// when the flag is clear and primary is set). G's two notes on that form follow.
-// G's form, not kept: score 321 (was 339): unchanged this round: the frame is still 0x4b4 against retail's 0x4bc and the properties
-// aggregate is still cleared in one piece where retail clears the base and the effects separately; taking the
-// source scale and the track value into locals early makes our length retail's 1929 bytes but moves every stack
-// slot (476), and adding the gain copy with them gives 471 at 1931 bytes; the permuter (964 s, 14 tries) found
-// nothing lower.
-// G's form, not kept: score 321 (was 339): the loop-flag test now calls "has next sound" only when the flag is clear, which is what
-// retail does; the frame is still 0x4b4 against retail's 0x4bc and the early scalar, primary and last-chunk homes
-// still differ.
-// Earlier at 339 (was 339): unchanged this round: the frame is 0x4b4 against retail's 0x4bc, and the early scalar,
-// primary and last-chunk homes still differ.
-// M3 lane 7 r161 (fast with 0x12a420/0x221810/0x12a1b0/0x21c190/0x1251e0/0x21f8a0/0x21f720/0x21fa80/0x21b0e0/0x1293f0/0xbfe40):
-// the stop flag at both sites through the existing word-flag setter 0xbfe40 418 (1931 B; both sites become retail's
-// `or byte ptr [esi + 4], 0x40`; equals the listed 418, likely the same code), every flag-word bitfield write through it
-// the same code; 0x12a420's flag set through byte_flags_set 338 (0x12a420 MATCH -> 3); the clear, gain sum and 0x1251e0
-// call in a static inline helper taking track value, scale and gain by value 471 (frame stays 0x4b4: the values stay in
-// registers, so that is not where retail's integer snapshots come from); diagnostic, reverted: `#pragma inline_depth(0)`
-// around the 0x221810 call 555 (1874 B; it stops every inline in the body).
-// MiniMax S (11-14): no new form, no lower score (339): the frame is still 0x4b4 against retail's 0x4bc and the
-// early scalar, primary and last-chunk homes still differ; the forms listed below score 339 or more, and the
-// bool-flag form that reached 321 was not kept (coordinator).
-// MiniMax E (11-15): 321 (was 339): 0x12a420 now stays out of line here, as retail has it (a `__declspec(noinline)`
-// declaration in src/unknown_124f90.cpp, where it is defined); the body is 1917 bytes against retail's 1929 and the
-// frame is still 0x4b4 against retail's 0x4bc, with the early scalar, primary and last-chunk homes still different.
-// MiniMax I (11-16): no new form, no lower score (339): the frame is still 0x4b4 against retail's 0x4bc and the
-// early scalar, primary and last-chunk homes still differ; this round's snapshot-locals and gain-local forms
-// scored 349 or worse, and the 321 form needs a bool flag the coordinator does not keep.
+/* The entry locals are read before the two-part clear of the properties (retail copies the
+   source scale and the track value into the frame first). The permutation a sound is on is looked
+   up at each use in the chunk logic, and the stop arm is reached by clearing the permutation index. */
 // @retail 0x21c400
-// MiniMax C (11-17): no new form, no lower score (339): the frame is 0x4b4 against retail's 0x4bc, so the track value and the source scale still sit in the wrong slots ([esp+0x44] and [esp+0x34] against retail's [esp+0x4c] and [esp+0x3c]), and the calls to 0x221810 and 0x12a420 are still expanded here while retail keeps them out of line; both callees are declared in files this lane may not edit (src/unknown_221490.cpp and src/unknown_124f90.cpp), and taking the two early snapshots into locals moves every slot (476).
 void function_21c400(short voice_index, real gain, s_looping_channel_spatialization const *spatialization)
 {
 	s_looping_voice_view *voice = &((s_looping_voice_view *)g_4e6378)[voice_index];
 	long sound_index = voice->sound_index;
 	s_looping_track_sound *playing = track_sound_get(g_4e637c, sound_index);
 	s_looping_playback_definition *playback = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
-	s_permutation_set *arg_58ecd0 = &g_51ebd4->sets[playback->pitch_range_base + playing->pitch_range_index];
+	s_permutation_set *arg_58ecd0 = track_sound_pitch_range(playing);
 	s_type_5ef569 *sound = (s_type_5ef569 *)LOOPING_SOUNDS->data + (playing->looping_sound_index & 0xffff);
 	s_type_06b94f *track = (s_type_06b94f *)sound->track_storage + playing->loop.track_index;
 	looping_sound_definition *definition = (looping_sound_definition *)g_4e3b44[sound->definition_index & 0xffff].bytes;
 	looping_sound_track_definition *track_definition = &definition->tracks[playing->loop.track_index];
 	c_class_219e90 *controller = controller_get(sound->controller_index);
-	s_looping_pitch_modifier *modifier = &((s_looping_sound_tables *)g_51ebd4)->pitch_modifiers[playback->playback_index];
-	real pitch = ((real)modifier->pitch_bounds.upper - (real)modifier->pitch_bounds.lower) * track->gain + playing->pitch + (real)modifier->pitch_bounds.lower;
+	real scale = playing->source.scale;
+	s_short_bounds *pitch_bounds = &((s_looping_sound_tables *)g_51ebd4)->pitch_modifiers[playback->playback_index].pitch_bounds;
+	real lower = (real)pitch_bounds->lower;
+	real pitch = ((real)pitch_bounds->upper - lower) * track->gain + playing->pitch + lower;
+	s_decibels track_value = *(s_decibels *)&playing->track_value;
 	bool primary = track->sound_index == sound_index;
-	s_looping_channel_properties properties;
-	memset(&properties, 0, sizeof(properties));
-	gain = *(real *)&playing->source.unknown08 + (*(real *)&playing->track_value + gain);
-	properties.gain_bits = function_1251e0(playback, *(long *)&gain, playing->source.scale);
+	s_looping_channel_properties properties = {{0}, {0}};
+	s_decibels gain_sum = *(s_decibels *)&playing->source.unknown08 + (track_value + *(s_decibels *)&gain);
+	properties.gain_bits = function_1251e0(playback, *(long *)&gain_sum, scale);
 	properties.effects.effect = *(short *)((byte *)track_definition + 0x3c);
 	if (properties.effects.effect)
 		properties.effects.flags |= 1;
@@ -2915,12 +2586,12 @@ void function_21c400(short voice_index, real gain, s_looping_channel_spatializat
 	{
 		s_looping_permutation *permutation = &((s_looping_permutation *)g_51ebd4->chances)[arg_58ecd0->first_index + playing->permutation_index];
 		*(real *)&properties.gain_bits += (real)permutation->gain;
-		function_21f8a0(voice->channel_index, &properties, &properties.effects.playback);
+		function_21f8a0(((s_looping_voice_view *)g_4e6378)[voice_index].channel_index, &properties, &properties.effects.playback);
 		function_21f720(&properties.effects.impulse);
 		sound_voice_queue_chunk(voice_index, (s_sound_permutation const *)permutation, playing->current_chunk_index);
 		if (definition->flags & 0x20)
 		{
-			long synch_count = NONE;
+			char synch_count = NONE;
 			if (controller->definition_index != NONE)
 			{
 				synch_count = controller->synch_count;
@@ -2943,25 +2614,21 @@ void function_21c400(short voice_index, real gain, s_looping_channel_spatializat
 				dword *seed = &g_4e7408->seed;
 				if (definition->flags & 0x30)
 					seed = primary ? &track->field_8_4 : &playing->loop.field_8_4;
-				long permutation_index = playing->permutation_index;
-				s_looping_playback_definition *current = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
-				s_permutation_set *current_range = &g_51ebd4->sets[current->pitch_range_base + playing->pitch_range_index];
-				s_looping_permutation *permutation = &((s_looping_permutation *)g_51ebd4->chances)[current_range->first_index + playing->permutation_index];
-				short next_chunk;
-				if (permutation && playing->current_chunk_index < permutation->chunk_count - 1)
+				short permutation_index = playing->permutation_index;
+				long next_chunk;
+				if (track_sound_permutation(playing) && playing->current_chunk_index < track_sound_permutation(playing)->chunk_count - 1)
 					next_chunk = playing->current_chunk_index + 1;
 				else
 					next_chunk = NONE;
-				bool last_chunk = next_chunk == NONE;
+				bool last_chunk = (short)next_chunk == NONE;
 				if (!(playing->loop.flags & 1) && primary && (byte)looping_sound_track_has_next_sound(track, track_definition))
 				{
 					if (last_chunk || (looping_sound_track_transition_requires_stop(track) &&
-						TEST_FIELD_BIT(((s_looping_chunk_tables *)g_51ebd4)->chunks[permutation->first_chunk + playing->current_chunk_index].transition_boundary)))
+						TEST_FIELD_BIT(((s_looping_chunk_tables *)g_51ebd4)->chunks[track_sound_permutation(playing)->first_chunk + playing->current_chunk_index].transition_boundary)))
 					{
 						if (function_21c190(sound, track, voice->sound_index, seed))
 							return;
-						current = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
-						arg_58ecd0 = &g_51ebd4->sets[current->pitch_range_base + playing->pitch_range_index];
+						arg_58ecd0 = track_sound_pitch_range(playing);
 						playing->transition_pending = true;
 						goto prepare_chunk;
 					}
@@ -2983,18 +2650,17 @@ void function_21c400(short voice_index, real gain, s_looping_channel_spatializat
 						playing->state = 4;
 						if (primary)
 							sound->flags |= 8;
-						goto stop_channel;
+						permutation_index = NONE;
 					}
 				}
 				if (permutation_index != NONE)
 				{
-					sound_playback_set_chunk(voice->sound_index, playing->definition_index, playing->pitch_range_index, (short)permutation_index, next_chunk);
+					sound_playback_set_chunk(voice->sound_index, playing->definition_index, playing->pitch_range_index, (short)permutation_index, (short)next_chunk);
 					playing->transition_pending = true;
 				}
 				else
 				{
-stop_channel:
-					playing->stop_requested = true;
+					word_flags_set(&playing->flags, 6, true); /* stop requested */
 					function_12a420(voice_index);
 				}
 			}
@@ -3002,7 +2668,8 @@ prepare_chunk:
 			if (TEST_FIELD_BIT(playing->transition_pending))
 			{
 				s_looping_permutation *permutation = &((s_looping_permutation *)g_51ebd4->chances)[arg_58ecd0->first_index + playing->permutation_index];
-				if ((byte)function_125e60(track_sound_get(g_4e637c, voice->sound_index)) && channel_state != 3)
+				s_looping_track_sound *voice_sound = track_sound_get(g_4e637c, voice->sound_index);
+				if ((byte)function_125e60(voice_sound) && channel_state != 3)
 				{
 					sound_voice_queue_chunk(voice_index, (s_sound_permutation const *)permutation, playing->current_chunk_index);
 					playing->transition_pending = false;
@@ -3019,7 +2686,7 @@ prepare_chunk:
 		}
 		else
 		{
-			playing->stop_requested = true;
+			word_flags_set(&playing->flags, 6, true); /* stop requested */
 			function_12a420(voice_index);
 		}
 		s_looping_permutation *permutation = &((s_looping_permutation *)g_51ebd4->chances)[arg_58ecd0->first_index + playing->permutation_index];
@@ -3039,6 +2706,23 @@ real function_192d70(real minimum, real maximum, real distance);
 point3f *function_142700(transform4x3f const *matrix, point3f const *point, point3f *out);
 real function_30bf0(vector3f *vector);
 void function_192ce0(point3f const *direction, real *gains, bool linear);
+// MiniMax S (11-20): no new form, no lower score (597): retail reads the flags byte after the four pushes and masks it with the constant 1 there, where this build hoists the byte load to the entry; four explicit listener-gain stores instead of the memset score 767.
+// MiniMax B (11-20): no new form, no lower score (597): the entry still hoists the flags byte into BL where retail masks it with 1 after the pushes (reading `alternate` inside the definition guard reproduces retail's entry but measures 615) and the track loop still holds the index in ESI, the track definition in EBP and NONE in EBX where retail keeps the index in memory, the track in EBP and NONE in ESI; what still differs is that entry mask, the creation arm's compare order and the track loop's register roles.
+// score 597 (was 597): The 0x3c frame and 2518-byte extent agree. At +0x4 this build reads the request byte
+// into BL before saving EBP. Retail saves EBP first, compares the requested state before admitting the
+// definition, and loads the request byte after that gate. One in EBX then serves the initial writes and state
+// logic. The trials test the fallback result’s dependence on definition admission and availability while
+// keeping the lookup, creation and playback paths intact.
+// Earlier at 597 (was 597): Retail delays the request-byte load until after the definition test, then keeps one in EBX. The track and state register roles still differ.
+// Earlier score 597 (was 597): retail length recovered; saved-register order, record homes, energy-loop
+// MiniMax G (11-20): no new form, no lower score (597): the entry still differs - retail tests the state before the definition index and reads the flags byte inside the definition guard, masking it with 1 kept in ebx, while this build reads the flags byte into bl at the top and computes the alternate flag before the guard; a constant-one local is folded away and swapping the two top statements changes nothing.
+// Earlier: retail length recovered; saved-register order, record homes, energy-loop
+// Earlier at 597 (was 597): retail length recovered; saved-register order, record homes, energy-loop
+// [r153: see the m3 lane 12 r153 entry at the end of this note]
+// padding and track/state ownership remain. Round 439: entry tag/handle/record/all-record
+// declarations and entry Boolean declarations 716/716/716/716/716 reduced; alternate before
+// initial result 694 reduced, 597 plain (kept); independent request state 811 reduced;
+// complete geometry output scope 716 reduced (unchanged reduced control 716, full 615).
 // MiniMax I (11-16): no new form, no lower score (597): the track loop's register roles are still this build's -
 // retail holds the state in EBX, NONE in ESI and the track in EBP where this build holds NONE in EBX, the index
 // in ESI and the track definition in EBP - and the entry still hoists the flags byte into BL where retail masks it
@@ -3052,15 +2736,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // retail masks it with 1 after the pushes, and the saved-register order, the record homes, the energy loop's
 // padding and the track and state ownership still differ; the form that reads `alternate` inside the definition
 // guard measures 615 and is not kept.
-// MiniMax S (11-16): score 597 (was 597): no new form; the length 2518 agrees but the track loop's registers
+// MiniMax S (11-16): no new form; the length 2518 agrees but the track loop's registers
 // still differ - retail holds the state in EBX, the NONE state in ESI and the track in EBP, while this build
 // holds NONE in EBX, the index in ESI and the track definition in EBP - and the entry's flag mask and the gains
 // clear still use this build's forms.
-// score 597 (was 597): retail length recovered; saved-register order, record homes, energy-loop
-// padding and track/state ownership remain. Round 439: entry tag/handle/record/all-record
-// declarations and entry Boolean declarations 716/716/716/716/716 reduced; alternate before
-// initial result 694 reduced, 597 plain (kept); independent request state 811 reduced;
-// complete geometry output scope 716 reduced (unchanged reduced control 716, full 615).
+// MiniMax A (11-18): no new form, no lower score (597): the entry still hoists the flags byte into BL where retail
+// masks it with 1 after the pushes, and the track loop's register roles are still this build's - retail holds the
+// state in ebx, the NONE state in esi and the track in ebp, where this build holds NONE in ebx, the index in esi and
+// the track definition in ebp; the form that reads `alternate` inside the definition guard measures 615 and is not kept.
 // MiniMax C (11-14): no new form, no lower score (597): the entry still hoists the flags byte into BL where retail masks it with 1 after the pushes, and the track loop's register roles are still this build's; the form that reads `alternate` inside the definition guard measures 615 and is not kept.
 // MiniMax S (11-11): no new form, no lower score (597); the entry still hoists the flags byte into BL where retail masks it with 1 after the pushes, and the known remaining deltas are the creation compare's order, the source copy from EDX into ESI, the gains clear in retail's store form and the track loop's register roles; reading `alternate` inside the definition guard reproduces retail's entry but measures 615.
 // MiniMax E (11-05): no new form, no lower score; the alternate mask spelled `(flags & 1) == 1`
@@ -3093,7 +2776,7 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // at all four pitch sites; 0x21b940 77 -> 74, 0x21b0e0/0x21c400 unchanged; under the keep bar); track definition
 // read at each use 807; `!TEST_FIELD_BIT(flags & 1)` start test 614.
 // frame 0x3c agrees; definition/identifier, result and alternate homes still differ.
-
+// MiniMax A (11-18): no new form, no lower score (597): the track loop's registers still differ - retail holds the state in ebx, NONE in esi and the track in ebp, while this build holds NONE in ebx, the index in esi and the track definition in ebp - and the request byte still occupies BL before the saved registers; the earlier rounds' forms of these measure 590 or more.
 // MiniMax H (11-12): no new form, no lower score (597); the update block's register and slot layout are unchanged.
 // Earlier: frame 0x3c and retail length recovered by the availability guard join;
 // definition/identifier carriers and flag/result lifetimes still differ.
@@ -3359,14 +3042,266 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // before `scale` 598; `previous` read before `next` and used for the first table index 597. Diagnostics (reverted):
 // `(void)&index;` and a read through `long const *index_reference = &index;` give identical code (the index stays in
 // ESI; the address does not keep it in memory).
-// score 597 (was 597): MiniMax D (11-17): no new form, no lower score (597 plain, 694 on the reduced image): the track
+// Invalid definition first 782; state-derived result on unavailable path 779;
+// shifted start request bit 705; conditional alternate store 595 (NOT kept:
+// two points and seven bytes short); conditional request stores 611; all
+// conditional stores 609; joined request stores 661; three-bit write 675.
+// Entry flags still occupy BL, and the record and track homes differ.
+// MiniMax D (11-17): no new form, no lower score (597 plain, 694 on the reduced image): the track
 // loop's registers still differ - retail holds the state in ebx, NONE in esi and the track in ebp with the index and the
 // track definition in memory, while this build holds NONE in ebx, the index in esi and the track definition in ebp; the
 // start arm's constant 1 still does not sit in ebx, the alternate compares still turn into int neg/sbb where retail
 // compares bytes, and the forms the earlier rounds list (the old-end fade's looping bit through the existing 0xbfe40
 // setter, the alternate inside the definition guard, one source pointer for every source use) measure 590 or more.
-// @retail 0x21a250
+// The request byte still occupies BL before the saved registers.
+// Alternate from explicit branches 597; normal-track complement 731; independent
+// resume request 735; conditional state selection 597; shared low-three request bits
+// 733; mask for both closing bit tests 623; four decision names 597; decision and
+// track-mode names 597. Normal-track carrier with separate resume gates 768.
+// NOT kept: the shared request mask raises the score and demotes a caller in the preview.
 // MiniMax C (11-17): no new form, no lower score (597): the track loop's registers still differ - retail holds the state in ebx, NONE in esi and the track in ebp, while this build holds NONE in ebx, the index in esi and the track definition in ebp; the creation compare order, the source copied from edx to esi, the energy loop's padding and the start arm's shared tail also differ, and the earlier rounds' forms of these score 590 or more.
+// M3 lane 15 r105 (plain with 0x21be20; aligned/masked = difflib counts with addresses / also registers masked, 261/134 at
+// 597): the old-end fade's looping bit through the existing 0xbfe40 setter re-measured 592 (aligned 260), and on it: `alternate`
+// inside the definition guard 615 (2500 B, aligned 248, masked 119); track before track_definition 592; memset of
+// `&listener_gains[0]` 592 (same code); the seed as a ternary 610 (2504 B, aligned 228, masked 115). --fast builds this body
+// at 694 (2471 B), so screen it plain. Left: the entry's flags byte in BL (retail EBX = 1 after the pushes), the gains clear
+// (retail stores from a zeroed register at [ebp+0xc4..]), the source copy through EDX and the track loop's register roles.
+// M3 lane 2 r104 (fast with callers and callees, control 597 = the full check; the three counts are aligned exact /
+// stack-masked / register-masked differing instructions, 336/307/163 at 597). Lead, NOT kept (each piece is a form kept
+// only with a match): 519 at 2518 bytes (the plain check agrees; 290/274/139), the first 200 instructions retail's but
+// for the sound pointer's slot (0x1c for 0x20), from three pieces together: `alternate` declared inside the definition
+// guard; the gains clear as `for (short listener_index = 0; listener_index < 4; ++listener_index)
+// sound->listener_gains[listener_index] = 0.f;` (the file's matched clears are memset calls); and `if (index == NONE)
+// result = false;` after `created = true` in the creation arm with the join's `else result = false` left in place (a
+// repeated test). The last piece gives retail's creation block (`cmp eax, -1` ahead of the two stores, `je` to the far
+// result store), the source pointer in EDX copied to ESI for the copy, the `lea` order at the 0x142700 call and the
+// energy loop's padding. The arm's test alone 595, with the guard 624, the guard alone 615, the clear alone 667, guard
+// and clear 697; the diff is build/r104/lead-21a250-b3.patch.
+// Other spellings of the creation failure on guard + clear (697): the arm's test with no else at the join 729 (the
+// creation arm moves out of line); the arm's `result = false; goto done` with no join test 739 (0x192d70 is then
+// expanded), with the join kept 709; `result = index != NONE` in the arm with / without the join's else 638 / 698;
+// `if (index != NONE) result = true` in the arm 591; an empty `if (index == NONE) { }` 697 (same code); the join as
+// `if (!created || index != NONE)` 748, as `if (result)` after the arm's test 729, as `if (created && index == NONE)
+// result = false; else` 739; the join's else as `else if (created) result = false` with / without the arm's test
+// 519 (the lead's code) / 691; without the goto: that else 722, the arm's test with no else 739, `result = index !=
+// NONE` 712; a pool local for the sound lookup 697 and `created = true` ahead of the creation call 697 (same code).
+// On the plain body: the arm's test with no else, or with `goto done`, 750 each; the else-if-created join without the
+// goto 640; `result = index != NONE` with no else 747, with the guard 709.
+// On the lead (519): the start arm's `field_c_4 = 0; next_state = field_c_4;` at the end of each arm 581 (2506 B,
+// 253/238/103: the track then takes EBP as retail), only the first of them in each arm 602 (2475 B); the old-end
+// fade's looping bit through 0xbfe40 514; the replacement fade's arms swapped 517; the final listener test through a
+// source pointer 518; 0x21b940's bounds pointer 519; the three alternate-state tests through one inline bool helper
+// 558 (2508 B, 280/264/129); those five 553, all six 580 (2498 B, 233/220/85), with track declared ahead of
+// track_definition 586 (2478 B, 219/205/81; build/r104/lead-21a250-b4.patch). Without the arm's test the same stacks
+// read 715 (guard, clear and the per-arm stores, 318/288/111) and 733 (plus the five, 299/270/93).
+// The impulse bits on the lead: through flag_set_12a1b0 with the two bools, or as conditional expressions, 519 (same
+// code: the second test of each pair is still threaded); the truth written as each helper argument 615 (frame 0x38),
+// 581 on the six-form stack; the second bool computed after the first pair 606 on that stack; built from zero with
+// every bit a conditional on the field expression (`impulse_states = 0;`, then bit 0 -> 1, bit 1 -> 4 and 0x40, bit 2
+// -> 8 and 0x20) 610 (frame 0x38, 330/265/104: retail's separate byte load of the flags for bit 0, its unthreaded
+// double tests and NONE in ESI, but next_definition loses its home); the first bit alone from zero 557 (298/279/133);
+// the first bit as a bool conversion 570 (frame 0x38); the last four as conditional expressions on the field
+// expression 615. The two state bytes as 8-bit bit-fields 597, on the lead 519 (same code).
+// The six forms with track declared first and the from-zero impulse bits 554 (2510 B, frame 0x3c, 234/221/83, 763
+// instructions for retail's 767): state is then held in EBX from the release test on and reloaded at the latch as in
+// retail, and both start calls share the hoisted seed push. On that stack, same code each (554): the track block's
+// base in a local (declared before or after the track pointer), the element address through byte arithmetic, the
+// index declared outside the `for`, `i++`, one index variable for the gain loops and the track loop, old_end declared
+// at the top of the loop body; seed declared ahead of the two pointers 555.
+// Left on that stack: track_definition takes ESI from the loop top to the transition walk where retail keeps it in
+// EDX and its home (reloaded after each call) with NONE in ESI; old_end then takes EBX where retail has ESI and the
+// constant 1 in EBX; the start arm's shared tail (retail stores the zero and reloads it); i and track_definition
+// hold each other's homes (0x54/0x50, retail 0x50/0x54).
+// M3 lane 5 r206 (plain): in the track loop retail keeps the index in memory, the track in EBP and NONE in ESI (ours: index
+// ESI, track definition EBP, NONE EBX). The loop index as `short` 623 (2503 B); track_alternate as one direct `alternate &&
+// (... != NONE || ... || (flags & 0x14))` expression 614 (2519 B); the seed pointer chosen after track_alternate 629 (2508 B);
+// track_alternate computed after the created block 641; track_definition declared after the track and seed pointers 596
+// (a declaration move under the keep bar).
+// M3 lane 12 r153 ("fast" = the reduced image with 0x128020, 0x126df0, 0x126c30, 0x127d00, 0x21be20 and 0x21b0e0's
+// callers on the checked list, 597 at 2518 bytes as the full check; second pair the aligned exact / register-masked
+// counts, 307 / 161 for 597). Diagnostics first (reverted): `(short)0` for every `(short)i` argument 671 (2486 B), the
+// track definition and NONE keep EBP / EBX, so the loop index's uses are not what holds NONE out of ESI; the track
+// definition written as `definition->tracks[i]` at each use 797 (2647 B, NONE EDI, no spilled pointer forms), the track
+// written as the indexed storage element at each use 732 (2636 B, 294 / 149). New forms: the three state pairs through an
+// inline `track_state_set(track, state)` setter 597 (same code); the replacement fade as one call, `if (state != 0 ||
+// (flags & 1)) function_126df0(1, replacement, NONE, state != 0 ? 0.5f : fade_in);` 634 (2523 B, 273 / 142: NONE then
+// takes ESI as in retail, the start arm holds the constant 1 in EBX as retail, the index leaves ESI; but the ternary's
+// value goes through a stack temporary, frame 0x40); the start arm's `field_c_4 = 0; next_state = field_c_4;` written at
+// the end of each of its two arms 658 (2506 B, 271 / 125: the track takes EBP as in retail, the track definition ESI,
+// NONE EBX); that with the one-call fade 664 (2518 B, 259 / 145, NONE back in EBX); that with the fade's arms swapped
+// (`if (state == 0) { if (flags & 1) ... } else ... 0.5f`) 658 (2506 B, 266 / 120); the arm swap alone re-measured 595
+// (300 / 157, lane 7 r161's form). Retail holds NONE in ESI, the track in EBP and the state in EBX across the loop top,
+// with the track definition in the sound-flags home; no form here gives both the track in EBP and NONE in ESI.
+// Y643: successive request shifts 605; two masked stores 661; playback byte carried through all three stores 597; one
+// store for the last two bits 661; one store for all three bits 680; guarded alternate and successive shifts 642;
+// guarded alternate and carried playback byte 644; guarded alternate and two masked stores 689.
+// NOT kept: Carrying the stored byte ties 597 while shortening the body by eight bytes. The guard-scoped forms
+// recover the saved-register prefix through +0x1c but raise the score. The other publication forms shorten the body
+// and raise the score.
+// Transition walk with prior phase read first 597, candidate tag read once 678,
+// impulse phase handled first 597, and signed short transition phase 657.
+// With alternate read after the definition guard, the same forms score 615/701/615/632.
+// Separate playback state initialized at entry/definition guard/availability/lookup
+// 734/732/723/690. Promote after finding or creating the sound, assignment/conditional
+// 725/714; inside the valid-sound block 725/745. NOT kept: all grow the frame to 0x40
+// and regress the matched caller. The early BL load and track-loop state home still differ.
+// MiniMax B (11-19): no new form, no lower score (597): retail keeps the track loop's index in memory, the track in EBP
+// and NONE in ESI, where this build holds the index in ESI, the track definition in EBP and NONE in EBX, so the track's
+// base and the constant 1 land in the other registers; the 519 form needs the creation arm's `result = false; goto done`
+// and the join's `else if (created) result = false`, which the coordinator does not keep.
+// Shared byte flag setter on the three final playback bits, subsets 1 through 7:
+// 597/597/597/598/598/598/598. All three with alternate under the definition guard 613.
+// NOT kept: the guarded form restores the saved-register prefix and then differs at +0x1c,
+// but shortens to 2500 bytes and raises the score. The request and track-state homes still differ.
+// Final request bits tested by direct mask, second/third/both 592/598/617.
+// Clear path first for alternate/second/third/all 600/600/597/603.
+// All clear-first with both mask tests 619. NOT kept: the five-point reduction
+// shortens the body by seven bytes and leaves the early BL load.
+// Lookup miss first with a creation guard, state test first, result in each arm, or positive creation gate 607/645/607/607.
+// The initial result store and the availability exit use the same frame byte after the EDI push.
+// With alternate scoped to the definition guard 630/630/598/630. NOT kept: the per-arm result reaches retail length and recovers the saves but raises the score.
+// Alternate request at record admission/update publication/retained-voice branch 760/780/780.
+// Direct bit at both consumers 788, shared bit test 788, rejection at track use 757,
+// admission at track use 757, track result from the complete test 745.
+// NOT kept: all grow the frame to 0x40 and raise the score. The early BL load and record/track homes remain.
+// Creation from lookup miss, retained existing decision, original lookup index
+// and miss-first creation 740/740/740/740. With alternate decoded after the
+// definition test, 731/731/725/731. The latter recover the entry to +0x1c
+// but the acquisition outcome then uses different stores and the scores rise.
+// Stopped state set from the resume bit 737, same with alternate decoded inside the definition guard 663.
+// Active/pending/both phase snapshots 597/597/597. Late alternate-phase mask
+// with direct, active, pending, both, or both and predecessor-first table input
+// 650/650/650/650/650. The entry request-byte register and track homes still differ.
+// Fallback from both inputs, with or without guarded alternate 762/773. Shared definition test, with or without
+// guarded alternate 780/769. Stopped-state assignment under the definition gate, with or without guarded
+// alternate 631/622. Direct missing/unavailable exits, with alternate between or after the gates 804/792. NOT
+// kept: every form raises the score and the original saved-register sequence is still missing.
+// MiniMax C (11-20): no new form, no lower score (597): retail masks the flags byte with 1 after the pushes and keeps
+// the alternate byte at [esp+0x13] after the definition_index test, this build hoists the flag into BL before the
+// test; the form that reads `alternate` inside the definition guard measures 615 and is not kept, and the track loop
+// still exchanges the index and the NONE with retail's roles.
+// M3 lane 14 r139 (H2M_FAST with 0x128020, 0x21b0e0, 0x126df0, 0x126c30, 0x127d00 and the matched callees on the list;
+// control 597, aligned 336 exact / 161 register-masked rows; scores positional / exact / masked): `alternate` read
+// inside the definition guard re-measured 615 / 322 / 146 (2500 B: the first 68 rows are then retail's, the constant 1
+// in EBX and the flags tested in their home). On that form: the creation arm written first (`if (index == NONE) { ...
+// create ... } else if (...) state = 1;`) 630 / 334 / 158; the listener gains cleared by four assignments 643 / 350 /
+// 149 (2518 B); the source copied with memcpy 615 (same code; on main's body 597, same code); the track pointer
+// declared ahead of the track definition 615 / 321 / 146 (on main's body 597 / 335 / 161); the seed pointer chosen by
+// one conditional expression 653 / 287 / 122 (2488 B, saved with the guard form as build/r139/lead-21a250.patch: the
+// best aligned count so far, not kept, positional above 597); the release test with the playing count first 613 / 328
+// / 152; the track count in a local 619 / 383 / 152 (frame 0x40). Reading from retail's listing: positionally the body
+// agrees up to the release test, where retail loads state into EBX (`mov ebx, [state]; cmp ebx, 2`) and keeps it there
+// across the track loop (reloaded at the latch), with the track in EBP, the track definition spilled to the dead
+// second parameter's home and NONE loaded into ESI inside each pass after the seed pointer; this build keeps the index
+// and the track definition in ESI / EBP. Retail also copies the source pointer from EDX into ESI for the aggregate
+// copy (this build loads it straight into ESI) and clears the four listener gains without forming their address.
+// M3 lane 5 r238 (h2m fast with callers and callees, control 597 = the full check; aligned exact / register-masked rows
+// 336 / 165). Lane 2 r104's stack replayed on today's file (alternate inside the definition guard, the short-counted
+// gains clear, the creation arm's `if (index == NONE) result = false;`, the per-arm state stores, the fade's looping
+// bit through word_flags_set, the alternate-state helper, the bounds pointer, the swapped fade arms, a source pointer
+// for the final listener test, track declared ahead of the track definition): 586 at 2478 B, aligned 219 / 83, the
+// first 226 instructions retail's. Reading of what is left there: retail loads `state` into EBX at the release test
+// and reloads it at the latch, keeps the loop index and the track definition in the dead parameter homes ([esp+0x50],
+// [esp+0x54]) and re-reads them after each call, and gives ESI / EDI to values of one region each (the seed base, NONE,
+// the old end sound, the start sound index, the impulse states); this build keeps the index or the track definition
+// and NONE in callee-saved registers for the whole pass. Retail's start arm stores `field_c_4 = 0` and reads the field
+// back for `next_state` (`mov byte ptr [ebp + 0xc], 0` / `mov al, [ebp + 0xc]`), which no spelling here reproduces.
+// The pieces alone: alternate inside the guard 615 (2500 B; 322 / 150), the short-counted clear 667 (361 / 162), both
+// 697. Body unchanged.
+// M3 lane 7 r221 (plain with 0x18a7b0, 0x21d630, 0x21bd00, 0x21aeb0, 0x21cf80 and 0x21d060, all MATCH; control 597).
+// Re-measured: `alternate` inside the availability block 596 (2518 B, aligned 336), inside the definition guard 615 (2500
+// B, aligned 322), lane 5 r238's replay of lane 2 r104's stack 586 (2478 B, aligned 219). New: on the guard form the pool
+// data named once for the sound lookup 615 (same code); the creation arm testing its own result (`if (index == NONE) {
+// result = false; goto done; }`, the join's test and its else dropped) 750 (2504 B), with the guard 711 (2518 B); the
+// four impulse-bit sets through the existing setter 0xbfe20 (link-time inlined) 597 on main and 586 on the replay (same
+// code each: the second test of each pair is still threaded). Body unchanged.
+// M3 lane 6 r239 (fast with the callers 0x18a7b0/0x21d630 and 15 callees, control 597, aligned 267): `seed` declared ahead
+// of the two track pointers 596; impulse_states' bit 0 as `(flags & 1) != 0` 648 (2524 B); on the old-end fade's looping
+// bit through function_0bfe40 (592, as listed): the seed first 600, a pointer to the sound's source for the final listener
+// test 591, that with 0x21b940's bounds pointer 591, that with track ahead of track_definition 591. Reading: retail's
+// constant 1 sits in EBX across the start arm because EBX holds `state` there and state is dead in that arm (state == 0
+// threads past the `state != 2` test); this build holds NONE in EBX for the whole pass. Body unchanged.
+// M3 lane 11 r165 (fast screen with the two callers and the matched callees, control 597 at 2518 B). The allocator ranks
+// the track definition's whole-loop range at 132 (576 for its 24 referencing blocks less 444 for the 64 blocks it is
+// only live through) and gives it EBP, the last free callee-saved register; the old-end sound ranks 120. With the track
+// definition ranked below the old-end sound (a forced order, not source) the count is 501, and with it ranked last the
+// aligned rows fall by a third, leaving the entry's flags byte, the alternate compares and the constant 1: so 13
+// points between those two ranges are what a source form has to move. Retail reuses `state`'s parameter home for the
+// last listener test's float argument, which is why `state` sits in EBX from the latch to the final store. Forms: the
+// three state pairs through a member setter of the track record 597 (same code); the old-end fade as an unguarded call
+// to 0x126df0 779 (2400 B, stays a call), guarded 739 (re-measured); the start test as two nested ifs 597 (same code);
+// the start sound named once for its test and both start calls 597; the track's short index named once for the six
+// calls 597. Diagnostics, removed at once: a forced re-read of field_c_4 in the start arm gives retail's store, reload,
+// store but each arm keeps its own copy and nothing else moves (597); a private forced-inline copy of 0x126df0's text
+// at the old-end fade 595, so the hand-written block is already that expansion's code; in this loop the link expands a
+// 0x126df0 call at the loop top or under one `if` and calls it under two, while retail's old-end fade sits under
+// three. Body unchanged.
+// M3 lane 12 r189 (reduced-image screen with the two callers and the matched callees listed, control 597 as the full
+// check; with only the callers listed the image reads 694). Forms aimed at the track definition's reference count: the
+// track's flags read once into a local at the top of the pass 688 (frame +12), the same local declared after the
+// alternate test 684 (frame +12); the fade-in duration named once at the top of the start arm for its three uses 618
+// (aligned rows 512 -> 430 at retail's frame); the start arm's two state stores as one value (`field_c_4 = 0;
+// next_state = 0;`) 597 (same code); the old-end fade's duration read at its use with no local 635 (frame -4); the end
+// sound index named ahead of the start test 597 (same code). Body unchanged.
+// Lane AO r3 (fast with the two callers and 17 callees, control 597 at 2518 B): the creation arm tested first (`if
+// (index == NONE)`, the 0x10 test in its else) 607; both energy loops as `for` loops 769 (2596 B); the floor clamp as an
+// `if` 703 (2500 B); the three state pairs as chained assignments 597 (same code); the lookup identifier set by an `if`
+// 669; the transition walk without its reference pointer (offset tested, the field read at each use) 589 at 2522 B, NOT
+// kept: retail keeps the reference's NULL test (`add eax, edx; je`) and the length moves away; the gains array declared
+// at the head of the combine block 597 (same code), with `alternate` inside the definition guard 615. Body unchanged.
+// M3 lane 1 r171 (fast screen with the two callers and 13 callees, control 597; the allocator gives the entry's flags
+// byte EBX at priority 31 over the entry blocks, where retail holds the constant 1 there): `alternate` as `(flags & 1) ?
+// true : false` 597 (same code); `bool alternate = flags & 1;` 597 (same code); `result` declared above `alternate` 597
+// (same code); the resume test as `state == 0 && (flags & 0x10)` 632 (2499 B); the missing-definition path as an early
+// `return true` in place of the final else 779 (2497 B). Body unchanged.
+// M3 lane 4 r265 (plain, control 597): the constant 1 is one allocator candidate from the entry into the loop's
+// start block, live across the whole loop, so it is never given a register; retail reloads EBX = 1 inside that
+// block (flag test, the start call's 1, the fade curve, the fade-in call's 1) and holds it at the entry. Tried:
+// the two guards joined with && 782 (2489 B, 0x18a7b0 lost); `created` declared above `combine_sources` 632;
+// `result = true` ahead of the lookup call 600; the start block's arms swapped (fade arm first) 646; `alternate`
+// inside the definition guard with `result = true` ahead of the lookup 620 (2500 B). Body unchanged.
+// M3 lane 16 r197 (H2M_FAST with 0x21aeb0, 0x127d00, 0x21b940, 0x21be20, 0x126df0, 0x21bd00, 0x21cf80, 0x21d060,
+// 0x192d70, 0x12abe0 and 0x21b070: control 597; without them the reduced image builds 694). Allocator reading: the flags
+// parameter takes EBX at the lowest priority and no constant-one candidate is formed; a forced-ranking search over 24
+// single decisions found none that lowers the count. Forms: `result` declared ahead of `alternate` 597 (same code); the
+// source copy through memcpy 597 (same code); `alternate` inside the definition guard 615 (2500 B, listed; aligned 328
+// against 342, retail's entry with EBX = 1), with memcpy as well 615; the listener-gain clear as four zero stores 705
+// (2518 B), as a plain zeroing loop 705, the four stores with `alternate` in the guard 643 (2518 B; retail's clear is four
+// stores relative to the sound, with no lea). Body unchanged.
+// M3 lane 14 r165 (fast screen with 0x21aeb0, 0x127d00, 0x21b940, 0x21be20, 0x126df0, 0x21bd00, 0x21cf80, 0x21d060, 0x192d70,
+// 0x12abe0 and 0x21b070: control 597 at 2518 B, masked aligned rows 163). `alternate` inside the definition guard
+// re-measured 615 (2500 B, masked 148): its entry is retail's to +0x30 (the flags byte after the gate, EBX = 1); the
+// rest moves. Forms: `distance` declared ahead of `maximum` 597, `position` ahead of `gain` 597 (both the same code);
+// the minimum floor as an `if` 703 (2500 B); the track loop's index as `short` 623 (2503 B); `alternate` as the
+// `dword` `flags & 1` with `track_alternate = alternate != 0` 662 (2508 B, frame 0x44). Body unchanged.
+// M3 lane 2 r162 (fast screen with 0x21aeb0, 0x127d00, 0x21b940, 0x21be20, 0x126df0, 0x21bd00, 0x21cf80, 0x21d060, 0x192d70,
+// 0x12abe0 and 0x21b070; control 597 at 2518 B). The track's seed pointer chosen by an if/else 613 (2504 B); the old-end
+// fade's looping bit through the existing 0xbfe40 setter re-measured 592 (under the keep bar), with the seed if/else 610
+// (2504 B); the one-use start-with-fade bool written into its test 648 (2506 B), with the setter 643; the distance test
+// written `minimum < distance` 597 (same code). `alternate` inside the definition guard re-measured 615 (2500 B; entry
+// exact to the creation call, then the creation compare order, the source copy registers and the gains clear's `lea`).
+// Body unchanged.
+// M3 lane 13 r172 (fast screen with the two callers and the eleven matched callees of r162's list; control 597 at 2518 B,
+// register- and stack-masked aligned 163). Aimed at the start arm's store and reload of the state field and at the track
+// definition's reference count: the start arm's `next_state` read through the table (`((track type *)sound->
+// track_storage)[i].field_c_4`) after the pointer's store 732 (2606 B, masked 185), the store through the table and the
+// read through the pointer 732 (same code: the entry address is formed again and the value is still forwarded), the
+// same re-read in the creation block as well 719 (2606 B); every track-definition access through `definition->tracks[i]`
+// with no pointer local 797 (2647 B, masked 221); the seed pointer as a ternary 613 (2504 B, the listed if/else's
+// code); the old-end lookup made inside the fade arm, ahead of its start call, 631 (2518 B, masked 172: retail makes it
+// ahead of the looping-bit test). Body unchanged.
+// M3 lane 7 r247 (H2M_FAST with the eleven callees of r162's list; control 597 at 2518 B, aligned 336). Retail's entry
+// re-read: the result's `state == 2` comes first, the definition test second, and the alternate flag is formed between
+// that test and the availability test from the flags byte in memory, masked with a 1 held in EBX. `alternate` declared
+// inside the definition guard (the listed 615 form, 2500 B, aligned 322) is that entry through the lookup call; on it the
+// gains clear as four zero stores or as a counted zeroing loop 643 (2518 B, aligned 350; the four stores on main's body
+// re-measured 705), `alternate` declared at the top and assigned in the guard 615 (same code), `bool alternate = flags & 1;`
+// 615 (same code); `alternate` declared inside the availability test 596 (2518 B, aligned 336: the flags byte back in BL,
+// first difference +0x1c). Left on the 615 form, in order: the creation call's `cmp eax, -1` two instructions late; the
+// source pointer loaded straight into ESI where retail loads it into EDX and copies it to ESI for the aggregate copy
+// (retail's pool base takes ESI); the gains clear's `lea`; two swapped float cells (+0x54, +0x60); then the track loop's
+// roles as listed. Body unchanged.
+// @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
 {

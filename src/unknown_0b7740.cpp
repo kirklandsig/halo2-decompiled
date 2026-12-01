@@ -908,269 +908,86 @@ void __stdcall function_1421f0(transform4x3f *out, rigid_transform_scaled const 
 
 
 /* samples and overlays an object's node orientations and rebuilds its matrices, when it has any */
-// score 240 (was 240): earlier 240 (was 291); 829 bytes against 856, first difference +0x2. Earlier at 291 (was 309): 830 bytes against 856, first
-// M3 lane 6 r180 (fast): retail's frame lacks our `orientations` home (it keeps orientations in ESI) and loads
-// input_matrices into EDX at entry for the late final_matrices store, with a separate EDI copy for `result`, so the +0xb3
-// byte must take BL; ours holds the parameter in ESI for both. On the current body: final_matrices declared at the top
-// after `result` 240, before it 240; `result` declared ahead of the header 240; the header pointer declared `const` 240;
-// `result` and final_matrices both ahead of the header 240; the two early exits returning input_matrices 240 (each the
-// same code or a same-score reshuffle: the entry keeps object_index in EDX and the parameter in ESI).
-// 829 bytes against 856, first difference +0x2. Earlier at 291 (was 309): 830 bytes against 856, first
-// difference +0x2. Walked statement by statement against retail on 2026-11-06: no behaviour
-// difference found (every field offset, test direction, callee, argument order and the two loops agree). Still differs: retail reads the object through the
-// header at each early test and again at the bit-29 test (it does not reuse its object register there), keeps the matrices result and the matrices passed on
-// as two values, holds the sample flag in a stack byte, and has four separate epilogues; our frame is 4 bytes larger. Forms: the sample loop as
-// `node < count && !sample` (no break) 291; the draft's break form 303; both early returns in one `||` test 303 (from 309); the node-mask test through
-// bit_vector_test 291 (same as the written-out test, 291). Tried: sample flag volatile 264 (not kept: no new volatile); the early tests through an `object`
-// local 295; `result` declared after the early returns 289 (not kept: retail stores it before the first early return); the bit-30 flag read into a local before
-// the mask copy 291.
-// Round 76 (m3 lane 14, fast): kept: the sample loop as `!sample && node < count` (retail tests the count at the loop top
-// and the flag after the increment) with `object` read through the existing object_get() (retail reads the object again
-// after the early tests and again for the bit-29 test) 240; either alone 290/291. Still differs: retail holds the input
-// matrices in EDX and object_index in ESI at entry (ours the reverse), so it pushes EBX for the +0xb3 byte and has four
-// epilogues; it reads bit 30 before the mask copy and the object again after it, and reloads the flags for the clear.
-// Tried: final_matrices declared at the top 240; the bit-29/+0x34b tests through object_get() 240 (same code), through
-// header->object 276; both early tests through object_get() 270 (863 bytes); bit 30 cleared through the existing
-// 0xbfe20 262 (frame 0x4c and orientations in ESI as retail, but 813 bytes), on that a single exit (nested ifs) 282
-// (closest by aligned count, 63), with result or final declared first 281/290; early returns of input_matrices 240;
-// single exit without 0xbfe20 270; the mask as an aggregate copy and the bit-30 flag in a local before the copy
-// (same code: the load still sinks below the copy).
-// Round 78 (m3 lane 14, fast; masked aligned in brackets, kept body 240 [47]): the existing 0xbfe20 clear with the
-// bit-29/+0x34b tests read through `header->object` 194 [38] at 814 bytes (definition spilled as in retail; a fresh
-// read beside the `object` local, a mix, not kept), the same through a named `current = header->object` local 194
-// (same code), through a fresh table lookup 262 (merged with `object`); on 194: result declared ahead of the header 293
-// (829 bytes), early returns of input_matrices 194, final_matrices at the top 194, result and final at the top either
-// order 293. On the kept body: result declared ahead of the header 240; `current` from a fresh table lookup 240,
-// from header->object without 0xbfe20 276 (= round 76's header->object form). The existing object_get() at every use
-// with no `object` local 298 (818 bytes), with 0xbfe20 298; header->object at every use 315 (807), with 0xbfe20 317.
-// On 0xbfe20 alone: result first 262, early returns of input_matrices 262, both 262. Entry roles still swapped in all.
-// Round 91 (m3 lane 1, fast): the two early tests as two `if`s 294 (823 bytes); final_matrices set from result 240 (same
-// code); the first test inverted into a block around the rest (single exit for it only) 249 (820); with the existing 0xbfe20
-// clear (re-measured 262, 813 bytes): the bit-29/+0x34b tests through slot_handler.h's object_header_get 262 (merged with
-// `object`, no reload), final_matrices set after the mask copy 312 (804). Diagnostics: the matrices parameter renamed 240,
-// `(void)&result;` 240 (both the same code). In the 0xbfe20 + `header->object` form (194) our build keeps the first
-// `header->object` read alive in EAX to the bit-29 test, where retail reloads it from the header (a second and a third
-// read); retail also reads bit 30 into EDX ahead of the mask copy. Body restored.
-// Round 168 (m3 lane 5, fast; masked = difflib count with registers and stack offsets masked, kept body 240 [46]):
-// re-measured round 78's lead (bit-29/+0x34b through header->object, bit 30 cleared through 0xbfe20) 194 [39] at 814
-// bytes; on it, the early returns as separate ifs 298 (820 B: ours lays each return inline, retail jumps forward to
-// its four tail epilogues); a single exit (nested ifs, one `return result;`) 295 (825 B) [26], result then in EDI as
-// retail, three epilogues; that with the header as pointer addition 295 (same code); with final_matrices declared at
-// the top 287 [25] (g_4e0300 loaded first and object_index in ESI as retail; left: the scratch roles, ours data/object
-// EDX, header ECX, input EAX against retail's ECX/EAX/EDX, so the +0xb3 byte takes AL where retail pushes EBX for BL;
-// node_count loaded late; ours keeps the early tests' object in EDX across the mask copy where retail reloads it
-// through the saved header; the bit-30 clear's flags load; one epilogue short); with result/final declared before the
-// header 293 [29] (repeats round 78's 293). On the kept body: a single exit with final_matrices at the top 282 (839 B)
-// [41]; the render-node count read in the loop test at each pass, no local, 240 [45]. All but the last are
-// match-only (the mix, declaration moves); the 287 form (single exit + final at the top on the 194 lead) is the lead.
-// M3 lane 16 r108 (fast; m = register-masked aligned count, this body m 104): the two early tests are the bodies of
-// the existing 0xbf5d0 (orientations offset != NONE, its file /Ob1, so it is never inlined) and 0xbfc90 (index !=
-// NONE and awake count > 0, inlined at link time); retail calls neither here. The awake test through function_bfc90
-// 291; both early tests as separate `if ... return result;` 294 (823 B, m 111); a named pointer for the +0xc4 node
-// mask 277 (845 B, m 101; retail recomputes model + 0xc4 each pass); the node index read at each use, the scan as a
-// while loop, the header through object_header_get with `header->type` 240 each (same code); renamed result/header 240
-// (same code). Round 168's 287 lead rebuilt reproduces 287 (825 B, m 52: ours keeps the first test's header->object
-// load in EDX through to the bit-29 test, where retail reloads it through the saved header because its EDX holds
-// input_matrices until the final_matrices store); on it final_matrices declared before result 287 (m 53), the header
-// computed after result and final 293 (823 B, m 56). The matched 0xe3c90 has the same fresh object read for its
-// bit-29 test beside a header-derived object local.
-// m3 lane 7 r150 (fast with 0xbfe60, 0xbfe20, 0xbdb60, all MATCH; masked = aligned count with registers and stack offsets masked):
-// retail loads the input matrices into EDX at entry and keeps that copy live until final_matrices is set, with the result as a
-// separate EDI copy stored to its home at once, so object_index takes ESI and the +0xb3 byte takes BL (EBX pushed before that
-// test); every early exit then jumps to one of four end epilogues. Re-measured: round 78's lead (bit 30 cleared through 0xbfe20,
-// bit-29/+0x34b tests through header->object) 194 (814 bytes, masked 56). On it: final_matrices declared after result at the top,
-// before it, or result initialised from it (plain or chained) 194 (one code, masked 59); the early tests as two ifs 298 (820 bytes,
-// masked 66), with final at the top either order 299 (masked 70); only the model test nested (`if (model_index != NONE) { ... }
-// return result;`) 304 (813 bytes, masked 52). On the kept body: the model test nested that way 292 (masked 70); the header
-// through the existing object_header_get with `header->type` 240 (same code; also 194 on the lead); on the lead the render-node count
-// read in the sample loop's test 194 (masked 55).
-// (The two-if early tests on the lead repeat round 168's 298.) On the kept body: the sample arm's three assignments final-first 241; the
-// second block's two predicates swapped 240 (other code); the final call's two tests swapped 236 (operand order by score, not kept);
-// matrices/orientations declared after final_matrices 239 (a declaration move, not kept); result = matrices ahead of the node loop
-// 271; the two copies into the scratch buffers swapped 243; the second block's assignments orientations-first 242; the sample flag
-// declared after final_matrices 240; node_count read ahead of the animation state 240; the second block's two pointers as one
-// chained assignment 240 (each other code).
-// m3 lane 8 r158 (fast with 0xbfe20, 0x137800, 0xbdb60, 0xbfe60, all MATCH): the definition typed s_object_definition (its
-// model_tag_index and object_type) 240 (same code, kept); the early tests through object_get() with `object = header->object`
-// 270 (847 B); the +0xa4 mask as a named `model_mask` for its three uses 240; the node count as `(dword)*(short *)` as
-// 0xbd090 writes it 240 (same code each). Diagnostics: the mask copy through an inline memcpy wrapper (a one-caller helper)
-// 240, and 295/287 on the two leads below (same code each); on round 168's single-exit lead the bit-29/+0x34b object through
-// `((s_object_header_view *)header)->object` 295 (same code as the lead). Re-measured on round 168's single-exit lead
-// (rebuilt 295; 0xbfe20 clear, bit-29/+0x34b through header->object): the listed fresh-table-lookup form for the bit-29/+0x34b
-// object (a fresh s_object_header lookup, unknown_0a58d0.h) 280 (828 B, masked 22: that load merges with `object` in EBP,
-// and the flags word is then read again for bit 29 and for the clear, as retail), on the 287 lead 288, with the plain `&=`
-// clear 270 (841 B). Object-pointer loads merge by address expression (the header variable, or a fresh table lookup),
-// whatever the type read; retail reads [header+8] three separate times (the first test, `object`, the bit-29 test), and no
-// spelling here gives the third.
-// M3 lane 7 r156 (fast with the file, 0x137800, 0xbfe60, 0xbfe20; all matched stay matched): the work after the two early
-// tests in a one-caller inline helper given the parameters (diagnostic for retail's EDX input / EDI result pair) 1055 with
-// `inline` (not inlined; 0x137800 270 in the fast image), 286 with `__forceinline` (830 B, entry unchanged); the orientations
-// offset computed ahead of the animation state 240 (other code, not a gain); the mask copy ahead of final_matrices 282 (822 B);
-// the model index read from the definition at each use 240 (same code); in the sample arm `orientations` set before the
-// 0xbdb60 call and passed to it 280; in the second block the three pointers set first and used in the copies and calls 259.
-// Re-measured: the bit-30 clear through 0xbfe20 262 (813 B), with the orientations offset ahead of the state 262 (same code).
-// Body unchanged.
-// m3 lane 14 r88 (fast with 0xbfe20, 0xbfe60, 0xbdb60, 0xbfc90, all MATCH): re-measured the 0xbfe20 clear 262 (813 B; frame 0x4c,
-// orientations in ESI; left: the entry, where retail loads input_matrices into EDX before object_index and copies it to EDI,
-// the definition kept in EAX across the mask copy where retail stores it and reloads it, and the third object read). On that:
-// final_matrices declared at the top 262 (same code); `object` read as header->object 325 (798 B); both early tests through
-// object_get() 282 (834 B); the awake test through the existing 0xbfc90 259 (813 B); the early tests as two ifs 317 (804 B); the 0xbfc90 awake
-// test with `object` read as header->object 307 (814 B). Body unchanged.
-// M3 lane 5 r179 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800/0xbfc90; all stay matched). Re-measured: the bit-30 clear
-// through the existing 0xbfe20 (the call 0xbd090 in this file uses for the same bit) 262 (813 bytes, frame 0x4c,
-// orientations in ESI), round 168's 287 lead 287. On the 0xbfe20 form: one `dword *` to the object flags for both tests
-// and the clear 240 (the same code as this body: the flags value is held in ESI across the sample loop again, so
-// orientations returns to a frame slot); 0xbd090's pairing (`object = header->object`, bit 29/+0x34b through a
-// fresh-lookup local) 305 (814 bytes); the early tests through the fresh table lookup, `object` from object_get() and bit
-// 29/+0x34b through header->object 287 (831 bytes: the bit-29 test reloads the header from the frame and reads +8 as
-// retail, the +0xb3 byte takes BL as retail); that with the early exits returning input_matrices 288; with the model test
-// nested and one `return result;` 181; with `return result;` both inside the nested block and after it 169 (843 bytes,
-// plain 169; the main and model-NONE epilogues split as retail) - the lead, match-only (mixed object spellings and a
-// repeated return). On 169: final_matrices declared at the top 169 (other code), result before the header 199, early
-// exits returning input_matrices 198; with the early-test object as one fresh-lookup local 288 (827 bytes, the closest
-// register-masked shape), and `object = header->object` there 297 (the object and bit-29 loads merge); the early-test
-// local with the single exit 301 (815 bytes), with the model early return 281; on 169 `result`, `final_matrices` or both
-// typed `transform4x3f *` (from a cast) 169 (same code); `object` through the early-test local's table-lookup spelling
-// 288 (the same code as object_get()). Left on the lead: retail holds
-// input_matrices in EDX (stored late as final_matrices) with a separate EDI copy for the early exits and object_index in
-// ESI, pushes EBX only before the +0xb3 test (two separate early-test epilogues), and builds the header with
-// `lea [ecx + eax*4]`. Body unchanged.
-// M3 lane 16 r116 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout): bit 29/+0x34b through a fresh
-// table-lookup local declared ahead of the sample test (0xbd090's `current`) 240 (same code: merges with `object`); that
-// with the bit-30 clear through 0xbfe20 262 (813 B), with the mask as an aggregate copy 262 (same code), with the lookup
-// written inside the two tests (no local) 262; re-measured round 78's header->object lead 194 and round 179's 169 lead 169.
-// On the nested model test with `return result;` inside and after it (0xbfe20 clear): early tests through header->object,
-// bit 29/+0x34b through the fresh lookup written in the tests 297 (823 B), through header->object 297. Reading: retail's
-// three [header + 8] loads look like rematerialized reloads of one value (its first-test value sits in ECX, scratch, while
-// `object` needs EBP), and the EDX/EDI pair at entry is the parameter load kept for the late final_matrices store beside a
-// separate result copy; ours always coalesces the result with that load. A parameter reassigned in place of final_matrices
-// is ruled out: retail's sample arm stores final_matrices to its own slot. Body unchanged.
-// m3 lane 14 r93 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800/0xbfc90, all matched throughout; control 240): in the sample loop
-// `if (index != 0xff) sample = function_0bfe60(...)` 253 (830 B); the parent index read without the render-node pointer 266
-// (806 B); the node byte read into a long 291; the two flag tests as `& (1 << 30)` / `& (1 << 29)` masks 292; the object-type
-// test as `definition->object_type != 0` 308 (813 B). Re-measured: the render-node count read in the loop test with no local 240
-// (the listed [45] form). Same code (not counted): the bit-30 clear as `&= ~(1 << 30)`, the model test read from the definition
-// ahead of the model-index local.
-// On round 179's 169 lead (re-measured 169, masked 37): what is left is the entry (retail loads input_matrices into EDX first
-// and copies it to EDI for the early exits, pushes EBX only before the +0xb3 test, forms the header with `lea [ecx + eax*4]`
-// and reuses the first test's object for +0xb3, where the lead re-derives the table lookup per test) and the fourth epilogue.
-// m3 lane 11 r102 (fast with 0xbfe60/0xbfe20/0xbdb60/0x137800, all matched throughout): the extra frame slot is `orientations`:
-// retail holds it in ESI from the `xor esi, esi` after the mask copy through the overlay test's two calls to the final loop,
-// where ours gives it a frame home because ESI holds the object's flags dword from the bit-30 test across the sample loop to
-// the clear (retail loads the flags into EDX ahead of the mask copy and loads them again for the clear, so nothing in its
-// loop keeps them). Forms: orientations declared before matrices 240 (other code: only the zero stores swap); `sample`
-// declared ahead of the mask copy 240 (other code); node_count computed after the mask copy 240 (other code); sample and
-// both zero pointers ahead of the mask copy 239 (a declaration move, one point); final_matrices set after the mask copy 282
-// (822 B). Same code: `sample` written through its own address.
-// M3 lane 8 r169 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout): retail reads [header + 8] three times
-// (first test, `object`, bit-29 test) with no CSE between them. The bit-30 test in a bool declared ahead of the mask copy with
-// bit 29/+0x34b through header->object 276 (845 B; the load still sinks below the copy and the bit-29 test reuses it); that with
-// the 0xbfe20 clear 194 (814 B, round 78's lead again: the bool changes nothing); the early tests through the existing 0xbf5d0
-// (made `inline` at its /Ob1 definition so LTCG expands it) and 0xbfc90 274 (847 B; the second expansion re-reads the data
-// pointer and the object, where retail's +0xb3 test reuses the first test's object; 0xe01d0 548 -> 612; 0xbf5d0 restored); the
-// 194 lead with the awake test through 0xbfc90 290 (829 B); the 0xbfe20 clear passing `!sample` 289. Body unchanged.
-// M3 lane 1 r107 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout; control 240): on the listed 0xbfe20 clear
-// (262, 813 B): final_matrices initialised from `result` 262; the render-node count declared with the model locals 321 (802 B);
-// the sample scan as a `while` 262; the mask declared at the top 262; `matrices`/`orientations` declared at the top 229 (829 B;
-// on this body alone 233; a declaration move whose gain is positional: the two zero stores move to the entry, where retail makes
-// them after the mask copy). Lane 5 r179's 169 lead rebuilt: its entry still differs from the second instruction on.
-// M3 lane 13 r98 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout; control 240): on round 78's 194 lead,
-// `object = header->object` with the bit-29/+0x34b tests through object_get() 305; `sample` set through a pointer to itself
-// 194 (diagnostic, the pointer folds). On the 0xbfe20 clear alone (262): early returns of input_matrices with `result`
-// declared after the model test 264 (814 B); the bit-30 test through object_get() 262 (same code); `sample` declared first
-// 262 (same code); the first and third together 266. Retail keeps input_matrices in EDX to the final_matrices store with
-// result as a separate EDI copy, so the +0xb3 byte takes BL; every form here coalesces result with the parameter.
-// M3 lane 10 r113 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout; control 240): object_index typed
-// `dword` (definition and 0x137800's declaration) 240 (same code), on round 78's 194 lead 194 (same code); the early exits
-// returning input_matrices with final_matrices initialised from `result` 240; `sample` declared as the first local 239 (a
-// declaration move, one point); the node byte read twice (no `index` local) 240 (same code); the sample arm setting
-// `matrices` from final_matrices (no second final store) 281. Re-measured: the 0xbfe20 clear 262 (813 B), with bit 29/+0x34b
-// through header->object 194 (814 B). Body unchanged.
-// M3 lane 12 r135 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout; control 240): re-measured the bit-30
-// clear through the existing 0xbfe20 262 (813 B: frame 0x4c, orientations in ESI and the flags reloaded for the clear, as
-// retail). On it: the bit-29/+0x34b tests through a fresh by-index object_get() (matched 0xe3c90 reads its bit-29 test
-// through a fresh lookup beside its object local) 262 (same code: merges with `object`); the mask copy ahead of final_matrices 312 (804 B); final_matrices
-// declared ahead of object_orientations 262; node_count computed after the mask copy 262 (same code each).
-// m3 lane 7 r174 (fast with 0xbfe20/0xbfe60/0xbdb60/0x137800, all matched throughout; control 240): `result` initialised
-// from `&input_matrices[0]` 240 (same code: folds); final_matrices initialised at the top ahead of `result` 240 (other code:
-// both homes are then stored from ESI at entry, where retail keeps input_matrices in EDX until the late final store);
-// const parameters 240 (same code); the sample arm's two pointers as one chained assignment 240; the mask declared at the
-// top 240 (same code). Reading: retail's bit-30 flags load is a separate value from the clear's reload (`mov edi, [ebp +
-// 4]`), as the 0xbfe20 clear gives (re-measured 262, 813 B), and its entry keeps three values (object_index ESI, the
-// parameter EDX, result EDI) where ours coalesces the parameter with result in ESI.
+// Single exit; the awake test through 0xbfc90 and the bit-30 clear through 0xbfe20; the bit-29 and +0x34b tests
+// read the object again through its header, as retail does; `result` ahead of the header, `model` ahead of `state`,
+// `sample` ahead of the mask copy and `final_matrices` after it, and the render node count read in the loop test. Each
+// is needed for the match (any one undone scores 3 to 280).
+bool function_bfc90(long object_index);
+void function_0bfe20(dword *flags, long bit, bool value);
 // @retail 0xbd610
 transform4x3f const *__stdcall function_bd610(long object_index, byte const *nodes,
 	transform4x3f const *input_matrices)
 {
-	s_object_transform_header *header = &((s_object_transform_header *)g_4e0300->data)[object_index & 0xffff];
 	transform4x3f const *result = input_matrices;
-	if (*(short *)((byte *)header->object + 0x112) == NONE || (object_index != NONE && ((byte *)header->object)[0xb3] > 0))
-		return result;
-	byte *object = (byte *)object_get(object_index);
-	s_object_definition *definition = (s_object_definition *)g_4e3b44[*(long *)object & 0xffff].bytes;
-	long model_index = definition->model_tag_index;
-	if (model_index == NONE)
-		return result;
-	s_animation_state *state = (s_animation_state *)(object + *(short *)(object + 0x12a));
-	long node_count = *(short *)(object + 0x110) / sizeof(rigid_transform_scaled);
-	byte *model = g_4e3b44[model_index & 0xffff].bytes;
-	byte *render_model = g_4e3b44[*(long *)(model + 4) & 0xffff].bytes;
-	rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
-	transform4x3f const *final_matrices = input_matrices;
-	dword mask[8];
-	memcpy(mask, model + 0xa4, sizeof(mask));
-	bool sample = false;
-	transform4x3f *matrices = 0;
-	rigid_transform_scaled *orientations = 0;
-	if ((bool)((*(dword *)(object + 4) >> 30) & 1) &&
-		!((bool)((*(dword *)(object + 4) >> 29) & 1)) &&
-		(!((1 << definition->object_type) & 1) || !object[0x34b]))
+	s_object_transform_header *header = &((s_object_transform_header *)g_4e0300->data)[object_index & 0xffff];
+	if (*(short *)((byte *)header->object + 0x112) != NONE && !function_bfc90(object_index))
 	{
-		long render_node_count = *(long *)(render_model + 0x1c);
-		for (long node = 0; !sample && node < render_node_count; ++node)
+		byte *object = (byte *)object_get(object_index);
+		s_object_definition *definition = (s_object_definition *)g_4e3b44[*(long *)object & 0xffff].bytes;
+		long model_index = definition->model_tag_index;
+		if (model_index != NONE)
 		{
-			byte index = nodes[node];
-			if (index != 0xff && function_0bfe60((dword const *)(model + 0xc4), index))
-				sample = true;
-		}
-		if (sample)
-		{
-			*(dword *)(object + 4) &= 0xbfffffff;
-			function_bdb60(object_index, (s_16760c_render_model *)render_model, state,
-				(long)(model + 0xa4), node_count, (byte *)object_orientations);
-			orientations = object_orientations;
-			matrices = (transform4x3f *)input_matrices;
-			final_matrices = input_matrices;
-		}
-	}
-	if (((1 << ((byte *)header)[3]) & 3) &&
-		(unit_animation_periodic_layer_active(object_index) || function_10edd0(object_index)))
-	{
-		memcpy(g_4dc2f0, object_orientations, node_count * sizeof(rigid_transform_scaled));
-		memcpy(g_4d8f20, input_matrices, node_count * sizeof(transform4x3f));
-		function_10ec00(object_index, state, (long)render_model, 0,
-			node_count, (real_quaternion_transform *)g_4dc2f0, (byte *)mask);
-		function_10e530(object_index, state, (long)render_model, 0,
-			node_count, (real_quaternion_transform *)g_4dc2f0, (byte *)mask);
-		matrices = g_4d8f20;
-		final_matrices = g_4d8f20;
-		orientations = g_4dc2f0;
-	}
-	if (matrices && orientations)
-	{
-		for (long node = 1; node < node_count; ++node)
-		{
-			if (bit_vector_test(mask, node))
+			byte *model = g_4e3b44[model_index & 0xffff].bytes;
+			s_animation_state *state = (s_animation_state *)(object + *(short *)(object + 0x12a));
+			long node_count = *(short *)(object + 0x110) / sizeof(rigid_transform_scaled);
+			byte *render_model = g_4e3b44[*(long *)(model + 4) & 0xffff].bytes;
+			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
+			bool sample = false;
+			dword mask[8];
+			memcpy(mask, model + 0xa4, sizeof(mask));
+			transform4x3f const *final_matrices = input_matrices;
+			transform4x3f *matrices = 0;
+			rigid_transform_scaled *orientations = 0;
+			if ((bool)((*(dword *)(object + 4) >> 30) & 1) &&
+				!((bool)((*(dword *)((byte *)header->object + 4) >> 29) & 1)) &&
+				(!((1 << definition->object_type) & 1) || !((byte *)header->object)[0x34b]))
 			{
-				byte *render_node = *(byte **)(render_model + 0x4c) + node * 0x60;
-				function_1421f0(&matrices[node], &orientations[node]);
-				function_142a60(&matrices[*(short *)(render_node + 4)], &matrices[node], &matrices[node]);
+				for (long node = 0; !sample && node < *(long *)(render_model + 0x1c); ++node)
+				{
+					byte index = nodes[node];
+					if (index != 0xff && function_0bfe60((dword const *)(model + 0xc4), index))
+						sample = true;
+				}
+				if (sample)
+				{
+					function_0bfe20((dword *)(object + 4), 30, false);
+					function_bdb60(object_index, (s_16760c_render_model *)render_model, state,
+						(long)(model + 0xa4), node_count, (byte *)object_orientations);
+					orientations = object_orientations;
+					matrices = (transform4x3f *)input_matrices;
+					final_matrices = input_matrices;
+				}
 			}
+			if (((1 << ((byte *)header)[3]) & 3) &&
+				(unit_animation_periodic_layer_active(object_index) || function_10edd0(object_index)))
+			{
+				memcpy(g_4dc2f0, object_orientations, node_count * sizeof(rigid_transform_scaled));
+				memcpy(g_4d8f20, input_matrices, node_count * sizeof(transform4x3f));
+				function_10ec00(object_index, state, (long)render_model, 0,
+					node_count, (real_quaternion_transform *)g_4dc2f0, (byte *)mask);
+				function_10e530(object_index, state, (long)render_model, 0,
+					node_count, (real_quaternion_transform *)g_4dc2f0, (byte *)mask);
+				matrices = g_4d8f20;
+				final_matrices = g_4d8f20;
+				orientations = g_4dc2f0;
+			}
+			if (matrices && orientations)
+			{
+				for (long node = 1; node < node_count; ++node)
+				{
+					if (bit_vector_test(mask, node))
+					{
+						byte *render_node = *(byte **)(render_model + 0x4c) + node * 0x60;
+						function_1421f0(&matrices[node], &orientations[node]);
+						function_142a60(&matrices[*(short *)(render_node + 4)], &matrices[node], &matrices[node]);
+					}
+				}
+				result = matrices;
+			}
+			if (final_matrices && ((1 << ((byte *)header)[3]) & 3))
+				function_1132f0(object_index, (dword const *)(model + 0xa4), node_count, (transform4x3f *)final_matrices);
 		}
-		result = matrices;
 	}
-	if (final_matrices && ((1 << ((byte *)header)[3]) & 3))
-		function_1132f0(object_index, (dword const *)(model + 0xa4), node_count, (transform4x3f *)final_matrices);
 	return result;
 }
 
@@ -1238,7 +1055,7 @@ void __stdcall function_bbfc0(real a, real b, real c, real d, real e)
     state->unknown6c = NONE;
 }
 
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disabled);
 // @retail 0xb77d0
 void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
@@ -1270,7 +1087,6 @@ real function_e1670(long object_index);
 struct s_render_model_definition;
 void render_model_get_default_orientations(s_render_model_definition const *definition, rigid_transform_scaled *orientations);
 bool function_bf5a0(long object_index);
-bool function_bfc90(long object_index);
 struct s_bit_vector
 {
     dword bits[8];
@@ -1278,7 +1094,6 @@ struct s_bit_vector
     void function_0bfed0(long node_count);
     bool is_empty() const;
 };
-void function_0bfe20(dword *flags, long bit, bool value);
 struct s_index_triple;
 bool function_0b6780(s_index_triple const *triple);
 
@@ -1288,8 +1103,17 @@ void __stdcall function_1421f0(transform4x3f *out, rigid_transform_scaled const 
 bool function_a98b0(long index, vector3f *position);
 bool function_a9940(long index, vector3f *up, vector3f *forward);
 
-// score 20 (was 87; b10C): earlier 97; retail is 2 bytes longer. Left: retail tests the node count for > 0 before
-// score 87 (was 87; 97 before): retail is 2 bytes longer. Left: retail tests the node count for > 0 before
+// score 20 (was 20; 87 before b10C, 97 earlier): ours is 5 bytes longer (1399 against 1394). Left: only the
+// no-model branch's parent lookup (ours takes the index in ECX and reloads the pool, retail has the index in ESI
+// copied to EAX and the pool still in ECX from the current-object lookup).
+// M3 lane 6 r223 (h2m fast with 0xb8bd0/0xbdc40/0xbfa40, all MATCH; control 20 at 1399 B): `inline` added to this
+// file's own declaration of 0xb8bd0 with the no-model arm calling it 47 (1385 B, the same code as the plain call: a
+// caller-side inline declaration does not make the /Ob1 definition expandable); the render and no-model arms swapped
+// under `render_index == NONE` 297 (1388 B); in the no-model arm the flag read first, then the matrix through the 0xb8bd0
+// call 19 (1395 B: the index takes ESI across the call and the flag reads the data pointer still in EDI, where retail
+// re-reads data from the pool in ECX), that with the defaults in an else arm 23 (1395 B); the else-arm defaults with both
+// lookups indexed by `(word)parent_index` 24 (1392 B). Re-measured: the else-arm defaults with the flag first 18.
+// Earlier head (at 87, was 87; 97 before): retail was 2 bytes longer. Left then: retail tests the node count for > 0 before
 // the node loop from 1 (no loop-head pad), and in the no-model branch keeps the object table pointer
 // in ecx and re-reads only its data pointer (parent index in esi); ours now re-reads both there (round
 // 81: the parent looked up through the existing object_get/object_node_matrix accessors, once for the
@@ -1561,6 +1385,299 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // array 20, a `headers` local for the current and render-branch lookups 21, the no-model data field read through a
 // `byte *volatile const *` (as 0xb7740 does) 20, that with a pool local shared with the current lookup 292 (pool moves
 // to edi). Retail's `mov eax, esi` needs the index live past the lookup; no form here gives that.
+// M3 lane 1 r119 (fast with 0xb8bd0/0xbdc40/0xbc820/0xbd020/0xbee60/0xbfa40, all MATCH unless noted; control 20,
+// aligned 8): the no-model arm calling 0xb8bd0 as the render arm does 47 (1385 B: the index then takes ESI and is
+// copied to EAX for the call, as retail's block begins, but the call stays); 0xb8bd0 defined inline and called
+// there 394 re-measured (1373 B, both sites inline; the no-model block then has the pool in EBP and the index
+// masked in place in ECX, so a truly inlined 0xb8bd0 does not give retail's copy either); a pool local declared at
+// the current lookup, spelled for current/render/no-model matrix/no-model flag: pool,pool,pool,g 357 and
+// pool,pool,g,pool 358 re-measured, with pool,g,pool,g / pool,g,g,pool / g,g,pool,g / g,g,g,pool / g,pool,pool,g /
+// g,pool,g,pool 357 to 358 as well (all 1394 B, retail's length, but aligned 61 to 142: the pool then lives in EBP
+// from the first lookup on, which retail's three separate loads rule out); the no-model lookups indexed by
+// `(word)parent_index`, both 17 (1396 B, aligned 9: `movzx eax, cx`, not retail's copy and mask; under the keep
+// bar and not retail's form), the first only 373 (1397 B, aligned 66), the second only 377 (1398 B, aligned 50),
+// one parent-object local from it 47 (1387 B, aligned 12). Diagnostics, restored at once: an unread trailing
+// parameter on 0xbdc40 given the parent index in the no-model call 20 (same code here: the argument is dropped
+// before registers are chosen, so it keeps nothing live; 0xbdc40 itself 7), given NONE everywhere 20 (0xbdc40 7).
+// Retail masks the index in place in the render arm (0xbd24c, where it dies) and copies it first in the no-model
+// arm, so there the index is still live after the mask when registers are chosen; what reads it afterwards with no
+// instruction is still open.
+// M3 lane 4 r217 (fast with 0xb8bd0/0xbdc40/0xbc820/0xbd020/0xbee60/0xbfa40/0xbdb60, all MATCH; control 20): a pool local
+// at the top of the no-model branch with one parent-object local 44 (1390 B, data from EDI), with the matrix and flag lookups
+// both spelled through it 20 (same code: the local is forwarded into the lookup); the index copied into a local masked in
+// place, one parent-object local 44; parent and mirrored flag as two conditionals on `parent_index != NONE` 45 (1391 B); a
+// `byte *const *` to the data field declared at the branch top, one parent-object local 44 (forwarded). Diagnostic,
+// reverted: that pointer volatile 20 (same code: even with the data re-read forced, the pool is re-read too, so the pool
+// in ECX needs a value the allocator keeps live from the current lookup, not a different data-field base).
+// Lane 13 r112 (fast, control 20 at 1399 B, aligned 12): the no-model matrix through a file-local node-matrix helper
+// that masks its index parameter in place, forceinline / plain inline 20/20; that helper with a named absolute-index
+// local 20; that helper with the flag's lookup written out in full 20; the parent index field read at each use with
+// that helper 20, in both arms 20, with the existing accessors 20, in the render arm only 20, with a local for the
+// test only 20 (same code each); the matrix and the flag under two separate index tests 44 (1390 B, data from EDI);
+// the flag as `parent_index != NONE && bit` 42 (1395 B); the index stored back to its field after the flag read 20
+// (the store is dropped). Diagnostics, restored at once: the file of 0xb8bd0 built without /Ob1 394 (1373 B: 0xb8bd0
+// is then expanded at the render site too and 0x18c3b0 loses its match, so site frequency does not separate the two
+// sites in this build); a later compare of the index after the flag read re-measured 40 at 1406 B, aligned 3 (the
+// block is then retail's byte for byte). The order inside the lookup follows the pool: held in ECX, the index half is
+// computed first (retail); reloaded, the data load comes first (ours). No form here keeps the index live past its mask.
+// M3 lane 3 r267 (fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, MATCH unless noted; base
+// 20, aligned 12): the no-model parent and flag left uninitialised and set in both arms of the parent test (`else {
+// parent = 0; parent_mirrored = false; }`) 18 at retail's 1394 B, aligned 8: the pool then stays in ECX and the lookup is
+// retail's; left: the two defaults sit in the else arm (`jmp`, `xor eax, eax; xor dl, dl`) and the index is in EAX, not
+// ESI with retail's copy (two points, not kept). Permuter on that form (900 s, 86 tries): best 18. Also: one
+// parent-object local for the matrix and the flag 44 (1390 B); the parent index read before the defaults 20, with the
+// defaults swapped 22; the parent default kept and the flag set in an else 290 (1404 B), the flag default kept and the
+// parent set in an else 32 (1395 B); the index, or index, parent and flag, declared once for both arms 20/20 (same code);
+// the model and render-index tests as one `&&` 316 (1397 B), plus the no-model arm calling 0xb8bd0 158 (1382 B), plus
+// `inline` on 0xb8bd0 394 (1373 B: both sites expanded, 0x18c3b0 157). Diagnostic, reverted: `__assume(parent_index !=
+// NONE)` after the flag read 392. Retail keeps the pool in ECX while the defaults (EAX, DL) are live across the lookup,
+// so its index has to take ESI; ours spends ECX on the index and reloads the pool.
+// M3 lane 14 r122 (fast with 0xb8bd0/0xbdc40/0xbc820/0xbd020/0xbee60/0xbfa40/0xbdb60, all MATCH; control 20): the no-model
+// lookups through a `long const &` bound to the parent index 20 (same code); one parent-object local read through a
+// `const &` to it 44 (1390 B, data from EDI); the declaration defaults kept with a repeated `else { parent = 0;
+// parent_mirrored = false; }` 18 (1394 B, the else-arm form above: the initialisers are dropped); the parent node read
+// into a local before the parent test 20 (same code); parent, flag and index declared once for both arms with the
+// no-model defaults in an else arm 18 (1394 B, same code as the else-arm form).
+// M3 lane 12 r151 (fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH; control 20 at
+// 1399 B): the no-model test inverted with the defaults in the NONE arm and the lookups in the else 25 (1395 B); the
+// else-arm defaults (r267's 18) with the flag read before the matrix 18 (1394 B: the node's `movsx` moves ahead and takes
+// ESI), with the flag's object through object_header_get 18 (same code as r267's); 0xb8bd0 called for the matrix with the
+// else-arm defaults 48 (1387 B); defaults first with a parent header pointer named in the arm for both reads 41 (1392 B).
+// M3 lane 4 r228 (fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): in the no-model arm, the index copied into a
+// second named local for both lookups 20; the index bound by `long const &` for the test and both lookups 20; the same
+// reference only inside the parent arm 20; a redundant `parent_mirrored = false;` at the top of the parent arm 20; a
+// redundant `parent = 0;` there 20 (all the same code). Reading: ECX already holds the pool at the arm's entry in both
+// builds (loaded for the current-object lookup, EDI holds its data), and retail re-reads only the data from it while ours
+// reloads both, so this is the register choice of the index (ours ECX), not a lost common value.
+// M3 lane 12 r157 (fast with 0xb8bd0/0xbdc40/0xbc820/0xbd020/0xbee60/0xbfa40/0xbdb60, all MATCH; control 20 at 1399 B):
+// a pool local declared right before the render-index test for both no-model lookups 320 (1408 B); declared before the
+// model-index read 20 (same code: the copy is propagated and the global reloaded); the flag through a parent-object
+// local read after the matrix lookup 20; both no-model lookups spelled as the current-object lookup (header-array
+// cast) 20; the parent index read through the typed object view 20 (same code each). Lead: on 0xbba80 one `const &`
+// binding moved a tag entry into retail's EAX but rotated every later scratch choice, and a second binding right
+// after it rotated them back (match); untried here.
+// M3 lane 12 r159 (fast, control 20 at 1399 B): the no-model matrix through this file's typed header-array lookup with
+// the flag through object_get 20; the current-object lookup spelled through object_get 20; the matrix and flag lookups
+// through two separate `long const &` bindings of the index 20 (all the same code); the whole no-model block as an
+// inline helper taking the object index and the output 123 (stays a call, 1313 B), forceinline 263 (1390 B: the object
+// pointer moves to EDI); the flag statement before the matrix with the defaults first 25. Reading: with the defaults
+// live in EAX/DL across the index test, retail's index has to take ESI because the pool still holds ECX; ours lets
+// the index take ECX and reloads the pool, so the pool's carried value loses its register to the index here.
+// M3 lane 15 r119 (H2M fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): one parent-object lookup with the
+// data field read through a dword-typed load 44 (1390 B: it still shares EDI's data); the render branch's two
+// current-object reads through object_get(object_index) at each use 20 (same code); render_index set to NONE in an else
+// arm of the model test 20 (same code); the no-model mirrored default declared before the parent default 22 (the two
+// zeroings swap); the no-model parent index read into its own local ahead of the render-index test 378 (entry reorders).
+// Diagnostic, restored at once: the no-model block written in both paths (an early `return` after it when the model
+// index is NONE, and the else of the render-index test) 403 (1420 B: the two copies are not merged).
+// M3 lane 8 r212 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): lane 3's both-arms form re-measured 18
+// (1394 B: pool held in ECX, index in EAX). Diagnostics: 1-5 unused locals at the arm top and 1/2/3/5/8 at function top 20
+// each (not a symbol-count tie); a conditional local store before the parent test 66, after the lookups 61 (pool still
+// reloaded); the parent test's arm, or the whole no-model arm, inside `do { } while (0)` 20/20 (the arm's estimated
+// frequency is not the lever). Tried: the flag through object_header_get first, then the matrix 25; parent as a
+// conditional on the index test with the flag default and `if` 62 (1411 B); non-const parent 20; index and node through
+// the typed object view 20; `dword` index 20; all six declaration orders of parent, flag and index times three spellings
+// of the flag test (`(bool)((x >> 10) & 1)`, `(x & 0x400) != 0`, `((x >> 10) & 1) != 0`) 20 or 22; one pool local for the
+// current and no-model lookups 292 (1402 B: the pool takes EDI and the render branch re-reads data too). The flag default
+// kept with the parent set in an else (listed 32) re-measured: DL live, index in EAX, pool still held in ECX; so the pool is
+// dropped only when EAX, ECX and EDX are all wanted, where retail moves the index to ESI instead.
+// M3 lane 8 r215 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): this file builds with the default
+// /O2 (auto-inlining on); only 0xb8bd0's file is /Ob1. Diagnostics, restored at once: `stored` escaping through a
+// file-static pointer 403 (the pool is then held, but in EDI, and the data field is re-read on both paths, the render
+// branch's too, where retail re-reads it only in the no-model arm); a store to an escaped scratch local at the top of
+// the no-model arm only 410 (the pool is still reloaded: a kill inside the arm does not hold it); the one compiler-setting
+// diagnostic, 0xb8bd0's file without /Ob1 and the no-model arm calling 0xb8bd0 as the render arm does, 394 (1373 B: then
+// expanded at both sites; 0xbcc20 213, 0x11b710 116, 0x18c3b0 157). Forms: both no-model lookups spelled through
+// effects.h's DATUM 20 (same code); one `const &` to the parent's header entry for both reads 41 (1392 B); both through
+// object_header_get(...)->object 20 (same code). Reading: retail's block is 0xb8bd0's own code expanded at this one site
+// (its parameter copy `mov eax, esi`, the index still live after it), which this build gives only with 0xb8bd0's file
+// built without /Ob1, and then at every site: BLOCKED-BY 0xb8bd0 (its file's /Ob1, a build-flag decision).
+// M3 lane 5 r229 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): in the no-model arm, a second index
+// local for the matrix lookup only 20; a second index local for the flag lookup only 20; the parent object named for the
+// flag only, after the matrix lookup 20; the node argument cast to `short` (0xb8bd0's node type) 20 (all the same code);
+// the parent object named for the matrix only, the flag through object_get again 44 (1390 B, data from EDI).
+// M3 lane 13 r142 (h2m fast with 0xb8bd0/0xbdc40, MATCH unless noted; control 20 at 1399 B): `inline` on 0xb8bd0's own
+// definition with the no-model arm calling it 394 (1373 B: both arms' sites expand, and 0xbcc20 228, 0x11b710 116 and
+// 0x18c3b0 157 stop matching); a `__forceinline` declaration of 0xb8bd0 in this file with the no-model arm calling it 47
+// (1385 B, the plain call's code); the node index named ahead of the parent test 20 (same code); parent and flag as two
+// conditional initialisers on the index test 45 (1391 B); the matrix written as a conditional argument of the 0xbdc40
+// call with only the flag set under the test 42 (1392 B). Re-measured: the parent object named for the matrix only 44.
+// M3 lane 14 r142 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): the no-model parent index and node
+// read through the current-object pointer 214 (1408 B), on lane 3's else-arm defaults form 209 (1403 B); on the else-arm
+// form (re-measured 18 at 1394 B) the mirrored flag ahead of the matrix 18, `long const` parent index 18, the parent node
+// read into a `short` ahead of the test 18 (the else-arm form's code each). Retail keeps the defaults in EAX/DL across the
+// test with the pool still in ECX, so its index takes ESI and is copied to EAX in the arm; still BLOCKED-BY 0xb8bd0.
+// M3 lane 11 r154 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): on lane 3's else-arm defaults form
+// (re-measured 18 at 1394 B: pool held in ECX, index in EAX, the defaults behind a `jmp`), the index read from the field at
+// each use 18, the else arm's defaults flag first 18, the flag declared ahead of the parent 18, the parent and flag
+// declared after the index 18, both lookups through this file's header-array view 18 (same code each); the parent index
+// loaded once ahead of the render-index test for both arms 378 (1399 B), with the else-arm defaults 380 (1401 B: the entry
+// reorders); the 0xbdc40 call written in each arm of the parent test (parent and flag declared in the found arm, `0,
+// false` in the other) 414 (1421 B); the mirrored flag as `byte` 387 (1397 B). Retail's block is the link-time expansion of
+// 0xb8bd0 (its parameter copy `mov eax, esi`); still BLOCKED-BY 0xb8bd0's inline decision.
+// M3 lane 13 r143 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): the model and render index as two
+// conditional initialisers on the model index 20; `render_index` declared ahead of `model` 20 (both the same code); the
+// stored flag initialised from the orientation test itself (one definition) with the orientations as if/else 372 (1398 B);
+// `stored` declared after the early return 39; the early-return test reading the object fetched at the top (no second
+// lookup) 364 (1392 B). Listing reading: our no-model arm reads the parent node and scales it before the parent object
+// lookup (the node argument is evaluated first), retail looks the object up first and reads the node after. All restored.
+// M3 lane 3 r298 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): the render arm ending in `return`
+// with the no-model code after it (no else) 20; the no-model parent index read from its field at each use 20; both
+// together 20 (same code each: the index still takes ECX and the pool is reloaded); the mirrored flag set by an `if`
+// 35 (1400 B); the defaults in the `parent_index == NONE` arm of an if/else 25 (1395 B).
+// M3 lane 12 r178 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B). Diagnostic, restored at once: `inline`
+// on 0xb8bd0's definition with the render arm's call routed through a noinline wrapper, so that only the no-model site
+// expands the real 0xb8bd0: 20, the base's code byte for byte. So the no-model block is not waiting on 0xb8bd0's inline
+// decision (the BLOCKED-BY above does not hold): expanded or spelled through the header accessors it is the same code, and
+// what is left is the register choice alone (retail: pool kept in ECX, index in ESI and copied to EAX). Second diagnostic,
+// restored: one more read of the pool pointer at the end of the no-model arm 371 (1394 B: the pool is then a held value in
+// EBP from the current-object lookup on, data re-read through it as retail does, the index still in ECX), so the pool is
+// a register candidate that loses to the index here. Matched 0xe6b00 has retail's `mov eax, [ecx + 0x44]` re-read from a
+// pool local declared ahead of its first lookup and used by the second; tried here: such a pool local declared just ahead
+// of the current-object lookup and used by both no-model lookups 20 (forwarded: same code); the same local read through a
+// `s_record_pool *const &` 20 (same code); the no-model flag through the existing bit tester 0xbfe60 46 (1400 B: stays a
+// call); the parent and mirrored defaults initialised once ahead of the render-index test for both arms 391 (1411 B); the
+// parent index tested on the field with its local declared inside the test 20; a named header entry for the matrix with
+// the flag through object_get 20 (both the same code). Re-measured: the arms swapped under `render_index == NONE` 297
+// (1388 B: the block keeps the index in ECX there too, so the arm's place does not order the two); a pool local set ahead
+// of the current-object lookup, the matrix through it and the flag through the global, 358 (1394 B).
+// M3 lane 6 r233 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): the no-model parent index renamed to
+// sort ahead of the other locals 20 and after them 20; the index declared `register` 20; the index and its test in their
+// own inner block, parent and flag outside 20; the no-model parent and flag renamed to sort first 20 (all the same code:
+// names and scopes do not move the index off ECX).
+// M3 lane 14 r150 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B). Reading: up to the arm our code is
+// retail's, so ECX still holds the pool there in both builds; ours ends the pool value at the current-object lookup and
+// reuses ECX only when nothing overwrites it (the else-arm form), retail's index avoids ECX, so there the pool was a live
+// value across the model tests when registers were chosen. Tried: a pool local declared ahead of the current-object
+// lookup for that lookup and the render arm's flag lookup, the arm through the accessors 20 (same code: the arm reloads
+// the global); that local for the current lookup and one parent-object local in the arm, the render arm through the
+// accessor 286 (1399 B: the arm shares EDI's data and the render arm reloads the pool); a pool local at the function's
+// top used by the arm only 397 (1405 B); a file-local node-matrix helper that reads its index parameter in two lookups
+// 20, one that reassigns its index parameter (`object_index &= 0xffff;`) 20 (both the base's code: the parameter copy
+// does not survive and the node is still read ahead of the lookup, where retail reads it after). Diagnostic, restored: an
+// arm pool local with a second, different use (a lookup of the current object) 376 (1397 B: the pool is then a held
+// value from the current-object lookup on and the arm re-reads only data through it, but in EBP). Re-measured: the
+// matrix lookup indexed by the field re-read 54 (1406 B: the two lookups are no longer merged); a pool local at every
+// lookup 20; an arm-local pool with one parent-object local 44.
+// M3 lane 13 r152 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B). Allocator reading: the no-model
+// parent index takes ECX because ECX is the first free register at its turn (priority 78, before the pool's own value, 34);
+// forcing it to ESI gives retail's register but the mask is then done in place, with no `mov eax, esi` copy. With the arm
+// calling 0xb8bd0 (re-measured 47, 1385 B) the aligned difference is only the call against retail's expanded body (the index
+// in ESI copied to EAX is then retail's), so retail's block reads as that call expanded at link time at this one site.
+// Forms with the call, none expanded: defaults in an else arm 48 (1387 B); the flag read ahead of the call 19 (1395 B,
+// re-measured); the arms swapped under `render_index == NONE` 309 (1372 B); the render arm ending in `return;` with the
+// no-model code after it 47; parent and flag as conditional initialisers on the index 48 (1387 B); the index test
+// inverted (`== NONE` arm first with the defaults) 48 (1387 B); the index field read at each use, no local, 47.
+// M3 lane 13 r153 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B). Allocator reading: the pool pointer
+// loaded for the current-object lookup is itself a register candidate that reaches the no-model arm (two references,
+// priority 9 after the blocks it only lives through), coloured in a late round; by then the no-model index (78) holds ECX
+// and the defaults EAX and EDX, so the pool gets nothing and is loaded again. In lane 3's else-arm form (re-measured 18)
+// the index (66) takes EAX and the pool gets ECX. Retail's index avoids ECX and is copied before its mask, which is what a
+// use of the index after the lookup gives (the listed later-compare diagnostic); forcing the index to ESI alone gives
+// retail's length with the mask still done in place. Tried: one parent index read ahead of the render-index test for
+// both arms 378 (aligned 93: the pool is then held in EBP from the entry on and the tag table moves to EDX); the no-model
+// lookup written once with the index masked as `(dword)parent_index & 0xffff` 44 (1390 B, the one-object form's code:
+// data from EDI). Diagnostics, restored at once: `inline` on 0xb8bd0's definition with the no-model arm calling it 394
+// (1373 B, re-measured; 0xbcc20 228); the same with the render arm nested inside the model test and ended by `return;`,
+// the no-model code after it, 394 (1373 B: both sites still expand, so that nesting does not separate the two sites).
+// An empty `do {} while (false);` between the no-model arm's two lookups 20, after the parent test ahead of the 0xbdc40
+// call 20 (same code each: the two lookups are still merged and the index still dies at its mask).
+// M3 lane 2 r149 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B). Allocator reading of the diagnostic
+// with a later use of the index (re-measured 35 at 1401 B: the block is retail's row for row up to the added compare):
+// there the masked value is its own value, copied from the index and then masked (ranked first in the arm, EAX), the
+// parent object is placed next (ECX), and the index, still live past the object's load, is placed after both and has
+// only ESI left; the pool is placed last and finds ECX free up to the object's load. In the base the index is masked
+// in place and then copied, so it dies ahead of the object's load and takes ECX. So retail's index is read after the
+// parent object is loaded; a forced ESI alone leaves the in-place mask (re-measured: aligned 9). Forms, none lower: the
+// flag's lookup indexed by `(dword)parent_index & 0xffff` 20, by `parent_index & 0xffffu` 20, by `(long)(parent_index &
+// 0xffff)` 20 (same code each: the two lookups are still merged ahead of the mask), by `(word)(parent_index & 0xffff)`
+// 377 (1398 B); the flag under a nested `if (parent_index != NONE)` 44, as `parent_index != NONE && bit` 44, as
+// `parent_index != NONE ? bit : false` 44 (1390 B each: the repeated test is folded early and each lookup then has its
+// own block, so the data comes from EDI); the call's parent argument as `parent_index != NONE ? parent : 0` 52 (1405 B:
+// the second test is emitted), its mirrored argument as `parent_index != NONE ? parent_mirrored : false` 411 (1415 B).
+// Two lookups in one block re-read the data field (retail and the base); one lookup per block shares EDI's.
+// M3 lane 2 r151 (fast screen; control 20 at 1399 B). Allocator reading: the no-model index ranks 78 (its load and test with
+// six values live, then the in-place mask and the scaled index in the nine-value lookup block) against the pool's 34
+// (four references, live and unreferenced over the model tests), so the index takes ECX first and the pool is reloaded.
+// Tried: the no-model index read through a `long const &` for the test and both lookups 20, the reference for the
+// matrix lookup only 20 (same code each); only the mirrored default in an else arm (parent initialised at its
+// declaration) 290 (1404 B); only the parent default in an else arm 32 (1395 B); the flag passed to the 0xbdc40 call as
+// `parent_index != NONE && bit` with only the matrix under the test 42 (1395 B).
+// M3 lane 3 r310 (fast screen with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH; control 20
+// at 1399 B): the no-model index assigned inside its test 20; a parent-object local with the node read into a named
+// long after it, flag through object_get 44 (1390 B); one parent header pointer for both reads 41 (1392 B); the matrix
+// through object_header_get's object with the flag through object_get 20, the reverse 20 (same code each). Allocator
+// reading: the no-model index ranks 78 and takes ECX, the first free register at its turn (EAX and EDX hold the two
+// defaults), so the pool loaded at the current-object lookup is reloaded.
+// M3 lane 1 r170 (h2m fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH; control 20 at
+// 1399 B). BLOCKED-BY 0xb8bd0: retail's arm reads as that call expanded at link time (the pool kept, data re-read, node
+// read after the parent object), which its file's flags rule out here. Forms: the flag read first, then the matrix,
+// both through the accessors 25; the parent index and node read through the object view's typed fields 20; the node
+// in a named long ahead of the matrix 20; the matrix through object_header_get's object with the flag through
+// object_get 20 (re-measured); one parent-object local for both reads 44 (1390 B).
+// M3 lane 7 r232 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B). Allocator reading: the pool value is
+// one candidate from the entry lookup to the no-model arm (34: five referencing blocks, seven it only lives through); the
+// arm's index (78: test block of six values, lookup block of nine) ties the parent default (78) and loses the tie, so it
+// takes ECX, the first register free at its turn; the pool would need 45 more, or the index 45 less, to keep ECX. Forms
+// in the arm: `long const` index 20; the mirrored default declared ahead of the parent 22; the index declared ahead of
+// both defaults 20; the test as `NONE != parent_index` 20; the index typed `dword` 20 (same code but the 22).
+// M3 lane 7 r234 (fast screen; control 20 at 1399 B). Allocator reading: the pool is one value from the entry lookup
+// to the no-model arm (ranked 34: the entry lookup, the early-return test, the current-object lookup and the arm's
+// lookup), the arm's parent default and index rank equal at 78 (the default is the later one, so it takes EAX first and
+// the index ECX). Forms in the arm: the object's own mirrored flag named at the arm top for the 0xbdc40 call 92 (1403
+// B); the scale named there 100 (1411 B); the parent's flags word in a named dword ahead of the bit test 20; the parent
+// node in a named long at the arm top 20; the index and the node both read at the arm top ahead of the defaults 20
+// (same code each).
+// M3 lane 6 r252 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40 and 0xbdb60, all MATCH; control 20 at 1399 B). Forms on
+// the pool's and the arm index's references: the parent index read from the object at each of its three uses (no
+// local) 20; that with the flag read ahead of the matrix 25; the early-return test reading the entry header's object
+// 365 (1386 B); the current object taken from the entry header 386 (1408 B); the parent default and mirrored flag
+// declared once ahead of the render test for both arms 391 (1411 B). All restored.
+// M3 lane 2 r161 (h2m fast with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): on lane 3's else-arm defaults form,
+// one parent-object local for the matrix and the flag 45 (1391 B), the matrix through the existing 0xb8bd0 48 (1387 B),
+// the flag read first through object_get with the defaults in the same order 18 (1394 B, that form's code); on the base,
+// one parent-object local with the flag read first 43 (1390 B), the parent-object local for the matrix only 44 (1390 B).
+// M3 lane 4 r272 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40, 0xbdb60, all MATCH; control 20 at 1399 B). Reading: retail's
+// `mov eax, esi` before the mask is the expanded callee's own parameter copy, masked in place while the index stays live;
+// a copy written in this body is propagated away. Forms: the node argument cast to `short` 20; the matrix lookup through
+// `long object_index = parent_index;` 20 (same code); that with the defaults in an else arm 18 (1394 B), with the flag
+// read first as well 18.
+// M3 lane 12 r201 (fast screen with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B; still BLOCKED-BY 0xb8bd0): in the
+// no-model arm the declarations ordered parent, index, flag 20 (same code); flag, index, parent 22; index, flag, parent 22;
+// parent and flag as conditional initialisers on the index through the accessors (no if) 45 (1391 B); one parent-object
+// local with the flag read first, then the matrix through object_node_matrix 43 (1390 B).
+// M3 lane 13 r171 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40, 0xbdb60, all MATCH; control 20 at 1399 B). Reading of the
+// else-arm defaults form (re-measured 18 at 1394 B): the pool stays in ECX as in retail and only the index differs (EAX,
+// masked in place, where retail sets both defaults first, holds the index in ESI and copies it to EAX). Forms: the
+// else-arm defaults with the declarations initialised as well 18 (the initialisers are dropped); the test written
+// `parent_index == NONE` with the defaults in its arm 25 (1395 B); the else arm storing the flag first 18; the forward
+// vector as the object view's typed `forward` 20, with the else-arm defaults 18 (same code each). A forced-ranking
+// search over picks and priorities (16 builds): the index given ESI at its turn leaves 38, no match. Still BLOCKED-BY
+// 0xb8bd0.
+// M3 lane 13 r173 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40 and 0xbdb60, all MATCH; control 20 at 1399 B). HELD (held as a
+// patch, code back to main; needs the user's OK: a new one-member record type): the no-model arm's two lookups indexed by
+// a second read of the parent index through a file-local inline accessor that returns the object's +0x14 field as a
+// one-long record by value (`long lookup_index = object_parent_handle(object).value;`, the NONE test keeping the plain
+// read) MATCH, plain check and full check (0xbd090 gained, nothing lost). The record copy is not merged with the plain
+// read, so the tested index stays live in ESI, the copy is forwarded to `mov eax, esi`, and the pool keeps ECX with its
+// data field re-read: retail's block. Retail shows no store and reload of the index, so the form is the user's
+// decision. On the way (all with that record type): the record read in the matrix lookup only 380 (1401 B), in both
+// lookups written out 249 (1405 B, two copies and two lookups), in the flag lookup only 248 (1404 B); one parent-object
+// local from the record read 42 (1391 B: the copy appears but the data comes from EDI); that with the pool's data field
+// read through a second by-value record accessor as well 5 at retail's 1394 B (index in ESI, copy, pool held in ECX,
+// data re-read; left: the data load ahead of the copy and into ECX where retail loads it into EAX after the index
+// arithmetic), and the same 5 in thirteen spellings of that lookup (index operand first, a named absolute index, a named
+// data record, a named scaled offset, the lookup as an inline helper taking the record or the index, helpers taking the
+// data record and the absolute index or the scaled offset in either parameter order, a long-array index); the data
+// record alone with a plain index 20; two lookups with the data record and a plain or a record index 358 / 380; the
+// record read copied into a record local for both lookups MATCH as well.
+// M3 lane 16 r207 (fast screen with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): in the no-model arm, both
+// lookups indexed by `+parent_index` 20; the node named in a `char` local inside the arm ahead of the matrix 20 (same
+// code each); the flag read first with its default moved into an else arm 298 (1404 B); re-measured: the parent object
+// named for the matrix only 44 (1390 B), the index and node through the object view's typed fields 20.
+// M3 lane 1 r188: in the no-model arm, both lookups indexed by a second read of the parent field taken as a wider
+// `(long)*(__int64 *)(object + 0x14)` and truncated back MATCH (the tested read stays plain); held: a width-changing
+// re-read that only keeps the compiler from merging the two reads is a steering form, not kept.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

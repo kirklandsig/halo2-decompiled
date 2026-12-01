@@ -10,6 +10,8 @@ time globals */
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "normalize3d.h"
+#include "vector_products.h"
 
 vector3f g_4417f0[1026];
 
@@ -43,58 +45,47 @@ vector3f *random_unit_vector(vector3f *result, dword *seed)
 	return result;
 }
 
-PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j, real axis_k, real sine, real cosine)
+PRIVATE inline void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
-	real projection = (v->k * axis_k + v->j * axis_j + v->i * axis_i) * (1.f - cosine);
-	real cross_j = v->k * axis_i - v->i * axis_k;
-	real cross_k = v->i * axis_j - v->j * axis_i;
-	v->i = v->i * cosine + projection * axis_i - (v->j * axis_k - v->k * axis_j) * sine;
-	v->j = v->j * cosine + projection * axis_j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis_k - cross_k * sine;
+	real dot = v->k * axis->k + v->j * axis->j + v->i * axis->i;
+	real versine = 1.f - cosine;
+	real projection = dot * versine;
+	real cross_i = v->j * axis->k - v->k * axis->j;
+	real cross_j = v->k * axis->i - v->i * axis->k;
+	real cross_k = v->i * axis->j - v->j * axis->i;
+	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
+	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
+	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
-// score 66 (was 106): fast build on r848
-// b15D (11-17) walk against retail, fast build on r848: no logic difference found. Checked against
-// 0x146320-0x14653f: the seed advance (0x146339 once for the unit vector; 0x146422 once more, only on the rotated
-// path, inside the inlined function_259d0), cross-product operand order, the x87 sum of squares (k, j, i at
-// 0x1463b2-0x1463c8), the fabs test (0x1463dc `ja`: NaN falls through), the `> 0` test (0x1463f0 comiss, 0x14641c
-// `jbe`: NaN skips), min + r * (max - min) at 0x146450-0x146470, the shared 1.0 (1/magnitude and 1 - cos), the (k,
-// j, i) dot sum and each component's `v*cos + proj*axis - cross*sin` order all agree; constants 1.0, 0.0, 1e-4 and
-// 1.5259022e-05 read back as expected. Left: retail loads the three axis values into xmm1-3 first and scales them in
-// registers (0x1463f7-0x146418); ours folds each load into its multiply (scale copied first), so the axes take
-// xmm3-5 after 1.0/magnitude in xmm1/xmm2 and the rotation differs only in register numbers (bytes 548, retail 546).
-// Scores: scaled values as new locals (old form) 106 (0x20 frame, axis_k spilled); in place with a local scale 88
-// (544 bytes; any operand order, `*=`, k-j-i order the same); scalars for the cross terms 91/97/77; in place with
-// the division written per statement (kept) 66; same inside the `> 0` block 73; after the angle 81; helper taking
-// the axis by pointer 66.
+// MATCH (was 66), M3 lane 12 r205's form. (1) The result pointer is the last
+// parameter (definition, six declarations, seven calls; every caller's argument
+// setup is the same for either order): the loads through it then rank as retail's
+// and the rotation's dot comes out k, j, i (0x14644b). (2) The body goes through the
+// existing helpers (cross3f, normalize3d) on a pointer to the axis, so the axis
+// members are read late, as retail multiplies each one in place. (3) The rotation
+// takes the axis by pointer with the dot, versine, projection and cross terms named,
+// which leaves the one product that copies the axis (0x146488) where retail has it.
+// Alone it cost the layout-sensitive 0x1c4590 and 0x24cf66; landed with the 0x391f0
+// and 0x58ee0 matches, which keep them matched (0 lost). The earlier score notes are
+// in git history.
 // @retail 0x146320
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result)
 {
 	vector3f random_vector;
 	vector3f axis;
+	vector3f *unit = &axis;
 
 	*result = *forward;
-
 	random_unit_vector(&random_vector, seed);
-
-	axis.i = random_vector.k * forward->j - random_vector.j * forward->k;
-	axis.j = random_vector.i * forward->k - random_vector.k * forward->i;
-	axis.k = random_vector.j * forward->i - random_vector.i * forward->j;
-	real magnitude = (real)sqrt(axis.k * axis.k + axis.j * axis.j + axis.i * axis.i);
-
-	if (!(fabs(magnitude) < 0.0001f))
+	cross3f(forward, &random_vector, unit);
+	if (normalize3d(unit) > 0.0f)
 	{
-		axis.i = axis.i * (1.0f / magnitude);
-		axis.j = axis.j * (1.0f / magnitude);
-		axis.k = axis.k * (1.0f / magnitude);
-		if (magnitude > 0.0f)
-		{
-			real angle = function_259d0(seed, __FILE__, __LINE__, min_angle, max_angle);
-			real s = (real)sin(angle);
-			real c = (real)cos(angle);
+		real angle = function_259d0(seed, __FILE__, __LINE__, min_angle, max_angle);
+		real s = (real)sin(angle);
+		real c = (real)cos(angle);
 
-			rotate_scalars_146320(result, axis.i, axis.j, axis.k, s, c);
-		}
+		rotate_vector_146320(result, unit, s, c);
 	}
 }
 
@@ -202,13 +193,8 @@ PRIVATE void game_time_set_speed_internal(real speed);
 
 /* advances the game time by a frame: the speed ramp, then the whole ticks
    due, the fraction carried to the next frame */
-// score 1 (was 1): the asynchronous path uses jle where retail jumps to the
-// shared jg tick-limit test. Twenty variants: nested limits, flag widths,
-// negated async test and explicit true/false async arms 1; reversed async
-// comparison 2, reversed sync comparison 4; boolean assignments 12; inverted
-// flag/async-first arms 35; shared final assignments 38; shared lower bound
-// 39; shared compared value with rejection label 40, without rejection 95.
-// Original retained: 476 bytes, as in retail.
+// Each case that lets the candidate through takes the count itself: retail's asynchronous compare jumps into the
+// synchronous chain's last branch, two copies of that assignment merged with the branch ahead of them.
 // @retail 0x146660
 void function_146660(real seconds, real *elapsed, long *ticks_due)
 {
@@ -282,11 +268,13 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 				if (candidate_ticks <= maximum_ticks && candidate_ticks + 7 >= maximum_ticks &&
 					candidate_ticks + 1 >= maximum_ticks && candidate_ticks + 1 <= maximum_ticks)
 				{
+					ticks = candidate_ticks;
 					limited = false;
 				}
 			}
 			else if (candidate_ticks <= maximum_ticks)
 			{
+				ticks = candidate_ticks;
 				limited = false;
 			}
 			if (limited)
@@ -296,7 +284,6 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 			}
 			else
 			{
-				ticks = candidate_ticks;
 				leftover = ticks_elapsed - (real)candidate_ticks;
 			}
 		}

@@ -347,7 +347,7 @@ PRIVATE __forceinline byte *score_next_entry(s_record_pool *data, long *cursor, 
 }
 
 // @retail 0x23f260
-long function_23f260(long mode, long player, long excluded_team)
+long function_23f260(long player, long excluded_team, long mode)
 {
 	long better = 0;
 	long tied = 0;
@@ -370,10 +370,7 @@ long function_23f260(long mode, long player, long excluded_team)
 	return (tied > 0) + 2 * better;
 }
 
-typedef bool (__stdcall *score_compare_player)(long, long, const void *);
-typedef bool (__stdcall *score_compare_team)(word, word, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, score_compare_player compare, const void *context);
-void sort_2byte(word *elements, unsigned long count, void *unused, score_compare_team compare, const void *context);
+#include "array_sort.h"
 
 /* whether the current game engine plays in teams */
 PRIVATE inline bool score_has_teams(void)
@@ -392,10 +389,6 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// score 4: only the load order of criteria and fallback in the two sort
-// contexts differs (retail loads criteria first). Aggregate initialization and
-// the statement order keep the same code. Permuter: 372 tries in 600 s, no
-// lower form.
 // @retail 0x23f3e0
 void function_23f3e0(s_score_display *display, long mode, bool fallback)
 {
@@ -412,7 +405,8 @@ void function_23f3e0(s_score_display *display, long mode, bool fallback)
 	s_score_sort_context player_context;
 	player_context.criteria = criteria;
 	player_context.fallback = fallback;
-	sort_4byte(&fallback, display->players, display->player_count, function_23fbe0, &player_context);
+	c_array_sorter sorter;
+	sorter.sort_4byte(display->players, display->player_count, function_23fbe0, &player_context);
 	for (long i = 0; i < display->player_count; i++)
 		display->player_ranks[i] = (char)function_23fc40(mode, display->players[i], display);
 	if (score_has_teams())
@@ -431,7 +425,7 @@ void function_23f3e0(s_score_display *display, long mode, bool fallback)
 		s_score_sort_context team_context;
 		team_context.criteria = criteria;
 		team_context.fallback = fallback;
-		sort_2byte((word *)display->teams, display->team_count, &fallback, function_23fc10, &team_context);
+		sorter.sort_2byte((word *)display->teams, display->team_count, function_23fc10, &team_context);
 		for (long j = 0; j < display->team_count; j++)
 			display->team_ranks[j] = (char)function_23fd10(mode, display->teams[j], display);
 	}

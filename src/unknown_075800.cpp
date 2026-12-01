@@ -61,16 +61,14 @@ void link_connection_close(s_link_connection *connection, long reason);
 void __stdcall function_061570(c_class_58d20 *session, bool flag);
 bool __stdcall function_05e3f0(c_class_58d20 *session, const s_type_99af70 *address);
 bool __stdcall function_05cb80(c_class_58d20 *session, const void *message);
-bool __stdcall network_session_handle_player_add(c_class_58d20 *session, long remote_index, const void *volatile message);
+bool __stdcall network_session_handle_player_add(c_class_58d20 *session, long remote_index, const void *message);
 bool __stdcall function_05d9e0(c_class_58d20 *session, const void *message);
 bool network_session_handle_peer_establish(c_class_58d20 *session, long remote_index);
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message, long *reason, bool *has_identity, s_session_member_identity *identity);
 
-/* the session disband and boot handlers below are kept out of the build (see
-   there); the dispatcher calls stubs of them (src/stubs/lane_j.cpp) */
+/* the session disband and boot handlers (0x94310, 0x94330) are the handler's members handle_session_disband and
+   handle_session_boot, defined in src/unknown_094310.cpp and src/unknown_094330.cpp */
 class c_class_938e0;
-void __stdcall function_094310(c_class_938e0 *handler, const s_session_id *message, const s_type_99af70 *address);
-void __stdcall function_094330(c_class_938e0 *handler, const s_session_id *message, const s_type_99af70 *address);
 
 /* src/unknown_075870.cpp, src/unknown_0820f0.cpp */
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_type_99af70 *address);
@@ -113,7 +111,7 @@ bool __stdcall network_session_handle_time_synchronize(const s_session_id *messa
 void __stdcall function_0785d0(void *unknown10, const s_type_99af70 *address, const void *message);
 class c_class_938e0;
 void __stdcall function_093fa0(c_class_938e0 *handler, const void *message);
-void __stdcall function_094220(c_class_938e0 *handler, const s_session_id *message, const s_type_99af70 *address);
+void __stdcall function_094220(c_class_938e0 *handler, const s_type_99af70 *address, const s_session_id *message);
 void __stdcall function_0942d0(c_class_938e0 *handler, const s_session_id *message, const s_type_99af70 *address);
 
 /* src/unknown_092870.cpp */
@@ -181,6 +179,9 @@ public:
 	s_network_session_list *session_manager;
 };
 
+/* finds the session with an id. The session's id comes through network_session_get_key (0x5a620, expanded in place
+   as retail has it). Its store through the id pointer means the compiler cannot prove that this call leaves a
+   caller's address-taken globals unchanged, so 0x59940 reads the round state again after it. */
 // @retail 0x75800
 c_class_58d20 *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id)
 {
@@ -188,9 +189,9 @@ c_class_58d20 *network_session_manager_find_session(s_network_session_list *mana
 	for (dword i = 0; i < sizeof(manager->sessions) / sizeof(manager->sessions[0]); i++)
 	{
 		c_class_58d20 *session = manager->sessions[i];
-		if (session && session->state != 0 && session->flag24)
+		s_session_id id;
+		if (session && network_session_get_key(session, &id, NULL, NULL, NULL))
 		{
-			s_session_id id = *(s_session_id *)&session->unknown1c;
 			if (memcmp(&id, session_id, sizeof(s_session_id)) == 0)
 			{
 				local_0 = manager->sessions[i];
@@ -336,7 +337,7 @@ void network_message_handler_handle_leave_request(c_class_938e0 *handler, long a
 }
 
 // @retail 0x94220
-void __stdcall function_094220(c_class_938e0 *handler, const s_session_id *message, const s_type_99af70 *address)
+void __stdcall function_094220(c_class_938e0 *handler, const s_type_99af70 *address, const s_session_id *message)
 {
 	c_class_58d20 *session = network_session_manager_find_session(handler->session_manager, message);
 	if (session)
@@ -833,11 +834,11 @@ void c_class_938e0::function_93aa0(long channel_index, long message_type, long m
 		return;
 	case 13:
 		if (connection->state == 5 && link_connection_get_address(connection, &address))
-			function_094310(this, (const s_session_id *)message, &address);
+			handle_session_disband((const s_session_id *)message, &address);
 		return;
 	case 14:
 		if (connection->state == 5 && link_connection_get_address(connection, &address))
-			function_094330(this, (const s_session_id *)message, &address);
+			handle_session_boot((const s_session_id *)message, &address);
 		return;
 	case 15:
 		if (connection->state == 5)
@@ -961,6 +962,9 @@ void c_class_938e0::function_93aa0(long channel_index, long message_type, long m
 
 /* the out-of-band messages: those that arrive from an address rather than on
    an established channel */
+// One switch in retail's block order. Retail keeps the address in EDI for the whole body (loaded from the stack at
+// 0x938e5) and hands it to 0x94220 there, after that call's message goes into EAX: the address is that handler's
+// parameter ahead of the message, so it stays live across the EAX setup and cannot share EAX with the three lookups.
 // MiniMax E (11-16, second round): no new form tried this round, no lower score (143 plain, 196 on the reduced image):
 // retail's dispatcher takes the message type in EAX, the message in ECX, the receiver in EDX and the address on the stack, while
 // the declaration here is a thiscall member with the address, the type and the message, and the only caller
@@ -1533,6 +1537,29 @@ void c_class_938e0::function_93aa0(long channel_index, long message_type, long m
 // ahead of the switches 111 (460 B; retail's prologue, delayed ESI save, two-pop range exit and jump table, 0x7afd0 MATCH;
 // left are case 18, which retail calls from its jump table where ours tests it late and inlines 0x94420; not kept: the test
 // is implied by the switches); that with 11 back in the late switch beside 18 121 (round 65's form re-measured).
+// M3 lane 13 r106 (all plain with 0x7afd0, 0x93aa0, 0x94420, which stay matched unless noted; --fast builds this body at
+// 444 bytes and scores every form 196, so it cannot screen here): r105's unsigned range test ahead of the switches with the
+// late 18 test moved into the first switch's default arm 111 (460 B, same code as r105's 111); the range test with 18 in the
+// first switch after 24 (one switch) 217 (420 B, 0x7afd0 3: type ECX, address EAX, message stacked; case 10 moves the
+// address into EDI around 0x94220's call); that with the address read once through its address 219 (424 B: the address
+// stacks but loads into EAX, type ECX, message EAX); the one switch with the address bound to a `const &` local passed to
+// case 18 219 (424 B, same code). Only the late 18 site inlines 0x94420, and only that inlined use across a call gives
+// retail's convention (type EAX, message ECX, address stacked); with the address stacked any other way the type and the
+// message trade registers. The one switch with the range test and the parameters declared (type, message, address), the
+// declaration and 0x7afd0's call changed with it, 217 (420 B, same code as the declared order: 0x7afd0 3). Restored.
+// ESI is saved before the range check. Retail calls case 18 out of line.
+// case 0 before terminal case 18 194; case 0 after terminal case 18 194; case 2 before terminal case 18 196;
+// case 2 after terminal case 18 196;
+// case 3 before terminal case 18 191; case 3 after terminal case 18 191; case 4 before terminal case 18 199;
+// case 4 after terminal case 18 199.
+// NOT kept: best reduced score 191 against reduced control 196, a five-point gain. It still saves ESI before
+// admission. Full baseline is 143.
+// AC572: Case-18 return expression, terminal conditional void expression,
+// that conditional in primary default, return expressions for 8/24/18,
+// and successful lookups plus terminal 18 all 196 fast. Single retail-order
+// switch with expression returns at 18, 8/18/24, or every handler 218 each.
+// NOT kept: reduced control 196, full 143. The single switch takes 420 bytes
+// and changes the matched caller. Early ESI save and full-only inlining remain.
 // @retail 0x938e0
 void c_class_938e0::function_938e0(const s_type_99af70 *address, long message_type, const void *message)
 {
@@ -1558,16 +1585,16 @@ void c_class_938e0::function_938e0(const s_type_99af70 *address, long message_ty
 		network_message_handler_handle_leave_request(this, (long)address, (const s_session_id *)message);
 		return;
 	case 10:
-		function_094220(this, (const s_session_id *)message, address);
+		function_094220(this, address, (const s_session_id *)message);
 		return;
 	case 12:
 		function_0942d0(this, (const s_session_id *)message, address);
 		return;
 	case 13:
-		function_094310(this, (const s_session_id *)message, address);
+		handle_session_disband((const s_session_id *)message, address);
 		return;
 	case 14:
-		function_094330(this, (const s_session_id *)message, address);
+		handle_session_boot((const s_session_id *)message, address);
 		return;
 	case 22:
 		function_94520((const s_session_id *)message, address);
@@ -1577,6 +1604,9 @@ void c_class_938e0::function_938e0(const s_type_99af70 *address, long message_ty
 		return;
 	case 24:
 		function_945f0((const s_session_id *)message, address);
+		return;
+	case 18:
+		function_94420((const s_session_id *)message, address);
 		return;
 	case 11:
 		function_94270((const s_session_id *)message, address);
@@ -1597,11 +1627,5 @@ void c_class_938e0::function_938e0(const s_type_99af70 *address, long message_ty
 			network_message_handle_connect_closed(connection_index, (const s_type_ac8d96 *)message);
 		return;
 	default: break;
-	}
-	switch (message_type)
-	{
-	case 18:
-		function_94420((const s_session_id *)message, address);
-		break;
 	}
 }

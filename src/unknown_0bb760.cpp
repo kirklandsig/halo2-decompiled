@@ -1,6 +1,8 @@
+#include "object_tag_definitions.h"
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "object_iterator.h"
+#include "object_tag_definitions.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -443,257 +445,28 @@ struct s_colour_choices_ab
     struct s_colour_function_ab *functions;
 };
 hsv3f *function_1318d0(color3f const *rgb, hsv3f *hsv);
+color3f *function_131c20(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 color3f *function_131a00(hsv3f const *hsv, color3f *rgb);
 void function_3dd10(long object_index, bool force);
 
-// MiniMax I (11-17): the variant byte read before the blend value 123 (was 132): the byte is then held in BL across the fmod and the blend's store follows the call, so the compare moves behind it, but the colours pointer now takes EBX where retail uses EBP; the not-found exit still joins the clamp entry's 1.0 load and the first scan still leaves on inequality.
-// MiniMax D (11-17): no new form, no lower score (84): the body is retail's 1034 bytes and the first difference is
-// still the order of the 1.0f load and the zero xorps before the first clamp; the blend still sits at [esp+0x38]
-// where retail keeps it at [esp+0x1c], the first scan still leaves on inequality where retail leaves on a signed
-// less-than, and with the inverse computed inside the found block (132) the not-found path joins the clamp entry's
-// load instead of carrying its own copy of the one.
-// MiniMax S (11-16): no new form, no lower score (84): the first difference is still the order of the 1.0f load and the zero xorps before the first clamp, the blend keeps its frame slot at +0x38 where retail has +0x1c, and the first scan still exits on inequality where retail exits on less-than; the scan as a do-while measures 221, with a short counter 270, the inverse inside the found block 132, and dropping the seed variable 84 (the same code).
-// MiniMax E (11-16): no new form, no lower score (84): the three differences are the same ones as before - the clamp entry still materialises the 1.0 before the zero where retail zeroes first and loads the 1.0 after, the blend still sits at [esp+0x38] where retail keeps it at [esp+0x1c] with the choices pointer in the other slot, and the first scan still leaves on inequality where retail leaves on a signed less-than; every spelling of that bound tried in earlier rounds makes the build unroll the scan by four, so the body stands.
-// MiniMax E (11-15): no new form, no lower score (84): the blend's stack slot and the choices pointer's slot are still the other way round, and the 1.0 load still comes before the zero xorps where retail loads it after.
-// MiniMax S (11-15): no new form, no lower score (84).
-// MiniMax S (11-14): no new form, no lower score (84): the permuter's search over this body (60 tries, 610 s) found nothing below the baseline's 84; the first scan still leaves on != where retail leaves on a signed jl, the blend still sits at esp+0x38 where retail keeps it at esp+0x1c with the choices pointer in the other slot, and the clamp entry's constant order and the not-found path's own copy of the one still differ.
-// MiniMax A (11-13): no new form, no lower score (84); with the inverse computed inside the found branch (the
-// two conversions first, then the inverse) the blend takes retail's slot, the found block matches retail's
-// code step by step and the clamp entry orders its zero and its one the way retail does, but the
-// not-found path joins the clamp entry's load instead of carrying its own copy of the one (132) and the count
-// test and the first scan's exit still differ, so the body stands; merging the second fabs into the fmod call
-// scores 86 and leaves the blend in the seed's slot.
-// MiniMax B (11-13): no new form, no lower score (84): aligned the two listings instruction by instruction: the first scan
-// leaves on a signed less-than bound (retail's jle and jl against this build's je and jne), and writing that scan with
-// the less-than bound unrolls it by four here (637); the blend keeps the seed's home (esp+0x38) where retail keeps it at
-// esp+0x1c and the choices pointer the other way round; the clamp's entry materialises the one before the zero where
-// retail materialises the zero first and lets its not-found path jump into the one-load; the five clamp spellings
-// measured before are all worse, so the body stands; the permuter searched 45 forms for five minutes over the
-// full image and the reduced image (which scores the same 84) and found nothing below 84.
-// MiniMax B (11-12): no new form, no lower score (84); re-read retail's listing: the clamp entry's constant
-// order, the blend's stack slot, the first scan's signed bound and the not-found exit's 1.0 reload are still
-// the four differences, and the spellings of the scan's bound that keep it rolled (less-than, the bound read
-// from the entry, a pointer bound, a do-while and the count compared the other way round) all land in a form
-// that does not match, so the body stands.
-// MiniMax H (11-11): no new form, no lower score (84); the first scan still leaves on `!=` where retail leaves on a signed `jl`, and every spelling of that bound makes the link-time build unroll the scan by four (637 for a less-than bound, 221 as a do-while), the blend still takes the index's old slot (105) and still sits at [esp+0x38] where retail keeps it at [esp+0x1c], so the body stands.
-// MiniMax E (11-10, run 73): no new form, no lower score (84); the blend still takes the seed's stack slot where retail keeps it in the index's old slot and its fstp still lands before the variant byte read instead of after the compare, the choice scan still exits on inequality where retail exits on less-than (a less-than bound unrolls by four here at 637, a short counter at 270), the count test still skips on zero where retail skips on zero or less, and retail's own 1.0 reload at the selection loop's not-found exit is still missing.
-// MiniMax D (11-11): no new form, no lower score (84): the first choices loop bounded by less than unrolls and scores 637 and the same loop as a do-while scores 221, the blend sharing the index's own home scores 105 (every slot shifts), so it still leaves on != where retail leaves on a signed jl, and the blend still sits at esp+0x38 where retail keeps it at esp+0x1c. Retail's entry guard for that scan is a test and a jle, so it skips the scan only when the count is negative, while ours skips it on zero and so admits no count of zero; the two guards and the two exits cannot be had from one source form.
-// MiniMax G (11-11): no new form, no lower score (84): the first difference is at +0xcc - retail zeroes xmm7 before it reloads 1.0 into xmm5 where we load the constant first, retail keeps the blend at [esp+0x1c] where ours keeps it at [esp+0x38], and the variant byte test and the blend remainder follow in another order; the blend remainder reusing the index slot scores 105 and is reverted, and the permuter was stopped at its time limit with no result.
-// MiniMax S (11-10): no new form, no lower score (84): the permuter (60 tries, 610 s) found nothing below the baseline's 84, the first scan still leaves on `!=` where retail leaves on a signed `jl` (a scan bounded by less than is unrolled here at 637, and as a do-while 221), and the blend still sits at esp+0x38 where retail keeps it at esp+0x1c with the choices pointer in the other slot (a local for that pointer scores 208).
-// MiniMax D (11-10): no new form, no lower score; both builds run the same instructions, only four
-// places differ, and this round's reading of the two listings pins them down. The first is the clamp
-// entry: retail zeroes the float register and only then loads the 1.0 constant, ours loads the
-// constant and only then zeroes. The second is the second fmod result: retail keeps it in the x87
-// stack across the variant byte load and the compare and stores it afterwards, ours stores it at
-// once, and retail stores it in the slot the loop counter's float home used while the chosen
-// choice's pointer goes to the other slot, so ours reads the blend from the wrong slot. The third is
-// the first scan's exit: retail leaves on a signed `jl`, ours leaves on `!=`, and every spelling of
-// the signed bound makes the link-time build unroll the scan by four, which is much worse. The fourth
-// is the not-found exit: retail reloads the 1.0 constant into the float register there and ours joins
-// the clamp entry's load, so the tail is eight bytes short and every later branch target shifts. No
-// source form of these four was found this round, so the body stands.
-// MiniMax E (11-09): no new form, no lower score; the first scan still leaves on `!=` where
-// retail's signed `<` loop unrolls by four, and every counter, bound and accumulator spelling
-// keeps the unroll out of our build.
-// MiniMax S (11-09): no new form, no lower score (84); the first scan's `!=` exits (retail's signed `<`
-// loop unrolls by four), blend's stack slot, the inverse subtraction's home and the 1.0/0.0 load order
-// still differ.
-// MiniMax E (11-05): no new form, no lower score; the second fabs inlined into the fmod call
-// gives 86 and a separate blend seed variable compiles the same as the reused one (84); both reverted.
-// MiniMax H (11-04): the permuter was stopped before it reported any variant (no output in 240 s
-// under the shared load); no lower score.
-// Round 30 (lane D): the permuter found no better form (82 tries, best 84, the baseline). On this body
-// the variant byte read before the blend value scores 171 and before the selection seed 190; with
-// retail's found path (the inverse inside the found branch) it is 123, and the plain inverse form 132:
-// retail's not-found exit reloads 1.0 into xmm5 while ours rejoins the block's load, so the tail sits
-// 8 bytes short and every later branch target shifts. Original body kept.
-// MiniMax R (11-01): no new form, no lower score; the inverse before the eligible test 208 and the
-// constant order at the block entry stay as they are.
-// MiniMax G (11-06): the inverse moved into the found branch 132; no lower score.
-// MiniMax I (11-08): no new form, no lower score (84): the first scan's signed `<` (which unrolls by
-// four), the blend's stack slot, the inverse subtraction in the blend block and the 1.0/0.0 load order
-// still differ, and every counter, bound and accumulator spelling keeps the unroll.
-// MiniMax A (11-14): no new form, no lower score (84): the first scan still leaves on inequality where retail
-// leaves on a signed less-than; a `for` loop with `<` unrolls by four here (637 at 1310 bytes) and a do-while
-// with `<` gives retail's `jle` and `jl` but moves every stack home four bytes down (221 at 1006 bytes).
-// MiniMax D (11-14): no new form, no lower score (84): the first difference is still the order of the 1.0f load
-// and the zero xorps before the first clamp (retail zeroes the register and then loads the constant, and it
-// reads the variant byte before the blend's fstp), and the blend still sits at [esp+0x38] where retail keeps it
-// at [esp+0x1c] with the choices pointer in the other slot.
-// MiniMax R (11-15): no new form, no lower score (84): re-measured at retail's 1034 bytes, the first
-// difference is still the order of the 1.0f load and the zeroing before the first clamp, the blend still
-// sits at [esp+0x38] where retail keeps it at [esp+0x1c] with the choices pointer in the other slot, and
-// the first scan's `!=` exits still differ from retail's signed `<` loop, which unrolls by four in every
-// spelling measured so far; the body stands.
-// MiniMax C (11-16): score 84 (was 84): no new form, no lower score; at retail's 1034 bytes the first
-// difference is still the 1.0f load before the zeroing before the first clamp (retail's clamp entry is
-// xorps, movss, comiss), the blend still sits at [esp+0x38] where retail keeps it at [esp+0x1c] with the
-// choices pointer in the other slot, and the first scan's `!=` exits still differ from retail's signed `<`
-// loop; this round a separate blend-seed local, a do-while first scan, computing the inverse inside the
-// found block (132, but retail's exact length) and reading the variant byte before the blend's fmod (123,
-// but a changed prologue) all score worse, so the body stands.
-// score 132 (was 84): the first scan's `!=` exits (retail's signed `<` loop unrolls by 4 in every
-// for/while/field/shared-counter form, 637-647; short counter 252; a compile-only probe shows the
-// unroll comes from the float weight sum and survives every counter, bound and accumulator
-// spelling), blend's stack slot, the inverse subtraction (retail's is in the blend block, with 1.0
-// reloaded at the not-found exit) and the 1.0/0.0 load order.
-// Round 102 (lane 7): a one-file LTCG harness (this file plus the HSV and 0x3dd10 files) reproduces 84
-// exactly. First scan as `for (j = 0; j < choice_count; ++j)` 637 (1310 bytes, unrolled); bound read as
-// entry->count 646; through a scan helper writing last/weight/mask through pointers, plain inline 354
-// (called, 952 bytes), __forceinline 637, with entry->count 646; one `j` shared by both loops 637, with
-// the `!=` scan 84; a walking choice pointer 563 (1245 bytes); the mask set through a SET_FLAG macro 637.
-// Real --fast agrees for the `<` scan, shared j, walking pointer, forceinline helper and SET_FLAG forms.
-// Round 54: moving the inverse into the found branch gives retail's 1.0/0.0 load order and the
-// found-path subtraction (132f), but our not-found exit then rejoins the block's 1.0 load instead
-// of reloading it, so the tail sits 8 bytes short of retail's and every later branch target
-// shifts; a while-loop second scan adds an entry guard (196f, 1045 bytes). Original restored.
-// Round 55: with the inverse inside the found branch (hsv3f a,b,mixed first, then the inverse, then
-// the two conversions) our found path is byte-identical to retail's, the blend and choices stack
-// homes match, and the 1.0/0.0 materialisation order matches; the one difference left there is
-// retail's not-found exit reloading 1.0 into xmm5 (8 bytes) where ours rejoins the block's load, so
-// the tail sits 8 bytes short and every later branch target shifts (132f). Putting the inverse
-// after the two conversions also moves the subtraction (138f). Original restored.
-// Round 53: the inverse at the top of the found block gives retail's blend slot, subtraction and
-// 1.0/0.0 order but loses the 1.0 reload at the not-found exit (one instruction short) 132f; with
-// the variant byte read before the blend value 123f, read at its uses 134f; with a pre-incremented
-// selection test 132f; 30 declaration/clamp orders with it 120-134 (screened); seed names and a
-// named choices pointer (screened) don't move the slots.
-// Earlier 122 (was 138): second remainder store, signed scan exits and constant reload still differ.
-// Blend and cached-choice homes, signed scan exits, inverse placement and constant reload still differ.
-// Frame 0x54 agrees; remainder publication/home, signed scan exits and fallback one reload remain.
-// Frame 0x54 agrees; blend/choice homes, signed scan exits, inverse placement and fallback one reload remain.
-// Distinct seeds 138; last before weight 136; accumulator first 134;
-// signed variant ordinal 138; const choices 138; unsigned variant key 138;
-// skipped-choice loop 138; threshold first 144. Original full-length scan loops retained.
-// Native blend remainder/immediate and delayed rounding 148/161; paired native remainders 196;
-// variant read at uses 136; shared color interpolation alone/with remainder 376/374;
-// initialized HSV outputs 158; separate RGB output 156. Second remainder publication, signed scan
-// exits and one reload still differ; original arithmetic and scans restored.
-// Selected choice result 134; selected ordinal 155; late variant key 229;
-// variant between seed and remainder 122; late scan outputs 256;
-// HSV output role names 134; immutable blend 134; immutable selection 134.
-// native position pointer 137; position value snapshot 295; blend declaration first 134; variant
-// declaration first 134; unsigned mask bits 134; unsigned last ordinal 134; component clamp loop
-// 136; non-hue component blend loop 134.
-// Variant between native remainder and rounding 213; variant assigned at metadata test 134;
-// immutable early variant 122; output element reference 131; metadata entry reference 122;
-// twice-used choice key 131; late mixed HSV workspace 122; selected choice reference 122.
-// Earlier 122 (was 122): remainder publication, saved color roles and signed scan exits still differ.
-// lower HSV reused 199f; upper HSV reused 203f.
-// weighted selection reused 122f; cumulative weight reused 122f.
-// shared scan ordinal 122f; short variant ordinal 263f.
-// selection plus lower HSV 199f; weight plus upper HSV 203f.
-// output/delta roles, second remainder publication and fallback one reload remain;
-// input/output/both conversion inline declarations 122/122/122; actual lower/upper/both HSV
-// returns 200/199/243; both returns plus input/both declarations 243/243.
-// Saved output/count roles and second-remainder
-// publication still differ. Early variant field binding 149; live count 122;
-// both 149; early presence predicate 131; default/supplied/final color
-// memcpy 213/213/213; base-color name 122; model-first guard 150; shared
-// model handle with that guard 232. Original copies and observations retained.
-// Earlier 122 (was 122): variant/remainder publication, saved roles and scan exits differ.
-// Live choice count 122; choice-count field reference 213; signed weight bound 630;
-// unequal-end for 122; inverse blend at uses 168; eligibility equality first 122;
-// eligibility predicate value 213; actual object variant field 122. Opening body retained.
-// Earlier 122 (was 122): output/delta roles, variant timing, scan exits and one reload differ.
-// Full-width variant 273; eligibility first 122; early choice weight 131; complete clamp value
-// with output reload/direct dual publication 341/341; separate wrapped hue 218; unsigned choice
-// token declaration and receiver 122; weighted upper-channel scalar values 134.
-// Earlier 84 (was 122): variant byte read after the blend value (registers now retail's), last
-// before weight, inverse computed at the top of the blend branch. Still differs: the first scan's
-// `!=` exits (retail's signed `<` loop unrolls by 4 in every for/while/field/shared-counter form,
-// 637-647; short counter 252), blend's stack slot, the inverse subtraction (retail's is in the
-// blend block, with 1.0 reloaded at the not-found exit) and the 1.0/0.0 load order.
-// Second scan as for 196; found flag in its condition 403/406; renames 84; named choices pointer
-// 208/238; select-then-blend 132, with the inverse after the loop 188.
-// Round 186: One seed scope, output orders selection/blend and blend/selection, 84/84; both with blend-entry inverse 132/132; separate seed scopes in both orders 84/84, with inner inverse 132/132.
-// Upper-first conditional/branches 201/244; lower-upper/upper-lower clamp stages 273/252; per-channel values lower/upper-first 240/243; all channel values lower/upper-first 245/254.
-// Direct rounded seeds 84; shared double hue delta 156; both 156; symmetric six HSV products 84;
-// products/direct seeds 84; products/delta 156; all three 156; positive hue arm on all three 156.
-// HSV lower/upper/mixed buffers lifted individually, each pair and all to choice-count scope: seven
-// forms 84; all three at function entry 84.
-// Round 183: direct field observations in weight/selection/both scans 150/161/161; live count
-// alone/with weight/selection/both 84/150/161/161; all with the signed first bound 619
-// (unrolled). Original rolled scans, receiver graph and arithmetic restored.
-// Round 212: carried eligibility bit with original/cursor first scan and independent second bit
-// 224/225/228/229; signed bounds on those graphs 599/544/639/529 (fast control 84). Signed scans still
-// unroll; original mask arithmetic and scans restored.
-// Round 43: nested variant/model guards, staged outer inverse, early variant declaration and const
-// variant 84 each; staged/const inverse in the found block 132 each; model-index snapshot 174;
-// const choice count with the signed first bound 637 (unrolled). Original body restored.
-// Lane 17 r1: first scan as a do-while (the choice count is already known positive) 221f; inverse in
-// the found block (round 55's form) 132f, with the variant byte read before the blend value 123f, with
-// the inverse declared at function entry 132f; outer count written at each use 294f (reloaded each
-// pass). A volatile-weight diagnostic (reverted) stops the signed first scan unrolling (retail's
-// jle/jl exits) but swaps the weight/mask homes, 102f. With the inverse in the found block only the
-// not-found exit's own 1.0 reload (retail: movss xmm5 before the count reload) is missing.
-// Round 439: complete supplied/default/converted color result, loop/entry lifetimes and
-// field/indexed clamps with field/result dual publication: 261/261/291/286, repeated at entry.
-// Frame grows to 0x60; original object-output pipeline, scans and all float trees restored.
-// Lane 14 r20: the first scan as `for (j = 0; j < choice_count; j++)` with `continue` for an
-// ineligible choice 637 (the compile-only build keeps it rolled with retail's jle/jl exits; the LTCG
-// build unrolls it by 4, 1310 bytes), with the inverse in the found block 638; the selection loop
-// breaking out and the blend after it under `j < choice_count`, the inverse between them, 176 (the
-// test isn't threaded); the same under a found flag 280; the inverse in the found block (132, again)
-// with the first scan's mask, weight and last stores reversed 134. A compile-only screen shows the
-// unroll needs the float add: an integer sum or no sum leaves the `<` loop rolled. Calling the
-// existing 0x131c20 (HSV flag) in the found block is not inlined, 374 (again).
-// Round 128: inverse at the top of the found block again 132 (round 55's form: left are the not-found
-// exit's own 1.0 reload, the variant byte read after the blend's fstp, and the first scan's exits);
-// on it the first scan as a signed for loop 638 (unrolled, 1309 bytes), the same with the weight, the
-// mask or the last index address-taken 638 each (taking an accumulator's address does not stop the
-// unroll); the mixing moved after the second loop on a found choice pointer 145. The weight, mask and
-// last index are memory-resident in both builds, so that is not what stops retail's unroll.
-// Round 147 (m3 lane 4, fast = plain here): with the inverse at the top of the found block (round 55's form, 132)
-// an aligned diff leaves only four instructions: blend's fstp after the variant byte compare, the first scan's
-// two exits, and retail's `movss xmm5, 1.0` at the selection loop's not-found exit (retail rematerializes 1.0 on
-// both exits; ours sends that exit through the clamp entry's load), plus 8 bytes of padding; blend also takes
-// retail's slot there. A compile-only build without /GL packs blend into index's slot as retail and keeps the
-// signed scan rolled, so the slot and the unroll are LTCG-build effects. Tried: seed renamed hash 84 (same
-// code); the first scan as a signed for with the weight added first 616 (1294 bytes, unrolled); the inverse at
-// the top of the selection loop body 84 (hoisted back); on the found-block form the target before the running
-// sum 136 and the eligibility test as nested ifs 132. Diagnostic (reverted): size preference around the
-// function 443 (879 bytes).
-// Round 42 (m3 lane 13, fast): the inverse at the top of the found block 132 (again: retail's not-found exit
-// reloads 1.0 into xmm5 before reloading the count into EAX, so it does not cross-jump into the mask path's
-// `movss xmm5`; ours reloads the count first and merges, 8 bytes short); on it blend/variant declared first and
-// assigned after 132 (same code), the variant byte read before the blend value 123 (held in BL across fmod); the
-// found choice kept in a pointer with the inverse between the loop and an `if (selected)` blend 196 (frame 0x58);
-// the inverse computed right after the blend seed 198 (frame 0x58).
-// MiniMax R (11-10): no new form, no lower score; the choice scan still exits on inequality where retail exits on less-than (a scan bounded by less than is unrolled here at 637, and as a do-while 221), the choice count test still skips on zero where retail skips on zero or less, and the blend still sits at esp+0x38 where retail keeps it at esp+0x1c with the choices pointer in the other slot.
-// MiniMax A (11-11): no new form, no lower score (84); the first difference is still the order of the 1.0f load and the zero xorps before the first clamp; the three clamps written as if/else, in the reversed test order or through locals measure 267, 201 and 245.
-// MiniMax D (11-15): no new form, no lower score (84): the first difference is still the order of the 1.0f load and the zero xorps before the first clamp, the blend keeps its frame slot at +0x38 where retail has +0x1c, and the first scan still exits on inequality where retail exits on less-than; a 43-try permuter run (309 s) found nothing below 84.
-// b10A (11-17) walk against retail, fast build on r841: every field offset (+0x64/0x68/0x6c, +0x124/0x126, +0xb1, def
-// +0x38/+0xb0, model +0x54 stride 0x38), the float constants (0x45df34-0x45df44, 0x45dbbc 0.5, 0x45dbc0 1.0, fmod's
-// double 1.0 at 0x45dcc0), the seed's sum order, every jcc sense (NaN included: 0xbe467 `jbe`, 0xbe49f `jae`, 0xbe509
-// `jbe`, 0xbe532 `jbe`), the argument registers of 0x1318d0/0x131a00 and 0x3dd10(object, 1) agree; no behaviour
-// difference. Retail computes `1.0 - blend` only on the found path (0xbe4ba-0xbe4d2: xmm5 = 1.0, xmm6 = blend, xmm4 =
-// xmm5 - xmm6, after the break test and before the two 0x1318d0 calls), so `inverse` now sits there: retail's
-// evaluation order, 132 (was 84 with the subtraction before the loop; that placement only schedules better). Left on
-// it: retail's own `movss xmm5, 1.0` at the not-found exit 0xbe4a9 (ours joins the clamp entry's load, 8 bytes short),
-// blend's fstp after the variant byte compare (0xbe3d0), its slot [esp+0x1c] (ours 0x38), and the first scan's `jle
-// 0xbe408`/`jl 0xbe44d` exits. New: a redundant `if (choice_count > 0)` around the do-while folds (221, 1006 bytes); a
-// volatile weight with a `<` scan gives retail's jle/jl exits and 1034 bytes but swaps the weight/mask homes
-// ([esp+0x70]/[esp+0x10]) 102, with the inverse in the found block 145; declaration orders of the four scan locals
-// 102-104/146-147; volatile last 131, eligible 248, j 259, last+eligible 283. Best match-only recipe: 102, not kept.
 // @retail 0xbe240
 void __stdcall function_be240(long object_index, dword color_mask, color3f const *colors)
 {
 
     byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+    s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes;
     color3f *output = (color3f *)(object + *(short *)(object + 0x126));
     long count = (long)((dword)(long)*(short *)(object + 0x124) / 12) / 2;
-    for (long i = 0; i < count; ++i)
+    for (long i = 0; count > i; ++i)
     {
-        s_colour_choices_ab *entry = &(*(s_colour_choices_ab **)(definition + 0xb0))[i];
+        s_colour_choices_ab const *entry = &((s_colour_choices_ab const *)definition->tint_sets.address)[i];
         if (color_mask & (1 << i))
             output[i] = colors[i];
         else
         {
             output[i] = *(color3f *)g_468710;
             long choice_count = entry->count;
-            if (choice_count > 0)
+            if (0 < choice_count)
             {
                 long last = NONE;
                 dword eligible = 0;
@@ -701,19 +474,18 @@ void __stdcall function_be240(long object_index, dword color_mask, color3f const
                 real weight = 0.0f;
                 real index = (real)i;
                 real seed = (real)fabs((*(real *)(object + 0x6c) * 744.1241455078125f + *(real *)(object + 0x64) * 315.89312744140625f + index * 431.1289367675781f) + *(real *)(object + 0x68) * 587.1294555664062f);
-                real selection = (real)fmod((double)seed, 1.0);
+                real selection = (real)fmod(seed, 1.0f);
                 seed = (real)fabs(index * 0.7121099829673767f + *(real *)(object + 0x68));
+                real blend = (real)fmod(seed, 1.0f);
                 char variant_index = *(char *)(object + 0xb1);
-                real blend = (real)fmod((double)seed, 1.0);
 
-                if (variant_index != NONE && *(long *)(definition + 0x38) != NONE)
+                if (variant_index != NONE && definition->model_tag_index != NONE)
                 {
-                    byte *model = g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
+                    byte *model = g_4e3b44[definition->model_tag_index & 0xffff].bytes;
                     variant = *(long *)(*(byte **)(model + 0x54) + variant_index * 0x38);
                 }
 
-                long j = 0;
-                while (j != choice_count)
+                for (long j = 0; choice_count > j; ++j)
                 {
                     s_colour_choice_ab *choice = &entry->choices[j];
                     if (!choice->field_1c_4 || choice->field_1c_4 == variant)
@@ -722,8 +494,6 @@ void __stdcall function_be240(long object_index, dword color_mask, color3f const
                         weight += choice->weight;
                         eligible |= 1 << j;
                     }
-
-                    ++j;
                 }
                 if (eligible && weight > 0.0f)
                 {
@@ -738,25 +508,16 @@ void __stdcall function_be240(long object_index, dword color_mask, color3f const
                             cumulative += choice->weight;
                             if (j == last || cumulative >= target)
                             {
-                                hsv3f a, b, mixed;
-                                real inverse = 1.0f - blend;
-                                function_1318d0(&choice->lower, &a);
-                                function_1318d0(&choice->upper, &b);
-                                if (fabs(a.hue - b.hue) > 0.5f)
-                                {
-                                    if (b.hue > a.hue) a.hue += 1.0f;
-                                    else b.hue += 1.0f;
-                                }
-                                mixed.hue = a.hue * inverse + b.hue * blend;
-                                if (mixed.hue > 1.0f) mixed.hue -= 1.0f;
-                                mixed.saturation = a.saturation * inverse + b.saturation * blend;
-                                mixed.value = a.value * inverse + b.value * blend;
-                                function_131a00(&mixed, &output[i]);
+                                function_131c20(&output[i], &choice->lower, &choice->upper, 1, blend);
                                 break;
                             }
                         }
                         ++j;
                     } while (j < choice_count);
+                    /* a statement the release build compiles out: retail keeps the
+                       selection loop's exit join as its own block (the 1.0 load on the
+                       not-found path sits ahead of the count reload there) */
+                    do {} while (false);
                 }
             }
         }
@@ -765,6 +526,7 @@ void __stdcall function_be240(long object_index, dword color_mask, color3f const
         output[i].blue = output[i].blue < 0.0f ? 0.0f : output[i].blue > 1.0f ? 1.0f : output[i].blue;
         output[i + count] = output[i];
     }
+
     function_3dd10(object_index, true);
 }
 
@@ -803,168 +565,30 @@ struct s_colour_function_ab
     long scale_name;
     long blend_name;
 };
-color3f *function_131c20(color3f const *a, color3f const *b, dword flags, real t, color3f *result);
+color3f *function_131c20(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 
-// score 89 (was 91): retail keeps the destination pointer in EBX and
-// retail keeps the destination pointer in EBX and the source pointer only in its stack
-// slot; ours keeps the destination in EDI (the 0x131c20 result register). Round 147's plain-loop forms are
-// at the end of this note.
-// Round 31 (lane D): unchanged; retail keeps the destination pointer in EBX and
-// retail keeps the destination pointer in EBX and the source pointer only in its stack
-// a plain for over i with the destination `base + count` named in each pass and the source
-// stepped at the end of the body (round 42; the comma countdown loop is gone): the false result in CL, both
-// false exits and the epilogue are retail's. Left: the destination takes EDI (the 0x131c20 result register)
-// where retail gives it EBX, so the source walk sits in EBX at the loop top (retail: stack slot only) and the
-// blend/scale cursors take EBX (retail EDI); the source and entry-offset slots are swapped.
-// Round 31 (lane D), earlier 91: unchanged; retail keeps the destination pointer in EBX and
-// retail keeps the destination pointer in EBX and
-// the source pointer in its stack slot, while ours keeps the source in EBX and the destination in
-// EDI (which also feeds the 0x131c20 result register), and retail counts the colours with a signed
-// 32-bit division by 24 (magic 0xAAAAAAAB) where our (long) cast gives the cheaper 16-bit-range
-// sequence. Round 31 (lane D): the multiply block written green, red, blue with the value first
-// 90 (one point better, not kept), the same block with green and blue exchanged 105 each, the
-// block with the value written after the component 91 each, the destination formed after the count
-// test 99, the source in a separate variable 179, a byte-pointer destination 179, a temporary copy
-// of the colour 91, the destination pointer advanced at the end of the body 93, an indexed
-// destination 148 and a constant source 91; every one restored.
-// Earlier: retail keeps the destination pointer in EBX and the source pointer
-// Earlier (91, was 91): Retail keeps the destination pointer in EBX and the source pointer
-// Earlier (91): unchanged. Retail keeps the destination pointer in EBX and the source pointer
-// only in its stack slot, while ours keeps the source pointer in EBX and the destination in EDI;
-// retail also counts the colours with a signed 32-bit division by 24 (magic 0xAAAAAAAB), while our
-// (long) cast lets MSVC use the cheaper 16-bit-range sequence, so the value agrees but the
-// instruction sequence does not.
-// Earlier: retail tests the count against zero before it computes
-// Earlier (91, was 91): retail tests the count against zero before it computes
-// Earlier (91): retail tests the count against zero before it computes
-// the output pointer, ours computes the pointer first, and retail keeps the
-// running offset in another register, so the test, the two leas and the
-// loop's bookkeeping differ.
-// Round 15 (m3 lane 2, LTCG env harness = file + depth-4 closure; positional/aligned, base 84/55 = full 91):
-// plain `for (i = 0; i < count; i++)` with `current = &base[count + i]` and `result = true` at the body's
-// top/end/after the copy 129/55 each (563 bytes: source kept in its stack slot as retail, but the false
-// result takes BL, EBX is pushed at entry, the two false exits merge and the destination takes EDI);
-// on it `&base[i + count]`, `base + count + i`, a source pointer, current declared first, the copy first,
-// `colors` name, count declared before the array, a flags local 129/129/129/129/143/129/113/129; early
-// `return false` 170; result declared in the block 95; `result = count > 0` after the loop 168; result set
-// before the loop 91 (aligned 75); pointer increments in a plain for 97, inside the count test 108.
-// Direct size/24 count 161; const base, entry and function views 91;
-// unsigned count 171; component clamp loop 91; scale loop and both loops 90
-// (one-count gain rejected).
-// current takes edi (the 0x131c20 result register) where retail gives the
-// blend function pointer edi and current ebx, base on the stack. Current declared first 91;
-// count before base 174; current from base each pass 98; copy before the entry 133; memcpy copy 91.
-// Shared count/inner-array/both snapshots 177/164/194; outer-array snapshot 206; outer plus
-// count/inner/both 213/210/228; shared inner index with count and array 188.
-// Round 212: complemented bool/byte/short/long return on plain pointer-body traversal 159/159/131/132;
-// with admitted current lifetime 158/158/129/130 (fast control 91). Original return, pointer lifetimes
-// and traversal restored; saved receiver roles remain.
-// Complete native bounded-color publication 172; with actual output reference 164;
-// with overlap-safe input transfer 214, with both 211. Complete scalar bound results 109;
-// with output reference 116; overlap-safe input 155, with both 152. Original color
-// operations, observations and pointer traversal restored; current/base register roles remain.
-// Complete scalar bounds with overlap-safe input/output reference reach first +0x66
-// at 152/580, but introduce an out-of-line transfer and worsen the total; rejected.
-// Round 212: complemented bool/byte/short/long return on plain pointer-body traversal 159/159/131/132;
-// with admitted current lifetime 158/158/129/130 (fast control 91). Original return, pointer lifetimes
-// and traversal restored; saved receiver roles remain.
-// Latest round: retail keeps the destination pointer in ebx and the source pointer only in the
-// stack slot at E+0x0c, and gives the blend loop's scratch pointer and the second loop's byte
-// offset to edi; ours keeps the source pointer in ebx and the destination in edi, and uses ebx
-// for that scratch pointer and offset. The copy, the blend call and the scale and clamp
-// accesses therefore name different registers.
-// Retail also forms the destination after the count test, and scales red as value*red, green
-// as green*value and blue as blue*value, while ours scales red as red*value, green as
-// value*green and blue as value*blue.
-// Destination formed after the count test 100; the same with the destination built from the
-// object expression 119; the source declared after the destination and not used before the
-// loop 172; the destination passed as a plain pointer 91; the scale multiplies written out 91;
-// the destination taken as &base[count] 91; the two pointer increments swapped 91.
-// Source pointer derived from the destination inside the loop, so that the source induction
-// variable is never used in the preheader 186.
-// Lane 14 r20: a plain `for (i = 0; i < count; i++)` with `&base[count + i]` and `result = true`
-// in the body 149 (563 bytes: VC hoists the result store into the preheader and keeps the source
-// pointer only in its stack slot, as retail, but the false result takes BL with EBX pushed at
-// entry, so the two false exits merge, and the destination still takes EDI); the same inside the
-// count guard 148; with `result = true` before that loop 107; a destination array `base + count`
-// indexed by i 164; the destination pointer stepped at the end of the body 161; red scaled by `*=`
-// and green and blue as `value *` 91 (identical code: VC picks the mulss operand order itself); the
-// destination formed after the count test 99 (again).
-// Round 86: scalar component copy 139; blend-only count 169; scale-only count 170;
-// blend-only function array 173; scale-only function array 139; shared inner counter 105;
-// shared function pointer 91; advancing outer entry pointer 203. Original body restored.
-// Round 52: both value reads through the existing 0xbe8b0 91 (identical code, kept: it replaces that
-// helper's body written out twice); color scale and clamp as inline helpers 91 (identical); the
-// destination assigned first from the object 172 (575 bytes); one colour-array local split into
-// destination and source 182 (586 bytes); a plain `for (i = 0; i < count; i++)` with a per-iteration
-// destination pointer 186 (556 bytes). Screened: the destination declared before the source but
-// assigned after it identical; the source derived from the destination 164; indexed `current[i]`
-// accesses 135. The destination keeps EDI (the 0x131c20 result register) in every form.
-// Round 38 (m3 lane 14, fast): the destination formed inside the count test, before/after `result = true`,
-// 100/99 (576 bytes: retail's test-first order, but the source is stored before the branch and the
-// destination keeps EDI); the blend output passed as `&base[count]` 209 (609 bytes); the source read as
-// `base[i]` with no source increment 161; a plain `for (i = 0; i < count; i++)` with an indexed source and
-// destination 107; that loop stepping only the destination 161.
-// Round 147 (m3 lane 4, fast): a plain `for (i = 0; i < count; i++)` with `current = &base[count + i]`,
-// `*current = base[i]` and `result = true` after the copy 149 (563 bytes; its loop head equals retail's,
-// source and entry offset in retail's slots, but base takes ECX, so the false result takes BL with EBX pushed
-// at entry, and the destination EDI); the same inside `if (count > 0) { result = true; ... }` 107 (572 bytes);
-// a plain for with a walking source (`current = base + count` each pass, `base++` at the body's end) 89 (581
-// bytes: entry, size-first read and division agree, false result back in CL, but base keeps EBX in the loop,
-// the destination EDI, and base/entry-offset slots swap; 2 points, not kept); on it the copy before the entry
-// lookup 141, the source step right after the copy 180, `result = true` before the copy 89 (same), count
-// declared before base 178, the blend call through a forceinline wrapper (diagnostic) 89 (same); an indexed
-// source with a walking destination 161 (575 bytes).
-// Round 42 (m3 lane 13, fast; on the comma loop): destination formed after the count test 100. Plain for with
-// `&base[count + i]`/`base[i]` and the result set in the body 149 (563 bytes: the loop end, slots and scale
-// multiplies are retail's, but the false result takes BL, the source is computed into ECX and the destination
-// into EDI); the same in a count guard with the result set first 107; result at the end of the body 149; an
-// early `return false` for the flag test 178; count declared before base 133; result declared first 149; result
-// scoped to the flag block 157; the blend loop through `entry->functions[j]` 185; the destination stepped and the
-// source indexed 161. On the kept form (89): base renamed source/values/original 89 each; `red *= value` 89;
-// `*current = *base++` 180 (frame 0x28); `base++` right after the copy 180; result set after the copy 89; the
-// copy before the entry lookup 141; the blend result passed as `&current->red` 89.
-// Round 38 (m3 lane 14, fast): the destination formed inside the count test, before/after `result = true`,
-// 100/99 (576 bytes: retail's test-first order, but the source is stored before the branch and the
-// destination keeps EDI); the blend output passed as `&base[count]` 209 (609 bytes); the source read as
-// `base[i]` with no source increment 161; a plain `for (i = 0; i < count; i++)` with an indexed source and
-// destination 107; that loop stepping only the destination 161.
-// MiniMax C (11-14): no new form, no lower score (89): retail keeps the destination pointer in ebx and the
-// source pointer in its stack slot, ours keeps the destination in edi and the source in ebx, which the inner
-// loop then reuses for its function cursor, so the source is written to the stack and reloaded at every loop
-// end. The permuter's best (83) only moves constants into locals and moves the source step ahead of the
-// result store, so it was not kept.
-// b10A (11-17) walk against retail, fast build on r841: offsets (+0x1c flag, +0xb0 entries stride 0x10, function
-// stride 0x28 with blend_name +0x24 and scale_name +0x20, flags +4, lower +8, upper +0x14), count (0xaaaaaaab unsigned
-// /12 then signed /2), the count <= 0 and flag-clear exits (result in CL), the inlined 0xbe8b0 (value 0 on a false
-// 0xbab40; value in xmm5, flags in EAX, lower/upper in ECX/ESI, result in EDI at 0xbe9d1-0xbe9df), the three-component
-// scale, the clamp and the hoisted `result = true` ([esp+0x13], 0xbe959) all agree; no behaviour difference, so only
-// register roles remain: retail's destination lives in EBX and is copied to EDI before the call (0xbe9dd `mov edi,
-// ebx`), its source only in [esp+0x1c] and the entry offset in [esp+0x18] (0xbe954/0xbe95e), while ours puts the
-// destination in EDI and the source in EBX. New: the blend output passed as the expression `base + count` instead of
-// `current` 89 and a separate `out` alias for the clamp 89 (both identical code). Measured 89 on r841 (fast), 581
-// bytes vs retail's 580: retail pads one loop head (`lea ebx, [ebx]`, 0xbea0a), ours two (`lea esp, [esp]`).
 // @retail 0xbe8e0
 bool __stdcall function_be8e0(long object_index)
 {
     byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-    byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
+    s_object_definition const *definition =
+        (s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes;
     bool result = false;
-    if (definition[0x1c] & 1)
+    if (definition->runtime_flags & 1)
     {
         color3f *base = (color3f *)(object + *(short *)(object + 0x126));
         long count = (long)((dword)(long)*(short *)(object + 0x124) / 12) / 2;
         for (long i = 0; i < count; i++)
         {
-            s_colour_choices_ab *entry = &(*(s_colour_choices_ab **)(definition + 0xb0))[i];
-            color3f *current = base + count;
-            *current = *base;
+            s_colour_choices_ab *entry = &((s_colour_choices_ab *)definition->tint_sets.address)[i];
+            color3f *current = &base[count + i];
+            *current = base[i];
             for (long j = 0; j < entry->function_count; ++j)
             {
                 s_colour_function_ab *function = &entry->functions[j];
                 if (function->blend_name)
                 {
-                    function_131c20(&function->lower, &function->upper, function->flags, function_be8b0(object_index, function->blend_name), current);
+                    function_131c20(current, &function->lower, &function->upper, function->flags, function_be8b0(object_index, function->blend_name));
                 }
             }
             for (long j = 0; j < entry->function_count; ++j)
@@ -973,7 +597,7 @@ bool __stdcall function_be8e0(long object_index)
                 if (function->scale_name)
                 {
                     real value = function_be8b0(object_index, function->scale_name);
-                    current->red = value * current->red;
+                    current->red *= value;
                     current->green *= value;
                     current->blue *= value;
                 }
@@ -982,7 +606,6 @@ bool __stdcall function_be8e0(long object_index)
             current->green = current->green < 0.0f ? 0.0f : current->green > 1.0f ? 1.0f : current->green;
             current->blue = current->blue < 0.0f ? 0.0f : current->blue > 1.0f ? 1.0f : current->blue;
             result = true;
-            base++;
         }
     }
     return result;

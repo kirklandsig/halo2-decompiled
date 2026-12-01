@@ -213,6 +213,18 @@ learned so far:
   realignment is optimised away. If retail's prologue aligns the same way,
   keep it. If it doesn't, write the stores as plain `float` stores, or through
   a helper that takes a pointer, and the register arguments come back.
+  The mark is on the function whose own body declares the aligned local, and
+  it is set before inlining. It also costs that function's callees their `ebx`
+  arguments: every function it calls directly, and on through each `/Ob1`
+  callee in turn to that callee's own callees (a callee compiled with `/Ob2`
+  stops it). So a body with an `__m128` local can break matched functions it
+  never names (0x279410's body did this to 0x182b90 through 0x1cfd10). Where
+  retail's frame is aligned and its callees still take `ebx` arguments, move
+  the aligned locals into an inline helper: the helper's locals join the frame
+  only after inlining and the caller's code stays the same. The helper is then
+  the marked function, and a function the helper itself calls still loses its
+  `ebx` arguments, so keep the calls that need `ebx` out of the helper
+  (`src/unknown_279410.cpp`).
 - **Link order.** Sources link in name order, so a file named after its
   subsystem links before every `unknown_*` file. The code LTCG generates for a
   few functions depends on the order in which it reaches them. When you rename
@@ -393,6 +405,20 @@ such a function can reproduce retail's bytes while passing the wrong values,
 and the checker counts it as a gain. Never keep an argument swap at a call to
 a function that doesn't match, unless you change that function's parameters at
 its definition and every call site the same way.
+
+### An outside tool: the h2m workbench
+
+[h2m](https://github.com/andrewnakas/h2m-workbench), by andrewnakas (GPL-3.0), is
+a command-line workbench for the last part of a match. It scores whole-file
+variants of a source file against retail without touching your tree, explains
+the difference that is left (difference classes, a register map, the
+instructions only retail or only ours has), keeps a ledger of every variant it
+has scored, finds matched functions that show a given retail pattern, and can
+search source rewrites on its own. Game (LTCG) functions are scored through a
+reduced image in a private scratch root. Its README covers the setup
+(`H2M_ROOT` points at your checkout). What it finds faces the same rules as the
+permuter's output: read the diff, and keep a form only if it reads like
+Bungie's code.
 
 ## What a match means
 

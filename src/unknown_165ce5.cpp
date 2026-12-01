@@ -311,7 +311,7 @@ long function_baf80(long object_index);
 long function_cbd50(long unit_index, short weapon_index);
 bool function_cd660(long unit_index);
 long function_1469f0(real seconds);
-long function_189060(long object_index, short value, real scale, point3f const *position, vector3f const *direction, long tag_index);
+long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
 void function_1d9240(s_1d9240 *p, char flag, real x);
 long function_16658d(long group_index, long key);
 real function_1d9430(s_1d9240 const *p);
@@ -608,20 +608,20 @@ void first_person_weapon_sound_event(long user_index, long field_x11c898, s_firs
 		{
 			s_first_person_weapon *weapon = &user->weapons[field_x11c898];
 
-			weapon->sound_index = function_189060(weapon->weapon_index, NONE, 1.0f, g_468788, g_4687a8, sound_tag_index);
+			weapon->sound_index = function_189060(weapon->weapon_index, NONE, g_468788, g_4687a8, 1.0f, sound_tag_index);
 			weapon->sound_animation = (short)weapon->animation.animation_name;
 		}
 	}
 }
 
 // @retail 0x166d50
-void __stdcall first_person_weapon_sound_event_right(long user_index, long unused, s_first_person_event const *event)
+void __stdcall first_person_weapon_sound_event_right(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, 0, event);
 }
 
 // @retail 0x166d62
-void __stdcall first_person_weapon_sound_event_left(long user_index, long unused, s_first_person_event const *event)
+void __stdcall first_person_weapon_sound_event_left(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, 1, event);
 }
@@ -1379,13 +1379,23 @@ point2f *g_4687c4;
    sway springs, the weapons' animations, zoom overlays and idles */
 static __forceinline real function_x82e52f(dword *seed, char const *file, long line);
 
-// score 220 (was 220; earlier noted 218 (was 218), the full check gives 220; m3 lane 16 r130 at the end): frame 0x28 versus 0x2c; unit/mode homes and independent look divisions/homes remain.
+// score 172 (was 188): the 0x2c frame and the ESI/EDI saves after the unit test are retail's since m3 lane 8 r232 (its
+// lines are just above the marker); the unit and mode homes, the weapon-active and zoom homes, the active preset and the
+// movzx flag test remain. Before that: frame 0x30 versus 0x2c (the look values have retail's homes and divisions since
+// 11-18), the same homes, and the ESI/EDI save placement.
+// Earlier first line (220, was 220): frame 0x28 versus 0x2c; unit/mode homes and independent look divisions/homes remain.
+// frame 0x30 versus 0x2c, exchanged unit and
+// mode homes and earlier ESI/EDI saves. Both look divisions and output homes agree.
+// Earlier 220: frame 0x28 versus 0x2c; unit/mode homes and independent look divisions/homes remain.
+// Earlier noted 218 (was 218). The full check gave 220 in m3 lane 16 r130.
 // MiniMax C (11-17): score 220 (was 220): no new form, no lower score. The look clamps still share one 1/rate
 // reciprocal where retail divides x / rate and -1.0f / rate and reloads g_510c54 after the yaw store, and retail's
 // look homes are -0x2c/-0x28 in a 0x2c frame against ours' -0xc/-0x8 in a 0x28 frame; the s_view_angles aggregate
 // (216), the rate hoisted into a local (541) and the cast-spelled divisor (220) were measured and dropped.
 // MiniMax I (11-16): score 220 (was 220): no new form, no lower score; the frame stays 0x28 against
 // retail's 0x2c and the ESI/EDI save region is still blocked by the reduced image's stand-in caller.
+// Earlier 220 (was 220), merged from a second score line: frame 0x28 versus 0x2c; unit/mode homes and independent look divisions/homes remain.
+// Earlier at 220 (was 220). Frame 0x28 versus 0x2c. Unit/mode homes and independent look divisions/homes remain.
 // MiniMax A (11-05): no new form, no lower score; our frame stays 0x28 against retail's 0x2c, so the look
 // outputs stay at -0xc/-8 instead of retail's -0x2c/-0x28.
 // b6D statement walk against retail (11-06, fast build, control 220 before and after; every address an instruction
@@ -1839,6 +1849,411 @@ static __forceinline real function_x82e52f(dword *seed, char const *file, long l
 // scoped block around their two smoothing calls 220 (same code: they still share the spring slots); guard and block
 // together 220. Retail's g_510c54 reload after each look store still says those stores go through something that may
 // alias the global; the ESI/EDI save region stays BLOCKED-BY the build's stand-in caller (round 98).
+// M3 lane 8 r181 (fast; base 220): kept: the `goto overlay` dropped, the animation test folded into the 0.267 save's
+// condition (`no_zoom && no_scope && name == 0x400000c`; the same code, 220: the compiler threads the mismatch to the
+// overlay block as retail does). Tried: the clamped look values through a force-inline helper writing them through
+// two out pointers 220; the look values as const references bound to the clamps in a block with their two spring
+// calls 220; the user flags read and set in place without the flags local 220 (same code); zoom, no_zoom and no_scope
+// declared where computed 220 (same code). The reciprocal stays shared and the look values keep the spring_a/b slots.
+// Round 563. The frame is 0x28 against 0x2c, and the two look divisions still share a reciprocal. in-place
+// lower then upper saturation 222, in-place upper then lower saturation 223, upper default with ordered lower
+// and interior assignments 223, lower default with ordered upper and interior assignments 223, lower default
+// and a conditional upper selection 487, upper default and a conditional lower selection 487, lower-limited
+// rates followed by upper selections 486, upper-limited rates followed by lower selections 487.
+// Round 401 tested paired look clamps with lower-first/upper-first branch defaults and upper/lower preset bounds, strict then inclusive: 219/220/223/223/221/222/224/224.
+// The one-point lead is below the threshold. The 0x28 frame, shared reciprocal and reused spring homes remain.
+// m3 lane 14 r108 (fast with 0x165dc1, MATCH; control 220, as plain). Retail's slot map: the yaw value has -0x2c to itself (3 stores, 1 load) and
+// the pitch value shares -0x28 with the temporary that carries the channel duration to fmod; neither shares with the aiming springs or the unit,
+// which are dead by then, while the flags, the loop index and the weapon pointer do reuse those slots. Tried: the look values as const references
+// bound to the clamps 220 (same code); one point2f initialised with both clamps 216 (frame 0x30, homes -0x2c/-0x28, reciprocal shared; a grouping,
+// under the bar); one inline two-axis spring helper for the aiming pair and the look pair, the look pair passed by address 588 (2163 B: the
+// time global then lives in EBX across the calls and the user goes to the stack); the look values as an inlined helper's locals 220, as its
+// by-value parameters 221; the clamp through an inline function with three returns, value by value 220, by const reference 220, returning a
+// const reference 499 (2225 B); an empty inline function taking both look addresses after the fourth spring call 220 (same code: the link
+// drops the address-taken state with the call). Diagnostics, reverted at once: both look addresses passed to a fifth 0x11eed0 call 220 (same
+// code: that call is inlined and deleted whole, so round 120's escape to the second aiming call proved nothing); passed to an opaque external
+// call 454 (2208 B, frame 0x30, look homes -0x14/-0x10): the yaw block is then retail's instruction for instruction (rate pointer reloaded, x
+// divided by the rate, the 1.0 load between comiss and jbe) and the pitch divides again after a reload, as (y / rate) * -1 where retail has
+// (-1 / rate) * y. So a store to an address-exposed look value is what ends the shared reciprocal, but retail's two homes sit at the frame's
+// bottom with the compiler's late temporaries, not where an address-exposed local goes, and no code-free form found gives either.
+// AC572: Captured entry unit index 220. Add guarded primary index, conditional
+// NONE or branch-set NONE 220/529/529. The primary-index forms alone
+// 220/529/529. Both captures with a terminal unit guard 220.
+// NOT kept: frame 0x28, exchanged unit/mode homes and shared reciprocal persist.
+// the two clamped look values as one `real look_angles[2]` take retail's
+// The frame and independent look homes still differ. Separate suppression defaults 253/401/227/404.
+// chained suppression defaults 253/401/227/404.
+// MiniMax A (11-18): score 188 (was 220): the two clamped look values as one `real look_angles[2]` take retail's
+// [ebp - 0x2c]/[ebp - 0x28] homes, the pitch read through a reference to the game-time globals keeps retail's two
+// separate divisions (no shared reciprocal) with the multiply's operands in retail's order, and both look springs'
+// rates through the same reference; still open: the frame is 0x30 against retail's 0x2c, the unit and mode
+// homes are swapped and the ESI/EDI saves sit before the unit test.
+// m3 lane 1 r120 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188 on the 11-18 body, so the older leads
+// were re-measured on it): `active` cleared, then assigned `!busy && animating` under the unit and weapon guard 345 (2200 B);
+// the callback as `index == 0 ? right : left` 188 (same code); the two channel flag bits tested on a long copy of the byte
+// under the update test 375 (2198 B); `active` cleared, then assigned the animation test under the three-term guard 378
+// (2191 B); the first three together 322 (2202 B); the preset pair with the callback 345; the look array in its own block
+// around the clamps and the two look springs 188 (same code, frame still 0x30); the look array declared last or first in
+// the unit block 188/188; `unit` and `mode` declared bare and assigned in the next statements 188 (same code).
+// Direct look-spring rate reads 188, all six direct reads 219, named
+// raw look rates 188, initialized look pair 482, separate mutable/const
+// look outputs 196/196, shared aim-velocity pointer 206, unit reference 188.
+// NOT kept: independent look locals reduce the frame to 0x28 and raise
+// the score. The paired outputs keep both retail clamp homes at frame 0x30.
+// Round 187 (m3 lane 8, fast with 0x165dc1 and 0x166561, both MATCH; control 188, aligned counts by sequence alignment in
+// brackets, control [85]): 0-7 dead locals at the top 188 each (not a symbol-count state); the channel test as
+// `& 2 || & 8` 188, as `& 8 || & 2` 188, through a byte local under the update test 188, with a `(dword)` widening 188 (all
+// fold to `test byte ptr [edi + 0x19], 0xa` where retail loads the byte first; a bitfield view, diagnostic only, folds
+// too); `active = false;`
+// then set true under the whole four-term test 180 [86] (a preset flag, and no aligned gain: not kept); `active = false;`
+// then `active = !busy && animating;` under the unit and weapon guard 345 at 2200 bytes [81]: that block is then retail's
+// byte for byte, active at -0x14, but the instruction it adds shifts everything after it; the callback as an if/else on
+// `index == 0` 188 [84], with the preceding active form 345 [80]; the user flags stored before the look history 195 [92];
+// the look pointer declared const at its use 188 (same code). The `fmod` is the x87 intrinsic, so no double slot pads
+// the frame. ESI/EDI placement: still BLOCKED-BY the build's stand-in caller (round 98).
+// M3 lane 12 r145 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): retail keeps unit (later the zoom
+// value) at -0x1c, mode at -0x18 and spring_d with the active byte at -0x14; ours unit and the active byte at -0x18, mode at
+// -0x1c, spring_d and zoom at -0x14 (every other slot agrees; ours leaves a dword at -0x30 unreferenced). Renames for the
+// name-order tip: mode as weapon_mode or animation_mode, unit as aiming_unit, zoom as aim_speed, active as weapon_active,
+// 188 each (same code: these spill slots do not follow names); the active test passed straight to the set-active call 378
+// (2192 B). Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 15 r102 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the frame reference dropped, every
+// rate read through g_510c54 219 (2193 B: the yaw/pitch division and reload change); the weapon-active value passed
+// straight to first_person_weapon_set_active without its local 378 (2192 B); the sound callback written into the update
+// call 188 and the channel pointer spelled `&weapon->channelb8` at its uses 188 (same code each); the look pair as two
+// scalars with the frame reference kept 196 (their homes move to -0xc/-0x8). Slot map against retail: every EBP offset
+// used is the same; ours has one unreferenced dword below the look pair (frame 0x30), and packs the weapon-active byte
+// with the unit/flags home (-0x18) and the zoom, indices pointer and idle globals with the spring_d home (-0x14), where
+// retail packs the active byte with spring_d (-0x14) and the zoom group with unit/flags (-0x1c), mode at -0x18.
+// M3 lane 14 r116 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the saved 40-point set (preset
+// active flag, `== 0 ? right : left` callback, channel byte in a long tested bit by bit, positive zoomed/scoped, per-arm
+// overlay play under `else if (zoomed)`) re-measured 40 at 2199 B on current main, still match-only and BLOCKED by the
+// stand-in (round 98). Its keepable part alone (positive zoomed/scoped with `scoped = zoomed && ...`, rate arms in the
+// positive order, the clear test without the implied zoom term, the overlay set read once, one shared overlay call) 386
+// (2189 B); positive zoomed/scoped alone 205 (2203 B); the set without the four match-only forms (per-arm play under a
+// plain `else`) 379 (2187 B); only the clear test's implied zoom term dropped 368 (2186 B).
+// M3 lane 15 r105 (fast, plain where marked; aligned/masked = difflib counts with addresses / also registers masked, 60/57
+// at 188): retail's zoom logic as positive bools (zoomed = speed > 0.1f, scoped = zoomed && the 0xc8a10 query, both cleared
+// on the 0xd03b0 query, scoped cleared when the overlay lookup fails; rate `if (zoomed) { scoped ? 1 : pin } else if
+// (scoped) 1`; clear test `!zoomed && !scoped || scoped && set != 0x60000d8 || !scoped && set == 0x60000d8`) with the play
+// as a shared flags/set if/else 375 (2182 B, aligned 43); the play written per arm under `if (scoped) ... else if (zoomed)`
+// 365 (2186 B, aligned 31); with `scoped = zoomed && function_c8a10(...)` 371 (2197 B, aligned 26); with the callback as
+// `field_x11c898 == 0 ? right : left`, the channel byte in a `long` local tested `& 0xa`, the overlay set read once into a
+// local and the active preset (`active = false; if (...) active = true;`) 368 (2193 B, aligned 24); that with a plain
+// `else` for the play 371; the active flag as `active = false; if (unit && weapon) active = !0x155760 && 0xb6780;` (retail's
+// preset store and branch shape) 338 (2197 B, aligned 12, masked 9: every frame slot is then retail's); the channel byte
+// tested as `(flags & 2) || (flags & 8)` 40, plain 40 (2199 B, retail's length, aligned 10, masked 7; lead, saved as
+// build/r105/lead-0x166d75-40.diff in the m3-lane15 worktree); on it the clear test as a ternary 278. Not kept: the lead
+// needs the implied `else if (zoomed)`, the swapped callback ternary, the one-use channel-byte local and the active preset,
+// all match-only, and the function stays BLOCKED by the stand-in (ESI/EDI saved at entry). Left on the lead: those saves,
+// frame 0x30 against 0x2c, the weapon reload into EDI one statement late, the overlay set loaded ahead of the scoped test
+// and the +0xb8 channel pointer in ECX (retail ESI).
+// M3 lane 15 r107 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188), declarations joined to their first
+// assignment: the +0xb8 channel pointer initialised where declared 188, `real zoom = magnitude3d(...)` 188, `point2f *look
+// = ...` 188, the weapon index declared in the for header 188, `bool active = ...` 188 (same code each). The lead's steps
+// stay match-only and the stand-in block stands.
+// m3 lane 8 r198 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188). Frame arithmetic: retail has 11
+// dword slots (0x2c), the yaw alone at -0x2c and the pitch at -0x28 shared with the duration temporary; ours has the same
+// 11 slots and the same sharing, plus 4 bytes of padding: with the look pair as a three-element array (diagnostic) the
+// frame is 0x38 (13 slots rounded up to 8, the array kept whole at -0x34 and the duration temporary in a slot of its own),
+// so a local aggregate of 8 bytes or more rounds the frame to a multiple of 8, and retail's 0x2c says its two look values
+// are no such aggregate. Tried: the look values as two one-element arrays 196 (frame 0x28: scalarised, they take the
+// spring slots again); as two scalars in an inner block written through pointer locals 477 (2186 B, frame 0x28; the
+// pointers fold away); the reference to the game-time globals as a const pointer local 188 (same code); the function
+// with internal linkage 188 and without its explicit convention 188 (same code each: the argument stays on the stack and
+// ESI/EDI are still saved ahead of the unit test). Re-measured: every rate read through g_510c54 219. Other matched
+// functions of this file save a register after an early exit with the build's extra caller present (0x168896), so the
+// extra caller does not forbid a late save in general; what makes this function's unit test wait for both saves is open.
+// M3 lane 15 r108 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): every 0xb000067-arm use of the
+// +0xb8 channel through the channel pointer (the overlay call, the frame position, the duration and the set) 202 (2189 B);
+// the look pointer typed `point2f const *` 188 (same code). On round 105's 40-point lead (re-measured 40 at 2199 B on
+// current main; still match-only and BLOCKED by the stand-in): the channel pointer at every channel use 81 (2192 B); the
+// callback selected ahead of the orientation pointer 45; the weapon object looked up after the orientation pointer and
+// the callback 97 (2200 B). Left on the lead: frame 0x30/0x2c, the ESI/EDI saves, the weapon reloaded into EDI ahead
+// of the object lookup (ours after the callback select), the overlay set load order and the channel pointer register.
+// M3 lane 14 r123 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): kept, the look pointer typed as the
+// existing view-angles record (`&entries[user_index].angles`, yaw/pitch fields) in place of the point2f cast, and the look pair
+// as one such record in place of a two-element array, 188 (same code each, plain). Tried: the weapon-active value as an
+// if/else on the unit and weapon guard 188 (same code); the look pair as two scalars clamped by if/else-if chains 204 (frame
+// 0x28); the weapon-active flag typed byte 387 (2197 B). Slot map (masked listing): retail packs zoom with unit (-0x1c) and the
+// active byte with spring_d (-0x14), ours the other way round; the ESI/EDI saves stay BLOCKED by the build's stand-in caller.
+// M3 lane 13 r127 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188). Slot references counted on both
+// listings: every EBP offset from -1 to -0x2c is used in both builds and ours leaves -0x30 unreferenced; retail's -0x10
+// (spring_c) is never reused, its -0x14 holds spring_d and then the active byte, its -0x1c the unit, the user flags and then
+// the zoom group; ours puts the active byte with the unit and flags (-0x18) and the zoom group with spring_d (-0x14). The
+// homes follow lifetimes, not scopes: `bool active` declared at the unit block's top 188, `real zoom` there 188, both in
+// either order 188 / 188, the weapon object pointer declared there and assigned in the loop 188, `flags` declared ahead of
+// the look pair 188 (same code each). Retail pops EDI and ESI right after the weapon loop, ahead of the two flag tests
+// that close the unit block, and pushes each just ahead of its first use after the unit test; ours saves both ahead of
+// the test and restores them at the end (the round 98 block). Body unchanged.
+// M3 lane 14 r125 (fast; control 188): slot sharing against retail: retail packs unit, the user-flags copy and zoom in
+// -0x1c, mode in -0x18, spring_d and the active byte in -0x14; ours packs unit, flags and active in -0x18, mode in -0x1c,
+// spring_d and zoom in -0x14. Tried: `bool active` declared in the unit block 188, `real zoom` declared in the unit block
+// 188, the look record declared at function scope 188, `flags` declared after the weapon index 188 (same code each).
+// Diagnostic (reverted at once): the look pair as two scalars plus one probe local 537 (2203 B, frame 0x28, ten cells),
+// so the frame's odd cell count cannot tell whether the record alone rounds the frame. Retail's epilogue confirms the
+// shrink-wrap: ESI/EDI are popped right after the weapon loop, before the flag tail; still BLOCKED by the stand-in.
+// MiniMax B (11-20): no new form, no lower score (188): the channel pointer still differs at every channel use and
+// the look pair still needs an aggregate slot of its own, so the frame stays 0x30 against retail's 0x2c.
+// Round 611. previous angle field view 193, previous angle record store 193, delta angle field view 193, delta
+// record with reset 193, both typed angle records 193, scoped angle and flag publication 193, separate clamped
+// scalars with angle views 201, current angle snapshot for both consumers 422. NOT kept: the record views leave the
+// frame at 0x30 and the scalar form takes it past retail to 0x28. The unit and mode allocation remains unresolved.
+// M3 lane 11 r136 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the look pair as two scalars
+// declared at the function's top 196, declared at their clamps 196 (frame 0x28 both: they share the spring slots); the
+// end-of-loop flag test reading the first weapon through `first_weapon` 188; the weapon counter declared at the function's
+// top 188; `unit` declared bare at the function's top and assigned in place 188 (same code each). Still BLOCKED by the
+// stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 4 r237 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): `bool active` in its own block with the
+// set-active call 188; zoom, no_zoom and no_scope declared at the loop body's top 188; both together 188 (same code each); the
+// sound callback selected ahead of the orientation pointer 185 (a statement order, under the bar), with the active block 185;
+// `unit` as a const pointer 188. Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 8 r208 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the overlay lookup tested
+// without the named class-type result 197 (frame 0x2c, but the result temporary then lives at -0x28 and the weapon-object
+// and frame homes move; retail's named result at -0x10 is right); the look record in its own block around the four
+// spring statements 188; the look pointer and the flags copy declared at their assignments 188; the weapon counter
+// declared in the for statement 188; no channel pointer (the +0xb8 channel written out at its test and clear) 188 (same
+// code each).
+// MiniMax R (11-20): score 188 (was 188): no new form; the frame stays 0x30 against retail's 0x2c (the look pair still
+// needs an aggregate slot of its own), the unit and mode still take each other's slot against retail, and esi and edi are
+// still saved ahead of the unit test where retail saves them after it, so the body stays BLOCKED by the stand-in.
+// M3 lane 12 r166 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the channel byte tested as
+// `(byte & 2) || (byte & 8)` on this body 188 (same code: folded to one `test byte ptr, 0xa`); the view angles read at each
+// use with no look pointer 415 (2208 B); the 0x98 overlay play written in each arm with constant arguments 339 (2194 B); the
+// weapon object looked up after the orientations pointer 188 (2197 B); `no_scope = no_zoom = true;` 188 (same code). Still
+// BLOCKED by the stand-in (round 98) for the ESI/EDI saves. Body unchanged.
+// M3 lane 2 r126 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): values re-bound by a const
+// reference at their later uses: the mode at both overlay calls 188, the zoom speed at its test and clamp 188, the
+// weapon-active flag at the set-active call 188, the user-flags copy at its test and store 188 (same code each); the mode
+// lookup after the four spring defaults 204. Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 6 r219 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the mode lookup after the four
+// spring defaults 204; the game-time reference taken ahead of the first smoothing call and used for every rate read 224
+// (2193 B); the reference taken ahead of the yaw only 219 (2193 B); the look entry bound as a const reference instead of
+// the look pointer 188 (same code); the first weapon's object named before its definition lookup 188 (same code). Still
+// BLOCKED by the stand-in (round 98) for the ESI/EDI saves; unit/mode slots swapped and frame 0x30/0x2c unchanged.
+// NOT kept (M3 review 11-21, MiniMax C 11-20): the round-105 lead (score 40) applied again; as lane 15's r105 note says,
+// it rests on the swapped callback ternary, the one-use channel-byte local, the active preset and the implied
+// else-if, all match-only, so it is kept only with a byte match. The body is main's again.
+// M3 lane 4 r241 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the rate read from the global at
+// each use instead of the frame-settings reference 219 (2193 B); the +0xb8 channel pointer used for the play, the frame read
+// and the frame store as well 202 (2189 B); the look angles read from the global's entry at each use with no look pointer
+// 415 (2208 B); `first_weapon = user->weapons` 188 (same code); the set-active flag passed straight to the call with no named
+// bool 378 (2192 B). Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// Round 627. Direct scope result from named or const overlay ID 220/220,
+// weapon-scope ID with branch or direct result 362/373, signed overlay index
+// with direct result or sentinel branch 213/197, direct result with scoped
+// look pair 220, renamed overlay ID with direct result 220. NOT kept: the
+// 0x30 frame and swapped unit/mode slots remain, and all forms regress.
+// M3 lane 3 r291 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): `active` renamed weapon_active
+// 188 (same code: the active byte still shares the unit slot, so the slot packing does not follow the names); `bool active
+// = false;` as a dead initialiser 188 (same code, no early store); the overlay flags and set passed as two `no_scope ?`
+// conditionals 350 (2203 B); the four definition overrides tested as `0.0f != field` 539 (2193 B); the zoom test as
+// `0.1f < zoom` with the blend test as `1.0f == ...` 191. Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 16 r168 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the weapon object looked up
+// inside the 0xb000067 arm, its only use, 245 (2197 B); the sound callback selected in the update call's argument with no
+// callback local 188 (same code); the aiming speed computed ahead of the update call 388 (2204 B); the 0x98 overlay's
+// channel flags and set as two conditional expressions on `no_scope` 350 (2203 B); the busy test as `== 0` and the
+// countdown as `-= 1` 188 (same code). Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves. Body unchanged.
+// Existing object getter at unit/primary weapon/iterated weapon, singly, paired,
+// and together 188 each. Existing header getter and object member at all three
+// 188. The 0x30 frame, unit/mode slots and early ESI/EDI saves persist.
+// Round 666. The 0x30 frame and early register saves persist.
+// Unit handle 188, early unit guard 188, guard with reused handle 188, named mutable
+// or immutable clamp targets with the look record 188/188, separate scalar inputs
+// 196/196, unit handle with immutable weapon flag 188, shared raw clamp target 188,
+// and separate clamp-target scopes 188. Scalar spring inputs reserve 0x28 instead of 0x2c.
+// M3 lane 2 r135 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): a named const pointer to the
+// unit's aiming velocity for both smoothing calls and the zoom magnitude (three uses) 206 (2193 B); the sound callback
+// chosen by an if/else statement 188 (same code); the update test and the channel-byte test as two nested ifs 188 (same
+// code); the zoom logic in retail's positive sense (`zoomed = zoom > 0.1f; scoped = zoomed && query;`, both cleared on the
+// 0xd03b0 query, every later test rewritten directly) 205 (2203 B; the older rounds' 385 is out of date); that with the
+// 0x98 overlay play written per arm with constant arguments 352 (2201 B). Still BLOCKED by the stand-in (round 98) for the
+// ESI/EDI saves. Body unchanged.
+// M3 lane 3 r294 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the four spring defaults declared
+// d, c, b, a 192; `no_scope` set by an if/else on `no_zoom` 376 (2197 B); the sound callback chosen by an if/else on the
+// nonzero index 188; the idle counter incremented in its own statement ahead of the test 188; the busy and animating
+// tests spelled `== 0` / `!= false` 188 (same code each). Re-measured by mistake: zoom computed at its declaration ahead
+// of the update call 388 (listed). From the look values to the weapon loop the rows now differ only in the unit and mode
+// slot numbers. Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 8 r223 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): `mode` declared ahead of `unit`
+// and assigned in place 188; `zoom` declared at the function's top 188; `active` declared at the function's top 188;
+// the channel frame declared at its assignment 188; the orientation index written `user_index * 2 + weapon` 188 (same
+// code each). Retail's -0x1c slot is shared by the unit, the zoom and two later spills, ours by the unit and the active
+// byte. Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves.
+// M3 lane 12 r176 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188, aligned 85): our 0x30 frame never
+// touches its lowest cell (both builds use -0x2c..-0x4), so the extra four bytes are an unused home; the active byte declared at
+// function scope 188, zoom at function scope 188, the two zoom flags at function scope 188, the weapon-slot index declared in
+// the for statement 188, the active byte declared at its assignment 188 (same code each: scopes move no home). Still BLOCKED
+// by the stand-in (round 98) for the ESI/EDI saves. Body unchanged.
+// M3 lane 6 r231 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188, aligned 85): the zoom block in
+// retail's positive sense as read from its listing (zoomed = zoom > 0.1, scoped = zoomed && the 0xc8a10 query, both cleared on
+// 0xd03b0, scoped cleared when the overlay is missing, rate `zoomed && !scoped` pinned else `scoped` 1.0, clear on `!zoomed &&
+// !scoped || scoped && current != set || !scoped && current == set`, play and save per arm with constant arguments) with a
+// plain `else` 364 (2191 B, aligned 36); with retail's `else if (zoomed)` (implied test, match-only) 371 (2197 B, aligned 31,
+// masked 28); positive sense with the shared flags/set play 381 (2193 B); the else-if form with the channel's current set read
+// once into a named local for both compares 376 (2193 B, aligned 30: retail's hoisted `mov eax, [edi + 0xa0]`), the plain-else
+// form with it 379 (2187 B). The last six bytes are the active preset and the movzx channel-byte test (both match-only), the
+// rest the stand-in's ESI/EDI rows. Body unchanged.
+// M3 lane 7 r218 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): a named indices pointer for the
+// three indices uses 188 (same code); a named pointer to the +0x98 overlay channel at all ten uses 194 (2187 B), only in the
+// first overlay block (where retail holds it in ESI) 194 (2187 B); the zoomed arm's rate as one conditional expression 188
+// (same code); the overlay play's flags/set arms in the no-scope-first order 189. Still BLOCKED by the stand-in (round 98)
+// for the ESI/EDI saves. Body unchanged.
+// M3 lane 1 r161 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188): the scope overlay's index
+// tested on the call's returned value with no named local, in the `!no_scope` test 197 or nested under it 197 (frame
+// still 0x30: the named animation local is not the unused cell); the channel frame expression passed straight to
+// set_frame_position 335 (2189 B); the user flags read and set in place with no `flags` local 188 (same code); the idle
+// globals pointer read in place at its three uses 225 (2205 B). Frame 0x30 in all five. Still BLOCKED by the stand-in
+// (round 98) for the ESI/EDI saves. Body unchanged.
+// M3 lane 2 r144 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 188, aligned 62): retail keeps the two
+// look values as separate scalars in their own cells at the frame's bottom (yaw alone at -0x2c, pitch at -0x28 shared
+// with a late temporary) where our scalars pack into the dead aiming springs' cells; tried to start their ranges
+// earlier: each look value assigned its quotient, then clamped in a second statement, as two scalars with every rate
+// read through g_510c54 224 (2193 B, frame 0x28, aligned 85), the same with the pitch and the look springs through the
+// frame reference 204 (frame 0x28, aligned 72), the same two statements on the kept pair 202 (frame 0x30, aligned 66);
+// two scalars with main's one-statement clamps and no reference re-measured 221 (2193 B, frame 0x28); the frame
+// reference bound at the top of the unit block for all four springs and both divisions 224 (2193 B, frame 0x30), bound
+// just ahead of the yaw clamp 219 (2193 B: the divisions share the reciprocal again); the reference to const 188 (same
+// code). Still BLOCKED by the stand-in (round 98) for the ESI/EDI saves. Body unchanged.
+// Round 114: Explicit clamps into the look members 188. Initializing the look pair from clamped scalars 196 (frame
+// 0x28). Named values for all four spring overrides 548, primary handle selected before its guard 526, primary slot
+// reused through the final test 188, overrides before mode lookup 574, one overlay set read for both clear tests 362,
+// and scope flag assigned from the overlay index 220. The unit and mode homes and the early saves still differ.
+// Unit/mode and activity/zoom homes still differ. Immutable mode 188, aiming vector reference 569, first
+// receiver before unit admission 188, nested handle admission 188, clear activity after failed queries 183,
+// nested animation success tests 188, retained clock for late updates 460, direct short overlay index 197.
+// NOT kept: the activity form improves by five at the opening length.
+// M3 lane 8 r232 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH each run; control 188). The padded frame and the
+// ESI/EDI saves at entry were never the build's extra caller: they are 8-byte stack parity, which this function kept
+// because its callee 0x11eed0 had a named double local (the same effect as noted at 0x11f0d0). Kept, in
+// src/unknown_11eed0.cpp: 0x11eed0's braking-speed product written at both uses with no double local (0x11eed0 still
+// MATCH) 172 at 2196 B: frame 0x2c, ESI and EDI pushed after the unit test and popped at the loop's exit, as retail; the
+// first difference is now +0x1e, the unit/mode homes. Forms of 0x11eed0 that still pad this frame (188): the product
+// through a forced-inline helper taking it as a double parameter, doubled inside or at the call, with the parameter const
+// and a const double sum; a diagnostic `real` product gives 172 here but breaks 0x11eed0. Diagnostic, reverted at once:
+// the look pair as two scalars plus one volatile cell, eleven cells, still reserved 0x30 on the old base, so the padding
+// never came from the look record. On the 172 base (fast): the zoom logic in retail's positive sense with the set read at
+// each use and a shared play 374 (2193 B), with a per-arm play under a plain else 357, under `else if (zoomed)` 364; with the
+// set read once ahead of the test and a shared play 379, a plain-else play 372; the active preset alone 338 (2200 B); the
+// callback as `== 0 ? right : left` alone 172 (same code); the channel byte in a long local tested bit by bit alone 368.
+// LEAD, match-only (build/r232/lead-0x166d75-17.patch): the active preset, that callback order, the channel byte local, the
+// positive zoom logic, the per-arm play under `else if (zoomed)` and the overlay set read once: 22 at retail's 2199 B, every
+// frame home retail's; with the set assigned inside the clear test after its first term, `!zoomed && !scoped || (set = ...,
+// scoped && set != ...) || !scoped && set == ...`, 17 (retail loads the set after the first term); without the callback
+// order 22 (the select's arms exchange); without the preset 363, without the byte local 331, with a plain-else play 244. On
+// the lead the set read at each use 268 (two memory compares), through a one-line inline accessor at each use 268, as a
+// ternary on `scoped` 278, as `scoped != (set == ...)` 270; the +0xb8 pointer initialised at the block's top 17 (same
+// code). Left at 17: the weapon's reload into EDI sits after the callback select where retail has it ahead of the object
+// lookup (retail's EDI range starts one block earlier, with no use of the weapon in that block), and the +0xb8 channel
+// pointer is in ECX across the 0xb6760 call where retail holds it in ESI (three rows). Diagnostic for the last: an
+// undefined stand-in for 0xb6760 at that one call gives ESI, so retail's call there had no register summary; `inline` on
+// 0xb6760's definition is the listed lane 7 form (it changes four other callers) and a second copy of it is barred.
+// M3 lane 8 r233 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; round 232's 17 lead rebuilt from its patch,
+// 17, the same four rows). On the lead: the channel pointer used for the play, frame and duration calls in the found
+// arm 60 (2192 B); no channel local, the +0xb8 field's address at the test and the clear 17 (same code). Body unchanged.
+// Cumulative activity across unit, weapon or user readiness 172/172/172; pairs
+// of those boundaries and all three stages 172/172/172/172; nested continuation
+// from partial readiness 368. NOT kept: the unit and mode homes still exchange.
+// M3 lane 1 r164 (h2m fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; lane 8 r232's lead patch still applies and
+// reads 17 at 2199 B, main 172). On the lead: the callback chosen ahead of the orientations 22; the weapon object
+// looked up after the orientations 72 (2200 B); the animation-name test negated with the clear in the then-arm 79
+// (2195 B); the +0xb8 test's result in a named bool 17 (same code); the +0xb8 pointer declared at its assignment 17
+// (same code). The channel pointer lives only across the 0xb6760 call and our link knows that callee leaves ECX alone,
+// so it stays in ECX; the weapon pointer's reload into EDI is placed at its first use, retail's at the block's start.
+// Body unchanged (the lead is match-only).
+// On the positive overlay form, admitted handle 334; animation receiver for the whole arm 304 or just
+// update and events 320; handle with update receiver 320; post-play channel pointer or reference 340/340;
+// direct validity and clear with that frame receiver 340; default callback with admitted handle 411.
+// The unit/mode homes and restart-channel register still differ.
+// The unit and mode slots still need retail order. Three-state overlay in enum/byte: nested promotion 420/421,
+// eligible selection 413/423, exclusive selection 424/407, nested conditional 424/407.
+// NOT kept: every result shortens the body and raises the score.
+// The unit and mode slots remain exchanged. Unit receiver scoped through the aiming springs or all four springs,
+// with its vector address acquired before the mode call, before the first spring, between springs or after aiming:
+// 562/190/190/172 in each scope. NOT kept: early address acquisition shortens and raises the score.
+// Activity preset on physical admission with readiness rejection 345, fully admitted
+// result 373, nested readiness result 371, admission conditional 172. Scope after the
+// suppression query 357, shared suppression result 378, nonsuppressed overlay result 179,
+// complete optical guard 185. The unit and mode homes still exchange.
+// Unit and mode spill slots remain exchanged. Named blend-weight or blend-rate
+// field pointers, references or mixed pairs 172 in all eight forms. The later
+// weight address still shares the fourth spring slot instead of the unit slot.
+// M3 lane 8 r238 (H2M_FAST on the round 232 lead, rebuilt at 17): the allocator puts the +0xb8 channel pointer in ECX
+// because nothing else holds ECX or EDX across the 0xb6760 call (a forced-ranking search placing it in ESI gives 14:
+// that choice is the three rows); the weapon's EDI piece starts at its first use, after the callback select. On the
+// lead: `long weapon_index` read once for the test and the object lookup (0x16760c's spelling) 17; the callback by
+// if/else 17; the found arm's duration and frame-position calls through `channel` 17; its frame-position read through
+// `channel` 60 (2192 B); the callback ternary inside the update call 17 (same code).
+// M3 lane 16 r188 (H2M_FAST with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 172; lane 8 r232's 17 lead rebuilt,
+// 17). Frame reading on main: retail packs the weapon-active byte and mode ahead of unit (ours packs unit first, as it
+// reaches three references first), so retail's active byte joins spring d's cell and zoom then joins unit's; that needs
+// one more reference each for the active byte (the preset) and for mode (the play written per arm), both match-only. The
+// active value as `unit and weapon valid ? !busy && animating : false` 172 (same code). On the lead: one channel pointer
+// for the +0x98 block, then set to +0xb8 for the last block, 62 (2193 B); the +0xb8 clear through the member 17; the
+// orientation index as `user_index * 2 + weapon` 17; the +0xb8 play through the channel pointer 17 (same code each).
+// With the +0xb8 pointer forced into ESI (diagnostic, not source) the lead reads 14; the other 14 rows are the weapon's
+// EDI reload, placed at its first use where retail places it one block earlier. Body unchanged.
+// M3 lane 1 r168 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 172; lane 8 r232's lead rebuilt, 17). On
+// the lead: the orientation count read into a local ahead of the callback select 342 (2200 B). Reading on the lead: the
+// weapon's EDI piece is ranked 49 over the push block to the last weapon use, so it starts at the push block after the
+// select; nothing in the lookup block references the weapon (its index is the test's load). On main: one time-globals
+// reference declared ahead of the aiming springs and used for all six rate reads 208 (2193 B); the first-weapon test
+// without its null check 565 (2185 B: retail keeps the check); the user flags tested and set through the field (no flags
+// local) 172 (same code); the weapon loop's index declared in the for statement 172 (same code). Body unchanged.
+// Indexed aiming inputs with mutable or const unit pointer/reference, each with
+// or without one vector address shared by the first spring and later magnitude:
+// eight at 172. The unit and mode slots remain exchanged.
+// Orientation count or buffer ordinal before object lookup 361/172; typed
+// target, output or both banks 172/171/171; shared user ordinal or byte offset
+// 172/383; both banks and count before lookup 361. NOT kept: the output bank
+// gains one and the early count changes its read phase. The byte offset grows
+// the frame to 0x30. The unit and mode slots remain exchanged.
+// M3 lane 16 r192 (H2M_FAST with 0x165dc1, 0x166561, 0x11eed0; control 172, aligned 76, masked 73): the exchanged
+// unit/mode homes against name order: `mode` renamed to a name sorting after `unit` 172, `unit` renamed to one sorting
+// before `mode` 172, both 172 (same code each: these homes do not follow names); the unit local replaced by a pointer to
+// its aiming velocity (the only member read) 562 (2189 B); the look angles read from the table at each use (no look
+// pointer) 408 (2208 B). Body unchanged.
+// GA16 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 172, 2196 B, 50 trials):
+// LEAD, match-only (build/ga16/lead-0x166d75-score3.patch): on the r232 match-only lead, scoping
+// `s_animation_state *animation = &weapon->animation;` to 1..4 uses (`update`, `channels[0]`,
+// `overlay_get`, `channel_update`) moves `mov edi, [ebp - 0xc]` up to retail's exact 0x16710b
+// (keeping frame 0x2c) and replacing the embedded-assignment clear test with `bool should_clear` +
+// `long current_set` in the else branch hits score 3 (2199/2199 B, +0x593, masked 0: 576/579 insns
+// exact); 5+ uses of `animation` grow the frame to 0x30 (309..374); `should_clear` omitted 8,
+// plain `else` play 230 (2193 B). On the score-3 base, all +0xb8 pointer forms (`get_duration`/
+// `set_frame_position`, `overlay_play_for_class`, reference, top/pre-98 init, direct `&weapon->channelb8`)
+// stay at 3 (only `lea ecx/mov eax, ecx` x3 vs retail's `esi` across `call 0xb6760`, whose LTCG
+// register summary preserves ECX here); `channel++` from channel98 309 (frame 0x30), inverted
+// animation-name guard 65 (2195 B). On the 172 base, `s_animation_state *animation` (2..4 uses,
+// with or without `== 0 ? right : left`) fixes the 0x16710b reload cleanly at frame 0x2c (173,
+// 2196 B; 5+/all uses 374, frame 0x30); shift/bitfield/TEST_FIELD_BIT channel-byte tests all fold
+// to `test byte ptr [edi + 0x19], 0xa` (331..337, 2197 B). Body unchanged (score-3 lead is match-only).
+// M3 lane 3 r313 (fast with 0x165dc1, 0x166561 and 0x11eed0; main 172, the round-232 lead rebuilt at 3): on the lead,
+// `inline` on 0xb6760's definition gives MATCH (a held form) but 0x1cd070 MATCH -> 150 and 0x106790 61 -> 113; `inline` on
+// this file's declaration only 3; an explicit cdecl convention on 0xb6760 everywhere 3. Retail's 0x106790 also keeps its
+// pointer in ESI across both of its out-of-line 0xb6760 calls (ours ECX) and expands 0xb6760's shape at its channel-0
+// tests, so retail's callers had no register summary for it: BLOCKED-BY 0xb6760. On main: the user flags read ahead of the
+// look pointer 178; a named aiming-velocity pointer for the two aiming smoothing calls 190 (2193 B); the four overrides as
+// conditional assignments 172; the first-weapon pointer ahead of the springs 172; the frame-settings reference taken ahead
+// of the yaw clamp 203 (2193 B).
+// M3 lane 3 r315 (H2M_FAST with 0x165dc1, 0x166561, 0x11eed0, 0x166992, all MATCH; control 172). Diagnostic, restored at once:
+// 0xb6760's unchanged body moved to a new file of its own built without link-time code generation, with the round-232 lead
+// here: 3 again (the lead's ESI use is then retail's at all three calls, but the argument goes in ECX where retail's own
+// 0xb6760 takes it in EAX, a link-time convention), and 0xb6760 itself 2, 0x1cd070/0x1cd8a0/0x1cdb00 MATCH -> 1 (the same
+// argument register), 0x106790 61 -> 7. So retail's 0xb6760 was built with link-time code generation and only its callers
+// lacked its register summary (the `inline` lead of round 313). Frame view (allocator): `unit` (3 references) is created
+// ahead of `mode` and `active` joins unit's slot; retail's homes need `mode` created first (the lead's two overlay calls
+// give it a fourth reference) and `active` in spring_d's slot. On main: the channel-0 flag test as a named long tested
+// `& 0xa` 172, as `(flags & 2) || (flags & 8)` 368, nested under the update call 172; the sound callback chosen by an
+// if/else 172; the lead's zoom/scope block alone (positive flags, retail's second zoom test before the tail-merged overlay
+// call) 368 (2193 B), with the clear test as one direct condition 364. Body unchanged.
+// The BLOCKED-BY 0xb6760 lines above are superseded by the match below.
+// MATCH (11-27, #1605; reduced image with 0x165dc1, 0x166561, 0x11eed0 and 0xb6760, then the full image). The form is
+// M3 lane 8 r232's lead (the active preset, the callback as `== 0 ? right : left`, the channel byte in a long local, the
+// zoom logic in retail's positive sense with the play per arm under `else if (zoomed)`) with GA16's `animation` pointer
+// for three animation-state calls and one field read, `should_clear` and `current_set`, completed by M3 lane 3 r313's
+// `inline` on 0xb6760's definition (retail's callers keep nothing in ECX/EDX across that call). With that `inline`,
+// 0x106790 gains its match too (61 on main); 0x1cd070 needs the form noted there.
 // @retail 0x166d75
 void __stdcall function_166d75(long user_index)
 {
@@ -1853,9 +2268,8 @@ void __stdcall function_166d75(long user_index)
 		real spring_c = 27.0f;
 		real spring_d = 6.0f;
 		s_first_person_weapon *first_weapon = &user->weapons[0];
-		real look_yaw;
-		real look_pitch;
-		point2f *look;
+		s_view_angles look_angles;
+		s_view_angles const *look;
 		dword flags;
 		long field_x11c898;
 
@@ -1883,24 +2297,25 @@ void __stdcall function_166d75(long user_index)
 		}
 		function_11eed0((real *)&user->unknown2030[0x0], (real *)&user->unknown2030[0x8], unit->aiming_velocity.i, g_510c54->rate, spring_b, spring_a, false, -1.0f, 1.0f);
 		function_11eed0((real *)&user->unknown2030[0x4], (real *)&user->unknown2030[0xc], unit->aiming_velocity.j, g_510c54->rate, spring_b, spring_a, false, -1.0f, 1.0f);
-		look_yaw = PIN(*(real *)&user->unknown2030[0x28] / g_510c54->rate, -1.0f, 1.0f);
-		look_pitch = PIN(-1.0f / g_510c54->rate * *(real *)&user->unknown2030[0x2c], -1.0f, 1.0f);
-		function_11eed0((real *)&user->unknown2030[0x10], (real *)&user->unknown2030[0x18], look_yaw, g_510c54->rate, spring_d, spring_c, false, -1.0f, 1.0f);
-		function_11eed0((real *)&user->unknown2030[0x14], (real *)&user->unknown2030[0x1c], look_pitch, g_510c54->rate, spring_d, spring_c, false, -1.0f, 1.0f);
+		look_angles.yaw = PIN(*(real *)&user->unknown2030[0x28] / g_510c54->rate, -1.0f, 1.0f);
+		s_game_time_globals &frame_settings = *g_510c54;
+		look_angles.pitch = PIN(*(real *)&user->unknown2030[0x2c] * (-1.0f / frame_settings.rate), -1.0f, 1.0f);
+		function_11eed0((real *)&user->unknown2030[0x10], (real *)&user->unknown2030[0x18], look_angles.yaw, frame_settings.rate, spring_d, spring_c, false, -1.0f, 1.0f);
+		function_11eed0((real *)&user->unknown2030[0x14], (real *)&user->unknown2030[0x1c], look_angles.pitch, frame_settings.rate, spring_d, spring_c, false, -1.0f, 1.0f);
 
-		look = (point2f *)&g_4ed284->entries[user_index].yaw;
+		look = &g_4ed284->entries[user_index].angles;
 		flags = user->flags;
 		if (TEST_FLAG(flags, _first_person_user_active_bit))
 		{
-			*(real *)&user->unknown2030[0x28] = function_0bff60(look->x, *(real *)&user->unknown2030[0x20]);
-			*(real *)&user->unknown2030[0x2c] = function_0bff60(look->y, *(real *)&user->unknown2030[0x24]);
+			*(real *)&user->unknown2030[0x28] = function_0bff60(look->yaw, *(real *)&user->unknown2030[0x20]);
+			*(real *)&user->unknown2030[0x2c] = function_0bff60(look->pitch, *(real *)&user->unknown2030[0x24]);
 		}
 		else
 		{
 			*(point2f *)&user->unknown2030[0x28] = *g_4687c4;
 		}
-		*(real *)&user->unknown2030[0x20] = look->x;
-		*(real *)&user->unknown2030[0x24] = look->y;
+		*(real *)&user->unknown2030[0x20] = look->yaw;
+		*(real *)&user->unknown2030[0x24] = look->pitch;
 		user->flags = flags | FLAG(_first_person_user_active_bit);
 
 		for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
@@ -1912,49 +2327,59 @@ void __stdcall function_166d75(long user_index)
 			{
 				weapon->unknownf2--;
 			}
-			active = user->unit_index != NONE && weapon->weapon_index != NONE &&
-				!function_155760(user_index) && function_0b6780((s_index_triple *)&weapon->animation);
+			active = false;
+			if (user->unit_index != NONE && weapon->weapon_index != NONE)
+			{
+				active = !function_155760(user_index) && function_0b6780((s_index_triple *)&weapon->animation);
+			}
 			first_person_weapon_set_active(user_index, field_x11c898, active);
 
 			if (weapon->weapon_index != NONE)
 			{
+				s_animation_state *animation = &weapon->animation;
 				s_166d75_weapon_object *weapon_object = (s_166d75_weapon_object *)first_person_object_get(weapon->weapon_index);
 				byte *orientations = first_person_orientations + (field_x11c898 + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) * 0x1000;
-				animation_event_callback callback = field_x11c898 ? (animation_event_callback)first_person_weapon_sound_event_left :
-					(animation_event_callback)first_person_weapon_sound_event_right;
+				animation_event_callback callback = field_x11c898 == 0 ? (animation_event_callback)first_person_weapon_sound_event_right :
+					(animation_event_callback)first_person_weapon_sound_event_left;
 				real zoom;
-				bool no_zoom;
-				bool no_scope;
+				bool zoomed;
+				bool scoped;
 				c_animation_channel *channel;
 
-				if (weapon->animation.update(callback, user_index, weapon->orientation_count,
-					(s_blend_orientation *)(orientations + 0x800), (s_blend_orientation const *)orientations) &&
-					(weapon->animation.channels[0].unknown11 & 0xa))
+				if (animation->update(callback, user_index, weapon->orientation_count,
+					(s_blend_orientation *)(orientations + 0x800), (s_blend_orientation const *)orientations))
 				{
-					first_person_weapon_animation_finished(user_index, field_x11c898);
+					long channel_byte = animation->channels[0].unknown11;
+
+					if ((channel_byte & 2) || (channel_byte & 8))
+					{
+						first_person_weapon_animation_finished(user_index, field_x11c898);
+					}
 				}
 				zoom = magnitude3d(&unit->aiming_velocity);
-				no_zoom = !(zoom > 0.1f);
-				no_scope = no_zoom || !function_c8a10(user->unit_index);
+				zoomed = zoom > 0.1f;
+				scoped = zoomed && function_c8a10(user->unit_index);
 				if (function_d03b0(user->unit_index))
 				{
-					no_zoom = true;
-					no_scope = true;
+					zoomed = false;
+					scoped = false;
 				}
-				if (!no_scope)
+				if (scoped)
 				{
-					c_type_709360 animation_id = weapon->animation.overlay_get(0x60000d8);
+					c_type_709360 animation_id = animation->overlay_get(0x60000d8);
 
 					if (animation_id.index == NONE)
 					{
-						no_scope = true;
+						scoped = false;
 					}
 				}
 				if (function_0b6760((s_index_pair *)&weapon->channel98))
 				{
-					if (!no_zoom)
+					bool should_clear;
+
+					if (zoomed)
 					{
-						if (no_scope)
+						if (!scoped)
 						{
 							weapon->channel98.rate = PIN(zoom, 0.5f, 1.0f);
 						}
@@ -1963,45 +2388,43 @@ void __stdcall function_166d75(long user_index)
 							weapon->channel98.rate = 1.0f;
 						}
 					}
-					else if (!no_scope)
+					else if (scoped)
 					{
 						weapon->channel98.rate = 1.0f;
 					}
-					weapon->animation.channel_update(&weapon->channel98, NULL, 0);
-					if (no_zoom && no_scope ||
-						!no_scope && weapon->channel98.unknown08 != 0x60000d8 ||
-						!no_zoom && no_scope && weapon->channel98.unknown08 == 0x60000d8)
+					animation->channel_update(&weapon->channel98, NULL, 0);
+					if (!zoomed && !scoped)
+					{
+						should_clear = true;
+					}
+					else
+					{
+						long current_set = weapon->channel98.unknown08;
+
+						should_clear = scoped && current_set != 0x60000d8 || !scoped && current_set == 0x60000d8;
+					}
+					if (should_clear)
 					{
 						weapon->channel98.clear();
-						if (no_zoom && no_scope)
+						if (!zoomed && !scoped && weapon->animation.animation_name == 0x400000c)
 						{
-							if (weapon->animation.animation_name != 0x400000c)
-							{
-								goto overlay;
-							}
 							first_person_weapon_save_orientations(user_index, field_x11c898, 0.267f);
 						}
 					}
 				}
-				if ((!no_zoom || !no_scope) && !function_0b6760((s_index_pair *)&weapon->channel98))
+				if ((zoomed || scoped) && !function_0b6760((s_index_pair *)&weapon->channel98))
 				{
-					long set;
-					dword channel_flags;
-
-					if (!no_scope)
+					if (scoped)
 					{
-						channel_flags = 0x3f;
-						set = 0x60000d8;
+						weapon->animation.overlay_play_for_class(&weapon->channel98, 0x3f, mode, 0x7000101, 0x60000d8);
+						first_person_weapon_save_orientations(user_index, field_x11c898, 0.1335f);
 					}
-					else
+					else if (zoomed)
 					{
-						channel_flags = 0x803f;
-						set = 0x6000060;
+						weapon->animation.overlay_play_for_class(&weapon->channel98, 0x803f, mode, 0x7000101, 0x6000060);
+						first_person_weapon_save_orientations(user_index, field_x11c898, 0.1335f);
 					}
-					weapon->animation.overlay_play_for_class(&weapon->channel98, channel_flags, mode, 0x7000101, set);
-					first_person_weapon_save_orientations(user_index, field_x11c898, 0.1335f);
 				}
-overlay:
 				channel = &weapon->channelb8;
 				if (function_0b6760((s_index_pair *)channel))
 				{
@@ -2505,6 +2928,9 @@ transform4x3f *function_b8c00(long object_index, long *node_count);
 // reuses al. Tried before: the flag as a separate bool global with bool active = false (23); the
 // reused local as char/byte, with `: 0`, with a (long) cast (all 236); `!= 0` of a long ternary
 // (249); a nodes local in the second loop (20).
+// Matched in a full build with stand-in SDK headers (was 9): the test is two nested ifs with the globals pointer
+// declared between them (retail loads it before the jl), and the node map argument is formed from the nodes pointer
+// (`nodes - (offset of nodes - offset of weapon_node_map)`), which gives retail's lea from the first lea's register.
 // @retail 0x165f16
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum_count,
 	s_first_person_model *models)
@@ -2525,92 +2951,97 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 			active |= TEST_FLAG(weapon->flags, _first_person_weapon_active_bit);
 			armed |= weapon->weapon_index != NONE;
 		}
-		if (active && armed && user->unit_index == unit_index && user->unit_index != NONE && user->character_index >= 0 &&
-			user->character_index < ((s_first_person_globals_view *)g_4e034c)->representation_count)
+		if (active && armed && user->unit_index == unit_index && user->unit_index != NONE)
 		{
-			s_player_representation *representation =
-				&((s_first_person_globals_view *)g_4e034c)->representations[user->character_index];
-			long arms_render_model_index = representation->arms_render_model_index;
-			long body_render_model_index = representation->arms_animation_graph_index;
-			long unit_node_count = 0;
-			transform4x3f *unit_nodes = NULL;
-			long unit_render_model_index = NONE;
-			transform4x3f base;
-			transform4x3f adjustment;
-			s_first_person_model *model;
+			s_first_person_globals_view *globals = (s_first_person_globals_view *)g_4e034c;
 
-			if (unit_index != NONE)
+			if (user->character_index >= 0 && user->character_index < globals->representation_count)
 			{
-				long model_index = *(long *)((byte *)first_person_object_definition_get(first_person_object_get(unit_index)) + 0x38);
+				s_player_representation *representation = &globals->representations[user->character_index];
+				long arms_render_model_index = representation->arms_render_model_index;
+				long body_render_model_index = representation->arms_animation_graph_index;
+				long unit_node_count = 0;
+				transform4x3f *unit_nodes = NULL;
+				long unit_render_model_index = NONE;
+				transform4x3f base;
+				transform4x3f adjustment;
+				s_first_person_model *model;
 
-				if (model_index != NONE)
+				if (unit_index != NONE)
 				{
-					long render_model_index = *(long *)(g_4e3b44[model_index & 0xffff].bytes + 4);
+					long model_index = *(long *)((byte *)first_person_object_definition_get(first_person_object_get(unit_index)) + 0x38);
 
-					if (render_model_index != NONE)
+					if (model_index != NONE)
 					{
-						unit_render_model_index = render_model_index;
-						unit_nodes = function_b8c00(unit_index, &unit_node_count);
+						long render_model_index = *(long *)(g_4e3b44[model_index & 0xffff].bytes + 4);
+
+						if (render_model_index != NONE)
+						{
+							unit_render_model_index = render_model_index;
+							unit_nodes = function_b8c00(unit_index, &unit_node_count);
+						}
 					}
 				}
-			}
-			function_1420f0(&base, &g_4b9da0, &g_4b9dac, &g_4b9db8);
-			if (TEST_FLAG(user->flags, _first_person_user_adjusted_bit))
-			{
-				function_141590(&user->adjustment, &adjustment);
-				function_142a60(&base, &adjustment, &base);
-			}
-			user->matrix = base;
-			count = 1;
-			for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
-			{
-				s_first_person_weapon *weapon = &user->weapons[field_x11c898];
-
-				if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit) && weapon->weapon_index != NONE &&
-					maximum_count > 1 && TEST_FLAG(weapon->flags, _first_person_weapon_arms_animated_bit) &&
-					arms_render_model_index != NONE)
+				function_1420f0(&base, &g_4b9da0, &g_4b9dac, &g_4b9db8);
+				if (TEST_FLAG(user->flags, _first_person_user_adjusted_bit))
 				{
-					first_person_model_build(arms_render_model_index, weapon->node_count, weapon->nodes, unit_index, 1, &base,
-						weapon->arms_node_map, models);
+					function_141590(&user->adjustment, &adjustment);
+					function_142a60(&base, &adjustment, &base);
 				}
-			}
-			model = &models[1];
-			for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
-			{
-				s_first_person_weapon *weapon = &user->weapons[field_x11c898];
-
-				if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit) && weapon->weapon_index != NONE)
+				user->matrix = base;
+				count = 1;
+				for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
 				{
-					long interface_index = first_person_character_to_interface(user->character_index);
-					long render_model_index = first_person_object_definition_get(first_person_object_get(weapon->weapon_index))->
-						interfaces[interface_index].render_model_index;
+					s_first_person_weapon *weapon = &user->weapons[field_x11c898];
 
-					if (count < maximum_count && TEST_FLAG(weapon->flags, _first_person_weapon_animated_bit) &&
-						render_model_index != NONE)
+					if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit) && weapon->weapon_index != NONE &&
+						maximum_count > 1 && TEST_FLAG(weapon->flags, _first_person_weapon_arms_animated_bit) &&
+						arms_render_model_index != NONE)
 					{
-						first_person_model_build(render_model_index, NONE, weapon->nodes, weapon->weapon_index, 1, &base,
-							weapon->weapon_node_map, model);
+						first_person_model_build(arms_render_model_index, weapon->node_count, weapon->nodes, unit_index, 1, &base,
+							weapon->arms_node_map, models);
+					}
+				}
+				model = &models[1];
+				for (field_x11c898 = 0; field_x11c898 < MAXIMUM_FIRST_PERSON_WEAPONS; field_x11c898++)
+				{
+					s_first_person_weapon *weapon = &user->weapons[field_x11c898];
+
+					if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit) && weapon->weapon_index != NONE)
+					{
+						long interface_index = first_person_character_to_interface(user->character_index);
+						long render_model_index = first_person_object_definition_get(first_person_object_get(weapon->weapon_index))->
+							interfaces[interface_index].render_model_index;
+
+						if (count < maximum_count && TEST_FLAG(weapon->flags, _first_person_weapon_animated_bit) &&
+							render_model_index != NONE)
+						{
+							transform4x3f *nodes = weapon->nodes;
+
+							first_person_model_build(render_model_index, NONE, nodes, weapon->weapon_index, 1, &base,
+								(long *)((byte *)nodes - ((byte *)weapon->nodes - (byte *)weapon->weapon_node_map)), model);
+							count++;
+							model++;
+						}
+					}
+				}
+				if (count < maximum_count && body_render_model_index != NONE && unit_render_model_index != NONE && unit_nodes)
+				{
+					s_first_person_render_model *unit_model =
+						(s_first_person_render_model *)g_4e3b44[unit_render_model_index & 0xffff].bytes;
+					s_first_person_render_model *body = (s_first_person_render_model *)g_4e3b44[body_render_model_index & 0xffff].bytes;
+
+					if (body->node_count == unit_model->node_count &&
+						*(long *)((byte *)body + 0x44) == *(long *)((byte *)unit_model + 0x44) &&
+						(*(real *)((byte *)body + 0x70) == 0.0f || *(real *)((byte *)body + 0x70) > g_4b9db4))
+					{
+						first_person_model_build(body_render_model_index, unit_node_count, unit_nodes, unit_index, 0, NULL, NULL,
+							&models[count]);
 						count++;
-						model++;
 					}
 				}
+				function_168644(user_index, models, &models[1]);
 			}
-			if (count < maximum_count && body_render_model_index != NONE && unit_render_model_index != NONE && unit_nodes)
-			{
-				s_first_person_render_model *unit_model =
-					(s_first_person_render_model *)g_4e3b44[unit_render_model_index & 0xffff].bytes;
-				s_first_person_render_model *body = (s_first_person_render_model *)g_4e3b44[body_render_model_index & 0xffff].bytes;
-
-				if (body->node_count == unit_model->node_count &&
-					*(long *)((byte *)body + 0x44) == *(long *)((byte *)unit_model + 0x44) &&
-					(*(real *)((byte *)body + 0x70) == 0.0f || *(real *)((byte *)body + 0x70) > g_4b9db4))
-				{
-					first_person_model_build(body_render_model_index, unit_node_count, unit_nodes, unit_index, 0, NULL, NULL,
-						&models[count]);
-					count++;
-				}
-			}
-			function_168644(user_index, models, &models[1]);
 		}
 	}
 	return count;

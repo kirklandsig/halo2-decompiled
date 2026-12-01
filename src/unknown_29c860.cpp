@@ -130,7 +130,7 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 	return normalize3d(arg_0);
 }
 
-// score 378 (was 378): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
+// score 378 (was 378; m3 lane 2 r141 unchanged, its line just above the marker): earlier 393; the extra frame word (0x5b8 against 0x5b4) is the side test's `local_9.i * local_13.i`
 // CSE'd with the 0.9 block's `local_9.i * left_i`: the left vector's store is forwarded to the side test (likely because LTCG
 // sees our 0x299460 leave its sixth parameter alone; round 148's no-LTCG probe gives retail's frame), where retail reads the
 // left vector's home (+0x84) and keeps only
@@ -292,6 +292,119 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // left vector stored component by component 378. Retail evidence: its side test reads the left vector's own home (+0x84),
 // so retail does not forward left_i into local_13 there (0x299460 receives &local_13; its retail body only reads it and
 // passes it to the matched 0x210770, as ours does).
+// m3 lane 10 r121 (fast, control 378; screen = this file compiled alone for LTCG and linked with chosen objects, which prints the
+// frame and each home by name, build/r121/lt29c.sh). The extra frame word is the side test's product kept across the 0x299460
+// call (named temporary in the screen; local_25 then loses the slot it shares with local_22 in retail), and it exists exactly when
+// the linker can see 0x210770 from 0x299460: the screen with every object of the fast image gives 0x5b8, and the same link with
+// only 0x210770 left out of its file gives retail's 0x5b4 at the same instruction count; leaving out only 0x2108a0 keeps 0x5b8.
+// So BLOCKED-BY 0x210770 as 0x299460 sees it (0x299460's own entry is BLOCKED-BY 0x2108a0 the same way: with 0x2108a0 opaque
+// 0x299460 is retail's 3372 bytes with its first difference at +0xd0). Both callees are matched LTCG code with register
+// arguments, so retail knew their conventions but not their summaries; what gives that is not found. Tried, all reverted:
+// 0x2108a0 declared __stdcall (retail's shape: its one caller pushes the argument and it ends `ret 4`) 378, 0x299460 unchanged;
+// 0x2108a0 in its own file without SSE 378; in a file that links after its caller 378; __stdcall in a file built without LTCG
+// 378 here (0x299460 gets retail's length, 0x2108a0 itself 36 as native code, so retail's is not native); the whole 0x20fe20 file
+// without LTCG: frame 0x5b4, first difference +0xab (626: every call into that file changes). Screen: 0x299460's vector parameter
+// non-const 0x5b8; 0x299460's file with /Ob1, /Ob0, /Oy-, /Oa or /Ow 0x5b8 each; a call from the 0x20fe20 file back into
+// 0x299460's file, or that object first on the link line: the callee is still known. The inlined flag setter 0x1e4290 is not
+// the cause: a plain body for it (the parameter re-assigned and re-tested, no pointer to it) leaves this function at 378 and
+// costs 0x1e4290 its own match (44: the flag then arrives in CL, where retail keeps it on the stack and stores back to it).
+// Retail's slot counts (stack-tracked) agree with ours everywhere else below +0x90; the actor offset's home has three
+// references in retail (one store, a reload at each tail setter) and two in ours (one reload into EBX).
+// M3 lane 6 r202 (fast with 0x29c860/0x29cb10, both stay matched; control 378 [aligned 107]): retail 0x299460 hands the
+// left vector only to 0x210770 as its read-only input (vector in EBX, out in EDI, as ours), so no retail write explains the
+// reload. Diagnostic, reverted at once: the 0x299460 call through a volatile function pointer 473 [124] (2837 B: the call's
+// convention changes). On the `{-local_8.j, local_8.i, 0.0f}` form (393 [53] re-measured, 2815 B): the side test through
+// dot_product2d 393 (same code); left_i declared after the left vector 393 (same code); with local_25 computed ahead of
+// the angle call 402 [102] (2825 B). Body unchanged at 378.
+// M3 lane 1 r140 (fast with 0x29c860/0x29cb10, both matched in every run; control 378, aligned lines with registers and offsets
+// masked [45]). The left vector through the existing vector3f_assign or real_point3d_set from left_i 378 [45], from `-local_8.j`
+// 393 [41] (the same code as the two initializers: the setters do not change the vectors' reference tie). Combined lead, match-only
+// (it needs the 0x44 setting read into a local ahead of the local_16 test): the left vector as `{-local_8.j, local_8.i, 0.0f}`, the
+// local_16 dot through dot_product2d, that early read and the path offset named: 380 (2815 B, frame 0x5b4 as retail) [29], with five
+// sites left: the second normalize's j product (retail loads j and multiplies by the inverse, ours copies the inverse), the two
+// 12-byte vectors' slots (ours left 0x78 / avoidance 0x84, retail the reverse) with the left vector's stores behind the fsqrt, the
+// left_i product in both steering blocks (retail loads left_i and multiplies by the component, ours copies the component and
+// multiplies by left_i's home), and the tail (retail reloads the actor offset from its home at each setter and pops before the last
+// one, ours reloads it once into EBX). On that lead: unused initialised locals 1-8 (diagnostic) 380 each but 382 at three, so the
+// sides are not a symbol phase; the first block's left term, both terms or all four products as accumulate statements (`x = a;
+// x *= b;`), the 0.9 block's left term that way, written left_i first, or both sums as one expression: 380 each (same code).
+// Diagnostic, reverted at once: 0x299460 called through a plain pointer global (no summary for the call) 471 on the lead and 483 on
+// this body, both at frame 0x5b4, but the two normalizes ahead of it then differ too (retail agrees with ours there) and the left_i
+// products do not move: retail's view of that call lies between ours and no summary. Body unchanged.
+// M3 lane 13 r132 (fast with 0x29c860/0x29cb10, both matched each time; control 378, 78 aligned lines with stack offsets
+// masked). `inline` on the definition of 0x210770 378 (same code here; its eight matched callers still match, 0x1f99d0 goes
+// 226 -> 194 and 0x299460's first difference moves from +0x14 to +0xd0 at 3349 B with its count up 569 -> 726, so not kept:
+// lead for those two, build/r132/lead-0x210770-inline.patch); with `inline` on 0x2108a0 as well 378; `inline` on 0x29cb10
+// 378; on 0x29c860 378; on both 378 (same code each: the keyword hides nothing this function reads). Diagnostics, reverted
+// at once: `inline` on 0x299460 378 (same code, so the frame word is not that keyword either); the second tail setter
+// removed: the actor offset is still reloaded into EBX at the end of the main arm, so the count of tail uses is not what
+// keeps it in a register; the 0x1f9760-success arm calling 0x29c860 directly (an EBX argument on that path) gives retail's
+// whole tail (the offset read from its home at both setters, the four pops ahead of the last one), the same change on the
+// `!0x5d0 || 0x5d2` arm alone does not, both arms likewise. Reading: retail's tail follows from EBX not surviving the
+// 0x1f9760-success arm, whose only instruction that could take it is the call to 0x29cb10 (it saves and restores EBX
+// around its own EBX argument for 0x29c860), so retail compiled this function without knowing that 0x29cb10 preserves
+// EBX, as it compiled it without knowing what 0x299460 does with the left vector: both are facts about callees that this
+// build has and retail's lacked. BLOCKED-BY 0x29cb10 and 0x210770 as this function sees them (no source form found).
+// Also tried on the 0x1f9760-success arm: `*arg_7 = true` ahead of the 0x660 store and the call 520 (2799 B, the two
+// short arms merge); that arm setting the flag and jumping into the other short arm's block 530 (2788 B).
+// M3 lane 4 r239 (fast with 0x29c860, 0x29cb10 and 0x210770, MATCH each time, and 0x299460 unchanged; control 378): 0x210770's
+// three fallback copies through memcpy (callee body, reverted) 378; the left vector's address taken into a pointer local at
+// its definition and passed to 0x299460 378, with the side test read through that pointer 378; the side test from `left_i`
+// and the 0.9 block's term from the vector 378 (same code each); the left vector stored member by member just before the
+// obstacle list is built 550 (2842 B). None of 0x29cbb0, 0x299460, 0x210770, 0x2108a0, 0x29cb10, 0x29c860, 0x1427f0 or
+// 0x210d10 lies on a direct-call cycle in retail's call graph, so the missing callee knowledge is not a cycle-entry effect.
+// M3 lane 11 r152 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378): the 0.9 block's j as one
+// expression (`local_9.i * left_i + local_25`, or local_25 first) 403 at 2800 B: the frame is then retail's 0x5b4, but the
+// whole side-test sum is shared with the block (its +0x60 home holds the sum, where retail keeps local_25 there and
+// multiplies left_i's own home by local_9.i); the i as one expression 376, either term order (same code), with the j
+// form 403. Body unchanged.
+// M3 lane 2 r141 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378): the 0x299460 block tested as
+// `if (local_17)` 379; the 0x664 store ahead of `*arg_6 = false` 377 (-1, not kept); local_12 declared after local_11 393;
+// the three output stores with `*arg_4 = 0` last 378; the local_26 test as `local_17 == 1 && local_4` 378. Still BLOCKED-BY
+// 0x210770 as 0x299460 sees it (the left vector's store forwarding). Body unchanged.
+// M3 lane 6 r237 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned/masked 107/30 by a difflib
+// count): the side test reading the left vector through a `vector3f const &` 378; `local_25` declared at the arm's top
+// 378; the left vector through the existing vector3f_assign 378; `{left_i, local_8.i, 0}` 378 (same code each); the left
+// vector built from `local_11` (the copy of local_8) 630 (2833 B); re-measured the component stores 378 and the 0.9
+// block's `left_i * local_9.i` 378. Lead (not kept, the count rises): the initializer without k, `{left_i, local_8.i}`
+// (k zeroed implicitly), 388 at 2825 B with the first difference at +0xab: frame 0x5b4 as retail and the side test
+// reads the vector's own home as retail (no forwarding, no product kept across 0x299460), aligned/masked 58/31; left
+// there: k stored as an integer zero (`mov dword [..], 0`, retail `movss` from XMM5) and the two 12-byte vectors (the
+// left vector and local_14, five references each) in swapped slots; renaming the vector or declaring local_14 ahead of
+// it leaves the swap (388 each).
+// M3 lane 3 r305 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Frame reading: the two 12-byte
+// vectors tie at five references; on a tie the one that reaches the count first packs first, and the left vector
+// reaches five at the 0x299460 address, ahead of local_14's fifth (the 0x1f9e70 argument), so it takes the lower slot
+// where retail has local_14 there. Forms: the left vector as a three-real array 378 (still forwarded); left_i and the
+// left vector declared ahead of local_12 and local_11 375 (retail's store order: left_i, i, j, k from XMM5, then the
+// copies; -3, not kept), stored component by component there 375 (same code), with the 2-D dot of the 0x5d1 test
+// through the existing dot_product2d 377; the k-less initializer with that order 385 (store order as retail, k still an
+// integer zero); the declaration order plus local_25 computed ahead of the angle call 373 (2814 B, frame 0x5b4, but the
+// small homes move four bytes down: left_i +0x5c against retail's +0x54), on it the k-less initializer 398, the
+// dot_product2d test 375, left_i const 373 (same code), local_11 declared ahead of local_12 391, the left vector built
+// right after local_8's normalization 422. Body unchanged.
+// Round 251 (m3 lane 5, fast with 0x29c860/0x29cb10, both MATCH; control 378). Readings: 0x299460's sixth parameter
+// captured inside it (a diagnostic global store) gives this body retail's frame and the side test's read of the left
+// vector's home (393 at 2815 B, first +0xab; aligned rows 132 -> 76, register-masked 119 -> 56), but nothing natural in
+// 0x299460 does that: an opaque call inside it, `inline` on 0x2108a0's or 0x210770's definition, `inline` on 0x299460's
+// own definition, or the parameter made non-const all leave this body at 378. The left vector's slot follows the frame
+// packer's density sort: with the side test reading the vector (the 393 form, or the k left to the initializer) both
+// 12-byte vectors have 5 references and sort as here; a model of the sort gives retail's slots once the actor offset's
+// home has one more reference, which is retail's tail (it reloads that home at both flag setters and pops before the
+// second; this build keeps it in EBX there). Forms: the side test and local_25 ahead of the angle call 380; the 0.9
+// block's sum written local_25 first 378 (same code); the angle stored straight into the field after the side test 380;
+// the left vector's k left to the initializer (`{left_i, local_8.i}`) 388 (2825 B, first +0xab: frame 0x5b4 as retail,
+// the side test reads the vector, the two vectors still exchanged and k an integer store); the tail's flag test written
+// flag first 378 (same code), with the 393 form 393.
+// M3 lane 12 r196 (fast screen with 0x29c860 and 0x29cb10, MATCH each run; control 378). Frame reading: the extra word is a
+// slot of its own for the side test's `local_9.i * local_13.i`: with local_13.i forwarded from left_i, that product is
+// one value with the 0.9 block's `local_9.i * left_i` and is kept across 0x299460 beside local_25, where retail reads the
+// vector's home in the test, keeps only local_25 (in local_22's slot) and multiplies again after the call. With the
+// k-less initialiser (re-measured 388) local_25 shares local_22's slot as retail does, and the left vector and local_14
+// then tie at five references each and pack in the other order. Forms: that initialiser with `local_13.k = 0.0f;` after
+// it 434 (first +0x53); `= {0}` then the i and j stores 420 (2837 B); memset then the i and j stores 559 (2832 B); the
+// vector built from `{-local_8.j, local_8.i}` with `left_i` read from its i 571 (2811 B), with k given 573 (2809 B).
+// Still BLOCKED-BY 0x299460 (unmatched; whether the vector's address escapes decides the forwarding). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

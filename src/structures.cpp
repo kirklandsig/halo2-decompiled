@@ -157,12 +157,6 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 bool __stdcall function_14a8e0(s_structure_collision_result const *collision,
     long model_index, s_structure_lightmap_triangle *triangle);
 
-/* the collision a surface query starts from, passed by value */
-struct s_surface_query_source
-{
-    void *collision;
-};
-
 /* whether the current structure bsp is loaded and its collision usable */
 static __forceinline bool structure_bsp_collision_available()
 {
@@ -174,7 +168,16 @@ static __forceinline bool structure_bsp_collision_available()
 // MiniMax I (11-06): 45, not kept: the model query's result stored in `result` with a new `goto done` to the
 // shared exit in place of the early return (retail's 286 bytes, same code otherwise); a goto main's body does
 // not have is kept only with a byte match.
-// score 53 (was 53): frame 0x60/prefix agree; exclusion BL and source-slot rewrite/reload remain absent; the byte result
+// MATCH (was 53): the collision is a plain pointer parameter, read and reassigned in place, and the object part is
+// written as in 0x14af40: `excluded` from the && expression, `found = !excluded && 0xbf9a0(...)`, the requery under
+// `if (!(excluded | found))`, one bool result. The `|` is computed in the join, so the flag test after 0xbf9a0 is
+// not threaded (`test bl, bl`, as retail). That form alone was 81 (76 with the member read in place) while the
+// pointer came wrapped in a one-member struct: the allocator ranked the pointer (23) above the flag (18), the
+// pointer took EBX, the only callee-saved register with a byte half, and the flag went to memory. As a plain
+// parameter the pointer ranks below the flag: the flag is coloured EBX, and the pointer is split around
+// &triangle->c (EDI), living in its argument slot in between (stored after the requery, reloaded after 0xbf9a0),
+// which is retail's code. The struct is gone; caller 0xd2bb0 passes its pointer and still matches.
+// Earlier at 53 (was 53): frame 0x60/prefix agree; exclusion BL and source-slot rewrite/reload remain absent; the byte result
 // is still normalized with setne at both exits.
 // Earlier at 53 (was 61): the 0xbf9a0 probe is inverted, so the 0x14a8e0 return is laid out after the requery as
 // in retail. MiniMax E (10-31): with the type-6 test also setting a named exclusion flag 51 (a test-set flag,
@@ -429,41 +432,48 @@ static __forceinline bool structure_bsp_collision_available()
 // literal -1 in the requery 76; found first 81; long flag 81; byte result 79-81 (290/291 bytes); collision only
 // through source 81; flag by if-set 82; `!excluded` alone 93 (262 bytes); a plain collision pointer parameter 109.
 // Best match-only recipe: none under 76. Needed: NONE in ECX only, flag in BL, source.collision spilled, not the flag.
+// Round 228 (m3 lane 6, fast with 0xd2bb0): the three triangle NONE stores chained 55; the whole body nested under the
+// availability test 99; that with an if/else flag (cleared in the else arm), the model result stored in `result` and
+// g_4687bc read into a local at the join 131 (312 bytes); the 0xbf9a0 result tested through a `bool const &` 53 and the
+// model-index field named as a `long *` for both of its uses 53 (same code each).
+// Roasted-Codes (#1523 comment, 2026-11-26; fast reduced-image scores): after 0x14ac60 matched with its compiled-out
+// `do {} while (false)`, that marker inside the arms instead of at the join (the notes have the join): after the
+// requery's assignments, in the excluded early-return arm, and in a new empty found-miss else arm, 53 each (286 B, the
+// body's code).
 // @retail 0x14b120
-bool function_14b120(s_surface_query_source source, void *surface)
+bool function_14b120(s_structure_collision_result const *collision, void *surface)
 {
-    byte result = false;
+    bool result = false;
     byte local_collision[0x5c];
     *(short *)(local_collision + 0x24) = NONE;
     if (!structure_bsp_collision_available())
         return false;
-    s_structure_collision_result const *collision = (s_structure_collision_result const *)source.collision;
     s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)surface;
     triangle->cluster_index = NONE;
     triangle->instance_index = NONE;
     *(long *)((byte *)triangle + 8) = NONE;
-    bool found = collision->type == 1 || collision->type == 3;
+    bool hit = collision->type == 1 || collision->type == 3;
     long object_index = *(long const *)((byte const *)collision + 0x40);
     if (object_index != NONE)
     {
         byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-        if (object[0xaa] == 6 && function_10a0b0(object_index) != 2)
-            return result;
-        if (!function_bf9a0(object_index, (long *)((byte *)triangle + 0xc),
-            (long *)((byte *)triangle + 0x10)))
+        bool excluded = object[0xaa] == 6 && function_10a0b0(object_index) != 2;
+        hit = false;
+        bool found = !excluded && function_bf9a0(object_index, (long *)((byte *)triangle + 0xc),
+            (long *)((byte *)triangle + 0x10));
+        if (!found)
         {
-            found = function_1697c0(0x4800005, &collision->point, g_4687bc, NONE, NONE,
-                (s_collision_result_1697c0 *)local_collision);
-            source.collision = local_collision;
-            collision = (s_structure_collision_result const *)source.collision;
+            if (!(excluded | found))
+            {
+                hit = function_1697c0(0x4800005, &collision->point, g_4687bc, NONE, NONE,
+                    (s_collision_result_1697c0 *)local_collision);
+                collision = (s_structure_collision_result const *)local_collision;
+            }
         }
         else
-        {
-            return function_14a8e0((s_structure_collision_result const *)source.collision,
-                *(long *)((byte *)triangle + 0xc), triangle);
-        }
+            result = function_14a8e0(collision, *(long *)((byte *)triangle + 0xc), triangle);
     }
-    if (found)
+    if (hit)
         result = structure_get_lightmap_triangle(collision, triangle);
     return result;
 }
@@ -485,284 +495,38 @@ struct s_16e1b0_list
 
 void function_16e1b0(long value, s_16e1b0_list const *list, long *unknown, long *range_index, long *offset);
 point3f *function_142700(transform4x3f const *matrix, point3f const *point, point3f *out);
-bool function_11e800(point3f const *a, point3f const *b, point3f const *c, point3f const *p, real *u, real *v);
+bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v);
 
 static inline bool structure_section_get_vertex(s_structure_section const *section, long index, point3f *point)
 {
 	s_structure_vertex_block const *block = &section->vertex_blocks[0];
 	point3f const *vertices = (point3f const *)(block->data + block->offset);
 
+	/* retail leaves the result unset on a miss: its three expanded calls share the
+	   flag's byte and only ever store true to it */
+	bool result;
 	if (vertices && index >= 0 && index < block->count)
 	{
 		*point = vertices[index];
-		return true;
+		result = true;
 	}
-	return false;
+	return result;
 }
-// MiniMax I (11-17): no lower score (172): clearing the definition once at its declaration and dropping the else
-// branch's clear measures 208 (726 bytes), so the definition's two clears are not what holds the prologue apart.
-// MiniMax H (11-13): no new form, no lower score (172): retail still saves ebx first and keeps the BSP global in ebx while this build keeps it in ebp and defers the ebp and esi saves, so the prologue's order and the frame's slot heights differ; the promoted 0x11e800 clone still hands its four pointers over in another register order (retail ecx, edx, eax, esi), and that callee lives in another file.
-// MiniMax I (11-11): no new form, no lower score (172): retail pushes ebx first and keeps the BSP pointer in ebx, we keep it in ebp and defer the ebp and esi pushes, and our frame's store slots sit one word lower than retail's; the callee's four argument registers (0x11e800) are outside this file.
-
-// MiniMax R (11-16): no new form, no lower score (172): retail pushes EBX first and keeps the BSP root in EBX with the section in its own home, where this build keeps the BSP in EBP and the section in EBX, and the frame's slot order follows that allocation; the permuter's six tries reach no variant under 172.
-// MiniMax D (11-14): no new form, no lower score (172): the frame 0x58 agrees, but the BSP global still sits in ebp where retail keeps it in ebx, and the prologue still pushes two registers where retail pushes three.
-// MiniMax G (11-13): no new form, no lower score (172): the BSP global sits in ebp where retail
-// keeps it in ebx, the prologue's push order and the frame's slot heights differ, and the 0x11e800
-// clone hands its four pointers over in another register order: BLOCKED-BY 0x11e800.
-// MiniMax H (11-12): no new form, no lower score (172): our prologue still keeps the BSP global in ebp and defers the ebp and esi pushes where retail pushes ebx first, and our zero constant still takes ebx where retail gives it to edi.
-// MiniMax H (11-11): no new form, no lower score (172); the BSP pointer still lands in EBP where retail keeps it in EBX, the frame's slots sit one word apart from retail's, and the four pointers of the 0x11e800 call are handed over in another register order, that callee being in another file.
-// MiniMax E (11-10, run 73): no new form, no lower score (172); retail pushes ebx first and keeps the BSP global in ebx where we keep it in ebp, and the promoted clone of 0x11e800 hands its four pointers over in another register order (retail ecx, edx, eax, esi; ours ecx, edx, esi, eax); that callee lives in another file.
-// MiniMax D (11-11): no new form, no lower score (172): the BSP pointer still lands in EBP where retail keeps it in EBX, and the body is still seven bytes longer than retail's 726.
-// MiniMax G (11-11): no new form, no lower score (172): the first difference is at +0x16, in the prologue - ours stores the lightmap index into [esp+0x30] and loads the BSP base into ebp, retail pushes ebx first and keeps the BSP base in ebx; the frame's slots agree (0x58) and the 0x11e800 callee's registers are in another file, so this stays BLOCKED-BY 0x11e800.
-// MiniMax D (11-06, run 49): no new form, no lower score (172); the promoted clone of function_11e800 still hands the four pointers to different registers (retail ecx, edx, eax, esi; ours ecx, edx, esi, eax); that callee lives in src/unknown_11cb00.cpp, not this lane's file.
-// MiniMax A (11-04): no new form, no lower score (172). What still differs: the promoted clone of
-// function_11e800 hands the four pointers to different registers. Retail calls it with
-// ECX=arg1, EDX=arg2, EAX=arg3, ESI=arg4; our build calls it with ECX=arg1, EDX=arg2, ESI=arg3,
-// EAX=arg4 (checked at our 0x407628 against retail's 0x14aebb). The assignment comes from the
-// callee's own body in src/unknown_11cb00.cpp (126 off retail), which is not this machine's file,
-// so the call site cannot be fixed from here: BLOCKED-BY 0x11e800.
-// Also still different: the BSP/section carriers and the plane/instance stack homes.
-// MiniMax E (11-07): no new form, no lower score; the BSP and section carriers and the range and
-// plane homes are unchanged, and the vertex block still waits on 0x11e800's registers.
-// MiniMax E (11-01): no new form, no lower score; the byte result set before the type branch gives
-// 197 and the range declared before the section 172 with identical code. Left: the BSP in EBX with the
-// section in its stack home, the rotated range/plane/instance homes and the 0x16e1b0 output homes.
-// MiniMax D (11-06): no new form, no lower score (172); the prologue still keeps the BSP in EBP and
-// the section in EBX where retail keeps the BSP in EBX and the section in its stack home, the range,
-// plane and instance homes are rotated and the 0x16e1b0 output homes and the vertex joins still
-// differ; BLOCKED-BY 0x11e800 (its v0/v1/v2 registers) and by 0x16e1b0, both in other files.
-// MiniMax C (11-14): no new form, no lower score (172): retail holds the BSP global in EBX and keeps the section in its stack
-// home, this build keeps the BSP in EBP, and retail's third point component is stored at [esp+0x34]; the permuter's 315 seconds
-// (six tries) found nothing below 166: BLOCKED-BY 0x11e800.
-// MiniMax C (11-15): no new form, no lower score (172): retail zeroes its result byte next to the section's dword home
-// ([esp+0x13] against [esp+0x14]) before the type branch, this build keeps the result in a register, and declaring the result
-// above the branch so the zeroing lands in the prologue measures 197, so the body stands. The BSP global still takes EBX in retail
-// and EBP here, and the section pointer still takes retail's stack home against this build's EDX.
-// MiniMax I (11-15): no new form, no lower score (172): the frame is retail's 0x58, retail keeps the BSP global in EBX with the section in a stack home while this build keeps the section in EBX and the BSP in EBP, and the range, the plane and the vertex-join homes still differ.
-// MiniMax S (11-15): no new form, no lower score (172): retail holds the BSP global in EBX and keeps the section in its stack home while this build keeps the BSP in EBP and the section in EDX, and the 0x11e800 call still takes its four pointers in another register order (the callee's own body is in src/unknown_11cb00.cpp): BLOCKED-BY 0x11e800.
-// score 172 (was 172): Frame 0x58 agrees; BSP/section carriers (ours keeps the section in EBX and
-// the BSP in EBP, retail the BSP in EBX with the section in its stack home), range/plane homes and
-// vertex joins remain. Retail never initialises its vertex flag (set only when a vertex exists,
-// tested only after the first vertex); that uninitialised success-only flag gives 165 (163 with
-// other declaration orders; 119 with an uninitialised definition), but it reads an uninitialised
-// flag and drops the checks on the second and third vertices, so HEAD's body stays.
-// Tried: output declarations reordered 185; outputs renamed 185; part index/unknown stores swapped
-// 185; bool result 197; success-only flag 235, with bool result 221; instance index at each use
-// 226/227/201; vertex loop with a break 287; inverted ternaries 165; surface range index at each use
-// 191; flag initialised false 232; early return without a section 127 (an epilogue retail lacks;
-// realignment only); BSP reads at use 217; conditional section selection 229; direct success returns
-// 243; instance reads at use 213; relative triangle-range counter 206; reference table before
-// traversal 221; instance case first 232; byte success result 185; result-controlled traversal 205;
-// reference table and result traversal 216; index-first/output-first fetch contracts 185/185;
-// filled-point return 185; native span inputs 238; actual validity publication 185; triangle query
-// into result 217; validity-byte name 185; read-only section 185; shared residency 203; first-fetch
-// validity 185; strip-input cursor 221; residency/first 203; residency/cursor 208; first/cursor 221;
-// all three 208; both invariant geometry tables on the byte-result body 241; byte vertex validity 185;
-// range index at use 199; cached range end 183 (below gate); later plane 211; native strip start 220;
-// external section source 191; active section reference 185; surface table before walk 205; source
-// and table 244; plane reads at use 225; collision record reference 185; long success/validity
-// 192/185; native range 211; native reference 225; native section 216; native BSP 272; native
-// collision 256; range and reference 218; section and range 227; collision and reference 248;
-// BSP/range/block references 185/185/185; native block value 330; vertex count/memory copy 185/185;
-// native strip-word input 257; range plus block references 185; failure accumulator bool/byte
-// 185/185; signed byte/word fetch result 185/185; negative-index guard first 211; index test before
-// data 208; failure plus early guard 211; failure accumulator plus signed-byte fetch 185; range/plane,
-// range/instance, plane/instance and all metadata reads at every use 225/217/226/223, with BSP also
-// read at every use 231/221/232/222; private point setter 230; dword index 258; both 256; dword fetch
-// result 185; result with setter/index/both 230/258/256; complete input point captured before the
-// shared setter 319; validity output pointer/reference/byte 185/185/185; predicate-produced bool/byte
-// 185/185; predicate byte with native block 185; Boolean/byte outputs with native block 185/185;
-// final failure bool/byte/short/long 182/182/192/194 (three-point best dropped); existing point setter
-// 231; cluster reads at use 216; setter/cluster 245; instance receiver at use 188; setter/instance 228;
-// both receivers 220; setter/both 251; native coordinate initializer 231; separate source/query points
-// with entry/default initialization byte 233/233, bool 222/222, CRT byte 233/233, bool 222/222;
-// eligible source-point return with section/block inputs and aggregate/CRT caller copies 266 each;
-// validity assigned only on failure with those four forms 192 each; native-byte geometry,
-// metadata/ordinal, query/triangle workspace and part-output lexical homes 185 each, all groups 185;
-// two-use collision discriminator, reused reference surface ordinal and readonly BSP/instance inputs,
-// all seven combinations 185 each; combined unsigned discriminator 185; part/residency/transform
-// provider inline contracts, singles, pairs, all and all with separate noinline declarations 185 each
-// (transform forms lose reduced controls 0x31590/0x168d60, also 0x23d030 without noinline); native/
-// const fetch source capture with aggregate/library publication 185 each, each with query memmove
-// 207; range declared before section 185; BSP declared last 186; range or BSP local renamed 185/185
-// (spill slots unchanged); section local renamed 185 (names move neither slots nor registers);
-// vertex fetches as one && chain with the triangle test 257 (677 bytes); vertex helper taking the
-// block, read once per triangle 238; vertex getter returning the point or NULL 255; nested ifs in
-// place of the continues 185 (same code), with the result in the loop test 221.
-// Round 380: geometry-join byte/signed-byte result with source-owned definition and
-// residency-owned section default subsets 208/172/216/217 each; original entry byte/bool
-// result with source-owned definition 195/207. Branch-owned definition null default
-// and geometry-join byte result 172 (733/726 bytes), plain confirmed; retained.
-// Frame 0x58 agrees; BSP/section residence, range/plane homes and vertex joins remain.
-// Round 384: strip receiver after readonly part lookup with original/readonly
-// strip/reference/both 201/201/201/201; each with the two-use native first-index snapshot
-// 230/230/230/230.
-// Original strip acquisition, native byte result and complete defined-failure body restored;
-// BSP/section and range/plane homes remain.
-// Round 249: Complete pointer/lower/upper eligibility exits in all six orders
-// 185/188/208/210/187/186; native bool/byte bounds predicates 254/254. Original
-// defined-failure helper and complete query restored; BSP/section homes remain.
-// Round 223: Signed/unsigned word masked-plane storage with original/reference-base/surface-base/both table selections 213/188/214/210/215/196/216/224. Original full-width plane, table selectors and defined vertex failures restored.
-// Round 165: actual instance-table predicate shared at both selections, crossed with
-// native byte fetch and the reused surface ordinal, 228 in all four forms; the same
-// four with a canonical Boolean query result 232 each. Predicate shortens the frame;
-// original long instance lifetime, helper, byte result and defined failures restored.
-// Geometry-join Boolean result 182 (726 bytes); native byte fetch 172; both 182;
-// initialized single-exit fetch 172, with Boolean result/byte fetch/both 182/172/182;
-// complete result/fetch graph with readonly section 182. Original helper and result restored.
-// Round 32 on branch-owned definition/result-at-join: all BSP observations 234;
-// all collision metadata observations 228; CRT query snapshot 172; BSP/metadata 231;
-// BSP/copy 234; metadata/copy 228; all 231, instance-first all 222. Original body restored.
-// Round 251: bounded vertex byte/signed-byte/word/unsigned-long ordinals
-// 259/259/259/172; each with a complete post-geometry range-end expression
-// 269/269/269/196. Original ordinal and bounds restored; frame/BSP/section and
-// defined vertex joins remain.
-// Round 387: BSP/section carriers and range/plane homes remain. Native fetch output/section/both
-// references 172 each; remaining index-output-section, output-index-section and section-output-
-// index contracts 172 each; output reference with index-first and both references with output-
-// first 172 each. Original query and complete defined-failure helper restored.
-// Round 387: Three further native fetch reference contracts, index-output-section with section
-// reference, output-index-section with point reference and section-output-index with both
-// references: 172 each. Eight new reference contracts total; three pointer-only order observations
-// are additional. Complete original query and defined-failure helper restored.
-// Round 393: native external cluster/instance/triangle references in seven subsets
-// 172 each; all with native surface reference 172. Original receivers and defined-failure body restored.
-// Round 228 on the branch-owned geometry join: filled-output pointer success with native
-// section/output references and index-first order, all eight contracts 172 each. Original
-// Boolean fetch, defined failures and caller roles restored; BSP/section residence remains.
-// Round 400: Existing vertex getter as a section member with bool/byte/word/long results
-// 172/172/172/172; as a vertex-block member
-// 172/172/172/172. Every defined failure and suppressed later fetch restored.
-// Round 185: Direct collision-point transform input with aggregate/library/overlap-safe/shared-
-// setter copies at entry 199/199/205/243; case-owned copies 251/251/257/296. Original in-place
-// transform, point capture, defined vertex failures, complete body and include set restored.
-// Round 187: Native byte-data/offset versus point-table fetch inputs, long/word count and
-// early/result-first eligibility, all eight 235. Original fetch contract and body restored.
-// Round 403: real triangle-reference cursor with readonly metadata/surface table/range
-// bound/vertex cursor combinations 210/210/211/193/213/210/213; complete graph
-// with Boolean result 224. Original traversal and defined-failure body restored.
-// Round 207: native point-value getter with bool/byte/long/dword validity outputs,
-// default-first result 284/284/278/278; eligibility-owned return 284/284/278/278.
-// Frames 0x68/0x6c and shorter code regress; original Boolean fetch and defined failures restored.
-// Round 426: captured instance key through publication with long/short/word/dword plane storage 232/180/197/232; Boolean results 242/187/194/242. Original collision observations and defined vertex failures restored.
-// Round 229: failure-only in/out validity on the original point-output helper, bool/byte/short/long
-// pointer outputs 172/172/172/172; references 172/172/172/172. Original helper, defined failures and query restored.
-// Round 185 (lane 3, fast): the 0x16e1b0 outputs declared part index, unknown, part offset 172
-// (same slots: retail's part offset/unknown/part index homes stay swapped); the BSP declared before
-// the point copy 172; the vertex helper forced inline 172; the three fetches as one && expression
-// 264 (681 bytes); `if (!section) return false;` 211 (726 bytes). Retail's skip after a missing
-// first vertex tests a flag no path initialises, so no defined-failure form reproduces it.
-// Round 61 (m3 lane 9, fast): retail's vertex flag (a byte set after each successful fetch, never cleared
-// and never initialised, tested only when the first fetch fails; 0x11e800 is called whatever the second and
-// third fetches gave) written as `if (get(v0)) found = true; else if (!found) continue; if (get(v1)) found =
-// true; if (get(v2)) found = true;`: with `bool found = false;` 232 (756 bytes; aligned 51 against 99: the
-// BSP takes EBX with retail's spill and the vertex block lines up), uninitialised 226 (aligned 50); with a
-// bool result 207/212 (aligned 49/46); result and flag declared at the top 246/229, a byte result at the top
-// 240/243; `definition = NULL` at its declaration 245, an uninitialised definition 257, with the
-// uninitialised flag 280; `unknown` renamed `a_unknown`/`z_unknown` 226/226 (names move no homes). Left on
-// the best flag form: the instance index in EBP (retail ECX, with the range in EBP), NONE held in EDX for
-// three compares, the 0x16e1b0 unknown/part-index homes and BLOCKED-BY 0x11e800 (its v0/v1/v2/point
-// registers). Any defined initial value adds a store retail lacks, and the flag is set in a test, so none of
-// these is kept.
-// Round 138 (m3 lane 5, fast; retail zeroes a byte at esp+0x13 and the definition in EDI at entry): `definition = NULL`
-// at its declaration with the byte result declared among the locals 209 (727 bytes); with the result declared first
-// 185 (726 bytes); with the BSP declared before the point 217; section before definition 209; a bool result 217.
-// Round 123 (m3 lane 7, fast; plain agrees): retail's vertex byte at esp+0x12 is one slot written on each
-// hit, tested only after the first miss and never initialised: the vertex getter's own result left unset on
-// a miss (`bool result; if (ok) { *point = ...; result = true; } return result;`), inlined once in the
-// `valid = valid && ...` loop and unrolled. With it the 66-instruction vertex block is exactly retail's:
-// alone 226 (751 bytes, aligned 40 against 75); with a bool result 212; with `definition = NULL` at its
-// declaration 219, bool 205; result, definition, section declared in that order after the instance index
-// 208 at 726 bytes (aligned 20; rsd/drs 208, dsr/sdr 137, srd 220); then unknown18 stored before
-// part_index 208 (aligned 16: the 0x16e1b0 output slots then as retail; the 22 other store orders worse).
-// On that: `unknown` renamed (7 names) 208; output declaration orders 208; `section != NULL` 208; range
-// declared first 208; declarations at the function top/after the BSP 220/220; result at the other entry
-// positions 220-221; field locals moved after the group 216-224; `!count` 208; section NULL as a statement
-// 208; permuter 198 (a volatile only). Left: VC keeps constant 0 in EBP (retail gives EBP to the range at the
-// join and tests with `test`), which shifts the positional score, and BLOCKED-BY 0x11e800's registers.
-// Round 216 (m3 lane 3, fast): a bool result declared first with definition and section NULL at their declarations
-// (no branch NULL stores) 197 (713 bytes); the section declared first, before the point copy 172 (same code); the byte
-// result cleared before the type branches 197 (742 bytes); the surface test written as one plane comparison (no
-// surface local) 201; the 0x16e1b0 call moved after the vertex fetches 282 (774 bytes). Body restored.
-// MiniMax E (11-08): no new form, no lower score: our frame's store slots are shifted (we store to esp+0x30 where retail stores to esp+0x34) and we do not push ebx first.
-// MiniMax E (11-09): no new form, no lower score: our frame's store slots are shifted (we store to esp+0x30 where retail stores to esp+0x34) and we do not push ebx first.
-// Round 82 (m3 lane 10, fast, control 172, aligned 99): the type tests as a switch with the instance case
-// second and the NULL definition in a default 217 (728 bytes); the unknown18 clear before the byte result's
-// declaration 172 (same code); the published instance index from the instance-index local 232 (720 bytes,
-// and callers 0xd47d0/0x14af40 lose their match: the convention moves); both reference/surface selections
-// tested on `definition == NULL` 228 (719 bytes); the strip indices indexed from the section at each fetch
-// (no pointer local) 221 (747 bytes).
-// MiniMax B (11-11): no new form, no lower score (172): our body is seven bytes longer than retail's 726;
-// retail pushes ebx first and keeps the BSP base in EBX with the section in its stack home, we keep the BSP
-// base in EBP and the section in EBX; retail's range, plane and instance homes sit one word higher than
-// ours, its three vertex fetches are unrolled where ours are a loop, its two 0x16e1b0 output homes are
-// swapped against ours, and the promoted clone of 0x11e800 takes its four pointers in another register order
-// (retail ecx, edx, eax, esi; ours ecx, edx, esi, eax), that callee living in another file.
-// MiniMax I (11-11): no new form, no lower score (172): the three 0x16e1b0 output homes follow the
-// call's argument positions (arg3 to esp+0x34, arg4 to esp+0x38, arg5 to esp+0x3c) and not the
-// declaration order (swapping the two output declarations is byte-identical); retail keeps the
-// always-zero output at esp+0x38 and the range index at esp+0x34, so its two homes are swapped
-// against ours, and its tail stores esp+0x34 into part_index and esp+0x38 into unknown18 where we
-// store them the other way round. Swapping the two arguments (with or without the two field
-// assignments) reproduces one side of the swap only, and the whole frame's other slots and the
-// ebx/ebp split differ as well.
-// MiniMax D (11-10): no new form, no lower score (172): the BSP pointer still lands in EBP where retail
-// keeps it in EBX, so the cluster pointer takes EDX here and EBP there, and the section, BSP and instance
-// slots sit one word apart; a const BSP pointer compiles the same code.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 172 (726 bytes against retail's 726); the difference is the frame's shape (our slots sit one word lower than retail's and we do not push ebx first) and the 0x11e800 callee's registers, which are outside this file.
-// MiniMax S (11-10): no new form, no lower score (172): retail pushes ebx first and keeps the BSP global in ebx, we keep it in ebp and defer the ebp and esi pushes, so the prologue order differs although the frame slots agree; our zero constant takes ebx where retail gives it to edi.
-// MiniMax R (11-10): no new form, no lower score (172): the result as a bool (182), the result declared first (212/197) and four orders of the prologue reads (172/172/223/172) all leave retail's push-ebx-first prologue and its BSP in EBX unreproduced.
-// MiniMax A (11-12): no new form, no lower score (172); retail pushes ebx first and keeps the BSP global in ebx while
-// this build keeps it in ebp and defers the ebp and esi pushes, so the prologue order differs although the frame's
-// slots agree, and 0x11e800's argument registers are decided by that callee's body in another file; the permuter
-// (300 s, annealed) was stopped by the run's time limit without a result.
-// MiniMax B (11-13): no new form, no lower score (172): retail pushes ebx first and keeps the BSP global in ebx with the section in a stack home, ours keeps the BSP in ebp and the section in a register; the promoted clone of 0x11e800 takes its four pointers in another register order (retail ecx, edx, eax, esi), that callee being in another file.
-// MiniMax A (11-14): no new form, no lower score (172): retail still keeps the BSP global in ebx
-// and pushes ebx first while this build keeps it in ebp and defers the ebp and esi pushes, and the
-// zero flag's frame slot is exchanged with the global's; the only spelling left is a declaration
-// order change (the bsp assignment before the point copy), which the rules ask to be reported
-// rather than made.
-// m3 lane 6 r181 (fast, control 172 = plain; aligned/register-masked 99/54): the vertex loop as `valid && vertex < 3` with
-// a plain assignment 273 (675 B: the loop is no longer unrolled); same code as the control: the vertex flag declared at
-// function scope beside the result and reset per triangle, the reference and surface selections as if/else statements.
-// Re-measured: the byte result declared first with `definition = NULL` at its declaration 185 (726 B, aligned 97/54; now
-// `push ebx` first, but section stays in EBX and the BSP in EBP where retail keeps the BSP in EBX and section in its home).
-// MiniMax S (11-16): no new form, no lower score (172): retail holds the BSP global in ebx and keeps the section in its stack home where this build keeps the BSP in ebp and the section in edx, and the 0x11e800 call still takes its four pointers in another register order (the callee's own body is in another file): BLOCKED-BY 0x11e800.
-// MiniMax C (11-16): no new form, no lower score (172): retail still holds the BSP global in ebx and keeps the section in its stack home where this build keeps the BSP in ebp and the section in edx, and the 0x11e800 call still takes its four pointers in another register order (the callee's own body is in another file): BLOCKED-BY 0x11e800.
-// MiniMax I (11-17): no new form, no lower score.
-// b8B (11-17) walk against retail, fast build on r836: fields, offsets, branch senses, loop shape and callees
-// agree (type 1 at 0x14acb5, type 3 at 0x14acee, loop 0x14ad82-0x14aee0, fill 0x14aef4); no behaviour error
-// found. Order differences, both measured above and not applied: retail zeroes the result byte at 0x14aca2,
-// before the type test's jne at 0x14acb3, and clears the definition once at 0x14ac9d with no clear in the type-1
-// block or the else path; ours does both after the type test. Retail returns the byte raw (0x14aee6, 0x14af28)
-// where ours adds test/setne; `bool result` measures 182 (726 bytes), not kept. Retail tests only the first
-// vertex's fetch (0x14ae25 reads a byte at esp+0x12 that no path initialises; 0x14ae1e/0x14ae63/0x14ae9a set it
-// to 1) and calls 0x11e800 at 0x14aebb whatever the second and third fetches gave, with stale vertices; ours
-// skips the triangle when any fetch fails (NULL data at 0x14adf6, bad strip index). `if (!get(v0)) continue;
-// get(v1); get(v2);` with a defined failure measures 182 (192 with a bool result); with the getter's result left
-// unset on a miss and a bool result 200 (731 bytes), its vertex block equals retail's in opcodes except the
-// stores at 0x14ae63/0x14ae9a (dropped as dead) and the swapped flag and result slots. The else path reads an
-// unset range at 0x14ad52, harmless (section NULL). The 0x16e1b0 homes and the 0x11e800 registers are unchanged:
-// BLOCKED-BY 0x11e800.
-// MiniMax S (11-17): no new form, no lower score (172): retail still holds the BSP global in ebx and pushes
-// ebx first while this build keeps the BSP in ebp and defers the ebp and esi pushes, and the 0x11e800 call
-// still takes its four pointers in another register order (retail ecx, edx, eax, esi), that callee's body
-// being in another file: BLOCKED-BY 0x11e800.
 // @retail 0x14ac60
 bool structure_get_lightmap_triangle(s_structure_collision_result const *collision, s_structure_lightmap_triangle *triangle)
 {
 	point3f point = collision->point;
+	bool result = false;
 	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
 	long surface_range_index = collision->surface_range_index;
 	long plane_index = collision->plane_index & 0x7fff;
-	long instance_index = collision->instance_index;
-	s_structure_instanced_geometry_definition *definition;
+	s_structure_instanced_geometry_definition *definition = NULL;
 	s_structure_section *section = NULL;
+	long instance_index = collision->instance_index;
 	s_structure_surface_range *range;
 
 	if (collision->type == 1)
 	{
-		definition = NULL;
 		range = &bsp->surface_ranges[surface_range_index];
 		s_structure_cluster_view *cluster = &bsp->clusters[range->cluster_index];
 
@@ -787,13 +551,13 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 			section = &definition->sections[0];
 		}
 	}
-
 	else
 	{
-		definition = NULL;
+		/* a statement the release build compiles out: retail keeps this arm's join as
+		   its own block (the range is re-read there for the paths that skip type 1) */
+		do {} while (false);
 	}
 
-	byte result = false;
 	triangle->unknown18 = 0;
 	if (section)
 	{
@@ -829,12 +593,12 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 			{
 				valid = valid && structure_section_get_vertex(section, indices[vertex], &vertices[vertex]);
 			}
-			if (valid && function_11e800(&vertices[0], &vertices[1], &vertices[2], &point, &triangle->u, &triangle->v))
+			if (valid && function_11e800(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{
 				triangle->part_offset = part_offset;
 				triangle->lightmap_part_index = reference->part_index;
-				triangle->part_index = part_index;
 				triangle->unknown18 = unknown;
+				triangle->part_index = part_index;
 				triangle->cluster_index = range->cluster_index;
 				triangle->instance_index = collision->instance_index;
 				result = true;
@@ -858,161 +622,8 @@ void function_23ac30(s_vertex_source_23ac30 const *source, long index,
 /* the collision record's object index, re-read at each use as retail does (no local copy) */
 #define COLLISION_OBJECT_14A8E0 (*(long *)((byte const *)collision + 0x40))
 
-// score 4 (was 4): the vertex-bounds read moved before the geometry-block call (retail reads it there
-// and spills it) and the lookup's address held in a named pointer (retail keeps it in ESI for the
-// second call); left: only 0x11e800's four argument registers (BLOCKED-BY 0x11e800, whose body decides
-// them: ours v0/v1/v2/point in eax/esi/edx/ecx, retail in eax/edx/ecx/esi).
-// Round 39 (lane 2): 0x11e800 declared (p, a, b, c, u, v), retail's setup order at this call read right to left, at
-// its definition, this file's declaration and both calls: 0 (plain; 0x11e800 129 -> 126, 0x14ac60 stays 172), not
-// kept because 0x11e800 is contributor code. Caller forms with 0x11e800 unchanged (fast): vertices + 1 and + 2 4; named
-// second and third vertex pointers 4; a named point pointer 4; named u and v pointers 4; a named result 4.
-// Earlier at 70: frame 0x58 and initial model/collision homes agree; bounds timing,
-// lookup-address reuse and triangle-test registers differ.
-// Earlier: with the part list read through its 0x48-byte range records and the part offset read
-// at each use, the model/collision registers (EBX/EDI swapped), lookup address (retail keeps it
-// in ESI for the second call) and BLOCKED-BY 0x11e800's argument registers differed.
-// with the part list read through its 0x48-byte range records and the part
-// offset read at each use, only the model/collision registers (EBX/EDI swapped), the lookup address
-// (retail keeps it in ESI for the second call) and BLOCKED-BY 0x11e800's argument registers differ.
-// Round 8 (lane 10): range-record list 95 (kept); part offset at each use 78 (kept); section groups
-// after the node search 208; bounds read at its use in the vertex call 274; separate local for the
-// second object lookup 78; lookup declared at the top 78; object lookup before the model 219;
-// diagnostic: the bounds read before the geometry-block call gives 9 (registers as retail; left
-// are the lookup address and 0x11e800's registers), held because it moves a one-use read.
-// Round 10 (lane 10): model lookup before the triangle resets 83; model and object lookups there 88;
-// point copied before the object re-read 78; section index local dropped 78 (same code).
-// Earlier: region code and node search match; retail reads the model's bounds before
-// the geometry-block call (that read moved there gives 143 with the section groups ahead of the node
-// search, but it moves a definition read ahead of a call), keeps the vertex cursor in EBX and the
-// mesh spilled, and BLOCKED-BY 0x11e800: its vertices/point registers (ours eax/esi/edx/ecx, retail
-// eax/edx/ecx/esi) come from the contributor's body. Round 94: bool result 237 (886 bytes); signed
-// count from sizeof (jle) 236; region pointer before the test with both 195; plus NONE-result node
-// search 181 (kept); node count >= test 262/206; section groups after the surface lookup 254/214/177
-// (swaps model and collision registers unless the bounds read moves too); for vertex loop 181; part
-// range fields at their uses 180.
-// Round 97: bounds before the geometry-block call with section groups before the node search 143
-// (only BLOCKED-BY 0x11e800 registers, slots and the vertex cursor follow), same with a renamed
-// section local 143 (names do not move slots), with a for vertex loop 143; bounds with the model
-// lookup 221, plus early section groups 214.
-// Frame 0x58 agrees; region scheduling and range/vertex homes remain. Split
-// region/transform receivers 236; early section groups 254; both 254; byte return with
-// split/groups/both 237/255/255; signed-byte result with split/groups 236/254.
-// region scheduling and model/range/vertex homes remain.
-// Region scheduling and model/range/vertex homes remain; staged region base
-// 236; library point copy 236; both 236; false result at first failure 242; read-only
-// reference/range 236/236; late false with reference 242; chained part resets 238.
-// 0x58 frame; region scheduling/model spill remain.
-// Retained mesh 258; unsigned node ordinal 240; masked plane snapshot 264;
-// native surface-table view 240; relative range ordinal 252.
-// Region scheduling and model/node storage still differ;
-// direct surface-group expression 240; byte success result 244; word section ordinal 247;
-// direct group and byte result 244; late bounds and byte result 236.
-// cached reference end 250; native strip start 244; no search sentinel 248;
-// shared point setter 238; positive parts scope 243; byte return 237.
-// Region base at each use 268; surface lookup name 236; local point name 236; triangle vertex name
-// 236; node/corner scalar names 236; node count at uses 236; native part-bound locals 236;
-// section field at early uses 236.
-// region scheduling and model/range/vertex homes remain. Fast trials: separate
-// NONE result 269; separate count result 262; unsigned candidate and NONE result 269; unsigned
-// candidate and count result 262; entry NONE-result lifetime 269; entry count-result lifetime 262;
-// node pointer search 270; bounded mismatch scan 236. All restored.
-// Model lookups at uses 298; refreshed model 284; read-only nodes 236; extraction-output lifetime 236;
-// strip cursor 242; read-only strip 236; output lifetime plus strip 242; model uses plus strip 300.
-// Cache inline/noinline, lookup inline/noinline, both inline/noinline, and
-// mixed inline/noinline pairs 236 each; all declaration metadata restored.
-// Safe signed transform count and direct region-record expression 236 each;
-// section/range/reference/index/parts storage names and combined signed-count homes 236 each.
-// Extraction-helper inline/noinline 236/236; unsigned/short/word vertex ordinal 236/248/248; initialized vertices/node/both 303/243/304. All helper declarations restored. Region schedule and model/range/vertex homes remain.
-// Native surface-group/range/both roots through reused byte offsets 269/241/300;
-// reference/group-reference/range-reference/all roots 247/294/265/329; all with bool result 320.
-// Bounds/node/part table fields at every use 284/236/243; bounds-node/bounds-part/node-part
-// graphs 258/286/243; all three/all three plus part-count field 239/239. All restored.
-// Round 212: complete native range mutable/const 193/193; native reference mutable/const
-// 194/194; both mutable/const 208/208; mesh field at every use 205; both const records with
-// mesh field observations 214. Original records, observations and protected interfaces restored.
-// DH round 189: Native lookup/extraction-array/node-output work-scope lifetimes, singles, pairs,
-// all and reversed all 181 each; all original producer/read phases restored.
-// Round 215: first transform in place 210; with model/section/both const views
-// 210/210/210; const object/mesh views 181/181; in-place with const mesh/all
-// four const views 210/210. Original input point, views and body restored.
-// Round 62: section groups read right after the surface lookup, as retail does 177 (kept; model
-// and collision swap EBX/EDI); after the node count/count test/nodes/sentinel 182/186/186/186;
-// with the stored section index replaced by the local 206; object lookup before the model 202.
-// Round 150: section test and geometry-block call in one condition 78; lookup pointer for the
-// second call only 78; region index named for its four uses 254; the matched siblings' lookup
-// pointer (`s_lookup *lookup_pointer = &lookup;` for both calls) 77 (retail's ESI reuse), and with
-// the diagnostic bounds read 4: left are only 0x11e800's argument registers (ours second/third/point
-// in esi/edx/ecx, retail edx/ecx/esi), so both forms wait on that contributor body.
-// Round 202: Native mesh node/strip/parts fields, seven combinations, and all with const receiver 78/78/78/78/78/78/78/78 fast.
-// Original executable source restored. Frame 0x58 agrees; model/collision roles, bounds acquisition, lookup-address reuse and triangle-test inputs remain.
-// Round 76: the bounds read moved down to just before the lookup 70 (kept: model/collision
-// take retail's EBX/EDI; left are the bounds read's place, the lookup-address reuse and
-// BLOCKED-BY 0x11e800's registers); the bounds read after the object re-read 77, after the
-// point copy/transform count 212, after the lookup initialize 105; const model/section/table
-// views 78; bounds declared with the model, assigned in place 78; after the kept change: the
-// surface lookup through an inline (lookup, position) helper 69, forced inline 262 (inlines
-// 0x1efd80); lookup declared at the top 70; lookup declared before the bounds read 70;
-// separate local for the transform object 70.
-// Round 194: shared first/second/both object acquisitions, node-matrix accessor alone,
-// either/both acquisitions with that accessor and shared headers with it 78 each.
-// Model/collision homes, bounds timing, lookup reuse and triangle-call inputs remain.
-// Round 209: Borrowed collision-point input with original/branch-owned point production, do/for vertex
-// loop 70/70/70/70; corresponding bounded short vertex ordinals 102/102/102/102. Original body
-// restored; bounds timing, lookup reuse and triangle-test registers remain.
-// Round 78: the work after the lookup nested under `if (lookup.initialize(...))` 70; the lookup
-// guard as `return result` 231; a const bounds pointer 70; the lookup and surface lookup in their
-// own block 70; section groups from the section index local 157. Diagnostic: the bounds read
-// before the geometry-block call still gives 9 (left: the lookup address, 0x11e800's registers).
-// Round 81: the region permutations through the existing 0xba690 call, which LTCG inlines here as
-// retail does (kept: identical code, its body no longer written out); with the bounds read before
-// the geometry-block call 9, plus the lookup pointer 4 (only BLOCKED-BY 0x11e800's argument
-// registers left, so neither form can be kept yet); lookup declared at the top 70; a region
-// index local 262.
-// Round 185 (lane 3, fast, diagnostic): the bounds read before the geometry-block call plus the
-// lookup pointer still give 4, all four 0x11e800 argument registers (ours second/third/point in
-// esi/edx/ecx, retail edx/ecx/esi), so BLOCKED-BY 0x11e800.
-// Round 61 (m3 lane 9, fast): the existing bounds read moved before the region test 88, before `if
-// (section_index == 0xff) goto done;` 15 (886 bytes; left: the read's home, the lookup-address reuse,
-// 0x11e800's registers), before the section pointer 223, before the region-list declarations (ahead of
-// 0xba690) 230, before the object lookup 78; the listed placement before the 0x12de70 test still gives 9.
-// Each moves a read ahead of calls (kept only with a match); BLOCKED-BY 0x11e800.
-// Earlier at 4 (was 70): the vertex-bounds read moved before the geometry-block call (retail reads it there
-// and spills it) and the lookup's address held in a named pointer (retail keeps it in ESI for the
-// second call); left: only 0x11e800's four argument registers (BLOCKED-BY 0x11e800, whose body decides
-// them: ours v0/v1/v2/point in eax/esi/edx/ecx, retail in eax/edx/ecx/esi).
-// R75: point address at call/before extraction 4/4; vertex base at call/through extraction 4/4; direct array
-// arithmetic 4; both input pointers through extraction 4; vertices before the reference loop 4; output-address locals 4.
-// Round 123 (m3 lane 7): listing re-read, still only 0x11e800's four argument registers; BLOCKED-BY 0x11e800.
-// Round 116 (fast): failed-test continue 4; late success result 58 (879 bytes); early success result 4;
-// vertex-node declaration before the array 4; index declaration after the vertex ordinal 6; counter
-// preincrement in that context 6; exact-count exit 7; direct success return 335 (822). Original body restored;
-// the four triangle-test argument registers remain BLOCKED-BY 0x11e800.
-// Round 210 (fast, diagnostic, reverted): 0x11e800 declared (p, a, b, c, u, v) still gives 0 (0x11e800 126, 0x14ac60
-// 172); all four differences are its argument registers. BLOCKED-BY 0x11e800 (contributor).
-// Round 216 (m3 lane 3): baseline listing still differs only in 0x11e800's four argument registers; BLOCKED-BY 0x11e800.
-// Round 96 (m3 lane 9): baseline listing still differs only in 0x11e800's four argument registers; BLOCKED-BY 0x11e800 (contributor).
-// Round 162 (m3 lane 6): HELD (needs the owner's OK): 0x11e800 declared (p, a, b, c, u, v), as retail's argument setup at both
-// calls implies (ecx, edx, eax, esi set in that order for c, b, a, p), with its definition, this declaration and both calls changed
-// together: plain check MATCH here, 0x11e800 129 -> 126, 0x14ac60 172 -> 172. The definition is a contributor's, so the code is back
-// to main and the full diff is in build/r162/held-14a8e0.patch.
-// Round 109 (m3 lane 16): listing re-read, still only 0x11e800's four argument registers; the held r162 reorder re-measured on the
-// current base (fast, restored at once): MATCH here, 0x11e800 129 -> 126, 0x14ac60 172 -> 172. Still HELD, BLOCKED-BY 0x11e800.
-// Round 173 (m3 lane 6): listing re-read (fast 4), still only 0x11e800's four argument registers; BLOCKED-BY 0x11e800.
-// Round 88 (m3 lane 13): baseline listing still differs only in 0x11e800's four argument registers (ours point/third/second/first
-// in ecx/edx/esi/eax, retail third/second/first/point in ecx/edx/eax/esi). HELD (needs the owner's OK): the r162 reorder, 0x11e800
-// declared (p, a, b, c, u, v) at its definition, this file's declaration and both calls, re-measured on the current base (fast,
-// restored at once): MATCH here, 0x11e800 129 -> 126, 0x14ac60 172 -> 172; the diff is in build/r88/held-14a8e0.patch.
-// BLOCKED-BY 0x11e800 (contributor).
-// Round 103 (m3 lane 10): listing re-read (fast 4), still only 0x11e800's four argument registers; BLOCKED-BY 0x11e800.
-// m3 lane 14 r99: listing re-read (fast 4), still only 0x11e800's four argument registers; BLOCKED-BY 0x11e800 (contributor).
-// m3 lane 16 r124: listing re-read (fast 4), still only 0x11e800's four argument registers. HELD (needs the owner's OK): the
-// (p, a, b, c, u, v) reorder re-measured (fast, restored at once): MATCH here, 0x11e800 129 -> 126, 0x14ac60 172 -> 172; the
-// diff is in build/r124/held-14a8e0.patch. BLOCKED-BY 0x11e800 (contributor).
-// Round 169 (m3 lane 7): listing re-read (fast 4), still only 0x11e800's four argument registers; BLOCKED-BY 0x11e800 (contributor).
-// M3 lane 8 r177: baseline listing (full build, 4) still differs only in 0x11e800's four argument registers (ours a/b/c/point
-// in eax/esi/edx/ecx, retail eax/edx/ecx/esi); 0x11e800 is still contributor code; BLOCKED-BY 0x11e800.
-// Round 194 (m3 lane 5): baseline listing (full build, 4) still differs only in 0x11e800's four argument registers;
-// 0x11e800 is still contributor code; BLOCKED-BY 0x11e800.
+// The vertex-bounds read sits before the geometry-block call (retail reads it there and spills it) and the lookup's
+// address is a named pointer (retail keeps it in ESI for the second call); matched once 0x11e800 took the point first.
 // @retail 0x14a8e0
 bool __stdcall function_14a8e0(s_structure_collision_result const *collision,
 	long model_index, s_structure_lightmap_triangle *triangle)
@@ -1099,7 +710,7 @@ bool __stdcall function_14a8e0(s_structure_collision_result const *collision,
 					bounds, &vertices[vertex], &vertex_node);
 				++vertex;
 			} while (vertex < 3);
-			if (function_11e800(&vertices[0], &vertices[1], &vertices[2], &point, &triangle->u, &triangle->v))
+			if (function_11e800(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{
 				triangle->unknown18 = NONE;
 				*(long *)((byte *)triangle + 8) = COLLISION_OBJECT_14A8E0;

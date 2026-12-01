@@ -512,309 +512,29 @@ bool function_1cb920(void *data, long mode)
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool other);
 
-// MiniMax R (11-17): no new form, no lower score (348): the first difference is still inside the inlined
-// request expansion, whose helper is src/unknown_1dacb0.cpp's and not this file's, so no form of this body
-// moves the score; the body stands.
-// MiniMax H (11-12): no new form, no lower score (348): the first difference is still the expansion of the
-// existing graph_resources_request (src/unknown_1dacb0.cpp), where retail does `add ebx, 0x34` for the
-// request's graph and reloads it into EBP lazily while ours keeps graph+0x34 in EBP, and that helper's body
-// is not mine to change.
-// MiniMax C (11-06): no new form, no lower score.
-// MiniMax H (11-04): no new form, no lower score; the two animation lookups' graph stays in ebx in retail and in ebp in ours, and its final mov al is not normalised there, both of which come from the inlined graph helpers rather than from the form of this body.
-// MiniMax D (run 37): no new form, no lower score; the permuter (15 minutes, --fast) spent all of
-// its time on the first build and never reached a search, and the forms of the earlier rounds leave
-// the body at 348, the graph reload and the request expansion's register use still differ from
-// retail's.
-// MiniMax E (11-11): no new form tried, no lower score (348): from +0x1de retail loads the graph into EBX
-// for `add ebx, 0x34` and reloads it into EBP lazily (first loop preheader, the next one, one failure
-// join) where ours keeps the graph in EBX and graph+0x34 in EBP, and the inheritance loop then keeps the
-// graph in EBP where ours reloads it per use; the graph and the mode-count pointer come from the inlined
-// graph helpers, so their register roles are not ours to make, and the body stands.
-// MiniMax D (11-14): no new form, no lower score (348): the graph pointer and the mode-count pointer still
-// change register between the two loops and retail's final success byte stays unnormalised, while the
-// request expansion is the inlined graph_resources_request from another lane's file; the permuter's 34 tries
-// over the reduced image found nothing below the 332 baseline.
-// score 348 (was 348): frame (12) and both query temporaries' homes agree since the request expansion became the
-// existing graph_resources_request (retail's 0x1ddd00 inlined). From +0x1de retail loads the graph into EBX for
-// `add ebx, 0x34` and reloads it into EBP lazily (first loop preheader, the next one, one failure join), where ours keeps
-// the graph in EBX and graph+0x34 in EBP; the inheritance loop then keeps the graph in EBP (ours reloads it per use) and
-// retail's final `mov al` is not normalised (ours `test al, al` / `setne al`).
-// Round 8 (lane 17, on the call): bool success 478; byte return type 478; `success != false` as the urgent argument
-// with no test 645; `return success != false;` 351; found-name locals type/class/mode 348 (same code).
-// Earlier 399: Frame eight versus twelve and independent hidden-result homes remain; request graph/name allocation still differs.
-// Aligned only 90 (round 27): retail packs the primary query's hidden result into the dead mode slot and gives
-// the fallback's its own frame dword (+0x18); ours packs both into the set slot. In the request expansions
-// retail holds &graph->mode_count in EBX and reloads the graph from its home (EBP), ours keeps the graph in EBP.
-// frame eight versus twelve; primary/fallback result homes entry +16/+16 versus retail +4/-4.
-
-// MiniMax B (11-11): no new form, no lower score (348): retail forms the +0x34 pointer with an add and keeps it in
-// EBX with the base in EBP, ours uses a lea into EBP with the base in EBX, and the two pointers pushed for the calls
-// that follow differ with them.
-// MiniMax H (11-10): no new form, no lower score (348): through +0x1de the bytes are retail's; the graph
-// pointer and the mode-count pointer still change register between the two loops, and retail's final
-// success byte stays unnormalised there while ours is normalised.
-// Earlier 399 (was 399): frame 8 versus 12 and hidden-result homes still differ.
-// Earlier: frame eight versus twelve and hidden query-result homes still differ.
-// Earlier: frame 8 versus 12 and hidden-result homes still differ.
-// frame 8 versus 12 and hidden-result homes still differ.
-// Byte success 403; fallback fields at use 551; request fields at use 639;
-// library record move 628; outer name-snapshot declarations 444. Byte success kept.
-// Round 303: graph after resolution 621; fallback snapshot order 544; request snapshot order 419;
-// signed byte success 403; explicit final failure 530. Hidden-result homes/frame still differ.
-// hidden-result homes and frame eight versus twelve remain; word success 533;
-// shared request guard 403; resource-array base 426; urgent-array base 508; both bases 599.
-// Request class/mode/type 399; fallback class/mode/type 544; inherited ordinal scope 403; inherited while 403; ordinary group inline 1794; request class/type/mode 399 kept; request mode/type/class 419; request type/mode/class 403.
-// Output mode/class/type receivers 399/435/420; mode-class/mode-type/class-type/all receivers
-// 435/420/435/435; all receivers after record copy 421.
-// Existing grouping-helper role orders mode/class/type/graph, graph/class/mode/type,
-// graph/type/class/mode and mode/graph/class/type 399 each; the same four leaf-helper
-// orders 399 each with the bool return contract (fast). Helpers and body restored.
-// Byte/signed-byte returns with byte or Boolean status 447/447/447/447; byte return with long/word
-// status 489/517; byte return plus group/leaf graph-last formals 447/447. Original Boolean return,
-// byte status, helper roles and class declaration restored; frame eight and hidden-result homes remain.
-// First/fallback/both native result-field copies 518/499/546; their immediate-index
-// forms 518/499/546; mutable result fields 546; shared query workspace 597. Frame remains eight in separate-copy forms.
-// Primary/fallback/both library result publication 415/431/483; name library copy 399;
-// complete library publication 483; unstreamed continue 399; leaf inline/automatic 1622/1622.
-// Round 148: Primary failure-first 584; inheritance/urgent bound snapshots 418/487; failure-first with
-// inheritance/urgent/both 567/556/555; both bounds 429; flags-first fallback guard 402. Bound-only locals fail
-// their exact-match requirement. Frame eight versus twelve and hidden-result homes remain.
-// Round 317: Primary/fallback/both const native query plus immediate test 415/431/483; both mutable 483; reused existing identifier 590; entry primary/fallback/both query declarations 590/571/590.
-// Round 373: byte/char/word/short flag formals 396/396/396/396; the same
-// widths with success before graph acquisition 396/396/396/396. Three-point
-// gains restored with the original long formal and class declaration.
-// Actual found-name record at group expansion: pointer/reference/value 616/616/567;
-// with urgent resource cursor 632/632/671; pointer plus resource base 619;
-// pointer plus cursor/base 756. All restored.
-// Round 190: direct urgent-resource fields 399; twice-used native resource index 399;
-// ordinary urgent while alone/with direct fields/with native index 399 each; earlier native
-// ordinal/resource declarations separately/together 399 each. Original helpers restored.
-// Round 251: Query-produced success at primary/alternate/both/fallback/primary+fallback/alternate+fallback/all 410/452/605/558/543/621/499; all with Boolean status 506. Original status assignments, hidden records and request expansions restored.
-// Round 367: Complementary failure in bool/byte/word/long 405/405/531/512; the same storage with
-// primary/alternate test producers 461/461/632/627. Original status, query publications and requests
-// restored.
-// Round 224: ordered five-request tuple/name tables, mutable/const with byte status
-// 1320/1177/1320/1177; Boolean status 1325/1182/1325/1182 (fast). Extra table storage
-// and rolled request expansions regress; original helper and status restored.
-// Round 170: Primary/alternate/both native resolved-input records, mutable then const, both library and
-// both aggregate copies 603/508/644/603/508/644/644/619. Original queries and input observations restored.
-// Round 231: unsigned mode/class/type identifier pairs across fallback and request phases,
-// all seven subsets 399 each; all immutable identifiers 399. Original signed domains,
-// native query publications, request helpers and complete executable body restored.
-// Round 164: resolver/query/fallback inline-contract subsets and real dword flags 399 each;
-// set/mode/class-type/all-key/options/output/all-formal names 399 each, with existing
-// status and identifier roles 399. All sixteen preserve frame eight and both 0x40 LEAs; restored.
-// Round 261: grouping/leaf/both native graph-reference contracts 399 each; read-only
-// lookup entry alone/with each/both contracts 399 each; all with urgent while 399. All restored.
-// Round 280: Urgent-helper entries/index/resource role-name subsets all 399; all with outer source/graph-
-// ordinal names 399. Original helper locals, native queries and request graph restored.
-// Round 188: Ordered fallback-query table diagnostics: mutable/index, mutable/cursor, const/index, const/cursor with byte success 619/622/619/622; Boolean success 630/645/630/645. All native record arrays fail the exact-match requirement and are removed; original queries and helpers restored.
-// Round 193: Success false after resolution/name copy/primary query: byte 457/457/460, bool 507/507/510;
-// signed byte after resolution/query 457/460. Late status collapses the frame to four, away from retail
-// twelve; original byte lifetime and hidden query homes restored.
-// DL200: Target member stdcall/fastcall contracts with direct/shared existing query identifiers
-// 399/399/399/399; cdecl 402/402 with six new reduced matched-control losses; native word return
-// 445/445 with two losses. All rejected. Original Boolean method contract, class declaration, byte
-// status, both native hidden query publications and existing request helpers restored. Frame eight
-// versus twelve remains; retail ends ret 0x18.
-// Lane 18 round 6: positions agree to index 235 (33 differences); then retail's first request expansion reloads
-// the graph into EBP from its stack home at each loop preheader and failure join (`jmp` over `mov ebp, [esp+0x14]`)
-// and offsets EBX in place (`add ebx, 0x34`), where ours keeps the graph in EBP: 3 and later 7 instructions of
-// drift. Retail's fourth frame dword is the fallback query's return temporary (the primary's reuses a dead
-// parameter slot). Found names declared mode/class/type 419; type/class/mode 403 (loads in retail's order, graph
-// then kept in EBX with graph+0x34 in EBP); fallback query through the existing animation_id local 399 (same
-// code); graph pointer declared const 399 (same code); type/class/mode with a named inherited graph 403.
-// DL209: Returned graph reference with whole input/found/result record-view subsets 0-7: 399 each.
-// Original receiver and all records restored.
-// Round 27 (lane 14): fallback query through the existing animation_id 399 (same code); bool success 447;
-// primary/both queries through animation_id 399/399 (same code, copy propagated); fallback into a block-scope
-// initialized local 414 (temps still share the set slot).
-// Round 12 (lane 18): retail's expansion reads the function's own spilled graph (reloaded from its home at each
-// loop preheader and in the inheritance loop's EBP), ours a separate register copy (EBX) that the inheritance loop
-// then reloads per use. 1-7 unused initialised locals at the top and 1-4 before the request 348 each (no numbering
-// tie); the request given a fresh graph_get() 633 (callers lose); the request declaration marked __forceinline 348;
-// `return success != false;` 351 (re-measured); success declared before the graph 348; `if (success != false)` 348;
-// a block-local copy of the graph passed to the request 348; the found names passed as indexed fields 348.
-// Round 123 (lane 6, fast): the request as a call of the existing 0x1ddd00 (our LTCG keeps it out of line, also
-// with a __forceinline declaration in this file or with bool success) 1896/1896/1902 (469 bytes; 0x1cccd0 then
-// differs too); the primary lookup's test inverted (fallback arm first, success in the else) 567 (1766 bytes);
-// the found set stored after success 350.
-// Round 319: Request-boundary native found-name values mutable/const/assigned 504/504/504; scalar request orders mode-class-type/mode-type-class/class-mode-type/class-type-mode/type-mode-class 390/390/353/352/350. Original queries, graph, helper expansion and body restored.
-// M310: Uniform graph owner observations through existing member/direct tag producers, byte/bool status and native completed success/failure [744, 716, 737, 716, 744, 716, 737, 716]. Original body restored.
-// DL240: Shared-request graph const-reference with mode/class/type reference masks 0..7:
-// 348/588/722/681/608/697/663/674; name-reference forms also regress other users. Both original
-// declarations and all executable source restored. Frame twelve agrees; graph/request register
-// homes and final byte normalization remain.
-// DL243: Corrected shared expansion with primary/alternate/fallback query-produced success subsets
-// 1..7 and all Boolean: 506/616/592/547/525/608/590/587. Earlier result trials had frame eight;
-// these disturb the now-matching prefix. Shared-request canonical urgent/other byte-bool/bool-
-// byte/byte-byte/word-bool/bool-word/word-word/long-bool/bool-long:
-// 348/382/382/348/382/382/348/382. Original entire body and both Boolean declarations restored;
-// frame twelve agrees, graph/request homes and final byte normalization remain.
-// Round 370: Corrected twelve-byte shared expansion, native byte/char/word/short flag
-// formals with byte status 357/357/357/357; Boolean status 481/481/481/481.
-// Both declarations and original body restored; graph/base request allocation and byte return remain.
-// DL245: Frame twelve and original lookup prefix required; graph/name acquisition, destructive graph offset and final byte normalization remain. Request branch returns in byte/bool/short/long status 643/643/624/621; canonical completion returns 668/668/653/657. Retiring status disturbs the agreeing prefix; original query/status/request graph restored.
-// Round 372: common fallback-success publication with one failed-search exit, byte/bool/word/long,
-// then common primary/alternate output test as well: 607/612/630/631/679/672/649/649.
-// Original query/status/request graph restored; graph/base homes and byte normalization remain.
-// DL248 (reduced): Guarded request urgent input from actual canonical success: byte/bool/char/word
-// implicit, then equality to true [619, 478, 619, 640, 619, 638, 619, 638]. original
-// query/status/request graph restored. Original shared request API with coherent
-// outer/outer-middle/outer-leaf/all provider inline contracts [1788, 1579, 1788, 348]. Frame twelve
-// agrees; graph/base request homes and final byte normalization remain. NOT kept: Guarded canonical
-// urgent forms regress; coherent original-provider partial inline expansions regress or break users,
-// while all three providers inline to the unchanged 348 score and extent with no higher control scores.
-// No source form gains; every body and temporary inline declaration is restored. Original executable
-// source restored.
-// P293: Recovered twelve-byte request graph, native primary/alternate/both query-result ownership with
-// byte then Boolean success, both mutable with byte/Boolean: 387/402/491/508/518/548/491/548. Original
-// complete body and helpers restored; no qualifying gain.
-// DL251: Byte return with byte/bool/word/long status, char return with byte/bool/word status, then
-// native bool return with bool status on the twelve-byte expansion; NOT kept: all regress;
-// original graph/name ownership and return normalization remain: 478/478/564/556/478/478/564/478.
-// Original complete source restored; no eligible gain.
-// B389: One failed-request edge to the sole exit, byte/char/bool/word/short/dword/long/int
-// success domains: 348/348/478/545/545/496/496/496. Original byte guard and body restored;
-// destructive graph-base/reload ownership and low-byte return remain.
-// DL253: Original resource API with coherent force-inline outer/middle/leaf subsets 1/2/4/3/5/6/7,
-// then all with Boolean status: 1788/1887/1895/1579/1788/1895/348/478. Full expansion reproduces
-// the original graph/base homes and still loses eight matches; all forms regress other users.
-// NOT kept: all original provider declarations, shared expansion call and complete body restored.
-// B399: Graph-object reference on the retained twelve-byte shared expansion, with complete
-// input/found/result reference-view subsets 0/1/2/4/3/5/6/7: 348 each. NOT kept: unmatched
-// parameter aliases supply no graph/base recovery. Original entire body restored; graph/request
-// homes and final byte normalization remain.
-// B406: Retained actual fallback pointer with common test-produced byte/bool/short/long
-// status 635/640/593/602; conditional common success 643/648/614/613. All regress;
-// original fallback stores, graph/request homes, byte status and complete body restored.
-// B410: Actual fallback output-name results, long/dword scalar families with unconditional/
-// success-guarded publication 667/659/667/659; native record with aggregate/field publication
-// and both guards 665/679/647/665. NOT kept: one-use captures/native value copies and
-// nonretail publication/frame/extent; original outputs, shared request call and body restored.
-// P303: Corrected twelve-byte expansion, fallback mode/class/type fields uniformly at use,
-// subsets 1/2/4/3/5/6/7: 542/535/540/534/535/536/534; all with Boolean success 531.
-// NOT kept: every form regresses and disturbs the agreeing prefix; original snapshots and body restored.
-// M346: Ordered fallback availability owned immediately before each test, original success
-// stores retained, bool/byte/char/signed-char/short/word/int/long: 348 each. All retain
-// frame twelve and 1782/1761 bytes; graph/base homes and return normalization remain. Restored.
-// M354: Failure-owned fallback continuations, first-three subsets and all four:
-// 433/396/534/375/432/396/534/532. NOT kept: alternate branch ownership misses native request allocation.
-// M356: Persistent fallback type/class/mode field references, seven subsets,
-// then all mutable: 540/535/542/536/535/534/534/534. NOT kept: all regress;
-// original snapshots and complete body restored. Request graph/base homes remain.
-// DH336: Name/primary/alternate library publication on the twelve-byte shared
-// request graph, original output-index tests: 587/385/386/590/590/492/597/617.
-// Original complete body restored; graph-base/reload homes and byte normalization remain.
-// DL259: Primary success enters the sole request/return completion,
-// byte/bool/char/signed-char/short/word/int/long: 348/478/348/348/545/545/496/496.
-// NOT kept: no native graph/base or return-byte repair; original complete body restored.
-// J257: Two-use permission payload at entry/after primary and in native cold failure, with canonical Boolean return controls:
-// 642/640/640/640/545/544/632/632/587/642/478. NOT kept: all eleven regress; cold flag payload and canonical Boolean result fail to recover native graph/base ownership; Boolean graphs increase extent. Matched callers regress in 5 trials, up to 8 losses.
-// Original executable source restored; allocation gaps remain.
-// Y591: Status after found publication/primary query on the twelve-byte expansion,
-// each byte/bool/short/long: 392/520/570/523/397/525/574/527. NOT kept: no native graph/base
-// repair; original status lifetime, queries, request expansion and body restored.
-// DL261: Actual shared-request full-word identifier formal domains, seven subsets then Boolean success result: 348/348/348/348/348/348/348/478.
-// NOT kept: no exact native form; original complete body and all temporary contracts/types restored.
-// F385: Paired alternate/fallback policy extraction in bool/byte/short/long at entry
-// 592/592/600/536; after primary query 575/575/588/583. NOT kept: policy residence
-// misses native query/request homes; original parameters, byte status and complete body restored.
-// B444: Resolved request inputs in existing mode/class/type formals, seven subsets
-// then all in class/mode/type load order: 396/358/396/354/396/359/396/362. NOT kept: one-consumer field
-// captures miss byte equality and disturb query homes; original entire body restored.
-// B446: Late completed lookup truth, request guard and sole return, bool/byte/char/
-// signed-char/short/word/int/long: 645/640/640/640/629/629/615/615. NOT kept: changed result lifetimes
-// disturb the agreeing lookup prefix and native request homes; original complete body restored.
-// AC554: Complete fallback INPUT-name record via native/readonly initialization, assignment,
-// library copy, field/readonly-field initialization and entry declaration with assignment/copy:
-// 498/498/498/498/560/560/498/498. NOT kept: no exact record-ownership repair; original body restored.
-// DL267: Complete sorted-block declaration, then actual graph/mode/class block receivers, subsets 1/2/4/3/5/6/7, then all with Boolean success: 348/348/348/348/348/348/348/348/478.
-// NOT kept: no byte match or eligible native repair; original executable source restored.
-// DL272: Repeated fallback input names in original same-role formals, seven subsets then all with Boolean success; native graph-base/reload homes and byte normalization remain. Scores 348/357/355/357/355/357/357/482.
-// NOT kept: no byte match or eligible native repair; original executable source restored.
-// DL274: Two-use permission mask after resolution/after found publication, dword/byte/word/long: 639/639/515/515/509/509/639/639.
-// NOT kept: native graph/base reload and byte normalization remain; no eligible byte match or native repair.
-// Original complete executable source restored.
-// DH382: Saved graph receivers for paired animation queries/fallback queries/separate
-// query phases/complete lookup phase, byte then Boolean status: 348/348/348/348/478/478/478/478.
-// NOT kept: aliases give no native graph-base/reload repair, Boolean status lengthens;
-// original entire body and byte return producer restored.
-// b3F (11-06) statement walk against retail, no behaviour difference found: through +0x1de the bytes are identical
-// (graph from [this+0x68] & 0xffff, names_resolve, *found = *names, primary lookup, the flags & 2 set 0x400000c retry
-// with found->set, the flags & 4 five-step default-name chain with its found-field stores); the request tail is
-// the same opcode sequence with the same immediates (mode 0x14, class 0x14, type 0x34 sorted-array lookups, urgent
-// loop only, five default groups, then the inheritance loop with count [+0x4c], array [+0x50] stride 0x20, index
-// [+4]); only register homes differ. Retail's final `mov al, [esp+0x13]` is not normalised (0x1ccac3), which is a
-// bool-typed success; `bool success` reproduces that tail but scores 478 (graph in EBP, &mode_count recomputed per
-// group instead of retail's EBX copy), so `byte` stays. Retail also splits the roles: main graph in EBP with
-// &mode_count in EBX for the first five groups, then graph in EBX and &mode_count in EBP in the inheritance loop.
-// P440: Success-owned fallback completion scopes, first-three subsets then all four nonterminal successes: 348/348/348/348/348/348/348/348.
-// NOT kept: Native graph/base reloads and final return-byte normalization remain. Original complete body restored.
-// P459: Immutable fallback type/class/mode snapshots, seven subsets and complete fixed graph receiver on the twelve-byte expansion:
-// 348/348/348/348/348/348/348/348. NOT kept: native destructive graph-base/reload ownership and byte normalization remain; original complete body restored.
-// T107: Paired alternate/fallback permission results after resolution or found copy,
-// bool/byte/short/long: 592/592/600/536 at both boundaries. NOT kept: all regress;
-// wider forms also lose seven matched callers. Original full body restored.
-// P497: Actual serial fallback/request mode/class/type locals, seven subsets then all with Boolean success: 390/356/353/394/391/356/394/487.
-// NOT kept: graph/base ownership and byte normalization remain, some forms disturb the exact prefix and Boolean status lengthens; original complete body and provider call restored.
-// P504: Original input/found names, mode/class/type/set/options and output identifier formal bindings
-// independently immutable: 348/348/348/348/348/348/348/348. NOT kept: All eight tie 348 at 1782 bytes. Native
-// destructive graph-base/lazy-reload ownership and final return-byte normalization remain. Original method
-// formals, original shared request expansion and complete executable body restored. Original complete executable
-// body restored.
-// P512: Primary-failure subtree on the twelve-byte shared expansion, byte/char/signed-char/
-// bool/word/short/int/long success: 567/567/567/594/601/601/598/598. NOT kept: native destructive graph-base/lazy
-// reload ownership and return-byte normalization remain; original full body restored.
-// P514: Independent binary-enum presence at primary/alternate-permission/alternate-index
-// and the five original fallback queries: eight 348 at 1782 bytes. NOT kept: native
-// destructive graph-base/reload homes and byte normalization remain; original full body restored.
-// P517: Complete lazy fallback admission after alternate lookup, allowed/blocked bool/byte/short/long
-// results; 348/348/348/348/348/348/348/348.
-// NOT kept: no exact or qualifying native-shape gain; original executable body restored.
-// P525: Actual urgent-resource count, inheritance count and inherited graph-index
-// full-width signed storage, seven graphs then complete int units: eight 348.
-// NOT kept: native destructive graph/base reloads and return-byte normalization remain; original shared records and complete body restored.
-// P527: Late request mode/class/type/all actual field-lvalue references, mutable then readonly:
-// 348/348/348/348/348/348/348/348. NOT kept: no destructive graph/base or byte-return repair;
-// original request arguments, fallback snapshots and complete executable body restored.
-// P531: Two-field default-name chains in both orders, then all six three-field
-// chains: 350/348/350/351/351/350/350/348. NOT kept: native destructive graph/base
-// reloads and return-byte normalization remain; some forms disturb the agreeing
-// lookup prefix. Original separate stores and complete executable body restored.
-// P534: Ordinary-inline caller metadata for sorted/cache/fallback leaves, seven subsets,
-// then complete metadata with equality-to-true completion: 348/348/348/348/348/348/348/352. NOT kept: no native
-// destructive graph/base or lazy-reload repair; original complete body and declarations restored.
-// P545: Standard typed name forward/backward copies, primary/alternate hidden-result
-// forward/backward copies and name representation forward/backward copies:
-// 586/587/611/612/591/592/586/587. NOT kept: native graph/base reloads and byte
-// return remain; query copies disturb the agreeing prefix. Original complete body restored.
-// MiniMax C (11-15): no new form, no lower score (348): retail's destructive graph-base reloads and its final
-// return-byte normalization are still the whole difference, and this body only calls the graph lookup that owns the
-// name record (src/unknown_1dacb0.cpp), which this lane may not edit, so the local spellings cannot move them.
-// P558: Deep fallback negative-continuation masks 8..14, then all five query predicates at mask 31:
-// 362/433/396/533/375/431/394/532. NOT kept: no native graph/base or return equality; original complete
-// fallback chain, query snapshots, byte status, request producer and full body restored.
-// P570: Provisional fallback truth before ordered queries, terminal failure clears it,
-// original success merges afterward; byte/char/signed-char/bool/word/short/long/dword:
-// 643/643/643/643/643/643/643/643. NOT kept: matching lookup prefix and request graph/base
-// homes regress; original success stores, shared request call and complete body restored.
-// P587: Eight independent original graph-pointer identities on the recovered twelve-byte
-// query frame: eight 348 at 1782 bytes. NOT kept: no native destructive graph-base,
-// lazy graph reload or byte-return repair; original complete body restored.
-// P594: Primary-failure-only false default with original success publications, byte/char/
-// signed-char/bool/word/short/long/dword: 400/400/400/528/575/575/528/528. NOT kept: no exact graph/base or
-// byte-return repair; original entry default, all queries and complete body restored.
+/* looks an animation up by its resolved names, then with any set and then with the default names, and requests
+   the resources of the one it finds */
+// The first lookup's four names are read into locals in the fallback chain's order (type, class, mode) and then the
+// set, and the status is a bool (retail returns the byte as it was stored, 0x1ccac3). The locals put four more
+// values in the entry block than passing the fields does, and that ranks the two found-name pointers (EBX, EBP)
+// above the inner results of the inheritance loop, 123 against 108 (107 without the locals). Retail's request
+// follows from that order: graph + 0x34 formed in place in EBX and the graph loaded into EBP at each loop.
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_type_709360 *result)
 {
 	s_graph_tag *graph = graph_get();
-	byte success = false;
+	bool success = false;
 
 	names_resolve(names, mode, weapon_class, weapon_type, set);
 	*found = *names;
-	*result = graph->animation_get(names->mode, names->weapon_class, names->weapon_type, names->set,
+
+	long resolved_weapon_type = names->weapon_type;
+	long resolved_weapon_class = names->weapon_class;
+	long resolved_mode = names->mode;
+	long resolved_set = names->set;
+
+	*result = graph->animation_get(resolved_mode, resolved_weapon_class, resolved_weapon_type, resolved_set,
 		&found->mode, &found->weapon_class, &found->weapon_type);
 	if (result->index != NONE)
 	{
@@ -1051,6 +771,11 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 	}
 }
 
+// MiniMax H (11-19): no new form, no lower score (210): the two id slots are still the other way round (retail keeps the transition id at frame+0x14 and the animation id at frame+0x18) and the blend-query byte is still computed after the 0xe6800 call where retail computes it before; the forms that align more instructions all raise the positional score.
+// MiniMax H (11-18): no new form, no lower score (210): the two id slots are still the other way round (retail keeps
+// the transition id at frame+0x14/0x16 with its stores in the block and the animation id at frame+0x18/0x1a with its
+// stores at the entry), the blend-query byte is still computed after the 0xe6800 call where retail computes it before,
+// and the set() call's fourth argument still differs; the 0xe6800 call's body is in another file.
 // MiniMax E (11-17): no new form, no lower score (210): the two id slots are still swapped (retail keeps the animation id at frame+0x18/0x1a with its -1 stores at the entry and the transition id at frame+0x14/0x16 with its stores in the block); four declaration and scope orderings measured at 210 or 211, and moving the transition id to function scope gives retail's slots but leaves its constructor at the entry (353).
 // MiniMax E (11-15): no form kept. The permuter's best variant (195, same in both images) swaps the first and
 // fourth arguments of the transition channel's set() call, which would put the animation set name into the
@@ -1062,13 +787,14 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 // name in ebp, ours reloads it from a stack slot).
 // MiniMax h (11-04): no lower score; a block around the lookup leaves the id homes swapped (retail animation id 0x18, transition id 0x14).
 // MiniMax S (11-16): no new form, no lower score (210); the permuter's only lower form swaps the first and fourth arguments of the channels[2].set call, which retail does not do (retail passes the state's graph tag in ecx and the set name in ebp), so it is not kept; passing the set parameter instead of names.set measures 223, the third parameter 221, and naming the third and fourth parameters the other way round 214.
+// MiniMax B (11-18): no new form, no lower score (210): the transition id still sits at frame+0x08 where retail keeps it at frame+0x04 with its stores in the block; hoisting it to function scope in either order (357 and 359), an aggregate of the two ids (368) and a two-element array (361) all score worse because the hoist changes the register allocation, and the blend byte's residency across the 0xe6800 call follows that callee's file.
 // score 210 (was 210): Frame 0x38 and result/prior-loop bytes agree; the two id slots are swapped: retail keeps the
 // transition id at frame+0x04/0x06 with its -1 stores at the block entry and the animation id at frame+0x08/0x0a
 // with its -1 stores at the function entry, ours is the reverse. Moving the transition id to function scope gives
 // retail's slots but leaves its constructor at the entry (353); re-initialising it in the block adds the
 // block-entry stores but the entry constructor stays (353); no C++ scoping gives both. Blend-query lifetime
 // (retail keeps the blend byte in memory across 0xe6800) and the result/loop byte homes also differ.
-// score 210 (was 210): Frame 0x38 and result/prior-loop bytes agree; ID homes and blend-query lifetime still differ.
+// Earlier 210 (was 210): Frame 0x38 and result/prior-loop bytes agree; ID homes and blend-query lifetime still differ.
 // Round 15: inline channel query 210; early success with separate name comparisons 256; separate comparisons
 // with late success 265; bitwise separate comparisons 256; inline transition-find 210 (callee still matched);
 // fraction clamp workspace 287; signed-byte result 210; primary-ID lexical rename 210. Original body restored.
@@ -1218,10 +944,100 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 // (declaring the transition id first at the top was screened before and gave 342-344), and retail keeps the
 // blend byte in memory across the 0xe6800 call while ours keeps it in a register, because the build knows
 // that callee's clobbers; that callee's file is not this lane's to edit.
+// MiniMax I (11-17): no new form, no lower score (210): the only difference left is the order of the two ids in
+// the frame - this build puts the animation id at esp+0x14 and the transition id at esp+0x18, retail puts the
+// transition id at esp+0x14 and the animation id at esp+0x18 - while both ids' -1 stores, the lookup's out-parameter
+// and the blend id's home agree; declaring the transition id at the function scope measures 357 (the fraction then
+// takes esp+0x14), with the same re-init 250, and the transition id declared after the animation id measures 250.
+// M3 lane 8 r183 (fast with the nine callers, 0x1ccda0 and 0x1cc3f0, control 210): transition_find's blend output as `bool &`
+// (declaration, definition and call; 0x1ccda0 still matched) 210; the transition id read through a const reference at the
+// channel test 210; the 0x200 test with its arms swapped 214 (1133 B); the fraction declared where first set 210; the
+// transition set declared at its initialisation 210. Diagnostic: the channel test's id use dropped 337 (1116 B): the id
+// then stays in memory, but the id slots stay swapped and the set still does not take EBP. All restored.
+// Completed transition ID copied at admission, before clear or after start 210/210/210.
+// Completed primary ID copied at lookup return alone or with those transition
+// copies 210/210/210/210. Primary copy before clear with transition copy at
+// admission 210. All leave the ID slots and blend lifetime where they were.
+// Lookup inputs from the set, mode, weapon fields or all name fields 210/210/210/210;
+// resolved set or resolved mode and set at lookup return 210/210; complete record lookup with
+// early resolved set 210; early set under split lookup admission 210. NOT kept: all forms
+// tie with the primary and transition ID homes exchanged.
+// M3 lane 1 r122 (fast with 0x1ccda0, 0x1cccd0, 0x1ccae0, 0x10f430, 0x1cb410; aligned counts in brackets, the kept body
+// [103]; nothing kept: every form below is closer when aligned and further by position). The set parameter refreshed
+// from names.set in the block and used at the three later places 210 (same code); the channel byte held in the blend
+// variable 210 (same code); both 210; the set parameter at the three later uses re-measured 277 [99] (1133 bytes;
+// callers 0x10f430 80, 0x10fd40 13, 0x119650 8, 0x118510 2, 0x1ccae0 2). Lead A (round 64's form rebuilt): bool
+// result, `result = true;` as the first statement after channel_start, `if (!result && (state_flags & 4)) result =
+// true; if (result) {...}` and three name-change bools joined with `||` after the store 249 [51] (1140 bytes, first
+// +0xb1: the two id homes, the memory transition id and the set in EBP are then retail's); A with the request's three
+// arguments read through stored_names (retail reads `[eax]`, `[edi+0x78]`, `[edi+0x74]`) 249 [47]; A2 with the
+// transition channel in a pointer local declared between the id test and the graph test (`if (id != NONE) { channel =
+// &channels[2]; if (graph != NONE && channel->set(...))`, three uses) 282 [35] (1142 bytes: the channel byte is then
+// memory-resident with retail's `and byte ptr [esp+0x50], al` and `lea ebx, [edi+0x40]` sits where retail has it); the
+// pointer declared inside the two-test block instead 282 [48] with the frame position local; the frame position in a
+// local declared after the frame count 261 [59] (retail's single load and in-place pin, but position and count
+// exchange XMM0/XMM1), declared before it 269 [62] (1153 bytes, loaded ahead of the call), with the pointer 206 [50]
+// (1155 bytes; positional accident, not kept). The store through a forced inline helper called on the success path and
+// on the flag-4 path 560/547 (two copies, not merged); the same helper not forced 442/448 (out of line); the flag-4
+// block written after the return and reached by goto (diagnostic) 249 [47], the same code as A2: the build lays that
+// block ahead of the store whatever the text order, where retail has it after the epilogue jumping back; an early
+// `return result` form without gotos 272 [112]. Diagnostics, reverted at once: the blend query's callee swapped for an
+// undefined extern 253 [33]: the blend byte then goes through memory around that call but in EBX, not retail's
+// load/store at every `&=`; the blend byte's address also passed to an undefined extern 331 [96] (frame 0x3c). Left on
+// A2 [35]: the blend byte is never register-resident in retail (stored before the 0xe6800 call, reloaded after it and
+// at the join, state_flags reloaded into EBX right after that call, one shared `and byte ptr [edi+0x6e], 0xfe`), the
+// frame position's single load, the flag-4 block's place, and a scratch-register rotation at the 0x1cccd0 and 0x1cb410
+// calls. BLOCKED-BY 0xe6800 for the blend byte only if retail built that callee as opaque; not shown.
+// M3 lane 15 r104 (fast with 0x1ccda0, which stays MATCH, and 0x1cc3f0 348; control 210, all restored): the animation id
+// renamed to sort after the transition id 210 (same code; a re-measure of lane 10 r13's form); the blend flag reused for
+// the unflagged state (retail's [esp+0x50] holds both) 210 (same code: ours still keeps it in DL); `result = true;` first
+// in the channel_start success block (retail's `mov byte ptr [esp + 0x54], 1` there) 274 (1139 B); a named pointer to
+// channels[2] declared after the unflagged state and used for its set, frame and unflagged calls 237 (1133 B as retail,
+// first +0xa9: both id slots and the transition id's memory compares as retail; left: names.set not cached in EBP and
+// the blend flag kept in DL across 0xe6800); on that, a resolved-set local for the three later set uses 237 (same code);
+// on that, transition_find's blend parameter read through its address (diagnostic) 285 (1136 B; the transition id
+// moves to [esp+0x4c]).
+// M3 lane 13 r120 (fast with 0x1ccda0/0x1cccd0/0x1ccae0/0x1cb410, plus 0x10ee20 and 0xe6800 where the definition of
+// 0xe6800 was touched; control 210, body unchanged): HELD (needs the owner's OK), build/r120/held-1cd070.patch: MATCH
+// in the plain check and in a full check (12233 matched, nothing lost; 0xe6800, 0x10ee20 and the callers 0x10f430,
+// 0x10fd40, 0x119650, 0x118510, 0x1ccae0 still match) with `inline` on the definition of 0xe6800 (a contributor's
+// function: retail expands that body once inside 0x10ee20 and calls it there and here, so it is a header inline in
+// retail; with it this caller no longer keeps the blend byte in EDX across that call) and this body: bool result with
+// `result = true;` first in the channel_start block; the unknown6e update written once after the 0x200 block (`if
+// (blend) |= 1; else &= ~1;`, which keeps the blend byte in memory with retail's load/and/store at each `&=`);
+// `real frame_position = channels[0].frame_position;` declared after the frame count and pinned in place
+// (`frame_position = PIN(frame_position, 0.0f, frame_count); fraction = frame_position / frame_count;`: position in
+// XMM0, count in XMM1); the transition channel and the blend channel started through the existing channel_start
+// (flags 0x15 and 0x3c0) in place of its body written out (retail's `lea ebx, [edi + 0x40]` before the graph test and
+// the id copied without a rotation step); the tail as `if (!result) { if (state_flags & 4) result = true; } else {
+// flags &= ~1; } if (result) {...} return result;` (the flag block then sits after the return and jumps back to the
+// store); the store as three bools (`mode_changed`, `class_changed`, `type_changed`) around `stored_names = names;`
+// joined with `||`, the request reading stored_names. Without the 0xe6800 change that body is 305 (1118 B, first
+// +0xb1: the blend byte stays in DL with no stores), so it is not kept here.
+// Steps on the way, each with the 0xe6800 change unless noted: lead A rebuilt without it 249 (1140 B); with it 253;
+// + shared unknown6e update 244 (without it 276); + the channel pointer between the id and graph tests 248; + frame
+// position local declared after the count 106 (after a short count 243); tail as `result = result || (state_flags &
+// 4)` or an early `return result` 260 (the frame changes), `if (!result) result = (state_flags & 4) != 0;` 346,
+// `if (result || (state_flags & 4)) { result = true; ...}` 202, nested `if (!result) { if (state_flags & 4) ...}`
+// with the flag clear left in the block 106, a second flag for the store 106; the flag clear in the else-arm 19; arms
+// the other way round (`if (result) flags &= ~1; else if (state_flags & 4) ...`) 87; a two-use last-frame helper
+// 261/276; the position pinned in place 2; second frame-count read through an animation pointer local, a count
+// local or with the product swapped 19 each (same code); a named `state_flags & 0x20` local 4; a named variant id
+// 168; `state_flags & 0x60` at the second test 360; the fraction test first 10; channel_start for the transition
+// channel alone MATCH, for the blend channel alone 2, both MATCH; on the match: one changed bool with `||` 301, byte
+// result 21, the frame count through an animation pointer local MATCH (not needed).
+// In-tree forms without the 0xe6800 change (64 subsets of the six changes on main's body, then 16 result/tail/store
+// combinations): every subset is above 210 except bool result + the else-arm tail + three bools 168 (1139 B) and
+// the same with byte result 184; those two need the flag clear moved to the else-arm and three one-use bools (with
+// the clear left in the block 249/256, with one bool 272-279), so neither is kept without the match.
+// #1605 (11-27): with `inline` on 0xb6760's definition (see 0x166d75) the link expands the channel-2 test below
+// (150); retail calls it there. A `result &&` guard ahead of that call (lane 14 r134's held bool) keeps the call out
+// of line as retail and matches, but `result` is always true there (an always-true test retail does not show), so it
+// is not kept: this function's match was traded for 0x166d75 and 0x106790 (11-28).
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags)
 {
-	byte result = false;
+	bool result = false;
 	s_animation_names names;
 	s_animation_names found;
 	c_type_709360 animation_id;
@@ -1253,14 +1069,10 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 			transition_id = transition_find(names.mode, names.set, &blend);
 			blend &= !(flags & 1);
 			blend &= (((dword)state_flags >> 10) & (channel_valid(&channels[0]) && !function_0e6800(&channels[0]))) & 1;
-			if (blend)
-			{
-				unknown6e |= 1;
-			}
-			else
-			{
-				unknown6e &= ~1;
-			}
+		}
+		if (blend)
+		{
+			unknown6e |= 1;
 		}
 		else
 		{
@@ -1272,10 +1084,12 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 			if (((state_flags & 0x20) || (state_flags & 0x40)) && channel_valid(&channels[0]))
 			{
 				real frame_count = (real)channels[0].function_1c6440()->frame_count - 0.0001f;
+				real frame_position = channels[0].frame_position;
 
 				if (frame_count > 0.0f)
 				{
-					fraction = PIN(channels[0].frame_position, 0.0f, frame_count) / frame_count;
+					frame_position = PIN(frame_position, 0.0f, frame_count);
+					fraction = frame_position / frame_count;
 					if (state_flags & 0x40)
 					{
 						fraction = 1.0f - fraction;
@@ -1294,12 +1108,12 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 			{
 				bool unflagged;
 
+				result = true;
 				unflagged = channels[0].is_unflagged0() & loops;
-				if (transition_id.index != NONE && graph_tag_index != NONE)
+				if (transition_id.index != NONE)
 				{
-					if (channels[2].set(graph_tag_index, 0x15, variant_get(transition_id), names.set, NONE, NONE, 3))
+					if (channel_start(&channels[2], transition_id, names.set, NONE, NONE, 3, 0x15))
 					{
-						channels[2].set_frame_position(0.0f);
 						if (channels[0].flags & 1)
 						{
 							channels[0].unknown11 |= 1;
@@ -1326,36 +1140,39 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 				{
 					flags &= ~0x10;
 				}
-				if (blend_id.index != NONE && graph_tag_index != NONE)
+				if (blend_id.index != NONE)
 				{
-					if (channels[1].set(graph_tag_index, 0x3c0, blend_id, transition_set, NONE, NONE, 0))
+					if (channel_start(&channels[1], blend_id, transition_set, NONE, NONE, 0, 0x3c0))
 					{
 						unknown80 = 0.0f;
 					}
 				}
-				flags &= ~1;
-				result = true;
-				goto names_store;
 			}
 		}
 	}
-	if (!(state_flags & 4))
+	if (!result)
 	{
-		goto animation_done;
+		if (state_flags & 4)
+		{
+			result = true;
+		}
 	}
-	result = true;
-
-names_store:
+	else
 	{
-		s_animation_names *names_out = &stored_names;
-		bool changed = (names_out->mode != names.mode) | (names_out->weapon_class != names.weapon_class) | (names_out->weapon_type != names.weapon_type);
+		flags &= ~1;
+	}
+	if (result)
+	{
+		bool mode_changed = stored_names.mode != names.mode;
+		bool class_changed = stored_names.weapon_class != names.weapon_class;
+		bool type_changed = stored_names.weapon_type != names.weapon_type;
 
-		*names_out = names;
-		if (changed)
+		stored_names = names;
+		if (mode_changed || class_changed || type_changed)
 		{
 			if (graph_tag_index != NONE && !(flags & 1))
 			{
-				resources_request(names_out->mode, names_out->weapon_class, names_out->weapon_type, true, true);
+				resources_request(stored_names.mode, stored_names.weapon_class, stored_names.weapon_type, true, true);
 			}
 			if (!channel_valid(&channels[2]))
 			{
@@ -1368,7 +1185,6 @@ names_store:
 			}
 		}
 	}
-animation_done:
 	return result;
 }
 

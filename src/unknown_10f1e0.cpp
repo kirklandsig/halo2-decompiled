@@ -264,6 +264,33 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // (0x112fd1) but j and k in place (0x112fd5, 0x112fd9); ours copies for j. No spelling of the three products moves it
 // (i = inverse * i, j * inverse, *=, every order), nor `real const inverse`, an initialised inverse or an inline
 // pointer helper (all 64). Calling function_142700 instead of the body: 329 (not inlined in the fast build).
+// GA22 (34 fast + 8 plain trials; exact byte MATCH 0 at 627/627 B held as a patch, body unchanged):
+// accessing direction only by pointer across all four boundaries (inline inverse-point transform matching
+// function_142700's body, normalize_particle_direction_2b(&direction) from reciprocal_normalize.h dropping
+// function_112e21, and matched function_11df30((vector2f *)&angles, &direction)) matches 627/627 bytes (0 diffs;
+// plain check verified all 44 file peers including caller 0x1132f0 and all 5 callees MATCH, 298 targets verified,
+// 0 differ). Held because any net function addition (+1..+4) to this TU flips whole-image LTCG watch functions
+// (0x24cf66:2 and either 0x1c4590:5 at +1/+2 fns or 0x185be0:2 at +3/+4 fns); 0-new-function forms score 91 (624 B).
+// M3 lane 4 r268 (plain checks): that form (a file-local copy of function_142700's body, the existing
+// normalize_particle_direction_2b, function_11df30 on a vector2f view, function_112e21 dropped; +4 functions) still
+// matches 627/627 on current main, and the full check still loses 0x185be0 (2) and 0x24cf66 (2), both a swapped pair of
+// independent loads. Diagnostics (restored): one empty inline helper called here, body otherwise main's, loses
+// 0x1c4590 (5) and 0x24cf66 (2); the same helper in a file linked after the watch functions loses nothing; the match
+// form plus 1/2/3/4 empty helpers loses 0x185be0+0x24cf66 / 0x24cf66 / 0x24cf66 / 0x24cf66; function_112e21 folded
+// into this body (one function fewer, 65) loses nothing. So the flips follow the count of functions compiled ahead of
+// those files, not this body: counts 0 and -1 keep them, +1 to +8 lose 0x24cf66. Every matching form needs at least
+// one net helper, so this match waits on 0x24cf66's load-order tie (or a natural removal of helpers ahead of it).
+// GB32 (held at review): a byte match with 0 lost in the full check came from replacing angle_radians_112e20 and
+// function_112e21 with two new file-local helpers (the inverse-point transform and a normaliser with the reciprocal
+// root written into it), chosen among trials by the TU's net function count, and the normaliser writes out
+// reciprocal_normalize.h's helper instead of calling it. A spelling picked for the count is layout steering (same
+// ruling as 0x296e60 on 11-27), so main's body stays; the form is kept as a held lead.
+// M3 lane 11 r178 (fast screen with 0x1132f0, 0x11df30, 0x142a60, 0x141ce0, 0x1420f0; control 64): the normalisation
+// through the existing normalize_particle_direction_2b 64 (630 B); only the products through the existing
+// scale_particle_vector_2b (retail's mixed operand order) 64 (630 B: the products stay factor-first while the direction
+// is a plain local); the angle pair through function_11df30 on a vector2f view 64; both 64; both with the transform as a
+// call to function_142700 347 (417 B: its /Ob1 file keeps it a call, caller 0x1132f0 52). BLOCKED-BY 0x142700 (retail
+// expands it here). Body unchanged.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -415,6 +442,7 @@ bool function_1d9320(s_1d9240 *slot);
 
 void function_1d90e0(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count);
+void bit_vector_fill(dword *vector, long count, byte value);
 
 // score 2 (was 2): only the back edge's two reloads differ (retail reloads the state, then the tag table; ours the
 // other way round). The entry's node count and the arms' graph now come from the existing state members (same
@@ -690,6 +718,67 @@ void function_1d90e0(long render_model_index, long node_index, transform4x3f *no
 // 0.0f)` 2/2/2, under a repeated node-count test 96; `s_animation_state &animation = *state;` in the loop body or
 // ahead of the loop for the arms' reads 2/2; `s_graph_pair_iterator &pair = *iterator;` for the pair reads 2. Retail's
 // 0xb8ca0 (reached through the first query) passes 0x10cf50's argument in ECX, so it is link-time compiled too.
+// M3 lane 8 r240 (fast screen with 0x113ba0, 0x113c60, which stay matched), at 2. Reading: the back edge's two reloads have
+// equal scheduler height (a forced-ranking search that raises either one matches), so they come out in code-generation order: the
+// table's register candidate before the state's split piece, whose number comes from the free list after the pieces of
+// the NONE and 0xffff constants and so lands above the table's. Forms (all the same code): `found` declared once beside
+// the markers; the break braced; `graph` in the loop body (re-measured); the visited words ahead of the markers; the model
+// lookup after the markers and the visited words.
+// M3 lane 3 r313 (fast, plain for the kept call; control 2): the clear through the existing bit_vector_fill (the memset
+// here was its body written out) 2, same code in the fast and plain checks: kept. Reading of the back edge: its two
+// reloads come out in piece-number order; the table is a temporary numbered 25, and the state's piece, made when the
+// iterator takes EBP, takes the free number 26 because the NONE and 0xffff constants' pieces are made first in that split
+// and take the free numbers 10 and 3. One piece fewer ahead of it, or one more number freed by the first split (it frees
+// the alternate flag's and a constant's), would number the state's piece below the table's (retail's order). Forms: both
+// arms' graphs passed in the calls 107 (526 B, listed); the plain truth tests as `!= 0` 2; the definition read through the
+// typed object definition header 2; the memset size as `sizeof(dword) * words` 2; the markers and visited words declared
+// in reverse 2. Diagnostics (semantics changed, reverted): the entry's target NONE test dropped 151 (no back-edge block);
+// the loop's target-name NONE test dropped 76 (the pair stays table first).
+// M3 lane 14 r162 (fast with 0x113ba0, 0x113c60, which stay matched), at 2, all the same code: both markers and the
+// visited words declared at the function's top 2; the node-count test joined to the entry condition as a fourth term 2;
+// the target name declared bare beside the visited words and assigned in the loop 2; `graph` declared at the function's
+// top 2; `bool found = false;` declared once ahead of the loop 2.
+// M3 lane 15 r158 (fast with 0x113ba0, 0x113c60, 0x1cbce0, all MATCH): the alternate arm as the existing
+// `state->pairs_iterate(iterator)` 2 (identical code: it now inlines, where round 48 measured 148 out of line), kept,
+// since it replaces a copy of that member's body. On it: each arm breaking on its own result with no `found` 2; the
+// graph local declared in the other arm only 2; both together 2 (same code each); the entry's node count named once
+// for the test and the clear 146 (the count is then called at the top). Allocator view: the table is temporary #24
+// (was #25 with the hand-copied arm) and the state's back-edge piece takes the fresh number 26 after the NONE and
+// 0xffff constant pieces take the two freed numbers, so the reload order is unchanged.
+// M3 lane 8 r252 (fast with 0x113ba0, 0x113c60, which stay matched; control 2), all the same code: `if
+// (state->node_count())`; the pair-name tests as two nested ifs; `graph` declared in the loop body; the visited test as
+// `== false`; the visited set with `1` for `true`. Allocator view re-read: the NONE constant (live from the entry tests
+// to the pair tests) and the 0xffff mask (live from the entry lookups to the arms' graph lookups) are split ahead of the
+// state and take the two freed numbers 10 and 3, so the state's piece is 26, above the table's temporary 24.
+// M3 lane 5 r262 (h2m fast with 0x113ba0, 0x113c60, which stay matched; control 2). Reading: the back edge's two reloads
+// tie on scheduler height (a forced-ranking search matches with either height moved by one), so they go out in piece
+// order. Freed numbers are reused last-freed first: at the second split the free list holds 26, 3 and 10 (10 and 3
+// freed by the first split, which takes the alternate flag and the zero constant, neither having a register left
+// across the fill), the NONE and 0xffff constants take 10 and 3 and the state's piece 26. A third number freed by the
+// first split would leave the state 3. Forms: the second lookup's name in its own `long const` (no reassignment) 2;
+// the alternate flag copied into a `bool const` in the loop, ahead of the fill or at the top 2 / 2 / 2 (all the same
+// code: the copy is coalesced); the marker's node index named once for the test, the call and the set 43; the unit,
+// definition and model lookups after the fill 189 (498 B). All restored.
+// M3 lane 1 r186 (h2m fast with 0x113ba0, 0x113c60, which stay matched; control 2), aimed at the constant candidates
+// that take the freed numbers ahead of the state's back-edge piece: the pair-name tests against an unsigned
+// 0xffffffff 2; the entry's index tests against it 2 (both the same code: the constant is one candidate whatever its
+// type); the three entry lookups indexed through a 16-bit cast instead of the 0xffff mask 158 (519 B: 16-bit loads),
+// the model lookup alone 139 (519 B); the pair-name test through a file-local inline predicate for both names 2; the
+// fill value written `false` 2; the object index copied into a local for the unit lookup and the first query 2 (all
+// the same code); the render-model index read once ahead of the loop instead of the model pointer 67.
+// M3 lane 2 r170 (fast screen with 0x113ba0 and 0x113c60, which stay matched; control 2): the loop's arms swapped under
+// `if (!alternate)` 5 (the branch sense flips; the back edge still reloads the table first); `found` initialised false
+// in the loop 2; both markers declared inside the pair-name test's block 2; the target marker declared inside the
+// visited test 2; the entry tests as an early `return` ahead of the body 2 (the 2s the same code). Body unchanged.
+// M3 lane 1 r188 (fast screen with 0x113ba0, 0x113c60, which stay matched; control 2). The second lookup's name as a
+// 64-bit read of the iterator's b field truncated back to long (the form that matched 0xbd090's lookup index): with
+// the tests reading the field and no local 42 (545 B), with the test local kept 42 (the read joins the tested value
+// and is held across the first query, as the plain direct read is), as the re-read's right side 2, as the test
+// local's initialiser 2 (both the same code); the first query's source name as such a read of the a field 6.
+// Allocator view re-read: the iterator's pick of EBP splits the NONE constant, the state and the object index in
+// that order; the NONE piece takes the one low free number (10, the alternate flag's) and the state's piece the
+// unused 26, above the table's 24. The state's piece would need that low number: one piece fewer ahead of it (no
+// NONE piece for the entry tests) or a second low number freed together with the alternate flag's.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -705,17 +794,12 @@ void __stdcall function_113980(long object_index, long target_index, bool altern
 			s_object_marker marker;
 			s_object_marker target;
 			dword visited[8];
-			memset(visited, 0, ((state->node_count() + 31) >> 5) * sizeof(dword));
+			bit_vector_fill(visited, state->node_count(), 0);
 			for (;;)
 			{
 				bool found;
 				if (alternate)
-				{
-					graph = state->graph_get();
-					iterator->mode = state->unknown70;
-					iterator->weapon_class = state->unknown74;
-					found = function_1dcfa0(graph, iterator);
-				}
+					found = state->pairs_iterate(iterator);
 				else
 				{
 					graph = state->graph_get();
@@ -1516,6 +1600,7 @@ bool function_1112f0(long unit_index)
 bool function_c70b0(long unit_index);
 long function_cbd50(long unit_index, short weapon_index);
 
+// score 164 (was 164):
 // MiniMax C (11-16): no new form, no lower score (164): the entry lookup and the two slot reads still fold the index into the address where retail holds index times twelve in edx and the pool's data in ebp, the three flag bytes still sit at +0x0e/+0x0f where retail has them at +0x11/+0x12/+0x13, and the prologue still pushes three registers against retail's four.
 // MiniMax I (11-16): no new form, no lower score (164): the entry lookup and the two slot reads still fold the
 // index into the address where retail holds index times twelve in EDX and the pool's data in EBP (four pushes
@@ -1534,7 +1619,6 @@ long function_cbd50(long unit_index, short weapon_index);
 // four, and the three flag bytes still sit at +0x0e/+0x0f and the overlay word at +0x10 where retail has the
 // flags at +0x11/+0x12/+0x13 and the overlay in the dead argument slot at +0x14, so the body stands.
 // MiniMax R (11-16): no new form, no lower score (164): the entry lookup still folds the index into the address where retail holds the index times twelve in EDX and the pool's data in EBP, and the prologue still pushes three registers against retail's four.
-// score 164 (was 164):
 // MiniMax I (11-14): no new form, no lower score (164): the entry lookup and the two slot reads keep the index
 // folded into the address where retail holds index times twelve in EDX and the pool's data in EBP (four pushes
 // against our three), and the three flag bytes sit at +0x0e/+0x0f and the overlay word at +0x10 where retail has
@@ -1852,6 +1936,29 @@ long function_cbd50(long unit_index, short weapon_index);
 // New: a `byte` return type drops the final setne but loses the epilogue shape, 194 (1262 B). Retail's reloads (the
 // unit at 0x110b10 after the flag stores, the pool data at 0x110b51 before the second query) look like memory kills
 // by stores to memory-resident flags.
+// M3 lane 4 r268 (fast): the three flags volatile (diagnostic, removed) 363, depleted alone volatile 394: the queries
+// still reuse the entry's unit, so stores to memory-resident flags are not what makes retail re-derive the unit and
+// re-read the pool's data. A depletion helper shared with 0x1103a0 (first held weapon sets, a loaded second clears, an
+// empty hand keeps the value): writing through `bool *` 396 (1208 B; 0x1103a0 580, with its depleted as bool 597),
+// taking and returning the current value 426 (0x1103a0 573); the second clear as `depleted &= ...` 363 (1317 B); the
+// second query as a named `loaded` bool cleared into depleted 374. Body unchanged.
+// M3 lane 3 r325 (fast with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132; body unchanged): retail sets
+// the first query's depletion in BL (`setle bl`) and stores nothing between the two queries, yet the second query
+// re-reads the pool's data through the kept pool pointer (`mov eax, [eax + 0x44]`) and re-derives the unit, so the
+// re-reads are loads the optimizer never merged, not loads killed by a store. Diagnostic (not keepable, it changes the
+// contributor's 0xcbd50): the pool's data read through a by-value one-pointer accessor in 0xcbd50's unit lookup 366
+// (1319 B) with aligned 132 -> 88: the prologue's four pushes, the data in EBP and the flag bytes at +0x12/+0x13 become
+// retail's and each query re-derives the unit, but the slot read still uses the entry unit, the pool global itself is
+// loaded again and 0xcbd50 scores 8; the accessor at this function's slot reads too 384 (aligned 120). 0x1103a0's note
+// has the store diagnostics that reproduce both queries there.
+// Natural forms re-measured with aligned counts (al, body 132): the depletion as 0x1103a0 writes it (first query sets,
+// a loaded second clears) 330 (1292 B, al 132); a bool result 194 (1262 B, al 121); both 361 (1243 B, al 102); the
+// set/clear form with the pool's data in a headers local for the entry unit and both weapon lookups 325 at retail's 1286 B
+// (al 116), that with the bool result 336 (1259 B, al 92). Every one raises the positional count.
+// M3 lane 16 r208 (fast screen; control 164): the state name read at its switch (no `name` local) 362 (1250 B, first
+// +0x0); `state` declared ahead of `control` 164; the name switch and the overlay switch each with the depleted group
+// listed first 164 each; the second seat byte read through the entry `unit` (the first still through the lookup) 164
+// (the 164s the same code). Body unchanged.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -1973,6 +2080,7 @@ bool __stdcall function_110ab0(long unit_index)
 }
 
 
+// score 445 (was 445): earlier 445 (was 453): retail keeps the result byte in the first argument's dead slot and re-derives the unit in both seat
 // MiniMax C (11-16): no new form, no lower score (445): the frame is still eight bytes against retail's 0xc and the pool's global and data are still loaded into eax and edx where retail keeps them in ecx and esi; tried the interruptible and the depleted flags as longs (495 and 457) and the result as a long (550), and none of them reaches retail's frame.
 // MiniMax I (11-16): no new form, no lower score (445): our frame is still 8 bytes against retail's 0xc and the
 // pool's global and data are still loaded into EAX and EDX where retail keeps them in ECX and ESI, so every stack
@@ -1990,7 +2098,6 @@ bool __stdcall function_110ab0(long unit_index)
 // slots still sit at retail's offsets one dword off, retail still keeps its frame pointer and the early
 // pointer where ours does not, and our frame is still eight bytes against retail's 0xc, so the body stands.
 // MiniMax R (11-16): no new form, no lower score (445): the body is retail's 1793 bytes; retail keeps the object table and the mode index in EBP and ESI where ours uses EAX and EDX, and our two flag bytes sit at +0x1c where retail has them at +0x12 and +0x13.
-// score 445 (was 445): earlier 445 (was 453): retail keeps the result byte in the first argument's dead slot and re-derives the unit in both seat
 // m3 lane 5 r185 (fast with 0x10ff40/0x111650, controls 12/557): the definition without `__stdcall` 445 (same code: LTCG
 // keeps the stack convention from the body); the 0xc7070 result held in a named bool 445 (same code); depleted typed char
 // 445 (same code); the 0x600008d group as `interruptible || requested == 0xc000043 || requested == 0xd000042` 445 (other
@@ -2262,6 +2369,60 @@ bool __stdcall function_110ab0(long unit_index)
 // the interruptible test as `if (... & 0x10) interruptible = true;` 463 (1805 B), with `bool result = true;` and no
 // state-switch default 491 (1837 B), with depleted typed bool 472 (1777 B); the helper in the && form for both
 // functions 484 (1817 B; 0x110ab0 164, same code).
+// GA22 (19 fast trials with 0x10ff40/0x111650/0x110ab0 + 6 matched peers, control 445 at 1793/1793 B, +0x2, fr=8, al=347, mk=394, body unchanged):
+// bool depleted + bool overlay_interruptible 475 (1777 B); + 0x600008d if/else 532 (1729 B; ternary 532; + if-interruptible 539);
+// second seat object_get 445 (same code). With bool depleted + bool overlay_interruptible + bool result = true + no state default +
+// `if (requested != 0x600008c) result = interruptible;` + `if (requested == 0x400000c) result = allow;` + 0x600008d if/else:
+// 497 (1761 B, +0x3, exact fr=0xc, al=195, mk=156, callers unchanged: 0x10ff40 12, 0x111650 557, 0x110ab0 164 -- no unit_ref/volatile needed).
+// On that fr=0xc base (all keeping fr=0xc, +0x3 and callers unchanged): original 0x600008d || 459 (exact 1793/1793 B, ins=473/475, al=209, mk=170);
+// `if (requested != 0xc000043 && requested != 0xd000042) result = interruptible;` 460 (1793/1793 B, ins=472/475);
+// ternary 0x400076c/0x700005c arms 475 (1785 B, al=201, mk=139); byte depleted 489; byte overlay_interruptible 498;
+// headers reload2 515; headers in if 522; decl reorder + inline overlay_interruptible 534.
+// Changing interruptible to `if (... & 0x10) interruptible = true;` drops back to fr=8 and regresses 0x10ff40 to 217 (567; unit_ref/volatile
+// diag forms keep callers unchanged at 563/524/550/550, fr=8). Still blocked by requested taking EDI instead of staying in [esp+0x24]
+// (pushing result from DL into [esp+0x20]) and the overlay switch staying at the end instead of joining mid-switch at 0x11053a.
+// M3 lane 4 r268 (fast): interruptible as `if (... & 0x10) interruptible = true;` 453; 0x110ab0's && depletion 484,
+// with that if-form 514; bool depleted with the if-form 477; interruptible declared before depleted 469; the shared
+// depletion helpers measured with 0x110ab0 (its note) 580/597/573. Body unchanged.
+// M3 lane 3 r325 (fast with 0x10ff40/0x111650/0x110ab0, controls 12/557/164; al = aligned count, base 351): why the
+// headers-local forms lose the stack convention: with the pool's data in a local for the entry unit and both weapon
+// lookups, the unit index's candidate ranks below it and takes ECX (its preference from the 0xc7070 call) because ECX is
+// free; retail holds the pool global's pointer value in ECX from the entry to the second seat query (`mov ecx, [ecx +
+// 0x44]` there), which leaves the index EBP and the stack. So the convention follows the second query's real re-read.
+// What gives that re-read (diagnostic, not keepable): one store through a heap pointer ahead of each query, on the
+// headers local, reproduces both retail queries exactly (the pool's data read again through the kept pool pointer, the
+// unit re-derived, BX for the slot, index*12 kept in EDX, the weapon lookups through the headers local): 514 at 1837 B
+// with the two extra stores; the store ahead of the second query only 499 (1825 B), without the headers local 496
+// (1833 B, callers unchanged). So retail's stores to the flag bytes count as stores through an unresolved pointer when
+// loads are merged; its first re-read is then forwarded from ESI (`mov eax, esi`), the second is after a join.
+// Not the cause (same code as the body unless given): the depletion written through a pointer local or a reference
+// local to it; through a forceinline helper holding both queries and writing through `byte *` (with and without the
+// headers passed in); the flag's address passed to an out-of-line call at the end, alone and with interruptible's; the
+// two flags as members of a local record, direct and through a pointer to it. The flag's address stored in a global
+// (truly escaped) 471, on the headers local 475 (1817 B): the second query then re-derives the unit, but through the
+// headers local, with no re-read of the pool's data. The two flags as a two-byte local array 472 (1801 B, al 335: the
+// first stays in memory, the unit is still shared). A static or inline (not forced) out-pointer helper is called, not
+// expanded: both queries 589 (1677 B), with the headers passed 560 (1701 B), the whole controlled block with both flags
+// 483 (1777 B). Re-measured: the entry-true result with if-arms and no default 470 (1805 B, al 219), with bool
+// depleted/overlay flags 459 (1793 B, al 212); the headers local alone 445 (1789 B, al 335, 0x10ff40 154), with the
+// entry-true form 504 (1761 B, al 331).
+// Second diagnostic (not keepable: it changes 0xcbd50, a contributor's function, and uses a made-up one-pointer record):
+// with nothing stored between the two queries in 0x110ab0 (its depletion is set in BL), the re-reads are not a kill but
+// reads the optimizer does not merge. The pool's data read through a by-value one-pointer accessor inside 0xcbd50's
+// unit lookup: 0x110ab0 366 at 1319 B but aligned 132 -> 88 (four pushes, the data in EBP, the flag homes at +0x12/
+// +0x13 as retail, each query re-deriving the unit), this function 504 (al 340), 0xcbd50 itself 8 (its registers
+// rotate). The same accessor at this function's two slot reads only 505 (1833 B: the slot read re-derives, the helper's
+// weapon read still shares the entry unit); in both places 500, 0x110ab0 384 (al 120). Retail's one re-derived unit per
+// query serves both the slot read and the helper's weapon read, and it keeps the pool global's pointer value in a
+// register across both, so the unmerged read is of the pool's data only and is shared by caller and helper.
+// The two flags as members of a local object with the two queries in a forceinline member function writing the
+// depletion 445 (same code; with the headers passed 445 at 1789 B as the headers local alone); the same member function
+// not forced is called, not expanded, 560 (1701 B).
+// M3 lane 16 r208 (fast screen with 0x10ff40 (12) and 0x111650 (557); control 445): `state` declared ahead of
+// `control` 445 and `bool result;` declared first 445 (same code each); both seat queries through a new forceinline
+// (unit index, hand) helper over 0xcbd50 445 (same code: the expanded helper's lookups still merge with the entry's);
+// `interruptible` without an initialiser, set false in an else arm of the controlling test 464 (1789 B; 0x10ff40 217);
+// the 0x400076c group as `requested == 0x600008c || interruptible` 475 (1773 B). Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -2807,6 +2968,22 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // spelling, retail multiplies then adds on one 0.5 register); the overlay id read in place (no `id` local) 837 (3403 B, the
 // loop's channel_play still inlined two levels); the blend products after the aiming channel_play calls re-measured 769
 // (3403 B; seven points, below the gate), with the id in place too 853 (3386 B).
+// M3 lane 11 r178 (fast screen with 0x111590, MATCH; control 776): the overlay loop through a file-local `inline`
+// helper 1031 (3207 B: the helper stays out of line), `__forceinline` 776 (same code); the two aiming-screen lookups as
+// ternary initialisers 835 (3403 B); the first slot update's rate as a named local 776 (same code); the projection
+// output declared in each of its two blocks 764 (3406 B, frame 0xc8: a declaration moved into branches, match-only),
+// with the ternary lookups as well 847 (3385 B). Lead: retail's dead store of the definition's model-tag chain at entry
+// has the shape of an inlined callee's unread, memory-homed parameter (as 0x26d0e0's unread third parameter shows),
+// not of a local of this body. Body unchanged.
+// M3 lane 16 r208 (fast screen with 0x111590 MATCH; control 776): the shared channel local declared at its first use,
+// after the seat-weight block, 831 (3420 B); the definition declared right after the unit (retail loads the definition
+// index first) 781; the 0x104 and 0x108 starts through the existing channel_start (flags 0x400 and 0x800, the same
+// behaviour: its variant, frame and rate steps need flags this call does not pass) 776 (same code); the else arm's
+// 0x10c and 0x110 starts through it 775, all four 775. Diagnostics (another function's keyword, restored): `inline`
+// dropped from channel_play's definition 776, from channel_play's and channel_start's 776, so those keywords do not
+// decide which calls stay out of line. Diagnostic: the body as a forceinline helper taking the model-tag chain as
+// an extra parameter whose address is taken (the wrapper computing the chain) 776 (same code: the expanded
+// parameter's home and the chain are still dropped). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3149,6 +3326,126 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // reassigned as the index 16; the request record at function scope with the default fill storing the flags first 17;
 // the index from a ternary with one NONE test and request priority as long 16; the default arm first (`if (!extra)`)
 // with the sound index stored before the delay 36; the default fill storing the object index first 16. Roles unchanged.
+// M3 lane 2 r152 (H2M_FAST): the allocator's ledger: the index ranks 48, the request priority 33 and the NONE constant 14,
+// which earns weight only from its four stores (B3 5, B4 5, the default arm 4: its two compares cost nothing), so it
+// colours last; a forced-ranking search finds one byte match, NONE moved to the top, and no single other decision (index
+// in ESI 12, index or request priority one rank down 12). Forms: the index as `short &` bound to entry_index 40 (248 B);
+// the 0x114520 result in a bool read through a `bool const &` 16; the fallback result bound to a `short const &` and
+// copied after its test 17; the request reached through a `s_request_114b60 *const` passed to memset and 0x114680 16; the
+// out value through a `long &definition_index` bound to the priority parameter 16. Re-measured: the request priority and
+// the out clear ahead of the fallback block 23, the extra arms inverted 29, entry_index reassigned 16.
+// M3 lane 5 r249 (H2M_FAST; control 16). Allocator ledger re-read: index 48 (B1 16, B2 12, B3 10, B4 10), request
+// priority 33, NONE 14 (its compares cost nothing, its stores 1 each); a forced-ranking search finds the index one rank
+// down or the request priority one rank up at 12 each, none at 0. Forms: the fallback result written back to entry_index
+// and the index declared after the fallback block 16 (same code); the default object index copied from the marker just
+// stored 16 (folded); the sound index stored first after the clear 24; the request priority declared first with the
+// default object index stored ahead of the marker 16; the lookup un-nested (`entry_index` reassigned, then `entry_index !=
+// NONE && 0x114520`, the index declared in the request block) 22.
+// M3 lane 11 r173 (H2M_FAST; control 16). The allocator's ledger costs a reference to the NONE constant at half a
+// variable's (its stores 1, its compares 0) where the index's and the request priority's cost 2, so with retail's
+// references it cannot pass the index (14 against 48); costed as a variable (its load and compares at 2 as well) it
+// would reach about 66 and colour first, the one decision the forced-ranking search's match needs. No local spelling
+// keeps it a variable: a `long` local holding NONE 16, bound through a `long const &` 16, assigned through a `long &`
+// 16, read through a pointer 16, given a second NONE definition in the fallback block 16 (each propagated, same
+// code). Forms: the sound index store written in both extra arms 16 (same code: merged after allocation; NONE then
+// has seven references but falls to 9, the arms' blocks being light), at the end of both arms 71 (223 B); the out
+// value's NONE store written in both arms of the fallback test 16 (same code), with the sound index in both extra
+// arms as well 90 (260 B); the definition and sound index stores in both extra arms 69 (254 B).
+// M3 lane 6 r252 (fast screen with 0x114520, 0x114680, 0x20ba00 and 0x1145f0; control 16). Colouring re-read: the
+// index (48) is coloured first and sees ESI scored 1 against EBX 0 (the extra pointer, whose block range overlaps it,
+// wants ESI), so it takes EBX and the request priority takes ESI; retail's roles need the NONE constant coloured ahead
+// of the index (it scores 14: its two compares cost nothing, its stores 1 each in blocks of 5, 5 and 2 values). Forms:
+// the out value in its own local defined after the priority is read through the priority's own address (the local
+// takes the priority's home, frame 0x34) 16; the lookup un-nested with an if/else result 22; the request call's
+// failure as an early return 98 (215 B); the request zeroed by `= {}` 16; the extra copied by aggregate assignment
+// 16. All restored.
+// M3 lane 12 r198 (h2m fast with 0x114520 and 0x20ba00; control 16): the default fill through an
+// `s_request_extra_114b60 &` member reference 16 (same code); the request cleared ahead of the 0x114520 query with
+// the out value written straight into its definition field 82; the index from a file-local inline returning the
+// entry or the fallback lookup, one NONE test after it, 18; the request priority by implicit conversion 16 and the
+// extra test as `!= NULL` 16 (same code each). Re-measured, still 16: the index ternary, the extra by aggregate
+// assignment, the request through a `*const` pointer, the out value through a `long &`. Ledger re-read: index 48,
+// request priority 33, entry_index 32, NONE 14 (B1 holds 8 candidates, its NONE compare costs nothing).
+// M3 lane 6 r255 (fast screen; control 16). Ledger arithmetic: costed as a variable (compares and stores at 2 like the
+// index's) NONE would total 16 + 6 + 10 + 10 + 8 = 50 against the index's 48, colour first into EBX, and leave ESI to
+// the index and EBP to the request priority, which is retail's whole head; so retail's -1 was not yet a constant when
+// registers were chosen. Forms: every invalid value in the body read from one file-scope `static long const` 16; the
+// out value cleared by a four-byte memset with 0xff 16; the default marker and object index copied from the request's
+// just-stored sound index 16 (each folded back to the constant before allocation); the separate declaration's
+// `__declspec(noinline)` dropped (diagnostic) 16; the default arm as an early `if (!extra) { ...; return true; }` ahead
+// of the copy 54 (234 B). Diagnostic: a never-written file global (plain or static) holding NONE read at every use
+// 84 (253 B: the link keeps it a memory load). All restored.
+// M3 lane 2 r164 (fast screen with 0x114520 and 0x20ba00; control 16): the index typed `word` 80 (250 B: the NONE compares
+// become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
+// declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
+// restored.
+// M3 lane 14 r169 (h2m fast with 0x114520 and 0x20ba00; control 16): the fallback lookup tested as `index == NONE && (index =
+// ...) == NONE` 16 (same code); no request-priority local (`(short)priority` at the query and the store) with the out value
+// in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
+// ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
+// ahead of the delay 23. All restored.
+// M3 lane 15 r161 (h2m fast with 0x114520 and 0x20ba00; control 16), each a forced-inline helper used here only
+// (diagnostics, not keepable): the out value's NONE store and the 0x114520 query inside a helper taking the out
+// pointer 16; the extra arms (aggregate copy or the three defaults) inside a helper taking the source pointer 16; both
+// helpers 16; the fill helper with memcpy from a `void const *` 16; the index as `entry_index != NONE ? entry_index :
+// lookup` declared after the request priority, one NONE test 16 (all the same code: the roles stay). Restored.
+// M3 lane 6 r260 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Colouring order: the index
+// (48) lists ESI at score 1 (the extra pointer needs ESI in the block of the index's last use), EBX at 0 and EBP at
+// 200, so it takes EBX; the request priority (33) then takes ESI and NONE (14) is left EBP. Retail's roles follow
+// from one change of order only, NONE ahead of both: NONE takes EBX, the index ESI (1 against EBP's 200) and the
+// priority EBP. Forms: the submit call written in both extra arms with the `return true` after them, in both arms,
+// in the copy arm only or in the default arm only 48 each (238 B, the roles unchanged, so the call's EBX argument
+// does not keep the index out of EBX). Diagnostics (restored at once): every NONE read from a local filled by a
+// one-line function of another file given NONE (inlined at link time) 16, the same code, so a constant argument
+// of a link-time-inlined body is still a constant when registers are chosen; the delay as a plain cast in place
+// of the x87 store helper 78 (231 B) and no delay at all 118 (197 B), the roles unchanged in both, so the helper's
+// x87 block is not what ranks the three. Ledger, block by block: NONE earns its store cost 1 times the candidates
+// referenced in the block (5 for the out value's store, 5 for the sound index, 2 + 2 in the default arm) and nothing
+// for its two compares, so 14; at a variable's cost 2, compares included, the same six references give 16 + 6 + 10 +
+// 10 + 8 = 50 against the index's 48. More diagnostics: every NONE read from a `long` local assigned NONE on two
+// paths (an initialiser plus `if (extra) none = NONE;`, or both arms of an if/else) 16 and 16, the same code (equal
+// constants reaching from two definitions are still folded); from a plain `long` local 16 (listed).
+// M3 lane 15 r162 (h2m fast with 0x114520 and 0x20ba00; control 16): the result-flag form (the lookup un-nested,
+// `index != NONE && 0x114520`, one `return result`) rebuilt 57 (249 B; index ESI and request priority EBP as retail, but
+// the zero constant, which the result's false, the NULL argument and the flags store share, takes EBX and NONE stays an
+// immediate); on it the result declared first 57, between the index and the priority 57, after a priority declared
+// first 57 (the same code each); `result = true` set ahead of the 0x114680 call 64 (233 B). Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x114520 and 0x20ba00; control 16). Ledger re-read: NONE 14 (the out store 5, the
+// sound index 5, the default arm 4; both compares 0), the index 48, the request priority 33 (entry block 16, query
+// block 10, request block 10, minus 3 over the fallback block). Forms: the default arm as an aggregate-initialised
+// local record copied by assignment 57 (frame 0x50); every parameter but the priority `const` 16 (same code); the
+// default arm storing the flags first, then `object_index = marker = NONE` 17; the copy taking `extra ? extra :
+// &defaults` from a function-local static const record 108 (213 B); the request priority stored last, after the sound
+// index, 23. Re-measured: the default arm as an early `if (extra == NULL)` block with its own call and return 54
+// (234 B). Body unchanged.
+// M3 lane 15 r165 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, matched; control 16; the reduced image shows 0x114680
+// at 7 when it is listed, with the control as well, so it was left out of the screen). Ledger re-read: NONE's two
+// compares add 0 in the entry block (8 candidates) and the fallback block (3), its stores 5 + 5 + 4; the index 16 + 12 +
+// 10 + 10. Forms aimed at a NONE that is not yet a literal when registers are chosen: every NONE read from the members
+// of a file-scope `static const` default-extra record 16; the default arm alone filled member by member from that
+// record 16; every NONE read from an element of a file-scope const table 16 (the three the same code: const record
+// members and table elements fold as early as a literal); the default arm as an aggregate copy of that record 107
+// (213 B). Diagnostic (reverted at once): a favour-size optimize pragma around the function 135 (184 B: a frame
+// pointer and `or dword ptr [..], -1`), so the function was not built for size and the constant's low weight is the
+// speed model's. Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). New reading: retail's roles
+// follow from the NONE constant being limited to EBX in a block where the index and the request priority are live, not
+// from NONE being costed as a variable. Diagnostic (reverted at once): one `char` NONE store into an unused request byte
+// ahead of the sound index gives retail's roles and every other instruction of the function (41 at 250 B, first
+// difference +0x20, only the extra 4-byte store): the constant then needs a byte register, EBX is its last register, the
+// index scores EBX +400 against ESI +1 and takes ESI, the request priority scores EBX +400 against EBP +200 (the unit
+// index's last register) and takes EBP, and NONE gets EBX. The same store in the default arm 38 (251 B, roles ours: the
+// index and the priority are dead there); a byte-sized zero store in the request block 50 (251 B: index ESI but priority
+// EBX, a zero's penalty being under EBP's 200); a byte-sized 1 there 54. Forms looking for a byte-sized -1 reference that
+// leaves no instruction: a byte NONE store overwritten by the sound index's dword store 16, the same on the out value 16,
+// a 16-bit one 16 (each removed before allocation); 0x114520 given a trailing unread `char` parameter with both callers
+// passing NONE 16, 0x20ba00 so 16 (a constant for an unread parameter is gone before allocation; the callees and
+// 0x1147e0 stay matched); the sound index as a short and two chars each NONE 47 (255 B, three stores, roles retail's);
+// the sound index filled by a four-byte memset with 0xff 16; a byte-sized NONE compare of the index with identical arms
+// 16 (folded first; a barred form anyway); the entry test as `(byte)index == 0xff && index == NONE` 80 (251 B); the
+// query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
+// tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
+// Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4275,6 +4572,22 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // placement and the register allocation cannot be had together in one form. The reduced image's score depends on
 // the address set: the nine-address set gives 12 at 668 bytes, 0x10ff40 on its own gives 217 at 687 bytes, so
 // every measure here used the nine-address set.
+// b16D (11-17) walk against retail, fast build on r852 (nine-address set, 12 at 668 B, unchanged; 0x1103a0 445 and
+// 0xc98a0 199 unchanged, the six matched callees stay MATCH): walked every statement: the three table reads
+// (0x10ff8f, 0x10ff9a, 0x10ffa5), the 0x7c/hard-ping branches (0x10ffeb, 0x11001b), the soft-ping jae (0x110113),
+// the call arguments, the flag7 set and the *flag stores: all equal retail, so the 12 are only the homes of definition
+// and control (retail +0x20 stored at 0x10ff84, +0x1c at 0x10ffb6; ours +0x1c and +0x20) and the two flag clears
+// (retail 0x10ffba, 0x10ffbf, ahead of the je at 0x10ffc4). Outside pieces: 0xe70b0 already returns by value; the
+// byte read at 0x110056 is the object header's type byte, and a typed field for it is the same code (12, not kept,
+// as Round 209); channel_elapsed_seconds is file-local with this one use. Tried: definition and control through
+// forceinline accessor functions 12 (same code), with the flags cleared early 205 (682 B); the clears before the
+// lookup's branch in five places and every order of control/definition/state at the top 204/205 (682 B: control takes
+// EBX, animation spills); control or definition (or both) declared after the lookup's `if` 156-188, with the clears
+// early 177-198 (the 668 B ones, 191, reach retail's size and clear order but form control after the branch,
+// where retail forms it before 0x10ffc4); animation initialised at the top 182, as a ternary 177; byte flags 36.
+// Roasted-Codes (#1598, 11-28): definition, and separately control, bound as a const reference to the pointer
+// (`* const &`) with the rest unchanged: 12 each at 668 B, the same code (only two constant-pool operands move); no
+// combined form tried, and the homes of definition and control stay swapped.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

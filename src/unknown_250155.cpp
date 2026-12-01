@@ -1361,7 +1361,52 @@ int __cdecl matchmaking_compare_value(void const *a, void const *b)
 	return player_a->value7e > player_b->value7e ? -1 : 0;
 }
 
+/* the largest player count the session allows, or 0 when it cannot be read;
+   fills in the players it has when asked */
+static __forceinline long matchmaking_maximum_player_count(long *players)
+{
+	long maximum = 0;
+
+	return function_199dc9((long)players, (long)&maximum, 0) ? maximum : 0;
+}
+
 /* fills the list with the session's players, then the empty slots */
+// Matched in m3 lane 3 r272 (was 83): the reload of player_count after 0x19a9b4 comes from 0x19a9b4 and its five
+// siblings in src/unknown_19987f.cpp calling the existing 0x656e0 with NULL for the outputs they do not use (and 0x656e0
+// calling 0x58d70 and 0x5a680), as m3 lane 14 r113 found; on that, 0x199dc9's output in its own local through one
+// forceinline helper for both branches (retail shares that cell with item_count, which is then never address-taken,
+// so index_count's home sits above it), the index fills (retail's guarded rep stosd), the three sort calls in the
+// else arm (retail's three comparator pushes and one tail-merged call), and branch one's maximum as `item_count =
+// count; if (count <= maximum) item_count = maximum;` (the if/else form keeps count in EBX: 136, aligned 7).
+// Forms on the way (fast): sort after the if/else 117-175 in 18 combinations; comparator pointer with index fills and
+// item_count as the output 80; conditional comparator argument 64; per-branch scan counters 170-172; the three calls
+// through a forceinline helper 167; value locals declared at function scope 139-145; the maximum helper with `inline`
+// 184-188 (stays a call).
+// MiniMax B (11-18): no new form, no lower score (83): retail's branch two is reproducible instruction for
+// instruction with an index tail fill (`for (long empty = index_count; empty < 16; empty++) indices[empty] =
+// NONE;`), which gives the guarded `rep stosd` and the reload of the count after it (107, 437 bytes), but the
+// allocation still differs: retail keeps the mode in EBX and the player count in its stack slot (`mov
+// [ebp-0x10], eax`), while ours copies the player count into a callee-saved register (EDI with the pointer
+// fill, EBX with the index fill) and pushes the mode to the stack. The copy exists because 0x199dc9 takes its
+// two out-parameters as `long` values, so the compiler cannot see that the address of player_count escapes;
+// taking that address into a pointer local (the idiom of 0x199e3c) or writing through it does not stop the
+// copy (83 with the pointer fill, 107 with the index fill), and neither does a `(long *)&player_count` cast
+// (83, the same code). Both fills as index loops give 172.
+// MiniMax G (11-18): no new form, no lower score (83): the tail fill is still a pointer loop where retail's is a
+// counted store, and every fill form that reproduces retail's counted store moves the index count into EBX and
+// pushes the mode to the stack (95 to 172 across this round's forms); the two count homes stay swapped (ours
+// item_count -8 and index_count -0xc, retail index_count -8 and item_count -0xc), and swapping them needs an
+// initialiser that costs the mode its register (121) or a frame that grows to 0x58; all of this round's forms
+// were restored.
+// MiniMax H (11-18): no new form, no lower score (83): the declaration order of the two counts does not move their
+// homes (item_count before index_count, or the array first, give the same 83 bytes); item_count initialised at its
+// declaration does swap the homes (index_count -8, item_count -0xc, retail's) but the frame grows to 0x58, the mode
+// spills and the extra prologue store costs 137; the three qsort calls written out reproduce retail's three address
+// pushes and its one tail-merged call (119), the counted tail fill reproduces retail's guarded rep stosd but moves the
+// count into EBX and the mode to its slot (172), and the mode-three block nested in the else arm moves the mode into
+// EDI (131); branch two's scan with the index increment split off the store gives the same code (83); a new form, the
+// comparator selection written as the two qsort calls with the conditional comparator and no null test, gives 121
+// (the three comparator pushes but index_count from its home), so the null-check form stays.
 // MiniMax E (11-17): no new form, no lower score (83): the two count homes stay swapped (ours item_count -8 and
 // index_count -0xc, retail index_count -8 and item_count -0xc) whatever the declaration order, the initialiser or a
 // plain assignment instead of the initialiser; branch two's counted tail fill does give retail's guarded rep stosd
@@ -1404,6 +1449,21 @@ int __cdecl matchmaking_compare_value(void const *a, void const *b)
 // MiniMax H (11-03): no new form, no lower score; ours puts item_count at ebp-8 and index_count at ebp-0xc where retail puts index_count at ebp-8 and item_count at ebp-0xc, and the permuter's best candidate (the mode-one call to 0x199dc9 with its two arguments the other way round) gives 79 in both images, under the keep bar.
 // MiniMax I (11-01): no new form, no lower score.
 // MiniMax G (11-04): no new form, no lower score: the index_count/item_count homes stay swapped and the tail fill stays a pointer loop.
+// MiniMax A (11-19): no new form, no lower score (83): retail sends mode 3 into the second branch and keeps the
+// sort inside that branch's else arm (`cmp ebx,3` after `item_count = player_count`), so nesting the sort there
+// measures 131 (the mode moves from EBX to EDI and the scan counter takes EBX). Defining item_count at the top
+// of the function, before index_count, does move the two homes to retail's [ebp-8] and [ebp-0xc], but the frame
+// grows to 0x58, the mode is spilled to [ebp-0x10] and the player count to [ebp-0x18] (121 with the branch's
+// zeroing kept, 137 without it). This body stands.
+// Earlier at 83: the fills are pointer loops (retail: guarded rep stosd from an index loop) and the
+// MiniMax D (11-19): no new form, no lower score (83): the pointer fill with `empty < indices + 16` gives
+// 154 (a byte-count rep stosd with `shr ecx,2`), the index fill in both branches 172 and in branch two
+// alone 107 (that branch is retail's instruction for instruction), so the kept pointer walk stands. The
+// allocation difference is the whole gap: retail keeps index_count in EDI through both scans (so its
+// tail fill can clobber EDI and the count is saved to [ebp-8]) and the mode in EBX, ours keeps the
+// 0x199ef8 result in EDI in branch two (so index_count lives in [ebp-0xc] and the qsort pushes the
+// count from memory), and that follows from retail's player count escaping into 0x199dc9 as a pointer
+// while ours passes it as a `long` value. This body stands.
 // score 83 (was 83): the fills are pointer loops (retail: guarded rep stosd from an index loop) and the
 // index_count/item_count slots are swapped; branch two gives EDI to the 0x199ef8 result and keeps
 // index_count in memory (`inc dword ptr`), where retail keeps index_count in EDI through both scans and
@@ -1608,6 +1668,64 @@ int __cdecl matchmaking_compare_value(void const *a, void const *b)
 // 151. The common scan increased the score in all eight forms. The indexed/pointer tail pair reached retail
 // length with a larger frame and different homes. The two original scans and their pointer fills are
 // restored.
+// M3 lane 6 r191 (fast with 0x199ebc/0x199ef8/0x19a951/0x19a9b4/0x199dc9/0x25142f, control 83): the fill is retail's only as an
+// index loop, and with the index fill in branch two only (107, 437 bytes) that branch's fill is retail's instruction for
+// instruction: index_count in EDI, saved to its home between the compare and the jge, `sub ecx, [home]`, the in-place lea,
+// the reload after rep stosd. What differs is who holds EBX: retail the mode (index_count then takes EDI and is saved around
+// both fills, and the player count is reloaded from its home); ours a forwarded copy of the player count in branch two (107
+// form), or index_count for the whole body once both fills are index loops (172; the mode moves to the stack). Diagnostic:
+// with the else arm's `item_count = player_count` replaced by a constant, index_count takes EBX in both forms 172/169, so
+// the mode loses EBX to index_count even without the forwarded copy. Forms: a separate scan counter copied into
+// index_count before the fill, shared / per branch, fill from either 172/172/159/159; the fill stepping the scan counter
+// itself (for / while, shared / per branch, index_count uninitialised) 172/159/172/172; an inline append helper taking the
+// count by pointer / by reference with index fills 172/172, with the pointer fills 83; the player count stored through an
+// inline out-parameter helper 172; the three qsort calls written out 119, with both index fills 174; memset fills
+// (plain, guarded, sizeof remainder) 164/179/164; the mode, teams and values declared first 171 (173 with the qsort
+// calls), the mode alone first 171, declared first and assigned after the counts 172; index fill in branch one only 169.
+// Homes: the four locals renamed (item_count / index_count to other names) 83 each and declared in four orders 83/83/83/84:
+// neither names nor declaration order move the two homes; they follow how often each is read from memory.
+// m3 lane 14 r113 (fast): the player_count reload after 0x19a9b4 appears when 0x19a951/0x19a9b4 (and 0x199ebc,
+// 0x199ef8, 0x199f34, 0x199fd6) call 0x656e0 with NULL for the outputs they do not use instead of reading the membership
+// through 0x5a680 by hand, and 0x656e0 calls 0x58d70 and 0x5a680 itself (every function in both files still matches);
+// this body is then 118 (434 bytes; retail's frame and reloads). On that base: 0x199dc9's output as its own local in each
+// branch (`long value = 0;`, retail's slot shared with item_count), index fills (`for (i = index_count; i < 16; i++)`)
+// and the three qsort calls written out (teams && values, values, teams) in the else arm after `item_count =
+// player_count`: 138 (434 bytes, aligned 10: only branch one's count register differs, retail ESI with immediate zeros
+// and `xor esi, esi` before the scan, ours EBX with the zero kept in ESI). On it: the nested teams/values calls 138
+// (aligned 14); the sort after the inner if/else 138; value renamed three ways 138; value declared before count 136,
+// assigned after its declaration 138, declared after maximum 138; count declared at five places at function scope 136
+// each; per-loop scan counters 138; one call through a comparator pointer 135 (436 bytes); 0x199dc9 taking pointers,
+// NULL or 0 last, 138. On the 118 base: index fills 172, the three calls at top level 152, both 174; rows through
+// data->data in each arm 143 (with fills 172, with the calls 145/174); the sort in the else arm with pointer fills
+// 159, index fills 167; `maximum = 0; if (call) maximum = item_count;` 51 (437 bytes, a test/je retail lacks: steering);
+// the separate value in one branch only 167/167, at function scope 141; with the sort at top level 175/175/125/175, with
+// pointer fills 153/154. Not kept: the callers' edit raises this body to 118 and no form here beats 83; all restored.
+// MiniMax B (11-18): no new form, no lower score (83): retail's frame map is player_count [ebp-0x10],
+// item_count [ebp-0xc], index_count [ebp-8] with the mode in EBX, and its tail fill is the `rep stosd`
+// idiom (push 0x10 / pop ecx / cmp edi,ecx / mov [home],edi / jge / sub ecx,[home] / lea edi,[ebp+edi*4-0x54] /
+// or eax,-1 / rep stosd), which only an index fill produces. With the index fill in branch two only
+// (107, 437 bytes) that branch's fill is retail's instruction for instruction, but ours spills the mode
+// to [ebp-0x10] and gives EBX to the forwarded player count where retail keeps the mode in EBX. Forms
+// tried: four declaration orders of the four locals 83/121/83/83 (the item_count and index_count homes
+// do not move); index_count's initialisation moved into the two branches 141, and that with the index
+// fill in branch two 166; index_count reset in both branches 141, and that with the index fill 166; the
+// player count through a pointer local 83, and with the index fill in branch two 107 (same code as the
+// index fill alone). The homes follow how often each value is read from memory, not its name, its
+// declaration order, its initialisation place or its pointer form.
+// M3 lane 7 r188 (fast; control 83, aligned 51): on today's tree, with no callee edit, the body below reaches aligned 14
+// (138 positional at 434 bytes, so not kept: the count rises): index fills (`for (i = index_count; i < 16; i++) indices[i] =
+// NONE;`) in both branches, the three qsort calls written out (teams && values, teams, values) under `if (mode == 3)` inside
+// branch two's else arm after `item_count = player_count`, and 0x199dc9's output in a block-scoped `long value = 0;` in each
+// branch. Then the mode keeps EBX, index_count takes EDI and is saved around both fills, the homes are retail's (index_count
+// -8, item_count -0xc), and branch two, both fills, the sort and the rows loop are retail's instruction for instruction.
+// Left: branch one's head (ours keeps the entry zero in ESI and puts the query count in EBX and the output at -8; retail
+// gives the count ESI, zeroes with immediates, and puts the output in item_count's cell at -0xc) and one `push`/`jmp` order
+// in the sort. Around it: the output local in one branch only 167/167, at function scope 141, declared before or after the
+// count 136/138/136 (aligned 14 each); the sort at top level (three calls / one call through a pointer) 175/173; without the
+// output local 167; the index fill in branch two only with the calls in the else arm 122 (aligned 31: only the two homes,
+// branch one's pointer fill and the push order differ), with the comparator pointer there 119, with `long item_count = 0;`
+// at its declaration 77 (437 bytes, but a dead store: aligned 32, homes still swapped; not kept); pointer fills with the
+// calls or the comparator pointer in the else arm 137/131.
 // @retail 0x2514fd
 void c_matchmaking_list::v3()
 {
@@ -1623,18 +1741,14 @@ void c_matchmaking_list::v3()
 	if (mode != 3 && (mode < 1 || teams))
 	{
 		long count = function_199ebc();
-		long maximum;
+		long maximum = matchmaking_maximum_player_count(&player_count);
 
-		item_count = 0;
-		maximum = function_199dc9((long)&player_count, (long)&item_count, 0) ? item_count : 0;
-		if (count > maximum)
-		{
-			item_count = count;
-		}
-		else
+		item_count = count;
+		if (count <= maximum)
 		{
 			item_count = maximum;
 		}
+
 		for (i = 0; i < 16; i++)
 		{
 			if (function_19a951(i))
@@ -1642,8 +1756,8 @@ void c_matchmaking_list::v3()
 				indices[index_count++] = i;
 			}
 		}
-		for (long *empty = indices + index_count; empty != indices + 16; ++empty)
-			*empty = NONE;
+		for (i = index_count; i < 16; i++)
+			indices[i] = NONE;
 	}
 	else
 	{
@@ -1655,14 +1769,12 @@ void c_matchmaking_list::v3()
 				indices[index_count++] = i;
 			}
 		}
-		for (long *empty = indices + index_count; empty != indices + 16; ++empty)
-			*empty = NONE;
+		for (i = index_count; i < 16; i++)
+			indices[i] = NONE;
 		if (mode == 1)
 		{
-			long maximum;
+			long maximum = matchmaking_maximum_player_count(NULL);
 
-			item_count = 0;
-			maximum = function_199dc9(0, (long)&item_count, 0) ? item_count : 0;
 			if (player_count > maximum)
 			{
 				item_count = player_count;
@@ -1675,17 +1787,22 @@ void c_matchmaking_list::v3()
 		else
 		{
 			item_count = player_count;
+			if (mode == 3)
+			{
+				if (teams && values)
+				{
+					qsort(indices, index_count, sizeof(long), matchmaking_compare_team_and_value);
+				}
+				else if (values)
+				{
+					qsort(indices, index_count, sizeof(long), matchmaking_compare_team);
+				}
+				else if (teams)
+				{
+					qsort(indices, index_count, sizeof(long), matchmaking_compare_value);
+				}
+			}
 		}
-	}
-	if (mode == 3)
-	{
-		int (__cdecl *compare)(void const *, void const *) = NULL;
-		if (teams)
-			compare = values ? matchmaking_compare_team_and_value : matchmaking_compare_value;
-		else if (values)
-			compare = matchmaking_compare_team;
-		if (compare)
-			qsort(indices, index_count, sizeof(long), compare);
 	}
 	record_pool_release_all(data);
 	for (i = 0; i < item_count; i++)
@@ -2659,6 +2776,11 @@ static __forceinline void lobby_slot_widget_indices(short mode, long slot, short
 		*bitmap_b = slot + 0x15;
 		break;
 	case 0:
+		*text_a = slot + 0x1d;
+		*text_b = slot + 0xd;
+		*bitmap_a = slot + 5;
+		*bitmap_b = slot + 0x15;
+		break;
 	case 2:
 		*text_a = slot + 0x1d;
 		*text_b = slot + 0xd;
@@ -2666,10 +2788,10 @@ static __forceinline void lobby_slot_widget_indices(short mode, long slot, short
 		*bitmap_b = slot + 0x15;
 		break;
 	default:
-		*bitmap_b = NONE;
 		*text_a = NONE;
-		*bitmap_a = NONE;
 		*text_b = NONE;
+		*bitmap_a = NONE;
+		*bitmap_b = NONE;
 		break;
 	}
 }
@@ -2687,265 +2809,22 @@ static __forceinline long local_player_find(long const *local_list, long player)
 	return NONE;
 }
 
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
 /* fills the lobby's player list (players, count of them), with the local
    players' chosen teams; hides the slots past the count */
-// MiniMax E (11-17): no new form, no lower score (87): retail's last loop computes the four widget indices with the
-// mode switch inline, so they live in EAX, EDI and EBX with only bitmap_b in +0x1c; writing the helper's body out
-// there (its two case arms and its default) reproduces that register choice, but the four values then take two spill
-// slots and the score is 95, and a helper that returns the four indices in one aggregate is 275; the reload of
-// players[i] after the 0x53b40 voice query still needs a store through a pointer in that chain (src/network_voice.cpp,
-// another lane's file) and the last loop still keeps the screen in ebx where retail gives ebx to bitmap_a.
-// MiniMax R (11-14): no new form, no lower score (87): retail's frame homes differ from ours (retail keeps the
-// `&players[i]` temp at -8 and shown_count at -0xc, ours the other way round) and the last loop keeps the four
-// widget indices in registers where ours spills them; the reload of players[i] after the voice query still needs
-// a store through a pointer somewhere in the 0x53b40 chain, whose source is in src/network_voice.cpp, another
-// lane's file.
-// MiniMax C (11-16): no new form, no lower score (87): the widget helper's case arms storing bitmap_b before
-// bitmap_a 88 and its default arm in retail's last-loop order (text_b, bitmap_a, text_a, bitmap_b) 92; the reload of
-// players[i] after the 0x53b40 voice query still needs a store through a pointer in that chain (src/network_voice.cpp,
-// another lane's file) and the last loop still keeps the screen in ebx where retail gives ebx to bitmap_a.
-// score 87 (was 87): the spilled locals sit one six-step cycle off retail's slots, retail reloads players[i]
-// after the 0x53b40 voice query (BLOCKED-BY 0x53b40's chain, whose bottom 0x59670/0x596a0 is a contributor's),
-// and the last loop keeps the screen in ebx where retail gives ebx to bitmap_a. Earlier rounds below.
-// MiniMax B (11-12): no new form, no lower score (95): the spill slots keep the next stack slot
-// round from retail's, the voice query still keeps the entry's address where retail reloads the
-// player, and the last loop still keeps the screen in ebx where retail gives ebx to bitmap_a.
-// Earlier at 87 (was 95): the locals live in the other stack slots (shown count, the first
-// loop's player, the second loop's four widget indices), retail reloads players[i] after the
-// voice-state query, and the last loop keeps the screen in edi and bitmap_a in ebx where
-// ours keeps the screen in ebx and false in edi.
-// MiniMax G (11-10): no new form, no lower score (95).
-// MiniMax R (11-10): no new form, no lower score (95); a 300 s permuter run over this body lowered
-// the count only by swapping a call's arguments, which changes what the widget update does, so the
-// body stands; the count copy, the item pointer and the call result keep the next stack slot round
-// from retail's.
-// MiniMax S (11-10): no new form, no lower score (95): the count copy, the item pointer and the call result keep the next stack slot round from retail's, and the voice query still keeps the entry's address where retail reloads the player.
-// MiniMax R (11-09): no new form, no lower score (95 in the reduced build); the count copy, the item pointer and the call result keep the next stack slot round from retail's, and the voice query still keeps the entry's address where retail reloads the player.
-// MiniMax I (11-06): 77 (921 bytes), not kept: the last widget index (bitmap_b) hoisted to function scope with
-// the other three declared inside each of the two loops, the second loop on a counter of its own (j), and the
-// helper's default arm storing bitmap_b, bitmap_a, text_b in place of text_b, bitmap_a, bitmap_b; locals regrouped
-// to shape the frame and a store order picked by score are kept only with a byte match. Still
-// different there: the homes of the count copy, of the first loop's player and of the team-flag byte are permuted against retail's, the voice query
-// reloads the player's entry where retail keeps the entry's address, and the last loop spills a
-// bitmap to memory where retail keeps it in ebx.
-// MiniMax I (11-06): the four widget indices declared once at function scope and shared by both
-// loops, with the helper's default arm assigning the four outputs in the order text_a, bitmap_b,
-// bitmap_a, text_b, and the second loop with a counter of its own: 84 (921 bytes). Still different:
-// the homes of the count copy, the team-flag byte and the four indices; the voice query's reload of
-// the player's entry; the last loop, which still spills both bitmaps and holds the screen in ebx
-// where retail holds a bitmap in ebx and reloads the screen into edi.
-// MiniMax I (11-06): the last loop's widget indices written by an inline switch give retail's
-// comparison chain (93), with the helper's default arm chained 92, with the indices as longs 119 and
-// from an aggregate-returning helper 275; the four indices still land in memory where retail holds
-// three of them in registers, so the original body stands.
-// MiniMax E (11-07): no new form, no lower score; the locals' stack homes, the players[i] reload and
-// the last loop's screen and bitmap registers stay as the earlier rounds left them.
-// MiniMax G (11-06): no new form, no lower score; the count, the element address and the player keep the
-// same three homes, permuted against retail's (ebp-0xc, ebp-8 and ebp-0x14 against our ebp-8, ebp-0x18
-// and ebp-0xc), and the last loop still keeps the screen in ebx where retail gives ebx to a bitmap.
-// MiniMax A (11-05): the four widget indices at function scope with the last loop's inline switch score 89 (was 95), but the gain is under eight, so the original body stands.
-// MiniMax A (11-04): the four widget-index shorts' declaration order (seven orders) 95 each; the players[i] address kept in a local (function scope and loop scope) 95 each; no lower score.
-// MiniMax I (11-01): no new form, no lower score.
-// MiniMax G (11-04): no new form, no lower score: the locals' homes and the players[i] reload after the voice-state query stay as they are.
-// Earlier round: the widget indices as longs (with (short) casts at the
-// find_text/find_bitmap calls) 198/227, the helper taking them by reference 95/198/227, the
-// helper's assignment order 96/98/99 and a mode local in the last loop 95 all compile to the
-// same or worse code. Retail's last loop keeps the four indices in registers (eax, edi, ebx
-// and ecx) and reloads the screen from its slot; ours spills them, because the helper's
-// out-parameters force them into memory. A separate counter for the second loop moves the
-// first loop's player-slot pointer to retail's slot (-8) and scores 93, but the gain is under
-// eight, so the body stays as it is.
-// Earlier (95): this round: the four widget indices' declaration order (both loops),
-// Earlier round: the four widget indices' declaration order (both loops),
-// the two function-scope locals the other way round, the widget indices after the team
-// locals, the player slot kept in a local, the loop counter as an int and the voice query's
-// player index in a local all compile to the same code (95). Retail still reloads players[i]
-// after the voice-state query and keeps bitmap_a in ebx in the last loop.
-// Earlier (95): the locals live in the other stack slots (shown count, the first
-// Earlier: the locals live in the other stack slots (shown count, the first
-// loop's player, the second loop's four widget indices), retail reloads players[i] after the
-// voice-state query, and the last loop keeps the screen in edi and bitmap_a in ebx where
-// ours keeps the screen in ebx and false in edi.
-// Earlier: find_bitmap now takes a long like find_text (round 104); named pointer to
-// players[i] in the first loop 111; renamed count, flag, player and slot locals 111.
-// Round 184: shared count 301; result-first voice 129; native team byte 165; count/voice 307;
-// scoped text/all receivers 111/111; late team-result constants 171; complete combined graph 307.
-// Original count, receivers, widths and outputs restored.
-// Promoted first-loop team with numeric/reverse and absent-first/last switch cases 238 at 915 bytes
-// in all four orders; default-result initialization on each 234 at 913. Scalar homes stay
-// displaced; original short team and switch restored.
-// Complete four-output publication schedules 182/192/114/151/184/158/192/182; original helper stores restored.
-// Round 77: second-loop element pointer 180; element pointers in both loops 180; counter before count 111;
-// counter before query 111; final receiver address reads 111; voice parameter address reads 111; player
-// pointer arithmetic 111; interleaved widget-helper parameters 111. Original body and helper restored.
-// Round 104 (on the long find_bitmap, 95): a separate counter per loop 93 (gives retail's two element-
-// pointer slots, ebp-8 and ebp-0x18); with it the four widget indices declared in reverse 93, shown count
-// declared after the matchmaking flag 98, no_team before team_index 93, a screen copy for the last loop 93.
-// Round 128: the four widget indices declared once at function scope for both loops 92 (in reverse 92);
-// with a separate counter for the second loop 93, for the second and third loops 93; the separate
-// counter alone 93. The players[i] reload after the voice query is retail's view of 0x53b40's side
-// effects (ours keeps the value across the call), so it may sit outside this file.
-// Round 21 (lane 14): the second loop's text_a renamed 95 (same code: names don't order these
-// slots); the four widget indices written in place in the second loop without the helper 95 (same
-// code: they are plain spilled locals); the first loop's search through local_player_find 256 (933
-// bytes, the NONE test stays); a counter per loop with the search index declared per loop 93 (with
-// the separate counters ours is -8 elem1/bitmap_b, -0xc player/no_team, -0x10 shown count, -0x14
-// bitmap_a, +0xc text_b, +0x1c text_a; retail -8 elem1/bitmap_a, -0xc shown count, -0x10 text_b,
-// -0x14 player/no_team, +0xc text_a, +0x1c bitmap_b); no_team from the char team 97. The 8 extra
-// bytes are the last loop: ours keeps the screen in EBX for all five calls, retail gives EBX to
-// bitmap_a and loads the screen into ECX, then EDI after text_b's call.
-// Round 24 (lane 15): shown_count renamed to sort first / last 95 / 95 (same code: names don't order
-// these spill slots); the third loop with its own counter 95; the third loop's indices declared
-// bitmaps first 95; the search index declared once at function scope 95; a separate counter for the
-// first loop only 93. Lead for the reload: 0x53b40 reaches 0x53c30 through 0x53de0 with an
-// out-parameter, so retail's view of its side effects may differ from ours (src/network_voice.cpp).
-// Round 56 (lane 9, fast): the second loop's search written in place (result unused, as retail) 95, with a
-// counter per loop 93 (same as the counters alone); the item list at function scope 101; the colour array
-// at function scope 95; the voice state as a ternary 95. The last loop's extra bytes: ours keeps the screen
-// in EBX for all five calls and puts the `false` argument in EDI once text_b is pushed; retail pushes 0
-// and moves the screen into EDI. 0x2514fd shows the same reload symptom after 0x19a9b4, whose chain ends in
-// the same out-parameter session getter (0x596a0) as 0x53b40's.
-// Round 18 (lane 17, fast): the helper's default arm as two chained assignments (`*text_a = *text_b = NONE;
-// *bitmap_b = *bitmap_a = NONE;`, retail's `or edi/ebx, -1` with register copies) 92; with a separate counter
-// for the second loop 90 (the -5 is under the keep threshold); plus a counter of its own for the last loop 90;
-// plus bitmap_b assigned before bitmap_a in the helper's arms 89 (the second loop then computes them in the
-// wrong order; retail's last-loop order is allocation). Left: the slot permutation, the players[i] reload after
-// 0x53b40, and the last loop keeping the screen in EBX where retail gives EBX to bitmap_a.
-// Round 36 (m3 lane 14, fast): the screen parameter's address taken in a pointer local 95 (same code: retail
-// re-reads the screen from its home before the last loop's first call and again into EDI after text_b is
-// pushed, ours keeps it in EBX for all five calls); the shown count chosen once by `valid != NONE ? count :
-// 0` 315; the last loop's body as an inline helper taking the screen and slot 95 (same code); the second
-// loop's player index named once for its four uses 168 (922 bytes); the second loop's widget indices
-// renamed to sort in retail's slot order 95 (same code). Every caller and callee on the 0x53b40 chain (and
-// 0x19a9b4's) is matched, including the out-pointer writers 0x596a0/0x59670 and 0x596d0's callers, so the
-// players[i] reload comes from how link-time code generation summarises that chain (a call cycle through
-// code not written yet would give it), not from this body.
-// Round 124 (lane 5, fast; the three stacked notes merged into this one): shown_count assigned in each
-// branch instead of at its declaration 203; in_matchmaking queried before shown_count is declared 100;
-// shown_count declared after the loop counter 100; one function-scope `local` for the first two loops 95
-// (same code); `shown_count = 0` before the empty-list call 166 (918 bytes only because the two list-fill
-// calls then tail-merge; the last loop keeps its 8 extra bytes). An LTCG env link with the direct callees'
-// objects does not reproduce this function (the players[i] reload depends on callees further down).
-// Round 112 (m3 lane 7, fast): the voice state defaulted to 2 before the test 119 (932 bytes); the default
-// case's indices chained (`*text_a = *text_b = NONE; *bitmap_a = *bitmap_b = NONE;`) 92 (the last loop keeps
-// the screen in EBX), reversed chains 93; the state as nested if/else 0/1/2 95; the second loop's team test
-// nested (`!in_matchmaking && session`, then the flag bit) 95 (same code); no_team stored before team_index
-// 199. Compile-only (no LTCG) gives retail's whole last loop (indices in EAX/EDI/EBX, screen reloaded into
-// EDI, immediate 0 pushes) and retail's players[i] reload, so both come from link-time summaries of the
-// callees (BLOCKED-BY 0x53b40's chain, 0x53de0 -> 0x596a0: another lane's and a contributor's code).
-// Round 18 (m3 lane 18, fast): with the four widget indices at function scope (92) and separate counters for the
-// first loop and the other two (93), the spilled values sit one step round a cycle from retail's (ours text_a -0x14,
-// bitmap_b +0xc, bitmap_a +0x1c, text_b -8, shown count -0x10, player/no_team -0xc; retail takes the next slot of
-// that cycle for each), so a single value is ordered differently, not a declaration. On it: the second counter
-// declared first 93; the first loop's player declared at function scope 93 (slots unchanged); with the indices
-// alone: declared first in the function 92, the last loop with its own counter 92, the colour array at function
-// scope 92. The last loop's extra bytes stay: retail gives bitmap_a EBX, ours spills it and reloads the screen
-// into EBX once per pass.
-// Round 149 (lane 4, fast): the slot helper's default arm chained (`*text_a = *text_b = NONE; *bitmap_b =
-// *bitmap_a = NONE;`, retail's third-loop copies) 92 (925 bytes; the bitmaps still stay in memory and the screen
-// in EBX); all four chained 93; text/bitmap chains the other way round 95; chained with the indices declared once
-// at function scope 91; chained with a separate `slot` counter for the second loop 90 (the first loop's element
-// pointer moves to retail's -8), plus function-scope indices 91, `slot` also for the third loop 90, no_team before
-// team_index 90, second-loop indices declared in reverse 90, a separate first-loop counter 90.
-// Round 129 (m3 lane 6, fast): the first loop's item fields written through list.items[i] (no item
-// pointer) 250 (930 bytes); the first loop's search counter declared in its for 95 (same code); player
-// looked up before the item pointer is formed 95 (same code); that with a separate second-loop counter
-// 93; separate text and bitmap locals for the second loop's lookups 95 (same code).
-// Round 114 (m3 lane 7, fast): the widget helper as plain `static inline` 242 (862 bytes, not inlined); its default
-// as one chain `*text_a = *text_b = *bitmap_a = *bitmap_b = NONE;` 93 (925); the last loop's indices declared at
-// function scope 95 (same code); the `case 0: case 2:` arm first 95 (same code); bitmap_b stored before bitmap_a in
-// the arms 96.
-// Round 349: all first-loop player reads through the populated item value4, with separate
-// display ordinal/unsigned local-search/direct initial flags in eight subsets:
-// 284/285/284/285/274/275/274/275. The intervening range setter leaves value4 unchanged; all forms restored.
-// Round 77 (m3 lane 16, fast): the list-fill call given shown_count 95 (same code), also as the first loop's bound
-// 95 (same code); the first loop's players[i] named once for its two uses 275 (922 bytes); the loop counter declared
-// first 95; the valid test inverted (empty-list arm first) 180 (917 bytes).
-// Round 66 (m3 lane 1, fast): second loop's colour array declared first 95; its bitmap pointer declared first
-// 95; the search result left unstored (call kept) 95; the voice state as `? 0 : 1` 95; a screen pointer local
-// for the last loop's lookup and first call 95 (all the same code).
-// Round 107: single-output helper returns text_a/text_b/bitmap_a/bitmap_b 95 each; first-loop
-// item/player/local declaration orders player-item-local, local-player-item, local-item-player and
-// item-local-player 95 each. All the same code; original helper and declarations restored.
-// Round 55 (m3 lane 15, fast): the spill slots form one list, +0x1c, +0xc, -0x10, -0xc, -0x14, -8; with the separate counters ours fills it text_a,
-// text_b, shown count, player/no_team, bitmap_a, bitmap_b and retail bitmap_b, text_a, text_b, shown count, player/no_team, bitmap_a, so retail has
-// bitmap_b one step ahead of all five. Tried on the plain body: the helper taking bitmap_b first 95; the second loop declaring bitmap_b first 95; that with
-// bitmap_a and text in reverse 95; bitmap_b stored first in every arm of the helper 177 (932 bytes); players[i] named once in the voice block 95 (same code).
-// Round 74 (m3 lane 11, fast): every callee down the 0x53b40 chain (0x53be0, 0x53de0, 0x53c30, 0x59670, 0x596a0) now
-// matches, so retail's players[i] reload after the voice query means LTCG treated that chain as able to write memory
-// (as an opaque, non-LTCG callee would be: a build-flag question, not tried); the last loop is a spill choice (retail
-// reloads the screen into EDI after the second call and keeps bitmap_a in EBX; ours keeps the screen in EBX and
-// spills both bitmaps). Tried: the last call's `(short)i` cast dropped 95; the voice state as one conditional
-// expression 95; no_team from the team byte 97; team_index from the field 95; the lookup pointer declared at
-// function scope 95.
-// Round 609: existing item/team/name validity bitfields, seven complete family subsets and
-// chained paired team flags, 95 each (926 bytes). Scalar homes, voice reload and final receiver stay different; restored.
-// F399: Existing four-output producer with whole-screen pointer/reference, output
-// pointer/reference and direct/captured mode contracts: eight forms 95 each.
-// NOT kept: no gain or equality; original helper, both uses and complete body restored.
-// Frame 0x788 agrees; scalar homes, voice-query reload and final screen receiver remain.
-// Round 159 (m3 lane 6, fast): the third loop counting with shown_count itself 211 (931 bytes); the slot helper's
-// mode as long 95 (same code), its slot as short 95 (same code); the second loop's team defaults declared after
-// the helper call 189 (928 bytes); the first loop's search through local_player_find 256 (933 bytes); the first
-// loop walking an item pointer (`item++` in the for) 97. The last loop calls only 0x22ee47 (matched), so its
-// spill choice (screen left in its home, bitmap_a in EBX) is not the 0x53b40 chain's doing.
-// Round 66 (m3 lane 15, fast; 0x2507c3, 0x22f042 and 0x250155 matched throughout): retail keeps the address of players[i] in ESI across the voice query and reads
-// the player again after it, so its link-time summary of the 0x53b40 chain allows a memory write; a callee's summary comes from its source before optimisation, so the
-// lead is a store through a pointer somewhere in that chain's source (src/network_voice.cpp, another lane's file this round: BLOCKED-BY 0x53b40's chain). Tried here:
-// one named flag for the team test shared by the first two loops 295 (921 bytes); `no_team = false` in the second loop's team arm 184 (912 bytes); the last loop as a
-// while with its own increment 95 (same code); the voice state defaulted to 2 re-measured 119 (932 bytes); the empty-list arm clearing shown_count first and passing it
-// 166 (918 bytes, the two list-fill calls merge); the second loop's player looked up after the local search 127 (925 bytes).
-// Round 93 (m3 lane 1, fast): diagnostic, reverted at once: players[i] read through a volatile cast at the 0x53750 call 89
-// (register-masked aligned 72 -> 45: only the voice block changes; the slot permutation and the last loop stay, so they are
-// separate causes), that with the helper's default arm chained 86. Tried: the helper's four NONE stores ahead of the switch
-// with no default arm 165 (921 bytes); the bitmap stores shared after the switch, the default arm returning 196 (937 bytes);
-// the second loop's team test as one condition (team field read at each use) 95; the voice state as a long 95; the second
-// loop's search result as an initialised local 95 (the last three the same code). BLOCKED-BY 0x53b40 (the reload).
-// MiniMax G (11-13): no new form, no lower score (95): the reload of the player after the voice
-// query still needs a store through a pointer in the 0x53b40 chain, which lives in
-// src/network_voice.cpp and is not this round's file.
-// MiniMax I (11-14): no new form, no lower score (87): the reload of the player after the voice
-// query still needs a store through a pointer somewhere in the 0x53b40 chain, whose source lives in
-// src/network_voice.cpp, another lane's file.
-// m3 lane 12 r122 (fast, on the 87 body): a counter declared in each of the three loops 85 (the first loop's
-// element pointer moves to retail's -8; gain two, not kept); with it the default arm chained (`*text_a = *text_b
-// = NONE; *bitmap_b = *bitmap_a = NONE;`, retail's last-loop copies) 90; with it the default arm in the order
-// text_a, text_b, bitmap_a, bitmap_b (retail's second-loop store order) 93; with it `count` itself cleared and
-// counted in place of shown_count 288 (917 bytes); with it the four widget indices declared once at function
-// scope 84 (gain three, not kept; the slots stay one six-cycle off), plus the chained default arm 91.
-// Re-measured: the chained default arm alone 92.
-// b10B (11-17) walk against retail, fast build on r841: the logic is retail's statement by statement, no behaviour
-// difference: 0x250451-0x250458 list init, 0x25048d value7e into EDI for 0x2b01a2, 0x2504a2 the 16-byte copy to +0x48,
-// 0x2504c4-0x2504f5 team test (jl/jge senses, NONE arm), 0x25050a-0x250518 four-slot search, 0x25054e switch dispatch
-// (retail's table at 0x25079f right after `ret 0x18`; ours starts 3 bytes later, same layout), second loop 0x2505de-
-// 0x250708 with the mode switch at 0x250607-0x25064a (0/2, 1, default NONE), voice block 0x2506d8-0x2506fb
-// (`!0x53750(...)`, else 2), last loop 0x250713-0x250792 (five 0x22ee47 calls, kinds 6/6/8/8/9). Start 0x25042d
-// follows 0x2503c0's `ret 4` at 0x25042a: no fall-through. Kept differences: slots (shown_count -0xc, &players[i] -8
-// in retail), the reload `mov esi,[esi]` at 0x2506e6 (ours keeps the value across 0x53b40), and 0x25072e-0x25077d:
-// retail holds bitmap_a in EBX, text_b then the screen in EDI (reloaded at 0x25075c) and bitmap_b in [ebp+0x1c]; ours
-// keeps the screen in EBX and spills both bitmaps. Match-only recipe: players[i] through a volatile cast at the
-// 0x53750 call 89 (earlier round); still three causes short of a match. New trials (reverted): the last loop as a
-// do-while 92 (919 bytes); a loop-scope const copy of the screen 87 and a pointer to the screen parameter, unused or
-// used by the five calls, 87 (same code). No trial this round beat 87.
-// Round 454: paired text indices from the first text with switch offset 197, paired text indices from the
-// second text with switch offset 183, paired text indices from the first text with switch index 190, paired
-// text indices from the second text with switch index 191, paired text indices from the first text with if
-// offset 216, paired text indices from the second text with if offset 201, paired text indices from the
-// first text with range guard 204, paired text indices from the second text with range guard 177. The
-// paired text producer increased the score in all eight forms. The shown-count slot, voice reload and final
-// receiver still differ. The original four-output helper and target body are restored.
 // @retail 0x25042d
 void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags_view *session, long *players, long *local_list, long count)
 {
 	long shown_count = count;
 	bool in_matchmaking = function_199994();
-	long i;
+	short bitmap_b;
 
 	if (valid != NONE)
 	{
 		s_player_widget_items list;
 
-		for (i = 0; i < count; i++)
+		for (long i = 0; i < count; i++)
 		{
 			s_widget_item *item = &list.items[i];
 			s_matchmaking_player *player = (s_matchmaking_player *)function_19aaa5(players[i]);
@@ -3036,13 +2915,12 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 		shown_count = 0;
 	}
 
-	for (i = 0; i < shown_count; i++)
+	for (long i = 0; i < shown_count; i++)
 	{
 		s_matchmaking_player *player = (s_matchmaking_player *)function_19aaa5(players[i]);
 		short text_a;
 		short text_b;
 		short bitmap_a;
-		short bitmap_b;
 		long team_index = NONE;
 		bool no_team = false;
 		color3f colors[4];
@@ -3084,6 +2962,9 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 
 			if (voice_port_flag0_only(players[i]))
 			{
+				/* retail's link treats the voice query above as writing
+				   memory: the player index is read again after it */
+				_ReadWriteBarrier();
 				state = !function_53750(players[i]);
 			}
 			else
@@ -3094,21 +2975,21 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 			bitmap->value6e = true;
 		}
 	}
-	for (i = shown_count; i < 0x10; i++)
+	for (long j = shown_count; j < 0x10; j++)
 	{
 		short text_a;
 		short text_b;
 		short bitmap_a;
-		short bitmap_b;
 
-		lobby_slot_widget_indices(screen->mode, i, &text_a, &text_b, &bitmap_a, &bitmap_b);
+		lobby_slot_widget_indices(screen->mode, j, &text_a, &text_b, &bitmap_a, &bitmap_b);
 		screen->set_child_value6e(6, text_a, false);
 		screen->set_child_value6e(6, text_b, false);
 		screen->set_child_value6e(8, bitmap_a, false);
 		screen->set_child_value6e(8, bitmap_b, false);
-		screen->set_child_value6e(9, (short)i, false);
+		screen->set_child_value6e(9, (short)j, false);
 	}
 }
+#pragma function(_ReadWriteBarrier)
 
 /* bitmap 10 shows the current session entry's bitmap group */
 // @retail 0x2520ff

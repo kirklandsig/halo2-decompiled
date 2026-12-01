@@ -6,6 +6,8 @@
 #include "partition_noncolliding_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
+#include "instance_marks_storage.h"
+#include "light_marks_storage.h"
 /* UNKNOWN_1321F0.CPP */
 
 #include "unknown_11c920.h"
@@ -65,7 +67,7 @@ struct s_132d60
 
 #include "cluster_marks_storage.h"
 short __stdcall function_14a5b0(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
-void sort_4byte(void *unused, long *elements, unsigned long count, bool (__stdcall *compare)(long, long, const void *), const void *context);
+#include "array_sort.h"
 
 // @retail 0x132d60
 void function_132d60(s_132d60 *data)
@@ -102,7 +104,8 @@ void function_132d60(s_132d60 *data)
 		*(short *)&entry->unknown02[0] = 0;
 		data->context->order[i] = i;
 	}
-	sort_4byte(&radius, data->context->order, data->context->count, function_134950, data->context);
+	c_array_sorter sorter;
+	sorter.sort_4byte(data->context->order, data->context->count, function_134950, data->context);
 }
 
 /* ---- bit vector pools ---- */
@@ -148,7 +151,6 @@ long function_461c0(point3f const *a, point3f const *b, real radius);
 bool function_c3110(long index);
 bool function_c3140(long index);
 extern s_record_pool *g_4e030c;
-extern long g_4e0308;
 
 struct s_132a30_light
 {
@@ -345,7 +347,7 @@ void function_1348e0(s_bit_vector_pool *data)
 
 /* a bit field from seven flags */
 // @retail 0x132b10
-dword function_132b10(bool b, bool d, bool c, bool f, bool g, bool e, bool a)
+dword function_132b10(bool d, bool c, bool f, bool g, bool e, bool a, bool b)
 {
 	return (b ? 0x4000 : 0) | (c ? 0x2000 : 0) | (d ? 0x1000 : 0) | (e ? 0x800 : 0) | (f ? 0x400 : 0) | (g ? 0x200 : 0) | (a ? 0x8000 : 0);
 }
@@ -609,10 +611,131 @@ struct s_visibility_object_header
 	s_visibility_object *object;
 };
 
-// score 4: only the two bool locals' stack slots differ (behind/in_front at
+// MATCH (m3 lane 8 r211): the flag packer 0x132b10 declares its 0x4000 flag last. Retail evidence: its call here loads the
+// register arguments AL, CL, DL in that order (0x133155, 0x13315a, 0x13315f), last to first of (..., e, a, b), and a call's
+// arguments are evaluated right to left, so in_front is read ahead of behind and takes flag_b's dead argument slot
+// (lea edx, [esp + 0x38] at 0x133136) while behind keeps the frame byte.
+// score 4 (was 4): only the two bool locals' stack slots differ (behind/in_front at
 // esp+0x17 and esp+0x38). Permuter: 280 tries in 600 s, best 2 — but that form
 // swaps the two pointer arguments at the matched 0x132fd0 and leaves `index`
 // uninitialized, so it was not kept.
+// Secondary output update inside the visibility branch 170, mode conjunction 115, clear-only guard 152.
+// visibility predicate at plane call 276, visibility bool reused for front plane 67, fallback assignment 161.
+// duplicate guard with return 203, new-object guard with return 4. The plane outputs still exchange homes.
+// Round 98 (m3 lane 2, fast, control 4): `in_front` renamed `ahead` 4 and `behind` renamed `rear` 4 (same code: the
+// param-home pick does not follow names); 0x132b10's first and last parameters swapped with the call 202 (0x132b10 12:
+// a register parameter's position picks its register); the plane outputs and both calls in their own block 4;
+// `contained` declared before first/second 7 (only the init stores move).
+// M3 lane 1 r119 (fast, control 4; 0x132fd0 and 0x132b10 checked each time): retail keeps in_front in flag_b's dead
+// argument slot and behind in the frame byte at 0x13, ours the other way round, every other byte equal. 0x132fd0's two
+// outputs declared in the other order (definition and all three calls) 2 here but 0x132fd0 6: its registers follow the
+// declared position, so its present order stands, and the homes do not move (only the two lea operands); in_front ahead
+// of the centre 11 (0x132fd0 6); behind last, or the radius ahead of in_front-then-behind, 2 (0x132fd0 6); the radius
+// second, third or fourth with behind before in_front 4 each (0x132fd0 MATCH, same code). 0x132b10's AL parameter at
+// each of its other four positions ahead of the last two 4 each (0x132b10 MATCH, same code); the other 29
+// interleavings of its three register parameters give 12 to 21 in 0x132b10 itself (its DL and CL parameters must be
+// the last two). first/second/contained declared c,f,s 7, c,s,f 6, s,f,c 6 (only the three init stores reorder, no
+// slot moves). The pair declared behind first 4; behind in the outer block after or before the three flags, or at the
+// function top, 4 each; in_front at the function top or in the outer block 4 each; the pair named a/z, z/a,
+// front/back, x1/x2, x2/x1 4 each; both read into named locals ahead of the packer call, either order, 4 each (same
+// code). Diagnostics, restored at once: `bool in_front = false;` alone 54, and the homes are then retail's (in_front
+// in the argument slot, behind at 0x13; only the extra store differs); `bool behind = false;` alone 56 (homes ours);
+// both initialised, either order, 128 (homes ours); in_front or behind read once more after the packer call 128/129
+// (homes ours: the second read folds into the first load); in_front or behind as a byte with a cast at the call
+// 126/130; the visibility result reused as the front output 67 re-measured (retail's homes, one extra store of AL);
+// in_front initialised from flag_b 57 (the store stays, flag_b moves to EBX), behind from flag_b 59. So the slot goes
+// to behind on a tie and to in_front only when in_front alone has an earlier direct store; declaration order, scope,
+// names and both callees' parameter orders do not decide it. Open: what gives in_front that precedence with no
+// instruction.
+// Round 101 (m3 lane 2, fast with 0x132fd0/0x132b10/0x132e60, all MATCH each time; control 4). The rule, measured in a
+// compile-only build of this file (which gives retail's homes: in_front in flag_b's slot) and confirmed here: of two
+// equal candidates the dead parameter slot goes to the one whose first read or store comes first, address-taking not
+// counted; the packer's arguments are evaluated right to left, so behind (its last parameter) is read first and wins.
+// Compile-only, the packer's parameters reordered: in_front first / behind last gives in_front the slot (its register
+// argument is evaluated ahead of the pushes), behind first / in_front last gives behind, both as neighbouring stack
+// arguments gives whichever is further right. Here: the packer's first argument as `!!in_front`, `in_front != false`
+// or `in_front ? true : false` 126 each (retail's homes, but a test/setne pair is emitted for AL), `in_front == true`
+// 44, `(bool)in_front` 4 (same code); the packer's first parameter as `byte` or `char`, its last as `byte`, the first
+// and sixth as `byte`, all seven as `byte` 4 each (same code, 0x132b10 MATCH); after the plane call an empty
+// `if (in_front) { }`, `(void)in_front;`, an unused `bool both = in_front && behind;`, a named copy for the packer
+// call, `(in_front, in_front)` as the argument 4 each (same code); the packer reached through a force-inline wrapper
+// declared (behind, in_front, second, first, contained, flag_a, flag_b) 4 (same code: the arguments are forwarded in
+// the packer's own order); 0x134390's hand-written flag expression as a second call of the packer 4 (0x132b10 and
+// 0x133390 MATCH). Diagnostics: `!!` on both arguments 144 (607 bytes; behind is read first, into CL), on behind
+// alone 130. Open: a read or store of in_front ahead of the packer's arguments that leaves no instruction.
+// Round 103 (m3 lane 2, fast with 0x132fd0/0x132b10, both MATCH each time; control 4). Diagnostics, restored at once:
+// in_front stored to a byte global right after the plane call 52 with retail's homes (in_front in flag_b's slot; the
+// load is pinned ahead of the packer's arguments, which confirms the first-read rule); in_front or behind stored to
+// that global after the 0xbec70 call 88/89 (homes ours: the value is loaded once into BL ahead of the packer, so no
+// later memory read exists). Forms: in_front passed through a one-line inline identity function 4; a `bool const`
+// copy taken right after the plane call and passed 4; a `bool &` bound to in_front for the plane call and the packer
+// 4 (all three the same code: the read is forwarded to the argument); the list read into a local at the top of the
+// visible block 107; `long entry = NONE;` declared ahead of the two outputs 160.
+// M3 lane 6 r198 (fast, 0x132b10/0x132fd0 MATCH each time; control 4): an unused trailing packer parameter fed in_front
+// (dropped at link time) 4 (homes ours: the dropped argument's read does not count); 1 to 8 dead initialised locals at
+// the function top 4 each (not a symbol-count tie); the packer declared `__stdcall` 4 (same code), `__cdecl` 124;
+// in_front through a pointer-taking inline accessor at the packer call, plain or forced with a result local, 4/4
+// (forwarded); the outer test's arms in the other order 203 (601 B, homes still ours); a reference-bound copy of
+// in_front made after the plane call and passed to the packer, assigned through the reference or initialised then
+// bound, 4/4 (forwarded, homes ours).
+// M3 lane 12 r147 (fast with 0x132fd0/0x132b10, both MATCH each time; control 4): `__assume(in_front || behind)` after the
+// plane call 4 (same code; diagnostic, not keepable); 0x132b10's definition moved below this function (declared above)
+// 4 (same code); the centre and radius chosen by two ternaries 36; the object pointer declared ahead of the three flags
+// 8 (only the init stores move); the plane call and the packer in a forceinline helper owning the two outputs 291 (671
+// bytes). Retail's frame from the top: object +0x10, first +0xc, radius +8, second +4, behind +3, contained +2.
+// M3 lane 7 r191 (fast with 0x132fd0/0x132b10/0x132e60/0x133390, all MATCH each time; control 4): `inline` on 0x132b10's
+// definition 4; `inline` on 0x132fd0's definition 4 (both stay out of line, same code); behind read for the packer through
+// a `bool const &` bound before the plane call 4; the pair in one declarator `bool in_front, behind;` 4; `dword flags;`
+// declared ahead of the pair and assigned from the packer 4 (all the same code, homes still ours).
+// M3 lane 11 r127 (fast with 0x132fd0/0x132b10/0x132e60, all MATCH each time; control 4): `in_front = in_front;` or
+// `behind = behind;` right after the plane call 4/4 (same code: the self-copy is dropped before the homes are picked);
+// the pair in one declaration, in_front first or behind first, 4/4; the packer's result declared ahead of the pair and
+// assigned at the call 4 (all the same code).
+// M3 lane 14 r119 (fast with 0x132fd0/0x132b10/0x132e60, all MATCH each time; control 4): the visible test as an early
+// `return` with the block un-nested 4; `long flags` 4; in_front's address passed to the plane call through a pointer
+// local 4 (all three the same code); the entry as one ternary 124; an inline helper owning in_front and returning it
+// (behind still an out-parameter) 168 (582 B, the helper stays out of line), forced inline 291 (671 B, the listed
+// helper's code). Diagnostic: K = 9 to 39 (odd) dead initialised longs at the function top 4 at every K (not a
+// symbol-count tie; rounds before covered 1 to 8).
+// M3 lane 4 r228 (fast with 0x132fd0/0x132b10/0x132e60, all MATCH each time; control 4): the plane call through a
+// forceinline wrapper taking (data, center, in_front, behind, radius) 291 (671 B: 0x132fd0 is then expanded); behind's
+// address through a pointer local set before the plane call 4; in_front alone in an inner block with the plane call and
+// the packer (behind outside) 4; behind alone in that inner block 4; one loop index for the three else-arm loops 4; one
+// index for the flag_a/flag_b loops only 4 (all the 4s the same code).
+// M3 lane 13 r126 (fast with 0x132fd0/0x132b10/0x132e60/0x132220; control 4): `word flags` from the packer 4 (same code);
+// the filter as one ternary 186; the visibility fallback as a second statement 161 (repeats the listed fallback form).
+// Diagnostics, restored at once, homes read from the plane call's two lea operands: without the mode update of `second`
+// 205, with false for flag_b at the visibility call 202 (both outputs then in the frame, flag_b stays live), without the
+// entry lookup 233 (behind then takes the object index's freed slot, in_front still the frame byte), without the else
+// arm's two flag loops 279 (both in the frame): behind wins every freed parameter slot, so no other part of the body
+// changes the pair's precedence.
+// M3 lane 8 r205 (fast with 0x132fd0/0x132b10, both MATCH each time; control 4): the visibility fallback as a separate
+// `if (...) visible = true;` after the call 171 (582 B); `short entry` with a cast at the lookup 4; the entry default
+// declared ahead of the packer call 123; the radius declared ahead of the centre 4; the mode test written `== 0` 4 (each 4
+// the same code, homes still behind-first).
+// M3 lane 11 r135 (fast with 0x132fd0/0x132b10/0x132e60, all MATCH each time; control 4): both outputs declared
+// `register` 4, in_front alone so 4; the packer's result kept as a `short` used by the add 4; the centre and radius
+// declared ahead of the filter 4 (all four the same code); the outer test with the global stamp on the left 200.
+// Permuter (600 s, 48 tries, annealing): best 2 only by passing behind first and in_front last to the packer (the two
+// bits exchanged: wrong values, not kept), which again shows the slot going to whichever output is read first.
+// M3 lane 14 r127 (fast with 0x132fd0/0x132b10/0x132e60, all MATCH each time; control 4): 0x132fd0's two outputs as `bool &`
+// parameters (definition and all three calls) 4; in_front read for the packer through a `bool const &` bound ahead of the
+// plane call 4; `register` on in_front 4; both outputs declared in the outer block ahead of the three flags 4, after them
+// 4 (all the same code). This function's register parameter `data` declared second, third, fourth or last (definition and
+// the four calls) 4 each; 0x132fd0's stack radius declared first, second, third or fourth (definition and its three calls) 4
+// each, 0x132fd0 MATCH (all the same code here).
+// M3 lane 6 r215 (fast with 0x132fd0/0x132b10, both MATCH each time; control 4): behind's address taken into a pointer at
+// the top of the arm (ahead of the flag_b load) and passed to the plane call 4, the same for in_front 4 (the pointer folds
+// back to the lea, the address-taking point does not open the live range); behind read for the packer through a
+// pointer-taking inline accessor 4; flag_b copied to a `bool const` at the top of the arm and used for both calls 4 (all the
+// same code). Diagnostics: the two outputs as a two-element bool array 97; behind's packer read replaced by false 234.
+// M3 lane 8 r209 (fast with 0x132fd0/0x132b10/0x132e60; control 4): 0x132fd0's first two stores (and its pair stores)
+// in the other order 4 (0x132fd0 2; the caller's homes do not follow the callee's store order); 0x132fd0's outputs
+// declared (in_front, behind) at the definition and all three calls 2 here (0x132fd0 6, 0x134390 69 -> 70), with its
+// stores reordered to put behind first 2 here (0x132fd0 2, 0x134390 89): the declared third output always takes ESI, so
+// the swap only relabels the two lea lines and the packer reads still differ; the mode update of `second` inside the
+// visible block 170 (580 B). Diagnostic, restored at once: flag_b's own slot passed as the front output with a copy for
+// the packer 174 (608 B: the parameter's address escapes).
 // @retail 0x133050
 void function_133050(s_bit_vector_pool *data, long object_index, short section, bool flag_a, bool flag_b)
 {
@@ -645,7 +768,7 @@ void function_133050(s_bit_vector_pool *data, long object_index, short section, 
 			bool in_front;
 			bool behind;
 			function_132fd0(data, center, &behind, &in_front, radius);
-			dword flags = function_132b10(in_front, first, second, flag_a, flag_b, contained, behind);
+			dword flags = function_132b10(first, second, flag_a, flag_b, contained, behind, in_front);
 			long entry = NONE;
 			if (!(flags & 0x800) && TEST_FIELD_BIT(object->flag31))
 				entry = function_134300(data, section);
@@ -698,8 +821,6 @@ void function_133050(s_bit_vector_pool *data, long object_index, short section, 
 	}
 }
 
-extern long g_4e7c1c;
-long g_4e7c20[1024];
 bool function_16e210(long cluster_index, long value);
 
 struct s_visible_cluster
@@ -732,8 +853,8 @@ struct s_visibility_bsp
 	s_visible_instance *instances;
 };
 
-short function_2cbf0(long arg_1, short arg_2, dword arg_3,
-    long arg_4, dword arg_5, long arg_6, long arg_7, byte *arg_8, short arg_9, byte arg_10,
+short function_2cbf0(long arg_1, dword arg_3,
+    long arg_4, dword arg_5, long arg_6, short arg_2, long arg_7, byte *arg_8, short arg_9, byte arg_10,
     void *arg_11, long arg_12, real arg_13, long arg_14, long arg_15,
     bool arg_16, bool arg_17, bool arg_18, real arg_19, real arg_20,
     real arg_21, word arg_22, point3f const *arg_23, real arg_24);
@@ -756,6 +877,28 @@ short function_2cbf0(long arg_1, short arg_2, dword arg_3,
 // j, i sum): volatile locals as before (86; 96 with a plain long), real locals (114), volatile vector3f (96),
 // double sums (82-93), no corner point (38+), centre orders (16-20), corner orders (19, 35), plane test before the
 // extent (85), corner before centre (49), sqrt inlined (84).
+// Round 98 (m3 lane 2, fast, control 2): BLOCKED-BY 0x2cbf0 (contributor's; its register-argument order sets which
+// constant loads first). Caller forms: the flags `| 0x40` folded into the 0x1332f0 result's declaration 30; the radius
+// product written in the call argument 2; the list pointer read at the top of each iteration (loop bound through
+// arg_1->lists[0]) 2; the indices byte read after the cluster pointer 80 (410 bytes); `0x40 | local_3` 2.
+// HELD (m3 lane 1 r119; needs the owner's OK, 0x2cbf0 is a contributor's function): MATCH (fast and plain) with
+// 0x2cbf0's instance parameter declared after category (definition, both declarations, all three calls): 0x133390
+// MATCH, 0x133520 and 0x133f70 stay MATCH, 0x2cbf0 stays 10. Retail evidence: this call sets ECX (instance) at
+// 0x1334fd, then EDX (category) at 0x133500, then EAX at 0x133502, last to first in that declared order; 0x133520 loads
+// the instance at 0x1336b7 ahead of its two constants. In 0x133f70 each register load sits where the pushes free its
+// register, so 0x1341b9/0x1341c8 do not decide the order (b16B's swap moved category ahead of the stack parameters,
+// which is what cost 0x133f70 its match). The instance sixth to tenth (after category, material, object, mask or
+// mode) gives the same bytes in all four; eleventh or later 13 to 25 here, 0x2cbf0 300 and both other callers lost
+// (36 to 49). Patch: build/r119/held-133390.patch (lane 1's worktree). Code left as on main.
+// MATCH (2026-11-18): 0x2cbf0 declares instance after category, so its register arguments load ecx before edx as in
+// retail. Forms kept, each on retail evidence: (a) the cluster index is a plain long in esi (0x1333b8) and its
+// (short) cast is a register movsx at 0x1333d7, before the bounds loads (the byte load stays at 0x13344b); the old
+// `long const &` re-read a word. (b) The extent follows the file's 0x134390 idiom (centre and corner point3f through
+// real_point3d_set, vector3f through vector3d_from_points3d); retail reads +0x60/+0x68 a second time for the corner
+// (0x1333f8, 0x1333fd). Its sum is retail's tree (x*x + y*y) + z*z (fld 0x13341d, 0x13342f, 0x133451), which compiles
+// only when written k, j, i; length_sq3f compiles (z*z + x*x) + y*y (34), i, j, k gives 33. (c) The plane sum is
+// retail's tree ((z*g38 + x*g20) + y*g2c) + g44 (0x133455-0x13347b) only when written y, x, z; z, x, y compiles ((y +
+// x) + z), a last-bit rounding difference (12).
 // @retail 0x133390
 void function_133390(s_bit_vector_pool const *arg_1)
 {
@@ -783,23 +926,13 @@ void function_133390(s_bit_vector_pool const *arg_1)
 		if (!(local_11 > 0.1f))
 			local_11 = 0.1f;
 		real local_12 = (g_4b9ed0 / local_11) * local_10 * 2.0f;
-		function_2cbf0(local_4, NONE, local_3 | 0x40, NONE, NONE, 0, 0, NULL,
+		function_2cbf0(local_4, local_3 | 0x40, NONE, NONE, 0, NONE, 0, NULL,
 			local_13, 0xff, NULL, NONE, local_12, NONE, NONE, false, false,
 			false, 0.0f, 0.0f, 0.0f, 0, g_468788, 0.0f);
 		local_1 = arg_1->lists[0];
 	}
 }
 
-// score 24 (was 24, fast build on r846): remaining diffs are register choices only (see walk below).
-// b13F (11-17) walk against retail, fast build on r846: fields, offsets, jcc senses (NaN included: jae 0x1335c3,
-// ja 0x1335da, jbe 0x13361d/0x133640, ja 0x13365b, jbe 0x133691), constants, the 0x1332f0 and 0x2cbf0 arguments,
-// the flag bits (0x40/1 by the 0x800 test at 0x13367c, 0x1008) and the loop shape agree; no behaviour difference found.
-// Remaining: retail reloads data->lists[3] after the 0x1332f0 call as ecx -> eax -> edx -> ax (0x1335df-0x1335ee),
-// ours ecx -> edx -> eax -> cx; the same swap recurs at 0x133672-0x13367c, the argument pushes at 0x1336a0-0x1336bf
-// and 0x1336da-0x1336e8. The volatile on arg_1 stays: without it ours keeps lists[3] in ebp across the call (134).
-// Tried: local_8 hoisted to five other places (38, 59, 129, 137), pointee-volatile cast on arg_1 (24, same code),
-// volatile local pointer (142), volatile on local_3 (50), local_3 reassigned after the call (134), the 0x800 test as
-// a ternary (128) or with the branches swapped (27).
 // @retail 0x133520
 void __stdcall function_133520(s_bit_vector_pool *arg_1)
 {
@@ -807,10 +940,9 @@ void __stdcall function_133520(s_bit_vector_pool *arg_1)
 	long local_2 = 0;
 	while (local_2 < arg_1->lists[3]->count)
 	{
-		c_entry_list *local_3 = arg_1->lists[3];
-		long local_4 = (short)local_3->longs_a[(short)local_2];
+		long local_4 = (short)arg_1->lists[3]->longs_a[(short)local_2];
 		s_visible_instance *local_5 = &local_1->instances[(short)local_4];
-		dword local_6 = function_1332f0(arg_1, local_3->shorts_b[(short)local_2]);
+		dword local_6 = function_1332f0(arg_1, arg_1->lists[3]->shorts_b[(short)local_2]);
 		point3f const *local_12 = &local_5->center;
 		real local_7 = local_12->z * g_4b9e38 + local_12->y * g_4b9e2c + local_12->x * g_4b9e20 + g_4b9e44;
 		if (!(local_7 >= 0.0f))
@@ -818,7 +950,7 @@ void __stdcall function_133520(s_bit_vector_pool *arg_1)
 		if (!(local_7 > 0.1f))
 			local_7 = 0.1f;
 		real local_9 = (local_5->radius / local_7) * g_4b9ed0 * 2.0f;
-		short local_8 = (*(s_bit_vector_pool *volatile *)&arg_1)->lists[3]->shorts_d[(short)local_2];
+		short local_8 = arg_1->lists[3]->shorts_d[(short)local_2];
 		if (local_5->radius < 0.13f)
 			local_9 *= 1.75f;
 		real local_10 = (local_9 - 25.0f) * (1.0f / 7.0f);
@@ -838,7 +970,7 @@ void __stdcall function_133520(s_bit_vector_pool *arg_1)
 			local_6 |= 1;
 		if (local_11 > 0)
 		{
-			function_2cbf0(0, local_4, local_6 | 0x1008, NONE, 0xffffffff, 0,
+			function_2cbf0(0, local_6 | 0x1008, NONE, 0xffffffff, 0, local_4,
 				0, NULL, local_8, local_11, local_5, NONE, local_9, NONE, NONE,
 				false, false, false, 0.0f, 0.0f, 0.0f, 0, local_12, local_5->radius);
 		}
@@ -862,7 +994,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-// score 69 (was 340): retail tests the flags' sign bit with test/jns where ours uses jge, combines the
+// score 11 (was 69) in a stand-in image: the cluster radius is passed straight to function_132fd0 (no local), and the
+// entry local is declared with its NONE before the function_132e60 call, which gives retail's registers in the instance
+// loop (the centre pointer in edi at 0x134693). Left: that NONE store is scheduled ahead of the call (retail stores it
+// after the visible test, 0x1346c0), and the else arm's entry read is `movsx edx, word ptr [eax + esi]` where retail
+// has `[esi + eax]` (0x134859).
+// Earlier (69, was 340): retail tests the flags' sign bit with test/jns where ours uses jge, combines the
 // instance flags with behind last (ours earlier), and reloads data->lists[3] after function_16e210 in the
 // duplicate-instance branch; writing that reload swaps edx and edi in the instance loop (score 70).
 // b10H (11-17) walk against retail, fast build on r841: fields, offsets, jcc senses (NaN included), call arguments,
@@ -875,6 +1012,113 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // ->add() at both list sites (fast 280, not inlined in the reduced image; retail inlines at 0x1345a5 and 0x1347c5, so
 // visibility_append and the written-out add predate this note); function_132b10 for the flags (72, same chain);
 // shared behind/in_front pair, selected local, per-term ifs, centre pointer, slot local (109-166); long index (151).
+// Round 248: the store moved after the visible test, as `long entry;` before the call with `entry = NONE;` at the top
+// of the visible block (70) or `long entry = NONE;` declared there (70): the NONE constant and the entry def leave the
+// call-setup block, the centre pointer's register priority falls 244 -> 204 under the instance index (216) and it
+// loses EDI; `entry = NONE;` after the 0x132fd0 call 212; the else arm's index named (`short entry_index =
+// list->shorts_d[index];`, one use) fixes (0x134859) alone, 10; `list->shorts_d[(short)index]` 11; `(long)(short)i >> 5`
+// 11. On the late store plus the named index (70): a centre pointer local for both calls 109, a radius local for both
+// calls 366, behind/in_front declared with the three call bools 70, NONE stored after the pair's declarations 70, the
+// bsp global read at each use 70, definition inside the stamp test 206, filter started NULL 199, entry passed without
+// its cast 70. A forced-ranking search says that form matches once the centre pointer outranks the instance index
+// (204 -> 217); no source form found that adds that.
+// M3 lane 16 r198 (H2M_FAST, on the late store plus the named index, control 70): the allocator ranks the zero-extended
+// instance index 216 (the 0x132e60 argument block 56, the index block 128, the duplicate branch's search 96, minus 64 over
+// five blocks it spans unread) above the centre pointer 204 (call block 112, plane test 120, minus 28 over the two test
+// blocks between); one more integer value referenced in the plane test (+24) or the index unread in the call block
+// (-56) would flip them. Forms, each on that base: the duplicate branch's search compares `cluster->instances[j]` 99
+// (1364 B), the stamp store through `cluster->instances[j]` 228, the append argument so 230, the stamp test so 171, the
+// 0x132e60 argument so 127, `long instance_index` 116. Body unchanged (11).
+// M3 lane 11 r177 (H2M_FAST with 0x163c80 and 0x163d20, both MATCH; control 11): the list's add() member at both
+// append sites 321 (1373 B: it expands, but the in-front term is then computed ahead of the capacity test), at the
+// instance site only 16 (the first plane test's products flip); the cluster filter search through the list's find() 50
+// (find expands to retail's loop; the first plane test's products flip); the else arm's entry bit through
+// bit_vector_set 11 (same code), with the cluster flag through it too 52; the 0x132b10 packer for the instance flags 11
+// (same code), 70 on the late store. On the late store (70): the visible test held in a named bool 69; centre and radius
+// locals for both calls 365 (369 on this body: the radius is then not re-read). Allocator reading on the late store:
+// the centre pointer (call block 112, plane test 120, minus 28) ranks 204 under the zero-extended instance index 216
+// (loop head 128, call block 56, duplicate search 96, minus 64); a forced-ranking search (30 builds) finds nothing
+// better than 20, and that only by moving the duplicate branch's list register. Diagnostic: dead initialised longs at
+// the function top on the late store, K = 0..11, give 70/69/109/109/111/110/109/109/70/70/110/110 (the tie does not
+// move with the symbol count). Body unchanged (11).
+// M3 lane 6 r254 (H2M_FAST with 0x163c80 and 0x163d20, MATCH throughout; control 11; the late store plus the named index
+// rebuilt 70). Allocator reading on that form: the zero-extended instance index 216 (loop head +128 at 8 candidates, call
+// block +56, duplicate search +96, minus 64) against the centre pointer 204 (call block +112 at 7, plane test +120 at 5,
+// minus 8 and 20 over the flag test and the plane-flag block, which holds the NONE store). Forced decisions: the centre
+// pointer anywhere from 217 to 260, or the index at 203 or 204 (the equal priority goes to the centre, the later one),
+// each give a byte match; the index at 190 or lower gives 64. So one more candidate in the plane test (+24), one fewer in the
+// loop head (-16 on the index) or one fewer in the duplicate search (-16) would do. Forms on the late store: a
+// `short section = (short)i;` named ahead of the instance loop for its three uses 109; the bsp global read at both
+// uses (no local) 70 (same code); the visible test in a named bool with the flags through 0x132b10 and the NONE
+// declared just ahead of its conditional assignment (0x133050's shape) 255 (1341 B), the same with the NONE at the
+// top of the visible block 111; the duplicate search assigning `index` first and comparing through it 129 (1361 B),
+// on this body 81 (1361 B).
+// M3 lane 4 r273 (H2M_FAST with 0x163c80 and 0x163d20, MATCH throughout; control 11, the late store plus the named
+// index 70). Ledger on the late store: the plane test's five integer candidates are data, the centre, the shared zero
+// and the two output bools. Forms on the late store: the filter as one ternary 193 (1358 B); `found` declared ahead of
+// `index` 70 (same code); one `behind`/`in_front` pair for both plane-test calls at the top of the outer loop 109. On
+// this body: the else arm's bit test as `== 0` 11; `found == false` 11; the duplicate compare with the index first 12;
+// the shared pair 50.
+// M3 lane 16 r202 (fast screens with 0x163c80 and 0x163d20, MATCH; control 11, the late store plus the named index rebuilt
+// 70). Ledger on the late store: the zero-extended index 216 (loop head +128 at n8, call block +56 at n7, duplicate
+// search +96 at n6, minus 64) against the centre 204 (call block +112 at n7, plane test +120 at n5 with data, the
+// centre, the shared false and the two output bools, minus 8 and 20). Forms on the late store: the search's `index =
+// k` without the cast 70; the duplicate branch reading `data->lists[3]` at each use (no list local) 70; the instance
+// as `current_bsp->instances + instance_index` 70; the three call bools declared at the top of the not-marked branch
+// 70; the instance index declared after the bsp local 70 (the same code each). Body unchanged (11).
+// M3 lane 3 r324 (fast with 0x163c80/0x163d20 MATCH; control 11; the late store plus the named index rebuilt 70, the
+// named index alone 10). Ledger on the late store: the zero-extended index 216 (loop head +128 w4 n8, call block +56 w4
+// n7, duplicate search body +96 w8 n6, minus 12/4/8 over the filter and definition blocks and 32/8 over the search
+// head and its found test) against the centre 204 (call block +112 n7, plane test +120 n5 with data, the centre, the
+// shared zero and the two output bools, minus 8 over the sign test and 20 over the plane-flag block, which holds the
+// NONE store, the radius load, the 0x200 constant and data). Every candidate counted in those blocks is a retail
+// register or constant, so the gap is not in these blocks' code. Forms: the append helper's index parameter as `word`
+// 70 on the late store, 11 on this body (same code each); both list sites through the append helper 319 (1373 B), 281
+// on the late store; the late store with `in_front` declared ahead of `behind` 70.
+// M3 lane 2 r167 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store rebuilt 70). Ledger on the late store
+// as before (the index 216 against the centre 204); the plane-distance block's integer candidates all come from the
+// inlined 0x132fd0 body, and neither value is split, so no cut moves them. Forms: on this body `short section =
+// (short)i;` named ahead of the instance loop for its four uses 24, the call's three output bools declared at the top
+// of the instance loop 11 (same code); on the late store the duplicate search comparing a named copy of the index 70,
+// the plane test's two bools initialised false 70, `flags` typed `long` 71.
+// M3 lane 15 r162 (fast with 0x163c80/0x163d20 MATCH; control 11, the late store plus the named index rebuilt 70 with
+// the same ledger: index 216 against centre 204). On this body: `long entry = NONE;` declared ahead of the three call
+// bools 11 (same code); the entry as one conditional expression on the flags bit 219 (1342 B); the 0x134300 call tested
+// on `!contained` 133; the entry declared at the top of the not-stamped arm, ahead of the filter, 31. On the late store:
+// the filter computed inside the part-count test 47. Reading: one candidate fewer referenced in the loop head (n8 -> 7)
+// would take 16 off the index (200, under the centre's 204) without touching the centre, which is not referenced there.
+// M3 lane 14 r173 (h2m fast with 0x163c80 and 0x163d20; control 11, the late store plus the named index rebuilt 70 with
+// the same ledger: index 216, centre 204; the equal priority goes to the centre). Ledger detail on the late store: the
+// call block's seven are data, the filter, the section index, the instance, the centre, the index and the shared zero
+// (the `false` argument); the plane-flag block's five are the NONE constant, the entry, the instance, data and the
+// 0x200 mask (three fewer there would tie); the search's pre-header counts eight (data, the list, NONE, the index
+// local, zero, found, k and the count), each one more there taking 4 off the index. This body's early store works
+// because the NONE constant and the entry are two more values in the call block (centre 244, index 232). Forms: the
+// initialiser kept ahead of the call with `entry = NONE;` again at the top of the visible block 70, after the pair's
+// declarations 70 (the first store is removed before allocation: the late-store code), after the 0x132fd0 call 212
+// (1342 B); the duplicate search through a file-local inline helper taking the value as a parameter 50 on this body
+// (the first plane test's products flip) and 109 on the late store, `__forceinline`, plain inline or with a `word`
+// parameter alike; the instance index held as a `short` with `(word)` at its unsigned uses 11, 70 on the late store
+// (same code each). On the late store: the section index named ahead of the 0x132e60 call for its two uses there 109,
+// a centre pointer named for the plane test only 108, both 108 (one more named value flips the first plane test's
+// products each time); a redundant `if (0 < list->count)` round the duplicate search 78 (1362 B), round the instance
+// loop 75, both 82; the list's count named for the search 110. Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x163c80 and 0x163d20, MATCH; control 11; the late store rebuilt 70): on the late store
+// a `point3f *center` local declared beside the three call bools for both calls 70 (the centre then takes EBX, the
+// index EDI, and the first plane test's products flip); `long entry;` declared at the top of the instance-loop body
+// with the NONE stored at the top of the visible block 70, declared at the top of the not-stamped branch 70; on this
+// body `long entry = NONE;` moved to the top of the instance-loop body 91; the duplicate search's test written
+// `!found && k < list->count` 84 (first +0xf). Re-measured: entry declared ahead of the three call bools 11. Body
+// unchanged.
+// M3 lane 7 r248 (fast screen with 0x163c80, 0x163d20 and 0x133050, MATCH throughout; control 11, the late store plus the
+// named index rebuilt 70). Ledger re-taken on the late store: the zero-extended index 216 (loop head 4 units at w4 n8, call
+// block 2 at n7, search body 2 at w8 n6, less 12/4/8/32/8) against the centre 204 (call block 4 units at n7, plane test 6
+// at n5, less 8 and 20); the centre is ranked in the first cost pass and the index in the third, and every block's
+// candidates are retail's own registers and constants (the index stays in EDX from the loop head into the search in
+// retail, so its piece there is a scratch one and the centre was coloured first). Forms: the instance site through the
+// list's add() member with the named index 15 (first +0x144: only the cluster plane test's products flip, the rest the
+// named-index code), that on the late store 75; the search through the list's find() with the named index 123, on the
+// late store 114, with add() as well 114 (first +0x11 each).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
@@ -897,10 +1141,9 @@ void __stdcall function_134390(s_bit_vector_pool *data)
 			real_point3d_set(&corner, bounds->bounds[0][1], bounds->bounds[1][1], bounds->bounds[2][1]);
 			vector3f extent;
 			vector3d_from_points3d(&center, &corner, &extent);
-			real radius = sqrt(length_sq3f(&extent));
 			bool behind;
 			bool in_front;
-			function_132fd0(data, &center, &behind, &in_front, radius);
+			function_132fd0(data, &center, &behind, &in_front, sqrt(length_sq3f(&extent)));
 			if (data->filter && (data->flags2a60 & 1))
 			{
 				c_entry_list *list = *(c_entry_list **)((byte *)data->filter + 0xc);
@@ -942,9 +1185,9 @@ void __stdcall function_134390(s_bit_vector_pool *data)
 				if (*(word *)(definition + 0x24) > 0)
 				{
 					bool contained, first, second;
+					long entry = NONE;
 					if (function_132e60(data, &instance->center, instance->radius, filter, instance_index, (short)i, false, &contained, &first, &second) || ((char)data->flags2a60 >> 7) != 0)
 					{
-						long entry = NONE;
 						bool behind;
 						bool in_front;
 						function_132fd0(data, &instance->center, &behind, &in_front, instance->radius);
@@ -1149,23 +1392,10 @@ void function_132900(s_bit_vector_pool *arg_1, s_sort_context const *arg_2, s_so
 	}
 }
 
-extern bool g_4e7c18;
-bool g_4e0304;
 struct s_view_collection_1733e0;
 void __stdcall function_173130(long camera_count, byte *cameras, long cluster_index, s_view_collection_1733e0 *collection);
-void function_1733e0(s_view_collection_1733e0 *collection, long cluster_index, byte const *camera);
+void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, byte const *camera);
 
-// score 26 (was 26, full build; fast build on r846 reads 25): the diff is the g_4e7c18 flag, see below.
-// b13F (11-17) walk against retail, fast build on r846: the arguments of 0x132b80, the switch (0x13213f-0x132149)
-// and the three case bodies with their call arguments (0x13214b-0x132157, 0x132159-0x13215b, 0x132162-0x13217d) agree.
-// Retail keeps `mov byte ptr [0x4e7c18], bl` (0x13218f) before the call to 0x134390; ours drops it as a dead store,
-// so retail's `mov bl, 1` (0x13218c) shared by the stores at 0x1321b6 and 0x1321c2 becomes `mov al, 1` after the call,
-// and `inc dword ptr [0x4e7c1c]` (0x132186) becomes load/inc/store through ebx. 0x4e7c18 is never read in retail
-// (writes at 0x13218f, 0x1321a9, 0x1699f8, 0x169e10, 0x16a52a, 0x16a773), so the store survives only if the compiler
-// thinks 0x134390 may read it: untried lead, as for cluster_marks_storage.h: 0x4e7c18 flag, 0x4e7c1c tick and the
-// 0x4e7c20 table are one 8 + 0x1000 byte block (the callee reads tick and table), which needs edits outside this
-// function (unknown_1689b0.cpp:713, unknown_244c10.cpp:9, and the table above). Also: retail loads ebx (data->context)
-// before eax (cluster) at 0x13214b-0x13214d, ours eax first (a local for the collection leaves it as is).
 // @retail 0x1320f0
 s_bit_vector_pool *function_1320f0(long mode, long count, bool use_plane, long flags, byte const *frusta,
 	byte const *center, real radius, void *filter, real plane_offset, long cluster)
@@ -1188,7 +1418,7 @@ s_bit_vector_pool *function_1320f0(long mode, long count, bool use_plane, long f
 		function_132d60((s_132d60 *)data);
 		break;
 	case 2:
-		function_1733e0((s_view_collection_1733e0 *)data->context, cluster, frusta);
+		function_1733e0(cluster, (s_view_collection_1733e0 *)data->context, frusta);
 		break;
 	}
 	g_4e7c1c++;
