@@ -22,13 +22,12 @@ claims.md is a saved copy of issue #9's body (for example
 The tool does not read GitHub itself.
 """
 import argparse
-import codecs
 import collections
 import sys
 
 from drafts import disabled_addresses
 from inventory import read_rows
-from ready import claim_rows, covers, ready, _merge
+from ready import claim_rows, covers, read_claims_file, ready, _merge
 from xbe import FUNCTIONS_CSV
 
 REPO_CLAIMS = 'https://github.com/kirklandsig/halo2-decompiled/issues/9'
@@ -78,11 +77,7 @@ def main():
     ap.add_argument('--claims', metavar='FILE', required=True,
                     help='saved copy of issue #9 (its Active claims table)')
     args = ap.parse_args()
-    with open(args.claims, 'rb') as fh:
-        data = fh.read()
-    # Windows PowerShell 5 redirects gh output as UTF-16 with a BOM.
-    encoding = 'utf-16' if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else 'utf-8-sig'
-    text = data.decode(encoding)
+    text = read_claims_file(args.claims)
     if not claim_rows(text):
         ap.error('no claims table found (expected a saved copy of issue #9)')
     claimed = person_claims(text, warn=lambda msg: print(f'warning: {msg}', file=sys.stderr))
