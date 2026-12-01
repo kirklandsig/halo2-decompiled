@@ -1247,8 +1247,8 @@ struct s_item_impact
 };
 
 real function_1201a0(vector3f *v, vector3f const *fallback);
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index, long variant,
-	c_type_47f957 material, long effect_value, s_location const *location, real scale);
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 dword vector3d_compress(vector3f const *vector);
 long function_1895f0(s_sound_position const *position, real scale, long tag_index);
 
@@ -1287,8 +1287,8 @@ void function_10c880(long item_index, s_item_impact const *impact, vector3f cons
 			byte other_kind = ((s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes)->kind;
 			kind = definition->kind > other_kind ? other_kind : definition->kind;
 		}
-		function_188180(&impact->point, &impact->normal, effect_index, item_index, kind + 10, kind,
-			impact->material, (long)&direction, &impact->location, scale);
+		function_188180(effect_index, item_index, kind + 10, kind, impact->material,
+			&impact->point, &impact->normal, (long)&direction, &impact->location, scale);
 	}
 	if (definition->sound_index != NONE)
 	{
