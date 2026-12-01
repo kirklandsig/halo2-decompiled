@@ -773,6 +773,94 @@ struct s_24e9c7_points
 // In-place perpendicular scaling after one upper corner with reverse scalars, direct negation,
 // reverse scalars at first use, or subtraction 172/152/163/152. After both upper corners
 // 154/151/142/151. NOT kept: the return slot stays high or the frame grows.
+// M3 lane 14 r155 (H2M_FAST; control 125; body unchanged). Reading: in this build's code-generation order the two across
+// products already come after the height and width chain, so the single-use across locals are forwarded into the side
+// computation; retail generates them where they are written (right after the size, across j stored to [ebp-8] at once).
+// Diagnostics, match-only: both across products read through `real const &` locals at the side computation 144 (746 B;
+// the products are then generated early, as retail); only across j bound 125; the side point set to the across products
+// and scaled in place through a reference 139 (742 B); the first form with across i as `size * (0.0f - forward_j)` 139,
+// plus forward_i in a local for across j and up x 141, with only across j bound 138; that 139 form with the first
+// corner's base copy right after the across terms 141, with the products written forward first 139 (same code). Left
+// on the early-product forms: the products formed in forward's register (retail copies the size and multiplies by the
+// forward value, with forward_i loaded once for two products) and the result still at [ebp-8].
+// Corner origin component copies by memcpy or memmove (X/Y/both) 253/300/337 each.
+// Saved Y/whole origin with library copies 333/286. NOT kept: the copies grow the frame
+// and body and change the matched caller. The early across-Y spill and return home still differ.
+// The across-Y spill and the returned-height home still differ.
+// Named upper/lower/all rectangle endpoints live from selection 160/178/197,
+// the same endpoint subsets captured at bitmap admission 125/125/125,
+// and chained default stores for upper/all endpoints 161/198.
+// NOT kept: bitmap-admission reads tie, and the producer forms grow the body.
+// M3 lane 11 r169 (h2m fast with 0x22a664 and 0x24e59f, both MATCH; control 125). Retail's [ebp-8] holds the early across
+// product `size * forward_i` and later the scaled side's j, so one variable carries both (the side pair built from the
+// across products and scaled in place), with the side's i never stored ([ebp-0xc] untouched). Frame packing on main:
+// the four 4-byte homes first (first bitmap 4 refs, result 3, kind 2, bitmap index 2), then the 8-byte `back` below
+// them; retail's 8-byte cell sits between the first bitmap and the result, so it joins a 4-byte cell made before the
+// result's, which none of these forms makes. Forms: across as `size * (0.0f - forward_j)` 138 (739 B, listed); that with
+// `back` as two scalars 146; `back` as two scalars alone 133 (frame 0x44); no `back` (the side subtracted) 167 (722 B),
+// with `0.0f -` 170; the side pair built from the across products and scaled in place 139 (742 B, listed), its j built
+// first 138, `forward_i * size` 139, scaled with `*=` 139, with `back` as scalars 139; the side as two scalars scaled in
+// place 138, with `back` as scalars 146. Body unchanged.
+// The returned-height home and the early across-Y spill still differ.
+// Complete upper/lower/all corner expressions 157/164/229, aggregate 229.
+// Native draw quad with staged/full/aggregate corner updates 191/229/229,
+// and aggregate with native draw rectangle 243.
+// NOT kept: complete expressions shorten the frame and body; the typed
+// rectangle also changes the matched caller.
+// M3 lane 2 r154 (fast with 0x24e59f and 0x22a664, both MATCH; control 125): the side point set to the across products
+// right after the size (`side.x = size * -forward_j; side.y = size * forward_i;`) and scaled in place by the half width
+// (`side.x *= ...; side.y *= ...;`) 144 (746 B: our build multiplies `forward_j * size` and negates the product where retail
+// negates forward_j first); that with `size * (0.0f - forward_j)` 139 (742 B); the half width converted once into a local
+// for both scalings 154 (756 B); side j scaled before side i 123 (743 B; a statement order under the bar, and side j's
+// product is then formed late with no spill, where retail stores it at [ebp-8]); that with `0.0f -` 141 (740 B). Body unchanged.
+// M3 lane 1 r173 (fast with 0x22a664 and 0x24e59f; control 125): across i written `-forward_j * size` 125, the across
+// pair declared after the height 125, the scale read before the size 125, across j declared first 125, across j bound by a
+// const reference 125 (all the same code: one-use locals are substituted into the side products). Both across products
+// bound by const references keep them computed right after the size, as retail does, 144 (746 B; formed as
+// `0 - forward_j * size` and `forward_i * size`); that with `size * (0.0f - forward_j)` 139 (742 B; the negation comes
+// first, but the product lands in the negation's register, not in size's copy); across i alone bound, with `0.0f -`, 140.
+// M3 lane 1 r175 (fast with 0x22a664 and 0x24e59f, both MATCH; control 125; body unchanged): the size summed
+// `1.0f + placement->size` 125, the scale read into a `real const` 125, the across pair declared j first and written
+// forward first 125, the size computed ahead of the bitmap pointer 125 (all the same code); the side point computed ahead
+// of the up point 139 (738 B).
+// M3 lane 8 r248 (fast screen with 0x24e59f/0x22a664, both MATCH each run; control 125; body unchanged). Frame reading: with the
+// slots kept in creation order (sizes ascending), retail's 8-byte cell above the result can only come from a 4-byte object
+// founding the second slot before the result's and the side pair joining it later; no form here makes such an object.
+// On the in-place side form (side set to `size * (0.0f - forward_j)` and `size * forward_i`, scaled by the half width;
+// re-measured 139, 742 B): the up products as `-result * forward_i` / `-result * forward_j` 139; the bounds height and width
+// named ahead of the height 139; up y as `-(result * forward_j)` 139; back as `0.0f - side.x` / `0.0f - side.y` 139 (all
+// the same code); the size step written y first 138 (739 B).
+// M3 lane 2 r163 (H2M fast with 0x22a664, MATCH each run; control 125). Retail's cell references: [ebp-4] 4, [ebp-8] 5
+// (the early across j product, then the side's j), [ebp-0xc] 0, result [ebp-0x10] 3, kind 2, bitmap index 2; the frame
+// packer here founds result's slot second, so retail's second slot needs a 4-byte founder with three or more references
+// ahead of result that the side pair then joins. Forms: across j built in two steps (`= size; *= forward_i`) 125 (folded,
+// same code); that with side j scaled before side i 125; the height conversion written straight into the result (no
+// height local) 125 (same code); the half width computed ahead of the height 131; the sequence index read from the kind
+// at each use 125 (re-measured, listed above). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x22a664 and 0x24e59f, MATCH each run; control 125, aligned 119, registers
+// and slots masked 94). The frame as this build packs it: the 4-byte cells first, by reference count (first bitmap 4,
+// result 3, kind 2, bitmap index 2), then the back point's 8-byte cell (3), the bounds and the points; retail's 8-byte
+// cell (the across j product, then the side's j, five references at -8) is the second slot, above the result. A
+// forced-ranking search over 40 single decisions found none below 125. Forms: the scale read ahead of the size 125
+// (masked 92); across j computed ahead of across i 125; the size written `1.0f + placement->size` 125; up y written
+// `-(result * forward_j)` 125; the side products written across first 125 (the last four the same code); the side
+// point computed ahead of the up point 139 (738 B). Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x22a664 and 0x24e59f, both MATCH; control 125, aligned 87). Frame reading (slots keep
+// creation order here): first bitmap 4 refs, result 3, kind 2, bitmap index 2, then the 8-byte back point (only its y
+// stored, at -0x14) and the bounds and points; retail's 8-byte cell is the second slot (its y at -8 carries the early
+// across j product, then the scaled side's j). Forms: the side pair set to the across products and scaled in place,
+// re-measured 139 (742 B); that with the side as a vector2f scaled through planar_scale 134 (752 B); the across pair as
+// a vector2f and the side from it through planar_scale 154 (756 B); the across pair as the perpendicular `{ -forward_j,
+// forward_i }` scaled by the size through planar_scale (the negation then comes first, as retail) 139 (742 B), with the
+// side products written vector first 139 (same code); one side vector set to the perpendicular and scaled twice through
+// planar_scale (size, then half width) 144 (745 B). Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH; control 125). Frame packer reading: an object may
+// join a home up to twice its size, so retail's layout fits the side pair (only its j stored) joining a 4-byte home
+// founded ahead of the result, where this build gives `back` its own 8-byte home below the 4-byte cells. Forms: the
+// across pair as a point local set member by member with across i as `size * (0.0f - forward_j)`, the side from it,
+// 139 (742 B); across i as `(0.0f - forward_j) * size` 138 (739 B); the side products with the half width on the
+// right 125; the up point as `0.0f - result * forward_i` and `0.0f - forward_j * result` 139 (738 B: an explicit
+// `0.0f -` is not the unary minus here); the half width converted to real at its definition 125. Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

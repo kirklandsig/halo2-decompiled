@@ -206,7 +206,7 @@ bool function_12de70(s_geometry_block_info *, dword);
 void function_1c590(s_shader_cache *, long, long);
 void function_1c620(s_shader_cache *, long, long, long, byte const *);
 void __stdcall function_1c710(void *);
-void function_1cdd0(real const *, byte);
+void function_1cdd0(real const *, long);
 void function_1bbf0(long, long, long, long, long, real);
 void __stdcall function_224fd0(s_draw_mesh_seed const *, s_draw_value_cache *,
 	point3f const *, vector3f const *, real, color4f const *, s_draw_mesh_context const *);
@@ -982,6 +982,110 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // The fallback mask and unfused stage/pass loads still differ. Low-half projection into dword/word:
 // subtract masked high half 132/117, xor high half 152/117, shift pair 152/117, complemented mask 141/117.
 // NOT kept: the narrow forms tie, and the wide forms add operations or displace the directory.
+// M3 lane 13 r155 (H2M_FAST with 0x2243c0 and 0x224d90, both MATCH; control 117; lane 16 r152's reference chain rebuilt
+// at 8, first +0x9e, the same eight lines). Reading of the eight lines as scratch picks: after the pass tag's load ours
+// takes EDX for the pass definition, EAX for its +0x20 read, ECX for the material tag and EDX for the material
+// definition; retail takes EAX, EAX, EDX and gives the material definition the table's EDI, which needs EDX still
+// counted busy at the pass definition's load and ECX at the material tag's. On the chain, match-only: the pass and
+// material lookups through a file-local accessor taking the tag index by `long const &` (to keep the index in its own
+// temporary) 8; the pass lookup alone 8; the material lookup alone 8; the pass lookup given the element's +4 field in
+// place, no pass-tag local, 8; all four lookups (fallback, definition, pass, material) through it 8 (the same code each:
+// a by-reference index is forwarded and frees its register at the load as a by-value one does). Body unchanged.
+// Two-group table ordinal walk and mismatch scan, word/mask 174/172 each;
+// standard linear search 163/161; sorted search 191/193. NOT kept: all grow
+// the body and regress. Fallback EDX masking and split element addresses remain.
+// Packed group memcpy word/mask 165/135, memmove 185/188, byte comparisons 180/183;
+// packed handle memcpy word/mask 117/152.
+// Fallback EDX masking and the split element addresses remain. NOT kept: the handle copy ties and the other packed acquisition forms regress.
+// M3 lane 14 r155 (H2M_FAST with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH each run; control 117; body unchanged). With
+// the fallback masked in place (152, re-measured) the tag table takes ECX for the whole body, free in that fallback, and
+// the block pointer falls to EDX; retail keeps the table in EDI. A forced-ranking search on that form is best at 109 (the
+// pass tag in ECX: in retail EAX still holds the pass element's address, the dead `lea`, when the tag loads). On main:
+// the pass tag bound as `long const &` to the element's +4 field 135 (arg_3 then takes ESI as retail), with the in-place
+// fallback mask 146; the stage and pass indices as `word` locals 117 and the two element indices named where computed
+// 117 (same code each).
+// Packed render-handle views through native shorts, bitfields, signed or unsigned low members.
+// Word/full mask scores 135/156, 156/156, 135/156 and 135/156. NOT kept: all eight
+// move the first difference to entry and raise the score. The EDX mask and split element loads remain.
+// The fallback EDX mask with the EDI directory and separate element addresses still differ.
+// Reused instance with the word fallback 117. Full mask, then continued by shader,
+// pass, material, shader/pass or all three 152 each. Word fallback continued
+// through all three 117. NOT kept: the word forms tie, and the full mask hoists
+// the directory load and raises the score.
+// M3 lane 11 r169 (h2m fast with 0x2243c0, 0x224d90, 0x173ba0, 0x173c10, 0x224550 and 0x175610, all MATCH unless given;
+// control 117). The tail is the value cache's existing method 0x173c10 written out (the masked 0x173ba0 call and the
+// mask OR), as matched 0x224550 calls it: local_1 typed as the particle value cache (this file's forward declaration
+// completed with 0x224550's layout) and `local_1.function_173c10(flags & 0x107f0)` in place of the call and the OR:
+// on main 149 (first +0x4, 0x224d90 36); on lane 1 r59's reference chain rebuilt here 8 (the same eight lines; the
+// method's argument now gives the chain's late +0xd8 read). On that chain with the method: the material tag read in
+// place 106, the fallback unbound 35, the head and stage unbound 152, the definition unbound 10. A forced-ranking
+// search on the chain (70 single decisions, scratch picks included) finds nothing under 8 (best 9). Body unchanged.
+// The dispatch span and the fallback EDX mask with the EDI directory still differ.
+// Existing typed group entry and direct indexed group reads, word/full mask
+// 117/152 and 165/135. Typed directory through fallback 117, through all
+// lookups with word/full mask 165/152, with typed fallback shader field 152.
+// NOT kept: the word entry ties; the full mask still moves the directory.
+// M3 lane 2 r154 (fast with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117): the +0xd8 flags read
+// declared just ahead of the 0x173ba0 call, as matched 0x2243c0 reads its +0x98 flags, 149 (first +0x4: arg_0 then comes
+// on the stack into EBP, 0x224d90 36); the four cache zeros grouped after the material lookup, as 0x2243c0 groups them,
+// 120; both 151 (0x224d90 36); the group test through TAG_GROUP at each compare 165 (re-measured), that with the grouped
+// zeros 157. Body unchanged.
+// M3 lane 7 r233 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117): the head as the matched
+// 0xd4bc0 writes the same group test (a `dword` kind read once, `tag & 0xffff` fallback) 135, with the `(word)`
+// fallback 165; the first group word read straight from the block address 117; the material tag as
+// `((long const *)element)[1]` 117; the second group word as a direct word-array index 117 (same code each). Body
+// unchanged.
+// M3 lane 1 r175 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, MATCH unless given; control 117; body unchanged). The
+// reference chain rebuilt 8 (first +0x9e, the same eight lines). This build also leaves EDI unused after the material lookup,
+// so retail's material definition in EDI is a scratch pick, not a live range. On the chain: the first cache zero after the
+// pass tag 59, after the pass definition's chain 23, ahead of the pass tag 38, after the stage index 136, at the top 171
+// (552 B), so after the material definition (the chain's place) stays best; the pass definition bound to a
+// `void const *const &` from the tag accessor 36; the material definition so bound 92 (552 B); both 86 (545 B, 0x224d90 36).
+// M3 lane 4 r271 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH each run; control 117; the reference chain
+// rebuilt 8, first +0x9e, the same eight lines: the pass definition in EDX for retail's EAX, the material tag in ECX for
+// EDX, the material definition in EDX for the dying table's EDI, the zero after the shift). On the chain, 8 each (the
+// same code): the pass definition through the by-value tag accessor; the material definition through that accessor fed
+// by the record-tag accessor; both; the pass tag as a `dword`; the pass tag through a named pointer to the element's
+// +4 field; the pass definition's +0x20 read named ahead of the definition; the material definition's table read named
+// ahead of its +8 read; the pass tag through a by-value accessor taking the bound element; the masked table index
+// through a by-value accessor for the pass lookup, for both lookups; the pass lookup through a named pointer to its
+// table entry. The pass tag bound as a `long const &` to an accessor's result 59 (first +0x50: arg_3 then loads into
+// EBP); the pass lookup's masked index so bound 59 (the same code). Body unchanged.
+// M3 lane 16 r201 (fast with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117; body unchanged): the
+// group test reading the instance at each use (no instance pointer) 165 (first +0xe); the stage block's element 0 read
+// through its data pointer directly 117 (same code); the +0xd8 flags read after the vertex search 132; the flags read and
+// the search both ahead of the context's first store 147; the flags read between the two cache tests 149 (0x224d90 36).
+// M3 lane 16 r204 (fast with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117, aligned 56; body unchanged): the
+// head and stage ranges read as a 9-bit bit-field of a word record 117, the stage alone 117; the block-element accessor
+// as a pointer set and then advanced (`element = address; element += index * size`) 117; typed reference-returning
+// element accessors (plain forced inlines) with by-reference readers 117, with the members read in place 117 (same
+// code each: all of these fold); a typed block template with a reference-returning `operator[]` and member readers 117
+// at 545 B (the template operators stay out of line even when forced inline: three calls), with the pass tag masked by
+// a member reader 156 (556 B). Ranking read, main against the in-place fallback mask: the block pointer is 8 x n(head
+// block) = 104; the tag table is 2 x n(entry) + 2 x n(fallback) + 6 x n(head) - 1, 101 on main and 105 with the mask
+// (the 0xffff constant is then one more candidate in the entry and fallback blocks), so with the mask the table is
+// coloured first and takes ECX (the 152 form). One more candidate referenced in the head block puts the block pointer
+// first again (112 against 111); the reference chain's bound elements supply three (128 against 123), which is why the
+// chain keeps the table in EDI.
+// M3 lane 8 r256 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117). The lookup as
+// one local record whose fields are the chain's values, as the matched 0x4b2d0 and 0x16610 write the same chain (tag
+// instance, parameters, the fallback tag's data, the template, tables, entry, range, pass entry, pass definition,
+// records, record, program definition), with the four cache zeros after the material lookup: 91, first +0xec, the
+// whole head then retail's code (in-place fallback mask with the table in EDI, arg_3/arg_4 in ESI/EBP, the unfused
+// stage load, the dead pass `lea`, the material definition in EDI); not kept: the fields are one-use named parts
+// (held as a patch). Steps: the record with the fallback inline 116, the zeros moved 111, 0x4b2d0's field order 111;
+// the record filled by a forceinline helper taking the indices by value 96, `program` set just before 0x1c590 74, the
+// program definition a field 41, the fallback tag's data a field 39 (only the late +0xd8 read left). The late read
+// on these forms 60-82: arg_0 then ranks under local_11 (124 vs 148) and arrives on the stack (0x224d90 36); the tag
+// field read twice in the head (one arg_0 reference more, as in the old chain) 138 vs 146; the program bound as
+// `long const &` to its field (a candidate in the draw block, as retail's `mov esi,[esi+0x100]; mov eax,esi` shows)
+// 144 vs 148; without the template field 142 vs 142 (a tie, local_11 first) and the template pick moves to ECX;
+// without the pass-definition field arg_0 ranks first (140 vs 136, 0x224d90 MATCH, the late read exact) but the head's
+// picks move, 38. A forced-ranking search on the tie form: local_11 in EBP for EBX gives 2. Not moving the two ranks:
+// local_11's load and `+ 0x1c` split (named, const reference, two statements), the value cache's method 0x173c10, a
+// named cache pointer, a named row pointer, the 0x1bbf0 tag bound, the flags read through the context's stored
+// pointer, the tag re-read in the fallback (62) or in the call arm (86: a real reload), the vertex declaration as a
+// record field 144 vs 148. Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

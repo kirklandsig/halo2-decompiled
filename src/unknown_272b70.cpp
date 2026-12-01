@@ -353,11 +353,6 @@ inline void ai_script_object_set_flag10a_14(long object_index, bool flag)
 
 /* sets a flag of the unit of every actor an ai index names, or of the objects
    of its perception when it has no unit */
-// score 7: the swarm loop's ECX/EDX trade places, as in 0x2732e0 (its note
-// lists the forms tried there, all tied). Ours keeps the object table base in
-// ECX and the creature in EDX; retail keeps the base in EDX and the creature
-// in ECX. Permuter on this function: 147 tries, best 7, no improvement; the
-// rest of the body is identical. Needs the callers and 0xdc310 in a fast check.
 // @retail 0x273200
 void function_273200(long ai_index, bool flag)
 {
@@ -389,21 +384,6 @@ bool function_dc310(long object_index);
 
 /* whether every actor an ai index names (or every object of the perception of
    one without a unit) is dead */
-// score 15 (was 15): the code is the same instruction for instruction; only ECX and
-// EDX trade places in the swarm loop. Retail keeps the object data base (and
-// the object function_dc310 reads) in EDX and the creature in ECX; ours does
-// the reverse. 0x273200 shows the same swap in the same loop. Needs the
-// callers and 0xdc310 in a fast check. Tried (all 15 unless noted): the
-// returned object kept in a local; if (!(result = ...)); a separate bool;
-// the iterator's fields set in the other order; the iterator declared at the
-// top; result declared last; while ((actor = next) != NULL); a local copy of
-// the creature iterator (also with the ternary form); index set before the
-// object get 118; while (result && ...) loops 71 (inner) and 155 (both); a
-// for loop 167; the unit test inverted 112.
-// P419: Returned-object for traversal 151; actor initialized at its producer
-// 15; iterator scoped to one actor 15; result between startup calls 17;
-// target inline/__forceinline 15/15; signed-byte result 45; iterator memset
-// 15. All forms restored; inner ECX/EDX exchange remains at native length.
 // @retail 0x2732e0
 bool function_2732e0(long ai_index)
 {
@@ -960,6 +940,81 @@ inline void actor_274f30_update(long actor_index, bool flag)
 	}
 }
 
+// score 47 (was 47): frame (0x34), dead actor_index store and length (192/192 B) match retail; only the shared lookup product differs (ours shares imul eax, eax, 0x888 between update and erase as matched 0x274f30 does; retail computes imul ecx, ecx, 0x888 and imul eax, eax, 0x888 from the one masked eax). GA14 (35 fresh trials, all keeping 0x274f30 and peers matched unless noted): same-TU non-inline static/extern/stdcall/cdecl erase or update 110-175 (fail to inline under /Ob1, break 0x274f30); cross-TU LTCG inlining of erase/update from unknown_1e1f20.cpp (/O2 /Gr, fastcall/stdcall/cdecl, with 0x1e3240 sharing erase, with volatile/record/plain) 47/59; signed/unsigned byte-offset products 47; s_actor_view in erase 47; pointer/const-ref/param-ref index without volatile 59; direct erase with iterator.actor_index 47 or stored_actor_index 49 (201 B); g_4f55f0/data/slot locals 47; inverted if (!flag) 53 (breaks 0x274f30); (word) only in erase 43 or only in update 15 (193 B, movzx, breaks 0x274f30); short *value pointer 65 (breaks 0x274f30/0x2a55a0).
+// frame (0x34), dead stack store and length (192/192 B) match; only the shared
+// `imul ..., 0x888` differs (while matched 0x274f30 shares it). GB r16 (fast with 0x274f30 and 7 peers
+// MATCH, 25 real trials + 1 diag): &actor_index / erase taking long const* (no volatile) 59 (176 B);
+// actor_datum_get in each branch 41 (192 B, breaks 0x274f30 149); 0xffffu / byte-offset mul / shift mask /
+// % 65536 / padded 0x888 struct / work struct copy-vs-iter / direct iter erase / early return / do-while /
+// inverted erase branch all tie 47; (long)(short)&0xffff in update 15 (193 B, movzx, breaks 0x274f30 120) /
+// in erase 43 (196 B, breaks 0x274f30 132); direct (word) erase 43 (196 B); flag split 48; inverted if(!flag)
+// 53 (breaks 0x274f30 117); diag #pragma optimize("s") 190 (53 B). GA20 (12 real trials + 1 diag, fast with 0x274f30 and
+// 7 peers MATCH): stored_actor_index to update 44 (extra reload of [esp+8], NOT kept); masked arg to update 50 (breaks
+// 0x2a55a0 10); update local masked index / commuted 0x888 mul / unsigned-vs-signed index either way / real s_actor_datum
+// in erase / work struct for-loop / work struct const-ref update (breaks 0x274f30 145) / work struct iter-update+ref-erase /
+// diag split mul shape / diag #pragma inline_depth(255) all tie 47.
+// 53 (breaks 0x274f30 117); diag #pragma optimize("s") 190 (53 B).
+// AO r5 (fast with 0x274f30 and 6 peers): the slot stored from and update fed by iterator.actor_index directly 47;
+// the slot declared bare ahead of the iterator and assigned in the loop 47; the index declared in a for header 47;
+// every erase field read through its own lookup 35 (194 B, breaks 0x274f30 146: the product is still shared, so the
+// lookups' repetition is not the cause); update's three reads through their own lookups 41 (breaks 0x274f30); erase
+// taking short/word 177 (64 B, update no longer inlined, breaks 0x274f30/0x2a55a0) or dword 47; update taking short 50
+// (movzx, 178 B, breaks 0x274f30); update written out in this body (0x274f30 untouched) with a lookup per branch 48 or
+// one shared lookup 47: the product is still hoisted and shared.
+// GB r25 (fast with 0x274f30 and 7 peers MATCH, 13 fresh trials): __forceinline erase alone 176 (64 B, update stops
+// inlining, breaks 0x274f30/0x2a55a0); mismatched array-index vs byte-offset mul (both directions), mismatched dword vs
+// long mask inside lookup (both directions), masked-slot helper in erase, per-arm flag008 stores, while(actor) loop
+// (nested and early-return), mismatched padded 0x888 s_actor_274e70 pointer arithmetic (update-only and erase-only),
+// shift-mask in erase, and direct update with iterator.actor_index + erase with actor_index all tie 47 (product still
+// shared).
+// GB r29 (fast with 0x274f30 and 7 peers MATCH, 30 fresh trials + 8 diags): __forceinline both or update alone, swapped
+// (flag, actor_index) param order, `long flag` param, macro update/erase, parameterized `datum_get_fixed` (erase or
+// both), `static inline` both, commuted byte-offset mul in erase, all 9 signed-vs-unsigned `0x888` and pointer-arith
+// combinations, early `if (ai_index == NONE) return`, `word value084`, `actor_get` both, `for`-header iterator, and
+// `&actor_index` ref inside erase (keeping volatile) all tie 47 (product still shared); `&actor_index` ref inside update
+// or erase without volatile 59 (176 B, drops [esp+8]); direct returned `actor` for update + `iterator.actor_index` for
+// erase 81 (156 B); template `datum_get` 175 (67 B, breaks 0x274f30); diags: no `/Ob1` inline 47 / static no-volatile
+// 59, 4-byte handle struct by value no-volatile 59, `_ReadWriteBarrier` before erase 47 (breaks 0x274f30) / after flag
+// 47, no `/arch:SSE` / `/Ox` / `/G6` / `/G7` / `*(long const *)&actor_index` all 47.
+// GB r34 (fast with 0x274f30 and 7 peers MATCH, 20 fresh valid + 2 diag trials): early-return update 53 (breaks
+// 0x274f30 117); s_actor_274e70 references 47; union handle without volatile 59; non-forceinline erase_abs / handle
+// struct 176 (64 B, update stops inlining, breaks 0x274f30/0x2a55a0); forceinline unmasked-abs split both ways 47;
+// wrapper class with init/next methods 61 (out-of-line under /Ob1); work struct without volatile (both w.actor_index or
+// split iter/w.actor_index) 47; const-size datum_get_sz 47; actor_get in update + actor_datum_get in erase 47; dword:16
+// bitfield union in erase/update/both/274e70-only 47; offset mul in update 47; flag local 47. Diagnostics (forbidden
+// redundant Pass-B-eliminated guard `flag ? (actor_index & 0xffff) : 0` or `if (flag)` inside erase): MATCH 00274e70
+// byte-for-byte (0 diffs, 192/192 B), proving Pass-A imul CSE is the sole remaining difference (also splits 0x274f30 to
+// 568 B / 120). Body unchanged.
+// M3 lane GA r37 (21 valid untried fast trials + 1 diag across 2 batches with 0x274f30 and 7 peers MATCH unless noted;
+// control 47 at 192/192 B, +0x8, al=19, mk=16; body unchanged): `work` struct (no volatile) with `update` written out in
+// 0x274e70 (0x274f30 untouched): iter-then-w 47, w-then-iter 47, store after lookup 49, erase byte mul 47; 0x274e70-only
+// `(idx<<3)*0x111` (erase or update), `(idx*0x111)<<3`, 2D `byte[0x111][8]`, `idx*0x880+idx*8`, and diag `(idx+1)*0x888-0x888`
+// all fold before Pass A CSE -> 47; `update_ptr(actor, idx, flag)` 47; hoisted `pool` split 48; `while ((it = ...))` 47;
+// `erase_pool` / `update_iter` / `erase_ref` (inline or __forceinline with inline erase) 166-176 (64-77 B, stops inlining,
+// breaks peers); 0x274e70-only `(word)actor_index` in update (0x274f30 untouched) 15 at 193/192 B (both volatile and work-struct
+// no-volatile, al=5, mk=5, all 8 peers MATCH; NOT kept: writes update out by hand + steering `(word)` cast -> `movzx ecx, ax`
+// + `and eax, 0xffff` instead of retail's single `and eax, 0xffff; mov ecx, eax`); in erase 43 (196 B).
+// M3 lane 7 r243 (fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the stored copy declared at function scope
+// and assigned in the loop 47; stored after the update call 40 (not kept: a statement order, and it adds an ebp home for
+// the index where retail has none); the iterator declared at function scope 47; the loop test written `!= NULL` 47; the
+// stored copy read from the iterator ahead of the index local 47. The product is still shared.
+// M3 lane 7 r246 (h2m fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase helper's arms swapped with
+// the test negated 47; update's zero test written `!value` 47; update defined ahead of erase (erase declared first)
+// 47; the index local `long const` 47; the flag read once through a const pointer to the parameter 47. The product
+// is still shared.
+// M3 lane 5 r264 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the update written out
+// here with the dead copy stored after the lookup 49 (product shared); the index local's address taken and read through
+// a pointer for both lookups, no volatile, 59 (176 B: the address folds at once, the store goes, the product stays
+// shared); no dead copy at all 59 (176 B, product shared, so the volatile copy does not decide the CSE); the keep arm
+// tested `!actor->value084` 47 (same code); the erase step given the update's actor pointer 175 (67 B, the update stops
+// inlining; 0x274f30 373). Reading: retail's 0x274f30 reloads g_4f55f0 at each lookup and shares the product, while
+// here g_4f55f0 is hoisted into EDI for the loop and the product is recomputed from the shared mask; retail's
+// 0x12ce00 shows the same missed CSE (the block index masked twice) in a loop whose pool globals are hoisted. Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x274f30 and 0x2a55a0; control 47): the erase helper's swarm handle named
+// once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
+// helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
+// 47s the same code). Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1650,6 +1705,54 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // NOT kept: three-point prefix gain only. Departure type registers and request/slot stores remain.
 // DH397: Separate short append ordinal using indexed mutable/const, row reference/pointer, with original observations and one shared iterator handle 32/32/150/150/32/32/150/150.
 // NOT kept: The indexed forms tie; row aliases move the first difference earlier and regress, with the 846-byte extent intact. The iterator handle, departure selector and request/slot schedules remain. The original body is restored.
+// AO r5 (fast with the four callers and every callee, all MATCH): the leave request as two calls in an if/else 82 (855 B);
+// the candidate's unit index in a named local for the object lookup, the leave and the load request 88; the load helper
+// taking the actor and reading its unit at the request 81 (844 B: the unit load moves after the seat reads as retail, but
+// the append's distance products reorder); the count stepped in the busy store's index 32; the unit looked up before the
+// seat pointer 42; the slot's seat and vehicle stored ahead of the flags, either order, 41/41; `success` initialised false
+// 32. NOT kept: no gain.
+// GB27 (fast with 0x274a10, 0x274da0, 0x274470, 4 callers and 11 callees, all MATCH; control 32, 40 trials): matched
+// peer 0x274470's slot order (seat, extents, vehicle, flags) or shared init helper (preserving 0x274470 MATCH) 41
+// (38 with byte busy:8; matches all 15 interleaved instructions after rep stosd, only hoisting seat->seat_index into
+// dx above rep stosd); veh/ext/seat/flags and ext/seat/veh/flags 41/41; flags/seat/ext/veh and flags/ext/seat/veh
+// 32/32; flags/veh/ext/seat 34; flags split around seat/vehicle (5 forms) 51-63; shared submit helper 55; word slot
+// bitfields 47 (0x274470 lost); function_274a51 3-arg and 4-arg scalar param reorders and ordinary inline all 32 (29
+// with byte busy:8); request local inside function_274a51 190; inlined request + 0x274470 slot order 68 (fixes +0x9f
+// append, 2 B shorter without the leave-call mov ecx,eax; 0xe68c0 is contributor-owned). Restored.
+// GB34 (fast with 0x274a10, 0x274da0, 0x274470, 4 callers and 11 callees all MATCH; control 32, 26 fresh trials):
+// direct inline request (matching 0x11b0c0/0x274da0, no function_274a51) + 0x274470 slot order 68 (846/846 B, al=36,
+// mk=12; fixes +0x9f append and all 160 opening insns verbatim; main slot order 72 al=30 mk=20; seat/veh/flags/ext
+// 68; veh/seat/flags/ext 67; local seat/veh vars 68; unit before seat 78; request.type after seat fields 68); on inline
+// request + 0x274470 slot order: negated ternary `!load ? 0x1d : 0x1e` 68 (on main 32), `(load != 0) ? 0x1e : 0x1d` 68,
+// `long leave_type` local 68, `0x1d + (load ? 1 : 0)` 68, `0x1d + (long)load` 75 (on main 76), `if`/`if-else` leave_type
+// 80/82, unit local before leave 68, staged obj/si/u before request.type 41 (al=36, mk=13), 4-arg helper + 0x274470
+// slot order (u/v/s/r, r/u/v/s, r/s/v/u, u/s/v/r) 41 each (al=36, mk=13), staged seat/actor helper 50, scoped request
+// / slot / both 193/200/193 (al=33, mk=10, frame changes). Body unchanged.
+// M3 lane 7 r243 (fast with 0x274a10, 0x274da0, 0x274470, all MATCH; control 32): the leave type as `0x1e - !load` 70
+// (848 B); as a `long exit_type` named at the top of the chosen-seat block 32 (same code); the slot cleared by value
+// initialisation in place of memset 100 (867 B); the unit's parent index in a named local for its two tests 32 (same
+// code); the slot's two far limits set by one chained assignment 34. Retail computes the leave type in eax ahead of the
+// unit push (its load in bl), ours pushes first and builds the type in ecx: the argument order, not the type's spelling.
+// M3 lane 16 r205 (reduced-image screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32): the unit
+// lookup declared ahead of the zero count 36 (first +0x28); the busy query taking the stored row's actor index 32; the
+// actor pointer declared in the `while` condition 32; the seat count initialised at its declaration 32; the load flag
+// copied into a bool at the top of the chosen-seat block for both tests 32 (all four the same code). A forced-ranking
+// search: the best single decision (the append's index temporary in EDX) gives 31 and moves the first difference to
+// +0xa6, so several decisions remain.
+// M3 lane 1 r185 (h2m fast with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). A forced-ranking search on main
+// (40 decisions): the best is the append's index temporary in ESI, 29 (first difference +0x254), then EDX/EDI 31; no
+// single decision matches. Retail's matched 0xa30b0 pushes the unit before building a ternary type for the same callee,
+// so the leave block's order here is particular to this function. Forms: the iterator's actor index read once into a
+// named local for the append and the busy query 32 (same code); the vector declared at the top of the actor loop 32
+// (same code); the unit lookup above the zero count 36 (r205's form again); the iterator set up ahead of the seat-count
+// test 52; the leave type in a local set to 0x1d and raised to 0x1e by `if (load)` 59 (850 B).
+// M3 lane 4 r278 (fast screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32). Allocator
+// reading: the append's scaled index (priority 168) takes ESI first; the sign-extended count feeding it (84) then takes
+// ECX as the first free register, where retail's takes ESI (a forced decision giving it ESI 29, EDX 31; the
+// iterator's actor-index load, coloured later at 56, wants ECX). Forms: the request and the slot declared in the
+// chosen-seat block 190 (the frame changes); the best seat index declared ahead of the best score 32 (same code); the
+// parent compared seat-first 33; the squared distance through dot3f 32 (same code); the slot's flag pairs set by
+// chained assignments 32 (same code).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
@@ -2413,17 +2516,46 @@ long function_276dd0(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline bool function_276381(long arg_0, s_unit_request *arg_1)
+/* sends a unit a request of type 0x24 with every other field clear; the request is this helper's own local
+   (see the note at 0x276380) */
+PRIVATE inline bool function_276381(long unit_index)
 {
-	arg_1->type = 0x24;
-	return function_e6900(arg_0, arg_1);
+	s_unit_request request;
+	memset(&request, 0, sizeof(request));
+	request.type = 0x24;
+	return function_e6900(unit_index, &request);
 }
 
 /* whether an actor an ai index names runs the command script named */
-// score 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// MATCH (105 B). The request is the helper's own local, and the unit index is the helper's argument, so the index is
+// read outside the block that declares the request. Retail's order is the same instructions as before with the unit
+// load free to sit among the request's zero stores; the earlier body kept every zero store behind that load.
+// Why: the scheduler orders a load against the stores of an escaped local only when the load's alias group lists that
+// local, and (measured with small test programs, `h2m trace --order` prints the group of every load) a load's group
+// lists the escaped locals whose declaring block is open where its base pointer is formed. Read in the request's own
+// block, the unit load listed the request (lane 12's "memory edge" below); read as the argument of the inline that
+// owns the request, it lists nothing. Measured in the reduced image with 0x272b70, 0xe6900 and 0x1ac270 matched each
+// run: the body before 7; the request in a nested block of its own inside this function, the helper unchanged,
+// MATCH; this form MATCH; this form with the helper `__forceinline` MATCH.
+// Earlier at 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 7 at 105 B, first difference +25; the
+// forms below are check.py --fast runs on reduced images, so their scores are diagnostic): the actor named through
+// actor_datum_get, the request cleared, then actor->unit_index passed 16 (+17; the actor pool's data load then waits
+// behind all eight clear stores, where retail loads it early); the uninitialised request declared at function scope
+// after the result's initialisation 7 (+25, the same schedule); the admitted-actor arm as a guarded do-while(false)
+// that breaks on a NONE actor 272 of 300 B (+14; more callee code is inlined); the two outgoing values in a record
+// local to the body, the unit field assigned before the memset, 30 of 109 B (+2; the frame grows from 0x20 to 0x24 and
+// the address-against-clear schedule stays).
 // DL209: Byte/char/short/long results born after actor lookup, constant false or actor-admission
 // produced: 28/29/28/29/28/37/28/34. All remove the saved BL lifetime and regress; original result
 // restored.
+// M3 lane 12 r201 (fast screen with 0x272b70/0xe6900, both MATCH; control 7). Scheduler reading: the unit load keeps a
+// memory edge ahead of the first zero store (a load before frame stores of the escaping request), so the lookup chain
+// inherits the store chain's height (the mask ranks 36 against the zeroing xor's 29) and is emitted first; retail's
+// interleaving fits the same instructions with no such edge. The matched 0x1ac270 (lookup, then clear) keeps that edge in
+// retail too. Forms: the clear ahead of the lookup re-measured 16 (the pool's data load then waits for every store); that
+// through the slot handlers' actor view 16; the lookup through that view in place 7 (same code); the clear first with the
+// type store and the 0xe6900 call written out 16, through the actor view 16; the request initialised `= {0}` 28.
 // @retail 0x276380
 bool function_276380(long ai_index)
 {
@@ -2431,10 +2563,7 @@ bool function_276380(long ai_index)
 	long actor_index = function_272b70(ai_index);
 	if (actor_index != NONE)
 	{
-		long unit_index = actor_datum_get(actor_index)->unit_index;
-		s_unit_request request;
-		memset(&request, 0, sizeof(request));
-		result = function_276381(unit_index, &request);
+		result = function_276381(actor_datum_get(actor_index)->unit_index);
 	}
 	return result;
 }
@@ -2820,213 +2949,6 @@ struct s_scenario_scripting_view
 
 /* points the current command script at the point of a point set nearest the
    current actor */
-// score 80 (was 80): actor/set/counter allocation and delayed scripting-data observation still differ.
-// Round 242: search point-table/count/actor-position snapshots 92/86/87;
-// point-table+count, point-table+position, count+position, all three 83/91/97/90;
-// all with loop-local short counter 91. Original complete search restored.
-// Round 251: nearest-test bool/byte/short/long results and their exact logical complements, all eight 80. Original strict selection, separate point branches and complete body restored.
-// Round 253: Existing native actor getter/view, counter-scope/selector-width/guarded-data
-// combinations 80/87/96/92/96/98/95/99. All 367 bytes; exact wrapper survives. Original getter,
-// selector, early counter and complete search restored; actor/counter homes and delayed data
-// observation remain.
-// Round 255: complete point-set fields at every use with data/root observation and short-counter scope subsets 102/86/102/87/101/88/101/89. All restored; wrapper unchanged.
-// Round 298: joint best-distance/index entry, outer admission, pre-actor and post-actor
-// lifetimes 103/99/95/95; with loop-local short counter 103/99/94/94. All restored;
-// actor/set/counter homes and delayed data observation remain.
-// Round 433: Encoded unsigned-short winner 93; double storage of real distances alone/with
-// encoded winner 149/149; encoded winner with loop-owned short counter 87; double storage
-// with loop counter/with encoded winner and counter/plus existing self-product 149/149/149;
-// signed long winner with double storage and loop counter 152. All restored; actor/counter
-// homes and the delayed scripting-data observation remain.
-// Round 234: Actual scripting/point-set/scenario record-reference subsets 1..7, then all with typed
-// point member: 96/80/96/80/96/80/96/96. Data references begin after signed admission; original search
-// restored; actor/counter homes and delayed data observation remain.
-// Round 454: Per-use candidate point/decoded selector/both 91/94/92; their loop-owned
-// short-counter forms 87/86/90; native point reference alone/with per-use selector 80/94.
-// Selector re-decode loses wrapper 0x2a71e0 at 14; original search and wrapper restored.
-// Round 252: Native candidate/actor/displacement library-copy boundaries, seven memcpy subsets then complete
-// memmove 102/100/130/157/189/186/216/191. Original complete executable source restored; Actor/set/counter
-// homes and delayed scripting-data observation remain.
-// Round 266: native-array differences at direct/resolved/both branches, each with original/loop
-// short counter, then both with typed point access without/with loop counter: 80/80/80/87/87/87/80/87.
-// Original search and includes restored; exact wrapper survives, actor/counter/data homes remain.
-// Round 236: Complete native input/product/both/full-result nodes in the existing squared-length helper,
-// each with original/loop-owned short counter: 80/87/80/87/80/87/80/87.
-// Original complete search and shared helper restored; actor/counter/data homes remain.
-// Round 238: resolved-point branch first, branch/loop output storage and separate/returned
-// resolver output crossed with original/loop short counter: 80/80/84/84/87/87/95/95.
-// Original branch priority, output/counter scopes and complete search restored; wrapper stays exact.
-// Round 491: native resolved/displacement/both initialized outputs 96/80/96; reused loop outputs 106; with
-// loop-owned short counter 83/87/84/95. Original outputs and complete search restored.
-// Round 280: paired conditional distance/index results, positive/complementary predicate,
-// either publication order and original/loop-owned short counter 80/87/80/87/80/87/80/87.
-// Original search restored; actor/set/counter homes and early data read remain.
-// Round 282: actual winning native point at selection/pre-actor/entry/outer scope
-// 121/122/124/120; with the original short counter owned by the loop 126/121/123/121.
-// Original ordinal, signed dynamic search and frame restored; exact wrapper survives all eight.
-// Round 236: Complete native input/product/both/full-result nodes in the existing squared-length helper,
-// each with original/loop-owned short counter: 80/87/80/87/80/87/80/87.
-// Original complete search and shared helper restored; actor/counter/data homes remain.
-// Round 450: Existing difference-helper native start/end/both/result staging, original counter
-// then loop-owned short counter, 133/131/153/181/122/129/151/175. Original complete search and
-// shared helper restored. Actor/counter homes and delayed scripting observation remain.
-// Round 244: actor acquisition after lower/upper set admission, before search and per iteration,
-// each with early/loop-scope short counter: 89/96/90/95/91/95/98/94. Original acquisition
-// and loop restored; frame 0x18 agrees, actor/counter/set allocation remains. Wrapper
-// also rose 0 -> 1 in the first seven trials.
-// DH280: Actual consumed candidate ordinal short/long, original/loop-owned short traversal and raw/native
-// point access [89, 89, 86, 86, 89, 89, 86, 86]. Original executable body restored.
-// Round 232: Explicit signed-short wrapping in long/int induction carriers, then unsigned word/dword
-// carriers with uniform signed-short observations; early/loop-owned pairs 93/96/93/96/80/87/80/87.
-// Original complete search restored; actor/counter homes and delayed scripting observation remain.
-// Round 317: Common final-exit graph crossed with sign-extended selector, delayed short counter and
-// admitted scripting-data read 80/96/87/92/96/95/98/99 fast. Original complete search restored.
-// Actor/set/counter homes and delayed scripting-data observation remain.
-// DH285: Joint traversal/winner/set short lexical priorities, all six, then two
-// with coordinated resolved-point/displacement identities: 80/80/80/80/80/80/80/80. Original search
-// restored; actor/counter/set allocation and delayed scripting-data observation remain.
-// Round 287: Current-actor global resolved at each geometry use, crossed with complete
-// data/point-set observations and original/loop short counter: 102/93/104/104/117/113/125/124. Original search
-// restored; actor/set/counter allocation and guarded data observation remain.
-// DH293: Joint actor/data/set pointer lexical priorities, all six 80; two
-// opposite priorities with promoted signed-short-decoded selector 96/96. Original
-// body restored; actor/set/counter homes and guarded data observation remain.
-// DH304: Uninitialized displacement/resolved-point/metric workspace at entry/admission/pre-actor/search, two lexical priorities, 80/80/80/80/80/80/80/80.
-// Original output scopes and complete search restored; actor/counter/set homes and guarded data observation remain.
-// Y551: Non-winning/unordered iteration continue with early/post-actor/admitted/loop
-// short traversal lifetimes, distance-first then index-first publication:
-// 80/80/87/87 twice. Original search restored; actor/counter/set homes and
-// guarded scripting-data observation remain.
-// M334: Native outer-data-count/admitted-set-count/admitted-set-table observations,
-// seven subsets 80 each; all with loop-owned original short counter 87.
-// Exact-only one-use captures restored; actor/counter/set homes and early data read remain.
-// B388: One guard/lookup actor-handle observation, long/dword, native/readonly actor,
-// original/traversal short counter: 80/87/80/87/80/87/80/87. Wrapper stays exact;
-// original handle observations, actor receiver, counter scope and complete search restored.
-// B392: Actual external actor-record reference with scenario/data/set reference masks 0..7:
-// 80/80/96/96/80/80/96/96. Original complete search and all observations restored; actor/counter/set
-// homes remain.
-// DH323: Existing point-base getter, decoded/masked set bits, pointer/record
-// receivers and early/loop-owned signed-short traversal 168/164/168/164/168/166/168/166.
-// NOT kept: rooted re-observation grows frame 0x18 to 0x20 and length to
-// 430/433 bytes. Original signed stride/wrap, bounds and complete search restored.
-// B394: Complete packed winner in long/dword storage, winner-produced/retained set bits;
-// and admitted/entry result lifetime; original low-word NONE test retained: 96/94/91/101/96/94/91/101.
-// NOT kept: no exact match; original complete executable source restored.
-// B407: Positive/complementary scenario-data count admission in bool/byte/short/long
-// domains: 80 each. Exact-only condition results restored; actor/set/counter homes and
-// delayed scripting-data observation remain. Original complete search restored.
-// M355: Winner presence/absence published at each strict improvement with exact
-// short-NONE handling, bool/byte/short/long: 92/92/104/105/92/92/99/100.
-// NOT kept: no exact selected-state graph; original short winner and full search restored.
-// M357: Entry actor-presence admission, positive then complementary bool/byte/short/long:
-// 80/80/80/80/80/80/80/80. NOT kept: no exact producer/contract form; original complete body restored.
-// DH325: Native output-present/absolute resolver-branch predicates in bool/byte/short/long
-// storage: 80/80/80/80/80/80/80/80. Exact-only predicate forms restored;
-// actor/counter/set homes and the early scripting-data observation remain.
-// DH327: Explicit signed set-admission result, positive/complementary,
-// bool/byte/short/long: eight 80s. Original short-circuit guards and complete
-// search restored; actor/counter/set homes and guarded data observation remain.
-// DH329: Own packed-input pointer at entry/actor/scenario/selector scope, native/read-only,
-// eight 101s at 377/367 bytes; wrapper 14. NOT kept: own-input aliases lack equality,
-// lengthen and lose the wrapper. Original input, selector and complete search restored.
-// DH338: Full-word long/dword winners with short traversal after actor/data,
-// admitted-set/for ownership: 92/92/92/93 each. No equality; original winner,
-// traversal and body restored, actor/counter/selector and data homes remain.
-// DH341: Per-branch metric outputs with direct/resolved displacement and function-owned
-// distance lifetimes, seven subsets then all with the counter after actor lookup:
-// 100/100/100/80/100/100/100/100. NOT kept: branch-local vectors lengthen to 389 bytes.
-// Original vector/metric lifetimes and complete search restored; register/data homes remain.
-// DH344: Existing complete displacement setters at direct/resolved/both branches, then
-// mutable/immutable actor scalars, their loop counters and complete self-dot:
-// 80/80/80/93/93/80/80/80. NOT kept: no exact geometry/observation form; actor/counter/set and guarded-data homes remain.
-// Original complete executable source restored.
-// DH346: Immutable native scenario/data/set pointer bindings, seven subsets, then all
-// with immutable actor receiver: 80/80/80/80/80/80/80/80. Original complete search restored;
-// actor/counter/set homes and early scripting-data observation remain.
-// B432: Existing difference/squared-length/both native for loops 80/82/82;
-// while loops 80/82/82; difference/squared-length do loops 136/112. Original shared
-// helpers and complete search restored; actor/counter/set and guarded-data homes remain.
-// P341: Actual point-payload/complete candidate-record lvalue references, mutable/read-only and
-// original/traversal-owned short counter: 80/87/80/87/91/87/91/87. NOT kept: native
-// actor/counter/selector and delayed data homes remain; original complete search restored. Exact wrapper
-// and both callees survive.
-// DH370: Actual dynamic loop-bound result declared in the condition, bool/byte/
-// signed-char/short/word/int/long/dword: eight at 80, exact 367-byte extent.
-// NOT kept: no exact loop-result form; original dynamic reads, short wrapping,
-// separate point branches and full body restored; actor/set/counter homes remain.
-// DH374: Final short-NONE commit presence/absence in bool/byte/short/long: 80/80/80/80/80/80/80/80 (fast
-// control 80; full 80).
-// NOT kept: no byte match or eligible gain. Original direct final test, signed-short traversal/wrap, strict
-// selection, geometry branches and complete search restored; actor/counter/set and guarded-data homes remain.
-// F401: Actual actor-position field reference at post-actor/admitted-set/iteration/branch phases,
-// original then loop-owned short traversal: 95/99/80/80/102/103/87/87. NOT kept: no exact or eligible gain;
-// original search restored. Actor/counter/selector and guarded scripting-data homes remain.
-// F403: Independent signed lower-bound or short-circuited upper-bound admissions,
-// bool/byte/short/long at the original observations: 80/80/80/80/80/80/80/80.
-// NOT kept: no exact individual-bound result; original direct guards and complete
-// search restored. Actor/counter/selector and guarded scripting-data homes remain.
-// DH380: Actual decoded selector/candidate-pointer/metric bindings immutable, seven subsets,
-// then complete bindings with the actual packed input: 80/80/80/80/80/80/80/80. NOT kept:
-// actor/counter/set and guarded-data homes remain; original bindings and complete search restored.
-// N390: Whole packed-input value at entry/actor/scenario/decode, long 80/80/80/80;
-// dword 81/81/81/81. NOT kept: no exact single-use input residency;
-// original decode, signed search and body restored; actor/counter/selector and early data homes remain.
-// T76: Live point-count/table field references, mutable/read-only single and
-// paired bindings, then paired field pointers: eight at 80, 367/367 bytes.
-// NOT kept: no exact field-storage form; original complete search restored.
-// Actor/counter/set and guarded scripting-data homes remain.
-// P463: Existing geometric helpers' complete native union-coordinate nodes
-// start/end/output/self-product/start-end/start-output/end-output/all:
-// 80/80/80/80/80/80/80/80. NOT kept: no equality or native actor/counter/data
-// home repair; shared header and original complete search restored.
-// P479: Standard data-count/lower/upper/loop/metric/source/commit predicates
-// 117/120/110/112/89/98/93; complete direct/resolved coordinate transforms 99.
-// NOT kept: all regress; first form loses the exact wrapper. Original full search
-// restored; actor/counter/selector homes and delayed scripting-data observation remain.
-// P490: Standard first-product/full self products, implicit/explicit arithmetic, then
-// complete in-place coordinate products with scalar/first/full/explicit sums:
-// 104/136/98/128/127/129/125/154. NOT kept: all regress and lengthen away from
-// retail; original magnitude producer, short traversal and complete search restored.
-// P502: Binary enum outcomes at actor/data/lower/upper/source/metric/commit/loop boundaries:
-// 80/80/80/80/80/80/80/80. NOT kept: all tie; actor/counter/selector allocation and early scripting-data
-// observation remain. Original body/helper restored.
-// P514: Native/returned source pointer/reference with branch-owned displacement and length/
-// self-dot metric, each on early/loop-owned short traversal: 96/90/84/95/96/90/84/95. NOT kept:
-// no native actor/counter/home repair; original complete search and helper calls restored.
-// P527: Existing difference/self-product scalar field-lvalue nodes start/end/output/self/
-// start-end/start-output/end-output/all: 80/80/80/80/80/80/80/80. NOT kept: no native
-// actor/counter/selector or guarded-data repair; original shared header and full search restored.
-// P540: Shared difference/squared-length forced/automatic lowering, 80/140/80/90/80/140/90/193.
-// NOT kept: no exact native storage recovery; original complete source restored.
-// P572: Existing resolver/commit ordinary, inline and forced-inline declaration pairs,
-// eight nonoriginal pairs: 80/126/80/80/126/80/80/126. NOT kept: ordinary/inline forms
-// retain the actor/counter/selector homes; forced commit expansion grows to 399/367 bytes.
-// Original declarations, helper bodies and complete search restored.
-// P590: Original packed incoming parameter lexical priorities against native
-// local owners: eight 80 at 367/367. NOT kept: no exact actor/counter/selector
-// or guarded-data recovery; original input name and complete body restored.
-// Gate the scripting-data read on the packed sign, as nested admission or early exit.
-// Short/long selector with the original or search-owned counter: 96/98/98/101 in
-// each form. NOT kept: delayed data and the actor in EBP do not recover retail's
-// short comparison or counter and decoded-selector homes. All eight remain 367 bytes.
-// Round 611: guarded short-to-long selector with nested admission, negative exit,
-// original packed high word or narrow-selector commit 96/96/77/96; with the typed
-// candidate record 95/95/90/95. NOT kept: keeping the original high word broke
-// the wrapper, and the 77 form grew to 372 bytes. Actor and counter homes remain.
-// Round 462 admitted set pointer from nested or conditional bounds with success/failure
-// admission, early counter 77/77/77/77, search-owned counter 74/74/74/74. Loop-owned
-// counter with raw/typed point access 74/74. Availability in the loop bound 94/94.
-// NOT kept: best gain six with score above 30. The guarded data read and selector spill
-// improve in the 74-point forms, with the actor and counter still in the wrong registers.
-// DH391: Shared tag-array views for scripting data, point sets and points in seven
-// subsets, then all with a typed point payload, eight at 80. NOT kept: no actor,
-// counter or guarded-data scheduling change.
-// DH393: Unsigned word range/sign-bit admission with admitted selector or original high bits
-// 89/79 and 97/91. Dword counterparts 89/95 and 98/98.
-// NOT kept: 79 grows to 372 bytes and loses the exact wrapper. Actor, counter and selector homes remain.
-// DH397: Encoded set portion at decode/admission/selection/inside lower bound, each with final OR/sum 76/76/60/60/102/102/75/75.
-// NOT kept: The 60-point admissions spill the encoded value at retail length and preserve the wrapper, but shift before the search where retail shifts at submission. They also keep the actor in EBX and the counter in EBP. The original body is restored at 80.
 // @retail 0x2769d0
 void function_2769d0(long point_reference)
 {
@@ -3035,30 +2957,17 @@ void function_2769d0(long point_reference)
 		s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_4e0350;
 		if (scenario->scripting_data_count > 0)
 		{
-			short point_index = 0;
 			s_actor_datum *actor = actor_datum_get(g_50240c);
-			s_scenario_scripting_data *local_0 = scenario->scripting_data;
 			short point_set_index = (short)(point_reference >> 16);
-			if (point_set_index >= 0 && point_set_index < local_0->point_set_count)
+			if (point_set_index >= 0 && point_set_index < scenario->scripting_data->point_set_count)
 			{
-				s_scenario_point_set *point_set = &local_0->point_sets[point_set_index];
 				real best_distance = 3.4028235e38f;
 				short best_index = NONE;
-				for (; point_index < point_set->point_count; point_index++)
+				s_scenario_point_set *point_set = &((s_scenario_scripting_view *)g_4e0350)->scripting_data->point_sets[point_set_index];
+				for (short point_index = 0; point_index < point_set->point_count; point_index++)
 				{
-					s_type_c3b527 *point = (s_type_c3b527 *)((byte *)point_set->points + point_index * 0x3c + 0x20);
-					vector3f vector;
-					if (point->output_index == NONE)
-					{
-						vector3d_from_points3d(&point->point, &actor->position, &vector);
-					}
-					else
-					{
-						point3f position;
-						function_210850(point, &position);
-						vector3d_from_points3d(&position, &actor->position, &vector);
-					}
-					real distance = length_sq3f(&vector);
+					s_type_c3b527 *point = &point_set->points[point_index].position;
+					real distance = function_210b60(point, &actor->position);
 					if (best_distance > distance)
 					{
 						best_distance = distance;

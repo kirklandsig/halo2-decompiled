@@ -295,13 +295,10 @@ static __forceinline void network_memory_track(void *block, long size)
 	g_4d87c4 += size;
 }
 
-// score 1 in a full build with stand-in SDK headers (was 22): each stream window's size is stored by the storage
-// constructor ahead of the shared window construct (which then stores head, count, valid and capacity), and the
-// connection count is assigned to both globals in one statement in each arm.
+// The connection table is walked with a byte offset kept beside the index, set up under the loop's own test and
+// stepped after the index: retail adds the reloaded table base and that offset in this order, where the indexed
+// form (`table + i`) adds the compiler's stepped offset first.
 // @retail 0x81780
-// score 22 (was 74): in the first allocation the size and the block take edi
-// and esi the other way round, and the two stream constructors store each
-// window's head before its count where ours stores the count first
 void __stdcall function_81780(long stage)
 {
 	long size;
@@ -322,9 +319,16 @@ void __stdcall function_81780(long stage)
 	size = g_4d87d0 * sizeof(s_link_connection);
 	g_4d87d4 = physical_memory_malloc_fixed(size, PAGE_READWRITE);
 	network_memory_track(g_4d87d4, size);
-	for (i = 0; i < g_4d87d0; i++)
+	i = 0;
+	if (i < g_4d87d0)
 	{
-		new ((s_link_connection *)g_4d87d4 + i) s_link_connection;
+		long offset = 0;
+		while (i < g_4d87d0)
+		{
+			new ((s_link_connection *)((byte *)g_4d87d4 + offset)) s_link_connection;
+			i++;
+			offset += sizeof(s_link_connection);
+		}
 	}
 
 	size = g_4d87d0 * sizeof(c_reliable_stream_storage);

@@ -235,7 +235,7 @@ void __stdcall function_1160c0(real dt)
 	}
 }
 
-// score 144 (was 144): The 0xa4 frame and attachment agree. The selected segment still uses EDI/ECX and +0x20 against EDX and +0x14, and the rotation homes differ.
+// score 95 (was 144): The 0xa4 frame and attachment agree. The selected segment still uses EDI/ECX and +0x20 against EDX and +0x14, and the rotation homes differ.
 // MiniMax H (11-20): no new form, no lower score (144): retail keeps the selected segment pointer in EDX and spills it at esp+0x14 while ours keeps it in EDI and ECX and spills it at esp+0x20, and that one choice drives the rest: retail's copy of the node position uses ECX as its base and stores z before y, ours uses EDX and stores x, y, z in order, and the 0x211060 set-up takes the mover-settings index in EAX in ours and ECX in retail; the call's ten stack arguments and the EAX first argument are the same on both sides and the body is 1371 bytes against retail 1368.
 // earlier 171 (was 171): previous/axis homes, segment ownership and rotation scheduling differ;
 // Frame 0xa4 and attachment setup agree. The first exit span differs, followed by the segment address in EDI and ECX instead of EDX and different rotation homes.
@@ -1083,6 +1083,54 @@ void __stdcall function_1160c0(real dt)
 // aggregate initialization or point setter, 331 each. With separate prediction
 // coordinates, 332 each. NOT kept: the frame and extent shrink and the
 // selected segment still has a different spill.
+// M3 lane 5 r245 (h2m fast with 0x116750, 0x116010, 0x1160c0 and 0x211060 listed; control 144, sequence-aligned 159
+// rows exact, 41 with registers and stack offsets masked; body unchanged; still BLOCKED-BY 0x211060's parameter order).
+// Caller-side forms on main's order: sine and cosine named after the offset copy 169 (1373 B); the angle taken ahead
+// of the offset copy 180 (1375 B); the trig arguments through explicit double casts 158; the predicted point through
+// the existing vector3f_add 204 (retail's 1368 B, masked 35); the velocity through the existing scaled_difference3f
+// 171 (1369 B); the blend's complement named once 262 (1355 B). A forced pick of EDX for the segment (diagnostic, not
+// source) 120, as lane 3 r304 measured.
+// M3 lane 8 r241 (H2M_FAST with 0x116750, 0x1160c0, 0x17c540 and the helpers' files listed; control 95 at 1371 B, now that
+// 0x211060 takes the position ahead of the velocity): only the rotation block and the segment/scale/sine cell (+0x20, retail
+// +0x14) differ. Existing rotation helpers called in place of the header's: 0x1ecf50's file's direction rotation 95, 0x170d70's
+// file's vector rotation 95 (same code each), 0x146320's file's scalar-axis rotation 192 (1368 B, one cell fewer). The header
+// rotation itself spelled projection, cross_k, cross_j with cross_i in its row 59 (1369 B) but matched 0x2551f0 15 and
+// 0x1ff360 60 (0x117dd0 158, 0x1e5bb0 129, 0x26d570 42); without its vector_k local 59 (0x2551f0 123, 0x1ff360 111);
+// projection, cross_j, cross_k (retail's computation order here) with cross_i in its row 95, both matched users kept.
+// Diagnostic: 1-7 dead locals at the top 95/95/100/100/100/95/95, ahead of the rotation 95 each.
+// The header rotation's spelling across its six users (this, 0x2551f0, 0x1ff360, 0x1e5bb0, 0x26d570, 0x117dd0; main
+// 95/0/0/111/26/130), 20 spellings: with vector_k and the projection first, cross_j named before cross_k (any place for
+// cross_i) is main's state; cross_k before cross_j 59/15/60/128/42/158; the projection after the crosses 98 here and
+// 0x2551f0 54-87, 0x1ff360 79-113; without vector_k 0x2551f0 122-123. No spelling keeps both matched users and lowers
+// another. Body unchanged.
+// M3 lane 8 r243 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH; control 95 at 1371 B): the offset declared
+// uninitialised at the loop top and assigned at its copy 95; the axis declared at the loop top 95 (same code each);
+// the vertical declared once ahead of the loop 300; the angle taken ahead of the cross product 314 (1353 B); the sine
+// named before the rotation call with the cosine in the argument 95; the predicted point's rows stored z, y, x 104.
+// M3 lane 16 r196 (fast with 0x116750, 0x1160c0 and 0x17c540, all MATCH; control 95). Reading of the low cells:
+// the frame (over 0x80 bytes) is packed by density, references x 1000 / size; the segment/scale/sine cell has 7
+// references (1750) and the axis 23 (1916), so the axis sits lower. Retail's listing has the same 7 references on the
+// cell but 20 instruction references on the axis against our 22 (one axis i load and one axis j load fewer: retail
+// keeps axis i in a register through the whole rotation), which is a tie at 1750; so the cell's place follows the
+// rotation block's float allocation and is not a separate cause. Forms: the header rotation's rows with the projection
+// term first 95 (same code in all six users); its rows as `v * cosine + (projection * a - cross * sine)` 153 (every
+// user worse); its dot through the existing dot3f, either operand order, 95 (0x2551f0 122, 0x1ff360 96, 0x26d570 71);
+// the rest-offset copy ahead of the vertical and the axis 273 (1370 B); the velocity rows ahead of the predicted rows
+// 128 (1380 B). Body unchanged.
+// M3 lane 7 r239 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH; control 95). Retail's rotation forms the dot
+// k, j, i as ours and cross_j and cross_k right after the projection, but holds axis i in a register through the block
+// where ours loads it again. Forms on today's base: the inverse time step ahead of the loop 105; the tick increment ahead
+// of the stiffness product 102; cosine then sine named ahead of the rotation call 135 (1373 B), sine then cosine 132
+// (1373 B); angle, sine and cosine ahead of the rest-offset copy 296 (1377 B). A forced-ranking search (40 decisions)
+// finds nothing below 95. Body unchanged.
+// M3 lane 1 r180 (fast with 0x116750, 0x1160c0 and 0x17c540, all MATCH; control 95). The rotation block from the
+// angle call to the loop end is one allocation block with 18 to 22 float candidates; the axis i value is not held in a
+// register through it (retail keeps it in XMM6), which leaves the axis at 22 references and the segment/scale/sine cell
+// above it. Forms: the velocity rows through vector3d_from_points3d and an in-place vector3f_scale 148 (1399 B); the
+// predicted point as `predicted = position;` then three `+=` rows 176 (1389 B); the normalization test as
+// `!normalize3d(&axis)` 95 and the guard as `0.f < dt` 95 (same code each); the last-segment test written
+// `definition->segment_count == i` 96; the listed angle, sine and cosine ahead of the rest-offset copy re-measured 296.
+// Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {
@@ -1111,7 +1159,7 @@ void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *defin
 			{
 				position = node->position;
 				if (definition->physics_index != NONE)
-					function_211060(&node->velocity, 0, g_4e3b44[definition->physics_index & 0xffff].bytes, &location, NONE, &position, 0, 0, 0, .02f, dt);
+					function_211060(0, g_4e3b44[definition->physics_index & 0xffff].bytes, &location, NONE, &position, &node->velocity, 0, 0, 0, .02f, dt);
 				vector3f delta = { position.x - previous.x, position.y - previous.y, position.z - previous.z };
 				real scale = (real)(segment->length / sqrt(length_sq3f(&delta)));
 				point3f target;
