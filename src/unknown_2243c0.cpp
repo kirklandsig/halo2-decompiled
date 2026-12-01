@@ -1086,6 +1086,10 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // named cache pointer, a named row pointer, the 0x1bbf0 tag bound, the flags read through the context's stored
 // pointer, the tag re-read in the fallback (62) or in the call arm (86: a real reload), the vertex declaration as a
 // record field 144 vs 148. Body unchanged.
+// Joining dispatch on the shader tag or resolving shader data in each arm 133 each; taking the stage range,
+// taking the pass range, indexing both tables from element zero, or using the block helper for material record one
+// 117 each. Accumulating both invalidation masks 118; installing both bindings before clearing their bits 144;
+// dispatching on a nullable interface through the inline lookup 166 or through the existing function 195.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

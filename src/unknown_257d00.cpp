@@ -3074,6 +3074,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 429 (same code); case 14's request pointer named ahead of the state flag store 429 (same code); case 9 as one
 // expression, `local_3 = arg_1 != unknown018 || !playing` 497 (2432 B); case 20's else arm as `local_3 = b0 == NONE ||
 // d1` with no test 523 (2432 B).
+// AC671: the default branch still spans the late completion block. One minimum comparison for the two level selectors 635,
+// acknowledgement first with inclusive level comparisons 596, selecting both acknowledgement flags from the completion bit 482.
+// Paired assignments to the target consumers 429, copying the first consumer's fields to the second 429. Choosing held facing
+// before turn initialization 559, final motion result for the latch clear 429, activation result for the latch set 486.
+// Grouping the three status queries before the countdown cases 494 (2424 B). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
