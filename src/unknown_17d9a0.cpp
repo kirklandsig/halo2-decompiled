@@ -1348,6 +1348,11 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // bound first and indexing the bounds by it 409 (1760 B); both mesh indices as longs 363; the collision record's -1
 // set just ahead of its query 363; the world arm's two position copies as one chained assignment 363 (the last three
 // the same code).
+// The frame still uses 0x1178 against 0x1170. With the full-score preview, typed instance fields and retaining
+// the supplied-record test each gave 363. Searching only after a found hit gave 398, saving the seed only when
+// replacing it 402, three component-wise origin loops 1133, the point setter at all three origins 363, a separate
+// scaled neighbour ray 368, an axis pointer walk 388, skipping a degenerate neighbour 363, initial-hit scratch
+// scoped apart from the neighbour direction 399, a raw mode byte 383, and choosing the record before the query 411.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

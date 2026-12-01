@@ -3693,7 +3693,10 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // point, under the keep bar).
 // MiniMax E (11-20): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c (retail's dead
 // flag byte before the 0xe16b0 call) and the +0x34b state byte is zero-extended where retail sign-extends it.
-// score 324 (was 362): frame 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call, a HELD
+// score 323 (was 324): frame 0x44 against retail's 0x4c. Both pass the biped index on the stack to
+// 0xe16b0. The +0x34b state byte is zero-extended here, sign-extended in retail, and the flag byte
+// stored before that call in retail is absent here. An earlier build had a 0x48 frame and register input.
+// Earlier at 324 (was 362): frame 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call, a HELD
 // contributor form below), the +0x34b state byte zero-extended, scalar, centre and result homes. Round 85 (m3 lane 13) at
 // the end of this note; the earlier first lines are kept below as "Earlier first line".
 // MiniMax R (11-14): the mass loop takes the body position into a local, scales it by the mass in place and then adds it
@@ -4007,9 +4010,6 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // 522/502, with the same scores for signed and unsigned state. NOT kept: the
 // one-first dispatch reaches 0x4c but takes the index in EAX and changes the caller.
 // The state compares stay byte-wide and the pre-call flag slot is still missing.
-// score 323 (was 324): frame 0x48 against retail's 0x4c, so every home is four bytes out; the +0x34b state byte
-// zero-extended where retail sign-extends it, and the 0xe16b0 call's argument in a register where retail passes it
-// on the stack.
 // MiniMax R (11-20): re-checked, no new form and no lower score (324): the frame is 0x48 against retail's 0x4c, so every home is four bytes out, the biped index is read from [esp + 0x54] where retail reads it from [esp + 0x58], and the state byte at +0x34b is zero extended where retail sign extends it.
 // The frame remains 0x48 and the pre-call flag slot is absent. Delayed mass conversion with an aggregate
 // point 332, point setter 313, scalar point 494, and scalar point split around the integer conversion 494.
@@ -4062,6 +4062,12 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // difference vector in place with float-wise centre sums 394; the scale and add helpers 354; the long mass 354; the hit
 // setter and points helper 358; the named centre reciprocal 346 (frame 0x4c, first difference +0x22, aligned 126); the
 // dots, a written-out subtract and the flag setter 366 (aligned 97); with the inner-block query value 380.
+// With the 0x44 frame and stack argument, early disable exits 407, held-item rejection 323,
+// typed movement flags 400 (frame 0x48, matched caller 0xdd360 becomes 24), member mass getter
+// 323, select weight before scaling 323, positive admission 379, publish the deferred bit once
+// 329 (frame 0x48, 1899 bytes). Physics tag reference, named update period and phase, conditional
+// movement fallback, normalization result driving both impulse paths, and sampled acceleration
+// capped before the strength multiply each score 323. The final scan still caches its body count.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -6987,6 +6993,13 @@ void function_188180(point3f const *point, vector3f const *forward, long tag_ind
 // The contact marker still loads into EDX where retail reuses EAX. With point copy or the point setter,
 // the read-only array scores 80/140, contact-block lvalue 80/140, named array address 83/142, and
 // selected name after the count guard 133/147. The original marker lookup and copy are restored.
+// At +0x6b the marker name still takes EDX instead of EAX. One effect dispatch 188, getter-return
+// probe 128, typed model nodes 80, both transform copies through memcpy 80, material index store
+// 80, validated root 83, effect reference 80, contact record 80, typed location 80. The impact
+// query's material-word input and index assignment together 126, material selected once 156.
+// NOT kept: component aggregate at the ray 64 fast and plain. It reproduces retail's three MOVSS
+// transfers by spelling out the setter's component copy. The original setter at the same declaration
+// site scores 80, whole-vector initialization 140, and a complete direction memcpy 140.
 // @retail 0xe4d90
 void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marker)
 {
@@ -7261,6 +7274,14 @@ void __stdcall function_b8600(long object_index, long unknown);
 // dword push read), so it has 6 references and sorts ahead of state (5) and definition (4); ours keeps the flag in AL
 // and the cell sorts last with 3. 0x1c4b00's last formal as bool in all declarations (diagnostic) 601 (0x118700 14 ->
 // 90); the resting flag as a long 591; the early exit through a named result 586 (same code).
+// Current full score 618. The state already has +0x28. The definition shares +0x18 with the resting
+// result rather than using +0x2c. Reduced control 625: one velocity call 642, clamped axes 690,
+// bounded axis scan 581 (retail unrolls the tests), typed state 625, nested validity 625, mode
+// range 625, changed crouch request 624, separate timer branches 609, directional saturation
+// 685, movement subrecord 604 (retail retains the whole definition), component index 625,
+// typed position 625, selected timer result 619, timer subtraction 625. NOT kept: signed timer
+// field 615, including with all old expressions. Plain 608 with the signed update: the SETLE,
+// LEA and byte add match locally, but the isolated gain comes from the field type.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
