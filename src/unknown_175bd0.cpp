@@ -2591,6 +2591,11 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // object's or the system piece's, with colour B still needing EDI. On that form: both colours named 190 (568 B,
 // both spilled); colour A named after the spawn stores 157 (frame 0x40, aligned 38/25/9); the 0x1751d0 result
 // not named 150 (aligned 27/27/14); the tint named with `multiplied()` as the argument 168 (556 B). Body unchanged.
+// Returning the two ordered color queries as a pair, writing separate outputs or returning the pair from the
+// system lookup scored 128 each. Returning tint or product and writing the other result also scored 128 each.
+// The pair forms reserved 0x48 and the separate boolean forms 0x40. With both colors captured before lookup,
+// the returned pair, separate outputs and system lookup returning product scored 184 each. The system pointer
+// still loads into EDI.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
@@ -4265,6 +4270,10 @@ void __stdcall function_17a380(s_effect_datum *effect)
 // pointer (107), takes EAX and so goes in a register; with that rank lowered (a forced decision) the record form
 // reads 70, still off in the mode load's register pair (`xor; mov cx` against retail's `movzx eax` over the
 // reloaded definition) and in the order of the cursor and colour A reads, so three decisions remain. Body unchanged.
+// Returning the two ordered color queries as a pair, writing separate outputs or returning the pair from the
+// system lookup scored 105 each. Returning tint or product and writing the other result also scored 105 each.
+// All five frames were 0x50. Reading the mode on each cursor call with a returned pair, separate outputs or the
+// product returned from the system lookup scored 122 each, with a 0x58 frame and the update caller at 25.
 // @retail 0x177040
 long __stdcall function_177040(long particle_system_index, long effect_index)
 {
