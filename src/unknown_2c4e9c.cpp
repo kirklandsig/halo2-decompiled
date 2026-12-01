@@ -3524,9 +3524,6 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // either half against 0xffff scored 59/103 B. Keeping the whole-word guard and
 // comparing the candidate's low and high halves separately scored 70/113 B and
 // regressed 0x2c9a58. No half-word representation is assumed in the retained source.
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
-
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
@@ -3541,8 +3538,6 @@ void c_custom_game_maps_list::select_last_map()
 		iterator.data = data;
 		while (data_datum_iterator_next(&iterator))
 		{
-			// VC7.1 LTCG ordering control; emits no instruction.
-			_ReadWriteBarrier();
 			if (((s_map_definition *)function_19c5f0(((s_map_entry *)iterator.datum)->map_id))->map_id == map_id)
 			{
 				select_datum(iterator.datum_index);
@@ -3551,8 +3546,6 @@ void c_custom_game_maps_list::select_last_map()
 		}
 	}
 }
-
-#pragma function(_ReadWriteBarrier)
 
 // @retail 0x2c9a58
 void c_custom_game_maps_list::v1()
