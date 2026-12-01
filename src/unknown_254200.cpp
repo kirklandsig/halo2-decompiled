@@ -6,6 +6,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "unknown_13927e.h"
+#include "sampler_state.h"
 
 struct s_bitmap_view;
 struct s_type_7ba8e9;
@@ -30,20 +31,8 @@ void function_0224f0(dword arg_0, D3DTEXTURESTAGESTATETYPE arg_1, dword arg_2);
 real function_1392a9(long arg_0);
 extern long g_4ba04c;
 
-PRIVATE __forceinline byte *function_254201(void)
-{
-	byte *local_0 = (byte *)g_4e034c;
-	byte *local_1;
-	if (*(long *)(local_0 + 0x110))
-	{
-		local_1 = *(byte **)(local_0 + 0x114);
-	}
-	else
-	{
-		local_1 = NULL;
-	}
-	return local_1;
-}
+/* the tag index of one of the global interface tag references (src/interface.cpp) */
+long function_13e615(short index);
 
 PRIVATE __forceinline s_bitmap_view *function_254202(long arg_0)
 {
@@ -81,8 +70,8 @@ __declspec(noinline) void function_254200(void);
 // @retail 0x254200
 void function_254200(void)
 {
-    s_bitmap_view *first = function_254202(*(long *)(function_254201() + 0x64));
-    s_bitmap_view *second = function_254202(*(long *)(function_254201() + 0x6c));
+    s_bitmap_view *first = function_254202(function_13e615(12));
+    s_bitmap_view *second = function_254202(function_13e615(13));
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
     g_51ec9a = false;
@@ -95,16 +84,16 @@ void function_254200(void)
         D3DDevice::Clear(0, 0, 0xf0, 0, 1.0f, 0);
         function_15720(0.0f, 0.0f);
         function_14390(0, (s_type_7ba8e9 *)first, 0.0f);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_ADDRESSU, 4);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_ADDRESSV, 4);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MAGFILTER, 2);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MINFILTER, 2);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MIPFILTER, 1);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MAXANISOTROPY, 0);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MIPMAPLODBIAS, 0);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MAXMIPLEVEL, 0);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_COLORSIGN, 0);
-        D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_ALPHAKILL, 0);
+        sampler_state_write(0, D3DTSS_ADDRESSU, 4);
+        sampler_state_write(0, D3DTSS_ADDRESSV, 4);
+        sampler_state_write(0, D3DTSS_MAGFILTER, 2);
+        sampler_state_write(0, D3DTSS_MINFILTER, 2);
+        sampler_state_write(0, D3DTSS_MIPFILTER, 1);
+        sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
+        sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
+        sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
+        sampler_state_write(0, D3DTSS_COLORSIGN, 0);
+        sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
         g_4b8448 = 0x901;
         D3DDevice::SetRenderState(D3DRS_CULLMODE, 0x901);
         g_4b8308 = 0x10101;
@@ -238,11 +227,256 @@ void function_254200(void)
 // 136 (1113 B); the four edges computed into a four-real array ahead of the calls 173; the depth pair from a two-real local
 // array 4 (same code); the first vertex's corner in a point copy updated in place (x -= size, y += size) and reused 206
 // (1114 B); two corner points (low, high) computed ahead of the calls 173. The constant and y + size still reload in our order.
+// M3 lane 15 r100 (single-address fast, control 4): the two dimension shorts through named width/height fields of the
+// file's bitmap view 4; the draw-ready flag global typed bool 4; the readiness test as an early return 4; the point copy
+// through memcpy 4 (all the same code); the vertex register spelled 0 as in unknown_01cf50.cpp's quads 8 (not the same
+// register: the opcode word changes).
+// M3 lane 5 r203 (fast with 0x254200 matched; control 4): the colour helper's products written scale first 4; the
+// texture lookup's result through a named texture local before the store 4; the colour helper's scale as a `real const &`
+// 4; the two dimension locals `long const` 4; the chosen bitmap declared ahead of the readiness test and assigned inside
+// it 4 (all the same code). Reading: the swapped pair is loaded twice per record, at the top of the block after the
+// texture-coordinate reservation and again after the vertex reservation, in the same order both times, so the order is
+// set where the three values' registers are first loaded after a call, not at their uses.
+// M3 lane 12 r143 (single-address fast, control 4): 8, 9, 10, 11, 12, 13, 14, 16, 20 and 24 unused initialised locals at the
+// top 4 each (round 115 measured 0-7: the pair does not follow the referenced-local count); the four edges named where
+// first used (left and top before vertex 1, right before vertex 2, bottom before vertex 3) 174 (1133 B: the sums move
+// ahead of the reservations), top ahead of left 174, only the two y edges named 126 (1119 B), only the two x edges 153
+// (1119 B). Diagnostic: 0x2548f0's body moved above this function in the file 4 (0x2548f0 2), so the order in which the
+// constant's pool entry is first used in the file does not set the pair either.
+// M3 lane 4 r220 (single-address fast, control 4; the reload triple after the second and third reservations is retail
+// x, constant, y + size, ours x, y + size, constant): vertices 2 and 3 through the member 4f form 4; y + size named as a
+// const local ahead of the state calls 206; the four edges as const locals after the colour call 173; integer zero
+// literals for the bitmap calls' real arguments 4 (same code); both cached render-state stores embedded in the call
+// arguments 4, with the triple then constant, x, y + size (one alone leaves ours); the cache read back as the argument
+// the same 4. Diagnostic: 6 or 7 float probe stores ahead of the size give retail's triple, 0-5 and 8 ours, and with the
+// embedded stores 1, 2, 3, 5 and 7 all give ours: a hash-like tie that no natural form has reached.
+// M3 lane 4 r223 (single-address fast, control 4): the size as `arg_2 * 2` 4 and as a copy doubled in place
+// (`size *= 2.f`) 4 (same code each); the point copied by an aggregate initialiser from its two fields 88 (1117 B,
+// float loads); the cull mode spelled with its enumerator 4; the size as a copy added to itself 15 (addss).
+// M3 lane 7 r190 (single-address fast, control 4): the shared y + size bound to a `real const &` for vertices 1-2 64
+// (1113 B); the point copied member by member 88 (1117 B); the depth constant through a no-code forceinline accessor at
+// all eight uses 4; every positive sum, x and y, written size first 4; every device call of the body in member form
+// (Begin, 2s, 4f, render state, End) 4. All restored.
+// M3 lane 10 r132 (single-address fast; control 4): the doubled size computed after the 0x1cf50/0x1c710 calls with the
+// point copy still ahead of them 20 (the colour products' spill slots swap, the pair unchanged); the point copy after the
+// calls with the size ahead 16; both after Begin 116 (1093 B); the chosen bitmap selected ahead of the readiness test 52;
+// the choice as `if (!arg_4) ... else ...` 4 (same code). All restored.
+// M3 lane 2 r116 (single-address fast, control 4): the point copy declared ahead of the size 15 (the copy's two dword
+// moves land after the size product, the colour spills swap); the colour helper's products computed red, green, blue
+// 9 (the colour loads and stores reorder); the products written straight into the helper's 4f call 4 (same code); the
+// products stored into a scaled colour aggregate 28 (first +0xe: it takes a frame home); the colour by `color3f const &`
+// 4 (same code). The constant and y + size still reload in our order after the second and third reservations.
+// M3 lane 3 r278 (single-address fast, control 4): the vertex 4f calls through the member wrapper for vertex 3 only 4,
+// vertex 4 only 4, vertices 1 and 4 4, vertices 3 and 4 4, vertices 1 and 2 4 (all the same code; the wrapper's extra
+// inline level does not move the constant / y + size reload pair).
+// M3 lane 6 r213 (fast, control 4): 48 random combinations (2 to 13 at once) of thirteen same-code natural forms: each
+// vertex's 4f call in member form (four separate choices), the colour helper's 4f call in member form, each render-state
+// call in member form (two choices), the closing call in member form, the size as `arg_2 * 2`, the bitmap choice as if/else, the
+// dimension locals as `int`, the readiness test as nested ifs, the colour helper taking `color3f const &`: all 48 give
+// 4 with the same aligned code, so the extra inline levels and their argument temporaries never reach the reload pair.
+// Also r213: the four vertices through a file-local forceinline position helper (x, y) issuing the far-depth 4f call 8
+// (the colour helper's spills swap, the pair stays).
+// M3 lane 7 r198 (single-address fast, control 4): the readiness test held in a named bool 4 (same code); the point copy
+// as a `point2f const &` to the parameter's point 341 (1162 B); the point copy, then the size, after the 0x1cf50/0x1c710
+// calls 22 (the pair unchanged); the two dimension reads ahead of the texture store 56 (1110 B); the bitmap selection
+// written in the test and again in the block, no shared local, 239 (1116 B). Reading: in this function, in 0x2548f0 and
+// in 0x281b60's walk, ours emits each two- or three-value call-path reload group in exactly the reverse of retail's order
+// (here retail x, constant, y + size; ours x, y + size, constant), while a one-value group (the constant alone after the
+// second vertex's reservation in 0x2548f0) agrees. All restored.
+// M3 lane 3 r281 (fast, control 4): the two cached render-state writes through the existing 0x222d0 setter, as 0x2548f0
+// does, 4 (same code; kept, it replaces that setter's body written by hand); on it: the four vertex 4f calls in member
+// form 4; End in member form 4; the point copy and size `const` 4 (same code each); the four 2s calls in C form 392
+// (914 B, they stop inlining); Begin in C form 247 (1053 B). The setter's two inlined parameters do not move the pair.
+// M3 lane 3 r283 (fast, control 4): the colour helper copying the colour into a const local before its products 218
+// (1133 B); the colour products and the colour 4f call written at the call site 4 (same code); the point copy declared
+// and then assigned 4 (same code); the point copy and size declared in a block of their own around Begin..End 21 (the
+// pair unchanged); the four vertex 4f calls through the device-pointer wrapper given the device global 4 (same code).
+// M3 lane 3 r286 (single-address fast, control 4): separate `width` and `height` products for the x and y offsets 127
+// (1113 B); the doubled size computed at the top of the readiness block 33 (the pair stays ours); at the top of the
+// function 283 (1103 B); the size parameter doubled in place with no size local 19; the bitmap choice as `if (arg_4)
+// local_0 = local_1;` reusing the first view local 41. All restored.
+// M3 lane 1 r144 (single-address fast, control 4): the depth through a `real const &` to a named value 8 (the colour
+// block's three spills and reloads come back red, green, blue where the control has blue, green, red; the pair stays ours);
+// that with the two dimension locals dropped (fields read at the stores) 12; that with the point copy declared ahead of
+// the size 17 (the colour reloads then xmm2, xmm1, xmm0 from 0x24, 0x18, 0x20: neither slot nor register order); the size
+// parameter doubled in place with the point copy after the 0x1cf50/0x1c710 calls 30; the point copy at the top of the
+// readiness block, ahead of the bitmap choice 96 (1093 B). All restored; the x, y + size, constant group stays ours.
+// M3 lane 14 r135 (fast, control 4): the bitmap lookup helper as two nested ifs 4 (same code); each corner through a
+// forceinline (u, v, x, y) helper issuing the texture-coordinate and position calls 4 (same code); the drawing block in a
+// forceinline helper taking the point, scale, size and colour 230 (1095 B); the colour helper taking the colour by value
+// 218 (1133 B); the four texture-coordinate calls through a forceinline (u, v) helper 8. Reading: a scan of every function's
+// reload groups right after a call on a skipped path finds matched functions in both orders (0x22aff1 reloads its
+// second-declared local first, 0x13f700 its first-declared), so no register, declaration or definition order sets this pair.
+// M3 lane 5 r225 (single-address fast, control 4): named real values that the optimiser merges, to change how many real
+// values the body has without adding code (round 150's reading on 0x2548f0): the y offsets through a second real copied
+// from the doubled size 4; the depth and w as two named reals (`w = depth`) 4; x and y read into two reals from the point
+// copy 4; the doubled size as a product with a named `2.f` 4; w written as the depth times `1.f` 4 (all the same code).
+// M3 lane 8 r219 (fast, control 4; 0x254200 matched, 0x2548f0 2): the system headers included first 4; the view getter
+// helper as one ternary return 4; the colour helper defined just above this function 4 (all the same code); the draw-ready
+// flag read into a bool ahead of the texture block 238; the bitmap lookup index as a word cast 279 (1100 B). Reading: in this
+// function, 0x2548f0 and 0x270d90 ours emits each reload group in descending register order (here x, then xmm1, xmm0), retail
+// in ascending order after any plain load (x, then xmm0, xmm1). All restored.
+// M3 lane 11 r147 (single-address fast, control 4): a dead forceinline helper holding 1-8 named locals called at the top,
+// ahead of the size, ahead of Begin, ahead of the first or the second vertex 4 each (40 runs); one to three redundant
+// paren pairs around the size product, the y sums, every sum, the first x or y sum or a colour product 4 each (17 runs);
+// 0-40 unused initialised locals at the top 4 each (no period-8 or period-32 state); diagnostic, the depth as a non-const
+// file-scope real 259 (1205 B); the point read through pointers to its x and y (0x2548f0's form) 341 (1162 B).
+// M3 lane 5 r231 (fast, control 4): a whole-image scan of call-edge reload groups (two or more float reloads on a
+// reservation's slow path) finds only this function and 0x2548f0 with a differing order; the matched 0x2353a5 and
+// 0x2477b0 reload theirs in descending register order as ours does. The depth as a `real const` declared at the top 4;
+// the point copy direct-initialised 4; the point parameter a const pointer 4 (all the same code). Diagnostics: the first
+// vertex's depth and w as 0.f 134, its depth alone 0.f 125 (the constant no longer stays live). All restored.
+// M3 lane 15 r130 (single-address H2M_FAST, control 4): true `__assume(p != NULL)` on the point and colour parameters at
+// the top, ahead of the point copy, both, and on the chosen bitmap inside its test 4 each (6 runs); the minus edges
+// written `x + -size` 4; the two dimension locals, the chosen bitmap, or the size and point copy declared bare at the top
+// and assigned in place 4 / 4 / 4 (all the same code: the x, y + size, constant group stays ours).
+// M3 lane 1 r153 (single-address H2M_FAST, control 4): the scale, size and flag parameters `real const` / `bool const`
+// 4; the chosen bitmap a const pointer 4; the drawing block (primitive start to end) in a scope block of its own 4
+// (all the same code); the size read through a `real const *` to the size local at the x sums 259 (1205 B, re-read per
+// use). Diagnostic: 0x2548f0's body emptied 4 (0x254200 MATCH), so the pair does not follow the other function's
+// compilation.
+// M3 lane 6 r229 (single-address H2M_FAST, control 4): the colour helper scaling a copy of the colour in place 218 (1133 B);
+// the two lookup tags read into named longs before each bitmap lookup 4 (same code); the colour helper storing its three
+// products into a colour local member by member 28; the point copy and size declared after the bitmap choice, ahead of
+// the texture block 57; the size alone there 25. The x, y + size, constant group stays ours.
+// M3 lane 7 r216 (single-address H2M_FAST, control 4): a 32-run grid of five same-code named values in every
+// combination (the texture lookup result named before its store, the doubling factor as a named `2.f`, x and y read
+// into named reals from the point copy for all four vertices, the depth as a named real, w as a second named real)
+// 4 each; the depth through an `extern real const` declared above the file's first function and defined after this
+// one (so the front end cannot fold it) 4 (the whole-program build folds it); that in both functions 4. Diagnostic,
+// restored: the file built with each processor target (G5, G6, G7) 4 (0x2548f0 2): the reload order ignores them.
+// M3 lane 5 r236 (single-address H2M_FAST, control 4): the depth written as a double literal `16777215.0` 4, as
+// `(real)0xffffff` 4, w alone spelled `16777215.0f` 4 (all fold to the same constant); the size as `arg_2 * 2.0` 60
+// (1099 B, a double product); Begin alone through the device-interface inline with a NULL device 4, End alone through it
+// 4 (same code). Diagnostics, reverted at once: a favour-size optimize pragma around this function 773 (608 B), so the
+// file was not built for size; the colour call after the first texture-coordinate call (push order changed) 52.
+// M3 lane 7 r217 (H2M_FAST), at 4: the four vertex position calls through the platform's device-interface inline that
+// takes a device pointer (one more inline layer) 10 (the colour block's three spills change slots, the pair stays ours);
+// the two-short texture calls through that inline 4 (same code), in the plain C form 392 (914 B, no longer expanded);
+// every Begin, texture, position and End call through it 10; the half size as `2.f * arg_2` 4 (same code).
+// M3 lane 7 r219 (single-address H2M_FAST, control 4): the doubled size as `arg_2 / 0.5f` 4 (same code); the colour helper's
+// green product ahead of blue 8; the two dimension stores height first 6; the first vertex's w spelled `1.6777215e7f` 4
+// (folds); the bitmap choice parenthesised 4 (same code). The x, y + size, constant group stays ours.
+// M3 lane 7 r222 (single-address H2M_FAST, control 4): cause work. A stand-alone compile-only model of the inline
+// reservation (kit in build/r222 of this lane) shows the reload group's order is set by the optimiser's own numbering
+// of the function's values, not by any source order: it changes with the count of unrelated statements, in windows
+// where the shared temporary's number crosses a multiple of 32. On this body, measured with k probe stores to a scratch
+// array ahead of the size (diagnostic): ours at k = 0-2, retail's order at k = 3-6, ours again from 7; three integer
+// copies, or two real stores with one integer immediate store, count the same, so the body is three assignments that
+// leave no code short of retail's window. Distance of same-code forms (first k with retail's order): the tag index
+// through the existing 0x13e615 3 (KEPT: it replaces the hand-written getter in the three functions here, bytes
+// unchanged); the stage states through the shared sampler_state_write 3 (KEPT, bytes unchanged); the colour products
+// written in the colour call 3; the lookup through the existing 0x137550 with `inline` on its definition 3; the texture
+// result, the scale or the shader-state pointer held in a named local 3 each (named values of this file are folded
+// before the numbering). The two cached state writes by hand, as before round 281, 6 (window 6-7): each setter inlined
+// at link time moves the window. LEAD, not keepable (0x14390's file is /Ob1, so it needs `inline` on that definition):
+// the texture and dimension block as `function_14390(0, bitmap, 0.f)` 4 at 1109 B with the window at 2-6; the step is
+// 0x14390's `long slot = stage` (with the slot written as literal zeros the window is back at 3, with the priority
+// unused it stays at 2): a local copied from a constant argument of a function inlined at link time is folded only
+// after the numbering. Two more such assignments would give retail's order; no existing function this body could call
+// supplies them.
+// M3 lane 6 r238 (H2M_FAST and plain; control 4): cause work on the reload group. The three values come back after the
+// slow-path call in the order the allocator numbered them when it split their ranges there, lowest number first (ours
+// x, y + size, the depth constant; retail has the constant's number between the other two), and that numbering follows
+// the optimiser's own numbering of the body's expressions, which moves in steps of 32. Diagnostic stores ahead of the
+// size (not source) flip the group once their weight reaches 5: a store to an array element weighs 2, a store to a
+// scalar global 1 (also when nothing reads the global); three array stores give retail's order for 3 to 24 stores, ours
+// again at 27 to 33, retail's at 36. Declarations ahead of the function (1 or 40), an unused helper and same-file
+// inline helpers weigh nothing; each state setter inlined from another file weighs about 3 (the two state writes by hand
+// turn the three-store probe back to ours). Source forms: 0x14390 moved into this file (same flags without /Ob1, so the
+// link may expand it; retail has its body inline here) and called for the texture and dimension block 4 at 1109 B, fast
+// and plain, but its other callers expand it too (0x144f0 79, 0x14560 119, 0x43a40 295, 0x254200 150, 0x2548f0 512),
+// reverted; the lookup helper taking the bitmap index as 0x137550 does (index 0, range test, scaled element address) 4;
+// the two readiness tests through a file-local inline with a real priority parameter 4; the texture and dimension block
+// through a file-local inline taking (stage, bitmap, priority) with the stage copied to a slot local 4 (all the same
+// code). Measured against the count with two probe stores (one unit short of the flip): the four vertex position calls
+// in member form, the index-taking lookup helper, the real-parameter readiness wrapper and the primitive start in C form
+// add nothing.
+// M3 lane 7 r225 (H2M_FAST, control 4): both readiness tests written `!= NULL` 4; the chosen bitmap tested `!= NULL` 4;
+// the draw-ready flag tested `!= 0` 4; all three 4; the two dimension locals declared width first 4 (all the same
+// code). Reading of the back end (diagnostic): the slow-path block after the second and third reservations holds the
+// three reloads, all at the same scheduling height, so the scheduler keeps their insertion order (x, y + size, depth);
+// one forced decision, the y + size reload's height lowered by one, gives retail's order in the first of the two
+// groups (4 -> 2). No source form here changes that height or the insertion order.
+// M3 lane 2 r153 (single-address H2M_FAST, control 4): the bitmap choice as an if/else assignment 4; the two dimension
+// locals as `short` 224 (1113 B); the dimensions read straight into their stores 8 (width loaded first); the readiness
+// tests held in a named bool 4; the point copied member by member 88 (1117 B).
+// Roasted-Codes #1524 (released 2026-11-26; fast reduced-image scores, control 4): the four corners as a counted
+// loop with the per-corner expressions and calls unchanged 607 (766 B; the loop stays rolled and the top edge is
+// recomputed each iteration); only the two top-edge corners as a counted loop, the two bottom submissions unchanged,
+// 379 (1000 B; still rolled, the top moves ahead of its texture reservation and the function returns with ret 0x10
+// for retail's ret 0x14); the permuter on the whole image, 113 tries, best 4.
+// M3 lane 3 r313 (fast, control 4): a forced-ranking search again finds one scheduler-height decision per reload group.
+// The four edges named once (left, right, top, bottom) for the position calls 165 (1114 B); the point copy bound as a
+// const reference to the parameter's point 341 (1162 B); the size and the point copy const 4; the size as
+// `arg_2 + arg_2` 4; the point copied with memcpy 4 (same code each).
+// M3 lane 3 r316 (fast, control 4): the slow-path blocks after the second and third reservations are emitted in
+// code-generation order (no scheduler reordering there), so the swap is fixed before scheduling. The size written
+// `2.f * arg_2` 4; the point copy split from its declaration 4; the bitmap choice made ahead of the readiness tests 52;
+// the dimension reads width first (stores unchanged) 4; the texture and dimension block through a `long slot = 0` index
+// as 0x14390's body has it 4.
+// M3 lane 1 r177 (fast screen with 0x254200 MATCH and 0x2548f0 2 each run; control 4). Split reading: in the slow-path block
+// after the second reservation the three reloads go out in ascending piece number, the point's x (piece 66), y + size
+// (piece 70) and the depth constant (piece 72); the float split numbers its pieces in parent order (y + size is parent
+// 62, the constant 64) from a free list of three holes, so the constant's piece follows. Forms: the depth as a
+// file-scope `static real const` 4 (folded, same code); the size product written at each of its eight uses 221 (1118 B);
+// the colour helper's products written scale first 4 (same code); the size product named after the primitive start call 46; the quad
+// drawing (size through End) in a one-caller forceinline helper taking the point, scale, size and colour 4 (same code).
+// All restored.
+// M3 lane 5 r256 (h2m fast with 0x254200 MATCH and 0x2548f0 2; control 4): the dimensions read through the existing
+// 0x74-byte bitmap element type (width and height at +4/+6) in place of the raw offsets 4; those named width/height and
+// read width first 4; through a const pointer of that type 4; the point read through the parameter at each use 341
+// (1162 B); the chosen bitmap declared in the `if` condition 4 (same code). All restored.
+// M3 lane 6 r256 (h2m fast with 0x254200 MATCH and 0x2548f0 2; control 4): one of the two render states written by
+// hand (the cached value's store, then the device call) with the other through the shared setter, either way round,
+// 4 / 4; the readiness tests as an early return 4; the draw-ready test as an early return 4; the two readiness tests as
+// nested ifs 4 (all five the same code). All restored.
+// M3 lane 1 r182 (fast screen with 0x254200 MATCH and 0x2548f0 2; control 4): the four texture-coordinate calls in
+// the plain C form 392 (914 B: they stay calls); a four-caller corner helper (texture call and position call with the
+// depth constant) 4 (same code); the primitive's closing call through the member form 4; the colour helper's position
+// call through the member form 4; the existing 0x14390 called for the texture and dimension block 265 (1073 B: it
+// stays a call, its file being /Ob1; retail expands it here). Lead: the cross-file expansion of 0x14390 is the
+// untested difference. All restored.
+// M3 lane 4 r276 (fast screen with 0x254200 MATCH and 0x2548f0 2 each run; control 4). Const references bound to
+// converted or computed copies (the form that gave 0x7aec0 an extra allocator candidate), in all 31 combinations of
+// five: each dimension local as a `long const &` bound to its short read, the texture lookup's result named through a
+// const reference to its pointer, the doubled size as a `real const &`, the chosen bitmap as a `s_bitmap_view *const &`: the
+// seven combinations of the first three 4 (same code, the reload group unchanged); every combination with the size
+// reference 259 or 398 (1205 B, the size re-read at each use), with the bitmap reference alone 284 (1116 B).
+// Diagnostic, restored at once: with one, two or three probe stores to a scratch array ahead of the size the reload
+// group flips at the same count with and without the three same-code references, so they add nothing to the
+// optimiser's numbering.
+// M3 lane 5 r262 (h2m fast with 0x254200 MATCH and 0x2548f0 2 each run; control 4): the chosen bitmap defaulted to
+// the first and replaced when the flag is set 13; the doubled size computed at the function's top 283 (1103 B); the two
+// bitmap lookups in the other order 9; the lookups through the existing 0x137550 (index 0) and the texture and
+// dimension block through the existing 0x14390, with `inline` on both definitions, 4 (0x254200 150, 0x2548f0 512);
+// the colour copied into a local just before the colour call 218 (1133 B: the copy stays). All restored.
+// M3 lane 7 r246 (H2M_FAST with 0x254200 MATCH and 0x2548f0 2; control 4): the point read into two scalar reals from
+// the parameter in place of the point copy 111 (1113 B); the size parameter doubled in place (no size local) 19; the
+// colour helper's products declared red, green, blue 9; the depth as a `real const` named just ahead of the primitive
+// start 4; the colour call written with its three products as arguments 4 (both the same code). All restored.
+// M3 lane 3 r329 (H2M_FAST with 0x254200 MATCH and 0x2548f0 2; control 4): the two dimension locals declared `long
+// const` 4; the colour helper taking the colour by `color3f const &` 4; the bitmap lookup helper declared plain
+// `inline` 4 (the three the same code); the colour helper declared plain `inline` 339 (985 B: it stays a call); the
+// point copy direct-initialised 4 (same code). All restored.
+// M3 lane 15 r165 (h2m fast with 0x254200 MATCH and 0x2548f0 2 each run; control 4): the point's x read into a named
+// real with y still read from the copy 4; y read into a named real with x from the copy 4 (both the same code); the
+// top edge named at the first vertex for vertices 1 and 2 only 151; the bottom edge named at the third vertex for
+// vertices 3 and 4 only 150 (1132 B); the right edge named at the second vertex for vertices 2 and 3 only 118 (1101 B).
+// Reading from 0x2548f0's ids this round: the reload order follows the candidate ids of the values' parents, which
+// come from a reuse list, so a form has to change those ids without changing the code. All restored.
+// M3 lane 2 r171 (fast screen with 0x254200 MATCH and 0x2548f0 2 each run; control 4): a named `real const priority`
+// zero for the two readiness calls and the texture fetch 4; the two interface tag references as named enumerators 4; the
+// far depth as one named const declared after the colour call 4 (all three the same code); the chosen bitmap as a
+// default with an `if (arg_4 != false)` override 13 (the listed default-then-override code); the texture fetch named and
+// stored after the two dimension stores 51 (1110 B). Diagnostic (reverted): 1, 2, 3, 4 and 6 calls of the existing empty
+// function 0x175f40 ahead of the primitive start 4 each (same code: a consumer that emits no code has no weight in the
+// numbering). BLOCKED-BY 0x14390 for the expansion lead (its file was another lane's this round).
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
-	s_bitmap_view *local_0 = function_254202(*(long *)(function_254201() + 0x64));
-	s_bitmap_view *local_1 = function_254202(*(long *)(function_254201() + 0x6c));
+	s_bitmap_view *local_0 = function_254202(function_13e615(12));
+	s_bitmap_view *local_1 = function_254202(function_13e615(13));
 	if (function_12360(local_0, 0.f) && function_12360(local_1, 0.f))
 	{
 		s_bitmap_view *local_2 = arg_4 ? local_1 : local_0;
@@ -260,10 +494,8 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 			point2f local_3 = *arg_0;
 			function_1cf50();
 			function_1c710(g_51f0f0);
-			g_4b8448 = 0;
-			D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-			g_4b8450 = 0;
-			D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+			function_0222d0(D3DRS_CULLMODE, 0);
+			function_0222d0(D3DRS_ZBIAS, 0);
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			function_254491(arg_1, arg_3);
 			D3DDevice::SetVertexData2s(1, 0, 0);
@@ -579,11 +811,285 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // calls to the C form 446/369/375); the first block's eleven texture-stage calls through the existing wrapper 0x224f0
 // 465 (2236 bytes); the colour bound by a `color3f const &` 2 (same code). Diagnostics: the first quad's inline-depth
 // start moved one call later 2; an unreferenced float function added to the file leaves 2 and 0x254490's 4.
+// Round 185 (m3 lane 8, fast with 0x254490 and 0x254200; control 2): the bitmap and stage calls' 0.f arguments as
+// integer 0 2; every depth constant as a double literal 2; the first quad's four texture calls through a forceinline
+// two-coordinate wrapper 263 (first difference +0x83: the texture-stage block inlines differently); every depth
+// constant through a forceinline accessor returning it 340 (2197 bytes, same cause); the two lookup helpers plain
+// `inline` in place of forceinline 2. The two reloads after the second texture reservation stay swapped.
+// Round 264 (m3 lane 3, fast with 0x254490 4 and 0x254200 matched; control 2): the last quad's four edges named
+// (left/right/top/bottom, each used twice, no point pointers) 164 (2179 bytes: the sums are shared); the two bitmap
+// lookups moved inside the flag test 152 (first +0x0); the alpha as `long` 133; the texture tests as `!= NULL` 2 (same
+// code); the alpha product named before the byte conversion 2 (same code); the colour's three components read into
+// named `real const` locals ahead of 0x1cf50 377. The reload pair after the second texture reservation stays swapped.
+// Round 195 (m3 lane 6, fast with 0x254490 4 and 0x254200 matched; control 2): the file's prototype and extern
+// declarations in reverse order 2; every shader block's texture-mode store written ahead of the combiner count (as
+// 0x254200) 2; the draw-ready flag defined as bool 2; the two lookup helpers defined after the colour helper 2; all
+// four together 2 (all the same code). No matched caller of the reservation helper has a true two-value reload pair,
+// so no matched function shows this build emitting retail's first-defined-first order.
+// M3 lane 16 r142 (fast with 0x254490 4 and 0x254200 matched; control 2): the scale parameter declared `real const` 2;
+// the inline-depth reset after the first quad's end call and the depth-0 start before the second block's blend-state setter pair
+// dropped (function_14390 is a call either way) 2 (same code; kept, one pragma pair fewer); the closing `inline_depth(255)`
+// dropped 2, as `inline_depth()` 2 (same code); the colour pointer declared `const` 2. In retail every call after the first
+// quad's second vertex stays out of line except the border-colour stage call, the shape of an inline budget spent there.
+// M3 lane 4 r226 (fast with 0x254490 4 and 0x254200 matched; control 2): the first quad's halving as `arg_1 / 2.f` 2
+// (same code); the readiness test as two nested ifs 3 (first difference +0x95); the colour as a `real const *` indexed 2;
+// the table getter called once into a named local for both lookups 545 (2233 bytes: retail calls it twice); the colour
+// getter through End in their own block scope 2 (same code). All restored.
+// M3 lane 11 r127 (fast with 0x254490 4 and 0x254200 matched; control 2): every depth constant of the first quad written
+// `(real)0xffffff` 2; through a file-scope `static real const` 2 (both the same code); the depth-0 inline start moved one
+// call earlier (before the second vertex) 356 (2190 bytes). Diagnostics, restored: an unused local holding the lower
+// coordinate ahead of the colour fetch or of the first texture call 2/2 (same code: creating the lower value's common
+// subexpression first does not reorder the pair); the first vertex's two depth constants made different 25 (the
+// constant is then no longer carried into the third vertex, so the pair disappears). Retail's skip branch lands after
+// both reloads (0x254d0c), so the pair is call-path compensation code; other functions with an adjacent reload swap
+// (0x3a5c0, 0x185be0, 0x217c40, 0x4e260) show retail in both register orders, so it is not a fixed register order.
+// M3 lane 13 r119 (fast with 0x254490 4 and 0x254200 matched; control 2): every depth constant written `(real)0xffffff`
+// 2 (same code); file-local forceinline accessors returning the lower and upper texture coordinates from the scale, in
+// all four texture calls 324 (2275 B), the lower one only 298, the upper one only 338, both in the first two calls only 2,
+// the lower one in the first two calls only 2 (the accessors spend the inline budget once they reach the third call).
+// Diagnostic: 1, 3, 5, 6 or 7 stores of one integer global to a probe array at the success block's top leave the pair
+// in our order (aligned). Restored.
+// M3 lane 12 r155 (fast with 0x254490 4 and 0x254200 matched; control 2; a compile-only build leaves the graphics
+// calls out of line, so it cannot screen this pair): the first quad's two texture coordinates as `real const` upper and
+// lower locals declared after the quad's start call 398 (2264 B), declared before 0x1cf50 382 (2258 B); the last quad's size as an
+// if/else 2 (same code); the alpha converted straight to a byte 2 (same code); the point read as `arg_0->x`/`arg_0->y`
+// at each use without the coordinate pointers 18 (the y fold returns). All restored.
+// M3 lane 4 r231 (screened with 0x254490 4 and 0x254200 matched; control 2): the colour pointer read through a
+// `color3f const *const &` binding 2 (same code); the colour components named red, green, blue after Begin 7 (first
+// difference +0x2da); named blue, green, red (the order retail reads them) 2 (same code); that with a named `real alpha = 1.f`
+// 466 (2159 bytes, first difference +0xe); the mip LOD bias stage value as a zero real read as a dword 443 (2271 bytes).
+// All restored.
+// M3 lane 6 r213 (fast with 0x254490 4 and 0x254200 matched; control 2): a file-local forceinline position helper (x, y)
+// issuing the far-depth 4f call, used by the first quad's first two vertices 2, also used by 0x254490's four vertices 2
+// (0x254490 8: its colour spills swap); a forceinline texture-coordinate helper (u, v) for the first two 2f calls 2; both
+// helpers 2; the texture helper with the first two vertices' 4f calls in member form 2 (all the same code). Reading: a
+// helper that evaluates the coordinates before the depth constant does not reverse the pair either, so the pair does not
+// follow the order the values are first computed; the swapped reloads sit on the reservation call's edge only (the
+// skip branch lands after them), and the unmatched 0x3a5c0, 0x185be0, 0x217c40 and 0x4e260 show the same kind of swap.
+// M3 lane 7 r198 (single-address fast with 0x254490 4 and 0x254200 matched; control 2): the scale's half product named
+// `real const half` just ahead of the first texture call and used in all four texture coordinates 386 (2272 B), named after
+// the quad's start call, ahead of the colour call 423 (2286 B); the last quad's point read into one `point2f` copy in place of the two
+// coordinate pointers 161 (2194 B); the readiness test held in a named bool 2 (same code). Diagnostic: every
+// `#pragma inline_depth` line removed 440 (2388 B: every SDK call inlines), so retail's out-of-line calls after the
+// second vertex need the pragmas in this source. All restored.
+// M3 lane 3 r281 (fast, control 2), combinations of earlier same-code forms in the first quad: the colour and both
+// vertex 4f calls in member form 2; colour member form, a const colour pointer and a block-local `real const` depth for
+// the first two vertices 2; both vertices in member form with that depth 2; all five together 2; scale-first texture
+// products with the colour member form and the depth 2. All restored.
+// M3 lane 3 r283 (fast, control 2): the colour as a const reference bound to the getter's result 2 (same code); the
+// first pixel-shader record cleared by value-initialisation instead of memset 576 (2287 B); the first quad's 64-unit
+// extent as a named `real const` 2 (same code); both readiness tests written `!= NULL` 2 (same code); the depth pair
+// through the platform header's 24-bit far-depth macro cast to real 2 (same code).
+// M3 lane 3 r286 (single-address fast, control 2): the offset quad's half size as an if/else assignment 2 (same
+// code); defaulted to 42 and overridden in an `if` 94 (2258 B); the closing `else if (g_51ec9a)` as a plain `else` 22
+// (retail re-reads the flag); the alpha product scale first 2 (same code); the offset quad reading arg_0's fields
+// directly instead of the two coordinate pointers 18. All restored.
+// M3 lane 1 r144 (single-address fast, control 2): the first quad's depth constants through a `real const &` to a named
+// value 2, every quad's 2 (both the same pair: the reference that reverses 0x254490's colour reloads does not reach this
+// pair); the lower texture coordinate written `-(arg_1 * 0.5f) + 0.5f` 2; the upper written constant first 2; the first
+// quad's reference with the upper constant first 2 (all the same code). All restored.
+// M3 lane 14 r135 (fast, control 2): the bitmap lookup helper as nested ifs 2 (same code); the two 0x14bc0 calls without
+// the (short) cast 2 (same code); a 600 s permuter run (60 tries), best 2; the last quad's corners through a forceinline
+// (u, v, x, y) helper 162 (2176 B, first +0x83); the texture-stage values by enumerator name 2 (same code).
+// M3 lane 5 r225 (single-address fast, control 2): the first quad's depth and w as two named reals (`w = depth`) 2; its
+// zero coordinates through one named real 2; its w written as the depth times `1.f` 2 (all the same code); the colour
+// call's alpha through a named `1.f` real 462 (2161 B, first +0xe); the second texture call's second lower coordinate
+// written `-(arg_1 * 0.5f - 0.5f)` 369 (2303 B).
+// M3 lane 8 r219 (fast, control 2; 0x254200 matched, 0x254490 4): the first quad's second texture-coordinate call in C form 375
+// (2192 B), its first texture-coordinate call in C form 369 (2209 B), its Begin in C form 446 (2196 B); file-level forms measured
+// with 0x254490's trials: the system headers first 2, the view getter as a ternary 2, the colour helper moved 2, the lookup index
+// as a word cast 527. Retail reloads xmm0 (the lower coordinate) before xmm1 (the depth); ours always descending. All restored.
+// M3 lane 11 r147 (fast, control 2): 0-40 unused initialised locals at the top 2, except at n = 4 mod 8 18 (the last
+// quad's y + size fold returns: a period-8 state for the fold, none for the reload pair); a dead forceinline helper with
+// 1-4 named locals ahead of the colour fetch, of the first quad's 0x1cf50 call or of the second texture call 2 each (12
+// runs); diagnostic, the depth as a non-const file-scope real 369 (2276 B).
+// M3 lane 5 r231 (fast, control 2): every first-quad `arg_1 * 0.5f` written `0.5f * arg_1` 2; the first quad's depth as a
+// `real const` named ahead of the primitive-start call 2; the colour pointer a const pointer 2 (all the same code).
+// Diagnostics: the first vertex's depth 0.f 74; the first vertex's two texture coordinates swapped 27, where the group then
+// loads the constant into xmm0 first and the coordinate into xmm1: ours keeps the constant first whichever registers the
+// two values get. All restored.
+// M3 lane 15 r130 (single-address H2M_FAST, control 2): true `__assume(... != NULL)` on the point parameter at the top or
+// ahead of the coordinate pointers, on the colour getter's result, and both 2 each; the offset quad's half size or the
+// two coordinate pointers declared bare at the top 2 / 2; the coordinate pointers declared y first 2; the minus edges
+// written `x + -size` 2 (all the same code).
+// M3 lane 1 r153 (single-address H2M_FAST, control 2): the first quad (colour fetch to its end call) in a scope block
+// of its own 2; the point parameter a const pointer 2 (same code each). Diagnostics: 0x254490's body emptied 2
+// (0x254200 MATCH); the colour call after the first texture call 359 (first +0xe); the first region's inline depth 1
+// instead of 0 419 (2365 B, the later calls inline).
+// M3 lane 6 r229 (H2M_FAST with 0x254490, control 2): the pixel-shader clears and commits through the program-words view
+// that the matched 0x254200 uses 2 (same code); the colour read as a `real const *` triple 2 (same code); both together 2;
+// the first quad's first two texture coordinates through one `point2f` updated in place 393 (2286 B); its first two
+// depth pairs from a `real const depth[2]` 18. Reading: 0xc2d00's note records the same kind of slow-path reload tie
+// flipping with other files' contents.
+// M3 lane 7 r216 (single-address H2M_FAST with 0x254490 4 and 0x254200 matched; control 2): the depth through an
+// `extern real const` defined in the file 2, used in both functions 2 (folded); the four lower texture coordinates of
+// the first quad through a file-local forceinline (scale) helper 298 (2264 B), lower and upper through two helpers 324
+// (2275 B); both first-quad texture calls in C form 467 (2157 B); the first vertex's position call alone in member form 2
+// (same code). Diagnostic, restored: each processor target on the file 2. Reading: in this pair and in 0x254490's triple,
+// retail's call-edge reloads follow the order the values are first defined (0x254490: x, the depth, y + size; here the
+// lower coordinate, then the depth), ours descend by register; neither named values nor a later-folded constant move it.
+// M3 lane 5 r236 (single-address H2M_FAST, control 2): the first quad's depth pair after the first vertex written as a
+// double literal 2; the first vertex's position as integer zeros 2; the second texture call's lower value written
+// `0.5f - 0.5f * arg_1` 2; the second vertex's position call through the device-interface inline (NULL device) 2; the
+// second texture call through it 2 (all the same code: the lower value / depth reload pair stays ours).
+// M3 lane 7 r217 (H2M_FAST), at 2: the first quad's calls through the platform's device-interface inline that takes a
+// device pointer: the four position calls 2, the texture calls 2, both 2, Begin and the colour call 2, all of them 2. In
+// both this pair and 0x254490's, retail's two loads after the reservation are ascending by xmm number and ours descending.
+// M3 lane 7 r219 (single-address H2M_FAST, control 2): the colour call's alpha `1.0f` 2; the colour fetched after the
+// 0x1cf50 call 7; the first quad's second position as integer literals 2; the first quad's closing call in member form 2;
+// the first texture-stage helper call given an integer zero 2; the last quad's size test written `1 < g_4ba04c` 2 (all the
+// same code); the alpha byte through real_truncate 30 (first +0x83).
+// M3 lane 7 r222 (single-address H2M_FAST, control 2): the ruler of 0x254490's note, k probe stores ahead of the
+// colour fetch: ours at k = 0-1, retail's order for every k from 2 to 8. Here only real values count: two real copies,
+// or one real store and one real copy, give retail's order; two integer copies, or one real store with an integer copy
+// or an integer immediate store, do not. So the body is two real values short ahead of the pair. Same code and no step
+// (still ours with one probe store): the tag index through the existing 0x13e615 (KEPT), the stage states through the
+// shared sampler_state_write (KEPT), the first quad's colour through the file's colour helper with a unit scale, the
+// lower coordinate as `arg_1 * -0.5f + 0.5f`, both coordinates as the corner formula `(1.f - 0.5f) * arg_1 + 0.5f` /
+// `(0.f - 0.5f) * arg_1 + 0.5f`.
+// M3 lane 6 r238 (H2M_FAST, control 2): the pair is the same effect as 0x254490's group (see its r238 lines): after the
+// slow-path call the values come back in the allocator's numbering, ours with the depth constant numbered below the lower
+// coordinate, retail above it. Forms: 0x14390 moved into this file (so the link may expand it) 512 (2289 B: both calls
+// expand), reverted; the lookup helper taking the bitmap index as 0x137550 does 2; the readiness tests through a
+// file-local inline with a real priority parameter 2; 0x254490's texture block through a file-local inline 2 (same code
+// each); the three pixel-shader record clears through one file-local inline 126 (2252 B, first +0x83: the inline depth
+// limits then fall differently); the first texture and dimension block written out as 0x254490 has it, in place of the
+// 0x14390 call, 512 (2289 B); the scale's half named ahead of the 0x1cf50 call for the first two texture calls 436
+// (2316 B).
+// M3 lane 7 r225 (H2M_FAST, control 2): the first pixel-shader clear as a value-initialised aggregate assignment 576
+// (2287 B); the first 0x14390 call's priority as an integer zero 2; the first texture call's upper coordinate written
+// `0.5f + arg_1 * 0.5f` 2; the colour pointer itself const 2; the offset quad's half size as an if/else assignment 2
+// (same code each). Diagnostic reading: the swapped pair sits in a slow-path block after a reservation where both loads
+// have equal scheduling height (as 0x254490's group); a 20-decision what-if search found no single forced decision
+// that fixes it.
+// M3 lane 13 r155 (H2M_FAST with 0x254490 4 and 0x254200 matched; control 2). Reading: both reloads are pieces of
+// values split at the slow-path call, and the pieces come back in the order their parents were numbered. On this body
+// the depth constant's shared load is numbered ahead of the three coordinate values (product, upper, lower), so its
+// piece reloads first; with two real stores to a probe array ahead of the colour fetch (diagnostic) the constant is
+// numbered after them and the pair is retail's (one store: ours; two or three: retail's). By-reference temporaries
+// weigh nothing: a file-local copy of the stage-state helper taking stage, type and value all by const reference 2,
+// type and value 2, stage and type 2 (same code each); taking only the stage or only the value by reference 465
+// (2236 B: the dirty-flag updates merge, as with the type by value). The first block's eleven stage states with a
+// `dword stage = 0` local through the existing 0x224f0 465 (2236 B), through the device's inline setter 465, with a
+// `short stage` shared with the 0x14390 call 465 / 465 (a local stage is folded before the updates are merged), the
+// stage local with the by-reference helper 2 (same code); the eleven types read from a file-scope constant table
+// through the inline setter or through 0x224f0 465 / 465 (a constant table element is folded as early as a literal).
+// M3 lane 16 r189 (single-address H2M_FAST, control 2): the first quad's colour copied by value into a `color3f` 392 (2238 B,
+// the frame grows), as a `color3f const` value 392, bound to a `color3f const &` 2 (same code); the colour read through the
+// getter's own dword view with each component read as a real 2; one `real const` zero shared by both readiness tests and
+// both 0x14390 calls 2 (same code each).
+// M3 lane 3 r309 (H2M_FAST with 0x254490 4 and 0x254200 MATCH; control 2): the float-valued texture stage states
+// written as float bit patterns (a named real read through a dword view), as the platform's interface takes them: the
+// first block's LOD bias 443 (2271 B, first +0x83: the real takes a frame home), the second block's 160 (2263 B), the
+// first block's 0x46000000 value as 8192.f 463 (2265 B); the first block's LOD bias as `(dword)0.f` 2 (same code: the
+// conversion folds before the reload numbering); the colour fetched ahead of the first pixel-shader clear 292 (2260 B).
+// The two reloads stay swapped.
+// M3 lane 4 r262 (H2M_FAST, control 2). Position scan of the two-real-copy ruler (diagnostic stores to a probe array,
+// removed): retail's order at every one of 13 places tried, from the top of the success block to the last quad's end
+// (after the pair too), and ours with a single copy; so the body is two real values short anywhere in the function,
+// not ahead of the pair. The last quad's centre copied by value into a `point2f` (two real copies) gives retail's order
+// but 161 (2194 B, frame 0x14: the copy keeps a home); the centre as two named reals 122 (2222 B, pair unchanged); the
+// fields read in place with no pointers 18 (pair unchanged); a `point2f const &` with the two pointers 2; the alpha
+// product written scale-first 2; the alpha named ahead of the product 2; the colour through a `real const *` to its
+// first component 2; the size local const 2 (same code each).
+// M3 lane 5 r249 (H2M_FAST, control 2): the alpha product converted into a named long, then narrowed to the byte, 2;
+// the first texture handed to 0x14390 through a named pointer 2; the size's first value written `64.f * 0.5f` 2; both
+// readiness tests written `!= 0` 2 (all the same code); the first quad's first coordinate pair with its half products in
+// parentheses 377 (2289 B: the products are scheduled ahead of the first reservation). The two reloads stay swapped.
+// M3 lane 14 r161 (single-address H2M_FAST, control 2): the first quad's `arg_1 * 0.5f` written `arg_1 / 2.f` 2; the
+// scale copied into a named real at the function's top, or at the head of the success block, and used by the first
+// quad's texture calls 2 / 2; the lower value written `0.5f + -arg_1 * 0.5f` 2 (all the same code).
+// M3 lane 5 r254 (reduced-image screen, control 2). Back-end trace: the pair are the pieces of two split float
+// candidates, reloaded in ascending piece number. The float candidates split ahead of them are the three colour reads,
+// the offset size and the zero constant; the free numbers handed out are 69, 5, 12 and 48, so the constant (a constant
+// load of the blocks after the first vertex, candidate 73) and the lower coordinate (an expression temporary,
+// candidate 75) both get new numbers, 78 and 79, in candidate order. Constant loads are numbered ahead of the
+// expression temporaries, so the constant comes first; retail needs two more free numbers ahead of the pair or the
+// coordinate numbered first. Retail spills the lower coordinate into the scale parameter's own stack slot and the
+// upper one into a frame slot; its only call site (0x1a2823) pushes exactly the two arguments. Forms: the alpha in two
+// named steps (a real, then a long) 2 (same code); the offset quad's four edges as named reals 157, only the bottom
+// edge named for the last two vertices 107; the lower coordinate assigned to the scale parameter after the first
+// texture call with the upper one named there 305 (26 differing instructions at retail's length: as a user value it is
+// not kept in XMM0 across the first position call), both assigned ahead of the first call 346, the upper one through
+// `1.f - arg_1` after the assignment 311; the lower one named after the first texture call 305, the upper one named
+// there 4 (its spill moves ahead of the compare, pair unchanged), both named there 305, both named ahead of the call
+// 346. Diagnostic: the first vertex's w as another constant 25 (the depth is then no value shared across the
+// reservations and the pair does not arise).
+// M3 lane 8 r247 (fast reduced-image screen with 0x254490 4 and 0x254200 MATCH; control 2; aimed at the two missing
+// float candidates): the first quad's half product named once (`real half_scale = arg_1 * 0.5f;`, used in all eight
+// coordinates) ahead of the color getter 412 (2268 B, first +0x83: it lives across the calls), the same with the alpha
+// named as a real before its conversion 412, declared just after the color call 386 (2272 B); the scale copied into a
+// `real const` at the top with the alpha named as a real 2 (same code); the half product from that copy 412, also with
+// the named alpha 412.
+// M3 lane 5 r257 (H2M_FAST with 0x254490 4 and 0x254200 MATCH; control 2): the depth as a `real const depth = 16777215.f`
+// at the head of the success block, used at every vertex, 2 (same code: it folds before the numbering); the first
+// quad's three colour components named as reals ahead of the 0x1cf50 call 377 (2252 B, first +0x83); the first two
+// texture calls through the plain device export instead of the scoped wrapper 467 (2157 B), the first Begin through it
+// 446 (2196 B: the inlining changes); the last quad's centre bound as two `real const &` in place of the two pointers 2
+// (same code). The two reloads stay swapped.
+// M3 lane 8 r250 (fast screen with 0x254490 4 and 0x254200 MATCH; control 2). Back-end trace re-read: the float split pass
+// marks the three colour reads, the zero, the offset size, the depth constant (73) and the lower coordinate (75); the
+// first four draw the free numbers 69, 5, 12 and 48, so the constant and the coordinate draw fresh numbers 78 and 79 in
+// candidate order and the reloads follow; any change in the free list keeps the constant first, so retail's order needs
+// the coordinate numbered below the constant (the numbers follow neither the source order nor the creation order: the
+// constant is created later). Forms: the offset size as an if/else 2, preset to 42 and set to 32 under the test 94
+// (2258 B); the alpha kept as a long 133; every `arg_1 * 0.5f` written `0.5f * arg_1` 2; the upper sums written
+// `0.5f + arg_1 * 0.5f` 2. The two reloads stay swapped.
+// M3 lane 15 r160 (H2M_FAST, control 2). Split reading: the float split's free list holds four numbers, taken in turn by
+// the three colour reads and one more value split ahead of the pair, so the depth constant and the lower coordinate
+// draw fresh numbers in candidate order and reload in that order; with this free-list order only a body with no value
+// split ahead of them would put the coordinate's piece first. Forms: the last quad's centre read from the point at
+// each use, no coordinate pointers, 18 (the free list changes but still holds four); the size as `real const` 2; the
+// alpha product written `255.f * value` 2; the alpha byte as `byte const` 2; the size local renamed 2 (same code
+// each). All restored.
+// M3 lane 12 r204 (fast screen with 0x254490 4 and 0x254200 MATCH; control 2), aimed at the two missing real values: the
+// last quad's offset split into a width for x and a height for y, the height a copy of the width 2 (the copy is
+// coalesced: same code), that copy declared after the point pointers 2, the height from its own ternary 106 (2272 B:
+// two values computed); the first quad's second texture call through the plain device export 375 (2192 B), its first
+// texture call that way 369 (2209 B: the inlining changes). The two reloads stay swapped. All restored.
+// M3 lane 8 r254 (h2m fast with 0x254490 4 and 0x254200 MATCH; control 2). Split reading re-taken: the float split pass
+// marks candidates 59, 61, 67, 68, 71, 73 and 75; the first four split ones draw the free numbers 69, 5, 12 and 48,
+// so 73 and 75 draw the fresh pieces 78 and 79 and the pair is reloaded in that order (here the upper coordinate in
+// XMM1 ahead of the depth constant in XMM0; retail loads the constant first). Forms, all aimed at the float candidate
+// set: the colour's four-float vertex call through the scoped device wrapper (as the first two texture calls) 2, the
+// first vertex's position call so 2, the second vertex's so 2 (the wrapper's float parameters fold: same code); the
+// last quad's two coordinate pointers declared at the head of the success block 2; the colour bound as a `color3f
+// const &` 2 (same code each). The two reloads stay swapped.
+// M3 lane 2 r169 (reduced-image screen with 0x254490 4, 0x254200 and 0x137550 matched; control 2). Back-end trace:
+// the two values reloaded after the second texture reservation are split pieces, the depth constant numbered 78 and
+// the lower coordinate 79 (the two highest numbers but four of the function, handed out upwards in candidate order),
+// and the reloads come out in ascending piece number, constant first; retail's order needs the lower coordinate's
+// piece numbered below the constant's, which is what the earlier rounds' extra temporaries ahead of the first quad
+// gave (freed numbers are handed out downwards before fresh ones). Forms: both bitmap lookups through the real
+// getter 0x137550 with index 0 (the file-local lookup helper is that function's body for index 0), its definition
+// marked `inline`, 2 (same code); that with the first quad's colour through the existing colour helper 2; the colour
+// helper alone 2; the lookups of all three functions of this file through the getter (six sites) 2, with 0x254490 4
+// and 0x254200 and 0x137550 still matched (LEAD, not kept: it would retire the hand-written lookup helper with every
+// count unchanged, but it needs `inline` on the getter's one definition, which is match-only); the bitmap locals
+// typed as the getter's result (casts moved to the texture tests) 2; the getter called without `inline` 577 (2207
+// B). Diagnostics (restored at once): the texture-stage wrapper replaced by a macro binding only the type by
+// reference (two symbols fewer per call, same code) at all 23 calls 2, at the first 8 calls 2, at the first 4 calls
+// 18 (first difference +0x83): fewer symbols do not reverse the pair either.
+// M3 lane 15 r165 (reduced-image screen with 0x254490 4 and 0x254200 MATCH; control 2). Cause narrowed: the two reloads
+// follow the order of their parents' candidate ids, not the pieces' (here the constant is candidate 73 and the lower
+// coordinate 75, pieces 78 and 79; with two memory-to-memory real copies ahead of the colour fetch, a diagnostic, the
+// coordinate is 74 and the constant 77 with the same pieces 78 and 79, and the order is retail's; one or three real
+// stores of the scale, or two integer stores, give pieces 79 and 80 and our order). The temporaries' ids come from a
+// reuse list, so retail's order needs the constant's id above the coordinate's. Same code and every id unchanged: the
+// y offsets through a height copy, the alpha in a named real, the alpha in a named long, the colour through a const
+// reference, the centre through a point pointer. Forms: the first quad's texture coordinates in two walking reals
+// with `u = v` copies 394 (2283 B), reassigned from the expressions 417 (2296 B); the scale halved in place ahead of
+// the colour call 386 (2272 B), at the success block's top 501 (2268 B); the last quad's centre through one coordinate
+// pointer indexed 18 (pair unchanged). All restored.
+// M3 lane 2 r171 (fast screen with 0x254200 MATCH and 0x254490 4 each run; control 2): a named `real const priority`
+// zero for the two readiness calls and the two 0x14390 calls 2; the two interface tag references as named enumerators 2;
+// the view index passed to 0x14bc0 without its cast 2; the alpha as a named `long` ahead of its byte 2 (all four the
+// same code); the else arm's implied flag test dropped (plain `else`) 22 (first +0x83: retail tests the flag again).
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {
-	s_bitmap_view *local_0 = function_254202(*(long *)(function_254201() + 0x3c));
-	s_bitmap_view *local_1 = function_254202(*(long *)(function_254201() + 0x44));
+	s_bitmap_view *local_0 = function_254202(function_13e615(7));
+	s_bitmap_view *local_1 = function_254202(function_13e615(8));
 	if (g_51ec9a)
 	{
 		if (function_12360(local_0, 0.f) && function_12360(local_1, 0.f))
@@ -596,17 +1102,17 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			function_0222d0(D3DRS_ZFUNC, 0x207);
 			function_0222d0(D3DRS_ZBIAS, 0);
 			function_14390(0, (s_type_7ba8e9 *)local_0, 0.f);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_ADDRESSU, 4);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_ADDRESSV, 4);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_BORDERCOLOR, 0x46000000);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MAGFILTER, 2);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MINFILTER, 2);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MIPFILTER, 1);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MAXANISOTROPY, 0);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MIPMAPLODBIAS, 0);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_MAXMIPLEVEL, 0);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_COLORSIGN, 0);
-			D3DDevice::SetTextureStageState(0, (D3DTEXTURESTAGESTATETYPE const &)D3DTSS_ALPHAKILL, 0);
+			sampler_state_write(0, D3DTSS_ADDRESSU, 4);
+			sampler_state_write(0, D3DTSS_ADDRESSV, 4);
+			sampler_state_write(0, D3DTSS_BORDERCOLOR, 0x46000000);
+			sampler_state_write(0, D3DTSS_MAGFILTER, 2);
+			sampler_state_write(0, D3DTSS_MINFILTER, 2);
+			sampler_state_write(0, D3DTSS_MIPFILTER, 1);
+			sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
+			sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
+			sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
+			sampler_state_write(0, D3DTSS_COLORSIGN, 0);
+			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 			function_0222d0(D3DRS_SRCBLEND, 1);
 			function_0222d0(D3DRS_DESTBLEND, 0x302);
 			function_1cc30(0xc);
@@ -635,9 +1141,7 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			D3DDevice_SetVertexData2f(1, arg_1 * 0.5f + 0.5f, arg_1 * 0.5f + 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 64.f, 16777215.f, 16777215.f);
 			D3DDevice_End();
-			#pragma inline_depth()
 			function_14390(0, (s_type_7ba8e9 *)local_1, 0.f);
-#pragma inline_depth(0)
 			function_0222d0(D3DRS_SRCBLEND, 0);
 			function_0222d0(D3DRS_DESTBLEND, 0x302);
 #pragma inline_depth()

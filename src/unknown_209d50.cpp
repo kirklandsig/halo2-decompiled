@@ -190,6 +190,269 @@ static inline void *function_xc5914d(long thread_index, short size)
 // `(long *)(void *)arguments` 95 (266), `&arguments[0]` with `result = NULL` first in the arm 83 (277); the allocator
 // `__forceinline` with null first 83, with the volatile home 12 (same code); both pool getters `__forceinline` with null
 // first 83. Re-measured: `result = NULL` first in the arm 83.
+// M3 lane 9 r141 (fast with 0x2099f0): the expression pool read once into a named local used by every lookup (init block,
+// type test, arm update), volatile-free with `result = NULL` first in the arm 93 (268 bytes), volatile-free with the
+// result cleared last 95 (266), with the volatile home 29 (279); volatile-free null-first with the count test written
+// `parameter_count > argument_index` 83 (277, same code), with the type test's operands swapped 89 (285); volatile-free
+// with the count test swapped 95 (266). In the null-first form the pointer takes EAX for the whole function (it feeds the
+// return), the NULL goes to ESI and is copied at the end, and the pool is reloaded in each block, so nothing presses the
+// pointer into a spill; retail's result is a copy that is never propagated into the return.
+// M3 lane 12 r142 (fast with 0x2099f0, which stays matched; volatile-free forms; the kept volatile body re-measured 12
+// in the baseline): a grid of the allocator's own locals against the body's result form, to see whether the set of
+// inlined locals decides the spill (one shared loop index did for 0x12eb00's homes). Body forms: the result copy at
+// the top / one variable set to NULL in the arm / `result = NULL` first in the arm / two returns / the result set in an
+// else arm. With the current allocator (frame, size pointer, result) 95/95/83/90/90; without the size pointer the
+// same five; with a thread pointer local as well the same five; with the result started at the frame's data and
+// stepped by the size the same five; with a size local and no result local (`frame->size = offset + size; return
+// data + offset`) 92/92/83/92/92 (264, 264, 272, 264, 264 bytes); with no frame local (the frame read at each use)
+// 112/112/106/103/112 (248-256 bytes). No form spills the pointer: the allocator's locals do not decide it.
+// M3 lane 5 r207 (fast with 0x2099f0, which stays matched; volatile-free forms; control 12, volatile-free 95 at 266 B):
+// the arm stepping the pointer to the current slot (`arguments += argument_index`) with the result kept separate 95,
+// that with `result = NULL` first in the arm 83 (277 B); the result taken from the frame data ahead of the allocation 115
+// (298 B); the arm as a forced-inline step returning whether it evaluated, `if (step(...)) result = NULL;` 95; `result =
+// NULL` right after the evaluation call 93 (268 B). Re-measured: a done flag with a ternary return 95 (284 B; the
+// convention then takes the parameter count in EDX, `ret 0xc`, and the frame loads through the reference in EBX).
+// Reading: retail's frame takes EAX because the result copy is made only after the second frame load; every volatile-
+// free form gives the pointer and the result one web, so the pointer takes EAX and the frame ESI.
+// Round 116 (m3 lane 13, fast with 0x2099f0; volatile-free forms, control re-measured 95 at 266 bytes): a `long *const *`
+// to the pointer with the element read through it 95; the result filled by `memcpy(&result, &arguments, sizeof(result))`
+// 95; `(void)frame;` ahead of the initialisation test 95; the pointer declared `long *const` 95; the size as
+// `(long)parameter_count * sizeof(long)` 95 (12 with the volatile, the same code). All promoted into one register.
+// M3 lane 10 r130 (fast with 0x2099f0; volatile-free forms): a dead `(void)&arguments;` 95 (266 bytes) and the pointer held
+// in a one-element array 95 (both promoted like a scalar, diagnostics); `register` on the result copy 95; the pointer declared
+// `long *const` 95. The first difference of every volatile-free form is the first allocation's frame load: ours folds it as
+// `mov esi, [eax + ecx + 0x10]` ahead of the reference's lea and gives EAX to the merged pointer/result, where retail loads
+// the frame through the reference into EAX, so its result copy can take EAX only after the frame dies. A permuter run from
+// the volatile-free body (180 tries, 2100 s) found nothing below 70 (full-image baseline 86).
+// M3 lane 15 r114 (fast with 0x2099f0, 0x2084c0, 0x208570; volatile-free forms, testing whether a CSE copy
+// (two locals with one initialiser) keeps the result and the pointer apart): the result taken from a frame-top
+// read (`frame->data + frame->size`) ahead of the allocation 120 (303 bytes: the two size loads are not merged,
+// both pointers spill, `ret 0xc` with the thread index in EAX, and 0x2084c0/0x208570 lose their matches in the
+// reduced image); that read written through the allocator's size pointer 120 (same code); the allocator taking its
+// result from that read 85 (284 bytes, still two size loads); the first allocation written out in 0x207cf0's
+// `short size` form with the pointer and the result both initialised from `data + size` 94 (264 bytes: CSE merges
+// the two into one lea, which goes to EAX for both, no copy, no spill), with the result declared first 94 (same
+// code). The 16-bit size loads are never merged, and a merged register initialiser is coalesced like a named copy.
+// M3 lane 7 r192 (fast with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the element pointer
+// computed ahead of the count/type test 95; `result = NULL` between the expression update and the index increment 95; the
+// pointer named `parameters` 95 and the result named `values` 95 (names do not decide the merge); the element ahead of the
+// test with `result = NULL` first in the arm 83 (277 B, the null-first shape); the type test nested under the count test
+// with the expression node named 95. Every form still gives the pointer and the result one web in EAX.
+// M3 lane 4 r231 (fast with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): `long *result = NULL;`
+// at the top with `result = arguments;` after the first allocation 95; that assignment after the third allocation, just before
+// the initialisation test 95; the frame reference as a `s_hs_macro_frame *&` bound to the thread's field, the initialisation
+// reading through it 95; the result copied through a `long *const &` binding of the pointer 95; the frame reference declared
+// after the result copy 95 (all 266 B: the pointer and the result still share EAX, no spill). All restored.
+// M3 lane 12 r158 (h2m fast with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the three
+// allocations in an inline helper returning the arguments block and handing back the two index slots through out-pointers
+// 124 (237 B); the parameter count read once into a `long count` for the size and the count test 87 (280 B); `result =
+// NULL` first in the arm with the index increment ahead of the expression update 83 (277 B); `long *result;` assigned
+// from the arguments after the initialisation block, just before the test 95; both pointers initialised NULL at their
+// declarations and assigned afterwards 95. Re-measured: the argument index read into a local for the test and the
+// element 95. In the null-first shape the expression pool is reloaded per block (not held in EBX), so nothing presses the
+// pointer into retail's spill.
+// M3 lane 15 r117 (fast with 0x2099f0, which stays matched; volatile-free forms): the expression pool read once into a
+// local after the allocations for the init block and the type test 95 (266 B); the allocation named `result` and copied
+// into the arm's pointer, which is then cleared before the call, 83 (277 B: the pointer in EAX for the whole function,
+// the NULL in ESI copied at the end); a redundant `result = arguments;` at the top of the init block 108 (305 B), just
+// before the count/type test 95; the result returned through `long *const &kept = result` 95. Diagnostics: the
+// volatile-free body built /O2 /arch:SSE /Gr 95 and /O2 /Ob1 /Gr 95 (the file's flags do not decide the merge). Retail
+// never writes EAX between the early copy and the arm's reload of the home into EAX, so its result and pointer are two
+// variables where every volatile-free form here makes them one.
+// M3 lane 5 r221 (h2m fast with 0x2099f0, which stays matched; volatile-free forms): the init block's frame expression index
+// read into a named local 95 (266 B); result NULL first and set to the pointer in an else arm of the test, with that local, 90
+// (277 B); the init block reading the frame through a re-fetched thread pointer instead of the frame reference 78 (278 B: the
+// spill moves to the argument-index pointer and the three allocations rotate); `long *result;` assigned from the pointer just
+// before the count/type test 95 (266 B); the argument index widened once into a `long index` for the compare, the type lookup
+// and the element 96 (265 B).
+// M3 lane 3 r285 (h2m fast with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the result set
+// in an else arm of the evaluation test with the frame reference declared after the three allocations 90 (290 B); two
+// returns (`return NULL` in the arm, `return arguments` at the end) with the frame reference after the allocations 90
+// (290 B); the result copied in both arms of the initialisation test with `result = NULL` first in the evaluation arm 92
+// (280 B), with the frame reference after the allocations instead 96 (287 B); a thread pointer local with the init block
+// reading its frame field directly (no frame reference) and `result = NULL` first in the arm 83 (277 B).
+// M3 lane 16 r159 (h2m fast with 0x2099f0, which stays matched; volatile-free forms): the frame reference declared after
+// the second allocation, the element taken from `result` and `result = NULL` between them 89 (272 B); the result copy made
+// after the initialisation block with `result = NULL` first in the arm 83 (277 B); `long *result;` declared first and
+// set only in an else arm of the test, NULL first in the arm 89 (277 B); the parameter count read once into a `long
+// count` for the size and the test, NULL first 90 (282 B), into a `short count` 83 (277 B). Every form keeps the first
+// allocation's frame load folded (`mov esi, [eax + ecx + 0x10]`) and has no spill slot.
+// M3 lane 16 r161 (h2m fast with 0x2099f0, which stays matched): with the volatile home, the result copy made just before
+// the initialisation test 93 (292 B), declared after the second allocation 90 (293 B), a `long *const` result with the
+// arm returning NULL 12 (same code); volatile-free, a `long *const` result with the arm returning NULL 90 (277 B), the
+// size passed as a short product with `result = NULL` between the element and the call 83 (277 B).
+// M3 lane 6 r220 (h2m fast with 0x2099f0, which stays matched; volatile-free forms with the result copy at the top and
+// the arm's `result = NULL` last, control 95 at 266 B): the allocator `__forceinline` 95; the allocator bumping `frame->size`
+// directly (no size pointer) 95; the element as `arguments + argument_index` 95; `register` on the pointer 95; the
+// allocator's size formal widened to `long` 95 (all the same code: the pointer and the result still share EAX, no spill).
+// M3 lane 13 r136 (h2m fast with 0x2099f0, MATCH; volatile-free forms, control 95 at 266 B): the size as `sizeof(long) *
+// parameter_count` 95; the init block's frame through a `*const &` bound to `*frame` 95; arguments and result declared apart
+// from their assignments 95; a named thread pointer for the frame reference 95 (all four the same code); the frame value read
+// once at the top for the init block 101 (260 B).
+// M3 lane 15 r125 (h2m fast with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the result copied
+// at the top of the init block and in an else arm 87 (278 B), at the end of the init block and in an else arm 89 (278 B);
+// `__assume(arguments != NULL)` after the allocation 95 (same code); the type mismatch as an early `return result;` inside the
+// count test 83 (284 B, first difference +0x22: the pointer gets the spill slot but stays in EAX with no separate result, and
+// the second epilogue reloads it).
+// M3 lane 16 r169 (h2m fast with 0x2099f0, which stays matched; volatile-free forms): the expression pool read once into a
+// local for the init block and the type test, the arm re-reading the global, `result = NULL` first in the arm 93 (268 B);
+// the count test and the type test as two nested ifs with the argument index read once into a `short index` for the type
+// lookup and the element and stored back as `index + 1` 95 (290 B); the argument-index slot as a plain pointer with the
+// expression-index slot kept a reference 95 (266 B), that with `result = NULL` first in the arm 83 (277 B); the expression-
+// index slot as a plain pointer with the argument-index slot kept a reference 95 (266 B).
+// M3 lane 16 r171 (h2m fast; volatile-free forms, control 12, volatile-free 95 at 266 B): the arm's element read through
+// the pointer's own address, `(*(long *const *)&arguments)[argument_index]` 95, and as `(long *)*(dword const *)&arguments
+// + argument_index` 95; the allocation stored through a type-punned `*(void **)&arguments` 95 (all promoted to one register
+// with the result, no spill); the parameter types copied into a local at the top 95 (same code); `long *result =
+// arguments = allocation` with a plain pointer 95. VC promotes every non-volatile address form tried here.
+// M3 lane 1 r151 (h2m fast with 0x2099f0, which stays matched; volatile-free forms): `if (!result) return NULL; return
+// arguments;` 103 (286 B); the count test as an early `return result;` ahead of the type test 83 (284 B); the test held in
+// a named `evaluate` bool 95 (266 B); the tests nested with `result = NULL` first in the inner arm and the element passed
+// straight 83 (277 B); re-measured: `result = NULL` first with the element passed straight 83, the copy declared just
+// before the test 95.
+// M3 lane 6 r227 (h2m fast with 0x2099f0, which stays matched; control 12): one, two and three redundant parenthesis
+// pairs around the first allocation's size on the volatile-free body 95/95/95 and on the null-first body (`result = NULL`
+// first in the arm) 83/83/83 (no paren phase here); the first allocation in matched 0x208310's spelling (the frame read
+// through the frame reference, `top->size += ...` in place of the allocator call): with the volatile home 21 (279 B),
+// volatile-free 95, volatile-free null-first 83; the same with the size read into a `short size` first 21 / 95 / 83. In
+// the null-first listing the expression pool is rematerialised per block (`mov ecx, [pool]` in the init block, again in
+// the test), the pointer keeps EAX and the result ESI: the pool temp, not the pointer, loses the register contest.
+// M3 lane 4 r249 (h2m fast with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the three slot
+// pointers kept in a local three-member record 95 (promoted); the allocation named `result` with the pointer copied from
+// it 95; no frame local with the result copy after the second allocation 78 (278 B, as without the copy move).
+// Diagnostics (a probe global taking the pointer's address, reverted): copy at the top 83 (287 B: the pointer gets its
+// stack home but is still computed straight into EAX and the frame load still folds), copy after the second allocation
+// 118 (302 B, the convention changes). A memory home alone does not give retail's EBX pointer and late `mov eax, ebx`.
+// M3 lane 7 r214 (h2m fast with 0x2099f0, which stays matched; volatile-free forms): the three slots as plain pointers
+// declared bare in reverse order (`expression_index`, `argument_index`, `result`, `arguments`) and assigned in retail's
+// order 95 (266 B); the allocator as a plain function (no `inline`, still expanded) 95 (266 B); `result = NULL` first in
+// the arm with the element through a `long *const &` bound to the pointer 83 (277 B); `result = NULL` first with the
+// element passed as `arguments + argument_index` and the index stepped ahead of the expression update 83 (277 B).
+// Diagnostic, reverted at once: one global store of the pointer after the call (the pointer live across it) 102 (292 B:
+// the pointer spills to a frame slot, but the thread index then arrives in EDX), so a use past the call is not what
+// keeps retail's result and pointer apart.
+// M3 lane 1 r157 (h2m fast with 0x2099f0, which stays matched; volatile-free forms, control 12, volatile-free 95 at 266 B
+// re-measured): the allocation returned by value from a second file-local inline allocator as a one-pointer aggregate,
+// the pointer read out at once 95; that aggregate kept as the local and read at the result copy and at the element 95;
+// the aggregate copied whole into a second local for the element 95 (all 266 B, promoted to one register with the
+// result); a two-member aggregate (pointer and the frame offset) kept as the local 80 (285 B: an 8-byte frame, the
+// unused offset member is stored and copied on the stack while the pointer still shares EAX with the result, no
+// home for it); a class-type value with a converting constructor 95, with a copy constructor as well 95, with an
+// empty destructor 95 (all three 266 B: the construction is folded and the pointer promoted). No by-value or
+// class-type form gives the pointer retail's stack home.
+// M3 lane 13 r145 (h2m fast with 0x2099f0, which stays matched; control 12): one to four unused initialised locals at the
+// top of the kept body 12 each, of the volatile-free body with `result = NULL` first in the arm 83 each (no symbol-count
+// effect); the first allocation's size named in a `long size` local ahead of the frame reference on the kept body 12, on
+// the null-first body 83, on the volatile-free control 95 (all three the same code). Diagnostic (reverted at once): the
+// home on the result copy instead of the pointer 81 (277 B). In the null-first listing there is no frame slot at all
+// (no `push ecx`): the pointer keeps EAX for the whole function and the result ESI, so retail's spill needs more
+// pressure than any volatile-free form here gives.
+// M3 lane 12 r179 (h2m fast with 0x2099f0, which stays matched; control 12): the file's allocator taking the frame
+// reference (`s_hs_macro_frame *const *`) and reading the frame through it at each of the three allocations,
+// volatile-free 109 (253 B: no per-allocation pool reload), with the volatile home 99 (291 B), volatile-free with
+// `result = NULL` first in the arm 107 (255 B); the first allocation written out through `*frame` with the result copy
+// after the third allocation and `result = NULL` first in the arm, volatile-free, 83 (277 B, the null-first code); on
+// the kept body the argument index stepped ahead of the expression update 19 (279 B).
+// M3 lane 13 r150 (h2m fast with 0x2099f0, which stays matched; volatile-free forms, `result = NULL` first in the arm unless
+// noted): the frame reference after the three allocations with the expression pool read once into a pool local for the
+// init block and the test 80 (282 B); the frame reference first with the pool's data read once into a byte pointer for
+// them 85 (277 B, the pointer still in EAX); the arm's element taken from `result` with `result = NULL` right after it 93
+// (268 B), with `result = NULL` last 95 (266 B); the frame bound as a `s_hs_macro_frame *&` with the first allocation
+// written through it 83 (277 B, the clear-first code).
+// M3 lane 5 r247 (fast screen with 0x2099f0, which stays matched): volatile-free, the result read back at the return
+// through a `long *const &` bound to it 95; a bool set at the end of the arm and `if (...) result = NULL;` before the
+// return 95; the allocation kept in a void pointer with the array pointer and the result each cast from it 95; the arm
+// reading the array through a block-scoped const copy with `result = NULL` first 83 (277 B). With the volatile home:
+// the volatile pointer and the result each cast from a void allocation local 71 (277 B). The allocator's colouring
+// order for the volatile-free body has the pointer, the allocator's return and the result as one candidate (the result
+// copy is sunk into the two exits), so exit-side spellings do not separate them.
+// M3 lane 8 r240 (fast screen with 0x2099f0, which stays matched; control 12). The kept body's colouring order is already
+// retail's (the first allocation's return in EBX, the result in EAX, the first frame in EAX), so the 12 is the volatile
+// reload alone; in every volatile-free body the merged pointer/result candidate's return preference scores EAX against
+// the first frame, so the frame takes ESI and the pointer EAX. Volatile-free: the arm stepping the pointer with the
+// result copy kept 95 (266 B); a `long *const` copy of the pointer made just before the test, the result copied from it
+// 95; `return NULL;` in the arm 90 (277 B); a thread pointer local, the init block reading its frame field 95; `long
+// *result;` declared first and set in an else arm 90 (277 B). A forced-ranking search on the kept body: nothing below 12.
+// M3 lane 7 r232 (h2m fast with 0x2099f0, which stays matched; control 12): the result and the volatile home set by one
+// chained initialiser (`long *volatile arguments = result = ...`) 71 (277 B: the allocation computed straight into EAX, as
+// in the direct-allocation form); `long *result = &arguments[0];` 12; `++argument_index` 12; the element as `arguments +
+// argument_index` alone 12 (all three the same code); the count test as `parameter_count > argument_index` 14.
+// M3 lane 11 r174 (h2m fast with 0x2099f0, which stays matched; control 12): the result held as a `dword` copy of the
+// pointer (`(dword)arguments`, cleared to 0, cast back at the return) volatile-free 95 (266 B), with `result = NULL`
+// first in the arm 83 (277 B), with the volatile home 12 (same code); the frame reference declared `*const *const`
+// volatile-free 95, `*const *` with the volatile home 12. A forced-ranking search on the null-first body (43 single
+// decisions) gives nothing below 82: its folded frame load is not a colouring or scheduling choice.
+// M3 lane 3 r319 (h2m fast with 0x2099f0, which stays matched; volatile-free forms): the result copy made after the
+// expression-index slot with `result = NULL` first in the arm 83 (277 B); the first size as `(short)(parameter_count <<
+// 2)`, null first, 83 (same code); the copy after the slots with `return NULL` from the arm 90 (277 B); the index stepped
+// inside the call's element argument (`&arguments[argument_index++]`), null first, 80 (277 B, the frame load still folded);
+// the frame reference and the result copy after the three slots, null first, 79 (282 B). All restored.
+// M3 lane 2 r161 (h2m fast with 0x2099f0, which stays matched; volatile-free forms on the result copied in the init block
+// and in an else arm, re-measured 87 at 278 B): the frame reference after the three allocations 86 (281 B); the init
+// block's copy at its end 89; `result = NULL` first in the arm 95 (288 B); the element passed straight 87; the
+// argument-index slot as a plain pointer bound to the reference after the allocations 87. A forced-ranking search on
+// the volatile-free control (40 decisions) gives nothing below 94. Reading: retail's result is a load of the pointer's
+// stack home that is forwarded from the store after registers are chosen (`mov eax, ebx`), so retail's pointer is a
+// memory variable in the IL; the volatile home gives the memory variable but forbids the forwarding.
+// M3 lane 4 r272 (fast screen with 0x2099f0, which stays matched; control 12). Allocator reading: on the kept body the first
+// frame takes EAX with no penalty and the result copy starts later (EAX), as retail; volatile-free, the pointer and the
+// result are one value from the first allocation on and its return preference adds 2 to EAX for the first frame, which
+// then takes ESI and folds its load. Forms: volatile-free 95 and null-first 83 re-measured; diagnostics (reverted) with
+// the pointer's address stored to a global, the copy at the top 83 (287 B), after the second allocation 118 (302 B),
+// after the third 118 (302 B); a 600 s permuter run on the null-first body, 50 tries, best 74 only with volatile
+// qualifiers on the frame reference and the result (not usable), plain variants 79 at best.
+// M3 lane 2 r164 (fast screen with 0x2099f0, which stays matched; control 12). Allocator view: volatile-free, the first
+// allocation's inline result temporary stands for the pointer and the fail path's result over the whole body (one
+// candidate, B1..B7, four references, EAX) and the result variable is left only in the evaluated arm (the NULL); in the
+// kept body the temporary is B1-only (EBX) and the result its own B1..B7 candidate (EAX), as in retail, so retail's
+// pointer acts as an uncoloured memory variable whose first load is still there for the forwarding after allocation.
+// Forms: the pointer advanced in the arm (`arguments += argument_index;` passed to the call), volatile-free, 95 (266 B);
+// the result copy read through a non-volatile cast of the volatile home's address 71 (277 B: forwarded before
+// allocation, so the temporary takes EAX and the frame load folds; a cast-of-own-address form, not keepable); the home
+// declared `long *const volatile` 12 (same code); the frame allocator written with a short offset local (`offset =
+// frame->size; frame->size = offset + size; return frame->data + offset;`) 41. Diagnostic: the volatile on the result in
+// place of the pointer 81 (277 B). All restored.
+// M3 lane 14 r169 (h2m fast with 0x2099f0, which stays matched; control 12): volatile-free, the frame reference, the
+// pointer and both slots in a `{}` block with the result declared outside it 95 (266 B), that with `result = NULL` first
+// in the arm 83 (277 B), with the result set in an else arm 90 (277 B); the allocator taking a thread pointer looked up
+// once, volatile-free 106 (253 B: the pool data is no longer re-read per allocation), with the volatile home 101 (294 B),
+// volatile-free with `result = NULL` first 104 (255 B). All restored.
+// M3 lane 15 r161 (h2m fast with 0x2099f0, which stays matched; control 12): the two index slots as plain `short *` /
+// `long *` pointers with the volatile home 12 (same code), volatile-free 95 (266 B); the init block storing the expression
+// index ahead of the argument-index clear 23; the argument index read once into a `short index` for the count test, the
+// type lookup and the element 12 (same code); the expression node named in the type test and read again for the step
+// after the call 83 (283 B: the node is held across the call). Restored.
+// M3 lane 12 r204 (fast screen with 0x2099f0, which stays matched; control 12): the thread, frame and node through the
+// script runtime header's own types (thread lookup, frame reference and `expression_node_index`) with the volatile
+// home 12 (same code), volatile-free 95 (266 B), volatile-free with `result = NULL` ahead of the call 83 (277 B); the
+// expression index read once into a `long expression` for the type test, the call and the update 91 (293 B); re-measured
+// the memcpy result copy volatile-free 95. Diagnostic (a compiler setting, never kept): the volatile-free body with
+// global optimisation off 110 (252 B). All restored.
+// M3 lane 8 r254 (h2m fast with 0x2099f0, which stays matched; control 12; volatile-free 95 and null-first 83
+// re-measured): the evaluated arm moved to an else under the negated test (`index >= count || type != ...` sets the
+// result to the pointer, the result starting NULL) volatile-free 90 (277 B), with the volatile home 88 (277 B), written
+// as `!(index < count && type == ...)` volatile-free 90 (same code as the first); volatile-free with `result = NULL`
+// between the expression update and the index step 95 (266 B); volatile-free with the index read once into a `short
+// index` for the element and the step (`argument_index = index + 1`) 92 (287 B).
+// M3 lane 1 r187 (h2m fast with 0x2099f0, which stays matched; control 12, volatile-free 95 and null-first 83
+// re-measured): the type test with the parameter type on the left, volatile-free 87 (283 B), with the volatile home
+// 96 (300 B); with the volatile home, `result = NULL` between the expression update and the index step 14, the
+// result copy made after the init block 90 (270 B), the element as `arguments + argument_index` 12 (same code).
+// Reading of the null-first listing: it reaches 277 B with no frame slot at all (no `push ecx`), so its length is a
+// coincidence; retail's slot holds the pointer as a memory value. Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x2099f0, which stays matched; control 12; volatile-free forms): the frame allocator
+// given an out-reference parameter (NULL at the other two calls) and the first allocation's pointer kept in a one-pointer
+// record written through it ahead of the size update, the result from the return value 95 (266 B), the result read back
+// from the record 95, the record written after the size update 95; the out-reference a plain pointer-to-pointer with the
+// result read from the variable 95 (all four promoted: the 95 form's code); the pointer in a brace-initialised
+// one-pointer record 95, in a brace-initialised one-element array 95; a two-member record with a partial brace
+// initialiser 78 (280 B: only the implicit second member gets a frame home). Diagnostic (reverted at once): the
+// pointer-to-pointer form with the pointer's address stored to a probe global 32 at 283 B: the home store then kills
+// the size read (`add word ptr [frame + 0xc], si`) and the result's reload sits at retail's place with its source
+// register gone, so retail's home is not an aliased local (its size read survives the home store). Colouring order
+// compared: volatile-free, the merged pointer/result value starts at the allocation's lea, overlaps the first frame and
+// scores EAX 2 against it, so the frame takes ESI; in the kept body the result starts after the frame's last use (the
+// size store) and the frame takes EAX as in retail.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

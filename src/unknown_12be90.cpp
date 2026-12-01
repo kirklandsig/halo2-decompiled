@@ -11,6 +11,7 @@
 #include <xtl.h>
 #include "main_messages.h"
 #include "cache_copy_globals.h"
+#include "saved_game_storage.h"
 
 /* unknown_12de70.cpp: the geometry cache's pending loads */
 extern long g_4e64a0;
@@ -21,8 +22,6 @@ bool g_4ed39d;
 bool g_4ed39e;
 dword g_4ed3a0;
 long g_4e6470;
-
-bool g_55c14c;
 
 void function_593e0(void);
 
@@ -84,30 +83,35 @@ void function_12ba90(void)
 // or 0x12bb0e), ours copies bl (result) into al. Tried: a `zero` local compared with != and stored (21, the compiler
 // folds it and drops bl); `return revert` with `revert = true` in the branch (21); result kept for the stores of
 // false and true but `return revert` (23); `return result | revert` (19, 6 bytes longer). No better source form found.
+// Matched in a full build with stand-in SDK headers (was 5): the function returns revert (set in the taken arm), and
+// main_globals.unknown72 is cleared in both arms of the second test.
 // @retail 0x12bad0
 bool function_12bad0(void)
 {
-	bool result = false;
 	s_510c50_view *state = (s_510c50_view *)g_510c50;
 	bool revert = state->revert_requested;
 	if (revert)
 	{
 		if (state->revert_checked)
 			revert = !function_163b60();
-		main_globals.unknown72 = false;
 		if (revert)
 		{
+			main_globals.unknown72 = false;
 			main_globals.unknown75 = false;
-			result = true;
+			revert = true;
 			main_globals.unknown6f = true;
 			main_globals.unknown74 = true;
+		}
+		else
+		{
+			main_globals.unknown72 = false;
 		}
 	}
 	else
 	{
 		main_globals.unknown72 = false;
 	}
-	return result;
+	return revert;
 }
 
 // @retail 0x12bf00

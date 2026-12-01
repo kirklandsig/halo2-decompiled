@@ -2,18 +2,21 @@
 /* DAMAGE.CPP: object damage */
 
 #include "unknown_11c920.h"
+#include "player_queries.h"
 #include "bit_vector.h"
 #include "globals.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "effects.h"
 #include "object_tag_definitions.h"
+#include "units.h"
 #include "object_markers.h"
 #include "object_queries.h"
 #include "unknown_1dee50.h"
 #include "vector_products.h"
 #include "bit_vector.h"
 #include "unknown_1e1f20.h"
+#include "impacts.h"
 #include <math.h>
 #include <string.h>
 
@@ -194,7 +197,7 @@ struct s_type_1e6529
 	byte unknown69[3];
 	vector3f cone_direction;
 	real unknown78;
-	short unknown7c;
+	c_type_47f957 unknown7c; /* the material; constructed NONE, the store retail has ahead of each 0xd6660 call */
 	short unknown7e;
 	byte unknown80[4];
 	bool unknown84;
@@ -322,7 +325,7 @@ struct s_damage_info
 	s_damage_info_region *regions;
 	long unknownc4;
 	byte *unknownc8;
-	short shield_material;
+	c_type_47f957 shield_material;
 	short unknownce;
 	byte unknownd0[8];
 	long unknownd8;
@@ -499,8 +502,10 @@ real function_d5bc0(string_handle group_a, string_handle group_b, string_handle 
 	return result;
 }
 
+/* inline: retail inlines it into function_b7b40 (src/unknown_0b7b40.cpp) and calls it everywhere else; this file is
+   built /Ob1, so without the keyword it is no candidate */
 // @retail 0xd5c90
-void function_d5c90(long object_index, real *body_vitality, real *shield_vitality)
+inline void function_d5c90(long object_index, real *body_vitality, real *shield_vitality)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	byte *field_4_2 = (byte *)function_d5b60(object_index);
@@ -552,6 +557,8 @@ real function_d5d80(long object_index, bool ignore_difficulty)
 	return result;
 }
 
+/* the material word is stored through a pointer to its field: as a plain field store the NONE
+   constant is scheduled ahead of that store (retail stores it first, then loads the bsp index) */
 // score 3 (was 3): with the callers' image, only the schedule differs: ours puts `or eax, -1` right after the
 // load of g_47d8e0 (before that value's store at +0x7c); retail stores it first, loads g_4686c4, then does the
 // `or`. Tried: unknown22 assigned right after unknown7c (11), g_4686c4 in a local (3, same code), both globals
@@ -618,12 +625,23 @@ real function_d5d80(long object_index, bool ignore_difficulty)
 // g_47d8e0 load above the definition store): unknown18 ahead of the +0x22 copy 5; unknown14 after the location stores 7; the
 // owner's team stored first 6; unknown18 after the three 1.0f stores 7; the +0x22 copy ahead of the leaf and cluster stores 6. Each
 // moves only the stores (they follow source order); `or eax, -1` stays right after the g_47d8e0 load.
+// M3 lane 3 r273 (fast, and a one-object link-time screen that reproduces this listing): every NONE written `-1` 3; the word
+// fields as `(short)NONE` 3; screen: `(short)0xffff`, `0xffff`, `-1` for the word fields, `0xffffffff` for the owner object, the
+// memset size as 0x88, the +0x7c copy as a word copy, with a cast or through a `long` local, the definition index through a
+// local, 3 each (same code). Diagnostic bodies with stores removed: one NONE store before the +0x22 copy and at most one after
+// it gives retail's order; two before it, or three in all, gives ours, so the `or` takes the slot because eight stores use it.
+// M3 lane 11 r126 (fast with 0xd8cb0): the owner copied from the default-owner pointer (`*g_467420`) 49 (121 B); the owner,
+// unknown14 and the leaf/cluster NONEs as two chained assignments in store order 3 (same code); the material global read into
+// a short local ahead of the memset 28 (105 B, the bsp load then hoists above the definition store); the same local read
+// after the memset, ahead of the definition store 7 (the material takes EAX and `or` lands after the bsp load as retail,
+// but the definition goes through ECX); the material global's extern declared just above this function 3 (same code).
 // @retail 0xd6660
 void function_d6660(s_type_1e6529 *data, long definition_index)
 {
 	memset(data, 0, sizeof(*data));
 	data->definition_index = definition_index;
-	data->unknown7c = g_47d8e0;
+	short *material = &data->unknown7c.m_index;
+	*material = g_47d8e0;
 	data->owner.object_index = NONE;
 	data->owner.player_index = NONE;
 	data->owner.team = NONE;
@@ -992,124 +1010,18 @@ PRIVATE inline long damage_object_root(long object_index)
 	return root;
 }
 
-// MiniMax A (11-13): no new form, no lower score (206): the damage-record copy is 136 bytes in both builds, but retail starts it 16 bytes later (its locals take four more dwords and the copy is eight-aligned), so the frame is still 0x1a4 against retail's 0x1b4; the count limit and the array size agree, and the first 0xbadc0 use is still expanded here where retail calls it. BLOCKED-BY 0xbadc0.
-// MiniMax A (11-12): no new form, no lower score (206): the frame is still 0x1a4 against retail 0x1b4 and the entry block still pushes before it reads the flags word and negates it, where retail reads the flags first; the first 0xbadc0 use is expanded in this build while retail calls it, and the out-of-line form that makes the body byte exact lives in src/unknown_0bad50.cpp, which this lane may not edit. BLOCKED-BY 0xbadc0.
+/* the squared distance between two points */
+static inline real damage_distance_squared3d(point3f const *a, point3f const *b)
+{
+	real dx = a->x - b->x;
+	real dy = a->y - b->y;
+	real dz = a->z - b->z;
+
+	return dz * dz + dy * dy + dx * dx;
+}
+
 /* damages everything in the damage's radius; returns the first player unit
    hit, else the last object hit */
-// MiniMax C (11-15): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4 and the first 0xbadc0 use is still expanded here where retail calls it; the out-of-line form of that site lives in src/unknown_0bad50.cpp, which this lane may not edit. BLOCKED-BY 0xbadc0.
-// MiniMax B (11-12): no new form, no lower score (206): the frame is 0x1a4 against retail's 0x1b4 and the argument
-// slots sit lower here; retail reads the flag word at [esi+0xc], masks bit 1 and negates it before the pushes where this
-// build pushes first and loads the flag afterwards, and the link-time inliner still folds the callee in.
-// MiniMax D (11-14): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4, the argument slots still sit lower here, and the flag word at [esi+0xc] is still read after the pushes where retail reads and negates it first.
-// MiniMax D (11-15): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4 and the first
-// 0xbadc0 use is still expanded in this build where retail calls it out of line; that callee's body is in another file.
-// MiniMax I (11-15): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4 and the first 0xbadc0 use is still expanded in this build where retail calls it out of line; that callee's body lives in another file, which this lane may not edit.
-// MiniMax R (11-16): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4 and the first
-// 0xbadc0 use is still expanded in this build where retail calls it out of line; that callee's body is in another file.
-// BLOCKED-BY 0xbadc0.
-// score 206 (was 206): left is 0xbadc0 and register allocation. The link-time inliner inlines 0xbadc0 at the first
-// MiniMax A (11-11): no new form, no lower score (206); the frame is still 0x1a4 against retail's 0x1b4 and the
-// entry block still pushes before it reads the flags word and negates it, where retail reads the flags first. The
-// first 0xbadc0 use is expanded in this build while retail calls it, and the out-of-line form that makes the body
-// byte exact lives in src/unknown_0bad50.cpp, which this lane may not edit. BLOCKED-BY 0xbadc0.
-// MiniMax D (11-10): no new form, no lower score (206); the first 0xbadc0 use is still expanded in this build, so
-// the frame stays 0x1a4 against retail's 0x1b4; the out-of-line form of that site that makes the body byte exact
-// is in a file this lane may not edit.
-// MiniMax S (11-10): no lower score (206): the record-pool iterator with the iterator's address escaping gives 225, the index-based scan with it 228, and the squared-distance helper called at both tests with the mask in a named local 225; the first 0xbadc0 use is still expanded here, and the frame stays 0x1a4 against retail's 0x1b4.
-// MiniMax D (11-09): no new form, no lower score; retail's player scan keeps the ordinal in [esp + 0x34] and tests
-// the pool's used-bit word at [g_4e8c24 + 0x48 + (index >> 5) * 4] itself, and its frame is 0x1b4 against our
-// 0x1a4, so its definition and objects array sit where ours do not.
-// MiniMax G (11-06): matches only when the three object lookups call 0x175d70's file-local noinline copy of
-// 0xbadc0 (object_get_175d70) from here, which keeps them out of line as retail has them; held under the
-// noinline ruling (an existing noinline copy called from another file is the same steer), patch kept. The rest
-// of that body (the s_player_iterator scan, a squared-distance helper called at both tests, the mask in a local
-// before 0xbb050, the last object index declared first) with the lookups through 0xbadc0 is 246.
-// MiniMax G (11-04): no new form, no lower score; the first 0xbadc0 call only leaves the line behind a second
-// count test (248), and the squared distance at both tests (284) or with the mask in a local (275) is worse.
-// MiniMax E (11-06): no new form, no lower score; the first 0xbadc0 use is still expanded here while
-// retail calls it, and that body lives in src/unknown_0bad50.cpp, which this lane may not edit.
-// MiniMax C (11-09): no new form, no lower score (206); the frame is still 0x1a4 against retail's 0x1b4 and the
-// first 0xbadc0 use is still expanded here while retail calls it (BLOCKED-BY 0xbadc0).
-// MiniMax E (11-10): no new form, no lower score (206).
-// use (the flags & 2 unit test) but calls it at the other two; retail calls all three. Retail keeps data in edi,
-// the definition in esi and &data->position in ebx (the distances are [ebx], [ebx+4], [ebx+8]) and spills the
-// player index to the frame; it also recomputes the squared distance for the second test (ours shares it).
-// Done: the players' parent walk is the damage_object_root loop (783 bytes, retail 782; 229 -> 209), and
-// the cached `position` pointer (206). Tried: the player_index/NONE split of the first badc0 use (354, all three
-// inlined); separate `!unit` / `player_index == NONE` tests (209); a squared-distance helper called twice (249,
-// still shared); s_record_pool_iterator + data_iterator_next_inlined for the players (208).
-// Round 273: Outer copy/player ordinal/return-candidate lifetimes, seven subsets,
-// 206/230/230/225/225/233/233; all plus descriptive result names 233. Original body restored;
-// frame 0x1a4 versus 0x1b4, ordinal/result spills and first lookup expansion remain.
-// Round 529: existing point-difference helper with native vector workspace, crossed with
-// complete player-scan lifetime, paired squared extents and complete-record library copy:
-// 206/206/206/206/206/206/206/206. Frame and first expanded verifier remain; original body restored.
-// Round 532: object ordinal consumed by the array read before validation, signed char/short/int/long,
-// with original conditional return or explicit final result: 320/320/310/310/320/320/310/310.
-// Extents 872-880 against 782; frame and verifier expansion remain. Original object induction and body restored.
-// F335: last-default, full-branch, existing-result fallback and early-return completion, each
-// with positive-unit admission or absent-unit skip: 206 each (783 bytes). Aligned frame and first verifier remain.
-// B374: twice-consumed inner radius maximum via macro/branches/lower/upper fallback,
-// outer expression or test-produced result: 230/230/235/234 twice; 767/782 bytes, frame still 0x1a4.
-// No match; original repeated selector and complete body restored.
-// P274: Object-array cursor/native short count/shared sequential verifier receiver,
-// subsets 1/2/4/3/5/6/7: 211/240/206/231/211/240/231; all with entry cursor declaration 231.
-// Original body restored; frame 0x1a4 versus 0x1b4 and first verifier expansion remain.
-// N330: Positive player/capacity/annulus/all admissions, each with direct unit fields
-// or the native shared player-unit handle: 206/206/206/206/206/206/206/206.
-// Frame and first verifier expansion remain; original player scan and complete body restored.
-// DH305: Player-policy admission result before damage, bool/byte/long/dword, rejection/positive
-// admission: 206/206/206/206/206/206/206/206. NOT kept: a predicate set in the test and consumed later requires
-// byte equality. Copy extent 0x88 agrees; original body restored, with frame gap and first verifier expansion.
-// Round 544: Two displacement observations, direct/scalar/shared-vector/
-// independent-vector, negative then positive admission: 284/249/284/284/284/249/284/284.
-// No match; repeated-computation forms NOT kept. Original whole body restored.
-// P282: Existing player-index getter at policy/preference sites and actual flags member, subsets
-// 1/2/4/3/5/6/7: 314/206/206/314/314/206/314; all with library record copy 314. Policy-getter forms
-// grow to 874/782, frame still 0x1a4; originals and all observations restored.
-// P288: Absolute player-ordinal for traversals, returned-index/search-start ownership with
-// four lexical homes: 396/396/396/396/331/331/331/331. NOT kept: frame/extent regress; original full
-// body restored. Sixteen frame bytes and first verifier call boundary remain.
-// M333: Actual query-mask conditional/zero-default/full-branch/three-default producers:
-// 206/215/207/211; each with distinct policy/damage/preference verifier names repeats
-// those scores. Frame 0x1a4 and first verifier expansion remain; original full body restored.
-// Round 69 (lane 1): BLOCKED-BY 0xbadc0's inline decision at the first site. With 0xbadc0 out of line in a scratch copy
-// (harness only, never in src/) this function is byte exact (0, 782/782): s_player_iterator local (retail's 16 unused
-// frame bytes) + data_iterator_next_inlined, a squared-distance inline (a - b, root center first) called at both tests
-// with the distance on the left of `<=`, the mask in a named local before 0xbb050, last_object_index declared first.
-// The same body with 0xbadc0 inlining 246 (862 bytes, plain build agrees with the harness); so not kept.
-// Keeps the site out of line: one more real test above it; `if (object_count > 0)` around the loop 48 (782 bytes, a
-// second test retail lacks, repeats the loop's own). Does not: 0xbaf80 inlining 246, helper-built or costlier 0xbadc0
-// bodies, no /Ob1 246, memory argument 246, bit-test and == spellings 246-249, null test above it 259, getter at the
-// first site 356 (942), one helper at sites 1 and 3 356, admission helper 376, while 309/356, guard + do-while 250.
-// Partial with the site inlining: iterator 207 (787), + mask and declaration order 200, shared distance 200: below the bar.
-// m3 lane 1 r94 (plain full checks, on the walk kept for 0xd9d60; 206 there too): the unit-only flag named once and used for
-// the query mask and the loop test 216 (785 bytes); the object loop's counter declared with the function's locals 206, one
-// `unit` variable for the first two lookups 206, and that variable reused for the third lookup 206 (same code each); `objects[i]`
-// read at each use instead of the `object_index` local 225 (798 bytes). The first 0xbadc0 site is still inlined.
-// MiniMax I (11-10): no lower score (206 kept); an `if (object_count > 0)` guard around the object loop gives 248 (782
-// bytes, a second test retail lacks, the same extra test the out-of-line site needs) and a for-form player scan gives
-// 396; the frame stays 0x1a4 against retail's 0x1b4 and the first verifier call is still expanded in ours, and the
-// sixteen frame bytes retail leaves unused have no spelling that recovers them.
-// MiniMax H (11-13), NOT kept (coordinator): 206 -> 80 came with the three object lookups calling
-// object_get_175d70, 0x175d70's file-local noinline copy of 0xbadc0, from this file: the same steer held under the
-// noinline ruling (MiniMax G 11-06). The rest of that round: the flag update through a local (load, or, store), the
-// outer radius added in two statements, the parent walk through an index-returning helper, the s_data_datum_iterator
-// player scan and a squared-distance helper called at both tests.
-// MiniMax H (11-14): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4 and the first 0xbadc0 use is still expanded here where retail calls it, and that callee's own file is not this lane's.
-// m3 lane 7 r160 (fast with 0xd74e0, 0x14de90 and 0xbadc0, control 206): retail's first and third sites are exactly
-// 0x14de90 (unit_get_player_index) inlined with its 0xbadc0 call kept (`call; test eax, eax; je; cmp [eax + 0x13c], -1`);
-// that existing getter at both sites 314 (874 bytes: our link inlines 0xbadc0 inside it too, at site 1); the copy as
-// memcpy 206 (same code); `last_object_index` declared first 205; with the query mask named before 0xbb050 205; with the
-// players walked by an s_record_pool_iterator and data_iterator_next_inlined 201 (787 bytes, frame still 0x1a4). BLOCKED-BY
-// 0xbadc0 (its inline decision at site 1; src/unknown_0bad50.cpp is not this lane's).
-// MiniMax S (11-16): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4, the objects array still sits at base+0xc0, the player ordinal still keeps a register where retail homes it at +0x34, and the first of the three verifiers is still expanded here where retail calls it: BLOCKED-BY 0xbadc0.
-// MiniMax C (11-16): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4, the objects array still sits at base+0xc0, the player ordinal still keeps a register where retail homes it at +0x34, and the first of the three verifiers is still expanded here where retail calls it: BLOCKED-BY 0xbadc0.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (206): the frame is still 0x1a4 against retail's 0x1b4, the query's mode
-// value (the flags' bit 2 as 3 or 0) is still computed after the four argument pushes where retail computes it before them,
-// and the first of the three verifiers is still expanded here where retail calls it: BLOCKED-BY 0xbadc0.
-// MiniMax R (11-17): no new form, no lower score (206): retail's frame is 0x1b4 against this build's 0x1a4 (the objects array sits at the same address in both), retail keeps the player index in a stack slot and the data pointer in edi where this build keeps the index in edi and spills the data, and the inlined index helper lives in include/data_array.h, which is not this lane's.
 // @retail 0xd6c80
 long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index)
 {
@@ -1117,73 +1029,76 @@ long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index)
 	real radius = MAX(definition->radius04, MAX(definition->radius58, definition->radius68));
 	point3f const *position = &data->position;
 	long objects[k_maximum_area_of_effect_objects];
-	long object_count = function_bb050(0, (definition->flags0c & 2) ? 3 : 0, &data->unknown1c, position, radius,
-		objects, k_maximum_area_of_effect_objects);
-	long first_object_index = NONE;
+	long type_mask = (definition->flags0c & 2) ? 3 : 0;
+	long object_count = function_bb050(0, type_mask, &data->unknown1c, position, radius, objects,
+		k_maximum_area_of_effect_objects);
 	long last_object_index = NONE;
+	long first_object_index = NONE;
 
 	*(dword *)data->unknown04 |= 1;
 
 	if (definition->player_radius > radius)
 	{
-		long player_index = NONE;
+		s_player_iterator iterator;
 
-		while ((player_index = data_next_absolute_index_inlined(g_4e8c24, player_index + 1)) != NONE)
+		iterator.data = g_4e8c24;
+		iterator.index = NONE;
+		iterator.datum_index = NONE;
+		while ((iterator.player = (s_player_datum *)data_iterator_next_inlined((s_record_pool_iterator *)&iterator.data)) != NULL)
 		{
-			s_damage_player *player = (s_damage_player *)(g_4e8c24->data + g_4e8c24->size * player_index);
-
-			if (!player)
-				break;
-			if (player->unit_index == NONE)
+			if (iterator.player->unit_index == NONE)
 				continue;
 
-			s_damage_object *root = DAMAGE_OBJECT(damage_object_root(player->unit_index));
+			s_damage_object *root = DAMAGE_OBJECT(damage_object_root(iterator.player->unit_index));
 
 			if (object_count >= k_maximum_area_of_effect_objects)
 				continue;
 
-			real dx = root->field_x221477.x - position->x;
-			real dy = root->field_x221477.y - position->y;
-			real dz = root->field_x221477.z - position->z;
 			real inner = root->field_xae9109 + radius;
-			if (inner * inner >= dz * dz + dy * dy + dx * dx)
+			if (damage_distance_squared3d(&root->field_x221477, position) <= inner * inner)
 				continue;
 
 			real outer = definition->player_radius + root->field_xae9109;
-			if (outer * outer >= dz * dz + dy * dy + dx * dx)
-				objects[object_count++] = player->unit_index;
+			if (damage_distance_squared3d(&root->field_x221477, position) <= outer * outer)
+				objects[object_count++] = iterator.player->unit_index;
 		}
 	}
 
-	for (long i = 0; i < object_count; i++)
+	/* the guard repeats the loop's own test: with it the three object lookups below stay calls, as in retail */
+	long i = 0;
+
+	if (0 < object_count)
 	{
-		long object_index = objects[i];
-
-		if (definition->flags0c & 2)
+		for (; i < object_count; i++)
 		{
-			s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
-			if (!unit || unit->player_index == NONE)
-				continue;
-		}
-		if (object_index == ignore_object_index)
-			continue;
+			long object_index = objects[i];
 
-		s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
-		s_type_1e6529 copy = *data;
-
-		function_d74e0(&copy, object_index, false);
-		last_object_index = object_index;
-		if (unit)
-		{
-			if (first_object_index == NONE)
+			if (definition->flags0c & 2)
 			{
-				first_object_index = object_index;
+				s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
+				if (!unit || unit->player_index == NONE)
+					continue;
 			}
-			else
+			if (object_index == ignore_object_index)
+				continue;
+
+			s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
+			s_type_1e6529 copy = *data;
+
+			function_d74e0(&copy, object_index, false);
+			last_object_index = object_index;
+			if (unit)
 			{
-				s_damage_object *other = (s_damage_object *)function_badc0(object_index, 3);
-				if (other && other->player_index != NONE)
+				if (first_object_index == NONE)
+				{
 					first_object_index = object_index;
+				}
+				else
+				{
+					s_damage_object *other = (s_damage_object *)function_badc0(object_index, 3);
+					if (other && other->player_index != NONE)
+						first_object_index = object_index;
+				}
 			}
 		}
 	}
@@ -1413,7 +1328,7 @@ void function_daa50(byte const *owner, byte const *target, word mask, word *bits
    +0x30/+0x38) each accumulator decays to zero over its decay time
    (+0x34/+0x3c); the timer stops at NONE once both are zero */
 // @retail 0xd8b50
-bool function_d8b50(real *recent_a, real *recent_b, char *timer, byte const *field_4_2, bool reset)
+bool function_d8b50(bool reset, real *recent_a, real *recent_b, char *timer, byte const *field_4_2)
 {
 	bool result = false;
 
@@ -1561,6 +1476,12 @@ real function_dc230(long rider_index, long vehicle_index, s_type_1e6529 const *d
 
 /* damages an object with the globals' default damage (from +0x144), credited
    to an owner if one is given */
+// MiniMax B (11-19): no new form tried this round, no lower score (10): the two remaining differences are the owner
+// copy's register rotation (ecx, edx, eax here, eax, ecx, edx in retail) and the flag store's schedule (this build
+// stores the finished flags at [esp+0x1c] after the pushes, retail at [esp+0x14] before `push edi`); the earlier
+// rounds' copy, cast and pointer forms and a permuter with annealing (66 tries) leave both alone. The flag chain
+// written as three ternaries and the union's own dword member for the read, for the write and for both measure 10
+// as well, so neither the copy's rotation nor the store's schedule follows from that spelling.
 // MiniMax C (11-15): no new form, no lower score (10): the owner's three dwords still go through ecx, edx, eax where retail uses eax, ecx, edx, and the finished flags are still stored after the damage record's address is built where retail stores them before `push edi`; reading the flags before the owner copy measures 17 (worse); this round the owner copy written as a memcpy of the twelve bytes, as three member assignments (52), as three member assignments through a dword cast, as three long reads and writes through a pointer to the member, and the flags stored through the union's named dword member each measure 10 (unchanged), the first three of them because this build's twelve-byte copy always takes the three chunks through ecx, edx and eax, and a permuter run with annealing (66 tries, 1230 s) found nothing under 10.
 // MiniMax G (11-14): no new form, no lower score (10): the owner's three dwords still go through ecx, edx, eax where
 // retail uses eax, ecx, edx, and the finished flags are still stored after the record's address is built where retail
@@ -1637,19 +1558,22 @@ real function_dc230(long rider_index, long vehicle_index, s_type_1e6529 const *d
 // of the owner and a member-wise copy all leave the same ten (the last one worse), and a permuter run over the body (13 tries)
 // found nothing below the ten.
 // MiniMax R (11-17): no new form, no lower score (10): the owner's three dwords still copy through ecx, edx and eax where retail uses eax, ecx and edx, and the flags store still sinks below the record's address; moving the owner copy after the 1.0f store scores 17 and a cast destination still gives 10.
+// Matched in a full build with stand-in SDK headers (was 10): the pointer at g_4e034c + 0x144 is held in a local that a
+// const reference names before the definition index is read from it.
 // @retail 0xdbfb0
 void function_dbfb0(long object_index, s_damage_owner const *owner, bool a, bool b, bool c)
 {
 	if (TEST_FIELD_BIT(DAMAGE_OBJECT(object_index)->damage_flags.body_depleted))
 		return;
 
-	long definition_index = *(long *)(*(byte **)((byte *)g_4e034c + 0x144) + 0x14);
+	byte *pointer = *(byte **)((byte *)g_4e034c + 0x144);
+	byte *const &kept = pointer;
+	long definition_index = *(long *)(kept + 0x14);
 	if (definition_index == NONE)
 		return;
 
 	s_type_1e6529 data;
 
-	data.unknown7c = NONE;
 	function_d6660(&data, definition_index);
 	data.unknown54 = 1.0f;
 	if (owner)
@@ -1771,10 +1695,10 @@ real function_d9020(long object_index, byte const *resistance, byte const *sourc
 	if ((**(byte const *const *)(resistance + 4) & 0x20) && !(source[4] & 0x20))
 		result = 0.0f;
 
-	if (global_material_get(data->unknown7c))
+	if (global_material_get(data->unknown7c.m_index))
 	{
-		byte *armor_a = global_material_get(data->unknown7c);
-		byte *armor_b = global_material_get(data->unknown7c);
+		byte *armor_a = global_material_get(data->unknown7c.m_index);
+		byte *armor_b = global_material_get(data->unknown7c.m_index);
 
 		result = function_d5bc0(*(string_handle const *)(source + 0x40), *(string_handle const *)(source + 0x44),
 			*(string_handle *)(armor_b + 0x10), *(string_handle *)(armor_a + 0x14)) * result;
@@ -1871,7 +1795,7 @@ bool function_d9f70(long region_index, long permutation_index, s_damage_info *in
 }
 
 struct s_globals_element;
-s_globals_element *function_188690(short index);
+s_globals_element *function_188690(c_type_47f957 index);
 long function_1e4a10(long index);
 
 /* damages an object's shield: scales the damage by the shield material's
@@ -1962,6 +1886,114 @@ long function_1e4a10(long index);
 // code). Diagnostics (reverted): probe-symbol chains at the top (k = 1..8: 4 4 4 7 8 8 8 8) and right after the shield
 // default (k = 9/12/16/24: 8 each) never flip the zero/shield pair; on this set round 139's 1.0f clamp no longer flips it
 // either (257); the function_176780 call's first zero as 1.0f 176.
+// M3 lane 11 r160 (fast): the overflow as `-object->shield_vitality * maximum_shield` 120 (886 bytes), as `maximum_shield *
+// (0.0f - vitality)` 8 (same code); the body damage stored ahead of the end lookup and the 0xb58c0 call 43 (883 bytes);
+// the stun bounds into a NULL-initialised local tested after the type test 8 (same code); the vitality clamp as an
+// if/else store 206 (885 bytes).
+// M3 lane 5 r241 (H2M_FAST), at 8: the shield damage store as `shield_damage * inverse_maximum_shield` 8, the stun test
+// as `threshold < shield_damage` 8, the multiplier test as nested ifs 8, the stun seconds as `stun_time * rate` 8 (all
+// four the same code); the tail through `DAMAGE_OBJECT(object_index)` at both uses with no `object` refresh 10 (the
+// reload orders stay); re-measured: the multiplier declared right after the category bool 206 (901 bytes).
+// M3 lane 7 r228 (fast). Reading: the reload order after each call follows split-piece numbers: pieces are made in
+// ascending candidate number and draw their numbers from a last-in-first-out pool of seven freed temporaries, then fresh
+// ones, so a later-numbered value gets the lower piece number while the pool lasts. On the six-name set (round 172) body
+// damage is numbered after the constants, which leaves 1.0f a pooled number (retail's function_d5bc0 order), but the
+// scaled shield damage web is still numbered ahead of the zero constant, so the zero reloads first after function_d6a70
+// and function_176780. Forms: the scaled damage written `multiplier * shield_damage` at the accumulator store and the
+// stun test (no reassignment) 28 (the product takes the inverse's slot), on the six-name set 25, with the absorbed damage
+// named 28, with the end lookup fresh too 28; the stun ticks through real_to_long 7 (re-measured), with the product form
+// 27, on the six-name set 4, with both 25; the scaled damage as its own named local 28, with the clamped vitality and the
+// fresh end lookup 28.
+// M3 lane 4 r261 (fast screen, 8). The float split: on main the values are numbered 15-22 (inverse 17, maximum 18,
+// shield 19, scaled shield 20, body 21) ahead of the constants (zero 24, 1.0f 25, 0.0001f 26); the pieces take freed
+// numbers handed out 37, 35, 34, 31, 30, 29, 28, then new ones from 44, so after function_d5bc0 zero 28 < maximum 35 <
+// inverse 37 < 1.0f 45, and after function_d6a70 and function_176780 zero 28 < scaled shield 31. Round 172's six names
+// number body damage after the constants (zero 33/32, 1.0f 31: retail's function_d5bc0 order) but keep the scaled
+// shield (piece 34) ahead of zero; retail needs the scaled shield numbered after the zero constant. Forms: the
+// six-name set re-measured 4; on it `shield_damage *= multiplier` 4, the absorbed product's operands swapped 4, both
+// 4; on main `shield_damage *= multiplier` 8 (same code), the clamped vitality named alone 8. All restored.
+// M3 lane 2 r152 (H2M_FAST, 8): the inverse maximum as a zero default then a conditional reciprocal 150 (880 B); the
+// in-radius flag read once into a bool for its three tests 222 (896 B); the six-name set re-measured 4, with the actor
+// index declared inside the type test and tested in a nested if (no assignment in the condition) 4; on it the shield
+// damage renamed, and the body and shield damage both renamed, 4/4 (names do not reorder the split pieces). All restored.
+// M3 lane 5 r254 (reduced-image screen, control 8). Back-end trace: each float value that lives across a call is
+// split and the pieces come back after the call in ascending piece number; the pieces are made in ascending candidate
+// number and take the free numbers from the top down (37, 35, 34, 31, 30, 29, 28 here), then new ones. This body
+// numbers the inverse 17, the maximum 18, the shield 19, the scaled shield 20, the body damage 21 and then the
+// constants (zero 24, 1.0f 25, 0.0001f 26); retail's two orders need inverse, maximum, zero and then the scaled shield
+// and 1.0f, so the scaled shield would have to be numbered after the zero constant, which no local is. Forms:
+// everything after the scaling in a forced-inline helper taking `multiplier * shield_damage` as an argument
+// (diagnostic) 28 (the parameter is numbered among the locals; the value moves to the inverse's stack home); the
+// product unstored at the accumulator store and the stun test (the listed 28) is a temporary numbered after the
+// constants, but its piece is made last and gets a new number, so the zero still comes back first; the store written
+// `(multiplier * shield_damage) * inverse` 28, the product as `shield_damage * multiplier` at both places 28 / 28, a
+// three-factor product either way round 184 / 184. Diagnostics: the unstored product with 1 to 12 dead probe locals 28
+// each, 25 at 6 and 7 (function_d5bc0's order then retail's, the zero still first after the other two calls); this
+// body with 6 probes ahead of the body damage (the listed 4): the body damage moves behind the constants (zero 22,
+// 1.0f 23, 0.0001f 24, body 25) and the scaled shield keeps 20; the probes declared after the shield damage instead,
+// 5 / 6 / 7 / 8 / 13 / 14 of them, 8 / 4 / 4 / 7 / 8 / 8 (the numbering follows the count of symbols, not their place).
+// M3 lane 13 r167 (fast screen, control 8): a forced-ranking search on the six-name set (4) finds one single decision
+// that halves it, a scheduling height step for one reload after function_d6a70 (4 -> 2), so each of the two shield/zero
+// pairs is its own tie. Forms on main: the shield-damaged compare as `vitality < threshold` 8; the overflow sum as
+// `overflow * (1.0f / multiplier) + body_damage` 8, as `(1.0f / multiplier) * overflow` 8; the scaled shield damage
+// through a `real &` bound to the shield damage 8; the maximum as a `real const &` bound to the call result 8 (all the
+// same code). All restored.
+// M3 lane 6 r256 (h2m fast, control 8; every register and stack cell agrees with retail, only the three reload orders
+// differ). Existing-helper forms: the shield-damaged flag set through the file's word_flags_set idiom on the flags word
+// 8 (same code); the accumulator's flag through bit_vector_set 8 (same code); both 7; the stun ticks through
+// real_to_long with the first, the second or both setters 7 / 7 / 7, alone 7 (re-measured); slot_handler.h included
+// with nothing else changed 8. No combination below 7; all restored.
+// M3 lane 16 r202 (fast screen, control 8). Reading: the reloads after each call are equal-priority loads in the call's
+// scheduling region, emitted in the order the split inserted them (ascending piece number); the split takes the
+// candidates in number order (inverse, maximum, shield, scaled shield, body, then zero, 1.0f, 0.0001f) and hands out
+// the seven pooled numbers 37, 35, 34, 31, 30, 29, 28 (body takes two, the zero 28), then 44 up. Forms: the scaled
+// shield damage as its own local declared at the function top 28, right after the shield damage 28, at the top of the
+// else-if block 28 (it takes the inverse's stack home each time); the shield default's zero written as integer 0 8;
+// the shield damage declared (uninitialised) above the body damage 8. All restored.
+// M3 lane 15 r160 (H2M_FAST, control 8). Split reading: the pieces draw the pooled numbers 37, 35, 34, 31, 30, 29, 28
+// (inverse, maximum, shield, scaled shield, the body damage twice, the zero's first piece) and then fresh 44 (the
+// zero's second piece), 45 (1.0f) and 46 (0.0001f), so after function_d5bc0 the 1.0f comes back last. Forms: the
+// multiplier as one ternary declared after the in-radius subtraction 157; the inverse as `maximum <= 0.0f ? 0.0f :
+// 1.0f / maximum` 45; the scaled shield written `shield_damage * multiplier` 8, the multiplier test as `0.0f <
+// shield_damage` 8, the vitality-zero test as `!vitality` 8 (same code each); the overflow sum as `1.0f / multiplier *
+// overflow` with no parentheses 178. All restored.
+// M3 lane 16 r205 (reduced-image screen, control 8; slot_handler.h included for each): existing inline helpers together, testing
+// whether more expanded helpers lengthen the freed-number pool enough for the unstored product: the stun ticks through
+// real_to_long with both object lookups through object_get 7, with the stun actor through actor_get as well 7; the
+// object lookups and actor_get without real_to_long 8 (same code); real_to_long with actor_get 7; the product unstored
+// (written `multiplier * shield_damage` at the accumulator store and the stun test) with real_to_long 27, with
+// real_to_long and object_get 27, with all three 27, with object_get and actor_get 28 (first difference +0xce).
+// M3 lane 2 r169 (reduced-image screen, control 8). Back-end trace of the split pieces (the reloads after a call come
+// back in ascending piece number; the pieces take their numbers in candidate order from ten freed numbers, here handed
+// out 37, 35, 34, 31, 30, 29, 28 and then 44, 45, 46): this body hands them to the inverse, the maximum, the shield,
+// the scaled shield, two body pieces, the zero, the zero's entry piece and 1.0f. Retail's three orders need the
+// inverse, the maximum, the zero, its entry piece, 1.0f and only then the scaled shield, with the scaled shield still
+// inside the first seven numbers. Forms: the clamped vitality named (store and test) 8 (same code); with the absorbed
+// damage named 8; with the absorbed damage, the actor index (declared inside the type test) and a fresh end lookup, all
+// used twice, 8; the stun ticks through slot_handler.h's real_to_long with the named vitality 7, with the vitality and
+// the absorbed damage 7, with all four names 7 (first difference +0x13c in each: the function_d5bc0 order). Diagnostics
+// with dead probe locals (restored at once), k probes: the count alone moves the constants up through the candidate
+// list in steps: 6-7 gives 4 (the constants ahead of the body pieces only), 8-9 gives 7 (ahead of the maximum as
+// well), 10 and more 8 (first difference +0x13f); probes that are float locals holding a new literal count the same
+// as integer ones. With the named vitality the 4 holds for 6-9 extra symbols (10 gives 7), and at 8-9 of them the
+// candidate order is the one retail needs (inverse, maximum, zero, entry zero, 1.0f, a body piece, the shield, the
+// scaled shield: function_d5bc0's reloads are then retail's), but the scaled shield is the eighth piece and draws 44,
+// above the zero's 35, so the two shield/zero pairs stay (4): one freed number more, or one piece fewer ahead of it,
+// would be the match. The other two-use names (absorbed damage, actor index, fresh end lookup) only count as symbols:
+// every subset with the vitality gives 4 at 7-9 extra symbols and 7 at 10. With real_to_long the three high numbers
+// are handed out first (46, 45, 44, then the low ones), the 4 holds from 7 probes (5 with the vitality) up to 20 at
+// least, and the scaled shield stays ahead of the zero in every one (44 against 29, or 27 against 26). On the 4 forms
+// (vitality, 8 probes, with or without real_to_long): the shield damage declared uninitialised first, declared
+// between the object and the body damage, both damages declared uninitialised at the top in either order, 4 each
+// (same code: the declaration order does not enter the numbering); both damages declared ahead of the object lookup
+// 136 (876 B).
+// M3 lane 8 r257 (reduced-image screen, control 8; the split is as the rounds above read it: inverse, maximum, shield,
+// scaled shield and the body's two pieces take 37, 35, 34, 31, 30, 29, the zero 28 and then the fresh 44, 1.0f 45,
+// 0.0001f 46). Forms: the side-effect test that the body writes twice (`side_effect == 3 && in_unknown_radius`) as a
+// file-local two-site inline predicate taking (definition, data) 8, as a forceinline 8, taking (data, definition) 8, at
+// the stun test only 8, at the vitality test only 8 (all the same code: the inlined parameters do not move the float
+// values' numbers); the predicate with the stun ticks through real_to_long 7, with the named clamped vitality 8, with
+// both 7; real_to_long with the named vitality 7 (re-measured, as listed). All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -2063,111 +2095,6 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 /* damages a region: raises its damage level by the damage over the span to
    its next permutation's threshold, and when the level fills, destroys the
    permutations at that threshold */
-// MiniMax C (11-15): no new form, no lower score (45): the delay block's temporaries are still rotated by one register against retail (retail keeps the random global in ecx and the pending byte in eax, this build eax and edx) and each of the two call setups is one instruction longer; the conventions of those calls belong to 0xda110 and 0xd9d60, which are not this lane's files. BLOCKED-BY 0xda110.
-// MiniMax G (11-12): no new form, no lower score (73): nothing new this round; the pending field is a real bitfield (3 bits of
-// permutation and 13 of ticks), and the remaining difference is in the material block.
-// MiniMax G (11-12): no new form, no lower score (73): the pending field is a real bitfield (3 bits of permutation
-// and 13 of ticks), which gives the pending mask and the tick rows; the remaining difference is in the material
-// block.
-// MiniMax B (11-12): no new form, no lower score (73): the instructions agree with retail but the register pair is
-// swapped - retail loads the accumulator pointer into ECX and the flags into EAX where this build loads the pointer into
-// EAX and the flags into ECX, the same shape as 0xdae60; the body is 961 bytes against retail's 958.
-// MiniMax E (11-11, run 80): no new form, no lower score (73): the instructions agree with retail's and the
-// differing lines are the two early exits, whose targets land five bytes past retail's because the tail is five
-// bytes longer; the setup of the 0xda110 and 0xd9d60 calls decides that tail, and both callees are unmatched
-// bodies in this file whose own walk keeps their conventions, so the parameter order is not mine to change.
-// MiniMax H (11-11): no new form, no lower score (73); the delay block's pending word sits in ecx where retail keeps it in eax, because retail's 0xda110 call takes the permutation in eax and ours still hands two arguments over in registers, so the two early exits keep landing five bytes past retail's.
-// MiniMax S (11-11): no new form, no lower score (73); retail passes 0xda110's permutation in eax at all six of
-// its call sites in this file (0xd5de0, four here and 0xdb760), so the transport is one decision for the whole file.
-// MiniMax S (11-10): no new form, no lower score (100): our frame is four bytes shorter than retail's, so the two arguments' stack homes sit four bytes lower, and the 0xda110 call setup pushes the arguments in another order with retail's xorps after that call where ours zeroes xmm2 before it.
-// MiniMax A (11-10): no new form, no lower score (100): the instructions agree with retail's and the
-// differing lines are only the branch targets, because the two early exits land five bytes past
-// retail's; the call setups of 0xda110 and 0xd9d60, both in this file, decide that tail.
-// MiniMax S (11-10): no new form, no lower score (100): the two early exits still branch to targets five bytes after retail's, because the tail is five bytes longer (the 0xda110 index in eax and the 0xd9d60 flag in al are theirs to give), and the delay block's register rotation goes with them.
-// MiniMax D (11-09): no new form, no lower score; the first difference (+0x39) is only the two early exits, whose
-// branch targets land five bytes after retail's because the tail is five bytes longer (retail passes 0xda110's index
-// in eax and 0xd9d60's flag in al, ours on the stack), so the head follows the tail.
-// MiniMax C (11-09): no new form, no lower score (100); the two call setups of 0xda110 and 0xd9d60 still follow
-// the conventions their own unmatched bodies decide, and the delay block's register rotation stays with them.
-// MiniMax E (11-10): no new form, no lower score (100); the callees' parameter order is not mine to change.
-// MiniMax D (11-14): no new form, no lower score (45): the delay block after the 0xda110 call still loads the global
-// into eax (the 5-byte form) where retail loads it into ecx (the 6-byte form) and still keeps the pending field in
-// edx/dx where retail uses eax/ax, so this body is one byte shorter than retail's from there on and every later
-// branch to the epilogue lands one byte off; the call setup above it still passes the arguments in the other
-// registers, which 0xda110's own unmatched body decides.
-// MiniMax D (11-15): no new form, no lower score (45): the delay block's temporaries are still retail's rotated by one,
-// so its global load is `mov eax, [moffs]` here and `mov ecx, [addr]` in retail and every later branch to the epilogue
-// lands one byte off; 0xda110's own unmatched body, which lives in this file but is not this lane's, decides it.
-// MiniMax I (11-15): no new form, no lower score (45): the delay block's temporaries are still rotated by one register against retail and each of the two call setups is one instruction longer; the conventions of those calls belong to 0xda110 and 0xd9d60, which this lane may not edit. In that block this build loads the timer global into eax and keeps the pending byte in edx, where retail loads the global into ecx and keeps the byte in eax, and because the global's load is into eax here it is one byte shorter than retail's, which moves the nine later branch targets.
-// MiniMax R (11-16): no new form, no lower score (45): the permuter (12 tries in 325 s, annealing) found no variant under 45; the delay block's temporaries are still rotated by one register against retail and its first load is still the one byte shorter `mov eax, [moffs]`.
-// score 45 (was 67; 110 before that): 67 before m3 lane 7 r155's 0xda110 convention (its region index read through its address), 73 before m3 lane 2 r76's 0xd9d60 parameter order, 100 before m3 lane 1 r94's walk, kept for 0xd9d60's match; the pending field is a real bitfield, 3 bits of permutation and 13 of ticks, which gives
-// retail's byte xor and `or` forms in the delay block. Left: the setup of the 0xda110 and 0xd9d60 calls (their
-// conventions, BLOCKED-BY 0xd9d60's walk, see 0xdae60; one instruction more at each call, so every later line is off)
-// and an eax/ecx/edx rotation in the delay block and the destroyed-flag store. Round 44 (lane 15, fast): `i !=
-// state->pending_permutation` 101; the effect index named (two uses) 100; the pending permutation named before the
-// ticks test 116 (966 bytes), named inside a nested ticks test 100; the delay rounding through a forceinline helper
-// 100. Diagnostic, reverted: 0xda110's 0xd9d60 call removed, so 0xd9d60 takes its register convention (8): this
-// function 80 (959 bytes), the rotation stays.
-// MiniMax C (11-01): the first permutation loop indexes the permutation array instead of walking it with a pointer, so
-// the permutation count is read before the array as retail does.
-// MiniMax C (11-01): the pending xor narrowed to a byte reproduces retail's byte form and measures 111, seven points and
-// under the keep bar for a function still above 30, so it was reverted.
-// Earlier 118 (was 134): the first permutation loop indexes the permutation array instead of walking it with a pointer,
-// which reads the permutation count before the array as retail does and leaves the region pointer in edx. Left: retail
-// tests the accumulator's exclusive flag with `test dh, 4` and ours with `test ch, 4`, the random global is in edx in
-// retail and ecx here, the pending index is used through ax in retail and cx here, and the calls to 0xda110 and 0xd9d60
-// take their arguments in another shape (the conventions of those two unmatched callees, see 0xdae60).
-// Earlier 134 (was 229): the exclusive test is written as two mask conditions and the blocked flag is stored before the
-// threshold check, which puts `destroy` in bl and the permutation index in memory as retail does. Left: retail keeps
-// the region pointer in edx and ours in edi, retail applies `and eax, 0xffff` before the prologue's pushes and ours
-// after, retail tests the accumulator's exclusive flag with `test dh, 4` and ours with `test ch, 4`, and the pending
-// index and the random global land in different registers. The conventions of 0xd9d60 and 0xda110 are unmatched
-// callees' (see 0xdae60).
-// Earlier 229 (was 265): register and stack-slot assignment only. Retail keeps `destroy` in bl and the permutation index
-// in memory, ours the reverse; the damage-level delay is read through a region pointer reloaded from the stack right at
-// the use in retail, ours reloads it into edi early on each path; retail tests the exclusive flag with `test eax, mask`
-// on each side of the `?:`, ours materializes `and eax, mask`. The state-count check is unsigned (`shr ecx, 3`, signed
-// compare) and the last-permutation flag is computed from the threshold after the search loop, which makes the compiler
-// store it on each path as retail does. The conventions of 0xd9d60 and 0xda110 are unmatched callees' (see 0xdae60).
-// Tried: the flag preset true and cleared inside the loop (284), `if (i < count) {...} else flag = true` after the loop
-// (512), the `?:` operands as `!= 0`, `!!`, `(bool)` or `== mask` (286, 286, 284, 262 with +3 bytes), `region` declared
-// before `object` (275 with the preset flag), a separate loop variable for the second loop (no change).
-// Round 273: Destruction produced by its complete original admission test in
-// bool/byte/short/long storage 234/234/240/241; with entry-initialized shared
-// ordinal 243/243/251/252. Wider decisions reach 958 bytes but leave frame
-// 0x1c versus 0x20 and wrong ordinal/destruction ownership. Original body restored.
-// Round 157 (m3 lane 5): 103 in every walk that frees 0xd9d60; aligned 45: the 0xda110/0xd9d60 call setups and a
-// one-step eax/ecx/edx rotation in the delay block and the destroyed-mask store that follows the extra push at each
-// 0xda110 call; the two asm roundings through real_to_long 100.
-// m3 lane 16 r107 (plain, damage.cpp callee mention orders, see 0xd9d60's note; all restored): function_dbfb0 and function_d9640
-// first 103 (0x1c39c0 lost); function_10d4e0 first 80 (0xd8cb0 299); function_d9e70 first 80 (aligned 38 -> 31); with 0xd9d60's
-// marker/object swap 96 (aligned 29); function_dbfb0 ahead of 0xdae60 and function_d9640 after function_dbc80 103, with the swap
-// 73 (aligned 48: 0xda110's call takes two registers where retail passes one). BLOCKED-BY 0xda110 in that walk.
-// m3 lane 2 r76 (plain 67 after 0xd9d60's flag moved last; fast, all on 0xda110 and restored): its 0xd9d60 call now agrees.
-// BLOCKED-BY 0xda110: every remaining line follows its convention (ours region EAX + permutation ECX, retail permutation EAX
-// alone). 0xda110 without its region local 67; object declared after region and permutation 67; no `__stdcall` 67; a named
-// region-state array for the update 67; 0xda110's permutation_index declared last 45 (permutation in EAX, region in ECX: the
-// accumulator test, random global and pending block then agree; not kept, no retail evidence for the declared position).
-// m3 lane 7 r155 (fast; 0xda110 now takes retail's convention, so its two call setups push the same arguments): left are
-// register choices only (masked 7): at each 0xda110 call retail loads the owner first (EDX) where ours loads the object first,
-// and the delay block's temporaries rotate (retail g_510c54 in ECX and the pending byte in EAX, ours EAX and EDX). Tried: the
-// pending field in 0xdae60's mask forms, all four uses 45, test and argument only 45 (same code); the pending permutation
-// stored after the delay product 33 (not kept: retail stores it first, the gain is the branch targets realigning); the pending
-// permutation named before the test 109; `seconds` and `ticks` declared at the delay block's top 45.
-// m3 lane 7 r160 (fast with 0xda110 and 0xdae60, control 45): the permuter (--fast --anneal, 23 tries in 600 s) found nothing
-// below 45; the pending delay product as `delay * field_2_3` 45 (same code); the delay test's arms swapped (direct call first)
-// 84 (that call's setup becomes retail's, the delay block keeps its rotation); one `seconds`/`ticks` pair for both roundings
-// 59; `destroy` declared before `blocked` 63; `i != state->pending_permutation` 46. The delay block's temporaries are
-// retail's rotated by one (retail g_510c54 ECX, byte EAX, sum EDX; ours EAX, EDX, ECX) and its first load is the one-byte
-// shorter `mov eax, [moffs]`, which moves the nine later branch targets.
-// MiniMax S (11-16): no new form, no lower score (45): the delay block's temporaries are still rotated by one register against retail, and its first load is still the one byte shorter `mov eax, [moffs]`, which moves the nine later branch targets.
-// MiniMax C (11-16): no new form, no lower score (45): the delay block's three temporaries are still rotated by one register against retail, and its first load is still the one byte shorter `mov eax, [moffs]`, which moves the nine later branch targets; a permuter run of 300 s over the body found nothing below the baseline.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (45): the second delay block's three temporaries are still rotated by one
-// register against retail (the rate pointer takes eax where retail takes ecx, the byte eax where retail takes al and the sum
-// edx where retail takes eax), while the first delay block matches retail exactly; the rotation is the allocator's choice for
-// the block and no spelling of the block's statements changes it.
-// MiniMax R (11-17): no new form, no lower score (45): the delay block's temporaries are still rotated by one register against retail and each of the two call setups (0xda110 and 0xd9d60) is one instruction longer, so the nine later branch targets move with them.
 // @retail 0xdaaa0
 void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	real damage, s_damage_region_accumulator *accumulator)
@@ -2278,46 +2205,45 @@ void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const
 					blocked = true;
 				}
 
-				if (permutation->skip_chance != 0.0f &&
-					permutation->skip_chance > (real)random_next(&g_4e7408->unknown0) * (1.f / 65535.f))
+				if (!(permutation->skip_chance != 0.0f &&
+					permutation->skip_chance > (real)random_next(&g_4e7408->unknown0) * (1.f / 65535.f)))
 				{
-					state->destroyed_permutations |= 1 << i;
-				}
-				else if (destroy)
-				{
-					if (permutation->delay > 0.0f)
+					if (destroy)
 					{
-						if (state->pending_ticks && state->pending_permutation != i)
-							function_da110(state->pending_permutation, info, object_index, owner, region_index, accumulator);
-
-						state->pending_permutation = i;
-
-						real seconds = g_510c54->field_2_3 * permutation->delay;
-						long ticks;
-
-						__asm
+						if (permutation->delay > 0.0f)
 						{
-							fld seconds
-							fistp ticks
-						}
-						state->pending_ticks = ticks;
+							if (state->pending_ticks && state->pending_permutation != i)
+								function_da110(state->pending_permutation, info, object_index, owner, region_index, accumulator);
 
-						if (permutation->effect_index != NONE)
-						{
-							function_d9d60(object_index, permutation->unknown38, permutation->effect_index, owner,
-								(permutation->flags >> 20) & 1);
-							function_a8360(object_index, region_index, i, true);
+							state->pending_permutation = i;
+
+							real seconds = g_510c54->field_2_3 * permutation->delay;
+							long ticks;
+
+							__asm
+							{
+								fld seconds
+								fistp ticks
+							}
+							state->pending_ticks = ticks;
+
+							if (permutation->effect_index != NONE)
+							{
+								function_d9d60(object_index, permutation->unknown38, permutation->effect_index, owner,
+									(permutation->flags >> 20) & 1);
+								function_a8360(object_index, region_index, i, true);
+							}
 						}
+						else
+						{
+							function_da110(i, info, object_index, owner, region_index, accumulator);
+						}
+						continue;
 					}
-					else
-					{
-						function_da110(i, info, object_index, owner, region_index, accumulator);
-					}
+					if (!blocked)
+						continue;
 				}
-				else if (blocked)
-				{
-					state->destroyed_permutations |= 1 << i;
-				}
+				state->destroyed_permutations |= 1 << i;
 			}
 		}
 	}
@@ -2347,157 +2273,15 @@ real function_db090(s_damage_info *info, void const *region_entry, long object_i
 	return damage;
 }
 
+/* whether the damaged region exists in the info and kills outright */
+static inline bool damage_region_is_lethal(s_damage_info const *info, long region_index)
+{
+	return region_index >= 0 && region_index < info->region_count && (info->regions[region_index].flags & 0x80);
+}
+
 /* damages an object's body: scales the damage by the body's material,
    applies region damage, takes it off the body and depletes the body when
    it runs out */
-// score 3 (was 3): retail loads the region entry (`mov eax, [edi]`) between the `info` test and its `je` and addresses
-// the region flags as [eax + edx + 4] where ours has [edx + eax + 4]; every form that evaluates the entry ahead of the
-// info test gives both, but then `definition` becomes a register argument, `info` takes EBP and `object` is spilled.
-// M3 lane 8 r170 (fast): the entry read into a local and cleared when `info` is NULL, then tested alone, 228 (retail's
-// hoisted load, but `definition` arrives in EAX, `info` EBP and the amode [ecx + eax + 4]); the entry read through
-// `info ? entry : NULL` 3 (same code); `if (info)` with the index as `entry ? index : NONE` 3 (same code); the region
-// flag through the existing bit-vector test 0xbfe60 218 (called out of line, 876 bytes); the flag test through an
-// inline taking (info, index, mask) 185 (873 bytes, a dword load).
-// M3 lane 6 r180 (fast): the guard inline taking (info, accumulator) with the entry read into a local before the info
-// test 228 (870 bytes); an inline returning the region pointer or NULL, the caller testing the flags and the definition
-// flag 225 (878), the same with early returns 241 (880); round 114's inline guard as `__forceinline` 228 and with
-// `object` declared `s_damage_object *const` 228 (both the same code as the lead).
-// MiniMax G (11-12): no new form, no lower score (3): nothing new this round; retail still hoists `mov eax, [edi]` above the
-// info `je` and addresses the region flags as [eax + edx + 4] where ours uses [edx + eax + 4].
-// MiniMax G (11-12): no new form, no lower score (3): the passed bool and the short team are locals as in 0xd5d20;
-// what is left is retail's hoisted `mov eax, [edi]` above the `je` and the base/index order of the amode.
-// MiniMax H (11-12): no new form, no lower score (3): the region entry is still loaded below the info test where retail loads it above, and the region flags are still addressed as [edx + eax + 4] where retail has [eax + edx + 4]; the entry cached in a local before the guard gives 228 and the scaled-index-first address gives 3.
-// MiniMax A (11-11): no lower score (3); two forms not in the rounds below: the entry test nested inside the info test
-// (3, the load stays behind the branch) and a named region offset read before the regions pointer (3, the flags address
-// stays [edx + eax + 4]); an entry read into an integer local instead of a pointer (228) and a typed entry local (228)
-// give the same allocation as the plain pointer local. The original body is kept.
-// MiniMax G (11-11): no new form, no lower score (3); retail loads the region entry before the branch that tests the info
-// pointer and addresses the region flags as [eax + edx + 4] where this build uses [edx + eax + 4], the same address with the
-// base and index registers the other way round; naming the region entry in a local moves the load into the branch and scores
-// 228, and the other address spellings keep the current form.
-// MiniMax H (11-11): no lower score (3); the region entry is still loaded after the `info` test where retail loads it
-// before, and the region flags are still addressed as [edx + eax + 4]; a nested entry test (3), an entry local read
-// before the test (3), a top-level entry local (3) and an entry local shared with the 0xdb090 call (218) all leave
-// the load behind the branch.
-// MiniMax A (11-11): no lower score (3); retail's region entry is loaded before the branch that tests the info
-// pointer (the `je` at 0xd8d46 belongs to the `test ebx, ebx`) and its flags are addressed as [eax + edx + 4] where
-// ours uses [edx + eax + 4] - the same address with the base and index registers the other way round. The address
-// shapes the earlier rounds tried (the struct field, a byte pointer addition, an integer address) all keep our order,
-// and an entry local read before the branch moves the load up but rebuilds the prologue (228). The original body is kept.
-// MiniMax A (11-11): no lower score (3); a test-only local for the region entry and an integer address for the entry give
-// retail's code exactly (3), while an entry local that the region index reads puts the load above the info branch like
-// retail but swaps the info and object registers and rebuilds the prologue (228). The region flags address stays
-// [edx + eax + 4] for every source form tried: the struct field, a byte pointer addition, an integer address with the
-// regions pointer cast to dword and a dword base all give the same code (3).
-// MiniMax I (11-10): no new form, no lower score (3); a local for the region block loaded before the info test is spilled and changes the whole prologue (228), so the load of the block still stays behind the branch.
-// MiniMax C (11-09): no new form, no lower score (3); an entry local before the info test moves the load above the
-// branch but costs the register allocation (228), the two null tests nested (228) and the && operands swapped (3, the
-// tests then in the wrong order).
-// MiniMax E (11-09): no new form, no lower score (3); retail loads the region entry above the `info` test and addresses the region flags as [eax + edx + 4], ours loads the entry after the test and uses [edx + eax + 4]; an entry local before the test moves the definition into a register argument and spills the object (227), and the scaled-index-first form of the same address grows the function to 880 bytes (34).
-// MiniMax D (11-06, run 49): no new form, no lower score (3); the region pointer is still loaded after the `info` test where retail loads it before, the object pointer and the 1 << type shift still use different registers, and the `lea ebx, [ecx + 8]` still comes before the last call's first push.
-// MiniMax B (11-06, run 42): no new form and no lower score (3); retail loads the region index before the branch
-// that tests the entry pointer, ours loads it after the branch, so the load and the `je` are swapped.
-// Earlier, at score 3 (was 5; earlier 40): the passed `bool` and the `short` team are locals as in 0xd5d20 (retail stores the comparison
-// result to a stack byte and pushes the dword, and sign-extends the team into esi/ecx); what is left is scheduling (the
-// `mov eax, [edi]` before the `info` test, which register the object pointer and the 1 << type shift use) and the
-// `lea ebx, [ecx + 8]` before the last call's first push.
-// Tried: the region entry cached in a local before the `info &&` test (226).
-// @coldspear's permuter (#104, 2026-10-30): 40 -> 36 only by reading a short where retail reads a dword (not kept).
-// Round 473: coherent region input across guard/index/damage call, reciprocal lifetime/null order/native
-// name combinations: 230/230/230/230/149/149/230/230. Original field reads with pointer-first guard 166,
-// nested guard 40, eager null comparisons 238, nullable ordinal 40, definition flag first 58, upper range
-// first 44; three-use owner address after/before initial damage 180/185. All restored; pointer-load
-// scheduling, object/shift registers and final owner-address schedule remain.
-// Round 40 (lane 14): the 0xb58c0 notify written as 0xd6790 has it (an object pointer read once for the
-// test and the argument) took 40 -> 5: every register now agrees. Left: retail loads `mov eax, [edi]` above
-// the info `je`, addresses the region flags as [eax + edx + 4] (ours [edx + eax + 4]) and does the `lea ebx`
-// before the effect call's `push eax` (0xd9110 has the same swap). On that graph: the effect call straight
-// to the owner-first 0x176780 40 (same code, on the old graph); region entry local before the guard 226
-// (accumulator in EAX, old graph); region element pointer 5; one combined guard reading the entry at each
-// use 201 (880 bytes); short region index 201; `!= NULL` guard 5; player test joined into the region test 5;
-// a 600 s permuter run, 12 tries, none below 5.
-// Round 339: Entry declaration swap 41; default-owned reciprocal 196; separate lower region gate 5,
-// separate effect gate 5, coordinated info/object/ordinal/scale names 5; declarations/default 215;
-// both gates/names 5; all forms 215. Original body restored; scheduling remains.
-// Round 28 (lane 17, fast): the guard as an inline taking (info, entry) 227 (870 bytes; retail's `mov eax, [edi]` above
-// the je and [eax + ecx + 4], but definition in EAX, info in EBP, the object spilled), a result-style inline 204 (877),
-// an entry local before the guard 227; each with `(void)&definition` 227/204/227. Definition read once through its
-// address, at the call / category / flag 224 each (back on the stack, info still in EBP), on the original guard 5.
-// Object before info 227, 224 with that read; entry declared at the top 227, 224; flags through the field 228, 223.
-// The first 0xdb090 argument through the field: entry local 26 (871, aligned 3), inline 25 (871, aligned 2: only
-// `mov ecx, [edi + 4]` against `mov ecx, ebx`, and the lea), with the address read 25, result-style 206. On the entry
-// form, the object field for the re-lookup 196, count through the field 186, test through the field 202. With info as
-// the argument: `-=` written out 227, inline parameters swapped 227, nested flag test 227, result in a named bool 227.
-// A test-only entry local 5, a has-entry bool 5, nested ifs 5 (the read stays below the je); an info copy 227; entry
-// tested first 166; one symbol for entry and index 227; index read at each use 233 (877); short index 233.
-// The lea: a shared inline effect wrapper in four parameter orders 5 (0xd9110 10); an owner pointer local 5.
-// Round 337: result, normalized-damage and paired vitality workspaces at enclosing scope,
-// seven subsets 5 each; all with the maximum-body workspace 5. Computations stayed at their
-// original sites. Original body restored; region-load and final owner-address schedules remain.
-// Round 69 (lane 1; the one-link harness reads 37 for this body, h): entry local with nested tests, NONE-default index
-// or region pointer 224h (definition to a register argument, info in EBP, object spilled); short entry pointer read at
-// each use 234h (880 bytes); owner-first call on today's graph, effect test split, `region_index + regions`, byte
-// offset flags either order 37h (same code); fast: regions local 5, effect index read at each use 5, owner local 5.
-// Round 74 (m3 lane 1): the `lea ebx` schedule was 0x176780's parameter order (tag, owner, object, scales...), 5 -> 3. Left: `mov
-// eax, [edi]` above the info je and [eax + edx + 4]. The entry local gives both registers wrong only because info then outranks
-// object: without one info read object takes EBP again (db090 arg 44h, flags 221h, regions 189h, guard test 203h). Harness (reads
-// 35 for this body, h): entry local + k dead locals, k 0-12, 225h each; dead locals alone 35h; bool inline in the call 220h,
-// inverse defaulted or as if/else 164h/224h, short index 234h, object first 224h, damage before info 239h, nested flag test 224h,
-// `!(a && b && c)` 224h, second entry for the 0xdb090 argument 223h; region flag inlines 190h/35h/35h/35h, index inline 35h, region
-// flags inline 35h, inline guard and flag-parameter guard 225h; word_flags_set for unknown12 35h, with the entry 225h; entry read in
-// both arms of `if (info)` 216h (load above the je, accumulator in EBP); datum head same guard, 228h with the entry.
-// M404: whole bounded-region admission in positive bool/byte/word/long and
-// complementary bool/byte/word/long forms: 3/3/3/3/3/3/3/3. Frame, extent and
-// region-load/address gaps unchanged; original nullable guard and complete body restored.
-// P422: Native model-region record receiver, const/mutable with combined/nested/
-// entry-first/named-admission guards: 228/228/167/228 twice (870/870).
-// NOT kept: typed entry ownership changes the incoming convention and saved roles.
-// P422: The required typed biped effect-tag field preserves 3/870 in the calibrated preview.
-// M3 lane 16 r114 (fast): retail's form is the region entry read ahead of the guard: a two-use `entry` local (228, 870 bytes) or
-// an inline guard taking (info, entry) (228) gives retail's hoisted `mov eax, [edi]`, and the inline also gives [index + regions + 4];
-// what then differs is one choice: our build keeps `info` in EBP for its whole life and stores the object at entry (loaded into EBX
-// after the definition's last use), retail the mirror image (object EBP, info stored at entry and loaded into EBX at the guard).
-// Diagnostics on the entry local (reverted): one more read of `object` anywhere restores retail's registers with all five `info` uses
-// (the player test through `object` 196 / aligned 5 lines; an extra field test in the last block 47 / aligned 3; one after 0xdb090
-// 145 / aligned 4), as does one `info` use fewer (0xdb090's first argument through the field 24, aligned 3); k probe locals, k = 1..8,
-// 228 each, and k = 1..16 on this body 3 each. Tried on the entry local or the inline guard, none tips it: the subtraction written out
-// 228; the stun block's two field reads through a two-use pointer 228; the notify handle in a two-use local 227 (38 on this body);
-// both 227; the guard taking the definition too 228; taking the object and its index as well (the player test inside) 318 (770 bytes,
-// kept out of line); the guard with early returns 220, with a result flag 204, returning the flag test 220, parameters swapped 228;
-// the count and elements read through a pointer to the pair 228; the shared actor stun-bounds inline (see 0xd9110) forced 228 with
-// the entry local and 3 without. Lead: a natural form that gives `object` one more use (or `info` one fewer) on the inline-guard
-// body should match; build/r114/lead-d8cb0.patch has that body.
-// M3 lane 13 r98 (fast, plain where noted): an inline guard taking (info, accumulator) that reads the entry only after
-// the info test 2 (fast and plain; retail's [eax + edx + 4] with no convention change, only the entry load still below
-// the je; a one-caller helper, not kept; build/r98/lead-d8cb0-guard.patch); on it the entry read into a local before the
-// info test 228 (the flip: definition in EAX, info EBP), early returns 2, a result flag 2, returning the inner condition 2,
-// `__forceinline` 2. The r114 guard called with `accumulator->field_4_2` for info 227 (857 B, the field reloaded; object
-// back in EBP, definition still EAX), plus definition read once through its address 222; the whole region-kill block as
-// a `__forceinline` helper 228. Every form that reads the entry before the info test flips the allocation.
-// Round 168 (m3 lane 7, fast): the region's flags read through an inline accessor returning `&info->regions[index]` 3
-// (same code, the amode stays [edx + eax + 4]); object declared before info 39; the guard's definition flag ahead of the
-// region flag 81; on the entry local before the guard (the hoisted load): object declared first 228, the end notify
-// through two fresh lookups instead of `damaged` 227, the entry read at the top of the damage block 218 (874 bytes).
-// M3 lane 3 r251 (fast): the register flip that the entry local brings (info EBP, the object stored) follows one thing: whether
-// the entry read shares the info test's basic block. Diagnostics on the two-use entry local (reverted): a conditional store between
-// the read and the info test 208 (882 bytes; retail's registers: object EBP, info stored at entry and reloaded into EBX); the same
-// conditional store ahead of the read 240, between the info test and the entry test 240, after the guard 240 (each still flipped);
-// a plain store between the read and the test 218 (flipped); the float conversion as a cast in place of the fld/fistp pair 243
-// (flipped). New forms: the entry read ahead of the inverse ternary (its diamond then lies between the read and the info test) 10
-// (870 bytes: every register is retail's, the load sits ahead of the ternary's jbe instead of in the join); that with a file-local
-// inline guard taking (info, entry) 9 (the flags address is then retail's too; only the load's place is left); the read at the end
-// of both arms of an if/else for the inverse 10 (the compiler hoists it above the jbe: the same code as the read ahead of the
-// ternary); the lethal test held in a bool flag set by the guard and tested after it, on the entry local 228 (same code as the
-// entry local); the region entry named in a local right before the 0xdb090 call 6 (its load moves ahead of the pushes); the inline
-// guard under a one-pass loop (diagnostic) 228 (same code); the inline guard taking info by const reference 228 and called with
-// info read through its own address (diagnostic) 228 (both the same code: a local's indirection is folded before allocation, so it
-// does not keep info in its stack home as retail has it). Lead: retail's source reads the entry in a block that ends before the
-// info test, yet its load is emitted in the join between the info test and its je; a form that keeps a block boundary there until
-// register allocation, with the inline guard, should match.
-// M3 lane 14 r104 (fast): the region flag through the header's inline dword bit test 185 (873 bytes: a dword load, `shr eax, 7`,
-// `test al, 1`); the definition flag through it 188 (874); the area-damage flag through it 3 (same code); that with the entry read
-// into a local after the inverse 228 (the flip); the vitality test as `function_d5d20(object_index, false)` times the fresh body
-// vitality 165 (821 bytes: called out of line, not inlined here).
 // @retail 0xd8cb0
 void function_d8cb0(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -2512,12 +2296,11 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 		real maximum_body = function_d5d20(object_index, ignore_difficulty);
 		real inverse_maximum_body = maximum_body > 0.0f ? 1.0f / maximum_body : 0.0f;
 
-		if (info && accumulator->unknown00)
-		{
-			long region_index = *(short *)((byte *)accumulator->unknown00 + 6);
+		void *entry = accumulator->unknown00;
 
-			if (region_index >= 0 && region_index < info->region_count && (info->regions[region_index].flags & 0x80) &&
-				(definition->flags & 2))
+		if (info && entry)
+		{
+			if (damage_region_is_lethal(info, *(short *)((byte *)entry + 6)) && (definition->flags & 2))
 			{
 				if (g_4e6948->state != 1 || object->type != 0 || DAMAGE_OBJECT(object_index)->player_index == NONE)
 				{
@@ -2534,7 +2317,7 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 		real body_damage = inverse_maximum_body * damage;
 
 		object->body_vitality -= body_damage;
-		if ((info->flags & 0x80) || TEST_FIELD_BIT(object->damage_flags.unknown14))
+		if ((char)(info->flags & 0x80) != 0 || TEST_FIELD_BIT(object->damage_flags.unknown14))
 		{
 			if (0.0001f > object->body_vitality)
 				object->body_vitality = 0.0001f;
@@ -2651,7 +2434,6 @@ void function_d9e70(long object_index, s_damage_owner const *owner, long definit
 	{
 		s_type_1e6529 data;
 
-		data.unknown7c = NONE;
 		function_d6660(&data, definition_index);
 		data.owner = *owner;
 		*(byte *)&data.unknown84 = unknown;
@@ -2720,7 +2502,7 @@ struct s_unit_child_iterator
 	long next_index;
 };
 
-void function_d0590(s_unit_child_iterator *iterator, long object_index);
+void function_d0590(long object_index, s_unit_child_iterator *iterator);
 s_damage_object *function_d05c0(s_unit_child_iterator *iterator);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b9c60(long object_index, bool flag);
@@ -2756,6 +2538,7 @@ struct s_unit_event
 /* destroys a permutation of a region: hides it, starts its effects and
    area damage, and applies its side effects to the object (depletes the
    body, drops weapons, ejects riders, destroys attached children) */
+// score 420 (was 420; 513 earlier): The 0x38 frame and 1868-byte extent agree. EBX and EBP still exchange region and permutation roles, and the datum displacement is reloaded.
 // MiniMax I (11-17, run 103): no new form, no lower score (420): retail still holds the region index in EBP and the
 // permutation pointer in EBX, where this build holds them the other way round, and retail reads the info argument
 // after its first push where this build reads it before the pushes; reading the region index directly scores 510 and
@@ -2763,7 +2546,14 @@ struct s_unit_event
 // MiniMax I (11-16): no new form, no lower score (513): the first difference is the schedule of the argument loads - retail pushes
 // the saved registers first and reads the arguments from the shifted slots, this build reads one argument
 // before the pushes.
-// score 420 (was 513): Frame 0x38, permutation EAX and retail's 1868 bytes agree; first +0xc exchanges region EBX/
+// MiniMax C (11-20): no new form, no lower score (420): a base-pointer local for the region-state update scores 523 (reverted),
+// retail keeps the permutation pointer in EBX and the region index in EBP where this build has EBP and EBX the other way round,
+// and retail's destroyed-permutation mask is a 32-bit shift in EDI where ours is a 16-bit shift in ESI.
+// MiniMax G (11-19): no new form tried this round, no lower score (420): the region index, the datum offset and the
+// permutation are still in a cycle against retail's EBP/EBX/ESI, the region index is still read through its own
+// address (the parameter stays on the stack as retail has it) and the first argument is still read before the pushes
+// where retail reads it after.
+// Earlier detail: Frame 0x38, permutation EAX and retail's 1868 bytes agree; first +0xc exchanges region EBX/
 // permutation EBP against retail EBP/EBX; the constant-one home and the drop blocks' datum offset (retail ESI, with
 // the pool global held in EDI) still differ. Earlier 513: 1884/1868 bytes and the constant-one home differed.
 // Earlier header detail: 513 at m3 lane 12 r125 and r128, 517 before m3 lane 12 r125's drop-block helper, 476 before m3 lane 7 r155's region read through its address, 472 before r94's walk; frame 0x38 agrees; permutation remains on the stack instead of EAX,
@@ -2978,6 +2768,229 @@ struct s_unit_event
 // the region argument's dead home), ours holds object_index in ESI and leaves EDI free, so our constant 1 goes to EDI
 // from the 0x20000 test on (`push edi`, `or [x + 0x30], edi`) where retail uses immediates there and ESI = 1 only from
 // the vehicle block to the state compare.
+// One type byte per drop/effect 420; one shifted type mask 421; shared vehicle datum 420;
+// one datum per drop/effect 479; unsigned 16-bit slot for datum reads 549; shared weapon-slot
+// lookup 420; one attachment index per notification 420; one flags read per drop 420.
+// NOT kept: no gain and the region/permutation register assignments still differ.
+// Round 636: region and permutation receivers remain exchanged. Pool retained through drops 460, through
+// effects 460, through vehicle 481; retained from entry 451, from region update 513; pool and 16-bit
+// slot through drops and vehicle 555 or from entry 566; pool retained for both early notifications 420.
+// Round 640: region lvalue, permutation lvalue, both, or both read-only 420/420/420/420.
+// Region word mask/lvalue/shared setter 533/420/420. Typed seat label cursor and
+// index 419/420. NOT kept: the cursor gains one and the register assignments still differ.
+// Attachment index read once for each notification with a shared local 420.
+// Attachment observations using separate values 420.
+// Attachment observations using separate immutable values 420.
+// Attachment observations using references to each attachment field 494.
+// Attachment observations using separate read-only object pointers 416.
+// Attachment observations using separate read-only object references 416.
+// Loop over the two notification bits with a separate read for each guard and call 792.
+// Loop over the two notification bits with one attachment index per iteration 792.
+// NOT kept: the separate object pointers and references gain four points at 1868 bytes, below
+// the eight-point threshold. Both put the second notification's pool and pointer loads in retail's
+// order, but the region index and permutation receiver still use exchanged registers.
+// m3 lane 1 r130 (fast with 0xdaaa0, 0xdae60 and 0xdb760; control 420, aligned 200/200 instructions unmatched ours/retail,
+// 38/38 with registers and stack offsets masked; body unchanged). Reading: three values sit in a cycle against retail
+// (object_index ESI / datum offset EBX / permutation EBP here; EBP / ESI / EBX in retail), so the register freed when the
+// region index dies is EBX here and EBP there, and the constant 1 follows it. Tried: the seat-eject bit in its own `if`
+// ahead of the seat-name test 420 (same code); the first attachment notification read through `object` 540 (1852 B); the
+// region bit in a named word 533 (1852 B); the region-state update indexed through `*region_reference` 420 (same code);
+// the section scan index-based 420 (aligned 193/193, masked 37/37), the seat scan index-based 420 (199/199), both 420
+// (192/192, masked 36/36: each scan then reads its array after the count guard as retail, the score does not move); the
+// player block pointer named ahead of the controller read 420 (same code), with both scans 420; one to eight unused
+// locals 420 each (not a symbol-count tie).
+// m3 lane 12 r156 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60; control 420): the permutation pointer read
+// through a const reference bound to it 420 (same code); the object pointer the same way 420; the region pointer the
+// same way 420; the region index read once through its address into a const local used for the permutation lookup,
+// 0xa8360 and the region-state update (no region pointer) 558 (1852 B, the dead add gone); the region array named
+// before the region pointer 425. The cycle (region index EBX, permutation pointer EBP) does not move.
+// m3 lane 5 r217 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60, none moved; control 420, aligned 217 rows by
+// difflib, 54 with registers masked). LEAD, not kept (a one-use pointer local, and the positional score rises): the
+// object's region states named first, as lines 4524 to 4908 of this file do, `s_object_region_state *region_states =
+// (...)((byte *)object + object->region_states_offset); region_states[region_index].destroyed_permutations |= 1 <<
+// permutation_index;` 523 at 1852 B, but aligned 128 (masked 52) and first difference +0x5a for +0xc: the entry cycle
+// is gone (region index EBP, permutation pointer EBX as retail) and the update is retail's `or word [eax + ebp*8],
+// reg` in place of the `lea` and plain `or`. Left on it: ours keeps the object pointer in ESI from the update on and
+// reloads the datum offset into scratch registers, retail keeps the datum offset in ESI (first loaded at the second
+// attachment lookup) with the pool pointer in EDI and reloads the object pointer from its home into EDX or EAX at
+// each use, which is the 16 bytes; the shift's 1 then has no free register in retail and goes through the region
+// argument's dead home. On the lead: the object declared after the permutation pointer 565 (aligned 154, entry
+// exchanged again); a const object pointer 523 (same code); the bit named ahead of the update 521 (aligned 128).
+// Without the named states: the element address named (`&states[region_index]`, then `->destroyed |= bit`) 420
+// (same code as the body); the shifted bit cast to a word 420 (same code); no region local (one expression for
+// the permutation pointer) 558 (1852 B, aligned 210); the object declared after the permutation pointer 462 (1868
+// B, aligned 240, first difference +0x4).
+// m3 lane 4 r235 (fast; aligned by difflib / registers and frame offsets masked in brackets, control 420 [195 / 33]):
+// the region index as a four-byte wrapper aggregate passed by value, replacing the read through its address, 420, the
+// same code here (an aggregate parameter stays on the stack exactly as the address-taken long does), while the three
+// matched callers lose their matches to the conversion temporaries (0xdaaa0 135, 0xdae60 113, 0xdb760 32): restored.
+// What retail's middle shows: the datum offset (index * 12, home +0x14) holds ESI from the second attachment lookup on
+// and the pool pointer EDI from the first weapon block on, each use re-reading the pool's data (`mov r, [edi + 0x44]`
+// before every `[r + esi + 3]` / `[r + esi + 8]`), while the object pointer stays in its home and is loaded into EDX,
+// EAX or EBP per region; the shift's 1 then starts in ECX and is exchanged with the count through the region
+// argument's dead home, which the damage-source byte reuses later. Here the object pointer takes ESI and each weapon
+// block forms the header address in EDI. The two webs are near a tie (about 18 offset uses against 17 object uses), so
+// single uses flip it: on the named-region-states lead (re-measured 523 at 1852 B [109 / 34]) the four flag-byte
+// stores re-looked up through the pool 505 at 1884 B [87 / 32], the same without the lead 505 [87 / 33] (the offset
+// takes ESI, but retail reads the object's home there, 16 bytes over); the first vitality store re-looked up 461 at
+// 1868 B [113 / 35]; the section switch's four section words 565 at 1912 B [146 / 50]; the seat-name block's type and
+// tag 521 [144 / 42]; the child walk's start 481 at 1888 B [135 / 43]. None kept (positional rises, and retail reads
+// the home at each of those sites).
+// m3 lane 6 r221 (H2M fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420): both attachment notifications as a
+// file-local forceinline helper taking the object index and the mask 420; the mode block as a forceinline helper taking
+// the three indexes 420 (both the same code: the inlined parameter copies fold); per-notification named object pointers
+// 416 (listed), on the named-region-states lead 519 (1852 B; the lead re-measured 523). Reading: the notifications'
+// address operand order differs too (`[edx + ecx + 8]` here, `[ecx + edx + 8]` in retail): retail's offset there is an
+// allocated piece of its ESI web, ours a spill reload.
+// M3 lane 14 r138 (fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, `ret 0x14` in both builds): on the
+// current body the region-state update through two DAMAGE_OBJECT lookups 478 (1852 B); both destroy arms' vitality
+// stores through DAMAGE_OBJECT 593 (1932 B); the child walk's start through DAMAGE_OBJECT 493 (1904 B); the damage-source
+// byte passed as the expression (no local) 464; the at-marker flag passed as the expression 420 (same code).
+// Shared short or long datum slot 549/571, existing weapon-in-slot helper 420, type mask once per drop 420,
+// helper with short or long slot 531/495, short slot with type mask 549, helper with type mask 420, and retained
+// pool with long slot and helper 526. NOT kept: the short slot restores the entry register assignment but
+// changes the index load and grows to 1880 bytes. The other forms tie or raise the score.
+// Conditional receiver test on the first drop, second drop, or both 536/537/519. Receiver selected before
+// its test on the first, second, or both 519/527/577. Named unit classification 602, supported-type guard 581.
+// NOT kept: The joined receivers can restore the entry register assignment through +0x5a, but change the
+// drop control flow and move the length away from 1868 bytes.
+// m3 lane 4 r248 (fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, aligned 200): the region-state update as
+// pointer arithmetic (`(states + region_index)->`, as the file's other region-state users write it) 420; the two
+// notifications through a named attached index 420; the vehicle pointer through the pool cast 420 (all the same code);
+// the section-name search indexing the sections (`info->unknowne4 + i * 0x14 + 4`) with no cursor pointer 420 but
+// aligned 193: the search loop is then retail's (count ESI, cursor EDX set up after the guard) but for the EBX/EBP
+// exchange of the permutation and object pointers, which runs through the whole body; with the pointer-arithmetic
+// update or the named attached index 420 (aligned 193).
+// M3 lane 2 r138 (h2m fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, aligned 195, registers masked 34):
+// main reads the region index through its address once and directly twice; all three uses through the pointer 420,
+// only the 0xa8360 argument through it 420, only the state update through it 420, the parameter bound to a
+// `long const &` for the lookup 420 and for all three uses 420 (all the same code). Body unchanged.
+// M3 lane 2 r140 (h2m fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; L = the named region-states lead, re-measured 523
+// at 1852 B, aligned 128): on L both notifications through one named attached index read again for the second 523;
+// the mode-4 block's `current` as the function's object pointer 539 (1836 B); the 0xa8360 argument through the region
+// reference 523; the region lookup reading the parameter directly 523 (0xdaaa0 stays matched on L); no region local
+// 560. Paren pairs around L's shifted bit 523 (inert). Retail's second notification lookup starts the datum offset's
+// ESI web (the mode-4 path loads it at the join) and its later blocks keep the constant 1 in a register. Body unchanged.
+// m3 lane 4 r251 (H2M_FAST with 0xdaaa0, 0xdae60 and 0xdb760, all MATCH; control 420): the region states named at entry
+// (after the permutation pointer) and indexed at the update 472 (1880 B); the child walk as a while loop 420 (same code);
+// the mode-4 block through `object` 424; the four flag-byte stores through a pointer to the byte 420 (same code); the
+// child-name test written name first as the section and seat tests are 421. Reading: retail loads the datum offset
+// into ESI at the second attachment lookup and keeps it (the shift's 1 then goes through the dead region home into
+// EDI); ours gives ESI to object_index from the 0xa8360 call on.
+// Object table before region selection 550; early named object slot 626;
+// both table bases before their rows 577; explicit dword slot after both
+// bases 625; complete datum type 577; dword or word slot through the
+// notifications 578/551; dword slot with one read per attachment 578.
+// NOT kept: the entry lookup variants still displace the native reads and
+// some change permutation ingress. Typed seat label, indexed scan 420.
+// Separate permutation-array read and record address at entry, with region or direct table 439/556.
+// Record address after notifications 627 in all three forms. Record address after the region-state
+// write, with region, direct or immutable array pointer 529/541/541. NOT kept: the first late form
+// loads the region index into EBP and keeps frame 0x38, but adds 12 bytes and raises the score.
+// M3 lane 8 r235 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Allocator reading: the permutation
+// pointer (priority 66) is coloured before the region index (58) and takes EBP, leaving EBX to the index; a forced
+// priority of 70 for the index gives retail's entry (first difference +0xc -> +0x59, semantic rows 110 -> 46), so the
+// index needs one more weighted reference in its range (entry to the region-state update) or the permutation fewer.
+// Forms: the index bound to a `long const &` for the lookup 420, for all three uses 420; the two notifications through
+// one attached index read again for the second 420 (all the same code); the region states named at the update 523
+// (1852 B); the vehicle block through the entry object pointer 528 (1884 B).
+// Round 479: Region ordinal and permutation record still exchange EBX/EBP.
+// Named section count with sentinel 420; bounded section index 450; bound-and-name section loop 450;
+// selecting the result after the loop 448; bound-and-label seat loop 420; both loop conditions 450;
+// word section kind 425; direct nonzero kind ranges 462. Body restored.
+// Byte displacement for the typed datum lookups 511; with the slot helper 419, retained pool 459,
+// or shared vehicle datum 511. Helper/pool 419, helper/vehicle 419, pool/vehicle 459, all 419.
+// NOT kept: the one-point gain leaves the exchanged region and permutation registers.
+// The region ordinal and permutation record still exchange EBX and EBP.
+// first drop flag snapshot 420; second drop flag snapshot 420.
+// independent drop flag snapshots 420; deferred destruction admission 391.
+// selected destruction result 499; positive preservation result 409.
+// shared vehicle flag setters 420; shared setters and deferred destruction admission 391.
+// NOT kept: the 391 form emits a combined mask and a dynamic stack argument. Retail tests two flag bits separately and pushes literal mode values.
+// Lane GA round 2 (fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420 at 1868 B, aligned 267, masked 57):
+// on the named region-states lead (L = 523 at 1852 B, +0x5a, aligned 126, masked 54): region-states returned by a
+// forceinline helper 420 (entry cycle returns), element-pointer helper 420, vehicle block through a datum pointer
+// 523 (aligned 107), notifications through a forceinline helper 523, drop blocks through a forceinline helper 521
+// (aligned 139), seat event block through an inline helper 706 (1680 B, outlined), unit weapon lookup through
+// DAMAGE_OBJECT 523, mark-region-destroyed inline helper 523; single-body destroy test on L via ternary 524 (1884 B),
+// via `||` 513 (1868 B, +0xc), ternary with vehicle datum and indexed scans 495 (1884 B), diagnostic `kept` flag
+// alone/with vehicle datum 521/523 (1852 B; without L 433 at 1868 B), byte_flags_set for the four +0x19 stores 523,
+// word_flags_set for the region-state update 523, entry datum local 523. Diagnostic type-mask (`!= 0`) and null-checked
+// vehicle-getter forceinline helpers on baseline/L: 374/463 at 1868 B (+0x5a, masked 72/71: the extra `shr/test 1` and
+// null check lengthen permutation's range enough to flip region_index into EBP and pad 1852 to 1868, not retail's code);
+// with `kept` and indexed scans 468. On every clean form `object` still beats `datum_offset` for ESI from 0xda1ca on,
+// keeping the 16-byte gap and preventing g_4e0300 from holding EDI across the drop blocks. Body restored.
+// m3 lane 6 r243 (allocator reading): the permutation pointer (priority 66) colours before the region index (58: one
+// reference each at the entry, the 0xa8360 push and the update) and avoids EBX, so the index takes EBX; the named
+// region states give the index a second reference at the update (74) and retail's entry. On that lead `object`'s later
+// web (32) takes ESI as the only register left, where retail keeps the datum offset there (each type read and each
+// inlined weapon lookup addresses the pool data plus the offset directly, the data pointer re-read from the pool global
+// held in EDI) and reloads `object` from its slot into EDX at the flag stores. Forms: the datum type read once per drop
+// block into a `long type` for both tests 419 (1868 B); the same on the region-states lead 521 (1852 B); the lead with
+// the seat block's type and tag read through the lookup 429 (1868 B, the entry exchange returns); diagnostic, the lead
+// with the four flag-byte stores through the lookup (a second path, match-only) 505 (1884 B, first +0x32): the datum
+// offset then takes ESI from the second notification on as in retail; left there: the pool global in EDI across the
+// drop blocks (ours still forms one data-plus-offset sum per block), the constant 1 spilled into the region slot at
+// the update, the vehicle block's constant 1 in ESI, the section scan's count/cursor pair, and scratch rotations in the
+// seat and event blocks.
+// M3 lane GB round 13 (24 trials, fast with 0xdaaa0/0xdae60/0xdb760 all MATCH; control 420 at 1868 B, al=216, mk=51):
+// on the named region-states lead (L = 523, 1852 B, +0x5a, al=126, mk=50), dropping the &region_index reference keeps
+// ret 0x14, frame 0x38, +0x5a, and all three matched callers MATCH (523, identical code — L needs no address-taken
+// hack); + existing function_e6900 inlined for the seat event 523 (al=119, mk=47; on baseline 442, mk=50), + indexed
+// section/seat scans 523 (al=109, mk=43: last 193 instructions structurally identical to retail; on baseline 442, mk=46),
+// + existing function_cbd50 (inlined via LTCG) and vehicle datum pointer 523 (al=90, mk=44; cbd50 alone on baseline/L
+// 420/523, via object->current_weapon_index on L 509 at 1868 B, +0x32, mk=59; via unit_weapon_view_get 523); L +
+// object_flags byte pointer 523, + inline damage_object_type 501 (1868 B, mk=74), + single || destroy body 513 (1868 B,
+// +0xc), + entry datum local 523, unified s_damage_object_datum on baseline/L 420/523, L + cbd50 + per-notification
+// const pointers 519 (al=124), diag pool local in drop blocks 523. On every clean form object still beats datum_offset
+// for ESI from 0xda1ca, keeping the 16-byte gap and lea [data+offset] in EDI across the drop blocks. Body unchanged.
+// The region and permutation registers remain exchanged. Short displacement,
+// long displacement, combined byte offset and staged byte offset score
+// 420/420/429/420. With a named full-width destruction bit, each scores 528.
+// NOT kept: the inline shifts tie or regress. The named bit shortens the
+// body by 16 bytes and leaves the same entry difference.
+// M3 lane 7 r231 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, all MATCH, and 0xd5de0; control 420). Allocator
+// reading of the first difference: the permutation pointer ranks 66 (four entry-block refs +136, -308 over 83 blocks it
+// is live but unused) and the region index 58 (entry +34, the 0xa8360 block +16, the state update +16, -8 over the four
+// call blocks between), so the pointer colours first and takes EBP; with the region index at 66 or more (it wins the
+// tie) it would take EBP and leave EBX to the pointer, as retail. Forced that way: 516 at semantic distance 48 (from
+// 110), next difference retail's datum offset held in ESI from the mode block's join. Forms: the attachment re-read
+// into a named two-use local in each 0xb58c0 block 420 (same code); the permutation pointer in one expression 558 (1852
+// B); the reference read moved to the 0xa8360 argument 420 (same code); the state update as `x = x | bit` 420 and OR-ing
+// `(word)(1 << permutation_index)` 420 (same code each). Body unchanged.
+// M3 lane 5 r250 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60; control 420): the permutation pointer defined after the
+// mode block 573 (first +0x3); the permutation pointer in one expression without the region pointer re-measured 558; the
+// two ejection tests in the other order 420 (same code); the mode block's attachment reads through `object` 559; the
+// marker flag passed as an expression instead of a named bool 420 (same code). Body unchanged.
+// M3 lane 6 r249 (fast with 0xdaaa0, 0xdae60, 0xdb760 MATCH unless said; control 420). Allocator ledger re-read: the
+// region index 58 = entry block +34 (one reference among 17 values, the owner and accumulator parameters and the
+// constants 0, NONE, 0xffff and 4 among them), the 0xa8360 block +16 (8 values), the state update +16 (8 values), -8;
+// the permutation pointer 66 = entry +136 (four references), +16 at the update, -308 over 83 blocks. The index passes
+// it (the tie goes to the index) with three more values referenced in the 0xa8360 block, or two fewer in the entry
+// block; the update block adds to both alike. Forms: the state update as pointer arithmetic (`+ region_index` then
+// `->`) 420; the region and permutation pointers as `+` arithmetic 420; the permutation pointer to const 420; the
+// update through the existing word_flags_set 420 (same code each); the parameter read directly for the region (no
+// pointer to it) 510 at 1868 B, with 0xdaaa0 49, 0xdae60 48, 0xdb760 9 (the convention changes). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Allocator ledger: the entry block
+// references 17 candidates, four of them the object lookup (the index, the datum offset, the address and the pointer);
+// each candidate fewer there costs the permutation pointer 8 (four references) and the region index 2, so two fewer
+// would let the index win EBP. LEAD (a declaration move, match-only): the object pointer defined just ahead of the
+// region-state update instead of at entry 343 (1868 B, first +0x0: the entry block drops to 13 candidates, the index
+// ranks 63 against the pointer's 41 and both take retail's EBP/EBX through the tail; left: retail computes the object
+// and its datum offset at entry, and the scratch rotation of the later blocks). Forms: the update indexed through the
+// region reference 420; with the 0xa8360 argument through it too 420 (same code each); the first notification through
+// `object` 540 (1852 B); the second notification through `object` 533 (1852 B); the object pointer defined after the
+// region and permutation pointers at entry 462; on the 343 lead the permutation pointer in one expression 549 (1880 B),
+// the late object pointer declared `*const` 343 (same code); the object pointer defined just ahead of the mode block
+// 462. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Register-masked reading: retail's
+// constant 1 for the destroyed-permutation bit is an uncoloured candidate (stored into the dead region-index home and
+// reloaded for the shift), so its later uses are immediates (`push 1`, `or [eax+0x30], 1`), where ours colours a
+// constant-1 web in EDI from the 0x20000 test on; the first child walk's head is also aligned here (a jump over a
+// filler) where retail falls through. Forms: the seat event zeroed by `= {}` 420; the first walk's seat pointer and
+// reads through const 420; the seat scan's seats pointer read ahead of the count 460 (1880 B); the child walk's unit
+// definition pointer to const 420; that walk's seat as the typed element address of the seat array 420 (same code
+// each but the third). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -3009,7 +3022,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 			s_unit_definition *definition = (s_unit_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 			s_unit_child_iterator iterator;
 
-			function_d0590(&iterator, object_index);
+			function_d0590(object_index, &iterator);
 			while (function_d05c0(&iterator))
 			{
 				if (iterator.seat_index != NONE)
@@ -3220,18 +3233,18 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		s_unit_definition *definition = (s_unit_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 		long seat_count = definition->unit.seats.count;
 		long seat_index;
-		byte *seat = (byte *)definition->unit.seats.address;
+		s_unit_seat_definition const *seats = (s_unit_seat_definition const *)definition->unit.seats.address;
 
-		for (seat_index = 0; seat_index < seat_count; seat_index++, seat += 0xb0)
+		for (seat_index = 0; seat_index < seat_count; ++seat_index)
 		{
-			if (*(string_handle *)(seat + 4) == seat_name)
+			if (seats[seat_index].label == seat_name)
 				break;
 		}
 		if (seat_index != seat_count)
 		{
 			s_unit_child_iterator iterator;
 
-			function_d0590(&iterator, object_index);
+			function_d0590(object_index, &iterator);
 			while (function_d05c0(&iterator))
 			{
 				if (iterator.seat_index == seat_index)
@@ -3287,9 +3300,41 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 	return (upper - lower) * random + lower;
 }
 
+/* whether two teams are enemies in the campaign's allegiance table (the
+   campaign arm of function_1df560, 0x1df560) */
+PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
+{
+	bool result = true;
+
+	if (team_a >= 0 && team_a < 16 && team_b >= 0 && team_b < 16)
+		result = !function_0bfe60((dword const *)((byte *)g_4f55ec + 0xc4), team_a * 16 + team_b);
+	return result;
+}
+
 /* the damage a damage event does to an object before armor: a random
    amount between the definition's bounds, scaled by the event, the owner's
    AI and the game engine; sets *friendly when the team scale applies */
+// MATCH (was 5): one `return damage` with both paths scaling the damage in place, and the allegiance test through the
+// inline two-team predicate above. Retail's two cold exits are copies of that one return: the back end gives every
+// branch into a short return block its own copy of it, in the order of the block's predecessor list (read in the
+// compiler). With the enemy flag tested in this body the not-enemy copy comes first (the 5 of the body before, and
+// of this single-return body with the flag written out); with the test inside the predicate the no-team and state
+// branches come first and the not-enemy stack reload is the last block, as in retail.
+// MiniMax B (11-20): no new form, no lower score (5): the two cold exits keep this build's order (the stack reload
+// before the xmm1 copy) where retail copies xmm1 first and lets the stack reload fall into the shared epilogue; the
+// no-team exit written as an early return (`team == NONE || state != 1`) measures 5 and lays the blocks out the same
+// way, so the source order of the two returns does not decide the block order.
+// MiniMax B (11-19): no new form kept, no lower score (5): this round tried the two early-return spellings of the
+// team test - the team test as an early return, and both tests as early returns with a braced enemy block - and both
+// compile to the same bytes and leave the same order of the two cold exits, so that order is the scheduler's and not
+// the source's; four more spellings measured the same way - the not-enemy return hoisted ahead of the enemy path (60),
+// the outer test inverted with an else (5), the range test with an else arm that reaches the enemy path twice (70) and
+// the inner damage return dropped so the two exits merge (24) - and a permuter run with annealing over the body (127
+// tries in 1206 s, no confirming build) found nothing below the five either. The aligned listing pins the whole
+// difference on the block layout: the frame (8 bytes, damage at [esp+8], the flag byte at [esp+7]), the values in both
+// cold blocks (the xmm1 copy and the stack reload) and the bool store already agree, and what is left is three branch
+// displacements plus the pair of cold return blocks in the other order (this build lays the stack reload out first,
+// retail the xmm1 copy); the file was restored to the body that scores 5.
 // MiniMax C (11-15): no new form, no lower score (5): the two cold exits keep this build's order (the stack reload before the xmm1 copy) where retail copies first, and inverting the two exits in the source compiles to the same bytes.
 // MiniMax G (11-14): no new form, no lower score (5): the two cold exits keep this build's order (the stack reload
 // before the xmm1 copy) where retail copies first; the no-team case as an early return, the team test as an early
@@ -3351,7 +3396,10 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 // MiniMax R (11-16): no new form, no lower score (5): only the order of the two final "return damage" blocks still differs
 // (retail puts the no-team return before the not-enemy one, this build the reverse); the early-return form of the team test
 // compiles to the same bytes and the same order, so the two blocks' physical order is the scheduler's.
-// score 5 (was 108): only the order of the two final "return damage" blocks differs (retail
+// MiniMax E (11-20): no new form, no lower score (5): the two cold exits keep this build's order (the stack reload
+// before the xmm1 copy) where retail copies xmm1 first; the outer return written as an early return for the team test
+// compiles to the same bytes and the same order.
+// Earlier (5, was 108): only the order of the two final "return damage" blocks differs (retail
 // puts the no-team return before the not-enemy one, ours the reverse). Tried: three early returns
 // (16), a goto to one shared return (24), a flat team/state test (5, same order), separate team and
 // state tests (28)
@@ -3375,6 +3423,53 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 // same order or score worse), so the difference is the compiler's block layout; a permuter run over this body
 // (30 tries, 305 s) found nothing below the five.
 // MiniMax R (11-17): no new form, no lower score (5): the two cold returns still hold this build's order (the stack reload before the xmm1 copy) where retail copies xmm1 first, and the source order of the two returns does not decide it (an early return, an explicit else and a merged tail all keep the order or score worse).
+// MiniMax E (11-19): no new form, no lower score (5): the two cold exits keep this build's order (the stack reload
+// before the xmm1 copy) where retail copies xmm1 first; four return shapes were measured (an early return for the
+// not-enemy case 16, the enemy test with an else return 5, a merged single return 24, and the outer return in an else
+// of the team test 5 with byte-identical code), so the order of the two returns does not decide the block order.
+// M3 lane 14 r150 (h2m fast; control 5). Reading: every two-return spelling compiles to one layout, because returns
+// that sit out of line come out in the reverse order of their tests, so the no-team exit (tested first) is always the
+// last block and falls into the shared epilogue; retail has the not-enemy exit there. New forms: the enemy arm setting a
+// `result` and falling through to `return result` with the not-enemy return in its else arm 5 (same bytes); the three
+// tests as one early return through a new inline enemy predicate 24 forced inline (the single-return code below; 217 at
+// 432 B as a plain inline, which stays a call); the not-enemy case as one `&&` early return with no flag 59 (that return
+// stays in line ahead of the enemy code). The single final return (listed 24, 492 B) read in full: it is retail's code
+// row for row except that the damage reload into xmm1 sits right after the allegiance call, ahead of the flag test, and
+// serves both the enemy arm and the one exit, where retail reloads it at the top of the enemy arm and gives the
+// not-enemy edge its own stack-reload exit after the xmm1 exit; on it the product written damage first 24 (same code),
+// a named scale with the flag store ahead of the product 26. Diagnostic, restored (it repeats a test): the not-enemy
+// early return written `team == NONE || !enemy` after the no-team early return 5 (same bytes: both exits then sit out
+// of line, still the stack reload first). Re-measured: the no-team return in an else arm 5, one combined early return
+// 5 (both the same bytes), two separate early returns 28, both cases as early returns with the enemy code last 16, the
+// enemy arm scaling the damage in place 32.
+// M3 lane 14 r151 (fast screen with 0xdb210/0xd8cb0; control 5). Reading (allocator and block trace): no single forced
+// register decision gives retail's layout; on the single-final-return form (24) the best forced split of the damage
+// value (kept in its stack home across the allegiance test) reaches 17 and leaves the no-team exit merged into the
+// enemy arm's epilogue, and on this body the best forced decision is the same 17, so the order of the two cold exits is
+// block placement, not register choice. New forms: the team and state tests nested, each with an else arm returning
+// the damage 5 (same bytes); the enemy arm storing the flag first and returning the product directly 10; the product
+// written damage first 5 (same bytes); diagnostics: the final return given a different value with the no-team return
+// in an else arm, or as an early return, 142 each (511 B: the exits then differ in value, retail's order still not
+// reached). Re-measured: both cases as early returns 16, the no-team early return with the state test in place 5, the
+// single final return 24.
+// M3 lane 3 r320 (h2m fast; control 5): the not-enemy case as an early return re-measured 16 (retail's exit order, but
+// the enemy arm then sits out of line and the not-enemy return falls through); `enemy = !(team >= 0 && team < 16 &&
+// 0xbfe60(...))` 74 (487 B); the enemy arm storing the flag first and returning the product 10; the team read into a
+// long 155 (492 B); explicit else arms for both damage returns 5; the range test held in a named bool 5.
+// M3 lane 7 r240 (fast screen; control 5). Retail's engine-path `jp` lands in the epilogue of the last exit block (the
+// not-enemy stack reload in retail, the no-team xmm1 copy here), so the question is which return block falls into that
+// shared epilogue. Forms: the engine test negated with the team logic in its arm and the engine scaling last 51 (the
+// team code then comes first, its exits still not-enemy first); the zero-scale store arm with its own return 5; the
+// state read into a `long mode` local (0x20f040's spelling) 5; a positive ally flag tested false 74 (487 B); the team
+// logic in an explicit else of the engine test 5.
+// M3 lane 4 r273 (fast screen with 0xdb210 and 0xd8cb0; control 5): the enemy flag as one ternary 66 (491 B); the
+// allegiance call tested `== false` 5; its result named first and negated 5; the no-team return as the team test's
+// else arm with the not-enemy path falling to the final return 5; the team read inside the test's block (the test on
+// the field) 5. All but the ternary give the same bytes. Body unchanged.
+// M3 lane 1 r182 (fast screen with 0xdb210 and 0xd8cb0; control 5): the team test as `!(team == NONE || state != 1)` 5
+// (same bytes); the team and state tests nested with no else arm and one final return 24 (492 B); the allegiance bit
+// named first as 0x1df560 does (`long bit = team * 16 + 1;`) 5 (same bytes); the 0xd7ae0 result named ahead of the
+// 0x15dec0 call 5 (same bytes); the range test as `team <= 15` 7 (`jg` for `jge`). Body unchanged.
 // @retail 0xd9b60
 real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_index, bool *friendly)
 {
@@ -3414,29 +3509,20 @@ real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_ind
 	if (g_55e4d0[g_4e9ae8->engine_index])
 	{
 		real scale = function_15dec0(data->owner.player_index, function_d7ae0(object_index));
-		real scaled = scale * damage;
 
+		damage = scale * damage;
 		if (scale == 0.0f)
 			data->in_unknown_radius = false;
-		return scaled;
 	}
-
-	short team = data->owner.team;
-
-	if (team != NONE && g_4e6948->state == 1)
+	else
 	{
-		bool enemy = true;
+		short team = data->owner.team;
 
-		if (team >= 0 && team < 16)
-			enemy = !function_0bfe60((dword const *)((byte *)g_4f55ec + 0xc4), team * 16 + 1);
-		if (enemy)
+		if (team != NONE && g_4e6948->state == 1 && damage_teams_hostile(team, 1))
 		{
-			real result = function_1e9700(0) * damage;
-
+			damage = function_1e9700(0) * damage;
 			*friendly = true;
-			return result;
 		}
-		return damage;
 	}
 	return damage;
 }
@@ -3741,7 +3827,18 @@ enum
 
 /* damages an object's regions through the model's damage markers within
    the damage's radius and cone, then its attached children the same way */
-// score 203 (was 215): the code is the same instruction for instruction except for the material block: retail
+// MATCH (1272 B). The cause is the one m3 lane 4 found at r235 (note below): retail hands 0x188690 its material index
+// as a two-byte aggregate by value. Applied here with the material type include/impacts.h already has, c_type_47f957,
+// in place of the held patch's block index wrapper: 0x188690's parameter, this record's +0x7c, the info's shield
+// material, src/projectiles.cpp's copy of the +0x7c field and src/unknown_184250.cpp's material entry have that type,
+// 0xcf040 constructs it at its call, and the marker name is read into a local ahead of the 0xb8d30 call (without that
+// local 115, as r235 measured). The type's constructor sets NONE, so declaring a `s_type_1e6529` now emits the store
+// that the seven `... = NONE;` lines ahead of the 0xd6660 calls stood for (0xdbfb0, 0xd9e70, 0xdc0a0, 0xfc330 twice,
+// 0xfaa60 twice); those lines are removed. With them kept as `.m_index = NONE;` this function matches too.
+// Measured outside the lanes on r1040 (full build, stand-in SDK headers): this function 203 -> 0 and no other
+// function moves (0x188690, 0xcf040, 0x184060, 0xd9020, 0xd6660, 0xdbfb0, 0xd9e70 and 0xdc0a0 still match; 0xd9110,
+// 0xd7b80, 0xfc330 and 0xfaa60 keep their scores).
+// Earlier at 203 (was 215): the code is the same instruction for instruction except for the material block: retail
 // loads data->unknown7c again (`xor ecx, ecx; mov cx, [esi + 0x7c]`) for each function_188690 call, while ours
 // keeps the first load (the inlined global_material_get's argument) in di across both calls, which makes the
 // function 16 bytes shorter and shifts the loop padding after it. Tried: a short local for the material index in
@@ -3749,18 +3846,54 @@ enum
 // (203), the multiplier in a local or `amount *=` (203), calling function_188690 for the check too (259, not
 // inlined), the check's result in a local (203); `scale = 1` as the initial value with the PIN inside the if
 // (270), PIN as a ternary (216), the PIN's lower/upper tests as statements (216).
+// Friendly output second 203, material field pointer/reference 203/203, named armor groups 213.
+// Conditional adjustment 203, separate adjusted amount 213, shared point difference 209, named model index 330.
+// NOT kept: the material index remains in DI through both lookups, and naming the model index shifts the object spill.
+// m3 lane 4 r235: HELD then (applied since with another wrapper type, see MATCH above), build/r235/held-d82e0.patch: MATCH, fast and plain, and nothing else moves
+// among the 234 functions of the five edited files (0xcf040, 0x184060, 0x188690 and 0xd9020 still match, 0xd9110 8,
+// 0xfaa60 1160). Cause: retail hands 0x188690 its material index as a two-byte aggregate by value. Each call copies the
+// field afresh (`xor r, r; mov r16, [esi + 0x7c]; push r`, never shared with the inlined test's load), 0x188690 keeps it
+// on the stack and reads the whole slot, and 0xcf040 pushes its local's dword. The patch gives 0x188690's parameter and
+// the fields passed to it (this record's +0x7c, the info's shield material, one field in each of the other two callers'
+// files) the index wrapper type of 0x188690's own file, moved to include/impacts.h, and names the marker name here
+// (`long marker_name = *(long *)entry;` ahead of the 0xb8d30 call, a one-use local that the match keeps). Held because
+// 0xcf040's call line, inside a contributor's body, has to construct the wrapper explicitly: left to the implicit
+// conversion it loses its match (236, a frame temporary). Tried on the way (fast): `inline` on 0x188690's definition 376
+// (expanded at every site, 0xd9110 191); the wrapper parameter with the short wrapped at each call 198 (frame
+// temporaries, 0xd9110 171); 0x188690 kept out of line and opaque 203 (same code, diagnostic); the field passed as a
+// wrapper-typed lvalue 115 at 1272 bytes (the material block is retail's, scratch registers left). On that 115 form: the
+// 0xd9b60 parameters as (data, friendly, definition, object_index) 115; one, two or three redundant paren pairs 115
+// each; the region lookup as an inline accessor 115 (short parameter) or 306 (long); no region_index local 115; the
+// region as a ternary 250; in the share loop a short local for the test 115, for the test and the call 98, a long local
+// for the call 98, the count on the left of the test 115; the named marker name MATCH. Without the wrapper parameter
+// the named marker name alone 193 (not kept); 0x188690 called through a pointer cast to the wrapper-parameter type
+// matches this function but pins 0x188690's convention (0x188690 23, 0xcf040 7, 0x184060 123, 0xd9110 167).
+// m3 lane 6 r221 (H2M fast): the held wrapper form re-applied, still MATCH. With an `operator short() const` added to the
+// wrapper, contributor 0xd9020 needs no text change and the plain stores keep main's text (0xd82e0 MATCH, every matched
+// neighbour as before), but 0xcf040's call line still needs the explicit construction: an implicit conversion of a
+// by-value class-type argument builds a frame temporary (0xcf040 236, also with the constructor taking long), and a
+// user-declared copy constructor changes the passing (0xd82e0 237, 0x184060 115, 0xd9110 162). HELD patch:
+// build/r221/held-d82e0.patch (m3-lane6 worktree). On main's body: the material index bound by `short const &` for the
+// test and both calls 203.
+// M3 lane 14 r138 (fast; control 203): still BLOCKED-BY 0xcf040 (the held wrapper-parameter patch needs its call line,
+// in a contributor's body). Retail's other callers support the aggregate reading: 0x184060 and 0xd9110 load the field
+// fresh (`xor ecx, ecx; mov cx, [..]; push ecx`, which our matched 0x184060 gives with the short parameter), and 0xcf040
+// stores a word into a stack slot and pushes the slot's whole dword, so an unsigned 16-bit parameter would not explain
+// it. Tried in this file only: the two handles named (+0x14 first) 213; one element lookup for both handles 224 (1240 B,
+// one call); the index in a long local cast back to short at the test and both calls 203; `amount * d5bc0(..)` 203; the
+// material test as `!= NULL` 203.
 // @retail 0xd82e0
 void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_index, s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	byte *object_definition = g_4e3b44[object->tag_index & 0xffff].bytes;
+	s_object_definition *object_definition = (s_object_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
 	s_damage_definition *jpt = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	s_damage_effect_definition *definition = (s_damage_effect_definition *)((byte *)jpt + 0x10);
 
-	if (info && *(long *)(object_definition + 0x38) != NONE)
+	if (info && object_definition->model_tag_index != NONE)
 	{
-		byte *model = g_4e3b44[*(long *)(object_definition + 0x38) & 0xffff].bytes;
+		byte *model = g_4e3b44[object_definition->model_tag_index & 0xffff].bytes;
 		long marker_count = 0;
 		byte marker_indices[k_maximum_damage_markers];
 		real marker_scales[k_maximum_damage_markers];
@@ -3778,7 +3911,9 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 
 			s_object_marker marker;
 
-			if (function_b8d30(object_index, *(long *)entry, &marker, 1, false) == 1)
+			long marker_name = *(long *)entry;
+
+			if (function_b8d30(object_index, marker_name, &marker, 1, false) == 1)
 			{
 				vector3f direction;
 
@@ -3814,7 +3949,7 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 			bool friendly = false;
 			real amount = function_d9b60(data, (byte const *)definition, object_index, &friendly);
 
-			if (global_material_get(data->unknown7c))
+			if (global_material_get(data->unknown7c.m_index))
 			{
 				amount = function_d5bc0(definition->damage_group, definition->damage_group_b,
 					*(string_handle *)((byte *)function_188690(data->unknown7c) + 0x10),
@@ -3878,33 +4013,19 @@ enum
 	k_maximum_damage_parents = 16
 };
 
-/* the damage info of an object's model (as 0xd5b60), which retail writes out inline in 0xd7b80's loop */
-PRIVATE inline s_damage_info *damage_object_model_info(long object_index, s_damage_object const *object)
-{
-	s_damage_info *info = NULL;
-
-	if (object_index != NONE)
-	{
-		byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
-		long model_index = *(long *)(definition + 0x38);
-
-		if (model_index != NONE)
-		{
-			byte *model = g_4e3b44[model_index & 0xffff].bytes;
-
-			if (*(long *)(model + 0x60) > 0)
-				info = *(s_damage_info **)(model + 0x64);
-		}
-	}
-	return info;
-}
-
 /* damages an object, and the objects it rides in: for each, the shield
    first, then the body and regions, then the aftermath */
-// score 470 (was 661): close to retail's size (1907 bytes, retail 1880); what is left is the frame layout
-// (retail's bools sit at esp+0x13..0x17, then object, i, definition, info; ours orders them differently and
-// keeps region_absorbs in memory where retail holds it in bl), registers (retail's object_count is in edi, ours
-// esi) and the position of the 0xd5b60 call. Done: shield/body children flags were swapped (retail: body from
+// score 309 (was 309; 371 before m3 lane 4 r248): the loop's frame homes and ESI/EDI roles are retail's (1885 bytes for 1880); left: the reported
+// block's shield material (retail reads the accumulator's info field there, ours the info local, which then stays live
+// in EDI), the head (the count in ESI where retail has EDI, `add ecx, 0x10` for retail's `lea ecx, [eax + 0x10]`, the
+// store order of the child flags and of friendly), the loop's first index (`dec esi` for `lea eax, [edi - 1]`), the
+// kill block's object pointer (ESI, retail EBX, so info is reloaded after it), and scratch rotations in the inlined info
+// lookup, the team block and the accumulator's three node fields. Earlier (371): The 0xf4 frame agrees. The 1893-byte
+// body exceeds retail's 1880 bytes, and the flag homes
+// and ESI/EDI assignments differ. Earlier scores were 470 and 661, with 470 at 1907 bytes.
+// Retail's bools sit at esp+0x13..0x17, then object, i, definition, info. This build orders them differently and
+// keeps region_absorbs in memory where retail holds it in bl. Retail holds object_count in EDI and this build holds it in ESI.
+// The position of the 0xd5b60 call also differed earlier. Done: shield/body children flags were swapped (retail: body from
 // info bit 4, shield from bit 6); the loop's walk of 0xd5b60 is damage_object_model_info (retail inlines it
 // there but calls it at the first use). Retail calls 0xd5b60 after the parent walk, but there the link-time
 // inliner inlines it (1986 bytes, 661); called before the walk it stays a call (544, 470 with the original
@@ -3913,21 +4034,164 @@ PRIVATE inline s_damage_info *damage_object_model_info(long object_index, s_dama
 // 544 tree (but it shares the tag lookup, which retail recomputes); i/object/info hoisted to function scope
 // 544; body/shield declared in the other order 544; the damage-info walk taking the datum index instead of
 // the object 666.
+// Stand-in image 552 -> 371: the parent walk is a while loop, so the function_d5b60 call behind it stays a call as in
+// retail (0xd7c2b; a for loop there raises the site's static frequency and LTCG inlines it); the pass loop keeps the
+// current object index in a local and calls function_d5b60, which LTCG inlines there.
+// M3 lane 12 r168 (h2m fast with 0xdb210 MATCH; control 371 at 1893 B). Frame read from the listing: retail keeps the five
+// bools at frame +3..+7 (body, friendly, reported, shield children, then the region flag), then object +8, the loop index
+// +0xc, definition +0x10, info +0x14; ours puts the loop index at +0 below the bools. In the loop the two bodies read the
+// same variables in the same order except for two extra reloads in ours (the index after the side-effect block, whose
+// team call takes its second argument in SI, and info after the kill block): retail keeps the index in EDI and info in
+// ESI, ours the other way round, so the index gets one more reference and sorts first. Tried: the reported block's
+// shield material read through the accumulator's info field (retail reads [accumulator+4] there) 365 (1890 B; info and
+// definition then take retail's homes; a gain under 8, not kept); on it the loop as `for (i = object_count; --i >= 0;)`
+// 365, `long i = object_count; while (i-- > 0)` 505 (1895 B), the test written `i > NONE` 368 (1893 B), the friendly flag
+// declared ahead of the definition 364 (a moved declaration), `kill = true;` ahead of the hit byte's store 363 (statement
+// order; match-only). Retail also computes the first index into EAX with `lea eax, [edi - 1]` where ours decrements the
+// count's register in place. All restored.
+// M3 lane 14 r138 (fast; control 371). Frame read push-normalised (F = locals base): retail packs body, friendly,
+// reported, shield, region_absorbs at F+3..F+7, then object F+8, i F+0xc, definition F+0x10, info F+0x14; ours has i at
+// F+0, a 3-byte hole, the five flags at F+7..F+0xb (body, reported, region_absorbs, friendly, shield), object F+0xc, info
+// F+0x10, definition F+0x14 (damage, count and datum offset agree). Registers: after the team test retail reloads i into
+// EDI and the object into ESI (then the datum pointer in ESI, i kept across 0x1df560's ESI argument); ours swaps them,
+// so i is reloaded once more and info goes to EDI. Tried: `i < object_count - 1` 380 (1888 B); the owner stores through
+// `object` instead of a second lookup 405 (1885 B); info looked up ahead of the object 522 (1913 B); region_absorbs
+// declared at function scope 371 (same code); `objects[i]` at every use with no current_index local 525 (1920 B); i
+// declared at function scope 371 (same code). Diagnostics (behaviour changes, reverted): one or two fewer i references
+// 404/462 with i still at F+0 (the layout is not a near tie on i's count); one extra object reference 501.
+// Typed object model field 371 (kept). Region absorption from the tests 391, explicit range arms 394, passing
+// predicate 392, short region selector 455, renamed parent slot and pass object 371, child/absorption names 371,
+// conditional model index 371, and model index inside the info arm 371. NOT kept: all other forms tie or raise
+// the score and leave the first flag home.
+// Completed count at the join 400, count after link 371, shared original-target test 547, report status first 498,
+// reverse while 371, shared masked slot 534, shared owner team 371, and child permissions from the info result 482.
+// NOT kept: The count-after-link, reverse while and shared team forms tie and the rest regress. The flag homes remain.
+// m3 lane 4 r248 (fast, plain confirmed): the side-effect block's datum local dropped, its type and object read through
+// the pool at each use as the db210 test below does, 371 -> 309 (1885 B): kept (the object through DAMAGE_OBJECT or the
+// pool cast is the same code). With it the reported block's shield material read through the accumulator's info field
+// (retail's `[accumulator + 4]` read there; the d8cb0 and db210 tests already read that field) 297 (1882 B): not kept,
+// it mixes the field and the info local (match-only). Alone that info-field read 365; with the datum local kept and
+// only the object re-read 297. On 297: the info lookup after the definition lookup
+// 376; the child flags declared body first 295; `for (i = object_count; --i >= 0;)` 297; `kill = true;` ahead of the
+// hit byte's store 295; both 293; with them `friendly` declared ahead of the definition 291; the definition through a
+// named tag pointer plus 0x10 (as 0xd82e0 writes it) 293, with friendly first 291; `object_count` declared first 300;
+// the accumulator's direction field typed as a vector pointer 291 (same code). Orders not kept (match-only).
+// M3 lane 2 r138 (h2m fast; control 309, aligned 92, registers masked 35, registers and frame slots masked 13): the
+// definition through a named damage-tag pointer plus 0x10 on this body 309 (same code); the kill block's two vitality
+// stores through the owner-store pointer 404 (1890 B); `for (i = object_count; --i >= 0;)` with the parent test
+// `i < object_count - 1` 304 (1884 B, aligned 136); the pending team event named once for the test and the call 309
+// (same code); the victim's player index named once for the test and the call 471 (1894 B). Body unchanged.
+// M3 lane 2 r140 (h2m fast; control 309, aligned 92, registers masked 42): the three node fields as ternaries on
+// `i == 0` 469 (1898 B); `kill` declared at the top of the pass 309; the pass's report declared there 309; the team
+// event test as two nested ifs 309 (all three the same code); the node fields stored in the record's order (0c, 10,
+// 14) in both arms 369 (1881 B: a positional rise, but the node block is then retail's, its shared `mov [esp+0x44],
+// eax` tail included). Lead (match-only parts): that order with the accumulator-field shield read 286 (1880 B), with
+// the body flag declared first and `kill = true` ahead of the hit byte 285, with friendly ahead of the definition 283
+// (aligned 45, registers masked 10: the frame is retail's; left are the head count ESI for EDI with its `dec`, the
+// event word in BX for AX, and the info reload after the kill block). On 283: the definition through a named tag
+// pointer 283; `i < object_count - 1` 466; `for (i = object_count; --i >= 0;)` 283; an `if (0 < object_count)` guard
+// 283 (1882 B, not folded); the event word or the victim index named 283 (the same colouring). Body unchanged.
+// m3 lane 4 r251 (H2M_FAST with 0xdb210 and 0xd8cb0, both MATCH; control 309): the five flag locals renamed to sort
+// first or last 309 (same code: names do not order these bool homes); the tag named and the definition formed as `jpt +
+// 0x10` 309 (same code; retail's `lea ecx, [eax + 0x10]` head is not that); the team identifier read once into a named
+// short for the test and the call 309 (same code); `reported` declared first 489; the parents array declared first 309
+// (same code); r248's match-only forms together (the shield material through the accumulator's info field, body flag
+// first, friendly ahead of a named tag pointer, `kill = true;` first) 291 at 1882 B, with all five flag homes and the
+// info/definition homes as retail; left there: the tag load in ECX + add (retail EAX + lea) and the count in ESI
+// (retail EDI, its first index `lea eax, [edi - 1]` so the count is not decremented in place).
+// M3 lane 14 r150 (h2m fast with 0xd9b60/0xdb210/0xd8cb0; control 309 at 1885 B for retail's 1880, aligned 92; 371 before
+// r248). The aligned rows fall into: the five
+// flag homes and the info/definition homes (declaration orders, match-only above); the head's tag load (ECX + add for
+// EAX + lea); the count's register (ours ESI, saved in the prologue, with EDI saved at the loop; retail EDI, with ESI
+// saved at the loop) and the pass index's first value (`dec esi` + `js` on the count's own register; retail `lea eax,
+// [edi - 1]`, `test eax, eax`, `jl`, the count's register left alone); the team event block (event word BX for AX, so
+// the victim's index loads straight into EAX where retail loads EDX and copies it at the call); the node fields' last
+// store (ECX for EAX, so the two arms' tails do not merge); the kill block's object (ESI, evicting info, which is then
+// reloaded; retail EBX, the dead kill flag's register, with info kept in ESI across the two calls); the reported
+// block's info read; scratch rotations in the object-definition lookup and the tail. Reading: in retail the count and
+// info keep their registers past the point where ours ends them (the count across the pass index's first value, info
+// across the kill block), and each time ours then takes ESI where retail takes the next register. Tried for the
+// count: `for (long i = object_count; i-- > 0;)` 499 (1890 B: the count is tested and the decrement moves to the loop
+// top), as a while loop 499 (same code); one function-scope variable for the parent walk and the pass index 309 (same
+// code); the single-object arm's two stores swapped 310; the walk as a for loop 610 (1944 B: 0xd5b60 is then
+// expanded at its first call); the walk's store and increment as two statements, or with the increment after the
+// parent read, 309 / 309 (same code). Diagnostic, restored: a read of the count at the top of the pass 506 (1899 B: it
+// reads the count's home and the head is unchanged, so a later read does not keep the register). For the team event
+// block: the victim's player index named in a nested test for the test and the call 309, with the event word named
+// too 309 (both the same code).
+// M3 lane 14 r151 (fast screen with 0xd9b60/0xdb210/0xd8cb0; plain confirmed with all of this file): KEPT the reported
+// block's shield material read through the accumulator's info field 309 -> 297 (1882 B, aligned rows 92 -> 53): retail
+// reads [accumulator+4] there while it holds info in a register, so the source read the field (the block's other info
+// reads stay on the local, as retail's). Reading (frame trace, replayed): the five flags all have 3 references, so their
+// order comes from the frame's density sort with the middle pivot; retail's flag order and its definition-below-info
+// dword order follow from one more late reference to the definition or one fewer early one to the inlined info result.
+// The event block: the event word (3 references) ranks below the victim's player index (56 against 38), which takes EAX
+// for the call first, so the word gets EBX; forcing either rank alone makes the body worse (392/412), as does forcing
+// the count into EDI only part way (274 on the 283 lead). On 297: the definition through a named tag pointer 297; the
+// pass index declared ahead of its `for` 297; the victim index named in a nested test 297; the event test split in two
+// nested ifs 297 (all the same code); the kill block writing through the owner-store pointer 400 (1887 B). The r140 lead
+// parts re-measured on this body: all of them 283 (1880 B), the node stores in record order alone 286 (match-only).
+// The first flag stores still use different slots. Parent append through end pointer with count 522;
+// counted append with an exclusive/current reverse cursor 473/532; pointer append with those cursors
+// 448/503; derive the last index from count 304; accumulate the last valid index 267; derive it from
+// the end pointer 510. NOT kept: 304 gains five at retail length. The 267 form also reaches retail
+// length, but starts at NONE and increments before the store. Retail counts from zero after the store.
+// The initial child-permission homes and the parent count register still differ. NOT kept: the chained
+// defaults gain one, the separate range test loses one at 1883 bytes, and other forms tie or regress.
+// chained child defaults 308; single child flags word 309; native child permission masks 309; shared
+// primary pass Boolean 540; nested damage-report admission 309; late absorption initialization 449;
+// separate region span and flag tests 310; separate shield-and-body gate 309.
+// Clear permissions on exclusion 493, explicit defaults in no-info arm 352,
+// snapshot of flags used at the two child gates 538, selected flags then both
+// permissions 355, defaults at info lookup 457, counted single-target append 309,
+// combined event mask 473, rolling damage initialized first 484.
+// NOT kept: the counted append ties and the rolling damage form only fixes length.
+// The child-permission homes and parent count register still differ.
+// GB15 (fast with 0xd9b60/0xdb210/0xd8cb0; control 309 at 1885/1880 B, +0x21, fr=0xf4; 14 trials, body unchanged):
+// consistent accumulator.field_4_2-> replacing all info-> after assignment / in damage block / after 0xd9110: 324 each
+// (1883 B, fixes all 5 flag homes and definition/info homes, but 0xd8119 reads [eax] where retail reads [esi]); + body
+// first 322 (+0x32), + record-order node stores 399 (1880 B), + all retail orders 396 (1880 B, +0x32), + while loop 324,
+// + i > NONE 329. Dropping `current` (DAMAGE_OBJECT at owner stores) 466 (1902 B, naturally recovers retail's `lea eax,
+// [reg - 1]; test eax, eax; jl` loop head), + consistent accumulator.field_4_2-> 462. `kill` after owner stores 396
+// (1888 B, al 221); `(bool)` cast on kill 309; named `damage_tag` local 309; `if/do-while` parent walk 309 (all same code).
+// GB28 (fast with 0xd9b60/0xdb210/0xd8cb0, 0xdb210/0xd8cb0 MATCH; control 309 at 1885/1880 B, +0x21; 13 trials, body unchanged):
+// accumulator.field_4_2-> in pre-damage block only 309, + reported shield_material 297 (1882 B, al 179, mk 22; mixed read, match-only),
+// + retail orders 283 (1880 B, +0x32, mk 15: lines after kill block through tail exact, leaving only def lea, count EDI/lea, d5b60/obj_def
+// scratch, event AX/BX and kill EBX/ESI); const member-address definition 309; inline tag_get 309; 2-use owner_player local 312 (nested 309);
+// direct DAMAGE_OBJECT owner stores 466 (1902 B); forceinline set_owner 309; while reverse pass 309; prefix --i 309; short region_index 444;
+// event type via s_damage_object_datum 498.
+// M3 lane 2 r160 (fast screen with 0xd9b60 5, 0xdb210 and 0xd8cb0 MATCH each time; control 309 at 1885 B): the kill
+// block's two vitality stores through a block-local pointer from its own lookup 355 (1902 B); the event word read into a
+// named short ahead of the tests 309 (same code); the event block's type test through the pool datum 498 (1891 B); the
+// side-effect block's team read through `object` 340 (1880 B); that block's type test through `object` 279 (1885 B: not
+// kept, retail reads the pool datum's type byte there, at +3 of the entry it then takes the object from), both 373
+// (1867 B); the report call taking `objects[i]` 309 (same code). The r140 lead rebuilt (accumulator-field shield read,
+// node stores in record order, body flag first, friendly ahead of the definition, `kill = true` first): 283 at 1880 B.
+// On it four groups are left: the head's tag load (ECX with an in-place add; retail EAX then `lea ecx, [eax + 0x10]`),
+// the count (ESI; retail EDI, with the first index through `lea eax, [edi - 1]`), the scratch pair in the inlined info
+// lookup (ECX / EAX exchanged) and the event block (word in BX; retail AX, victim index in EDX). A forced-ranking search
+// on that lead lists eight register moves (2665 candidate decisions, none of the 24 tried lowers 283), so more than
+// three decisions still separate it from retail.
+// M3 lane GB r36 (14 fast trials with 0xd9b60 5, 0xdb210 and 0xd8cb0 MATCH; control 309 at 1885/1880 B, +0x21, fr=0xf4,
+// al=233, mk=21; body unchanged): object_definition before info 321 (1889 B), inside if (info) 406 (1880 B, fr=0xf0);
+// info after memset(&accumulator) 463; object_count > i + 1 311; i + 1 != object_count 310; if (object_count > 0) guard
+// 311; (word)data->unknown7e != 0xffff 310 (mk=20); nested event/info ifs 309/309; DAMAGE_OBJECT in kill block 370
+// (1914 B); definition_tag pointer local 309; object_count before objects[] 309; on r140's 283 lead: object_definition
+// first 294 (1882 B, mk=15), (word)unknown7e + guard 284 (1883 B, al=166, mk=10, 533/533 insns).
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
 {
-	s_damage_effect_definition *definition =
-		(s_damage_effect_definition *)(g_4e3b44[data->definition_index & 0xffff].bytes + 0x10);
 	bool shield_children = true;
 	bool body_children = true;
+	s_damage_effect_definition *definition =
+		(s_damage_effect_definition *)(g_4e3b44[data->definition_index & 0xffff].bytes + 0x10);
 	bool friendly = false;
 	real amount = function_d9b60(data, (byte const *)definition, object_index, &friendly);
 	real damage = amount;
 	long objects[k_maximum_damage_parents];
 	long object_count = 0;
 	bool reported = false;
-	s_damage_info *local_9127e6 = (s_damage_info *)function_d5b60(object_index);
 
 	if ((data->flags & 5) || (data->flags & 0x200))
 	{
@@ -3936,10 +4200,15 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 	}
 	else
 	{
-		for (long index = object_index; index != NONE; index = DAMAGE_OBJECT(index)->parent_object_index)
+		long index = object_index;
+		while (index != NONE)
+		{
 			objects[object_count++] = index;
+			index = DAMAGE_OBJECT(index)->parent_object_index;
+		}
 	}
 
+	s_damage_info *local_9127e6 = (s_damage_info *)function_d5b60(object_index);
 	if (local_9127e6)
 	{
 		body_children = !((local_9127e6->flags >> 4) & 1);
@@ -3948,9 +4217,10 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 
 	for (long i = object_count - 1; i >= 0; i--)
 	{
-		s_damage_object *object = DAMAGE_OBJECT(objects[i]);
-		s_damage_info *info = damage_object_model_info(objects[i], object);
-		byte *object_definition = g_4e3b44[object->tag_index & 0xffff].bytes;
+		long current_index = objects[i];
+		s_damage_object *object = DAMAGE_OBJECT(current_index);
+		s_damage_info *info = (s_damage_info *)function_d5b60(current_index);
+		s_object_definition *object_definition = (s_object_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 		s_damage_region_accumulator accumulator;
 
 		memset(&accumulator, 0, sizeof(accumulator));
@@ -3967,31 +4237,31 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 			data->unknown7e = NONE;
 		}
 
-		if (info && *(long *)(object_definition + 0x38) != NONE)
+		if (info && object_definition->model_tag_index != NONE)
 		{
-			byte *model = g_4e3b44[*(long *)(object_definition + 0x38) & 0xffff].bytes;
+			byte *model = g_4e3b44[object_definition->model_tag_index & 0xffff].bytes;
 			bool region_absorbs = false;
 
 			accumulator.field_4_2 = info;
 			if (node_index >= 0 && node_index < info->unknownc4)
 				accumulator.unknown08 = *(short *)(info->unknownc8 + node_index * 0x10);
-			if (objects[i] == object_index)
+			if (current_index == object_index)
 			{
-				if (region_entry_index != NONE)
+				if (region_entry_index == NONE)
 				{
-					byte *entry = *(byte **)(model + 0x5c) + region_entry_index * 0x14;
-
-					data->unknown7c = *(short *)(entry + 0x10);
-					accumulator.unknown00 = entry;
+					data->unknown7c.m_index = info->unknownce;
 				}
 				else
 				{
-					data->unknown7c = info->unknownce;
+					byte *entry = *(byte **)(model + 0x5c) + region_entry_index * 0x14;
+
+					data->unknown7c.m_index = *(short *)(entry + 0x10);
+					accumulator.unknown00 = entry;
 				}
 			}
 			else if (data->flags & 1)
 			{
-				data->unknown7c = info->unknownce;
+				data->unknown7c.m_index = info->unknownce;
 			}
 
 			if (i == 0)
@@ -4021,8 +4291,8 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 
 			if (damage > 0.0f || data->in_unknown_radius || data->unknown58 > 0.0f)
 			{
-				s_damage_object *current = DAMAGE_OBJECT(objects[i]);
 				bool kill = (data->flags >> 2) & 1;
+				s_damage_object *current = DAMAGE_OBJECT(current_index);
 
 				current->owner_object_index = data->owner.object_index;
 				current->owner_player_index = data->owner.player_index;
@@ -4036,12 +4306,11 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 				}
 
 				if (i == 0 && object->parent_object_index == NONE && !(data->flags & 0x200) &&
-					definition->side_effect == 2 && function_cc010(objects[i], &data->direction) &&
+					definition->side_effect == 2 && function_cc010(current_index, &data->direction) &&
 					!TEST_FIELD_BIT(object->damage_flags.unknown7))
 				{
-					s_damage_object_datum *datum = &((s_damage_object_datum *)g_4e0300->data)[objects[i] & 0xffff];
-
-					if (!((1 << datum->type) & 3) || function_1df560(data->owner.team, datum->object->team))
+					if (!((1 << ((s_damage_object_datum *)g_4e0300->data)[current_index & 0xffff].type) & 3) ||
+						function_1df560(data->owner.team, DAMAGE_OBJECT(current_index)->team))
 					{
 						*(byte *)&data->unknown84 = (*(byte *)&data->unknown84 & 0x3f) | 0x80;
 						kill = true;
@@ -4049,15 +4318,15 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 				}
 
 				if (i + 1 < object_count)
-					accumulator.damage = function_dc230(objects[i], objects[i + 1], data) * damage;
+					accumulator.damage = function_dc230(current_index, objects[i + 1], data) * damage;
 
 				if (!(info->flags & 0x80) && !TEST_FIELD_BIT(object->damage_flags.unknown14) && kill &&
 					!TEST_FIELD_BIT(object->damage_flags.body_depleted))
 				{
 					object->shield_vitality = 0.0f;
-					function_d6a70(objects[i]);
+					function_d6a70(current_index);
 					object->body_vitality = 0.0f;
-					function_d6800(objects[i], &data->owner, !((data->flags >> 7) & 1), false);
+					function_d6800(current_index, &data->owner, !((data->flags >> 7) & 1), false);
 					accumulator.flags |= 0x41;
 				}
 
@@ -4065,21 +4334,21 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 					object->maximum_shield_vitality > 0.0f)
 				{
 					if (i == 0 || shield_children && (info->flags & 1))
-						function_d9110(objects[i], definition, data, &accumulator);
+						function_d9110(current_index, definition, data, &accumulator);
 				}
 
 				if (g_4e6948->mode != 4 &&
-					((1 << ((s_damage_object_datum *)g_4e0300->data)[objects[i] & 0xffff].type) & 2) && i == 0 &&
+					((1 << ((s_damage_object_datum *)g_4e0300->data)[current_index & 0xffff].type) & 2) && i == 0 &&
 					accumulator.field_4_2 && (!(data->flags & 0x1000) || (info->flags & 0x100)))
 				{
-					function_db210(data, objects[i]);
+					function_db210(data, current_index);
 				}
 
 				if (!(definition->flags & 0x40) && (i == 0 || body_children && (accumulator.field_4_2->flags & 2)))
 				{
 					if ((data->flags & 1) || (data->flags & 0x100))
-						function_d82e0(data, accumulator.damage, objects[i], &accumulator);
-					function_d8cb0(objects[i], definition, data, &accumulator);
+						function_d82e0(data, accumulator.damage, current_index, &accumulator);
+					function_d8cb0(current_index, definition, data, &accumulator);
 				}
 
 				if (!reported &&
@@ -4094,7 +4363,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 					{
 						data->unknown78 = PIN(object->body_vitality, 0.0f, 1.0f);
 					}
-					function_b7360(objects[i]);
+					function_b7360(current_index);
 					reported = true;
 				}
 			}
@@ -4105,12 +4374,12 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 
 		s_damage_report report;
 
-		function_d9490(data, &accumulator, &report, objects[i]);
+		function_d9490(data, &accumulator, &report, current_index);
 		if (g_4e6948->mode == 4)
 			report.flags &= ~1;
-		function_d9640(&report, objects[i]);
+		function_d9640(&report, current_index);
 		if ((accumulator.flags & 4) && g_4e6948->mode != 4)
-			function_b8540(objects[i]);
+			function_b8540(current_index);
 		damage = accumulator.damage;
 	}
 }
@@ -4127,7 +4396,7 @@ void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index)
 	s_type_1e6529 rider_data = *data;
 	s_unit_child_iterator iterator;
 
-	function_d0590(&iterator, vehicle_index);
+	function_d0590(vehicle_index, &iterator);
 	rider_data.flags |= 0x200;
 	while (function_d05c0(&iterator))
 	{
@@ -4338,7 +4607,6 @@ void function_dc0a0(long object_index)
 			s_damage_region_accumulator accumulator;
 			s_damage_report report;
 
-			data.unknown7c = NONE;
 			function_d6660(&data, *(long *)(damage_globals + 0x14));
 			memset(&accumulator, 0, sizeof(accumulator));
 			data.unknown54 = 1.0f;
@@ -4618,6 +4886,14 @@ bool function_138880();
 /* an object's damage per tick: delayed permutations, stun timers, shield
    and body recharge, the regions' damage levels and the recent damage;
    returns whether anything changed */
+// MiniMax C (11-20): no new form, no lower score (194 in the full image, 357 in the reduced image): a `word` local holding the
+// team and read at both 0x1e9720 calls moves the frame's other homes and scores 418, and retail's `xor ecx, ecx` ahead of the
+// team word comes from its callee taking the team as a 32-bit value where this file declares it `short`, which would change
+// every other 0x1e9720 caller in the tree: BLOCKED-BY 0x1e9720's declaration.
+// MiniMax C (11-19): no new form, no lower score (194 in the full image, 357 in the reduced image this lane measures):
+// retail's 0xda110 takes its first argument in eax while this file declares it __stdcall, so the permutation still
+// travels on the stack; changing that declaration would move the call setup of every caller across the tree, which
+// this lane cannot check: BLOCKED-BY 0xda110.
 // MiniMax E (11-17): no new form, no lower score (194): the first block still masks the index in eax where retail copies it into esi and masks the copy, and the blocks after that then sit at other offsets, so the calls and the jumps below compare one instruction out.
 // MiniMax I (11-16): no new form, no lower score (357): the body is two bytes longer than retail's and the first difference is
 // the schedule of the mask and the word store (retail moves the mask into ESI and stores the word first, this
@@ -4628,6 +4904,7 @@ bool function_138880();
 // second 0x138880 is still inlined where retail calls it: BLOCKED-BY 0xda110.
 // MiniMax I (11-15): no new form, no lower score (194 in the full image, 357 in the reduced image this lane measures): the flag pairs still merge into one word test at three sites, retail takes the 0xda110 permutation in a register where this build uses another, and the second 0x138880 is still inlined where retail calls it.
 // MiniMax S (11-15): no new form, no lower score (194): the 0xda110 permutation still arrives in EAX where retail keeps its convention, the flag pairs still merge into one word test and the second 0x138880 is still inlined where retail calls it: BLOCKED-BY 0xda110.
+// MiniMax E (11-20): no new form, no lower score (194): the flag pairs still merge into one word test at three sites, the 0xda110 permutation still arrives where retail keeps its own convention, and the second 0x138880 is still inlined where retail calls it: BLOCKED-BY 0xda110.
 // score 194 (was 229): 229 before m3 lane 7 r155's 0xda110 convention; 400, 402, 607 before that; at r94's start 2148 bytes against 2170, frame 0x70. Round 75 (b4E) walked every block against retail 0xd5de0-0xd6657:
 // one behaviour fix (the region decay else arm also runs when `info->region_count <= i`, retail 0xd6518 jle -> 0xd6571); every other test,
 // field, callee, argument order and float op agrees. `if (shield > max) {clamp} else {changed}` arm order: no change (393 alone, 400 with the callers, the same as without it). Left: flag pairs that cross the word's bytes merge into one `and word` (three
@@ -4662,6 +4939,33 @@ bool function_138880();
 // 16-bit variable, where 0xd5d20 and 0xd5d80 sign-extend a short one.
 // MiniMax R (11-17): no new form, no lower score (194): the flag pairs still merge into one word test at three sites, retail takes the 0xda110 permutation in a register where this build uses another, and the second 0x138880 is still inlined where retail calls it.
 // MiniMax S (11-17): no new form, no lower score (194): the flag pairs still merge into one word test at three sites, retail takes the 0xda110 permutation in a register where this build uses another, and the second 0x138880 is still inlined where retail calls it.
+// m3 lane 12 r156 (fast with 0x192950, 0xd9f70, 0xd8b50, 0xda110 and 0x138880; control 194, aligned 196): the body
+// recharge test as nested ifs (maximum, then rate) 194, the body block's guard as nested ifs 194, both 194 (same code
+// each: the second 0x138880 stays inlined, so its site frequency does not follow `&&` against nested tests); one `word
+// team` local at the top of the info block for both recharge calls 354, the same as `short` 354. Diagnostics (one-use
+// locals and a score-picked arm order, reverted): one-use `word team` locals at both calls 159 at 2172 B but aligned 194
+// (the positional gain is the length); the clamp arm first with bool locals for both 0xd8b50 flags 244 at 2170 B; those
+// three together 165 at 2170 B (aligned 165; left: the `& 7` copy order, a zero's register, and the body block from the
+// inlined 0x138880 on).
+// m3 lane 6 r218 (fast with 0x192950, 0xd9f70, 0xd8b50, 0xda110 and 0x138880, control 194; the held form also in a plain check).
+// HELD (needs the owner's OK), build/r218/held-0xd5de0.patch: this function MATCHES byte for byte (2170/2170; 0xd8b50, the
+// other callees and the caller 0xbc470 as before) with 0xd8b50's flag parameter declared first (at both calls retail loads
+// the three address registers and pushes the flag last; 0xd8b50 itself still matches) plus these forms here: an implied
+// `stun_ticks != 0 &&` ahead of the second 0x138880 test (the link-time inliner's limit follows how often it estimates a
+// site runs, and one more test in front makes that test a call as in retail), a `word team` local at each 0x1e9720 call, a
+// bool local for each 0xd8b50 flag, the info branch reading its rate before its maximum, `pending & 7` written at both of
+// its uses, the shield clamp test held in a named bool with the clamp arm first, and the last loop reading `states[i]` at
+// each use. 0xd8b50 is a contributor's function, so the body here is main's and nothing of this is kept.
+// Counts on the way (each form added to the ones before): implied test 231 (2170 bytes), word team locals 179, bool flag
+// locals 192 (2180), rate-first info branch 24, 0xd8b50's flag first 16, `pending & 7` at both uses 13, then the clamp
+// test: positive 172, parenthesised 172, `!!` 172, `!(shield <= maximum)` 174, a double negation 172, `!(maximum >=
+// shield)` 4, `!= false` 2, a named bool 2; on the 2 the last loop: the region pointer at the loop top 132, `state++, i++`
+// 7, `i < info->region_count` 4, indexed states with a state local 3 (four spellings), `states[i]` at each use MATCH.
+// The same body without the 0xd8b50 reorder 8 (the flag pushed ahead of the three address registers at both calls),
+// without the implied test 134, without the rate-first info branch 179. With the positive clamp test the body block's
+// float registers move (zero in xmm3, rate in xmm1), whatever the body block's own order: declaration, either branch,
+// ternaries, nested tests, recharge spellings and one to three redundant parentheses 169 each, one maximum for shield and
+// body 190 (slots rotate), the 0x80 notify in each arm 199 and 200; the two-step `&= 7` 169 (same code).
 // @retail 0xd5de0
 bool function_d5de0(long object_index)
 {
@@ -4698,14 +5002,12 @@ bool function_d5de0(long object_index)
 						owner.player_index = current->owner_player_index;
 						owner.team = current->owner_team;
 
-						long permutation_index = pending & 7;
-
-						if (function_d9f70(i, permutation_index, info, object_index))
+						if (function_d9f70(i, pending & 7, info, object_index))
 						{
 							s_damage_region_accumulator accumulator;
 
 							memset(&accumulator, 0, sizeof(accumulator));
-							function_da110(permutation_index, info, object_index, &owner, i, &accumulator);
+							function_da110(pending & 7, info, object_index, &owner, i, &accumulator);
 							if (accumulator.unknown2c || accumulator.unknown2e)
 								function_dbc80(object_index, accumulator.unknown2c, accumulator.unknown2e);
 							if (accumulator.flags & 4)
@@ -4796,7 +5098,11 @@ bool function_d5de0(long object_index)
 					real recharge = g_510c54->rate * rate;
 
 					if ((1 << object->type) & 3)
-						recharge = function_1e9720(3, object->team) * recharge;
+					{
+						word team = object->team;
+
+						recharge = function_1e9720(3, team) * recharge;
+					}
 					if (TEST_FIELD_BIT(object->damage_flags.shield_depleted))
 					{
 						word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_depleted_bit, false);
@@ -4812,15 +5118,17 @@ bool function_d5de0(long object_index)
 					}
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, true);
 					object->shield_vitality += recharge;
-					if (!(object->shield_vitality > maximum_shield))
-					{
-						changed = true;
-					}
-					else
+					bool overcharged = object->shield_vitality > maximum_shield;
+
+					if (overcharged)
 					{
 						object->shield_vitality = maximum_shield;
 						word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, false);
 						word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_damaged_bit, false);
+					}
+					else
+					{
+						changed = true;
 					}
 				}
 				else
@@ -4852,8 +5160,8 @@ bool function_d5de0(long object_index)
 			}
 			else
 			{
-				maximum_body = *(real *)((byte *)info + 0x38);
 				rate = *(real *)((byte *)info + 0xd4);
+				maximum_body = *(real *)((byte *)info + 0x38);
 			}
 			if (maximum_body > object->body_vitality && rate > 0.0f)
 			{
@@ -4864,7 +5172,11 @@ bool function_d5de0(long object_index)
 					real recharge = g_510c54->rate * rate;
 
 					if ((1 << object->type) & 3)
-						recharge = function_1e9720(3, object->team) * recharge;
+					{
+						word team = object->team;
+
+						recharge = function_1e9720(3, team) * recharge;
+					}
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_body_recharging_bit, true);
 					object->body_vitality += recharge;
 					if (object->body_vitality > maximum_body)
@@ -4877,7 +5189,7 @@ bool function_d5de0(long object_index)
 						changed = true;
 					}
 				}
-				else if (!function_138880())
+				else if (stun_ticks != 0 && !function_138880())
 				{
 					object->body_stun_ticks = stun_ticks - 1;
 					changed = true;
@@ -4889,13 +5201,13 @@ bool function_d5de0(long object_index)
 		if (object->maximum_body_vitality > 0.0f && !TEST_FIELD_BIT(object->damage_flags.body_depleted))
 		{
 			long state_count = object->region_states_size / sizeof(s_object_region_state);
-			s_object_region_state *state = (s_object_region_state *)((byte *)object + object->region_states_offset);
+			s_object_region_state *states = (s_object_region_state *)((byte *)object + object->region_states_offset);
 
-			for (long i = 0; i < state_count; i++, state++)
+			for (long i = 0; i < state_count; i++)
 			{
-				if (state->unknown02 > 0)
+				if (states[i].unknown02 > 0)
 				{
-					if (state->damage_level_ticks == 0 && info->region_count > i)
+					if (states[i].damage_level_ticks == 0 && info->region_count > i)
 					{
 						s_damage_info_region *region = &info->regions[i];
 
@@ -4909,13 +5221,13 @@ bool function_d5de0(long object_index)
 								fld decay
 								fistp amount
 							}
-							if ((long)state->unknown02 > amount)
+							if ((long)states[i].unknown02 > amount)
 							{
-								state->unknown02 -= (byte)amount;
+								states[i].unknown02 -= (byte)amount;
 							}
 							else
 							{
-								state->unknown02 = 0;
+								states[i].unknown02 = 0;
 								continue;
 							}
 							changed = true;
@@ -4923,7 +5235,7 @@ bool function_d5de0(long object_index)
 					}
 					else
 					{
-						state->damage_level_ticks--;
+						states[i].damage_level_ticks--;
 						changed = true;
 					}
 				}
@@ -4932,8 +5244,9 @@ bool function_d5de0(long object_index)
 
 		/* retail passes the character's vitality properties ([esp+0x14] at
 		   0xd6598, NULL for a unit no actor drives), not the damage info */
-		changed |= function_d8b50(&object->unknownf8, &object->unknown100, (char *)&object->unknown109, bounds,
-			TEST_FIELD_BIT(object->damage_flags.body_depleted));
+		bool body_depleted = TEST_FIELD_BIT(object->damage_flags.body_depleted);
+
+		changed |= function_d8b50(body_depleted, &object->unknownf8, &object->unknown100, (char *)&object->unknown109, bounds);
 		if (TEST_FIELD_BIT(object->damage_flags.unknown11))
 		{
 			if ((char)object->unknown108 > 0)
@@ -4945,8 +5258,9 @@ bool function_d5de0(long object_index)
 		}
 		else
 		{
-			changed |= function_d8b50(&object->unknownf4, &object->unknownfc, (char *)&object->unknown108, bounds,
-				TEST_FIELD_BIT(object->damage_flags.shield_depleted));
+			bool shield_depleted = TEST_FIELD_BIT(object->damage_flags.shield_depleted);
+
+			changed |= function_d8b50(shield_depleted, &object->unknownf4, &object->unknownfc, (char *)&object->unknown108, bounds);
 		}
 	}
 	return changed;
@@ -4968,25 +5282,7 @@ struct s_section_lists
 
 s_section_lists *function_181a80(s_section_lists *lists, long object_index, bool all_sections);
 
-/* walks the constraints of a physics model, of six kinds */
-struct s_physics_constraint_iterator
-{
-	byte *physics;
-	short type;
-	short index;
-};
-
-struct s_physics_constraint_block
-{
-	long count;
-	byte *elements;
-};
-
-void function_1eb110(s_physics_constraint_iterator *iterator);
-void function_1eb160(s_physics_constraint_iterator *iterator);
-struct s_physics_model_shape_key;
-struct s_impact_tag_block;
-s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
+#include "physics_constraint_iterator.h"
 long render_model_find_marker_group(long render_model_index, long index);
 
 PRIVATE inline long damage_section_list_size(s_section_lists *lists, long list_index)
@@ -4997,16 +5293,6 @@ PRIVATE inline long damage_section_list_size(s_section_lists *lists, long list_i
 PRIVATE inline long damage_section_list_entry(s_section_lists *lists, long list_index, long i)
 {
 	return list_index == NONE ? (char)lists->unlisted.sections[i] : (char)lists->lists[list_index].sections[i];
-}
-
-PRIVATE inline byte *damage_constraint_element(s_physics_constraint_iterator *iterator, long *element_size)
-{
-	s_physics_constraint_block *block = (s_physics_constraint_block *)physics_model_shape_block_get(iterator->physics,
-		(s_physics_model_shape_key const *)&iterator->type, element_size);
-
-	if (iterator->index >= block->count)
-		return NULL;
-	return block->elements + iterator->index * *element_size;
 }
 
 /* the model node a physics node belongs to (a copy of
@@ -5113,6 +5399,10 @@ dword function_db810(long object_index, long node_index)
 }
 
 /* the model node of the object's lowest ranked physics node */
+// MiniMax B (11-19): no new form tried this round, no lower score (4): the two remaining differences are the mask's
+// position (after `push ebp` here, before it in retail) and the tag entry's register (edx here, eax in retail), not
+// stack slots; the earlier rounds' local and cast forms and a permuter with annealing (110 tries, round 11-16) leave
+// them alone.
 // MiniMax C (11-15): no new form, no lower score (4): the tag index is still masked after `push ebp` where retail masks it before, and the tag entry is still loaded into edx where retail reuses eax.
 // MiniMax G (11-14): no new form, no lower score (4): the tag index is still masked after `push ebp` where retail
 // masks it before, and the tag entry is still loaded into edx where retail reuses eax; a permuter run with annealing
@@ -5184,13 +5474,18 @@ dword function_db810(long object_index, long node_index)
 // eax for the tag entry and its field where this build masks the index after both pushes and takes the entry in edx; a
 // permuter run over the body (27 tries) found nothing below the four, and the frame still lacks retail's extra dword.
 // MiniMax R (11-17): no new form, no lower score (4): retail still masks the model tag index before it pushes ebp and reuses eax for the tag entry and its field where this build masks the index after both pushes and takes the entry in edx; the typed model_tag_index field, a local for the masked index and a local for the tag bytes all compile to the same four instructions.
+// Matched in a full build with stand-in SDK headers (was 4): the tag entry's data pointer is held in a local that a
+// const reference names before the model index is read from it; retail then masks the tag index before the second
+// push and reuses eax for the entry and its field.
 // @retail 0xdbb40
 long function_dbb40(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	long result = 0x7fffffff;
 	long lowest_rank = 0x7fffffff;
-	long model_index = *(long *)(g_4e3b44[object->tag_index & 0xffff].bytes + 0x38);
+	byte *pointer = g_4e3b44[object->tag_index & 0xffff].bytes;
+	byte *const &kept = pointer;
+	long model_index = *(long *)(kept + 0x38);
 
 	if (model_index != NONE && object->node_index != NONE)
 	{
@@ -5274,7 +5569,19 @@ struct s_damage_object_creation
 	long unknownc0;
 };
 
-// score 178 (was 146): m3 lane 5 r195 declared it `__stdcall`, retail's own convention (every caller pushes the three
+/* marks damage sections destroyed, and splits off the model nodes no
+   longer joined to the object's root as new objects */
+// score 167 (was 167): The section bound and primary mask exchange registers, which rotates the later scratch registers;
+// the node loop's head then sits one byte early and loses retail's alignment pad, and the search lacks retail's NONE start.
+// Earlier header 178 (was 146): the bitmap zero preceded node-scan admission.
+// MiniMax B (11-20): no new form, no lower score (167): the section loop still rotates retail's EAX bound, EDI first mask and EDX bit into our EDI bound, EDX mask and EAX bit, and that one rotation is the whole 13-byte difference - the pad it drops misaligns every later row; this round's spellings of the section loop (condition reversed, or-assign, both, nested tests, operands reversed, cast dropped, store as or) all measure 167, the bound read straight from info->unknowne0 179 and as an int local 179, an int count local 167, a short count local 171, the piece search as a for/break and as a while/break 223 each, a two-use dword mask local (the loop test and the later guard) 173, and the one-use mask local that gives 166 with retail's EAX/EDI registers is match-only; what still differs is that rotation, the zero store ahead of the states call, the piece search entry and the last two lookups' scratch registers.
+// m3 lane 5 r195 declared it `__stdcall`, retail's own convention (every caller pushes the three
+// Earlier header 178 (was 146). Codex F429: a one-use unsigned first-mask local (`dword m = (word)section_mask_a;` ahead of
+// Codex F429: a one-use unsigned first-mask local (`dword m = (word)section_mask_a;` ahead of
+// Codex F429: a one-use unsigned first-mask local (`dword m = (word)section_mask_a;` ahead of
+// the scan) gives 166 with retail's EAX/EDI section-loop registers; a one-use local is match-only, so not kept. With it
+// the first mask still extends before the count guard, and the late detached-mask zero, piece search and final lookups
+// still differ. Earlier: m3 lane 5 r195 declared it `__stdcall`, retail's own convention (every caller pushes the three
 // arguments, `ret 0xc` at 0xdbfa5): the callee order that matches 0x1c4040, 0x146bf0 and 0x1c51c0 builds 0xd7b80 ahead of
 // this function, which without the keyword hands it ECX/EDX (243) and loses 0xd6800 and 0xd8a40. The positional count
 // rises at the same 799 bytes, but the top is now retail's (pool and tag loads ahead of the register saves, the datum
@@ -5287,8 +5594,6 @@ struct s_damage_object_creation
 // MiniMax G (11-14): no new form, no lower score (156): the mask's zero store, the piece loop's guard order, the
 // search's entry test and the scratch registers of the last two lookups still differ.
 // MiniMax A (11-12): no new form, no lower score (156): the mask zero is still stored ahead of the states call where retail stores it in the node loop preheader, and the piece loop guard order, the search entry test and the scratch registers of the last two lookups still differ; storing the zero inside the block gives retail store but reallocates the frame (170), so the body stands.
-/* marks damage sections destroyed, and splits off the model nodes no
-   longer joined to the object's root as new objects */
 // MiniMax I (11-16): no new form, no lower score (146): the first difference is the schedule of the globals' loads (retail loads
 // them before the pushes and keeps the table, this build reloads them after the pushes) and the section mask
 // test, which this build does against a register copy of the argument.
@@ -5298,7 +5603,6 @@ struct s_damage_object_creation
 // MiniMax A (11-14): the piece loop's bottom test as `!= 0` and the first-node search scanning for the first set bit reach
 // 146, ten points and over the keep bar; the mask's zero and the guard order stay as they were.
 // MiniMax I (11-15): no new form, no lower score (146): retail looks the tag definition up before it saves the registers and keeps the object index in a register where this build saves first and routes the index through another, and retail spills the index * 12 at +0x10 where this build keeps the offset in a register.
-
 // MiniMax D (11-14): no new form, no lower score (146): retail looks the tag definition up before it saves the registers and keeps the object index in eax, where this build saves first and routes the index through edi.
 // Earlier 146 (was 156): 174 before r69; frame 0x13e0, 808 bytes and the first 69 instructions agree (handle in ESI, offset and detached
 // mask in memory). Left: the mask's zero is stored ahead of the states call (retail: at the first node loop), the piece
@@ -5496,6 +5800,11 @@ struct s_damage_object_creation
 // P579: Scalar transfers at object tag/model tag/original component/section bound/node state,
 // paired metadata zero-byte memset, then creation-tag/created-component transfers: 144/149/146/146/146/144/161/146.
 // NOT kept: no exact native entry/bitmap/search recovery; original complete body and observations restored.
+// MiniMax D (2026-11-19): the detach count now starts at zero inside the section-mask branch, the section decision is
+// `detached > 0 && tag != NONE`, the node bit is unnamed and the search keeps the while/ternary shape: 167 fast (795 B)
+// from 178 (799 B). NOT kept: the for/break search (223, frame 0x13dc) and the guard order on its own (177).
+// Left: the section loop's count/mask/bit registers, the g_51e9b8 and datum reload registers, the attachment store
+// order and the register the search hands to the node lookup.
 // m3 lane 8 r176 (fast with 0xdb810 and 0xdbb40, control 146): the section loop's register choice (retail keeps the count in
 // EAX and mask_a in EDI and spills the datum offset; ours keeps the offset in EDI and spills the count into the mask's slot):
 // the count declared in the for-init 146 (same code); both mask parameters `word` 146 (same code); the bound read as
@@ -5510,6 +5819,195 @@ struct s_damage_object_creation
 // same code (the address folds away once inlined); `~piece_nodes` named once for the update and the node mask 146 (same
 // code). Diagnostic: one to three dead initialised locals on the for/break lead 221/222 each, so the flip is not a
 // symbol-count phase. Every search with retail's for/break shape hands the mask a register (frame 0x13dc).
+// Scan-local primary mask and signed/unsigned bitmap: zero after capture 164/164,
+// at scan admission 217/217, separate zero after the lookup 217/217, or
+// combined with marking-loop initialization 217/217. Positive node count owns
+// marking and creation 171 with direct masks, 158 with the scan-local primary.
+// NOT kept: the 164 form clears the bitmap before the section-mask branch;
+// the 158 form moves the datum spill and adds a second node-count test.
+// Nullable bound, assigned bound and nullable while 178/183/178; scoped unsigned first mask 166 (one-use local, match-only: not kept);
+// mask shared through detachment 155; nullable bound/shared bit 221; shifted mask tests 180;
+// scoped damage record with first mask 166; first mask inside scan or with shared test bit 178/178;
+// reversed first mask expression 166; first mask with late scan zero 217.
+// NOT kept: sharing the first mask through detachment loses the retail EAX/EDI roles and word admission;
+// moving the bitmap zero on the scoped-mask form changes the frame allocation and grows to 811 bytes.
+// Plain confirmation of the scoped first mask changes only this function among 65 checked markers.
+// Round 431: word/signed-short shared section bit 223/142; first/second word mask intersection
+// 194/129; both intersections as words/dwords 205/202; local/entry-initialized section while scan 178/205.
+// NOT kept: signed bit sign-extends the shift and spills the count; second mask intersection hoists the
+// mask and tests a word. Retail reloads that mask inside the loop and tests the full-width shifted bit.
+// Shared dword/word test bit 178/223, shared dword/word store bit 220/156. Primary mask extraction
+// with separate/shared writes 208/188, secondary mask extraction 200/188. NOT kept: the 156 form
+// hoists the second mask and shares the two store shifts while retail reloads the second mask and
+// shifts separately. The count and detach bitmap homes still differ.
+// Scoped const damage record, immutable count, int scan, early/late bound names,
+// secondary-test continue and body increment 178 each. Both section decisions before the writes 200.
+// NOT kept: the decision locals move the datum-offset spill and spill the section count.
+// m3 lane 11 r130 (fast with 0xdb810/0xdbb40, control 167 at 795 B): the cause of the shift from the node loop on is one
+// byte: the inlined node-state lookup loads g_4e0300 into EAX (the 5-byte form) where retail uses EDX, so the node loop's
+// head needs 8 pad bytes and VC drops the 7-byte pad retail has; the rotation starts in the section loop (ours count EDI,
+// mask EDX, bit EAX; retail EAX, EDI, EDX). Codex F429's one-use `dword` first-mask local re-measured on this body 112
+// (811 B: retail's section registers, the node-loop pad and the piece loop's jmp/pad layout; left the zero-extension ahead
+// of the count guard, the search's NONE start and the later rotation; one-use local, not kept). On it: the for/break search
+// 247 (777 B, frame 0x13dc, the mask takes ESI); with the root node named 247; with a piece-loop copy of the mask 232
+// (792 B, object_index loses ESI to the node count); the while search then `if (i < node_count) first_node = i;` 215
+// (810 B). On this body: the section tests written mask first 167 (same code).
+// Word setter for both section stores or each store alone 167 each. Damage record, object tag,
+// connected mask, detach bitmap and metadata pointer names that change sort order 167 each.
+// NOT kept: the bound still takes EDI and the primary mask takes EDX.
+// m3 lane 4 r235 (fast, control 167 at 795 B): both section masks as two-byte wrapper aggregates passed by value (the cause
+// found for 0xd82e0's material index; every caller on the same type) 167, same code: the member reads hoist exactly as the
+// casts do. A dword first-mask local declared inside the section loop's body 167, both masks so 167 (folded back: retail's
+// `test edx, edi` operand order says its mask is a hoisted expression, not a variable, yet it holds EDI while the count
+// stays in EAX); the two stores through the existing word_flags_set 167 (same code). On the one-use first-mask local
+// (re-measured 112 at 811 B, `movzx` ahead of the count guard and `test edi, edx`): the test written mask first 112
+// (same code); the local declared under a redundant `if (0 < section_count)` guard 163 (both masks hoist, the count
+// spills to +0x14), with the test reversed 163. Nothing kept.
+// m3 lane 6 r221 (H2M fast, control 167): the section loop as a forceinline helper taking the object, the bound as a
+// by-value count and both masks 167; `section_count` declared at function scope 167; the piece search with its own
+// counter 167; `attached_nodes` declared ahead of the section loop 167 (all the same code); the bound read at each test
+// 179 (listed). Downstream of the section rotation the definition reload is scheduled ahead of the attached-mask store
+// (ECX here, EAX after the store in retail), which carries the g_51e9b8 and node-lookup rotations.
+// Word primary mask shared between section marking and detachment 167, before the record query 167;
+// shared full-width test bit 167, with both word setters 167; shared word test bit 225, with both setters 225;
+// primary or secondary setter with the word mask 167/167. NOT kept: the word test bit shortens the scan
+// and moves the first difference earlier. The EDI count and EDX primary mask persist in the tie forms.
+// Count and ordinal in one for initializer, both orders with either record scope and
+// signed/unsigned membership shifts: 167 in all eight forms. A positive guard with
+// terminal-ordinal test, with or without the promoted primary mask, 181/181.
+// NOT kept: the count stays in EDI, and the terminal-ordinal loop raises the score.
+// m3 lane 4 r248 (h2m fast with 0xdb810/0xdbb40, control 167, aligned 37): the bound read as `info->unknowne0` at each
+// test re-measured 179 (811 B): the loop body then has retail's registers exactly (first mask hoisted in EDI, bit EDX,
+// index ECX) because info itself stays live in EAX; retail keeps its count in EAX, loaded over info, so retail's count
+// is a variable that takes info's register where ours takes EDI. On main's body: the count `long const` 167; a redundant
+// `if (section_count > 0)` around the loop 181; info declared in the `if` condition 167; info typed `const` 167.
+// M3 lane 2 r138 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, aligned 37, registers masked 7): the node
+// loop's two tests as one `&&` 167; the section stores or-ing `(word)(1 << i)` 167; the count bound to a
+// `long const &` for the loop test 167; info bound to a const pointer reference for the count read 167; the first mask
+// bound to a `short const &` inside the loop 167; the count assigned through a `long &` 167 (all the same code); the
+// components as typed pointer arithmetic do not compile in this file (incomplete type). Body unchanged.
+// M3 lane 2 r140 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, registers masked 11): a `dword` primary mask
+// local shared by the section loop and the detachment test 169 (811 B; retail reads the argument's word in memory
+// there); the piece search as a counted `for` with `first_node = i; break;` 223 (793 B, frame 0x13dc), with its own
+// counter 223; an empty-bodied `for` then `if (i < node_count) first_node = i;` 170 (810 B); the count as
+// `info ? info->unknowne0 : 0` with the loop outside the `if` 182 (not threaded, count still EDI); the counted break
+// search on the one-use first-mask local (re-measured 112) 247 (777 B). Body unchanged.
+// M3 lane 14 r151 (fast screen with 0xdb810/0xdbb40; control 167). Reading (allocator trace): in the section loop the
+// count ranks last (-3: referenced only by its load, the entry test and the latch, live and unused through the four
+// body blocks), after the shifted bit (50) and the hoisted first mask (2), so the bit takes EAX, the mask EDX and the
+// count EDI; retail's EAX/EDX/EDI means its count ranked above the bit. Forcing the count's rank to the top alone gives
+// 107 (the section loop and the pad become retail's, first difference +0xc2). Forms: the bit named once per pass and
+// used for both tests and stores 222 (779 B); one loop per mask, both bounded by the field 237 (843 B); the count
+// started at zero outside the info test and set inside it, the loop after the test 172; a guarded do-while
+// (diagnostic) 167; the latch written `section_count > i` 167 (same code).
+// Shared section/node count at lookup or entry, each with or without one scan
+// ordinal, scoped count names, and shared count with read-only or conditional
+// information record: seven at 167. Shared count from the nullable record 182.
+// The section bound still takes EDI in the tie forms and the node-loop pad differs.
+// Accumulate primary, secondary or both section masks before publication, from zero 199/198/243
+// or from the current flags 219/219/257. Unconditional mask intersections with primary or secondary
+// publication first 201/203. Each retains frame 0x13e0 and moves the first difference ahead of the original loop.
+// Remaining-distance comparison 181, inclusive last-section bound 224.
+// Model early guard, component early guard, split guards and combined early
+// guard 167 each. Reused component index and typed component lookups 167/167.
+// The section count still takes EDI and the node-loop pad remains absent.
+// Masked unsigned ordinal bit for section tests/stores/both 205/204/193; shared test bit 205,
+// shared test and store bit 205, with word setters 205. With masked node bits 232, or with
+// word setters and masked node bits 224. NOT kept: the extra mask moves the count and ordinal
+// away from the retail allocation. The exact-length form changes the frame and raises the score.
+// The count and primary mask registers still differ, as does the node-loop padding.
+// primary mask shifted to the selected bit 203; secondary mask shifted to the selected bit 201.
+// both masks shifted to the selected bit 184; both selected bits with shared word setters 184.
+// attached-node mask shifted to the selected bit 206; piece-search mask shifted to the selected bit 169.
+// both node masks shifted to the selected bit 204; selected bits through both phases 220.
+// NOT kept: the right-shift test encodings differ from retail and raise the score. Both 808-byte forms change the entry registers.
+// M3 lane GA r2 (fast with 0xdb810/0xdbb40/0xd6800/0xd8a40, all MATCH; control 167, aligned 42, masked 12):
+// forceinline section-mask helper 167; inline find_first_bit_set helper 223 (793 B, frame 0x13dc); named
+// `s_damage_object *piece` used twice for `piece->node_index` 168 (794 B, aligned 32, masked 9: lines 188-226
+// byte-exact); `dword detached_nodes` 167; `creation` at `while` scope 167; `bit_vector_test` on `attached_nodes`
+// 223 (819 B); signed section tests without `(word)` casts 168; both prototype and definition with `word` masks
+// 167 (with `piece` and no casts 168). On `piece`: tag guard outside `while (detached_nodes > 0)` 211 (808 B);
+// combined `while (detached_nodes > 0 && tag != NONE)` 220; `do ... while (detached_nodes != 0)` 168; `for/break`
+// search 224 (792 B, 0x13dc, `detached_nodes` takes ESI); `while (i < node_count)` with break 224;
+// `if (info && info->unknowne0 > 0)` 184; `i` before `section_count` 168; `first_node == NONE` in `for`/`while`
+// search header (`i < count && first == NONE`, `first == NONE && i < count`, `while`, `do-while`, baseline) 217
+// (808 B, 0x13e0, emits `cmp eax, -1` + `cmovne`), with `else i++` 162 (810 B, aligned 135, masked 54).
+// Diagnostics: one-use `dword m = (word)section_mask_a` + `piece` 111 (810 B, aligned 24; fixes section/node/search
+// pads and lines 171-226); same + `first_node == NONE` search 215 (808 B). Body unchanged.
+// m3 lane 6 r243 (allocator reading): the section loop's rotation is a colouring order. The bit `1 << i` (priority
+// 50: the loop head at weight 2 with four referenced values, the second test, minus the first store) colours before
+// `info` (48: the entry block's ten referenced values and the count read's four), takes EAX, and the mask and count
+// follow into EDX and EDI. With `info` coloured first (EAX) the count's EAX preference keeps EAX away from the bit and
+// the mask, which gives retail's EDX/EDI/EAX: forcing the bit into EDX, or info's priority to 51, scores 107 (first
+// +0xc2); 49 changes nothing. So the cause is one more value referenced in the entry block (or two more in the count
+// read's block), or two more in the first store's block. The one-use first-mask local works that way (its definition
+// joins the count read's block, info 52), which is also why its zero-extension lands ahead of the count guard.
+// Forms this round: the count from `info ? info->unknowne0 : 0` with no `if (info)` 182; `1u << i` in both tests 167
+// (same code); the second mask read through a pointer to the parameter 167 (same code, still hoisted); the info
+// lookup ahead of the object and definition lookups 229 (the call moves up); the getter's result as a `long` cast at
+// the count read 167 (same code); the one-use first-mask local after the count 112 (811 B, the zero-extension still
+// ahead of the guard); `word` mask parameters without casts re-measured 167 (the second mask is still reached only
+// through its hoisted load, so it adds no value to the entry block). The for/break search re-measured 223 (793 B):
+// `detached_nodes` becomes one value of priority 79 across the detach block and takes ESI. Diagnostic only (changes
+// the code): the detach test as `section_mask_a | section_mask_b` gives the second mask a value in the entry block, the
+// bit then takes EDX as retail's does, but that value holds EDI and the count is spilled, 128 (811 B); retail's extra
+// entry-block value must be one that gets no register there (a constant or a parameter value like the first mask's).
+// Section membership by union equality for primary/secondary/both 199/197/202;
+// by bit-removal inequality 200/200/202; full intersection equality 200;
+// complement exclusion 203. The section count and primary mask still compete
+// for registers. NOT kept: the alternate tests lengthen the loop and raise the score.
+// M3 lane 7 r231 (H2M_FAST with 0xdb810/0xdbb40, both MATCH; control 167). Allocator ledger of the section loop: the
+// bit ranks 50 (head block +48 at weight 2 with four values, second test +8, the first store's block -6) and info 48
+// (entry block +40 with ten values, count read +8 with four), so the bit takes EAX first; retail needs info at 51 or
+// more, or the bit at 47 or less. Forms: the definition read after the info call 227 (first +0x13); the object through
+// a pointer to its header element 167 (same code); the section stores as `field = field | (word)(1 << i)` 167 (same
+// code); the counter declared ahead of the `for` 167 (same code); the piece search's result declared at its
+// computation with no NONE initialiser 167 (same code). Body unchanged.
+// M3 lane 5 r250 (fast with 0xdb810/0xdbb40; control 167): the one-use first-mask local re-measured 112 (first +0x5d: its
+// zero-extension still ahead of the count guard, and the creation block's +0x28/+0x2c reads then swap order); a two-use
+// first-mask local at function scope serving the section loop and the detach test 169; the piece search as a NONE-start
+// for/break on main's body 223 and on the one-use mask local 247 (both frame 0x13dc: the detached mask takes ESI, where
+// retail keeps it in memory and reloads it at the loop head); one function-scope counter for the section and node loops
+// 167 (same code); the section count read from the record at each test 179. Body unchanged.
+// M3 lane 6 r249 (fast with 0xdb810/0xdbb40, both MATCH; control 167). Allocator ledger re-read: the bit 50 (loop
+// head +48 at weight 2 with four values, one of them the constant 1), info 48 (entry block +40 with ten values: the
+// constants 0xffff, 0 and 1 and the first mask's parameter value among them; count read +8 with four); NONE is not
+// among the entry block's values, and the second mask (one read) is no value at all. Forms: the lookup's result kept
+// as the `long` it returns and cast at the count read 167 (same code); the bit narrowed to a word in both tests 225
+// (779 B); the piece search's test as `(... & (1 << i)) == 0` 167; the piece's node mask as a `long` 167 (same code
+// each); the node-index test through a fresh object lookup 237 (827 B, a second path). Body unchanged.
+// M3 lane 3 r325 (h2m fast with 0xdb810/0xdbb40, both MATCH; control 167, aligned 41; body unchanged). A
+// forced-ranking search on today's body: the bit moved from EAX to EDX, or the section count ranked first, 107 each (first
+// +0xc2, the piece search); the bit to EDI 115, to EBX 119; the count's rank moved by one or two places 167/139. The entry
+// block's ten referenced values re-read from the ledger: the index and index*12 temps, the object, the definition, info,
+// object_index, the first mask's parameter and the constants 0xffff, 0 and 1 (all three constants count there with no
+// instruction of the block naming 1); NONE is a constant candidate too but is not among them, in this body or with the
+// NONE-start for/break search, so the search's NONE does not supply the eleventh value. The NONE-start for/break search
+// re-measured 223 (793 B, frame 0x13dc): in the first ranking the detached mask scores 66 against 62 here, and the
+// difference comes later: here the node count takes EDI first and the mask is left with a cost of zero or less (it stays
+// in its home and is reloaded into EBX for the piece loop, as retail), there a scan temp takes EDI, the mask is ranked
+// 79 with only ESI free and takes it, and object_index falls back to stack reloads.
+// The node-state 0xff written as `(byte)NONE` 167 (same code), with the for/break search 223; the detached mask as a
+// dword 167 (one line moves), with the for/break search 223.
+// M3 lane 7 r247 (H2M_FAST with 0xdb810/0xdbb40, both MATCH each run; control 167, aligned 41; allocator ledger re-read
+// block by block). The entry block's ten values are the six it references plus four that are live from the entry: the
+// first mask's parameter and the constants 0xffff, 0 and 1 (a constant's range starts at the common dominator of its
+// uses, which is why 1 counts there and NONE, first used after the section loop, does not). Both masks' zero-extensions
+// are hoisted into the loop's preheader as values; the second gets no register and is read again at its use, which is
+// retail's `movzx` inside the loop, but it still counts in the second test's block (bit 50 against info 48). Two
+// diagnostics give retail's section registers and the next 100 instructions with it: one more value defined in the entry
+// block (the detached mask zeroed at function scope: info 52; its store then sits in the entry block, 208 at 799 B), or
+// the second mask's zero-extension kept out of the preheader (a volatile read, removed at once: bit 46; 107 at 811 B,
+// first +0xc4, the first 123 instructions retail's). Natural forms that leave the code as it is (167): the tag index named
+// once; ten spellings of the second test (mask first, `!= 0`, `(dword)` or `(long)` of the mask or of the bit,
+// `& 0xffff` on either or both masks, a `word const` read through the parameter's address); the object or the definition
+// through file-local inline getters with an unused type or group argument. Other forms: `info && object_index != NONE`
+// 171; the section index named and zeroed ahead of the info test or at the top, the loop without an initialiser, 161 at
+// 808 B (first +0xa, aligned 108: the index takes EDI across the lookup call) or 217 when declared after the lookup; the
+// object through the existing datum getter 275 (847 B). An escaped address of the second mask (diagnostic, an extra call
+// at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
+// NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
+// node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
@@ -5535,7 +6033,6 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 	if (object_definition->model_tag_index != NONE && object->node_index != NONE)
 	{
 		s_havok_component *component = (s_havok_component *)(g_51e9b8->data + (object->node_index & 0xffff) * 0xa0);
-		long detached_nodes = 0;
 		s_havok_node_states states;
 
 		havok_component_node_states_get(component, &states);
@@ -5545,6 +6042,7 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 			long node_count;
 			long node_records;
 			long i;
+			long detached_nodes = 0;
 
 			function_ba690(object_index, &node_count, &node_states, NULL, &node_records);
 
@@ -5552,9 +6050,7 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 			{
 				if (node_states[i] != 0xff)
 				{
-					dword node_bit = 1 << i;
-
-					if (!(attached_nodes & node_bit))
+					if (!(attached_nodes & (1 << i)))
 					{
 						byte *node = (byte *)node_records + i * 8;
 
@@ -5563,11 +6059,11 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 						node[1] = 0;
 						node[2] = 0;
 						*(long *)(node + 4) = NONE;
-						detached_nodes |= node_bit;
+						detached_nodes |= 1 << i;
 					}
 				}
 			}
-			if (object_definition->crate_object.tag_index != NONE)
+			if (detached_nodes > 0 && object_definition->crate_object.tag_index != NONE)
 			{
 				while (detached_nodes != 0)
 				{

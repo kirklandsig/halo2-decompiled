@@ -67,7 +67,6 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x291740
 void function_291740(short arg_0, long arg_1)
 {
-	long const *local_2 = &arg_1;
 	s_291746 *local_0 = (s_291746 *)g_4e0350;
 	s_291740 *local_1 = &local_0->field_244[arg_0];
 	switch (local_1->field_4c)
@@ -75,7 +74,7 @@ void function_291740(short arg_0, long arg_1)
 	case NONE:
 		break;
 	default:
-		g_50242c = *local_2;
+		g_50242c = arg_1;
 		_ReadWriteBarrier();
 		function_2093d0(local_0->field_1bc[local_1->field_4c].field_24, false);
 		break;
@@ -393,6 +392,10 @@ struct s_ai_scene_assignment
 	short variant_indices[10];
 };
 
+// Matched in a full build with stand-in SDK headers (was 12): the `limit` copy of the maximum is gone (the
+// parameter is used in both compares and in the recursion) and the iterator is passed to ai_actor_iterator_new
+// through a reference-bound local; the maximum then takes esi and is loaded as a dword as in retail.
+// Before:
 // score 12 (was 12): the maximum count lives in esi through the loop as
 // retail has it, the role index is reloaded from its argument slot at each use
 // as retail does, the assignment copy reads the previous assignment by index
@@ -571,6 +574,21 @@ struct s_ai_scene_assignment
 // named at the top of the found arm, the copy stepped (`++role`) for the recursion, on the int copy 12, on the direct
 // maximum 59 (same code each: the copy is merged with the parameter, its reload still heads the block). The int copy's
 // three differences are unchanged: the movsx, and the role's dword reload ahead of the actor index load.
+// M3 lane 15 r100 (fast with 0x291b40/0x291800; int-copy form 12, direct maximum 59 at 350 B): on the direct maximum,
+// `short const &role = role_index` at every use 59 (folds); a long next-role local for the flag and the recursion 59 at 347
+// B (re-measured as a base: retail's head, then the stores movsx the role from its slot and the variant store moves up);
+// the leaf and recursion arms swapped 65; the last-role flag declared ahead of the role pointer 103; the iterator loop as
+// `for (iterator_new; iterator_next; )` 59 (same code).
+// M3 lane 6 r196 (fast with 0x291b40/0x291800, both matched each time; int-copy base 12): the head test as `if (count <
+// limit) score...; else break;` 12 (same code); the leaf as `if (count < limit) { copy } else break;` 12 (same code); one
+// assignment-pointer update after both arms (the leaf copying by index) 128 (366 B); copy and parameter mixed, the leaf
+// test on the parameter with the head test and the recursion on the copy 18 (350 B); the head test and the recursion on
+// the parameter with the leaf test on the copy 70 (353 B).
+// Round 190 (m3 lane 8, fast with 0x291b40/0x291800; int copy 12, direct maximum 59 at 350 B): on the direct maximum
+// the iterator's actor index named in the found arm for the first store 59; the assignment pointer declared just ahead of
+// the iterator (after the switch) 95, on the int copy 51; the four stores through a forceinline helper taking the role by
+// const reference 59 (int copy 12) or by const pointer (`&role_index`) 59: the address taken through an inlined helper
+// folds, the role stays a register candidate (our direct form loads it into ESI after the head test, reloaded per pass).
 // @retail 0x2919e0
 void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3)
@@ -588,12 +606,13 @@ void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignm
 	}
 	if (local_3 == NONE)
 		return;
-	int limit = maximum_count;
 	s_ai_actor_iterator local_4;
-	ai_actor_iterator_new(local_3, &local_4);
+	s_ai_actor_iterator *iterator = &local_4;
+	s_ai_actor_iterator *const &kept = iterator;
+	ai_actor_iterator_new(local_3, kept);
 	while (ai_actor_iterator_next(&local_4))
 	{
-		if (*assignment_count >= (short)limit)
+		if (*assignment_count >= maximum_count)
 			break;
 		long local_5;
 		short local_6;
@@ -607,14 +626,14 @@ void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignm
 			if (local_2)
 			{
 				++*assignment_count;
-				if (*assignment_count >= (short)limit)
+				if (*assignment_count >= maximum_count)
 					break;
 				local_0 = &assignments[*assignment_count];
 				*local_0 = assignments[*assignment_count - 1];
 			}
 			else
 			{
-				function_2919e0(scene, assignments, assignment_count, limit, role_index + 1, role_count,
+				function_2919e0(scene, assignments, assignment_count, maximum_count, role_index + 1, role_count,
 					ai_index, ai_index2, ai_index3);
 				local_0 = &assignments[*assignment_count];
 			}

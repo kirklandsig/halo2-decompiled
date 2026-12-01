@@ -24,136 +24,29 @@ bool function_1946f0(s_bitstream *stream)
 	return result;
 }
 
-// score 2 (was 2): the masked-byte and clear-start LEAs keep the reversed data/index operand order.
-// Lane 16 round 74: a data local assigned before the index gives [index + data] (assigned after it,
-// [data + index]; its declaration position does not matter), but retail reads the field in each block.
-// Real: data local at the top of the discard block 40; explicit sums with the division inline, in
-// either operand order 2/2; the masked byte by inline division with the clear from the index 2; data
-// local declared first and assigned in each block 35.
-// Reversed additions 2; grouped clear start 2; data plus one then index 2; shared clear start 24;
-// count before mask 47; count declared first 2; split index declaration 2; index plus one then data 2;
-// element address plus one 2; const index and count 2; size local 47.
-// discard entry guard 2; nested writing gates 2; unchanged writer guard 2; accounting store order 13;
-// positive clear count 21; inclusive remaining count 2; named byte mask 2; native signed bit offset 2.
-// Index expression at each use 2; bytes through the dword buffer member 2; data pointer local 35;
-// plain masked assignment 2; size-first bound comparison 4.
-// `saved / 8` at the two address uses or at every use 2/2; a `byte *const &` reference to the data
-// field before/after the index 2/2; the masked byte as an explicit read-modify-write 2.
-// Round 37: the byte index declared at the function's top, after `saved`, at the discard block's top, at the
-// mode block's top with the count 2/2/2/2; an int index 2; the index computed before the counter store 17.
-// Round 97: masked pointer dereference 2; clear-start index first alone 2; two-use buffer pointer 40;
-// current-byte pointer 46; two-use next-byte index 24; grouped remaining count 2;
-// buffer member only at the mask or only at the clear 2/2.
-// Round 70 (--fast): index and count declared at function scope 2; a named bit index 2; the mask named
-// in its block 2; the clear from `&data[index + 1]` 2; a named size for the count 2. Compile-only screens
-// (same code as the build here): no spelling, cast, integer address sum, scope, temp count or deleted
-// neighbour statement flips either lea; small probes give [index + data] only when the address is the
-// index's sole use (0x1957d0's shape) and [data + index] whenever the index is used again.
-// Round 87 (m3 lane 12, fast): 1, 2, 3, 5 or 8 unused initialised locals at the top, 1, 2 or 4 before the
-// index: 2 each (diagnostic: not a numbering tie); `byte_index[stream->data]` 2; `saved & 7` 42 (not the same
-// value for negative positions); clear start and count from a parenthesised `byte_index + 1` 2; the index
-// computed before the discard counter stores 17; `count >= 0 && count > 0` 2.
-// Round 139: data loaded then the index reassigned in the mask block 23 (141 bytes), in the clear block 2;
-// a distinct clear index after the data load 2; count formed by subtract then decrement, or size minus one
-// then subtract 2/2; clear start derived from size minus count 45 (142); index reread from the checkpoint 60;
-// saved declaration split from its assignment 2. Original body restored.
-// Round 72 (m3 lane 10, fast): the index copied in the subscript by an embedded assignment 2; block-local data, copied index and a pointer to
-// the byte 9; block-local data, own division, direct subscript 35 (its memory operand is [index + data], not a LEA); inline mask helper 35;
-// inline address helper with the index first 2. One-file harness (exact here; diagnostics): identity pointer chains of 1 to 8 locals, at the top
-// or used for both reads 2 each; one or two new stored fields 3/4; extra arithmetic at the top, in the block or after it 33/16/6, always data first.
-// Round 77 (m3 lane 1, fast): the count tests and memset as a forceinline clear helper 2; a data local assigned
-// before the index, used for the masked byte only 39 (that access becomes index-first `[edx + edi]`); single-use
-// `saved / 8` index expressions and a single-use start index 2 (identical); the early data local used for the clear
-// only 40 (the clear LEA becomes retail's `[edx + edi + 1]`); the data local read at the function's top for both 52.
-// The newer value goes first, so retail orders its in-block field loads as values older than the index.
-// Round 173 (m3 lane 4): compile-only screen of 22 forms (size-first compare, data + index pointer sum, `saved / 8` at the
-// mask or the clear, a named next index, a named bit first, counter stores after the index, a size local, the count before
-// the mask, buffer member or char casts, data locals at the function, discard-block, mode-block or mask-block top): no
-// spelling flips the masked-byte LEA; only a data local read before the index flips the clear LEA (and keeps the data in
-// a register). Real (fast): size-first compare 4; char-typed masked byte 2; data local at the mode block's top 49; data
-// local in the mask block 35; counter stores after the index 17.
-// Round 142 (m3 lane 8, fast): the pop as a separate decrement then the read 2; the read from `count - 1` with the decrement
-// after 62; a named popped checkpoint index 2; the mask without the byte cast 2; the subscript through `(dword)byte_index` 2.
-// Compile-only, both LEAs data-first: embedded index assignment in the bound test, a byte mask local in a block,
-// `*(byte_index + stream->data)`, `saved % 8` named before the index.
-// Round 162 (m3 lane 5, fast; all the same code, 2): a local view of the stream with a plain data pointer, with data and size
-// as a nested first member, as a base type, or the data as a one-element array (diagnostics); the index cast to a pointer and
-// the data to an integer at both addresses (diagnostic); forceinline address helpers taking (data, index), (stream, index) or
-// (index, data); the address as an integer sum from the dword buffer member.
-// Round 95 (m3 lane 10, fast): the whole discard block as a force-inlined helper taking (stream, bit) 2; the byte
-// index from a force-inlined bit-to-byte helper at each of its four uses 2; `if (!discard) return;` then the flat body
-// 2; a named bit-position local for the compare and the subtraction 4; the masked byte as `mask & byte` 2. A 600 s
-// permuter run on the body (76 tries) found none below 2.
-// Round 76 (m3 lane 2, fast): the clear from `saved / 8` with the count from the index 2; a second named index in the mask block
-// 2; the mask indexed by a copy of saved 2; the mask index as `(long)(saved / 8)` 2; the mask as `(byte)~(-1 << (saved % 8))` 4.
-// Compile-only screen (exact here): every spelling whose index value numbers to the named index (`saved / 8` at each use, in an
-// inline, through a copy, with `+ 0`, through a second local, in the join block) keeps both LEAs data-first; only an index that
-// stays a separate computation (`saved >> 3`, `(saved & ~7) / 8`, a reread checkpoint) ranks first, and it is then recomputed.
-// Round 192 (m3 lane 4, fast): the mode and position tests as nested ifs 2; the mask as `(byte)~(0xff << (saved % 8))` 4;
-// `unknown30 += 1` with the clear under one `count >= 0 && count != 0` 3; the count as `size_in_bytes - 1 - byte_index` 2;
-// the pop as a decrement statement then the read 2. Compile-only screens (diagnostic): 0 to 40 unused locals at the top and
-// 1 to 8 dead inline-helper locals at the top, the mode block, before the bound test or before the count: both LEAs stay
-// data-first.
-// Round 119 (m3 lane 9, fast): the index bound to a `long const &` 2; `int saved` 2; `register` on the index 2; a
-// `s_bitstream *const` parameter 2; the index incremented after the mask with count and clear from it, as a statement
-// or as `size - ++byte_index`, 11 each (first difference +0x15: `inc edx` then `add edi, edx`, no clear LEA).
-// M3 lane 2 r85 (fast): the definition moved to the end of the file 2 (same code; diagnostic, so source position is not
-// the lever); the mask shifted from `1u` 2; the index as `(saved + (saved < 0 ? 7 : 0)) >> 3` 74 (151 bytes; the stream
-// then arrives in EDX; diagnostic); the bit-position test ahead of the mode test 7; the mask's bit offset as
-// `saved - byte_index * 8` 36. Re-measured: the explicit masked assignment 2, the clear from `&data[index + 1]` 2.
-// M3 lane 5 r187 (fast): a data local inside the clear's `count > 0` block 2; the mask as a `long` local in a braced mask block 2;
-// the index as `saved` then `byte_index /= 8` 2; a data local after the mask block, before the count, used only by the clear 2;
-// the same local after the count 2. Both LEAs stay data-first in each.
-// Round 186 (m3 lane 6, fast): the member form (`s_bitstream::function_194710(bool)`, every call `stream->function_194710(true)`,
-// all callers still matched) 2 (same code); the mask as `(byte)~(~0u << (saved % 8))` 4; the index renamed to sort first or
-// after the count 2/2; the mask under the clear's `count >= 0` test (the bound test folded into it) 40. Diagnostic: constant
-// stores (1, 0, -1, 4) to a scratch global after the pop leave both LEAs data-first.
-// M3 lane 2 r90 (fast): the masked byte through a `byte &` element reference in its block 9; the checkpoint bound to a
-// `long const &` 54 (reloaded at each use); the pop as `checkpoints[checkpoint_count -= 1]` 2; the bit offset named
-// (`saved % 8`) before the byte index 2; a `byte *const &` to the data field inside the clear's `count >= 0` block only 2.
-// Re-measured: the data-field reference after the index or at the function's top 2/2, the counter stores swapped 13.
-// M3 lane 13 r101 (fast): the count formed as size minus index, tested as `--count >= 0` 2; the bound test as
-// `size_in_bytes - byte_index > 0` 52 (142 bytes); the memset size written out at the call (count kept for the tests) 15
-// (143 bytes); `long bit_offset = saved % 8;` named after the byte index for the mask 2; one `count >= 0` test guarding
-// both the mask and the clear (the separate bound test dropped) 40. Both LEAs stay data-first in each 140-byte form.
-// M3 lane 5 r193 (fast): the mask named as a byte local at the mode block's top (sunk to its use) 2; `saved / 8` written
-// at every use, re-measured 2; a data local at the mode block's top used by the mask 48 (the mask access becomes
-// index-first `[edx + edi]` but folded into both memory operands, no LEA, data held in EDI); an unused read of the data
-// field at the mode block's top or the function's top 2/2 (diagnostic, dead, folded away before ordering); block-local
-// data locals in both the mask and the clear blocks 35. Sibling evidence: retail 0x1957d0 and 0x195820 put the value
-// computed after the data load first (`[eax + edx]` index first, `add esi, edi` index destination), so retail's two
-// LEAs need data loads ordered before an index that is still computed once.
-// Then the clear's start as a `byte &` element reference passed by address 2 (same code); with the mask's element
-// reference as well 9 (round 90's mask form).
-// M3 lane 12 r137 (fast): `__assume(stream->data != NULL)` at the mode block's top or just before the index 2/2 (same code;
-// an early value-numbered data read does not reorder the in-block loads); `short byte_index` 47 (143 bytes, a movsx);
-// a force-inline clear helper taking (data, size, saved) with the stream's data and size passed in 37 (the inlined data
-// parameter is loaded early into EBX, not propagated to its uses); the index through a `long &` bound to a plain local 2.
-// Round 118 (m3 lane 10, fast): the masked byte and the clear start as `byte_index + stream->data` sums 2; a named
-// `long bit_index = saved % 8;` for the mask 2; the pop as `checkpoint_count--;` then the read 2; the mode and position
-// tests nested 2; unknown2c stored first, then the index, then `unknown30++` 15. Both LEAs stay data-first in every
-// 140-byte form.
+/* pops the last saved bit position; while writing, a discard clears every bit
+   written since. A member of the stream: the byte index is `saved / 8` at each
+   use, which puts it ahead of the data pointer in both address sums. */
 // @retail 0x194710
-void function_194710(s_bitstream *stream, bool discard)
+void s_bitstream::function_194710(bool discard)
 {
-	long saved = stream->checkpoints[--stream->checkpoint_count];
+	long saved = checkpoints[--checkpoint_count];
 	if (discard)
 	{
-		if (stream->mode == 1 && saved < stream->bit_position)
+		if (mode == 1 && saved < bit_position)
 		{
-			stream->unknown30++;
-			stream->unknown2c = stream->bit_position - saved;
-			long byte_index = saved / 8;
-			if (byte_index < stream->size_in_bytes)
-				stream->data[byte_index] &= (byte)((1 << (saved % 8)) - 1);
-			long count = stream->size_in_bytes - byte_index - 1;
+			unknown30++;
+			unknown2c = bit_position - saved;
+			if (saved / 8 < size_in_bytes)
+				data[saved / 8] &= (byte)((1 << (saved % 8)) - 1);
+			long count = size_in_bytes - saved / 8 - 1;
 			if (count >= 0)
 			{
 				if (count > 0)
-					memset(stream->data + byte_index + 1, 0, count);
+					memset(data + saved / 8 + 1, 0, count);
 			}
 		}
-		stream->bit_position = saved;
+		bit_position = saved;
 	}
 }
 

@@ -69,8 +69,8 @@ struct s_stream_window_storage
 
 static __forceinline void stream_window_construct(s_stream_window_storage *window, long capacity)
 {
-	window->size = capacity;
-	window->head = window->count = 0;
+	window->head = 0;
+	window->count = 0;
 	window->valid = false;
 	window->capacity = capacity;
 }
@@ -83,7 +83,9 @@ public:
 
 	__forceinline c_reliable_stream_storage()
 	{
+		m_acknowledgement_window.size = 0x80;
 		stream_window_construct(&m_acknowledgement_window, 0x80);
+		m_message_window.size = 0x80;
 		stream_window_construct(&m_message_window, 0x80);
 		m_active = false;
 		m_owner = 0;
@@ -105,7 +107,9 @@ public:
 
 	__forceinline c_unreliable_stream_storage()
 	{
+		m_message_window.size = 0x200;
 		stream_window_construct(&m_message_window, 0x200);
+		m_fragment_window.size = 0x200;
 		stream_window_construct(&m_fragment_window, 0x200);
 		m_active = false;
 		m_owner = 0;
@@ -291,10 +295,10 @@ static __forceinline void network_memory_track(void *block, long size)
 	g_4d87c4 += size;
 }
 
+// The connection table is walked with a byte offset kept beside the index, set up under the loop's own test and
+// stepped after the index: retail adds the reloaded table base and that offset in this order, where the indexed
+// form (`table + i`) adds the compiler's stepped offset first.
 // @retail 0x81780
-// score 22 (was 74): in the first allocation the size and the block take edi
-// and esi the other way round, and the two stream constructors store each
-// window's head before its count where ours stores the count first
 void __stdcall function_81780(long stage)
 {
 	long size;
@@ -302,24 +306,29 @@ void __stdcall function_81780(long stage)
 
 	if (stage <= 1)
 	{
-		g_4d87d0 = 15;
+		g_4d87e0 = g_4d87d0 = 15;
 		g_4d87f4 = g_4cf760;
 		g_4d87e4 = 1;
 	}
 	else
 	{
 		g_4d87f4 = g_4cf764;
-		g_4d87d0 = 1;
+		g_4d87e0 = g_4d87d0 = 1;
 		g_4d87e4 = 0;
 	}
-	g_4d87e0 = g_4d87d0;
-
 	size = g_4d87d0 * sizeof(s_link_connection);
 	g_4d87d4 = physical_memory_malloc_fixed(size, PAGE_READWRITE);
 	network_memory_track(g_4d87d4, size);
-	for (i = 0; i < g_4d87d0; i++)
+	i = 0;
+	if (i < g_4d87d0)
 	{
-		new ((s_link_connection *)g_4d87d4 + i) s_link_connection;
+		long offset = 0;
+		while (i < g_4d87d0)
+		{
+			new ((s_link_connection *)((byte *)g_4d87d4 + offset)) s_link_connection;
+			i++;
+			offset += sizeof(s_link_connection);
+		}
 	}
 
 	size = g_4d87d0 * sizeof(c_reliable_stream_storage);

@@ -45,7 +45,7 @@ void *function_439d0(long index)
     return (void *)((resource->Data | 0x80000000) + offset);
 }
 
-void function_1cdd0(real const *bounds, byte flags);
+void function_1cdd0(real const *bounds, long flags);
 bool function_13d9f0(long type);
 
 // @retail 0x4d7c0
@@ -63,7 +63,7 @@ void function_4d7c0(dword const *source, word const *type)
             real const *bounds = *(real **)(tag + 0x18);
             if (function_13d9f0(*type))
                 flags |= 1;
-            function_1cdd0(bounds, (byte)flags);
+            function_1cdd0(bounds, flags);
             return;
         }
     }
@@ -495,7 +495,7 @@ void __stdcall function_44040(long cell, short mask)
 }
 #pragma inline_depth()
 
-long g_485a2c, g_485a64, g_485a68;
+long g_485a2c;
 
 // @retail 0x34060
 long function_34060(long mode, dword flags)
@@ -1121,7 +1121,7 @@ struct s_camera;
 struct s_tag_data;
 real function_50650(real cosine);
 real function_13bb90(s_tag_data const *function, real input, real range);
-long function_30830(point3f const *a, s_camera const *camera, vector3f const *d,
+bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera,
     point2f const *scale, bool perspective, bool negate, point2f *out);
 
 void function_4ff50(byte const *definition, byte const *state, bool facing, real time, real cosine, real *strength, real *horizontal, real *vertical, real *out);
@@ -1292,7 +1292,6 @@ struct s_batch_cache_4b5d0
 };
 
 struct s_133f70;
-// MiniMax B (11-18): no new form, no lower score (93 on the full image): every difference still sits before the 0x4c190 call - the 0x4bcc0 argument load (retail EAX ahead of the force push), the entries in ecx, retail's dead entry lea, the header global's load order, the byte previous level, the two-step record adds and the 0x4c190 argument order; the reduced image of this file is not faithful, so only the plain build measures it.
 // score 93 (was 93): m3 lane 9 r134 (all plain; the earlier 175-base forms re-measured on the 93 base that round 224
 // reached, and the MiniMax C line that sat below the marker moved up into this note): the object-header table read
 // into a local before the count store 349; the type stored through one ternary 93 (same code); the 0x4ed284 entry
@@ -1300,6 +1299,17 @@ struct s_133f70;
 // bytes); the first cache lookup on *source_object with no drawn-object local 98. Left: the 0x4bcc0 argument load
 // (retail EAX before the force push), retail's dead entry lea, the header global loaded first, the byte previous level
 // with record + 0xbc in its own branch, and the scratch rotation those leave.
+// M3 lane 2 r107 (all plain; 0x4bcc0, 0x4c190, 0x133f70 MATCH throughout): retail's previous-level block is exactly 0x4c450's
+// cached-level helper shape (a signed-char result, the slot at the record + 0xbc indexed by the view), but retail adds the
+// record base and the offset in two steps here (`add eax, ecx; lea ebx, [eax + 0xbc]`, the cache too) where 0x4c450's retail
+// folds them into one lea. That helper moved into a shared header and called here (`signed char previous =
+// cached_level_4c450(*source_object);`, 0x4c450 still MATCH) 328 (1309 B: one instruction fewer, everything after shifts).
+// The view entry as a pointer local in a nested test 93 (same code: no dead lea); the same test through a forceinline
+// pointer helper 93 (same code); `bool success = true;` declared first in the loop body 91 (retail's success store before
+// the source-object spill), with the pointer helper 91, with `fallback` declared at the loop top 91, with the sections
+// pointer beside the slot pointers 367 (1311 B); the record's level as a named `short *level` used for all eight reads
+// and writes 234, with `success` first 234.
+// MiniMax B (11-18): no new form, no lower score (93 on the full image): every difference still sits before the 0x4c190 call - the 0x4bcc0 argument load (retail EAX ahead of the force push), the entries in ecx, retail's dead entry lea, the header global's load order, the byte previous level, the two-step record adds and the 0x4c190 argument order; the reduced image of this file is not faithful, so only the plain build measures it.
 // MiniMax E (11-16): no new form tried this round, no lower score (93 on the full image, 355 on the reduced one): the plain
 // build's first difference is still at the 0x4bcc0 call, where retail loads the distance into EAX and this build loads it into
 // ECX, and the first distance setup, the cache and coefficient homes and the tail that 0x23690 owns are unchanged; the reduced
@@ -1309,8 +1319,7 @@ struct s_133f70;
 // distance into EAX and pushes that, this build loads it into ECX and pushes that; what follows are the two
 // globals' addresses, which differ between the two builds, and the layout of the entry test.
 // MiniMax I (11-11): no new form, no lower score (355 in the reduced image, 93 in the full build): the first difference is at +0x1 and the reduced image's score is inflated because the globals it leaves out are not masked; the tail is BLOCKED-BY 0x23690.
-
-// score 93 (was 93): The frame agrees, and distance still loads into ECX after the force push. The cache and previous-level homes also differ.
+// Earlier 93 (was 93): The frame agrees, and distance still loads into ECX after the force push. The cache and previous-level homes also differ.
 // Signed-short query count widened across the level store, after count clear, or at loop entry 96/367/367.
 // Native count selection widened before count clear, widened after type, or used directly 367/109/109.
 // Explicit suppressed/admitted long count 110. Zero count with an admitted assignment 354.
@@ -1567,6 +1576,108 @@ struct s_133f70;
 // Those forms with a signed-byte previous level: 356, 150, 358, 365. The 150 form keeps the original first
 // difference and takes more differences through the view and cache blocks. Body restored.
 // MiniMax A (11-17): no new form tried this round, no lower score (93): every difference still sits before the 0x4c190 call (the 0x4bcc0 argument load, the entries in ecx, retail's dead entry lea, the header's global loaded first and its object in eax, the success value stored before the 0x3d4f0 call, the byte previous level, the record offset added in two steps, the reuse test's registers and the 0x4c190 argument order) plus one object load near the end; the tail needs 0x23690, which is still todo in config/functions.csv. BLOCKED-BY 0x23690. The reduced image scores 344 here, so --fast is only a screen.
+// M3 lane 7 r179 (all plain, control 93, aligned 130, addresses masked 48). On the first difference (retail loads the distance
+// into EAX ahead of the force push, which fixes the scratch rotation down to the type store): the distance read once through
+// its own address 93 (same code); the 0x4bcc0 call through a one-caller forwarding helper whose parameter list puts the
+// distance right before the level pointer (diagnostic) 93 (same code: the helper's arguments are substituted, so their order
+// does not move the load); the level pointer in a named local for the call (diagnostic) 93 (same code); the call's result in
+// a named short widened into the entry count 93 (same code); `success` declared at the loop's top re-measured 91 (two
+// points, a declaration move, not kept). Reading: ours picks ECX for the distance because the force is already pushed when
+// the load's register is chosen; retail's choice of EAX means ECX and EDX were both still taken there. Body unchanged.
+// M3 lane 10 r128 (control 93, aligned 58, register-masked aligned 29 of 382 instructions). A faithful fast image exists
+// after all: with the callers 0x133790, 0x133ab0 and 0x133f70 and the callees 0x23690, 0x3d480, 0x3d4f0, 0x3db00, 0x3dd10,
+// 0x3ddd0, 0x4bcc0, 0x4c190, 0x137650, 0x137800, 0x3d430 and 0x4c450 listed next to 0x4b5d0 the reduced build gives 93
+// with the same listing as the plain build (about 21 s; the first four trials below were also run plain and agree).
+// Forms, [aligned, masked]: a signed-char previous level through a signed-char levels pointer, with the record address
+// from a small inline getter that has its own NONE test (the record set under one test, the member offset added under
+// the caller's, which is what keeps retail's two-step `add eax, ecx; lea ebx, [eax + 0xbc]` and `[eax + 0x44]`), at both
+// pool sites 321 [57, 21] (383 instructions; both sites then agree with retail line for line); that with the previous
+// level written through an out-parameter getter 320 [56, 21]; as an unsigned byte compared with 0xff 321 [57, 21]; with
+// the drawn-object local read again ahead of the 0x3d430 call 321 (same code); with `reuse` set inside the test 298 at
+// 1287 bytes [75, 40]; with `success` declared first in the loop 319 [55, 19] (retail's store order ahead of the 0x3d4f0
+// call). The one instruction every byte-level form is long by is the previous-level test: retail keeps `cmp byte ptr
+// [esp + 0x20], 0xff` behind the two slot stores, ours loads the byte ahead of the stores and compares the register, so
+// the listing runs one instruction out of step from there. On the first difference (plain body): `initial_level`
+// declared ahead of `failed` 95 [60, 31]; a named flag pointer for the call, a named level pointer for the call, and
+// the record cast written in place of `output` in the call 93 each (same code). Body unchanged.
+// MiniMax I (11-19): no new form, no lower score (93): the 0x4bcc0 argument load still takes ecx where retail takes eax before the force push, retail's dead entry lea is still missing, the header global is still loaded second, the previous level is still a dword where retail keeps a byte, and the scratch rotation those leave stands.
+// M3 lane 4 r259 (h2m fast with the r128 caller/callee list, which reproduces the plain 93; aligned and register-masked
+// counts in brackets, control [58, 29] of 382): an inline active-view-entry getter for the 0x4ed284 test 102 (1312 B;
+// retail's dead entry lea comes); that with a signed-char previous level read through an inline cache-record getter
+// (record + 0xbc added in two steps as retail, both pool sites line for line) and `success` declared first in the loop 307
+// (1312 B) [54, 17]; that with the header index named 307 (same code), as `(word)object_index` 315; that with the 0x3d430
+// call on the drawn-object local 336 (1322 B); that with the drawn object bound as `long const &` to *source_object 92 at
+// 1310 B, 382/382 instructions in lockstep [52, 16] (the previous-level test becomes retail's `cmp byte ptr [esp + 0x20],
+// 0xff` behind the two slot stores; one point and match-only forms, not kept); the previous level through an inline getter
+// taking the object index 306 [53, 17] (the first guard then loads *source_object ahead of its mode test as retail, but the
+// flags byte moves to DL and the previous test loads AL again); with that, the 0x3d430 argument in a named local 306, its
+// result named 306, the cache pointer's NULL declared ahead of the 0x3d430 call 306; a file-local inline copy of 0x3d430
+// (diagnostic) 307 and 92 (same code as the call). Reading: retail loads *source_object for the 0x3d430 guard in the join
+// block ahead of the mode test (`test eax, eax; mov ecx, [esi]; jl`), as if the value were evaluated on every path (the
+// guarded call and the next lookup both use it); every form here loads it inside the guarded arm, and that one temporary
+// sets the flags byte's register and whether the previous test reads memory. First difference (the distance into EAX
+// ahead of the force push): compile-only, 15 spellings of the 0x4bcc0 call (split declaration, short result, named cached
+// and level pointers, the failure count declared late, the record cast in the call, the distance through a const reference
+// or a copy, copies of force and override, `distance * 1.0f`, a cast) all keep ECX after the force push. The distance is
+// an expression temporary taken after the level-pointer lea (EAX, the rotation moving on to ECX); retail's EAX needs that
+// lea to leave the rotation alone (a preferred register) or the load to be made while ECX and EDX are still live.
+// M3 lane 6 r242 (H2M_FAST with the r128 caller/callee list; control 93, aligned 50, register-masked 21; body unchanged; lane 4
+// r259's lockstep lead re-measured 92 at 1310 B, aligned 46, register-masked 10). From the distance load on, this build is one
+// scratch-rotation step ahead of retail in every row (level address EAX, distance ECX, entry count EDX, level EAX, view table
+// ECX; retail EAX, EAX, ECX, EAX, EDX), so the one register at the distance load carries most of the register rows. Run under
+// the whole-program screen, where force and the override arrive in ECX and EDX (lane 4's spellings of this call were
+// compile-only): `bool forced = force; long level_override = override;` passed on 93, both arguments written with casts 93,
+// the distance through a named copy 93, the call through a forceinline forwarding wrapper (diagnostic) 93, forceinline
+// identity accessors around both register arguments, around either one (diagnostic) 93 each: all the same code (a value
+// that already sits in a register asks for no temporary, so an accessor around it does not move the rotation).
+// In this build the level address is the first scratch request (EAX, with ECX and EDX busy) and the distance the second, made
+// after the force push, the flag address and the override push, when nothing is busy (ECX). Retail's EAX needs the distance
+// loaded right behind the level push: while both register parameters are still unpushed, or as a reuse of the register the
+// level address has just left (as consecutive address arguments of one call reuse theirs in this function).
+// M3 lane 12 r188 (h2m fast with the r128 caller/callee list; control 93, aligned 48, register-masked 19). The tracer's
+// post-pass view (memory operands take the first dead scratch register after a cursor that walks each block backward)
+// fits both first-row differences, the distance in ECX for retail's EAX and the call's result in EDX for ECX, if
+// retail's block ended right after the 0x4bcc0 call; an empty `do {} while (false);` right after the call or ahead of
+// it 93/93 (same code: no join is kept). The header read through the shared object-header element type 93 (same code);
+// the header array bound as `s_render_object_header *const &` to the cast object data 352 (1310 B, aligned 47: the
+// table is then loaded first into EDX as retail, but its address folds into the type byte's load); the active-view
+// entry taken by address before its index test 93 (same code, no dead entry lea). Body unchanged.
+// M3 lane GA r7 (faithful fast list; 0x4bcc0/0x4c190/0x133790/0x133ab0/0x133f70/0x3d4f0/0x3d480/0x3db00/0x3dd10/0x3d430/
+// 0x4c450/0x137650/0x137800 all MATCH; control 93 at 1309/1309 B, aligned 63, register-masked 46; 18 real trials):
+// `OBJECT_DATUM_GET` at end 93, `s_object_header_datum` + `OBJECT_DATUM_GET` at both lookups 93, `headers` local 93,
+// `g_4ed284` `+0x14` base cast 93, `output` local dropped 93, end `object` local dropped 93, `function_4c190` `count` moved
+// to last/3rd 93/93 (0x4c190 stays MATCH), `fallback_level` as `long` 93 (breaks 0x4c190: 39), `if (entries > 0)` around
+// loop 108 (1315 B), hoisted 5 array pointers 386 (1328 B), nested `reuse` if 305 (1277 B), `signed char previous` +
+// nested `reuse` + no `drawn_object` 362 (1284 B, m 36), `drawn_object` for all 3 calls 346, `drawn_object` moved after
+// `previous` for 0x3d430 + 2nd lookup 326, for 0x3d430 only 98, that with `signed char previous` + `success` first 118
+// (exact 1309/1309 B lockstep, **masked 27** vs 46, matching retail's `success` store order and byte `previous` `mov`/`movsx`
+// without `const &` or an inline helper). Body restored.
+// M3 lane 6 r248 (plain checks, 0x4bcc0/0x4c190/0x4c450 MATCH; control 93; body unchanged): the reduced image, with
+// or without the ballast functions, builds this function at 344 with retail's 0x4bcc0 argument setup (the distance in EAX
+// ahead of the force push), so the plain build's ECX load there comes from something only the whole image
+// holds. Retail also loads the source object into ESI for the cache lookup (`mov esi, [esi]`; the pointer is
+// reloaded from its home later), where ours uses EAX. Forms: the visibility byte through a named `bool *` at all
+// eight uses 93 (same code); the object type as one ternary 93; each with `success` declared first in the loop
+// body 91/91; all three 91.
+// M3 lane 15 r153 (H2M_FAST with the callers 0x133790/0x133ab0/0x133f70 and the twelve callees listed above, 93 as in
+// the plain build; aligned 130 / 48 / 19): the header lookup declared right after the 0x4bcc0 call 357; declared ahead
+// of the count store (retail loads the header global first) 94; the initial level declared ahead of the failure count
+// 95; `short entries` 366; the count store after the type store 94. Body unchanged.
+// M3 lane 14 r164 (H2M_FAST with 0x133790, 0x133ab0 and 0x133f70; control 93, difflib-aligned 58). Cause of the head:
+// 0x133790 and 0x133ab0 call this function through a cast to a function-pointer type, which takes its address, so the
+// link keeps the plain register convention for it; called directly, its whole head is retail's (the distance loaded
+// into EAX ahead of the force push, the count in ECX, aligned 44) but the link then drops the unread `unused` parameter
+// (project_nodes read at +0x341c for retail's +0x3420; the two callers push five arguments, 63 and 47). Retail reads no
+// `unused` either and still pushes six, so its convention keeps the parameter without the address being taken. Forms on
+// the direct calls: `(void)unused;` or `if (!unused) {}` 344 (dropped); a `point3f const *volatile` copy 397 (1326 B,
+// callers 51/33); the parameter's address bound to a `point3f const *const *` (with or without one read through it)
+// 344 positional, aligned 44, 0x133ab0 MATCH, 0x133790 13 (the copy into the aggregate it passes as `unused` is no longer
+// pipelined: the address captures the argument); on that, the entry pointer named in the nested test 344, through a
+// one-line inline getter 344, through NULL-returning getters 371/371/379 (1325 B), and lane 4 r259's lockstep lead (both
+// inline getters, `success` first, the drawn object as `long const &`, a signed-char previous level) 72 (1311 B, aligned
+// 38). With the casts kept, the address form gives 93 here and 13 in 0x133790, so the head follows the address-taken
+// status alone. Lead: retail's callers call this function directly and its unread parameter survives the link without a
+// captured address. Body unchanged.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)

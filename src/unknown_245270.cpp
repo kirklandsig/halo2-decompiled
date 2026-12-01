@@ -280,7 +280,13 @@ void function_245400(s_source_245400 const *source, long index,
 	function_244ca0(height, radius, list, field_00, field_04, surface->field_08,
 		material->field_04, material->field_05, point, material->field_06);
 }
-// score 206 (was 206; 214 before MiniMax C 11-17, earlier noted 209 (was 209), 214 since B6G's j-row fix; m3 lane 16 r130 and r132 at the end): the frame is 0x24 against retail's 0x2c; the source now arrives in ECX as in
+// score 163 (was 163): The frame remains 0x24 against retail's 0x2c. The source receiver, material code spills
+// and independently decoded side homes differ.
+// MiniMax B (11-20): no new form, no lower score (164): our frame is 0x24 against retail's 0x2c, retail homes the two decoded material codes as dwords and the first index as a dword where this build keeps two shorts, and retail materialises each side bit as its own stack byte where ours merges the two tests; retail also receives the source in ECX and copies it to ESI, which the declaration in the caller's file decides.
+// Earlier score 164 (was 206; 206 before lane 13 r112's single-condition facing test at the end of this note, 214 before MiniMax C 11-17, earlier noted 209 (was 209), 214 since B6G's j-row fix; m3 lane 16 r130 and r132 at the end): the frame is 0x24 against retail's 0x2c; the source now arrives in ECX as in
+// retail's 0x2c; the source now arrives in ECX as in retail (earlier note: 206, was 206).
+// Earlier 214 before MiniMax C 11-17, earlier noted 209 (was 209), 214 since B6G's j-row fix;
+// m3 lane 16 r130 and r132 at the end.
 // MiniMax I (11-16): score 206 (was 214): the second material code is read before the first, the
 // Earlier note (206, was 214): The frame is 0x24 against retail's 0x2c and the source arrives in ECX.
 // Earlier scores were 209 and 214 after the j-row correction.
@@ -786,6 +792,418 @@ void function_245400(s_source_245400 const *source, long index,
 // both codes in stack homes (stored after the widening, masked in the register, reloaded for the shift), the first
 // side in a stack byte and EAX unused through the plane code (frame 0x2c against 0x24 to 0x28), the edge in XMM3 to
 // XMM5, the cross's operand order, the same-side return with its own epilogue, and the rows.
+// Lane 13 r112 (fast with 0x245aa0/0x245400/0x244de0/0x245270, MATCH unless noted; control 206, aligned 244; aligned
+// counts in brackets). KEPT: the facing test as one condition, `if (!((same && facing > -eps) || (differ && facing <
+// eps))) return;`, 206 -> 164 (785 B, plain-confirmed, [193]): each side is read twice, so both are values ahead of the
+// plane-index compare, EBP is saved around the plane code only, the matrix is read from its home at its test and the
+// same-side failure has its own epilogue (`jne; comiss; ja; pop, ret; movss; comiss; jbe`), as retail. On it: named
+// plane indices 164 (same code); the dot written i, j, k 164; the edge after the long codes 164; the plane table read
+// late 166; the or operands swapped 160 (under the keep bar; retail tests the same-side arm first); the sides ahead of
+// the plane pointers 207; the sides from the short codes 213 (one epilogue); shifted sides 232 (752 B); the table
+// after the codes 205 (789 B); shifted sides with the table late 207 (767 B); the second code widened first 211, with
+// the table late 212.
+// On lane 1 r119's head (second record pointer, codes read again, table late; its two-test form [173] 212, 761 B):
+// the single condition [147] 212 (760 B), with main's rows 198 (783 B), with the scale select 194 (783 B); main's
+// if/else on that head 208; main's declaration order with it 234 (754 B); codes ahead of the points 234 (756 B). The
+// edge written as three member differences [152] (two tests) / [147] (single condition): the edge is then in XMM3-5
+// as retail's and the dot and the select agree (a helper body written out, match-only). Facing-test forms on that:
+// if/else [191]; if/else with braces [191]; an empty then-arm with `else return` [177] (two epilogues); the two tests
+// differ-first [154]; as two nested blocks [152]; the negated operands joined by `||` [152]; a forceinline bool helper
+// with two returns, with if/else returns, with a ternary, with a result local, a bool local set by if/else and a
+// ternary in the test [219] each (same code: retail's return layout, but the sides fold into one xor again); a helper
+// with two early `return false` tests [114] 211 (763 B, one epilogue); a helper with two positive returns [147]; two
+// positive `faces =` assignments under separate tests [120] 202. Vertex part, same code as [173]/[147] unless noted:
+// a vertex-table local; index locals; the second pointer written in the edge call; vertex record pointers; a `point`
+// local for the call (declared at the matrix test, after the first pointer [139] 212, after the second [171]); the
+// call's point by a ternary after the rotation; the transform in the call's argument; the transform's result unused
+// with `matrix ? &transformed : first` in the call; the second pointer reused for the call's point; records with the
+// existing edge helper [177] 194 (783 B); the second pointer first [180]; codes ahead of the points [192]; the final
+// call written in both arms of the matrix test 267 (832 B, 0x245aa0 22: the matrix becomes a register argument).
+// Order forms on the single condition: second code, table, first code [164]; named plane indices [153]; long codes
+// with dword-cast shifts [164]; the edge after the sides [145] 204 (763 B, frame 0x28; with the helper [174] 198), with
+// the table between the codes [166], after the plane pointers [174], after the codes [147], table first [166]; the
+// direction computed again after the test from the points [164]; the rows from the points again [184]; the edge
+// computed again inside the plane test, written out / helper / after the cross / on the kept body 204 (794 B) / 194 /
+// 181 (783 B) / 163 (791 B): each second computation is merged away and changes nothing in the head.
+// Diagnostics, restored at once: retail's EAX holds the second vertex pointer through the plane code. A float compare
+// through it after the facing test 239 (812 B, [117]): frame 0x2c, the first vertex pointer formed before its loads
+// (`shl ecx, 4; add ecx, edx; subss xmm3, [ecx]`), both long codes stored to homes and the first side in a stack byte,
+// as retail, with the pointer in ESI. The pointer stored to a scratch global inside the plane test 168 (783 B, [102]):
+// retail's frame, prologue, local `push ebp`, early first pointer and stack offsets, the pointer in EAX; stored ahead
+// of the index test 177 (783 B), after the facing test 192 (785 B), ahead of the call 205 (785 B). A null test of it
+// ahead of the index test, inside it or after the plane pointers [120] and `__assume(second != NULL)` after the test,
+// ahead of the index test or in the matrix block [120], ahead of the call [147]: no change in the head. Left: what
+// reads the second vertex pointer inside the plane test with no instruction; then the long codes' register roles
+// (retail widens the second code into EDX ahead of the table load and the first into EBP) and the float orders.
+// Frame 0x24, early matrix load and combined side handling remain.
+// Material table and slot names 206; extended-code names 206; independent side names
+// 206; all those names 206. First/second/both signed extensions before the word
+// test 205/207/207; extensions at the word acquisitions 207. NOT kept: the early
+// first extension gains one at retail length with the frame and matrix load still displaced.
+// Lane 13 r114 (fast with 0x245aa0, MATCH; control 164, aligned/masked [134/50]): the j row's forward product
+// written edge-first 164 (same code); the edge scale as a select (edge_i/j/k copied, `edge_i = arg_2->scale *
+// local_6.i` in the arm; vector3f_scale written out, match-only) 164 [123/47] (retail's select shape, the edge in
+// XMM4-6 against XMM3-5); that with the edge as three member differences 211 at 783 B [97/53]; the side bits through
+// a forceinline helper taking the long code by const reference 232 (752 B, folds as the shifted sides); select,
+// member differences and `(local_2 >> 15) & 1` sides together 237 (746 B). Body unchanged.
+// Secondary index before material table 163; secondary record retained for extension 211;
+// both codes reread by index 210; table after widened codes 204, with bound vertex records 204;
+// late table with shifted orientation bits 199; per-plane decoding 200, with equal-code guard 200.
+// NOT kept: the one-point gain leaves frame 0x24 and the side homes displaced. The late
+// table with signed sides changes the caller. Retail still keeps the source in ESI.
+// M3 lane 1 r126 (fast with 0x245aa0/0x245400/0x244de0/0x245270, MATCH each time; control 164, aligned 134): on the single
+// condition, sides as `(code & 0x8000) != 0` 232 (752 B) and as `((dword)code >> 15) & 1` 232 (752 B: the two tests merge
+// into one jump). The edge rotation through an inline vector form of this file's point transform (copy the components,
+// `x = matrix->scale * x` under the scale test, rows `up * z + left * y + forward * x`, the edge passed in and out) 163 at
+// 783 B [124]: retail's select shape (`movaps` copies, `jnp`, the scaled copies) but the rows' sums reorder; its rows as
+// forward, left, up 163 [124]; i/k forward-first with j as up, forward, left 163 [124]; j as two statements 164 (785 B).
+// Diagnostic, restored: on that helper form, the second vertex pointer stored to a scratch global inside the plane test
+// 207 (786 B, [114]): the first vertex pointer is then formed before its loads and the edge lands at retail's offsets.
+// Not kept: a new one-caller helper for one point.
+// Round 433. The frame, independent decoded material homes and late matrix load still differ.
+// decoded plane indices word 224; second material comparison first 164; geometry scoped plane receivers 206;
+// geometry scoped plane table and receivers 200; ordered thresholds before sides 201; paired rejected orientations
+// 214; cross dot running sum 227; cross dot named products 213.
+// NOT kept: reversing the material comparison ties. The scoped plane forms regress and disturb the caller in the
+// reduced image. The alternatives keep the frame short of 0x2c.
+// Round 436. Plane side by raw-code/ordinal inequality, lower bound, equality and bias
+// 207/207/207/212; late table with inequality or lower bound 209/209; with native short
+// inputs 207, and late-table complementary order 209. NOT kept: these leave the frame
+// at 0x24 or 0x28; the late table also disturbs 0x245aa0. Original body restored.
+// Separate scaled rotation input with an explicit unscaled arm 247, Separate rotation input with the unit-scale
+// arm first 251, Conditional rotation input from the scale helper result 240, Rotation input changes only on the
+// scaled branch 239, Explicit scaled input with one matrix scale observation 247, Conditional helper result with
+// one matrix scale observation 240, Branch-selected rotation input with one matrix scale observation 239,
+// Rotation reads a copied edge scaled in place 231. NOT kept: The pointer-selected rotation inputs recover frame
+// 0x2c but grow the body to 820 or 822 bytes and raise the matched caller 0x245aa0 to 6 in the reduced image. All
+// other forms keep frame 0x24 and lengthen the body. The original caller and transform shape are restored.
+// Material word references 211, primary index field reference 163, resolved plane address comparison 222,
+// with late plane table 215 or late edge 210, endpoint member references 212, with late position pointer
+// 164 or codes extended ahead of the endpoints 205. NOT kept: The primary field reference gains one point.
+// None recovers the native frame and side homes.
+// M3 lane 3 r271 (fast with 0x245aa0, 0x245400, 0x244de0 and 0x245270, all matched unless noted; control 164, aligned 193,
+// masked 88). LEAD, not kept (statement order and a written-out helper body are match-only): retail's frame 0x2c, the
+// `push ebx; push esi; mov esi, ecx` prologue, the local EBP save, both long codes in stack homes, the first side in a
+// stack byte and `cmp byte ptr [esp + 0xf], bl` all come from one statement order: both vertex pointers first, then each
+// long code with its index, the plane table, the two plane pointers, the two sides, and only then the edge vector (the
+// second vertex pointer stays live across the plane code; its loads are still scheduled early). Steps, each on the one
+// before: (1) main's body with the plane table read after the codes, the edge after the sides and the dot written
+// edge-first 198 (787 B, aligned 112: retail's frame and homes); (2) lane 1 r119's head on it (`s_material_245400 const
+// *second = &materials[local_0->field_0a];` ahead of `local_1`, the compare and both long codes read through
+// `materials[local_1]` and `second`) 116 (790 B, aligned 98: the first 17 instructions are retail's); (3) the sides as
+// shifted bits or mask tests on that 206 (764 B: one code back in a register, frame 0x28), but with named indices
+// (`long first_index = local_2 & 0x7fff; long second_index = local_3 & 0x7fff;` for the plane pointers and the index
+// test) and `bool local_10 = ((dword)local_2 >> 15) & 1;` 138 at 783 B, and with each index declared right after its
+// code 136 (783 B: everything through the `pop ebp; je` is retail's but the jump targets); (4) the dot through the
+// existing dot3f(&local_12, &local_6) 128; (5) the edge scale as a select (edge_i/j/k copied, `edge_i = arg_2->scale *
+// edge_i;` in the arm, vector3f_scale written out), edge_k/j/i declared in that order, rows i `forward, left, up`, j `up,
+// forward, left` in one statement, k `forward, left` then `+= up` 53 (789 B, aligned 51, masked 25; found by a compile-only
+// descent over the rows, the scale form, the copies' order, the dot, the cross helper and the edge spelling, which scores
+// this file as the LTCG build does but for three call lines). Left at 53: the plane cross (retail loads the first
+// plane's k once and has the second plane's member as the loaded operand of the other four products; cross3f and
+// cross3f_staged give the same code, and 384 written-out spellings of it are worse), the dot's last add ahead of its
+// last product, the select's three copies in i, j, k order, the i and j rows, and the point transform's rows (they move
+// with the vector rows' spelling: field ranks). Also measured on the way: step 1 without the head 198, with the plane
+// table late but the edge early 212 (0x245aa0 3); sides as `(short)local_2 < 0` on step 2 182 (`cmp word ptr [home], 0;
+// setl`), read again from the material records 205; a 15/1-bit overlay of the code on step 2 206 (promoted, same as the
+// shifts); the flag form of the sides on step 2 with step 5's select 207 (0x245aa0 3); one row pattern for all three rows, any term
+// order or operand side, same code (aligned 62 compile-only: single-expression sums are rank-ordered); extra locals move
+// two or three lines with period 8 and nothing else; steps 2 to 5 in main's statement order 236 (751 B). Diagnostics,
+// reverted: the function returning the second vertex pointer at the facing failure 214 (the pointer then takes ESI, the
+// homes appear); the dot written edge-first on main's body 207 at 783 B (aligned 157: retail's in-place products).
+// The 0x24 frame still lacks the separate code and side homes. The matrix already loads at its test.
+// Edge/cross names in both orders 164/164; edge/point names in both orders 164/164;
+// endpoint and plane receiver names in both orders 164/164; all geometry names 164;
+// all geometry names with the plane table after the edge 166. NOT kept: the late
+// table still reserves 0x24 and raises caller 0x245aa0 to 3.
+// MiniMax C (11-19): no gain (164, baseline; body restored). Retail reads the second surface index (field_0a) before the first (field_08) and homes the two decoded material codes as dwords at +0x14 and +0x18 with the first index at +0x1c, which is the 0x2c frame; ours has two homes and the 0x24 frame. Reading the two material codes in retail order measures 163, a gain of one and under the bar.
+// End vertex record 164; retained start vertex 164; both vertex bindings 164; both bindings with late
+// plane table 205; retained primary material 164; both material bindings 164; primary material with
+// late output point selection 164; bound vertices with shifted side bits 232.
+// NOT kept: the late plane-table form lengthens the body and raises caller 0x245aa0 to 3. The shifted
+// side bits shorten it to 752 bytes. The record bindings leave the frame at 0x24.
+// M3 lane 5 r213 (one-object LTCG screen of this file linked with the caller's object, exact against the fast build;
+// counts are aligned rows, lane 3 r271's lead = 51 on it, 53 positional). On that lead: the edge copies declared in each
+// order x each edge row as one statement or split `(a + b)` then `+= c` three ways x the dot by hand (two orders) or
+// through dot3f (1536 forms) best 41 (copies i, k, j; rows i and j `(forward + up)` then `+= left`, k one statement); on
+// it the plane table read at each plane pointer 40 (fast 50 at 789 B), the plane pointers declared second-first 44,
+// cross3f_staged and plane pointers typed as pointers to the normals the same code. The plane cross block never moves:
+// written out in place, any of its 64 written operand orders 84 each; a file-local inline copy with any of the 64
+// operand orders or any of its 6 parameter orders 40 each; no plane pointer locals 132-148 (frame 0x24 or 0x20).
+// Dead initialised longs K = 0..31: period 8 ahead of the cross (38-51), flat after it, the cross never retail's
+// (retail loads the second normal first in four products and reuses the first normal's k in two).
+// M3 lane 11 r137 (fast with 0x245aa0, 0x245400, 0x244de0, all MATCH; control 164, aligned 193): the dot through the
+// existing dot3f(&local_12, &local_6) 207 at retail's 783 B (aligned 156), with the operands the other way round 207 (same
+// code); lane 1 r119's second-material pointer head alone (compare and codes through `second`) 211 (783 B), with dot3f
+// 223 (768 B); the sides from the short material codes (`first_material < 0`) 213 (783 B). On lane 5 r213's best body
+// (fast 50 at 789 B, re-measured): cross3f_staged 50 (same code); the first normal's k in a local for a written-out cross
+// 190 (801 B; retail's single k load needs more than a named k).
+// M3 lane 5 r217 (the same one-file link-time screen, exact against the full build for this body; aligned rows on lane
+// 3 r271's lead, 40): the cross does move with the order its rows are stored in. Written out in place with rows in
+// each of six orders 84 to 96, in a file-local helper 40 (i, j, k), 44, 43, 47, 54 (k, i, j), 56 (k, j, i): with the k
+// row stored first all six products take retail's operand sides (second normal's k, i and j loaded against the first
+// normal's i and j, first normal's k loaded against the second's j and i), but the products then run k row first
+// where retail runs i, j, k. A staged cross (three scalars, then three stores) over every compute and store order:
+// 37 with i computed ahead of j and stores i, j, k (four of six products retail's), 40 with j ahead of i, 54 / 56
+// with k stored first. One normal component read into a local first (each of six) 41 to 59; four written operand
+// spellings of each form the same code. The facing value as one triple-product expression, four spellings, 80 each.
+// One to three parenthesis pairs on the dot's first product 45 / 67 / 80. Ten cross forms x 0 to 7 dead locals ahead
+// of the points: 35 with the staged i, j, k cross at 7 (only the two products of the first normal's k still face the
+// other way: retail loads that k once and multiplies it by the second normal's j and i from memory). A coordinate
+// descent from seven starts over the cross form, both dead-local counts, six dot spellings, the edge copies' order,
+// the scale arm's order and twelve spellings per rotation row: best 35, no match. Body unchanged.
+// First complete decode, second complete decode, second index before both addresses, and
+// second address/side paired 210 each. With shifted side bits 234/234/233/233.
+// NOT kept: the sign tests reach retail length but regress. The shifted forms are short
+// and all retain the 0x24 frame with the source and separate side homes displaced.
+// Scaled axis contributions in six orders 223/222/222/223/222/222; vector setter for their sum 223; aggregate
+// rotated direction 250. NOT kept: all grow past 783 bytes. The frame stays at 0x24 or grows past 0x2c to
+// 0x30 or 0x3c.
+// Equal-code guard with combined facing predicate 164, sides before word comparison 215,
+// side comparison scoped to facing 197, signed-word plane ordinals 224, rotated and staged
+// edge setters 164 each, one edge scale read 164, signed ordinals with scoped facing 215.
+// The frame and code and side homes remain unresolved. NOT kept: ties and regressions.
+// m3 lane 4 r238 (fast with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH; brackets = aligned / register-masked;
+// control 164 [134 / 103]; lane 3 r271's lead re-applied from its saved patch 53 at 789 B [34 / 34], everything through
+// the `pop ebp; je` retail's). On the lead: the point transformed ahead of the edge rotation 127 (788 B), ahead of the
+// edge copies and the scale 130 (783 B); the scale arm multiplying the edge's own components (`edge_i = scale *
+// local_6.i`, the way retail's arm reads the originals) 53 (same code), with the copies declared i, j, k 56; the
+// facing sum written cross-first, k, j, i 182 (799 B). Read from retail's cross on the lead: the first plane's k is
+// loaded once and is the register side of its two products, the other four load the second plane's member and
+// multiply by the first plane's from memory; ours loads the first plane's j twice and its k and i once each.
+// Secondary material record with late edge and split rejection 210; named side relation 231;
+// selected acceptance test 207; shared dot 212 or staged cross 210; unsigned codes 210;
+// signed sides or secondary widening first 209 each. NOT kept: the frame is 0x28 and the scores rise.
+// Direct/primary-early/secondary-early/both-early/both-scoped normal addresses 206/202/203/164/206;
+// paired ordinal-normal-side 203; shifted sides with scoped normals and direct/staged cross 234/234.
+// The native 0x2c frame and separate side home still differ. Body restored.
+// Whole endpoint references or pointers through one vertex table, edge before decode, table, plane addresses
+// or after side tests, 165/205/205/218 each. After sides with second material bound first 218;
+// separate side/ordinal decodes 199, long codes from records 198, both 167.
+// NOT kept: the final two-decode form reaches the 0x2c frame and 783 bytes but scores 167.
+// M3 lane 4 r240 (fast with 0x245aa0, 0x245400, 0x244de0, 0x245270; control 164; lane 3 r271's lead rebuilt 53 at 789 B).
+// On the lead: cross3f with the normals swapped and both facing tests negated 63; the facing dot as dot3f(&local_6,
+// &local_12) 61; the cross local declared beside the edge 53 (same code); cross3f_staged swapped with negated tests 63;
+// the swapped cross with the edge-first dot3f 69. The first normal's k is still loaded twice where retail loads it once.
+// M3 lane 15 r123 (h2m fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH unless noted; control 164). Lane 5 r213's
+// saved lead re-measured on today's file 50 at 789 B (40 aligned rows). Reading of retail's cross on it: the six products run
+// first-plane j (with the second plane's k, then its i), first-plane k (loaded once, with the second's j, then its i),
+// first-plane i (with the second's k, then its j), so the k row's second product is computed second; the loaded operand is
+// the second plane's member except where the first plane's k takes part. On the lead: the scale select's copies declared
+// i, j, k (retail's copy order) 54 (46 aligned); the two normals in named pointers ahead of the cross, first or second
+// declared first, 205/205 at 783 B (0x245aa0 48: the frame changes); the plane table in a local ahead of the plane pointers
+// 50 (41 aligned); the cross result declared with the edge 50 (same code); the dot through dot3f in either operand order
+// 56/56 (47 aligned); cross3f_staged 50 (same code); the second plane pointer declared first 54 (44 aligned). No match; the
+// lead's statement order and written-out rotation are match-only, so the body is unchanged.
+// On the separate code and ordinal decode, primary material pointer/reference 167/167,
+// early normal members with direct/staged cross 167/167, facing-scope normal lvalues
+// or facing-scope plane table 208/208, and paired widening with normal selections
+// or a primary material pointer 169/169. NOT kept: the 167 and 169 forms reach
+// frame 0x2c and 783 bytes but regress. The late plane table also loses the matched caller.
+// M3 lane 5 r226 (h2m fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH each time; control 164 at 785 B).
+// Kept (fast and plain 163 at retail's 783 B, neighbours matched): the edge rotated by the existing
+// matrix_transform_vector(arg_2, &local_6, &local_6) in place of that helper's rows written out by hand with a staged
+// j row (the hand rows no longer score better on today's body). On it: the dot through dot3f in either operand order
+// 235 (757 B); the scale after the rotation 204. Leads, not kept (lane 3 r271's statement order is match-only):
+// that order with vector3f_scale and matrix_transform_vector 129 at 783 B (dead longs at the top K = 1..7
+// 131/131/131/127/127/127/129), with the dot through dot3f 156 (767 B; K = 1..7 158/158/158/154/154/154/156); that
+// order with the scaled rotation in a file-local inline helper shaped like function_245400_transform (three copies,
+// `i = matrix->scale * i` in the scale arm, then the rows) 110 at 783 B (K = 1..7 112/112/112/108/108/108/110; rows
+// written up, left, forward or forward, left, up the same code): its copies, `jnp` and scale arm are retail's
+// instruction for instruction, left are the rows' term order (retail i and k (forward + left) + up, j (up + forward)
+// + left), the cross and the dot's last add. Dead longs inside that helper or ahead of the cross, 1 to 7 each, 110
+// every time (only the function-top count moves anything). That helper on today's statement order 163 (783 B).
+// On lane 5 r213's 50 lead (re-measured 50 at 789 B; lane 3 r271's 53): the k row's expression as a dead local ahead
+// of cross3f 50 (same code), assigned to the cross's k afterwards 162 (792 B); both normals copied into locals 255
+// (823 B); named normal pointers declared second-first 205 (783 B); cross3f_staged 50 (same code); the cross written
+// out k, i, j 182 (799 B). Reading of ours against retail there: ours has the first normal's member as the loaded
+// operand in four products and loads its k twice; retail loads the second normal's member in four and the first
+// normal's k once for both of its products.
+// Edge after plane decoding, with retained short codes, named plane indices,
+// early secondary material index, or both 207/207/207/207. Retained long-code
+// forms 197/197/197/197. All reach 0x2c and 783 bytes. The long forms keep
+// the source in ESI but extend the codes at the loads. NOT kept. The short
+// forms change matched caller 0x245aa0 and every form scores higher.
+// Primary and secondary material records addressed as pointers or references,
+// with the secondary code before primary selection 163 each, or after it 164.
+// NOT kept: the earlier read gains one at 784 bytes and keeps the 0x24 frame.
+// M3 lane 5 r228 (h2m fast with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH each time; control 163 at 783 B): the
+// second plane pointer declared ahead of the first 162 (the cross's six products reorder, frame unchanged); the plane
+// indices named (`first_index`, `second_index`, each used for its pointer and the compare) 163 (same code), with the
+// sides as `((dword)code >> 15) & 1` 197; cross3f with the normals swapped and the dot negated 204; the facing test as one
+// ternary on the side relation 209 (786 B), with the swapped plane pointers 209.
+// M3 lane 15 r130 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH each time; control 163): the sides
+// as `(code >> 15) & 1` on the signed long codes 226 (760 B); the first index read after the second material's code
+// (retail loads +0xa first) 165; both 226 (760 B); the transformed point declared at function scope 163, the cross
+// result at the block top 163 (same code each).
+// Secondary endpoint scoped to edge 163, plane decode scoped after the edge 165,
+// or both 165. Material-only surface scope or vertex indices captured on
+// admission 163/163. Widened code declarations before admission 165,
+// immutable widened codes in facing 165, or immutable codes with normals
+// resolved at the cross 212. NOT kept: 0x24 frame and separate material homes
+// still differ. Delayed plane-table forms also change the matched caller.
+// Signed code compared with ordinal 209, with the ordinal subtracted before
+// testing the sign 230, unsigned code compared with ordinal 209, unsigned high
+// boundary 213, upper quotient 211, quotient and remainder 216, remainder
+// with the opposite side test 175, unsigned code minus ordinal 230.
+// NOT kept: the separate material and side homes remain displaced.
+// Packed material difference for all tests, signed or unsigned word 229/238. Promoted outer difference
+// with separate sides and low-index/side-only tests 214/208. Native outer equality with packed
+// side-only test 210/222. Unsigned side-only/side-mask tests 234, and early packed equality rejection 229.
+// NOT kept: none recovers retail's frame and each raises the score and changes the matched caller.
+// M3 lane 12 r186 (fast with 0x245aa0 and 0x245400, both MATCH; control 163; lane 5 r213's saved lead re-measured 50 at
+// 789 B). Read from the compiler's operand ranks (every commutative sum or product is sorted by a 16-bit rank, largest
+// first; a field load through a shared address ranks by that address's value-table number modulo 4, a scalar by its
+// symbol number): on the lead the cross's four field addresses (first j, second k, second j, first k) rank 3, 2, 1, 2
+// where retail's operand sides need 0, 3, 2, 3, that is one more distinct expression ahead of the cross. A diagnostic
+// store of a parameter sum to a scratch global just ahead of cross3f (removed at once) gives all six products retail's
+// sides (157 at 799 B, the store's own code), the first plane's k still loaded twice where retail keeps it in a
+// register. Retail's j rows (up * z, then x * forward.j with forward.j as the memory operand, then left * y, in both
+// transforms) cannot come from one sorted sum while the scaled components rank near 0x1500: the left product would
+// have to wrap past 0x10000, which needs component ranks of about 0x2000 (symbol numbers near 0x100). Forms on the
+// lead: cross3f_staged 50 (same code); sides before the plane pointers 187; a plane-table local 50 (same code); the
+// second plane pointer first 54; named normal pointers 205 (0x245aa0 48); dot3f(&local_12, &local_6) 56; sides as
+// `(code & 0x8000) != 0` 50, `code < 0` 161 (783 B), `(bool)((dword)code >> 15)` 176, `(code >> 15) & 1` 52,
+// `(code & 0x8000) == 0x8000` 207; the scaled edge components as three conditional expressions 179 (818 B, one compare
+// each). Body unchanged.
+// Shared matrix-axes rotation in place, selected scaled input, assigned input, or initialized input and scaler return 266/276/245/179.
+// The same four rotations with edge formation after plane decoding 246/266/236/217. NOT kept: even the 0x2c forms grow past retail's extent.
+// On the late edge and independent plane-side decode, secondary code before primary index
+// 167, secondary record lvalue 167, named secondary short index 167, primary short index 169,
+// direct secondary surface subscript 169, primary bound at emission 167, both short indices
+// with that emission 169, paired encoded-field references 167.
+// NOT kept: these recover the 0x2c frame and retain the 783-byte extent, but the surface
+// and material table registers still differ and every score rises.
+// One copied normal with direct/staged cross, first or second 248/241 each.
+// In-place staged cross initialized on admission 236/233 or at decoding 221/218.
+// NOT kept: all increase the score and grow past 783 bytes. The frame and separate side homes remain.
+// The frame remains 0x24 against 0x2c, with separate material and side homes missing.
+// material prefix with late endpoint 204, material prefix with late start 205.
+// material prefix with endpoint indices 207, material prefix with selected emitter point 139.
+// selected point with late endpoint 204, selected point with secondary material reference 139.
+// selected point with staged cross 139, vertex records with staged cross 205.
+// selected point with plane table between codes 139, selected ordered facing comparison 208.
+// explicit facing exits on selected point 212, explicit exits with plane table between codes 212.
+// NOT kept: the 139 forms recover frame 0x2c and the entry through the material comparison, but grow to 787 bytes and retain the differing float and code homes. The two explicit facing-exit forms regress.
+// M3 lane 12 r188 (h2m fast with 0x245aa0 and 0x245400, both MATCH; control 163, aligned 135; lane 12 r186's body of lane 5
+// r213's lead re-measured 50 at 789 B, aligned 30: the cross's operand sides and the j and k rows of the written-out
+// transform are all that is left, both operand-rank questions). On that lead: the facing test's side agreement named
+// once ahead of the side bits and used in both arms 118 (788 B), named inside the plane test ahead of the cross 73
+// (783 B, aligned 42: the two side bytes then fold into one xor where retail compares two stored bytes); main's two
+// short material locals in place of the second record pointer 197 (786 B, first +0x11); the edge vector formed right
+// after the two point pointers 198; the plane test as `((local_2 ^ local_3) & 0x7fff) != 0` 190.// Read from the rank view on the lead: the cross's four member addresses take classes 3, 2, 1, 2 (first j, second k,
+// second j, first k) and retail's sides need each one level higher, that is one more distinct expression met ahead of
+// them; a first-material record pointer used like the second one 50 (aligned 31, only the offset-0 levels move), the
+// two point pointers as casts of the vertex address 50 (same code), the dot written cross-first k, j, i 50: none moves
+// the four classes. Body unchanged.
+// Shared packed-code decoder returning index/side/plane/bare plane, promoted codes
+// 224/209/211/210, source words 224/209/221/210.
+// NOT kept: all raise the score and the two code words still lack retail's separate homes.
+// The original decode and both plane lookups are restored.
+// M3 lane 16 r189 (H2M_FAST with 0x245aa0 and 0x245400, MATCH throughout; control 163; lane 5 r213's saved lead
+// re-measured 50 at 789 B). On this body: the in-place scale with the rotation through function_2477b1 on the rotation
+// member 266 (832 B); the edge copied into a local, scaled in place under the scale test and rotated back into the edge by
+// matrix_transform_vector 230 (804 B), by function_2477b1 179 (799 B). On the lead's head (second record pointer, the
+// codes read at each use, named masked indices, shifted sides, the edge formed after the plane decode): the copy, scale and
+// function_2477b1 172 (819 B), with matrix_transform_vector 171 (816 B); this body's own in-place scale and
+// matrix_transform_vector 129 at 783 B (lead, not kept: needs the edge statement after the decode; with it at this body's
+// place 200, plus `< 0` sides 226 at 766 B, plus the k, j, i dot 190; this body with only the edge statement moved 205); a
+// vector version of the file's point-transform helper 110 (783 B; on this body 163). Body unchanged.
+// On the widened-code frame with the shared rotation, surface table entry, advanced cursor,
+// and surface reference 152 each. Indexed surface reads 155. Start ordinal before its table,
+// both ordinals around or ahead of the table, and each ordinal at its lookup 152 each.
+// NOT kept: the 152 forms retain the surface address in ECX and grow to 790 bytes.
+// Indexed surface reads grow to 789 and change the matched caller.
+// On the selected-point form, a sampled direction scale, in-place scaler
+// return, sampled scale with scaler return, and separate scaled direction
+// score 139/139/139/214. Both transforms under one guard give the same scores.
+// NOT kept: the in-place forms recover frame 0x2c and the entry through the
+// material comparison, with 787 bytes against retail's 783.
+// Packed material code on the selected-point form. Index/side/both/raw
+// from code values 219/197/197/208, through record lvalues 204/204/204/206.
+// NOT kept: all recover frame 0x2c and regress. Code values and raw record
+// reads also raise the caller to 3 in the preview.
+// M3 lane 14 r156 (h2m fast with 0x245aa0, 0x245400, 0x244de0 and 0x245270; control 163): the edge vector formed between
+// the plane pointers and the sides 209; the two long codes declared right after the material reads, ahead of the
+// material test, 164 (790 B; 0x245aa0 6); the second plane pointer and the second side declared first 162 (one point,
+// not kept); the plane-index test as `((local_2 ^ local_3) & 0x7fff) != 0` 221 (767 B; 0x245aa0 6); the matrix scale
+// read once into a local for the test and the scale 163 (same code). Body unchanged.
+// M3 lane 15 r148 (h2m fast with 0x245aa0, 0x245400, 0x244de0, 0x245270, all MATCH; control 163). On lane 5 r213's saved
+// lead (re-measured 50 at 789 B, aligned 40): 0-7 unused initialised longs at the top 50/50/52/52/52/48/48/48 (no phase
+// break); the plane test as `(local_2 ^ local_3) & 0x7fff` 190 (783 B); the first side bit as `(bool)((dword)code >> 15)`
+// 173, the second 167. On this body: both side bits as `((dword)code >> 15) & 1` 226 (760 B). Body unchanged.
+// M3 lane 8 r241 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, MATCH unless noted; control 163). LEAD 138 (787 B, first
+// difference +0x35, frame 0x2c; not kept: a later plane-table declaration and a moved edge statement are match-only): the
+// second material through a record pointer read twice (compare, long copy), both codes read through their records, named
+// masked plane indices, the plane table read after the long codes, the sides as `((dword)code >> 15) & 1`, and the edge
+// formed after the side bits. Everything through the plane decode is then retail's but the edge's XMM numbers (ours
+// XMM0-2, retail XMM3-5); the cross operand sides, the scaled copy and the row orders are left. Steps: plane table after
+// the edge 203 (787 B, 0x245aa0 3); with the record pointer and codes through the records 210 (0x245aa0 3); with the
+// shifted sides 190 (783 B, 0x245aa0 MATCH, retail's first 15 instructions); with named indices 191; with the edge after
+// the sides 179. On 138: the edge scaled into a copy then matrix_transform_vector 212 (823 B), function_2477b1 221 (833 B),
+// in-place scale with function_2477b1 242 (849 B); 0x16f570's file's in-place vector transform (scale test on scalar
+// copies, rows up + left + forward) 172 (791 B: it gives retail's copy-before-test select), 0xe59e0's file's 172; that
+// helper on main 163, on the 190 form 170. On main's statement order: record pointer and codes through the records 213,
+// with named indices 213, with the shifted sides 225 (762 B); named indices alone 163. Body unchanged.
+// M3 lane 4 r266 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x142640, 0x142570, MATCH unless noted; control 163; lane 5
+// r213's saved lead re-measured 50 at 789 B). On the lead, the first three parameters in each of the five other orders
+// (definition, declaration and the 0x245aa0 call): source/matrix/index 50, index/source/matrix 50 (0x245aa0 16),
+// index/matrix/source 50 (0x245aa0 16), matrix first 163/163 (754 B). The existing matched vector transform 0x142640
+// (copy, scale under the test, rows) called for the edge: on this body 377 (613 B), on the lead 359 (631 B), each with
+// the point through 0x142570 too 576/560: it stays a call, its file being /Ob1. An `inline` re-declaration of it in
+// this file 359 (still a call). LEAD, not kept (`inline` on its definition is a held form): with `inline` on 0x142640's
+// definition, on this body 163 (same code), on the lead 110 at retail's 783 B: the inlined copy gives retail's scale
+// select (copies, `jnp`, scaled copies) row for row; left are the three rows' operand sides in both transforms and the
+// cross, all operand-rank ties (the field loads' ranks fall on a mod-8 grid).
+// M3 lane 13 r166 (reduced-image screens; lane 5 r213's saved lead re-measured 50 at 783 B): on the
+// lead, the first edge subtraction in one redundant float paren pair (diagnostic, one more expression node ahead of
+// the cross) 46: the cross's six products then take retail's sides, only the first plane's k stays loaded twice; two
+// or three pairs 119/130; the cross written out in the helper's order 182 (with one to three paren pairs 180/167/129).
+// On the 46 form: the dot's first product in one to three paren pairs 126/135/57; one to seven unused locals
+// 46/48/48/50/46/46/46; the rotation's i row grouped (forward + left) + up as retail adds it 44, as one three-term sum
+// 46; the copies declared i, j, k (retail's copy order) 50, with the grouped i row 48. On 44: 60 to 108 unused locals
+// (diagnostic) 48-67. Reading the operand ranks: retail's j rows need forward.j at level 0 and left.j at level 7 (that product
+// wrapping) in both transforms but up.j unwrapped in the rotation and wrapped in the point transform; the point
+// transform reuses the rotation's field loads at the same levels, so the two transforms' scaled components would need
+// symbol numbers near 0x100 and far apart, which no tried form gives. On main's body the facing dot through dot3f, either
+// operand order, 235 each. Body unchanged.
+// M3 lane 6 r254 (H2M_FAST with 0x245aa0, 0x245400 and 0x244de0, MATCH unless noted; control 163). Retail reads the
+// second material index (+0x0a) first, forms the second record's address, then reads +0x08. On this body: the second
+// material read ahead of the first index local (materials local first) 165; a second record pointer for the second
+// material's code 163 (same count); both 165; the facing test as an if/else of two exits 221 (768 B); the plane table
+// read after the edge vector 165 (0x245aa0 3). Body unchanged.
+// M3 lane GA r33 (43 valid fast trials with 0x245aa0/0x245400/0x244de0/0x245270/0x245850 all MATCH unless noted; control 163
+// at 783/783 B, fr 0x24; body unchanged): on main's body, vertex-table local 163, + second-before-first material read 165,
+// early return on equal materials 163, inline copy+scale+rotate edge 163, 0x245850-style 3-step accumulated edge rows 213,
+// split facing `if`/`else` returns 221 (768 B); on the 0x24-frame second-pointer/shifted-side order (edge before decode),
+// 3-step/helper/early-return/vertices/cast-cross/direct-cross/i-k-j/2-step point 168-169, split facing 211 and TEST_FIELD_BIT
+// sides 214 (both 0x245aa0 DIFF). On the true 0x2c-frame lead (edge after shifted sides): 3-step accumulated rows on edge and
+// point with `k*k+j*j+i*i` 168 (789 B) / with `dot3f(&local_12, &local_6)` 116 at exact 783/783 B (with `function_245400_transform`
+// 113, `dot3f` swapped 113, flat edge + helper 110, 2-step y point 114, one-caller helper 113: all 783/783 B with xmm0/xmm1
+// exchanged); 2-step accumulated rows on edge + helper point 63 (789 B), + 2-step accumulated point 55 (789 B, 210/210 insns:
+// 57/57 opening + 27/27 point-scale/x-row + 33/33 tail exact; cross and j/y/k/z operand-rank ties remain); split facing on
+// 0x2c lead 229 (fr 0x28, 0x245aa0 DIFF). Restored to main.
+// M3 lane 1 r180 (fast with 0x245aa0, MATCH throughout; control 163, aligned/masked 200/83). Lane 3 r271's lead
+// (statement order with the edge after the shifted sides, named masked indices; match-only) re-measured 53 at 789 B
+// (aligned/masked 51/28). Retail's vector part holds the scale in one register, copies the edge before the test and sums
+// forward, left, up, which is 0x142640's code inlined (its point part reloads the scale three times, as this file's
+// point transform does); 0x142640 sits in a /Ob1 file, so it stays a call here. Diagnostic (reverted at once): the
+// lead with its vector part through 0x142640 and `inline` on 0x142640's definition 110 at retail's 783 B (aligned/masked
+// 60/42: left the product order of the rows in both transforms and the cross). On the 53 lead: the cross through
+// cross3f_staged 53 (same code); the facing dot through dot3f, either operand order, 61; the plane pointers indexed
+// from the source field with no table local 53; the side bits as `(code & 0x8000) != 0` 53 (same code). A lead for a
+// match needs 0x142640 inlinable (BLOCKED-BY 0x142640: its file's /Ob1). Body unchanged.
+// M3 lane GA r39 (71 valid fast trials with 0x245270/0x244de0/0x245400/0x245850/0x245aa0 all MATCH throughout; control 163
+// at 783/783 B, +0x2): on main's body, both material pointers (second first) / 0.0001f > local_13 / cross3f_staged 163
+// (same code), first-first material pointers 213, vertex pointers v0/v1 210, ((code & 0x8000) >> 15) bool or byte /
+// ((word)code >> 15) / (code & 0x8000) != 0 226 each, direct long codes (either order) 228, vector3f_rotate_into_axes 266
+// (scale after 246), cross returning pointer into dot3f 235, inline 2-step point transform 161 (783 B, -2, not kept). On the
+// 0x2c-frame lead (2-step edge and point): direct component edge subtraction drops the k,j,i-dot base 182 (799 B) to 55
+// (789 B, 210/210 insns, same as dot3f); cross returning pointer into dot3f (either order), plane-typed cross, array-indexed
+// cross, vector3d_from_points3d returning pointer, ((word)code >> 15), byte sides, 0.0001f > local_13, local_14 at block top
+// all 55; ((code & 0x8000) >> 15) 57, v0/v1 locals 57, k,j,i edge subtraction 73, scale local 147, vector3f_rotate_into_axes
+// 239, vector3f scaled copy 196; clean bindings (vertices, second_idx, first pointer) move offset-0 cross ranks to mk=37
+// (55 each), and all five bindings (with planes and v0/v1) reach 53 (789 B, al=54, mk=38, fixing b.j*a.i). Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
@@ -814,12 +1232,7 @@ void function_245540(s_source_245400 const *arg_1, long arg_0,
 			vector3f local_12;
 			cross3f(&local_8->n, &local_9->n, &local_12);
 			real local_13 = local_12.k * local_6.k + local_12.j * local_6.j + local_12.i * local_6.i;
-			if (local_10 == local_11)
-			{
-				if (!(local_13 > -0.0001f))
-					return;
-			}
-			else if (!(local_13 < 0.0001f))
+			if (!((local_10 == local_11 && local_13 > -0.0001f) || (local_10 != local_11 && local_13 < 0.0001f)))
 				return;
 		}
 		point3f local_14;
@@ -827,14 +1240,7 @@ void function_245540(s_source_245400 const *arg_1, long arg_0,
 		{
 			if (arg_2->scale != 1.f)
 				vector3f_scale(&local_6, arg_2->scale, &local_6);
-			/* retail sums the j row as (up + forward) + left, which matrix_transform_vector (forward + left) + up does not */
-			real edge_i = local_6.i;
-			real edge_j = local_6.j;
-			real edge_k = local_6.k;
-			local_6.i = arg_2->forward.i * edge_i + arg_2->left.i * edge_j + arg_2->up.i * edge_k;
-			local_6.j = arg_2->up.j * edge_k + arg_2->forward.j * edge_i;
-			local_6.j += arg_2->left.j * edge_j;
-			local_6.k = arg_2->forward.k * edge_i + arg_2->left.k * edge_j + arg_2->up.k * edge_k;
+			matrix_transform_vector(arg_2, &local_6, &local_6);
 			local_4 = function_245400_transform(arg_2, local_4, &local_14);
 		}
 		function_244de0(local_4, &local_6, arg_3, arg_4, arg_5, arg_6, local_1,

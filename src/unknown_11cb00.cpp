@@ -6,8 +6,12 @@
 #include "globals.h"
 #include "unknown_11cb00.h"
 #include "unknown_11cc90.h"
+#include "vector_products.h"
+#include "vector2f_products.h"
 #include <math.h>
 #include <xtl.h>
+
+inline void decal_project_point_17d9a0(real const *point, short axis, bool side, point2f *out);
 
 long g_47ff34 = -1;
 
@@ -177,15 +181,26 @@ void function_11da10(
 	out->w = b->w * ta + a->w * local_0.field_4;
 }
 
+/* p scaled by s into result (p and result may be the same point) */
+static __inline point3f *point3f_scale(point3f const *p, real s, point3f *result)
+{
+	result->x = s * p->x;
+	result->y = s * p->y;
+	result->z = s * p->z;
+	return result;
+}
+
 // rotates a point by a unit quaternion
 __inline void quaternion_rotate_point(
 	quaternionf const *q,
 	point3f const *v,
 	point3f *out)
 {
+	real square = q->w * q->w;
+	real m = square * 2.f - 1.f;
+	real dot = q->i * v->x + q->j * v->y + q->k * v->z;
+	real d = dot * 2.f;
 	real w2 = q->w * 2.f;
-	real m = q->w * q->w * 2.f - 1.f;
-	real d = (q->j * v->y + v->x * q->i + v->z * q->k) * 2.f;
 	real cx = q->j * v->z - v->y * q->k;
 	real cy = v->x * q->k - q->i * v->z;
 	real cz = q->i * v->y - q->j * v->x;
@@ -195,10 +210,16 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
+// Matched (M3 lane 8 r253, plain check): the parameters are declared (a, out, b). Retail's convention is the same
+// either way (`out` in EDX, both operands on the stack), but the body is not: the rotation's first component is read
+// straight through `a`, so in the inlined rotate it ranks by `a`'s place in the parameter list. With `a` declared
+// first it ranks above the point's z, which gives retail's dot order (j, i, k) and `q.i * v.z`; declared second it
+// tied with z and both came out the other way (8). The callers 0x107ed0 and 0x27a100 keep their byte match with the
+// call arguments reordered, and 0xe01d0's count does not move.
 // @retail 0x11dbb0
 void function_11dbb0(
-	real_quaternion_transform *out,
 	real_quaternion_transform const *a,
+	real_quaternion_transform *out,
 	real_quaternion_transform const *b)
 {
 	real_quaternion_transform temp;
@@ -217,9 +238,7 @@ void function_11dbb0(
 	quaternion_rotate_point(&a->rotation, &b->position, &out->position);
 	if (a->scale != 1.f)
 	{
-		out->position.x *= a->scale;
-		out->position.y *= a->scale;
-		out->position.z *= a->scale;
+		point3f_scale(&out->position, a->scale, &out->position);
 		out->scale = b->scale * a->scale;
 	}
 	else
@@ -231,15 +250,11 @@ void function_11dbb0(
 	out->position.z = a->position.z + out->position.z;
 }
 
-/* p scaled by s into result (p and result may be the same point) */
-static __inline point3f *point3f_scale(point3f const *p, real s, point3f *result)
-{
-	result->x = s * p->x;
-	result->y = s * p->y;
-	result->z = s * p->z;
-	return result;
-}
-
+// Matched (M3 lane 16 r199, plain check): the rotate helper with a named square and dot and w2 after d (the order
+// of its matched vector twin in src/unknown_141590.cpp), `out->scale` stored between the two position scalings, and
+// the negation written on the position members like the rotation.w line. Retail delays the scale store to just
+// ahead of the last z store, which it can only do when the negation's accesses go through `out` itself: through
+// point3f_scale's pointer parameters the store stays ahead of the -1 load (9), and with the scale stored last 2.
 // @retail 0x11dd80
 void function_11dd80(
 	real_quaternion_transform const *in,
@@ -257,8 +272,10 @@ void function_11dd80(
 	else
 		inv = 1.f / in->scale;
 	point3f_scale(&out->position, inv, &out->position);
-	point3f_scale(&out->position, -1.f, &out->position);
 	out->scale = inv;
+	out->position.x = out->position.x * -1.f;
+	out->position.y = out->position.y * -1.f;
+	out->position.z = out->position.z * -1.f;
 }
 
 // @retail 0x11df30
@@ -271,52 +288,42 @@ vector2f *function_11df30(
 	return angles;
 }
 
+// Matched with one exit (the two-return form is 37). Its callers then expand it in other places: 0x1a8fa0 keeps its
+// calls with a flag in place of its goto.
 // @retail 0x11e000
 real function_11e000(
 	point3f const *b,
 	point3f const *a,
 	vector3f const *d)
 {
-	if (d->j * d->j + d->k * d->k + d->i * d->i > 0.0001f)
+	real result;
+
+	if (length_sq3f(d) > 0.0001f)
 	{
 		vector3f v;
-		real t;
-
-		v.k = b->z - a->z;
-		v.i = b->x - a->x;
-		v.j = b->y - a->y;
-		t = (d->i * v.i + v.k * d->k + v.j * d->j) / (d->j * d->j + d->k * d->k + d->i * d->i);
-		real nt;
-		real x;
-		real y;
-		real z;
-
-		if (0.f > t)
-			t = 0.f;
-		else if (t > 1.f)
-			t = 1.f;
-		nt = 0.f - t;
-		x = d->i * nt + v.i;
-		y = nt * d->j + v.j;
-		z = nt * d->k + v.k;
-		return z * z + y * y + x * x;
+		vector3d_from_points3d(a, b, &v);
+		real t = dot3f(&v, d) / length_sq3f(d);
+		vector3f diff;
+		vector3f_add_scaled(&v, d, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &diff);
+		result = length_sq3f(&diff);
 	}
 	else
 	{
 		vector3f u;
-
-		u.j = a->y - b->y;
-		u.i = a->x - b->x;
-		u.k = a->z - b->z;
-		return u.k * u.k + u.j * u.j + u.i * u.i;
+		vector3d_from_points3d(b, a, &u);
+		result = length_sq3f(&u);
 	}
+	return result;
 }
 
 PRIVATE inline real function_11e5e1(vector3f const *arg_0, vector3f const *arg_1)
 {
-	return arg_0->k * arg_1->k + arg_0->j * arg_1->j + arg_0->i * arg_1->i;
+	return arg_0->i * arg_1->i + arg_0->j * arg_1->j + arg_0->k * arg_1->k;
 }
 
+// Matched in a full build with stand-in SDK headers (was 10): the delta is computed in i, j, k order and the
+// file-local dot helper adds its terms in i, j, k order.
+// Before:
 // score 10 (was 28): the delta components are computed i, k, j and the
 // commutative 0x11e5e1 dot product is called as (&delta, &d); both change the
 // SSE register schedule. The residual is the y/z XMM pair (xmm4/xmm5) and the
@@ -332,8 +339,8 @@ bool function_11e5e0(
 	real c;
 
 	delta.i = segment_start->x - arg_28f920->x;
-	delta.k = segment_start->z - arg_28f920->z;
 	delta.j = segment_start->y - arg_28f920->y;
+	delta.k = segment_start->z - arg_28f920->z;
 	c = function_11e5e1(&delta, &delta) - radius * radius;
 
 	if (c < 0.f)
@@ -392,12 +399,68 @@ PRIVATE __forceinline point3f point_11ea30(point3f const *origin, vector3f const
 	return result;
 }
 
+PRIVATE __forceinline void cross_out_11ea30(vector3f const *a, vector3f const *b, vector3f *out)
+{
+	out->i = a->j * b->k - b->j * a->k;
+	out->j = a->k * b->i - a->i * b->k;
+	out->k = b->j * a->i - a->j * b->i;
+}
+
+PRIVATE __forceinline void point_out_11ea30(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
+{
+	out->x = direction->i * parameter + origin->x;
+	out->y = direction->j * parameter + origin->y;
+	out->z = direction->k * parameter + origin->z;
+}
+
+/* the segment parameters when the directions are parallel: each is the mean of the clamped parameters of the
+   other segment's two ends projected onto it (shared by 0x11ea30 and 0x11e130) */
+PRIVATE __forceinline void parallel_parameters_11ea30(vector3f const *u, vector3f const *v, vector3f const *delta, real *ta, real *tb)
+{
+	real uv = dot_11ea30(u, v);
+	real uu = u->j * u->j + u->k * u->k + u->i * u->i;
+	if (uu > 0.0001f)
+	{
+		real inverse = 1.0f / uu;
+		real start = dot_11ea30(u, delta) * inverse;
+		real end = uv * inverse + start;
+		*ta = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
+	}
+	else
+		*ta = 0.0f;
+	real vv = v->j * v->j + v->k * v->k + v->i * v->i;
+	if (vv > 0.0001f)
+	{
+		real inverse = 1.0f / vv;
+		real start = 0.0f - dot_11ea30(v, delta) * inverse;
+		real end = uv * inverse + start;
+		*tb = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
+	}
+	else
+		*tb = 0.0f;
+}
+
+// Matched (was 23): the parallel arm is an inline helper shared with 0x11e130 that writes both parameters through
+// its out-pointers (one dot text at every site), and the final test compares the squared distance against
+// `radius * radius`.
+// Before:
+// score 23 (was 652) in a full build with stand-in SDK headers: the cross and the point helpers write through
+// out-pointers instead of returning vectors by value (the by-value forms were built as 21 dword copy pairs, frame
+// 0x28 against retail's 0x1c), cross and dot are interleaved as in 0x11e130, the delta is computed before the
+// normal, and the final difference has its own local. Left: the sum order of dot(u, delta) in the parallel arm and
+// `radius * radius`, which retail computes last.
+// Gemini GB r19 (held as a patch, coordinator review): MATCH for 0x11ea30 and 0x11e130 with cross3f in place of the
+// file's cross copies, one point helper for both functions, the final test as `dot <= radius * radius`, vv grouped as
+// i + (j + k), and a second dot helper (k, j, i accumulated) used only for the parallel arm's start while the shared
+// one names its three products. Two dot texts picked per call site are per-site twins, so the match is not kept;
+// one dot text for every caller is needed.
 // @retail 0x11ea30
 long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius)
 {
-	vector3f normal = cross_11ea30(u, v);
 	vector3f delta;
 	vector3d_from_points3d(a, b, &delta);
+	vector3f normal;
+	cross_out_11ea30(u, v, &normal);
 	real normal_squared = dot_11ea30(&normal, &normal);
 	real ta, tb;
 	if (!(fabs(normal_squared) < 0.0001f))
@@ -406,9 +469,11 @@ long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vect
 		normal.i *= inverse;
 		normal.j *= inverse;
 		normal.k *= inverse;
-		vector3f cross_a = cross_11ea30(&delta, v);
-		vector3f cross_b = cross_11ea30(&delta, u);
+		vector3f cross_a;
+		cross_out_11ea30(&delta, v, &cross_a);
 		ta = dot_11ea30(&cross_a, &normal);
+		vector3f cross_b;
+		cross_out_11ea30(&delta, u, &cross_b);
 		tb = dot_11ea30(&cross_b, &normal);
 		bool outside_a = ta < 0.0f || ta > 1.0f;
 		bool outside_b = tb < 0.0f || tb > 1.0f;
@@ -416,9 +481,9 @@ long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vect
 		{
 			point3f endpoint_a, endpoint_b;
 			if (outside_a)
-				endpoint_a = point_11ea30(a, u, ta < 0.0f ? 0.0f : 1.0f);
+				point_out_11ea30(a, u, ta < 0.0f ? 0.0f : 1.0f, &endpoint_a);
 			if (outside_b)
-				endpoint_b = point_11ea30(b, v, tb < 0.0f ? 0.0f : 1.0f);
+				point_out_11ea30(b, v, tb < 0.0f ? 0.0f : 1.0f, &endpoint_b);
 			if ((outside_a && function_11e5e0(b, v, &endpoint_a, radius)) ||
 				(outside_b && function_11e5e0(a, u, &endpoint_b, radius)))
 				return 1;
@@ -426,33 +491,14 @@ long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vect
 		}
 	}
 	else
-	{
-		real uv = dot_11ea30(u, v);
-		real uu = u->j * u->j + u->k * u->k + u->i * u->i;
-		if (uu > 0.0001f)
-		{
-			real inverse = 1.0f / uu;
-			real start = dot_11ea30(u, &delta) * inverse;
-			real end = uv * inverse + start;
-			ta = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
-		}
-		else
-			ta = 0.0f;
-		real vv = v->j * v->j + v->k * v->k + v->i * v->i;
-		if (vv > 0.0001f)
-		{
-			real inverse = 1.0f / vv;
-			real start = 0.0f - dot_11ea30(v, &delta) * inverse;
-			real end = uv * inverse + start;
-			tb = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
-		}
-		else
-			tb = 0.0f;
-	}
-	point3f point_a = point_11ea30(a, u, ta);
-	point3f point_b = point_11ea30(b, v, tb);
-	vector3d_from_points3d(&point_a, &point_b, &delta);
-	if (radius * radius >= dot_11ea30(&delta, &delta))
+		parallel_parameters_11ea30(u, v, &delta, &ta, &tb);
+	point3f point_a;
+	point_out_11ea30(a, u, ta, &point_a);
+	point3f point_b;
+	point_out_11ea30(b, v, tb, &point_b);
+	vector3f difference;
+	vector3d_from_points3d(&point_a, &point_b, &difference);
+	if (dot_11ea30(&difference, &difference) <= radius * radius)
 		return 1;
 	return 0;
 }
@@ -495,54 +541,44 @@ real function_11e6f0(
 	}
 }
 
+// score 0 (was 109): MATCH (Gemini lane GA r31). The 2D projections go through the existing
+// decal_project_point_17d9a0 (defined in unknown_17d9a0.cpp, declared here), their cross products through
+// cross_product2d and the normal through the existing cross_out_11ea30; built on GA r19's held 27 form and the
+// measurements of lanes 12 and 7 (the declaration and statement order and the operands of the two tests are kept on
+// the byte match).
 // @retail 0x11e800
 bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
 {
-	real w[3];
-	real e2[3];
-	real e1[3];
-	vector3f n;
+	vector3f n, w, e2, e1;
 	real d;
 
-	w[0] = p->x - a->x;
-	w[1] = p->y - a->y;
-	w[2] = p->z - a->z;
-	e1[0] = c->x - a->x;
-	e1[1] = c->y - a->y;
-	e1[2] = c->z - a->z;
-	e2[0] = b->x - a->x;
-	e2[1] = b->y - a->y;
-	e2[2] = b->z - a->z;
-	n.i = e1[2] * e2[1] - e1[1] * e2[2];
-	n.j = e2[2] * e1[0] - e1[2] * e2[0];
-	n.k = e1[1] * e2[0] - e2[1] * e1[0];
-	d = n.j * w[1] + n.k * w[2] + n.i * w[0];
-	if ((n.k * n.k + n.j * n.j + n.i * n.i) * 0.0001f > d * d)
+	vector3d_from_points3d(a, p, &w);
+	vector3d_from_points3d(a, b, &e2);
+	vector3d_from_points3d(a, c, &e1);
+	cross_out_11ea30(&e2, &e1, &n);
+	d = dot3f(&n, &w);
+	if (d * d < length_sq3f(&n) * 0.0001f)
 	{
 		short axis = function_120850(&n);
 		bool positive = n.n[axis] > 0.f;
-		short const *indices = g_440b94[axis * 2 + positive];
-		long i0 = indices[0];
-		long i1 = indices[1];
-		real w1 = w[i1];
-		real e2_1 = e2[i1];
-		real e2_0 = e2[i0];
-		real w0 = w[i0];
-		real ca = w1 * e2_0 - e2_1 * w0;
+		vector2f w2, b2;
+		decal_project_point_17d9a0(e2.n, axis, positive, (point2f *)&b2);
+		decal_project_point_17d9a0(w.n, axis, positive, (point2f *)&w2);
+		real ca = cross_product2d(&b2, &w2);
 
 		if (ca > -0.0001f)
 		{
-			real e1_1 = e1[i1];
-			real e1_0 = e1[i0];
-			real cb = e1_1 * w0 - w1 * e1_0;
+			vector2f c2;
+			decal_project_point_17d9a0(e1.n, axis, positive, (point2f *)&c2);
+			real cb = cross_product2d(&w2, &c2);
 
 			if (cb > -0.0001f)
 			{
-				real cd = e1_1 * e2_0 - e2_1 * e1_0;
+				real cd = cross_product2d(&b2, &c2);
 
 				if (-0.0001f > cd || cd > 0.0001f)
 				{
-					if (cd + 0.0001f >= cb + ca)
+					if (cb + ca <= cd + 0.0001f)
 					{
 						real inv = 1.f / cd;
 
@@ -592,9 +628,9 @@ long function_11f9a0(
 
 PRIVATE __forceinline void cross_11e130(vector3f const *a, vector3f const *b, vector3f *out)
 {
-	out->i = b->k * a->j - a->k * b->j;
-	out->j = b->i * a->k - b->k * a->i;
-	out->k = a->i * b->j - b->i * a->j;
+	out->i = a->j * b->k - b->j * a->k;
+	out->j = a->k * b->i - a->i * b->k;
+	out->k = b->j * a->i - a->j * b->i;
 }
 
 PRIVATE __forceinline void point_11e130(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
@@ -604,13 +640,20 @@ PRIVATE __forceinline void point_11e130(point3f const *origin, vector3f const *d
 	out->z = direction->k * parameter + origin->z;
 }
 
+// Matched (was 24): the parallel arm is the inline helper shared with 0x11ea30, which writes both parameters
+// through its out-pointers.
+// Before:
+// score 24 (was 243) in a full build with stand-in SDK headers: the delta between the points is computed before the
+// normal's cross product, which shifts every product's operand order to retail's, and the final difference has its
+// own local instead of reusing delta. Left: cross_a's j row (retail copies delta.k and folds [v.i]) and the sum
+// order of dot(u, delta) in the parallel arm.
 // @retail 0x11e130
 real function_11e130(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v)
 {
-	vector3f normal;
-	cross_11e130(u, v, &normal);
 	vector3f delta;
 	vector3d_from_points3d(a, b, &delta);
+	vector3f normal;
+	cross_11e130(u, v, &normal);
 	real normal_squared = dot_11ea30(&normal, &normal);
 	real ta, tb;
 	if (!(fabs(normal_squared) < 0.0001f))
@@ -647,33 +690,12 @@ real function_11e130(point3f const *a, vector3f const *u, point3f const *b, vect
 		}
 	}
 	else
-	{
-		real uv = dot_11ea30(u, v);
-		real uu = u->j * u->j + u->k * u->k + u->i * u->i;
-		if (uu > 0.0001f)
-		{
-			real inverse = 1.0f / uu;
-			real start = dot_11ea30(u, &delta) * inverse;
-			real end = uv * inverse + start;
-			ta = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
-		}
-		else
-			ta = 0.0f;
-		real vv = v->j * v->j + v->k * v->k + v->i * v->i;
-		if (vv > 0.0001f)
-		{
-			real inverse = 1.0f / vv;
-			real start = 0.0f - dot_11ea30(v, &delta) * inverse;
-			real end = uv * inverse + start;
-			tb = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
-		}
-		else
-			tb = 0.0f;
-	}
+		parallel_parameters_11ea30(u, v, &delta, &ta, &tb);
 	point3f point_a;
 	point_11e130(a, u, ta, &point_a);
 	point3f point_b;
 	point_11e130(b, v, tb, &point_b);
-	vector3d_from_points3d(&point_a, &point_b, &delta);
-	return dot_11ea30(&delta, &delta);
+	vector3f difference;
+	vector3d_from_points3d(&point_a, &point_b, &difference);
+	return dot_11ea30(&difference, &difference);
 }

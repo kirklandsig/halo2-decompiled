@@ -1,8 +1,9 @@
 #include "unknown_11c920.h"
 #include "loop_allocator.h"
+#include "saved_game_storage.h"
 #include <new>
 
-// @flags /O2 /Gr /GL-
+// @flags /O2 /Gr
 
 class c_location_record
 {
@@ -14,9 +15,9 @@ public:
 
 struct s_location_storage_table
 {
-	__forceinline s_location_storage_table();
+	__forceinline s_location_storage_table() : count(0) {}
 	long count;
-	byte entries[0x1000 * sizeof(c_location_record)];
+	c_location_record entries[0x1000];
 };
 
 struct s_location_storage
@@ -24,28 +25,19 @@ struct s_location_storage
 	__forceinline s_location_storage() : count(0) {}
 	long count;
 	byte unknown004[0xbef8 - 4];
-	s_location_storage_table locations;
+	/* one table per storage device (the users index it by memory unit); this build has one */
+	s_location_storage_table locations[1];
 	long generation;
 	byte unknown4bf00[0x6bf00 - 0x4bf00];
 };
 
 extern void *g_51ea14;
-long g_55c150;
-long g_55c15c;
 
-typedef void *(__fastcall *constructor_proc)(void *);
-void __stdcall vector_constructor_iterator(void *arg_0, unsigned arg_1, int arg_2, constructor_proc arg_3);
-
-PRIVATE void *__fastcall function_215881(void *arg_0)
-{
-	return new (arg_0) c_location_record;
-}
-
-__forceinline s_location_storage_table::s_location_storage_table() : count(0)
-{
-	vector_constructor_iterator(entries, sizeof(c_location_record), 0x1000, function_215881);
-}
-
+// Matches as a link-time object. The tables are an array of one: the compiler constructs it with its vector
+// constructor iterator, expands that call here, and then cannot expand the same iterator again for the table's
+// records, so retail's call to 0x20670 with the record constructor stays (a lone table member has the record loop
+// expanded instead). Retail loads g_55c15c once per statement (0x2158bc, 0x2158c8): the new cache takes the old
+// generation before the global is stepped.
 // @retail 0x215880
 void function_215880(void *reference)
 {

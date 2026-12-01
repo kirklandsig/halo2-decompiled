@@ -4,11 +4,13 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "unknown_1e1f20.h"
 
 struct s_object;
 s_object *function_badc0(long object_index, dword type_mask);
 bool function_100f70(long weapon_index);
 long function_1896c0(real scale, long tag_index);
+long unit_get_player_index(long unit_index);
 
 /* the unit (a view of the object data) */
 struct s_zoom_unit
@@ -61,326 +63,37 @@ struct s_zoom_globals
 
 #define ZOOM_UNIT_GET(index) (((s_zoom_object_header *)g_4e0300->data)[(index) & 0xffff].unit)
 
-static inline long unit_get_player_index(long unit_index)
-{
-	s_zoom_unit *unit = (s_zoom_unit *)function_badc0(unit_index, 3);
-	long result = NONE;
-
-	if (unit)
-		result = unit->player_index;
-	return result;
-}
-
-static inline long unit_get_current_weapon(s_zoom_unit *unit)
-{
-	short slot = unit->current_weapon_slot;
-	long result = NONE;
-
-	if (slot != NONE)
-		result = unit->weapon_indices[slot];
-	return result;
-}
-
 static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 {
-	long result = NONE;
+	if (weapon_index == NONE)
+		return NONE;
 
-	if (weapon_index != NONE)
-	{
-		s_zoom_unit *weapon = ZOOM_UNIT_GET(weapon_index);
-		result = ((s_zoom_weapon_definition *)g_4e3b44[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
-	}
-	return result;
+	s_zoom_unit *weapon = ZOOM_UNIT_GET(weapon_index);
+
+	return ((s_zoom_weapon_definition *)g_4e3b44[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
 }
-// MiniMax R run 92 (11-17): no new form, no lower score (110): the weapon lookup as an if-statement instead of the
-// ternary gives 114, and the user index as a short gives 107 - a gain of three, under the review bar, so the body
-// stands with the 32-bit index retail reads - and this link still knows that 0xbadc0 writes no memory and merges the
-// unit fetches where retail fetches the unit again: BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp).
-// score 110 (was 110): BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp): retail fetches the unit again after the two
-// 0xbadc0 calls although retail's 0xbadc0 neither writes nor calls; ours merges the fetches (rounds below).
-// MiniMax D (11-17): no new form, no lower score (107): retail looks the unit up again after its two 0xbadc0 calls
-// where this build merges the two fetches, because that callee writes no memory, and the callee's body is in
-// src/unknown_0bad50.cpp, which this lane may not edit; the alternative that tests the weapon index against NONE
-// before function_100f70 reaches 100, under the keep-bar. BLOCKED-BY 0xbadc0.
-// MiniMax S (11-16): no new form, no lower score (107): the call boundaries agree with retail's (0xbadc0 twice and 0x100f70), but retail looks the unit up again after the two calls where this build merges the two fetches into one, because 0xbadc0 writes no memory; that callee's body is in src/unknown_0bad50.cpp, which this lane may not edit: BLOCKED-BY 0xbadc0.
-// MiniMax E (11-16): no new form, no lower score (107): the call boundaries agree with retail's (0xbadc0 twice and 0x100f70); retail looks the unit up again after those two calls because its link knows that callee writes memory, while this link knows it writes none and merges the two fetches, so the entry saves and every later register differ; that callee's memory summary is in src/unknown_0bad50.cpp, which this lane may not edit. BLOCKED-BY 0xbadc0.
-// MiniMax E (11-15): no new form, no lower score (107): the call boundaries agree with retail's (0xbadc0 twice and 0x100f70), so the difference is still 0xbadc0's memory summary, whose definition is in src/unknown_0bad50.cpp. BLOCKED-BY 0xbadc0.
-// MiniMax C (11-15): no new form, no lower score (107): the unit is still fetched once and kept across the two
-// 0xbadc0 calls where retail looks it up again, because this link knows that callee writes no memory; that callee's
-// memory summary is in src/unknown_0bad50.cpp, which this lane may not edit, so the entry saves and the later
-// register homes stand.
-// MiniMax D (11-14): no new form, no lower score (107): retail loads the unit from the object pool again after
-// the two 0xbadc0 calls, which our link does not do because that callee does not write the pool global; the
-// permuter's 17 tries reach 93 with the arguments of function_1896c0 swapped, which changes the call, so the
-// gain is not kept.
-// MiniMax C (11-16): score 107 (was 107): no new form, no lower score; BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp,
-// on the Avoid list): retail re-fetches the unit from the object pool after its two 0xbadc0 calls and does the
-// weapon lookup through that second fetch, while this link knows the callee writes no memory and merges the
-// two fetches, so the entry saves, the unit index's register and every later register differ; the callee's
-// memory summary is in a file this lane may not edit.
-// Earlier 110 (was 107): BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp, on the Avoid list): retail fetches the unit
-// again after the two 0xbadc0 calls (its link treats that callee as writing memory) and does the weapon lookup
-// through the second fetch; our link merges it into the entry fetch, so the entry saves, the unit index's
-// register and every later register differ. Earlier rounds below.
-// MiniMax B (11-13): no new form, no lower score (107): aligned the two listings instruction by instruction: retail keeps
-// the index times twelve in a register (shl esi, 2) where this build folds it into the address expression, and retail
-// keeps the unit index in EDI where this build keeps it in ESI; the bodies part company at the entry, because retail
-// looks the unit up again after the two 0xbadc0 calls and this link knows that callee writes no memory; the callee's
-// memory summary is in a file this lane may not edit.
-// MiniMax S (11-14): no new form, no lower score (107): retail pushes four saved registers before the body, keeps the unit index in EDI and the unit in EBP and looks the unit up again after its two 0xbadc0 calls, while ours pushes three, keeps the index in ESI and the unit in EDI and merges the two lookups because our link knows that callee writes no memory; the callee's memory summary is in a file this lane may not edit, so the entry saves and the later carriers stand. Still BLOCKED-BY 0xbadc0.
-// MiniMax B (11-12): no new form, no lower score (107); this round re-read retail's listing: it looks the
-// unit up again after its two 0xbadc0 calls and reads the pool globals again, while our link knows the
-// callee writes no memory and keeps the entry fetch, so the entry saves and the later carriers stay as they
-// are; that callee's memory summary is in src/unknown_0bad50.cpp, which this lane may not edit.
-// Still BLOCKED-BY 0xbadc0.
-// MiniMax H (11-11): no new form, no lower score (107); the unit is still fetched once across the two 0xbadc0 calls where retail fetches it again, so the entry saves and the later carriers stay as they are, and the callee's memory summary is in a file this lane may not edit. BLOCKED-BY 0xbadc0.
-// MiniMax C (11-11): no new form, no lower score (107); the unit fetch still merges into the entry fetch because of 0xbadc0's memory summary, and 0xbadc0 is in src/unknown_0bad50.cpp.
-// Earlier at 107 (was 107): Frameless entry saves, fresh unit lookup and late prior-state carrier remain.
-// MiniMax E (11-10, run 73): no new form, no lower score (107); retail re-fetches the unit pointer and both pool globals after the two 0xbadc0 calls where we keep the entry fetch, and 0xbadc0's memory effects are unknown because that callee lives in another file.
-// MiniMax D (11-11): no new form, no lower score (107): the unit is still fetched once across the two 0xbadc0 calls where retail fetches it again, so the entry saves and the later carriers stay as they are; the callee's memory summary is in a file this lane may not edit.
-// MiniMax D (11-10): no new form, no lower score (107): the two 0xbadc0 calls still sit between one
-// unit fetch and its uses where retail fetches the unit again, so the entry saves and the later
-// carriers stay as they are; the callee's memory summary is in a file this lane may not edit.
-// MiniMax S (11-10): no new form, no lower score (107): retail pushes its saved registers first and keeps the
-// unit index in EDI, the unit in EBP and NONE in EBX, then calls 0xbadc0 twice and looks the unit up again
-// after them; ours loads the object table before the pushes, keeps them in ESI, EDI and EBP, and merges the two
-// lookups because our link knows 0xbadc0 writes no memory, so the bodies part company at the entry (362 bytes
-// against retail's 376); the blocker is 0xbadc0's memory summary, which is in a file this lane may not edit.
-// MiniMax D (11-09): no new form, no lower score (107); the unit pointer is still fetched once and kept
-// across the two calls to 0xbadc0, while retail looks it up again after them, because retail's link treats
-// that callee as writing memory and this link knows it writes none; the callee's body is in another file
-// this lane may not edit.
-// MiniMax R (11-09): no new form, no lower score; the entry's second unit fetch is still merged into the
-// first, because the lookup callee that decides it lives in another file.
-// MiniMax D (11-08), at 107: retail re-fetches the unit pointer and both pool globals after
-// the two 0xbadc0 calls; our link knows that callee writes no memory and keeps the entry fetch, so the
-// register plan and the length differ from the first byte.
-// MiniMax B (11-06): no new form, no lower score; retail loads the object table after the prologue pushes
-// and keeps the unit index in EDI, the unit in EBP and NONE in EBX, this build loads the table before the
-// pushes and keeps them in ESI, EDI and EBP; the user index is a 32-bit value in EBX in retail, a 16-bit
-// store in BP here.
-// MiniMax C (11-06): no new form, no lower score; the unit pointer is still fetched once and merged across the two 0xbadc0 calls where retail re-reads the table base (blocked by 0xbadc0's memory summary in src/unknown_0bad50.cpp).
-// MiniMax G (11-06): no new form, no lower score; still blocked by 0xbadc0, whose body is in a file
-// outside this lane: retail re-fetches the unit after the two calls (the index times twelve kept in esi)
-// where ours reuses the entry fetch, because our link knows the callee writes no memory, so every later
-// register home shifts. The frameless entry and the carriers stand as they are.
-// MiniMax H (11-04): no new form, no lower score; retail re-fetches the unit after the two 0xbadc0 calls (the index times twelve kept in esi) where ours reuses the entry fetch, and 0xbadc0's memory effects are unknown, so the frameless entry and the carriers stand as they are.
-// Earlier 107 (was 107): BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp): retail re-fetches the unit after
-// the two 0xbadc0 calls (index * 12 kept in ESI), ours reuses the entry fetch. Earlier notes:
-// Earlier 107 (was 107): this round: the fast check reads 107 at 362 bytes against retail's 376 again
-// and no new form was tried; the difference is still blocked by 0xbadc0's memory-effect knowledge in
-// src/unknown_0bad50.cpp, which makes our link keep the entry fetch.
-// Earlier 107 (was 107): this round: no new form. Still BLOCKED-BY 0xbadc0 (held file): retail
-// re-fetches the unit after its two 0xbadc0 calls, our link proves the callee writes no memory
-// and keeps the entry fetch, so every later register home shifts.
-// Earlier 107 (was 107): frameless entry saves, fresh unit reload and late prior-state carrier differ.
-// frameless entry saves, fresh unit lookup and late prior-state carrier remain.
-// Earlier: this round: the fast check reads 107 at 362 bytes against retail's 376 again
-// Earlier at 107 (was 107): this round: no new form. Still BLOCKED-BY 0xbadc0 (held file): retail
-// Earlier at 107 (was 107): frameless entry saves, fresh unit reload and late prior-state carrier differ.
-// Frameless entry saves, fresh unit reload and late prior-state carrier differ.
-// Earlier: this round: no new form. Still BLOCKED-BY 0xbadc0 (held file): retail
-// Earlier: frameless entry saves, fresh unit reload and late prior-state carrier differ.
-// frameless entry saves, unit reload and sentinel carriers differ.
-// frameless entry saves, fresh unit reload and late prior-state carrier differ.
-// Earlier: frameless entry saves, unit reload and sentinel carriers differ.
-// entry saves, fresh unit reload and sentinel carriers still differ.
-// frameless entry saves, unit reload and sentinel carriers differ.
-// Native player-table stride and byte eligibility/prior-state combinations 131
-// each (seven forms); full-width eligibility 127 (four-point gain rejected).
-// Original record view, result types, observations and body restored.
-// entry saves, fresh unit reload and sentinel carriers still differ.
-// BLOCKED-BY 0xbadc0: retail re-fetches the unit after its two calls, ours reuses the entry
-// fetch (our link knows the callee writes no memory).
-// shared weapon producer 131; user-result arms 125; both 125; signed-word user 128;
-// shared producer/word 128; word/result arms 122; all three 122; guarded weapon
-// result 135. Retain signed-word user/result arms; the six-count arm-only gain is rejected.
-// Unit fetched after the player queries 118, with a long user index 121; was_zoomed
-// declared first 107 (it then lives in bl from entry, retail dl: positional only), with the
-// late fetch and long user 109 (376 bytes, flag spilled), with long user 110; zoom-out
-// call in each sound arm 124; weapon read through the entry unit 122.
-// Retail re-fetches the unit after the two 0xbadc0 calls (index * 12 kept in esi); our link
-// knows 0xbadc0 writes no memory and reuses the entry pointer. With 0xbadc0 opaque (one-file
-// LTCG link) this body with a long user index gives retail's code apart from the callees'
-// conventions. Existing 0x14de90 getter 122; plus 0xcbd50 for the weapon 122; long user
-// index 125, with both getters 125; unit fetched at its first use 106 (376 bytes, but it
-// moves retail's entry fetch after the calls).
-// Round 26 (lane 9), from 122: zoom flag declared first 107 (kept: the entry fetch stays; the flag
-// sits in bl from entry where retail sets dl late, but ebx no longer holds a -1 and the sentinels
-// compare as immediates as in retail); plus long user index 110; weapon flag as if/else 126; user
-// index as one ternary 128; zoom test as !(keep && zoomed) 122; reset entry written in full 124.
-// On the 107 body: long user index 111; reset entry in full 109; weapon flag as if/else 111; zoom
-// test as !(keep && zoomed) 107; sound index as one ternary 107.
-// BLOCKED-BY 0xbadc0 (the re-fetch after its calls).
-// Round 57: force-inline current-weapon helper 107; both helpers force-inline 107; user ordinal
-// before the zoom flag 107; zoom flag after the entry unit 107; after the player queries 120;
-// after the weapon lookup 120; weapon index declared early 107; sound index declared early 107.
-// Round 202: Prior-state long/short/byte storage, eligibility long/short/byte storage, and both long/both short 106/105/107/103/97/107/102/96 fast.
-// Short eligibility 97/376 plain; both short 96/376 fast add word tests and padding; aligned instructions worsen.
-// Original executable source restored. Entry register saves, the fresh unit lookup and sentinel/result homes remain.
-// Round 183: one reset/sound domain, separate/merged user guards 126/126; native prior-level
-// snapshots 127/127; final sound-tag result 126/126; those result forms with paired reset
-// stores chained 126/126. Original query graph, bool lifetimes and complete body restored.
-// Player early/conditional returns 113/113; weapon-slot early/conditional returns 100/107;
-// sound early/conditional returns 110/110; all producers early/conditional 105/114. The
-// seven-point slot gain is below the required eight; original producers restored.
-// Round 267: masked slot/header record/pool descriptor/header table 107/119/107/117;
-// descriptor with byte/long slot 111/114; preserved-state return 126, with header 129.
-// Original producers and complete executable body restored.
-// Round 270: player/weapon/both sentinel declarations first 119/107/119;
-// native signed-byte slot alone/with player/with weapon/with both 111/123/111/123;
-// both sentinel declarations with consistent direct reset-unit observations 150.
-// Original producers and complete executable body restored; fresh lookup remains.
-// Round 76: late false 122; result arms 121; late false with long user 125; late fresh unit 122;
-// original fresh unit 107; direct reset lookups 175; false after entry 107; false before weapon 120.
-// Original body restored.
-// Earlier 107 (was 107): this round: no new form. Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp):
-// MiniMax R (11-01, third round): no new form, no lower score. Still BLOCKED-BY 0xbadc0: retail
-// re-fetches the unit after its calls because its link treats the callee as writing memory, while
-// our link knows that it writes none and keeps the unit in a register. The needed change is in
-// src/unknown_0bad50.cpp, which is outside this lane's set of files, so the function is left as
-// it is.
-// MiniMax R (11-01, second round): no new form, no lower score. Still BLOCKED-BY 0xbadc0: retail
-// MiniMax R (11-01): no new form, no lower score. Still BLOCKED-BY 0xbadc0: retail re-fetches the
-// unit after its calls because its link treats the callee as writing memory, while our link knows
-// that it writes none and keeps the unit in a register.
-// Earlier 107 (was 107): this round: no new form. Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp):
-// retail re-fetches the unit after the two calls because its compiler treats 0xbadc0 as writing
-// memory, while our link knows it writes none, so the unit and the flag registers are homed
-// differently and the entry prologue differs.
-// Round 47 (m3 lane 13, fast): zoom flag declared after the weapon test (retail's late `xor dl, dl`) 122; the
-// weapon helper taking the unit index and fetching the unit itself 107 (same code: the fetch is still merged);
-// the player test inverted (`!= NONE` arm first) 117; zoom flag declared after the unit fetch 107; user index
-// defaulted to NONE with a one-arm assignment 124. Retail treats 0xbadc0 as writing memory (reloads g_4e0300 and
-// its data after the calls while keeping the index register); ours knows it writes none, so no body form here
-// brings the second fetch back.
-// Earlier at 107 (was 107): this round: no new form. Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp):
-// Round 215: full salted weapon/sound handle domains and real player-record
-// indexing, seven nonempty subsets 107 each; complete graph with native long user ordinal 110.
-// Original types, both player queries, prior-state lifetime and entire body restored;
-// entry saves, fresh unit lookup and sentinel carriers remain.
-// Earlier: this round: no new form. Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp):
-// Round 280: complete pre-reset prior-state predicate, reset/preserve decision, bool/long
-// storage and producer/entry declaration 110/110/113/113/113/113/116/116. Original complete
-// body restored; merged lookup and late prior-state carrier remain.
-// Round 332: Retained absolute header ordinal long/dword/word/int, each with entry or late false
-// result: 107/107/109/107/122/122/124/122.
-// Original executable source restored; no eligible gain.
-// Round 284: reset/sound domain without the implied keep retest, crossed with early preserve
-// exit, producer prior-state lifetime and sound sentinel exit: eight forms 134 each.
-// Original complete body restored; fresh current-unit observation and late prior-state home remain.
-// Round 289: immediate preserve/weapon-sound predicate producers and prior-state-first
-// admission, seven subsets: 107/107/125/107/125/125/125; complete graph with promoted user
-// ordinal 128. Original predicates, types and complete body restored; fresh lookup remains.
-// Round 28 (m3 lane 18, fast): the two zoom-level resets chained 107; the transition cleared before them 107;
-// the weapon query before the player queries 107 (378 bytes); the player test as `!= NONE` first 117; the
-// sound test with the zoom flag first 125. Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp, avoided): our
-// link knows it writes no memory and merges retail's second unit fetch into the entry fetch.
-// Round 46 (m3 lane 2, fast): weapon flag as `weapon_index != NONE && function_100f70(...)` 100 (376 bytes, but a
-// setcc-style flag where retail has the ternary's `xor al, al`; 7 points, not kept); the sound test with keep first
-// 108; long user index with the zoom flag declared just before the reset test 125; the zoom flag set by an `if`
-// 116; the globals' sound as the default, overridden for the weapon 104 (367 bytes); weapon through the entry unit
-// 107 (same code, the fetches are merged anyway). Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp, avoided).
-// Round 125 (lane 8, fast): the existing event_player_get for the user index 107 (same code); the sound helper
-// plain `inline` 162 (318 bytes); the player helper __forceinline 107; the weapon flag as `weapon_index != NONE
-// && function_100f70(weapon_index)` 100 at 376 bytes (flag materialized with `mov cl, 1` where retail keeps the
-// call result in AL; a positional gain, not kept); the sound index as one ternary 107; the sound part behind an
-// early return 107. Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp, avoided).
-// Round 145 (m3 lane 5, fast): the `&&` weapon flag with the unit fetched in the reset block 130 (393 B); the
-// `&&` flag alone 100 (376 B, seven points: not kept); that with a long user index 104 (367 B); with the zoom flag
-// declared after the weapon flag 113 (361 B); the ternary flag with the late zoom flag and a long user index 125
-// (350 B). Retail uses the entry unit (EBP) for the reset and a second fetch (ESI) for the weapon lookup.
-// Round 107, on the full-width user ordinal base: weapon-slot early/conditional returns 97/110;
-// player/sound early returns 116/113; all three early 102; weapon flag if/else 114; default-first
-// sound 107; forceinline current-weapon helper 110. NOT kept: 97 combines edits whose parts alone
-// do not both gain, without a byte match; original producers, sound control and ordinal restored.
-// Round 55 (m3 lane 15; fast, and a one-file LTCG harness with the ballast object and the files of 0xbadc0, 0x100f70, 0x1896c0, exact at 107/362 bytes):
-// on the plain 0xbadc0, in the real build: long user index with the flag declared after the weapon flag, weapon flag written `== NONE ? false : call`, sound helper
-// with an early return 128 (348 bytes); the same with the ternary as it stands 127; that helper alone 110 (359); the long index and late flag with the `== NONE`
-// ternary alone 126 (350); the helper as one conditional expression 110 (359); the `== NONE` ternary and early-return helper 111 (359). In the harness only, with
-// a scratch 0xbadc0 holding `long probe_local; long *probe_pointer = &probe_local; *probe_pointer = 0;` (a pointer to a whole local, a banned form, so not kept and
-// not in src): the current body 134, the long index and late flag 47, plus the `== NONE` ternary 42, plus the early-return helper or the one-expression
-// helper 2 at retail's 376 bytes (left: the 0x100f70 argument register and the harness's jump address); the else-arm helper 32, the sound index as one ternary
-// 42. A store in this function instead 129 (folded before CSE). So the blocker is only 0xbadc0's memory summary, BLOCKED-BY 0xbadc0.
-// M3 lane 4 r170 (fast; 0x103b10 matched each time): the existing out-of-line 0x14de90 for the player index 107; the existing
-// 0xcbd50 for the weapon lookup 107; both 107; `__assume(unit != NULL)` after the first fetch 107; both helpers and the assume 107
-// (identical code: the second unit fetch stays merged into the entry fetch). Still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp).
-// M399: Immutable existing unit pointer/weapon handle/query result, seven nonempty subsets 107 each;
-// all with existing slot-helper read-only unit input 107. NOT kept: every form ties; original entire file restored.
-// Frameless entry, merged post-query unit fetch and late prior-state home remain.
-// M401: Ordinary private player/slot/sound producers, subsets 1/2/3/4/5/6/7,
-// then ordinary slot/sound with forced player expansion: 107/107/107/162/162/162/162/162.
-// NOT kept: ties or shorter nonnative expansion; original producers and body restored.
-// Frameless entry, post-query unit fetch and late prior-state carrier remain.
-// Round 159 (m3 lane 6, fast; 0x103b10 matched each time): the reset entry's two stores written in full 109 (360 bytes);
-// the unit fetched once, after the player queries 106 (376 bytes, retail's length, one point); that with the long user
-// index, late zoom flag, `== NONE` ternary and early-return sound helper 125 (355 bytes: retail's code except its entry
-// fetch and the registers that follow from it); those forms on two fetches 128 (348 bytes); the player index named once
-// for its two uses 142 (341 bytes). Diagnostic, restored: 0xbadc0's header lookup through a forceinline out-parameter
-// helper keeps 0xbadc0 and 0xbae20 matched but the fetches stay merged (128). Still BLOCKED-BY 0xbadc0.
-// Round 62 (m3 lane 2, fast; 0x103b10 matched each time): the weapon flag defaulted false and set by an `if` 111 (360
-// bytes); the sound index as one initialised conditional 107 (same code, as listed above); that with a long user index
-// 110 (359 bytes); the zoom flag left uninitialised and cleared in an `else` of the reset test 121 (355 bytes); the weapon
-// flag as `weapon_index == NONE ? false : call` alone 108; the final test nested (user, then zoom flag) 107 and the sound
-// arms swapped (globals first) 107, both the same code. Retail's 0xbadc0 body itself writes no memory, yet retail
-// re-fetches the unit after its two calls; still BLOCKED-BY 0xbadc0 (src/unknown_0bad50.cpp, avoided this round).
-// Round 93 (m3 lane 1, fast; 0x103b10 matched each time; register-masked aligned 19 of 108): the weapon index through the
-// existing 0xcbd50 (unit index, slot from a fresh fetch) 107 (same code, inlined); the reset test as `!weapon_zoomed ||
-// !keep_weapon_zoom` 100 (381 bytes, aligned 22; not retail's test order, which tests keep first, and under the keep gate);
-// the user's entry as `entries + user_index` 107; the player-index helper plain `static` 107; a player record pointer for
-// the user index 107 (all the same code); the unit fetch as a forceinline function 107 (same code); the player helper's
-// result declared before its lookup 119 (363 bytes). Re-measured, not new: the player-index helper as one conditional return
-// 113 (364 bytes, as round 183), the weapon helper taking a const unit 107 (as M399). Still BLOCKED-BY 0xbadc0: round 55's harness forms (long user index, the zoom flag declared
-// after the weapon flag, the `== NONE` weapon ternary and the early-return sound helper) are the recipe once its summary
-// lets the unit be fetched again after the calls.
-// m3 lane 12 r122 (fast; 0x103b10 matched each time): the weapon lookup through slot_handler.h's object_get()
-// 107 (same code: the two header reads still merge); the user index read through a 0x21c-byte player array
-// view 107 (same code); the user index declared long on its own 110 (359 bytes); the reset test written
-// `!(keep_weapon_zoom && weapon_zoomed)` 107 (same code); the user index as one conditional initializer 107
-// (same code).
-// b9Q (11-17) walk against retail, fast build on r840: every statement, field offset and jcc sense agrees with retail
-// (0xc86e0..0xc8855): unit fetch first (0xc86ee), the two player queries (0xc8701, 0xc871c: null unit or player -1
-// gives NONE; & 0xffff, * 0x21c, word at +0x28), slot byte +0x212 and weapon dword +0x218 (0xc8755, 0xc8769), the
-// 0x100f70 call only for a weapon (0xc877b), reset when !keep || !zoomed (0xc8786..0xc878c), stores +0x240, +0x241,
-// +0x26c (0xc87a0..0xc87ae) with the entry's +0x2e/+0x89 under the user test (0xc87ce, 0xc87d4), then the sound arms
-// (weapon: tag +0x278 at 0xc881e; globals +0x134/+0xd0 at 0xc8826) and 1.0f (0x45dbc0, 0xc8844) into 0x1896c0.
-// No behaviour difference found. One type change kept: retail's user index is 32-bit (movsx ebx, word [+0x28] at
-// 0xc8743, cmp ebx, -1 at 0xc879d and 0xc87db, mov ecx, ebx at 0xc87c2), so it is `long`: 107 -> 110 here (was bp,
-// cmp bp, -1, movsx ecx, bp); no behaviour change; callers ca0b0 62, e7fb0 19, 102fb0 643, fdfb0 1420 unchanged, the
-// other 13 MATCH. Left: the second fetch (0xc8748), saves, was_zoomed in dl (0xc8784), keep reloaded into al (0xc87e8),
-// the weapon-NONE jump to the epilogue (0xc87f3; ours sets eax = -1 first): BLOCKED-BY 0xbadc0 above.
-// M3 lane 15 r95 (fast with 0x103b10, MATCH each time; control 110, register-masked aligned 13): new combinations of
-// the listed forms: the `&&` weapon flag with the early-return sound helper 107; those two with the zoom flag declared
-// just before the reset test 102 (356 bytes, but aligned 31: its parts alone are 104/113/125, a positional artifact,
-// not kept); the early-return helper with the globals' sound as the default 115; the `&&` flag with that default 107.
-// Re-measured on this base: the `&&` flag alone 104 (367 bytes), the early-return helper alone 113, the late zoom
-// flag alone 125, `&&` with the late flag 116, the early-return helper with the late flag 127. Still BLOCKED-BY 0xbadc0.
-// m3 lane 14 r108 (control 110 at 359 B, 80 aligned rows by sequence alignment). The block is not an image-wide property of 0xbadc0: of its 140
-// retail callers this is the only one that loads the pool ahead of a 0xbadc0 call and loads it again after it, and 0xbadc0 defined `inline` (a
-// full check, diagnostic, reverted: the idea was that an inline function kept out of line tells callers nothing) leaves this function at 110
-// with the fetches still merged and loses 11 matched functions (0xc3ad0, 0xd74e0, 0xd9640, 0x155a30, 0x18c720, 0x18c9b0, 0x1a2505, 0x1c9c80,
-// 0x1f40b0, 0x23cbb0, 0x23d260). Retail keeps index * 12 in ESI across the two calls and reloads only the pool pointer and its data field, so
-// the calls end those loads here for a reason local to this function. Fast with 0x103b10 (MATCH each time): the weapon lookup as an inline taking
-// the unit index and fetching the unit itself 110 (same code); one header pointer local read for both fetches 122 (361 B); the unit fetched
-// in the reset block instead of at the top 118 (383 B, aligned 65: the weapon lookup then fetches after the calls as retail's second fetch does,
-// but the top fetch into EBP is gone and the reset block fetches again after 0x100f70); diagnostic, reverted: the second fetch reading the pool's
-// data field as a dword 110 (same code: the merge does not depend on the load's type).
-// P604: Carry the pre-reset level through the reset join as char/short/long/byte,
-// defaulted after the weapon query or in the preserve arm: 131/128/130/129/129/126/128/127.
-// NOT kept: the post-query unit fetch stays merged, and the later level
-// comparison shortens the body farther from retail.
+// Matched source: the unit is fetched at the entry through the file's macro; the weapon lookup fetches it again after
+// the two player-index lookups through a copy of the object pool bound to a reference (the idiom src/unknown_0a76b0.cpp's
+// 0xe8c10 uses), so the pool, its data and the unit are read again as retail does, with the data pointer as the address
+// base; the current weapon comes from the shared unit_weapon_in_slot (unknown_1e1f20.h), given that second fetch
+// and its current slot as a short. was_zoomed is declared after the weapon query, the weapon flag is
+// `weapon_index == NONE ? false : function_100f70(weapon_index)`, and the zoom-out sound helper returns early.
 // @retail 0xc86e0
 void function_c86e0(long unit_index, bool keep_weapon_zoom)
 {
-	bool was_zoomed = false;
 	s_zoom_unit *unit = ZOOM_UNIT_GET(unit_index);
 	long user_index;
 	if (unit_get_player_index(unit_index) == NONE)
 		user_index = NONE;
 	else
 		user_index = ((s_zoom_player *)(g_4e8c24->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c))->user_index;
-	long weapon_index = unit_get_current_weapon(ZOOM_UNIT_GET(unit_index));
-	bool weapon_zoomed = weapon_index != NONE ? function_100f70(weapon_index) : false;
+	s_record_pool *objects = g_4e0300;
+	s_record_pool *&pool = objects;
+	s_unit_weapon_view *weapon_unit = (s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & 0xffff].object;
+	short slot_index = weapon_unit->current_weapon_index;
+	long weapon_index = unit_weapon_in_slot(weapon_unit, slot_index);
+	bool weapon_zoomed = weapon_index == NONE ? false : function_100f70(weapon_index);
+	bool was_zoomed = false;
 
 	if (!keep_weapon_zoom || !weapon_zoomed)
 	{

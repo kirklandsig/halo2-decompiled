@@ -311,6 +311,7 @@ void __stdcall function_18c630(long object_index, long tag_index, long a, long b
 }
 #pragma inline_depth(255)
 
+/* hands 0x10e480 the promotion data run of a sound permutation's entry */
 // score 2 (was 2): only the two loads' registers differ: ours loads the samples address into EDI (the data
 // pointer's dying register) and the entry's data offset into EDX, retail the samples into EDX and the offset into EDI.
 // MiniMax E (11-09): 2 (was 7): the samples pointer is copied into a dword and the scale is passed
@@ -459,21 +460,27 @@ void __stdcall function_18c630(long object_index, long tag_index, long a, long b
 // `add esi, edi`), as an integer sum 9, with the offset local declared ahead of the samples local 9 (same code: the
 // commutative add keeps the offset as its destination whatever the declaration order); the sum named before the set's
 // declaration 2; the scale copied into a local at the call 2 (both the same code).
+// M3 lane 3 r260 (fast with 0x10e480, 0x18c720, 0x18c6a0, 0x18cb10): the sound, data, entry and count locals declared bare
+// and then assigned 2; no sound-tag local (its promotion index read inline) 2; the curve set as an aggregate initializer on
+// the copied samples address 4; the guard written `0 < count ... != 0` 2; the entry index in a named local 2.
+// Round 181 (m3 lane 7, fast with 0x10e480, 0x18c720, 0x18c6a0, 0x18cb10): the copy read through a cast of its own address
+// (`*(byte const *const *)&samples_address + offset`) 2 and as `(byte const *)*(dword const *)&samples_address` 2 (folded); a
+// `long` copy 2; the offset cast `(dword)` in the pointer sum 2; an integer sum of the copy and the `(dword)` offset, then the
+// cast, 2. In every form the operand loaded second becomes the add's destination (EDX).
 // @retail 0x18ca20
 void __stdcall function_18ca20(long object_index, long tag_index, s_sound_permutation const *permutation, real scale)
 {
 	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_4e3b44[tag_index & 0xffff].bytes;
-	s_sound_promotion_data *data = ((s_sound_globals_promotion_view *)g_51ebd4)->promotions[sound->promotion_index].data;
-	s_sound_promotion_entry *entry = &data->entries[permutation->entry_index];
+	short promotion_index = sound->promotion_index;
+	s_sound_promotion_entry *entry = &((s_sound_globals_promotion_view *)g_51ebd4)->promotions[promotion_index].data->entries[permutation->entry_index];
+	s_sound_promotion_data *data = ((s_sound_globals_promotion_view *)g_51ebd4)->promotions[promotion_index].data;
 	long count = entry->data_count;
 
 	if (count > 0 && g_4ed28c->valid && function_badc0(object_index, 3))
 	{
 		s_sound_promotion_state curves;
-		dword samples_address;
 
-		memcpy(&samples_address, &data->samples, sizeof(samples_address));
-		curves.data = (byte const *)samples_address + entry->data_offset;
+		curves.data = data->samples + entry->data_offset;
 		curves.count = count;
 		function_10e480(object_index, tag_index, (s_vibration_curve_set *)&curves, scale);
 	}
@@ -668,7 +675,18 @@ PRIVATE __forceinline void loop_location_clear(s_type_99c531 *location)
 	location->spatial.compressed_forward = vector3d_compress(g_4687b0);
 }
 
-// score 49 (was 184): `inline` on 0x188790's definition (round 191, plain): this body then keeps the object in EBX, re-zeroes
+// score 49 (was 49): left as round 191 lists below. Round 199 (m3 lane 5, fast; on round 191's 20-count chain of match-only
+// forms, re-measured 20, aligned / register-masked 15 / 9): the definition lookup after the +2 store 30; that with the pointer
+// select 122 (1032 bytes); the marker word in a named short for its test and call 20 (same code), with the pointer select 98;
+// the forward compress before the position copy 22; the marker declared before its name 20, the position through a named
+// point local 20, through a by-value inline setter 20, the marker as a one-element array 20, the position and forward read
+// through a named matrix pointer 20 (all the same code). Diagnostics (volatile probe loads, reverted): one probe before the
+// position copy 85 (the copy one register further), two probes there 89 with retail's copy exactly (masked 9: only the head,
+// the select and the probes left), two probes before the marker name or before 0xb8d30 103/96 (copy fixed, the 0xb8d30
+// owner push moves to EAX). So retail has two more (or one fewer) scratch temps than this body between the 0xb8d30 owner
+// load and the copy; no source form found yet that gives them. The pointer select with those two probes 163 (register-masked
+// 13): the head/select and the copy are two separate rotation offsets.
+// Earlier 49 (was 184): `inline` on 0x188790's definition (round 191, plain): this body then keeps the object in EBX, re-zeroes
 // xmm0 after each 0x188790 call and has retail's 0x80 frame. Left: the top select (retail forms the address in each arm and
 // loads once, `mov eax, [eax]`), the clear path's `or byte ptr [edi], 2` (ours folds it into a word store), case 0's flag
 // store ahead of the last location store, the audibility byte stored after its arguments, and the marker position copy's
@@ -905,6 +923,11 @@ PRIVATE __forceinline void loop_location_clear(s_type_99c531 *location)
 // through TEST_FIELD_BIT(sound->flag0) instead of sound->flags & 1 compiles to the same bytes (184).
 // M3 lane 6 r191 (fast with 0x188790/0x21db80; fast and plain agree on this body, checked at 49 and 20): `inline` on
 // 0x188790's definition kept, 184 -> 49 (plain, 1031 B; main has 83 @retail definitions marked inline, and retail's call
+// Matched in a full build with stand-in SDK headers (was 49): the top value is read into a local used through a
+// reference before it is stored, the owner is passed through a reference-bound local, unknown02 is cleared through
+// a pointer to the field (which keeps case 2's `or byte [edi], 2` separate), the listener is chosen before the 0x10
+// flag is set, and the audible object index is named before the 0x18d4f0 call.
+// Before:
 // sites show the clobber: xmm0 re-zeroed after each call, the object held in EBX). Not kept, on that (match-only forms): the
 // flags cleared by memset 31 (gives retail's `or byte ptr [edi], 2`), plus the listener named ahead of the 0x1000 flag 29,
 // plus the object index named before audible 20 (plain 20, 1029 B). On the 20 chain: the pointer select `*(type == 0 ?
@@ -931,8 +954,11 @@ void function_18cbc0(long looping_sound_index, s_type_99c531 *location)
 	s_loop_location_datum *sound = &((s_loop_location_datum *)g_4ed28c->data)[looping_sound_index & 0xffff];
 	byte *definition = g_4e3b44[sound->tag & 0xffff].bytes;
 	location->flags = 0;
-	location->unknown08 = sound->type == 0 ? sound->owner : g_444ae0;
-	location->unknown02 = 0;
+	long top = *(sound->type == 0 ? &sound->owner : &g_444ae0);
+	long const &kept_top = top;
+	location->unknown08 = kept_top;
+	byte *unknown02 = &location->unknown02;
+	*unknown02 = 0;
 	switch (sound->type)
 	{
 	case 0:
@@ -942,8 +968,9 @@ void function_18cbc0(long looping_sound_index, s_type_99c531 *location)
 		{
 			location->spatial.location.cluster_index = cluster;
 			location->spatial.location.leaf_index = NONE;
-			location->spatial.location.bsp_index = sound->type == 0 ? sound->listener : NONE;
+			long listener = sound->type == 0 ? sound->listener : NONE;
 			((byte *)&location->flags)[1] |= 0x10;
+			location->spatial.location.bsp_index = listener;
 		}
 		break;
 	}
@@ -993,13 +1020,16 @@ void function_18cbc0(long looping_sound_index, s_type_99c531 *location)
 		long marker_name = 0;
 		if (sound->marker != NONE) marker_name = function_b8c40(sound->owner, sound->marker);
 		s_object_marker marker;
-		function_b8d30(sound->owner, marker_name, &marker, 1, false);
+		long owner = sound->owner;
+		long const &kept_owner = owner;
+		function_b8d30(kept_owner, marker_name, &marker, 1, false);
 		location->spatial.position = marker.matrix.position;
 		location->spatial.compressed_forward = vector3d_compress(&marker.matrix.forward);
 		function_ba1d0(loop_location_object_index(sound), &location->spatial.velocity, NULL);
 		object_get_root_location(loop_location_object_index(sound), &location->spatial.location);
+		long audible_object_index = loop_location_object_index(sound);
 		char audible = 1;
-		function_18d4f0(loop_location_object_index(sound), &audible, NULL);
+		function_18d4f0(audible_object_index, &audible, NULL);
 		location->audible = audible;
 		if ((*definition & 8) && !location->audible)
 		{

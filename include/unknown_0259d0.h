@@ -149,7 +149,7 @@ static inline real plane_distance_to_point(plane3f const *plane, point3f const *
    the inverse length is kept in double precision */
 static __forceinline void quaternion_unit_or_identity(quaternionf *q)
 {
-	real length_squared = q->w * q->w + q->k * q->k + q->j * q->j + q->i * q->i;
+	real length_squared = q->i * q->i + q->j * q->j + q->k * q->k + q->w * q->w;
 
 	if (length_squared > 0.0f)
 	{
@@ -192,6 +192,12 @@ static inline dword _random(dword *seed, char const *file, long line)
 static inline real function_x82e52f(dword *seed, char const *file, long line)
 {
 	return (real)_random(seed, file, line) * (1.f / 65535.f);
+}
+
+/* true when a real is finite: its exponent bits are not all set */
+static inline bool function_x41b793(real value)
+{
+	return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
 real distance3d(point3f const *a, point3f const *b);

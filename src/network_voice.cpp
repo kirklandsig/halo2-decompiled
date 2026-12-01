@@ -1497,6 +1497,25 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // flag is not inlined (182/287); do/while `++i < 16` 287. Outside piece voice_get_unknown00 (ternary / early-return
 // body) 96 each, not kept. Lead: the unbiased IV and one 0x5c0 step in retail need the flag made while channels is
 // still in ebx; every order that does that makes the allocator move channels to ebp or edi instead of the flag.
+// M3 lane 6 r249 (fast with 0x54990, MATCH unless said; control 94). Allocator ledger: the flag ranks 18 (+88 from
+// its definition and four product-block reads, -70 over ten blocks where it is live and unread: the four mask tests
+// and the four cursor steps); each mask test's bool result ranks 40 and takes EAX first, so the flag gets the BL left
+// over. With the flag above 40 it would take EAX and the results ECX, as in retail. Retail's product blocks also hold
+// the channel value in its own register (EBP) and add 2 before the total, one or two more values per block than ours
+// (`imul ecx, [mem]` and one `lea`); a forced-ranking search over 128 decisions finds no single one that matches.
+// Forms: a separate result variable with the total local to the block 94 (same code); the cursor declared ahead of the
+// total (cursor, total, flag: the last of the six orders) 99 (350 B); the element pointer from the index each pass
+// 109 (fixed offsets as retail but biased +0x17c, channels on the stack; 0x54990 1), as `channels->channels + i`
+// 109 (1), declared ahead of the loop and assigned at its top 109 (1). Body unchanged.
+// M3 lane 15 r154 (fast with 0x54990/0x56160/0x56380/0x55c40; control 94): allocator ranks with the flag declared
+// first: the flag 24 (definition 14, four product reads 20 each, -70 live and unread), the four has-player results 40,
+// channels 22; retail's colours need the flag above 40, which the ledger gives only with retail's seven values per
+// product block (the value loaded apart and the product plus 2 kept apart before the total) instead of our five.
+// Forms: the count named and the multiplier set by an if (`= 13` or `+= 2`) 122 (361 B, 0x54990 13: the value is then
+// loaded apart and the flag takes AL, but the multiplier stays a branch); the count named with the multiplier as
+// `11` then `+= 2 * (flag != 0)` (0x55c40's spelling) 94, the multiplier alone that way 94 (same code); a size helper
+// with a named result 94, flag first 111 (0x54990 1); the helper with count and entry-size locals 94, flag first 111;
+// the has-player test inside the helper, size preset 0, 193 (411 B, 0x54990 5), flag first 189. Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
@@ -1550,374 +1569,13 @@ void voice_queue_compact(s_voice_queue *queue, word mask)
 	queue->count = kept;
 }
 
-// MiniMax C (11-16): no new form, no lower score (60): the head still keeps the player bit in ebx where retail keeps
-// it in ebp, makes the entry size in ebp where retail makes it in ebx, shifts before the word load instead of after it,
-// tests include_mask after the entry copy instead of before it, and ends with an extra zero-return exit block.
-// MiniMax E (11-16): no new form, no lower score (60): the entry size declared first and assigned late leaves the bytes
-// as they are (60), computing it at the declaration costs (158) and an early return for the disabled queue moves the
-// layout (174). Retail keeps the player bit in EBP for the whole body and the entry size in EBX, this build keeps the
-// bit in EBX and the size in EBP, and the two frame slots follow the values; retail's size is made with a zeroed
-// register, a compare against zero and a setne, the same value as 11 + 2 * include_mask but written for a flag the
-// compiler cannot range, while the bool flag of this signature is known to be 0 or 1 and the size is made with a movzx.
-// The body stands.
-// MiniMax R (11-15): no new form, no lower score (60): the entry size as `include_mask ? 13 : 11` 147 and as
-// `11 + 2 * (include_mask != 0)` 146 both move the mask byte into a register before the compare where retail compares it
-// against a zero register; the size computed at function entry 163; the size declared before the clamped copy and the
-// player bit declared inside the capacity block 60 (the same code); the membership test written directly against the
-// queue's mask word 154 (it loses the helper's setne and test). The player bit in EBX against retail's EBP and the
-// entry size in EBP against retail's EBX stand, and with them the zero result cannot stay in EAX, so the capacity-fail
-// exit keeps its own epilogue (460 bytes against retail's 449).
-// MiniMax R (11-14): no lower score (60): retail's entry size comes from a compare and setne on the include_mask byte, a
-// value whose range it does not know, where this build zero-extends it - with a bool parameter MSVC always knows the
-// range is 0 or 1, so retail's form needs the parameter declared as a byte, a signature change this lane may not make.
-// Reading the parameter's byte through its address instead copies the parameter into a new frame slot (the byte then
-// lands at esp+0x28 and the whole frame shifts, 146), and decrementing the capacity through its address still promotes
-// it to a register (60, the same code). The player bit in EBX against retail's EBP, the kept mask in EAX against
-// retail's EBX, the capacity taken through a register against retail's in-place decrement and the capacity-fail exit's
-// own epilogue (460 bytes against retail's 449) stand.
-// MiniMax A (11-14): no new form, no lower score (60): the player bit stays in ebx where retail keeps it in ebp, the
-// entry size comes from a zero-extended mask byte here and from a compare and setne there, and the capacity-fail exit
-// keeps its own epilogue (460 bytes against retail's 449).
-// MiniMax D (11-14): no new form, no lower score (60): the player bit still sits in EBX and the entry size in EBP where retail keeps the bit in EBP and the size in EBX, the membership mask is still loaded into EAX before the shift where retail loads it into ECX after it, and the capacity is still carried in a register where retail decrements it in place.
-// MiniMax A (11-13): no new form, no lower score (60): the membership helper's mask and shift operands swapped compile to the same code (all four network-voice scores unchanged), and the register split stands (the player bit in EBX and the entry size in EBP where retail has EBP and EBX).
-// MiniMax S (11-16): no new form, no lower score (60): the player bit still sits in EBX and the entry size in EBP where retail keeps the
-// bit in EBP and the size in EBX, the membership mask is still loaded into EAX before the shift where retail loads it into ECX after it,
-// and the capacity is still carried in a register where retail decrements it in place; the permuter (annealing, 420 s) found
-// no variant below 60 - the best it wrote ties the baseline and only respells the constants (a constant-only local, `== 0`
-// for `!x`, `capacity = capacity - n`), so it was reverted.
-// score 60 (was 60): the player bit and entry size in EBX/EBP (retail EBP/EBX), the kept mask in EAX, capacity through
-// a register, the capacity-fail exit's own epilogue (460 against 449 bytes).
-// m3 lane 5 r185 (fast with 0x56380/0x564c0/0x53b00/0x56000, control 60; both builds return with ret 0xc): one loop
-// counter declared at function scope for both loops 60 (same code); the membership result in a named bool 60 (same
-// code); the entry size typed short 145 (456 B, 0x56380 13); the include_mask arms swapped with the test negated 72;
-// the success length as `2 + written * entry_size` 60 (same code); the bit clear as `&= (word)~(1 << player)` 60 (same
-// code). Re-measured: the flag byte stored in each include_mask arm 176 (472 B), the player bit signed 60 (same code).
-// MiniMax H (11-11): no new form, no lower score (60); the membership helper's mask test written with the shift first gives the same code, so the mask load still reaches EAX before the shift where retail keeps the zero result in EAX and loads the mask into ECX after it.
-// MiniMax S (11-11): no lower score (60): the player bit as a named local inside the membership helper 60 (same
-// code), the entry size as `include_mask ? 13 : 11` 147 (461 bytes), and the same size with the retail order
-// kept/written/capacity/size 137 (445 bytes, 0x56380 lost its match at 13); the mask load is still hoisted into
-// EAX above the shift where retail keeps the zero result in EAX and loads the mask into ECX after the shift.
-// MiniMax I (11-11): no new form, no lower score (60); retail keeps the zero result in EAX from entry to the
-// capacity-failure exit and gives the player bit EBP and the entry size EBX, and every order of the result,
-// capacity, size and written locals compiles to the same code.
-// MiniMax G (11-12): no new form, no lower score (60): the helper's mask and shift operands swapped compile to
-// the same code, and the entry size as `11 + 2 * (include_mask != 0)` reaches retail's setne form but lays the
-// block out differently (146), so the body stands.
-// MiniMax R (11-09): no lower score (60): what still differs is the register split - the player bit sits
-// in EBX and the entry size in EBP where retail keeps the bit in EBP and the size in EBX, the kept mask
-// is computed in EAX where retail computes it in EBX, and retail loads the queue's mask word after the
-// bit is built while ours hoists that load into EAX before the frame is set up. The forms measured this
-// round give the same code or are worse: the entry size declared in the outer scope and assigned later
-// (60), the kept mask declared in the outer scope (60), the player bit at signed width (60), the entry
-// size at int width (60), the written count at int width (60) and the player bit variable removed with
-// the entry test using the shift (60), while the entry size computed in the outer scope (158), the
-// capacity decremented before the size and the kept mask (136), the membership test with the channel's
-// mask field (154), the membership test with the queue's mask word (154) and the entry size at word
-// width (145, which also loses 0x56380) are worse.
-// MiniMax R (11-09): no lower score (60): the statement orders and the size forms measured again - the size
-// after the kept mask (60), the size as a times expression (60), the capacity comparison swapped (60), the
-// written count as a dword (60) and the bit moved past the membership test (60) give the same code, while the
-// size in the capacity test (160), the kept mask as a word (81), the size after the capacity (143), the kept
-// mask after the capacity (136), the size from a ternary (147) or from a bool expression (146) and the
-// membership test written with the queue's mask (154) are all worse.
-// MiniMax R (11-09): score 60 (was 134): the clamp is two bounds tests on the player (so retail's
-// `test edi, edi` appears) and the pre-loop statements run entry size, kept, capacity, written, with
-// the entry size as `11 + 2 * include_mask`. Still differs: the player bit is in EBX and the entry size
-// in EBP where retail keeps them in EBP and EBX, the kept mask is computed in EAX instead of EBX, the
-// capacity is decremented through a register instead of in place (so the capacity-fail exit keeps its
-// own `xor eax, eax` epilogue) and the loop head has an extra jump; the code is 460 bytes against 449.
-// Earlier, score 60 (was 134): the retained mask is a plain local and the pre-loop statements run entry size,
-// kept, capacity, written: the clamp test now agrees with retail. Still differs: the player bit and
-// the entry size sit in EBX and EBP where retail has EBP and EBX, the kept mask is computed in EAX,
-// the capacity is decremented through a register and the capacity-fail exit gets its own
-// `xor eax, eax` epilogue; the code is 460 bytes against 449.
-// size, written, mask: the bit (EBP), size (EBX), count (ECX), the frame order i/written/kept/size/bit
-// and the single mask read at the end now agree with retail. Still differs: EAX's zero is reused for
-// `written = 0` and the PIN test (retail `test edi, edi`, immediate store), so the capacity-fail exit
-// gets its own `xor eax, eax` epilogue and the code is 460 bytes against 449.
-// MiniMax E (11-11): no new form, no lower score (60): retail normalises the include_mask byte with
-// `cmp`/`setne` before the lea that forms the entry size while ours widens the bool with `movzx`;
-// writing that normalisation out (`include_mask != 0`, or through a byte local) measures 146, and
-// moving the statements (kept, written, capacity, entry size) measures 137 with a different call
-// convention (`ret 0x10` against retail's `ret 0xc`), so both are worse and the body stands.
-// MiniMax E (11-07): no new form, no lower score; the earlier round's 24 statement orders of the
-// capacity, size, written and mask statements leave the result in EAX with its own epilogue.
-// MiniMax h (11-06): no new form, no lower score: all 24 orders of the capacity, size, written and mask statements were measured and the current one is the best (134); every order with the mask first (135-171) moves the player onto the stack and breaks 0x56380, so retail's mask in EBX, its literal zero store and its single epilogue stay out of reach.
-// Round 19: unchanged; retail keeps the player bit in EBP and the queue count in ECX, ours
-// caches the count in EBP and moves the bit to EBX; no new form was found.
-// Earlier, at 141: the convention now agrees with retail (queue ESI, player EAX copied to
-// EDI, cursor EDX before the player as the declared order, the rest on the stack, `ret 0xc`): the
-// result is computed before the header stores, so EDI holds it after the loop. Still differs:
-// retail keeps the player bit in EBP and the queue count in ECX (ours caches the count in EBP and
-// moves the bit to EBX), tests include_mask before the first cursor store, reads the retained
-// mask once at the end (ours reads the volatile twice) and orders the frame i/written/kept/size/
-// bit. Before: five coordinated register-input orders 134; shared invalid exit 169; entry size
-// as unsigned word 188 or byte 170; staged length 134; consumed-capacity length 188;
-// accumulated length 201; word/signed retained mask 134/134; unsigned written/result
-// 134/134; explicit retained intersection 134; real entry/header/both field views 134;
-// direct valid range 153; remaining-budget local 171; result length before header with
-// raw/entry/all fields 134; entry/packet mode observations 134/134; entry size before
-// written count 107; shared scan ordinal 134; entry cursor / with mode 133/133;
-// capacity result join 134; written count after header reservation 160; written before
-// mask/size 133; mask after size/count 173; retail initialization order 162; completed
-// length after compaction 172; signed-word written count 141; recipient bit at use 107;
-// entry-size stride 164; shared header stride 184; serialized-span length 144; invalid
-// result first/with stride 180/182; early result on size-first frame 141; serialized span
-// with stride 199; result before the header stores 141 (kept with 0x56380's matching form);
-// with written declared before the size 151/134; with a plain mask 171; bit after the tests
-// 141; size before mask 180; early NONE returns 162; the player reassigned to the clamped
-// value (diagnostic) arrives in ecx, 183. Round 67 (with the kept form): mask not volatile
-// 171; written/capacity/size in retail's instruction order 151; mask, capacity, size,
-// written 142; the 24 orders of those four statements and the product operand order,
-// written increments, entry size as if/else, a function-level counter, an entry pointer walk
-// and the bit declared later screened in a one-file LTCG harness: none keeps both the count
-// in ECX and the product in EDI (written declared before the size keeps the count but puts the
-// product in EBX and the player back in EDI).
-// Round 198: one final mask snapshot dword/word after header 142/142, before result 141/141,
-// after result 141/141; snapshot with written before size 168/168.
-// Round 98 (lane 8; LTCG env link of this file, 0x56380 built in the same link; env rows
-// positional/aligned, volatile base 128/54): the 24 orders of mask/size/written/capacity with a
-// volatile or plain mask, named or inline bit, single exit or direct returns: with a plain mask,
-// every order that computes the mask before the size passes the player on the stack (0x56380 lost);
-// capacity/size/written/mask 122/27 (kept, check 134), size/capacity/written/mask and
-// size/written/capacity/mask 125/33; direct returns 154+. On the kept order: the first cursor byte
-// stored in each include_mask arm 151/58 (475 bytes; retail's test-before-store order); the mask
-// declared inside the capacity test 127/49 (449 bytes, bit in memory); both 127/45; written declared
-// there 157/77; capacity test as an early `goto done` 122/27; long/dword types 122/27;
-// `entry_size <= capacity` 122/29; bit-first loop test 122/27; mask and written before the
-// has-player test 150/82; has-player in a named bool 122/27; written at function scope 141/134
-// (0x56380 lost); `2 + written * entry_size` 122/27; a direct `return NONE` 162/242; the inactive
-// queue as an early `goto done` 122/27; one `||` failure test 139/40.
-// Round 20: the zero in EAX is a shared constant for the result, the PIN test and `written = 0`;
-// with a non-constant result start (diagnostic) the PIN test becomes `test edi, edi` and written an
-// immediate store (205, convention moves). Inactive queue as an early `return 0` 191 (0x56380 73);
-// written declared inside the capacity block 197; nested else arms instead of the gotos 134 (same
-// code); first cursor byte stored in each include_mask arm with `*cursor++` in the else 178 (475
-// bytes); the player bit written at its use 134 (same code); clamp test removed (diagnostic) 171
-// with `ret 0x10`.
-// Upper-first ternary, sequential bounds, lower/upper-first conditional clamped-result construction:
-// 179/134/134/140; same four with exhaustive result production 201/177/177/177. Zero sharing and pre-loop
-// scheduling remain; original source restored.
-// Round 287: Actual membership/clamp return producers, expression/branch/both,
-// 192/167/179/170/197/170; membership/both producers without entry zero 198/199.
-// Independent result zero and capacity-failure epilogue remain; original body restored.
-// Round 480: Complement low-bit mask at both count observations, with original/shared
-// recipient-bit consumers and original/native recipient accumulation: dword 138/158/174/181,
-// word 179/158/183/182. Original mask expressions, field accumulation and body restored;
-// zero reuse, pre-loop scheduling and the separate capacity epilogue remain.
-// Round 485: Serialized recipient-result word/dword, branch/conditional, original/per-mode
-// first-byte publication 132/166/132/166/132/166/132/166. Two-point gains rejected;
-// original serializer and capacity/result graph restored.
-// Round 287: Actual membership/clamp return producers, expression/branch/both,
-// 192/167/179/170/197/170; membership/both producers without entry zero 198/199.
-// Independent result zero and capacity-failure epilogue remain; original body restored.
-// Round 198 (lane 3, fast with 0x56380; this base is only 27 off when aligned: `test edi, edi`, the pre-loop order, the
-// test before the first cursor store, the exit layout): first cursor byte stored in each include_mask arm 178 (475 bytes;
-// it gives retail's test/load/store/je head merge but moves the bit to memory); pre-loop orders (c capacity, e size,
-// w written, k kept), plain kwce/wkce 137 (retail's visible schedule; the mask or size takes a register, the player goes on
-// the stack, 0x56380 13), ekcw 147, ekwc 147, ecwk 137, eckw 141, ewck 137, ewkc 139, ckew 154, ckwe 154, cwke 154, cwek 145,
-// cekw 160, kcew 154, kcwe 137, kecw 171, kewc 171, kwec 135, wcek 145, wcke 154, weck 145, wekc 136, wkec 135; the same with
-// the arm stores ewkc 179, wekc 146, wkce 137, wkec 133, kwce 134, kwec 134, cewk 178, ckew 196, ckwe 113, cwek 128 (kept-
-// first orders lose 0x56380, 12). Clamp through a by-value inline 134, with kwce 137, with arms 178, both 134; `return NONE`
-// 170, with arms 169, with kwce or wkce 149, with arms and either 149 (0x56380 73); result dword/int 134/134, written dword
-// 134, both 134, result on its own line 134, named active flag 134; length in its own local, assigned last, 134, with arms
-// 178, with kwce/wkce 137/137, with arms and those 134/137; one-read retained mask word/dword with kwce 137/137, wkce 137,
-// ckwe 154, cwke 154, wcke 154, kcwe 137, arms and kwce 134; bare block over the rest with cewk/kwce/wkce 134/137/137, with
-// arms 178/134/137; second loop in a block with kwce 137; first loop in a block with kwce/wkce/arms and kwce 137/137/134.
-// Diagnostics: volatile mask with kwce/wkce, plain or arms, 151/151/162/162 (0x56380 137); no second loop 163, no mask clear
-// there 127, no compact call 197 (retail's literal zero tests and EAX's zero kept to the capacity exit appear only here), no
-// kept update 127, no count decrement 178, no entry clear 142, no header stores 183. In kept-first forms the stable registers
-// are queue, cursor, size, entry pointer against retail's queue, player, cursor, entry pointer: player against size.
-// Round 59 (m3 lane 11, fast with 0x56380): the queue typed as the voice channel with typed packet entries (header word,
-// flag, mask, data; 0x56380's call without the cast) 134 (identical code); result left unset and assigned 0 in the
-// inactive and capacity-fail arms 177 (472 bytes, 0x56380 73); round 98's retained mask declared inside the capacity test,
-// re-measured on the typed body, 127 again (449 bytes; the bit goes to memory, EBX takes it); the named bit at the header
-// and clear uses 153 (433 bytes, 0x56380 13); `11 + (include_mask ? sizeof(word) : 0)` 137; the loop's player test as an
-// early `continue` 134 (same code). Original body restored.
-// Round 207 (lane 3, fast with 0x56380): the clamp written inline in the test, no local, 135; a short
-// clamped value 180 (0x56380 2); entry size as `11` plus `sizeof(word)` under include_mask 191 (486
-// bytes); a long player bit 134 (same code); `entry_size * written + 2` 134 (same code).
-// Round 145: direct membership mask 140 (446 bytes); staged player bit, split written initialization and staged
-// retained decrement 134 each; direct membership with retained mask in the capacity scope, also with staged bit,
-// with per-arm first-byte stores, and with both 142 each (449/449/446/449 bytes). Original body restored.
-// Round 72 (m3 lane 1, one-file harness, exact: control 134 at 460 bytes, 0x56380 0; masked aligned in brackets, base [25]): the two
-// `result = NONE; goto done;` as an else chain 134 [25] (same code, kept: no goto left). Retail keeps `result` as one web in EAX from the
-// entry to the capacity-fail exit, which is why kept takes EBX, written and the clamp use literal zeros and the capacity-fail edge joins the main epilogue; ours
-// duplicates the return and rematerialises the zero. Diagnostic only, `long result = <global read>`: no `cmp edi, eax`, literal zero, `mov eax, edi` before the pops
-// and one epilogue, 145 [28], with written, kept, capacity, size first 126 [41] (player then goes on the stack, 0x56380 12). Tried on it: named total assigned last
-// 134 [25]; return NONE at both tests 170 [55], with total 159 [52], and written-first 152 [58], kept-first 149 [59] (each 0x56380 73); written-first without them
-// 137 [38], kept-first 137 [38] (0x56380 12); positive nesting 158 [38], `has && clamped == player` 172 [54], `!has || clamped != player` 175 [52], the clamp inside the
-// test 158 [38]; `__assume(result >= NONE)` or an empty `do { } while (false)` before the return 134 [25]; `__assume(result == 0)`, `(result != NONE)`, `(result >= 0)`
-// before the capacity test or in its else arm 134 [25]; empty else 134 [25], `do { } while (false)` in it 190 [51] (0x56380 11), `result = 0` in it 201 [47] (0x56380 73);
-// a one-pass `do ... while (false)` over the body 190 [51] (0x56380 11), inside the init test 190 [51], with the capacity test as a break 134 [25]; arms' first-byte
-// stores on the else form 178 [37]. 24 return-structure combinations all had 0x56380 at 73 (scores 191-219).
-// T57: Existing removal/fallback word-flag helpers and retained-bit helper, subsets
-// 1/2/3/4/5/6/7, then complete shared flags with positive capacity admission
-// 134/134/134/184/184/184/184/184. NOT kept: no exact or qualifying structural gain; original complete body restored.
-// Round 90 (m3 lane 9, fast with 0x56380): the length in a local before the header stores and `return length;` at the
-// end of the capacity block 220 (496 bytes, 0x56380 73); the capacity test as `if (capacity < entry_size) return result;`
-// ahead of an unconditional block 179 (466 bytes, 0x56380 73); the entry size declared first and the rest assigned in
-// retail's schedule order (kept, written, capacity, entry size) 137 (445 bytes, player on the stack, 0x56380 13); the
-// player bit declared at function scope ahead of the result 134 and entry size/written/kept declared at the top of the
-// active block 134 (both same code). Restored.
-// MiniMax D (11-06): no new form, no lower score.
-// M3 lane 11 r77 (fast with 0x56380; aligned in brackets, base [27]): one `length` variable as the written counter and
-// then the byte total 151 [234] (player on the stack); include_mask typed char 134 (same code); a walking element pointer
-// beside the counter 134 (same code); the loop test as `queue->count > i` 134 [29]; the clamp as
-// `player >= 0 ? (player <= 15 ? player : 15) : 0` 140 [32].
-// Round 63 (m3 lane 15; one-file LTCG harness, exact here: base 134 at 460 bytes, both ret 0xc): re-measured, the
-// retained mask declared inside the capacity test 127 (fast-confirmed, 449 bytes, 0x56380 and 0x53b00 still match; one
-// exit as retail, but the bit moves to EBX and memory and the capacity takes EBP before the loop; 7 lower, under the keep
-// threshold). New on it: the bit declared after the has-player test 127, the bit written at its use 127, the mask typed word 127,
-// entry size ahead of `capacity -= 2` 128, `entry_size <= capacity` 127, written and mask both inside the capacity
-// block 196 (482 bytes). Grid on that form (6 orders of capacity/size/written x per-arm first-byte stores x bit
-// placement x direct NONE returns, 48 builds): best 127 (capacity, size, written); written-first orders 124 but
-// 0x56380 lost (136); direct NONE returns 156 (0x56380 73).
-// Round 71 (m3 lane 13, fast with 0x56380; our build is already `ret 0xc`): `result = NONE` set before the has-player
-// test and `result = 0` after the clamp 129 (445 bytes; result a variable in EAX as retail, but the player moves to EDX
-// and the cursor to the stack, 0x56380 13); direct NONE returns with `return length;` ending the capacity block 171, with
-// the player bit declared first 170 (0x56380 73 each: result becomes a real variable in ESI or memory, queue takes EAX,
-// the player EBP and goes on the stack); has-player test first with `else if (active) result = NONE` 147 (threads to
-// the same code, block order differs); kept declared before the capacity test and assigned inside it 127 (same code as
-// the mask declared inside).
-// Round 61 (m3 lane 2, fast with 0x56380 and 0x53b00; baseline 134, already `ret 0xc`): the two failures only assigning NONE and
-// the rest under a following `if (result == 0)` 134 (same code: the test is threaded away and the result is still a constant,
-// so EAX's zero is shared and the capacity exit gets its own epilogue), as `!result` 134, as `result != NONE` 134; that form
-// with the retained mask first (mask, written, capacity, size) 137 and written first 137 (445 B each, the cursor then arrives
-// in EAX and the player on the stack, 0x56380 13); the clamp ahead of one `!has || clamped != player` assignment 162; the
-// length built in place from the counter (assign, scale, add 2) 134 (same code). Retail's call in 0x56380 sets EAX (player)
-// then EDX (cursor), which fits the declared order. Original body restored.
-// P399: Actual queue-count/recipient-count/aggregate-mask field identities, subsets 1-7, then entry-recipient word identity:
-// 133/134/133/133/133/133/133/133. NOT kept: no byte equality or native home repair; original complete body restored.
-// Round 142 (m3 lane 7; one-file LTCG harness, exact: 60 at 460, 0x56380 matched): the 24 orders of entry size (e), kept
-// (k), capacity (c), written (w) x the size as `11 + 2 * include_mask` / `include_mask ? 13 : 11` / `11 + (include_mask ? 2
-// : 0)` x the result before the header stores or at the end of the capacity block (144 forms): best 60 (main); kept-first
-// orders move the player to the stack (0x56380 12-13), the result at the end moves the convention (0x56380 137, 449-452 B).
-// cewk with `include_mask ? 13 : 11` 134 but aligned 18 against 41: retail's EBP bit, EBX size and setne/lea; left is the
-// zero result in EAX reused for the clamp (`cmp edi, eax`) and `written = 0`, and the capacity failure's own epilogue. On
-// that: direct NONE returns 170, `else result = 0;` on the capacity test 201, the zero set only in the inactive and
-// capacity-fail arms 177, direct returns plus that else 189 (0x56380 73 each). Diagnostic, result started from a global
-// read 145 (still two epilogues). 300 random forms (orders x sizes x bit at top/pre-loop/at use x if/else-if or ternary
-// clamp x failure arm first or second): best 60, lowest aligned with the caller kept 18-19 (130-134).
-// Round 181 (m3 lane 4, fast with 0x56380), re-measured on the `include_mask ? 13 : 11` size: current order 147 (461
-// bytes), capacity/size/written/kept 134 (head matches retail through the active test; EAX's zero then serves the
-// clamp and `written = 0`, and kept takes EAX), with round 71's NONE-then-0 result 129 (445 bytes, 0x56380 13), with
-// written inside the capacity block 197, with kept inside it 127 (449 bytes). New on the 134 form: include_mask typed
-// char 134 (same code); the clamp compare written `player != clamped` 135; the clamp testing its copy (`clamped < 0`,
-// `clamped > 15`) 134 (same code); written typed short 135 (461 bytes); the compaction test without the word cast,
-// `kept != (dword)((1 << queue->count) - 1)`, 128 (457 bytes).
-// M3 lane 16 r100 (fast with 0x56380; both builds already return with ret 0xc): the result computed at the end of the capacity
-// block re-measured 155 (0x56380 137); include_mask typed char with the size as `include_mask ? 13 : 11` 147 (461 B); the size as
-// `include_mask != 0 ? 13 : 11` 147 (461 B); kept computed before a ternary size 171 (0x56380 12); the player bit typed word 139
-// (445 B, 0x56380 13); the clamp's tests on the clamped copy 60 (same code). Rebuilt for reference: round 142's cewk order with the
-// ternary 134 (aligned 19: retail's EBP bit, EBX size and setne; the zero result in EAX is then reused for `cmp edi, eax` and the
-// written store, and kept takes EAX), retail's visible kwce order with the ternary 137 (player passed on the stack, 0x56380 13).
-// Body unchanged.
-// Round 73 (m3 lane 15; one-file LTCG harness, exact: base 60 at 460 bytes, 0x56380/0x564c0 matched): `result` itself counting
-// the written entries (no `written` local; `output[1] = (byte)result; result = result * entry_size + 2;`) 153 (458 bytes,
-// 0x56380 55), the same on the ternary cewk base 151 (0x56380 13); `capacity -= 2` inside the capacity test 60 (same code);
-// the writer after the active test as a forced-inline helper with early returns (NONE, NONE, `return 0` on capacity, the
-// length) 166 (queue moves to EAX, 0x56380 133), with one result variable 187 (477 bytes, 0x56380 66); as plain `inline` it
-// stays out of line (diagnostic, 553). Re-measured: the length local with `return length;` ending the capacity block 216 (494
-// bytes, 0x56380 73; round 90's 220 form): the zero result then becomes a stack variable and queue/player arrive in EAX/ECX.
-// Round 73, continued: the clamp test through the existing voice_packet_clamp_count (`voice_packet_clamp_count((byte)player,
-// 0, 15) != player`, the same result for every player) 157 (0x56380 55).
-// Round 73, continued: voice_channel_has_player as `static __forceinline` 60 (same code, 0x56380 and 0x564c0 still matched).
-// M3 lane 8 r151 (fast, control 60; both builds return with ret 0xc): what still differs is register allocation (retail
-// keeps the zero result in EAX as a variable from entry to the capacity-fail exit, as matched 0x56380 keeps its zero in
-// ESI, and gives the bit EBP and the size EBX). New forms: the written count typed byte 140 (462 bytes), with the size as
-// `include_mask ? 13 : 11` 149; written declared inside the capacity block with that size 197 (488 bytes); `capacity -=
-// entry_size` before `written++` 64. Re-measured: the ternary size in the current order 147. No other untried natural
-// form is left in the note's list (orders, size spellings, result, clamp, bit and mask forms).
-// m3 lane 2 r75 (fast with 0x56380 and 0x564c0; both builds already return with ret 0xc): `result +=` for the success
-// length 60 (same code: the add folds); re-measured round 142's cewk order with `include_mask ? 13 : 11` 134 (head through
-// the clamp is retail's but for `cmp edi, eax`, the zero result merged with the literal zeros; kept takes EAX); on that
-// form: one `player < 0 || player > 15` test for the clamped copy 133 (444 B), the entry size typed dword 134 (same code),
-// the inactive queue as an early `return result;` 175 (0x56380 73); on this body the clamp as `__max(0, __min(player, 15))`
-// 66. Retail never uses EAX's zero for a literal zero (`test edi, edi`, an immediate written store), so its result is no
-// constant there; every source start of 0 measured so far is merged.
-// Round 154 (m3 lane 7, one-file harness, exact; 0x56380 matched unless noted). New: `11 + 2 * (include_mask != 0)`
-// (MiniMax G 146 in the current order) in the other 23 orders of size, kept, capacity and written: best 134 (cewk),
-// the rest 135-171 (orders with kept or written ahead of the size lose 0x56380 at 12/13); the per-arm flag-byte store
-// below with the three size spellings in the 24 orders: best 113 (ckwe with the ternary size; 0x56380 12); the header
-// stores swapped (`output[0]` first) 59 (1 lower, statement order, not kept); after it the count decrement before the
-// bit clear 183 (478 bytes, 0x56380 2), `kept ^= 1 << i` 99 (456), the player mask cleared before the compaction call
-// 70 (462), `written++` right after the capacity test 99, `capacity -= entry_size` right after the capacity test 176
-// (472). Re-measured on this base (listed on older bases 178/142): the flag byte stored in each include_mask arm 176
-// (472 bytes; the loop core becomes retail test/store/branch and the entry size takes EBX as in retail, but the
-// player bit goes to memory), with `*cursor++ =` or `cursor[0] =` 176.
-// Round 178 (m3 lane 5, fast with 0x56380/0x564c0/0x53b00, control 60): the kept-first order with the ternary size (137,
-// 0x56380 13) is the one family whose code keeps the zero result in EAX up to the capacity-fail edge with one epilogue, as
-// retail does, but it reuses that zero for the clamp and `written = 0`, passes the player on the stack and gives the cursor
-// EDI and the size EDX; retail's allocation (cursor EDX, the size and the kept temporary both EBX, the bit EBP, capacity
-// decremented in place) needs the cursor to keep EDX there. New forms: the result left unset on the active path with
-// `else result = 0;` for the inactive queue 175 (472 bytes, 0x56380 73, the result on the stack); the success length stored
-// through the result's address 60 (same code); on the kept-first ternary form the length in a local assigned to the result
-// after the mask loop 137 (same code as that form); kept in two steps (`kept = 1 << count; kept--;`) 60 (same code), on the
-// kept-first ternary form 137; `capacity -= 2` as the first statement of the active block 172 (472 bytes, 0x56380 2), with
-// kept first and the ternary 152 (456); written declared at function scope with kept first and the ternary 145; kept
-// declared at function scope and assigned in place, kept first with the ternary, 137. Diagnostic only (the result started
-// from a global read; the 24 statement orders x the two size spellings, 48 forms): no zero reuse and one epilogue in the
-// kept-first orders, but the player still goes on the stack (best 126, 0x56380 13); with the size first 54-167 and the
-// caller matched (54 for size/written/kept/capacity with `11 + 2 * include_mask`, which re-reads the global at the
-// capacity-fail exit). An opaque zero alone does not give retail's allocation.
-// P442: Actual active-byte seeded result, long/int/dword/unsigned-int, direct admission
-// then shared active truth: 181/181/181/181/181/181/181/181. NOT kept: no exact result/home repair;
-// frame 0x10/0x14, ret 0x10/0xc and caller 0x56380 at 13 reject all forms. Original body restored.
-// P458: Entry active byte/short/long/dword and inactive bool/byte/short/long outcomes, original separate result:
-// 60/60/60/60/60/60/60/60. NOT kept: native zero retention, bit/size allocation and capacity epilogue not recovered; original complete body restored.
-// P469: Independent 64-bit result signed/unsigned, recipient bit, clamped player,
-// entry extent, emitted count, retained mask and both real scan ordinals:
-// 177/177/212/226/203/180/197/261. NOT kept: native ingress/frame or extent regress;
-// original 32-bit scalarization, matched caller contract and complete body restored.
-// T105: Serializer channel/recipient moves and payload-return subsets 1..7:
-// 185/181/216/60/185/181/216; complete move pipeline 202. NOT kept: no
-// native zero/bit/size equality; copy forms lose the caller; original body restored.
-// M3 lane 14 r95 (fast with 0x56380, 0x53b00, 0x564c0): retail's EAX zero is a live variable up to the capacity-fail
-// exit (no literal zero reuses it, so the mask word takes ECX after the shift, the kept temporary EBX and capacity stays
-// in memory). New: direct `return NONE` for both failures with the length assigned to the result as the last statement
-// of the capacity block 154 (454 B, queue in EAX, ret 0x10, result in memory; 0x56380 73); has-player and the clamp as one
-// positive test `has && (player < 0 ? 0 : player > 15 ? 15 : player) == player` with `else result = NONE;` 169 (471 B);
-// the shared has-player helper as `((1 << player) & mask) != 0` 60 (same code, its users unchanged); the kept mask typed
-// word without casts 60 (same code); the player bit declared after the clamp 60 (same code). Re-measured: round 71's
-// NONE-then-0 result 151 (445 B, 0x56380 13).
-// P532: Raw packet-mode byte/char/signed-char/short/word/long/dword/int domains
-// with uniform nonzero truth at the size producer: 146/146/146/144/144/146/146/146. NOT kept:
-// native zero/bit/size/capacity placement remains; original Boolean contract/body restored.
-// Round 203 (m3 lane 4, fast with 0x56380, 0x564c0, 0x53b00, 0x56000, all matched each time), on round 142's cewk order
-// with `include_mask ? 13 : 11` (134; head retail's through the has-player test): the player bit declared after the clamp
-// 134 (same code); the first cursor byte stored in each include_mask arm 178 (475 B), with the late bit 178; include_mask
-// declared `byte` in the definition 134 (same code); `capacity = capacity - 2` 134 (same code).
-// P568: Standard bounded-return lower/upper/upper-lower/lower-upper validation
-// 213/213/210/210; lower/upper/both comparison providers 208/207/218;
-// invalid-clamp equality producer 222. NOT kept: no native independent zero or bit/size recovery; original clamp restored.
-// MiniMax I (11-17): no new form, no lower score.
-// m3 lane 11 r110 (fast with 0x56380, matched each time; both builds `ret 0xc`): the loop test recomputing `1 << player`
-// 60 (same code); a redundant `if (0 < queue->count)` guard around the entry loop 176 (472 B); the success length
-// through `long &length = result;` 60 (same code); the player bit computed before the active test 195 (488 B); the
-// capacity through `long &remaining = capacity;` for its decrement, tests and subtraction 60 (same code: still a
-// register, not retail's in-place decrement).
-// MiniMax D (11-17): no new form, no lower score (60): the player bit still lands in ebx where retail holds it in ebp (and
-// the clamp's value in ebp where retail holds it in ebx), and the body is still eleven bytes longer than retail's 449; the
-// shared helper's spelling decides the register the bit takes, and every form tried here moves both scores together.
-// M3 lane 6 r190 (fast with 0x56380/0x564c0/0x53b00/0x56000; both `ret 0xc`): retail's entry size comes from `setne bl`,
-// which needs a byte register (so the size takes EBX and the bit EBP), and its result zero stays live in EAX to the
-// capacity exit. New: the capacity failure as an early `return result;` 161 (452 B; 0x56380 73); the entry size and the
-// capacity debit ahead of the player tests 176 (472 B; 0x56380 2); the capacity test as `entry_size <= capacity` 60 (same
-// code); the player bit typed `word` 139 (445 B; 0x56380 13); the success length assigned after the two header stores
-// 164 (462 B). Re-measured: `include_mask ? 13 : 11` 147 (461 B: setne lands in CL and the size still moves to EBP).
-// M3 lane 3 r259 (fast with 0x56380/0x564c0/0x53b00/0x56000, all matched each time; control 60): the success length
-// accumulated in the loop (`result += entry_size` beside `written++`, then `result += 2`) 201 (486 B, 0x56380 73); the size
-// as `long entry_size = 11; if (include_mask) entry_size += 2;` 165 (478 B, branches, no setne); a shared inline entry-size
-// helper (`flag ? 13 : 11`) used here and by 0x55e10 147 (461 B; 0x55e10 139 unchanged); the player bit `dword const` 60
-// (same code); positive nesting with the two NONE stores as else arms 170 (471 B). Retail's one `xor eax, eax` at entry is
-// still the capacity-fail return (no second epilogue), which is what pushes the mask load to ECX, kept to EBX and the bit
-// to EBP; every form here rematerialises that zero.
-// The entry membership load still takes EAX and the capacity-failure edge has its own epilogue.
-// header debit after full-size admission 142; header-inclusive capacity 169; one-entry headroom budget 183;
-// writable span end 202; last writable entry start 140; entry pointer distance for scan and mask 201;
-// pointer distance in both scans 268; pending-recipient word reused after store 198.
-// The opening capacity, traversal and recipient loads were restored.
+// Matches retail byte for byte. What its bytes need: the head statements in retail's order (kept mask, written count,
+// capacity debit, entry size); the entry size started at its base 11 ahead of the written count, with the mask's two
+// bytes added after the debit (the compiler sorts a product's operands by the order their variables are first defined,
+// the later one first, so the length's `written * entry_size` copies the count and multiplies the copy, retail's
+// `mov edi, ecx; imul edi, ebx`, only when the size was defined before the count; defined after it, the product is
+// formed in the size's register and the player loses its register); and the first cursor byte stored in each
+// include_mask arm (retail loads and tests the flag, stores the byte, then branches).
 // @retail 0x55c40
 long function_55c40(s_voice_queue *queue, byte *cursor, long player, byte *output, long capacity, bool include_mask)
 {
@@ -1938,10 +1596,11 @@ long function_55c40(s_voice_queue *queue, byte *cursor, long player, byte *outpu
 				result = NONE;
 			else
 			{
-				long entry_size = 11 + 2 * include_mask;
+				long entry_size = 11;
 				dword kept = (1 << queue->count) - 1;
-				capacity -= 2;
 				long written = 0;
+				capacity -= 2;
+				entry_size += 2 * (include_mask != 0);
 				if (capacity >= entry_size)
 				{
 					for (long i = 0; i < queue->count; i++)
@@ -1951,16 +1610,19 @@ long function_55c40(s_voice_queue *queue, byte *cursor, long player, byte *outpu
 						{
 							if (capacity < entry_size)
 								break;
-							*cursor = entry[4];
 							if (include_mask)
 							{
+								*cursor = entry[4];
 								*(word *)(cursor + 1) = *(word *)(entry + 2);
 								if (!*(word *)(cursor + 1))
 									*(word *)(cursor + 1) = (word)(1 << player);
 								cursor += 3;
 							}
 							else
+							{
+								*cursor = entry[4];
 								cursor++;
+							}
 							memcpy(cursor, entry + 8, 10);
 							cursor += 10;
 							*(word *)(entry + 6) &= ~(1 << player);
@@ -2061,7 +1723,28 @@ static inline bool voice_mode_is_passive(void)
 
 static inline dword voice_get_player_mask_inlined(void);
 
-// score 64 (was 85): left: retail tests the muted-word bit first, then the first port flag reusing the second
+// MiniMax I (11-20): no new form kept, no lower score (64): with the muted word's test first in the inner loop the body is
+// retail's 427 bytes but scores 85, because the outer body then loads the second ready byte after the first test and holds
+// the remote mask in edx, and the second port-flag query is still called out of line where retail expands it; the
+// flags-first order stands.
+// MiniMax G (11-20): no new form, no lower score (64): the outer body matches retail instruction for instruction with the
+// flags-first order (both ready bytes read up front, the remote mask in esi, the mode in ecx), and the muted-word-first order
+// with plain ready-byte reads in the two port-flag queries reproduces retail's inner loop exactly up to the last query, which
+// is still called out of line; that order moves the outer body to a reloaded second ready byte and the remote mask in edx,
+// and the plain ready-byte reads alone (85 to 94) do not lower the score, so the flags-first body stands.
+// score 64 (was 85): r209 unchanged. left: retail tests the muted-word bit first, then the first port flag reusing the second
+// MiniMax B (11-19): no new form, no lower score (64): retail's inner loop is muted-word bit, first port flag, second
+// port flag, with the second query expanded in place (two calls of 0x53be0); re-measuring retail's test order here gives
+// 85, and `inline` on 0x53bb0 with either order gives 105 or 102 and takes the matched callers 0x54890 and 0x53a20 with
+// it, so the flags-first body stands. The body is 415 bytes against retail's 427: the twelve missing bytes are the
+// second port flag's expansion, and every form that expands it expands it in 0x54890 and 0x53a20 too, which the earlier
+// per-site threshold screen showed no single threshold satisfies. BLOCKED-BY 0x53bb0 (its per-site inlining).
+// MiniMax B (11-20): no new form, no lower score (64): the second port-flag query is still called out of line
+// where retail expands it in place (two calls of 0x53be0); every expansion form measured before expands it in
+// the matched callers 0x54890 and 0x53a20 as well, and `inline` on 0x53bb0 with either test order gives 105 or
+// 102 and takes those two callers with it. The body stays 415 bytes against retail's 427, the missing twelve
+// being that expansion. BLOCKED-BY 0x53bb0 (its per-site inlining) and 0x59670/0x596a0 (the session getters).
+// Merged from a second score line (64, was 85): left: retail tests the muted-word bit first, then the first port flag reusing the second
 // availability byte in CL, then the second port flag expanded in place (two calls of 0x53be0); this body tests the two
 // port flags first and calls 0x53bb0 out of line, 12 bytes short. BLOCKED-BY 0x53bb0 (its per-site inlining).
 // MiniMax I (11-17): the inner loop's condition now tests the two port flags before the muted lookup, which takes
@@ -2126,7 +1809,12 @@ static inline dword voice_get_player_mask_inlined(void);
 // MiniMax G (11-18): no new form, no lower score (64): the loop body still runs the port-flag queries before the word mask
 // test where retail does the word test first, and the second port-flag query is still called out of line where retail
 // expands it at this site, so the body and its jump targets differ.
-// score 85 (was 85): the second availability byte loads lazily (retail loads both before the muted test and keeps
+// MiniMax A (11-18): no new form tried this round, no lower score: retail still inlines both port-flag queries at this
+// site where this build inlines one and calls the other out of line, and the second availability byte still loads
+// lazily where retail loads both before the muted test and keeps the remote mask in esi. The second query's helper is
+// in this file, but marking it inline takes the matches of 0x54890 and 0x53a20 with it, and the session getters
+// 0x59670/0x596a0 live in another file: BLOCKED-BY 0x53bb0 and 0x59670/0x596a0.
+// Earlier 85 (was 85): the second availability byte loads lazily (retail loads both before the muted test and keeps
 // remote in esi) and the second port-flag query is called out of line (retail inlines it here only); frame and bit
 // spill agree. Earlier at 94: frame 0x14 vs 0x18, bit spill and flag-query boundary differed;
 // word outer/target induction 118/106; word active 97; mask names 94; skip cleared inactive entries 110.
@@ -2272,6 +1960,63 @@ static inline dword voice_get_player_mask_inlined(void);
 // form), with both plain 74 (427 B); no `inline` on 0x53b90 122 (393 B), with `inline` 0x53bb0 84 (427 B). Every form
 // with `inline` on 0x53bb0 loses 0x54890 and 0x53a20 (83/84, 72/72 with both plain, 21/28 without `inline` on 0x53b90),
 // and every form without `inline` on 0x53b90 loses 0x53b40 (59) as well; no form expands 0x53bb0 here alone. Body unchanged.
+// M3 lane 9 r144: this file is built /Ob1, so the non-inline 0x53bb0 is expanded nowhere; with `inline` on it, a
+// one-object /GL screen of this file alone (retail's test order) gives the smallest inline threshold that expands
+// each site: 0x53bb0 here about 22, 0x53bb0 in 0x54890 about 24, 0x53b90 in 0x53a20 about 27, 0x53bb0 in 0x53a20
+// about 45. Retail expands 0x53b90 in 0x53a20 and 0x53bb0 here but calls 0x53bb0 in 0x54890, which no single
+// threshold gives with these callers, so the site frequencies of the matched callers (or the calibration) block it.
+// Fast trials (control 64): retail's test order muted word, first flag, second flag 85 (427 bytes); with a named
+// target bit 85; with the flag tests nested under the mask test 85; with `local & active & bit` 82 (415 bytes); with
+// an early return on !enabled 85.
+// M3 lane 5 r209 (fast with 0x54890, 0x53a20, 0x53bb0, 0x53b90, 0x53b40; control 64, aligned 17, register-masked 16): on
+// this order, an early return on !enabled 64, the inner mask test as a `continue` 64, the inner bit named once for the
+// test and the clear 64 (all the same code); the muted test through the existing volatile-read inline twin of 0x53850,
+// last 137 or first (retail's order) 137. Retail's first port flag reuses the second availability byte the muted test
+// loaded (CL), so retail's reads there are plain; the per-site inlining of 0x53bb0 still blocks the rest.
+// MiniMax H (11-19): no new form, no lower score (64): retail's tail tests the two availability bytes before it asks
+// the mode query and then makes an extra call to 0x53be0 whose result it halves and masks to a bit, while this build
+// asks the mode query first and keeps the two bytes' test after it; the earlier rounds' 85 point forms need the
+// active and passive mode flags, which only a byte match would keep, so the control (64) stands.
+// MiniMax R (11-20): re-checked, no new form and no lower score (64): the inner loop runs the two port flag queries before the muted word bit where retail runs the muted word bit first and expands both port flag queries in place, and this build calls the second one out of line, so the body is twelve bytes short: BLOCKED-BY 0x53bb0's per site inlining.
+// M3 lane 14 r148 (fast with 0x54890, 0x53a20, 0x53bb0, all matched; control 64): diagnostic, the file built /Ob2
+// 269 (539 B; 0x54890 113, 0x53a20 84), so retail's single-site expansion of 0x53bb0 is not a file-wide auto-inline;
+// the second query written out in the muted-first order 89 (435 B: `test al, 4`, no result byte, both availability
+// bytes re-read), in the flags-first order 93 (435 B); with plain availability reads 89 (435 B); both port-flag
+// queries written out with plain reads 122 (393 B); a `short` inner index 136 (447 B).
+// M3 lane 5 r240 (H2M_FAST with 0x54890, 0x53a20, 0x53bb0, 0x53b90, 0x53b40; on the held lead: `inline` on 0x53bb0,
+// muted test first, plain availability reads in 0x53b90: 43 at 429 B, 0x54890 83, 0x53a20 84), 0x53bb0 bodies searched for
+// one that keeps its 33 bytes and is expanded only here: the flag word in a local in the block or at the top 43 (same
+// decisions); `return available ? bit : false;` 69; the bit tested by a nested `if` 73 (0x53a20 MATCH, 0x54890 71, 0x53bb0
+// 44 B); `(flags & 4) >> 2`, `flags >> 1 >> 1` and `!= 0` 43 each (same code); `== 1` 67; an `else result = false;` arm 69;
+// an early `return false` 43 (0x53bb0 differs); the flag word tested before the bit 78 (0x53a20 MATCH, 0x54890 96); a
+// zero-default flag word 51; `!(f1 || f2)` in 0x53a20 and 0x54890 43, with 0x54890's test split in two `if`s 43. Only
+// forms that change 0x53bb0's own code stop an expansion, and none stops 0x54890's. Body unchanged.
+// M3 lane 4 r258 (H2M_FAST with 0x54890/0x53a20/0x53bb0/0x53b90 MATCH; control 64, 415 B, aligned 13): inner removal tests
+// written second flag first 65; `(flag1 | flag2) || mask test` 55 at 427 B (a padding artefact: aligned 16, masked 21, and
+// both queries always run where retail's flag1 exits early; not kept); mask test first then `flag1 | flag2` 80; mask test,
+// second flag, first flag 85; first flag, mask test, second flag 89. Retail expands both flag queries here (the second
+// only at this site), so the second needs `inline` on 0x53bb0, a held form.
+// Candidate and all-allow guards 85, muted-test conditional fallback 85,
+// selected rejection bit 83, admitted bit for test and clear 86, admitted
+// bit XOR/subtraction 92/92 (muted first). Current order with admitted bit
+// clear/XOR 65/67. The second port query remains out of line.
+// M3 lane 2 r147 (H2M_FAST with 0x54890, 0x53a20, 0x53bb0, 0x53b90, 0x53b40, all MATCH; control 64): the inner removal
+// tests in the two orders not yet listed, second flag, muted, first flag 65 and muted, second flag, first flag 85 (427 B);
+// the active word as a select 127; the muted word as a select 105; `~muted & remote` 64 (same code). The second port
+// query stays out of line in every form. Body unchanged.
+// M3 lane 15 r145 (H2M_FAST with 0x53bb0, 0x53b90, 0x54890, 0x53a20 and 0x53be0, all MATCH; control 64): the inner
+// player's bit named once for the test and the clear 64 (same code); that with retail's test order (muted bit, first
+// flag, second flag) 85 at 427 B (aligned 40: the second flag is still a call and the first flag's availability bytes
+// are read again where retail reuses CL); the mask test and the three queries as nested ifs 64 (same code); the outer
+// test as `local & active & bit` 122 (405 B); the outer bit written out at both tests 64 (same code). Still BLOCKED-BY
+// 0x53bb0. Body unchanged.
+// M3 lane 12 r196 (fast screen with 0x54890, 0x53a20, 0x53bb0, 0x53b90 and 0x53b40, all MATCH unless noted; control 64): the
+// inner index unsigned 64, the outer test as two nested ifs 64, the four masks signed 64 (the same code each); the muted
+// test through the existing out-of-line 0x53850, first 136 or last 134 (387 B: it stays a call). Diagnostics on the
+// flags, restored at once: this body alone in a new auto-inline (/Ob2) file 64 (the same code, 0x53bb0 still called);
+// with 0x53bb0 moved into that file as well it expands in every caller (here 105 at 446 B, 0x54890 83, 0x53a20 84), so
+// the expansion follows the helper's own compile and not the caller's: retail's single expansion here is not a split of
+// the callers' flags. Body unchanged.
 // @retail 0x55990
 void function_55990(s_voice_player_values *values)
 {
@@ -3407,6 +3152,39 @@ finish:
 // the same pair. 0x53610 0x53de0 0x55060 0x560e0 stay MATCH. players + i, a byte-offset source and const mask act
 // like the original in all those images; a source or destination pointer local, mask/players declared first or late,
 // long mask: 2 (plain image); mask or players evaluated first/late 163-201; one identity copy 394.
+// M3 lane 14 r174 (plain checks): the two reloads are split pieces numbered from the allocator's free list (16, 15,
+// 14, 13, 9, 8, then 19, 18, 17, 5) and come out in that order. One loop counter at function scope 2; the identity
+// table read and written through the platform's 12-byte user-id type with a typed table pointer 67 (585 B); the mask
+// test without its cast 2; the globals' mask field typed dword 2; the zero identity typed as that user-id record 2.
+// M3 lane 11 r187 (fast screen with 0x53610/0x53de0/0x55060/0x560e0, all MATCH each run; every form run in four
+// images: alone, and with 0x8df50, 0x7f070 or 0x193560 added; this body reads 2, MATCH, 2, 2 there and 2 in the full
+// build). Cause: the two reloads come out in ascending piece number, and pieces are handed out as the split
+// candidates are walked in ascending candidate number, so the players pointer reloads first only when its candidate
+// number is above the mask's. The named values (the two inlined lookups' results and session pointers, the loop
+// index, the identity pointer) always fill the same six candidate slots, but which value gets which slot changes
+// with the image (players 4 and mask 17 in one, mask 10 and players 17 in another, same source); the unnamed
+// candidates keep their numbers, and renaming a local or reordering declarations never moves a slot. Forms: both
+// lookups written out with this function's own locals (two block-scoped session pointers), players declared first,
+// 2 in all four images; that with the mask declared first and assigned after the players block 2 in all four; that
+// with one function-scope session pointer for both lookups 2, MATCH, 2, 2 (it follows the image again); the mask
+// initialised at its declaration ahead of the players lookup 201 (601 B); the shared players lookup written with
+// early returns (no result local) 157 in all four images, the shared mask lookup so 168 in all four. All restored:
+// no form at 2 or below is stable, and the own-locals forms are copies of the two inline lookups written out by hand.
+// M3 lane 6 r264 (fast screens in three reduced images: alone, with 0x8df50 and with 0x8e240 added; this body reads
+// 2, MATCH, 2 there; allocator traces in eight images). The six named values take candidate numbers 3, 4, 10, 11, 12
+// and 17: the mask lookup's session pointer is always 11, and the other five (the first loop's index, the players
+// result, the mask result, the identity pointer, the players lookup's session pointer, in that order) move together
+// one place along the ring of numbers 3, 4, 17, 10, 12 from one arrangement to the next: index 3, players result 4,
+// mask result 17 (alone, or with 0x7f070 or 0xb3de0: 2); index 4, players result 17, mask result 10 (with 0x8df50,
+// 0x193560 or 0x74aa0: MATCH); index 17, players result 10, mask result 12 (with 0x8e240 or 0x6b4a0: 2). So there
+// are five arrangements and two of them match (the mask result numbered under the players result). What moves the
+// arrangement: the image, and (diagnostics on the lone image, not kept) the players lookup's two locals renamed or
+// the two lookups' definitions exchanged, each two places on; nothing inside this body does. Forms, each in the
+// three images: the identity ternary written in the memcmp call (no identity local) 2/MATCH/2, the identity typed
+// `const long *` 2/MATCH/2, `changed` declared at the function's top 2/MATCH/2 (the same code each); the stored
+// identity addressed in the memcmp call (no `previous` local) 4/2/4, that with the ternary there too 4/2/4. No form
+// is independent of the arrangement, and a change picked to move it would only fit the current image (none was
+// tried in the full build). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -3798,6 +3576,13 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
  return count;
 }
 
+// score 139 (was 139): the member takes EBP (retail: the channel from entry, the member spilled), the cursor and route
+// homes differ.
+// MiniMax A (11-20): no new form, no lower score (139): retail keeps the channel in EBP and walks a packet cursor in EDI, ours keeps the data base in EBP with base+offset addressing
+// MiniMax B (11-18, round 2): no new form, no lower score (139): the rewrite that advances the packet cursor on its
+// own measures 164 at 478 bytes against retail's 488 - the same form lane A measured - so the split stands: retail
+// keeps the channel in ebp from the entry and the cursor in edi, this build keeps the data pointer in ebp and
+// recomputes the cursor from the counter.
 // MiniMax S (11-17): no new form, no lower score (139): retail still takes the channel in ebp from the entry and
 // spills the member to a frame slot, while this build keeps the member in ebp and the data pointer in a register; the
 // cursor's absolute start and the route home are as before, and the permuter over this body found nothing below 139.
@@ -3815,8 +3600,6 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // MiniMax S (11-16): no new form, no lower score (139): retail still keeps the channel in ebp from the entry and spills the member, while
 // this build loads the data pointer and keeps the member in ebp; the cursor and route homes are as before.
 // MiniMax B (11-18): no new form, no lower score (139): retail still takes the channel in EBP from the entry and spills the member to a frame slot, while this build keeps the member in EBP and the data pointer in a register, and the cursor's absolute start and the route home still differ; the recorded forms (the local channel 139, the advanced cursor 164/159/180) do not move the split.
-// score 139 (was 139): the member takes EBP (retail: the channel from entry, the member spilled), the cursor and route
-// homes differ.
 // MiniMax D (11-11): no new form, no lower score (139).
 // MiniMax G (11-12): no new form tried this round, no lower score (139): retail keeps the channel in ebp from the
 // entry and spills the member, while ours loads the data pointer and keeps the member in ebp.
@@ -4128,6 +3911,349 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // cursor with four named slot roles 164; forwarding mask comparison 181;
 // forwarding mask comparison with cursor 168; packet-kind clamp 182; packet-kind clamp with cursor 188.
 // NOT kept: the cursor with recipient-set comparison recovers EBP but drops the member slot and shortens the body.
+// One-based packet number with consumed offset, ordinal offset, separate cursor or
+// cursor-distance result: long 156/165/163/180; short 156/162/163/179. The channel
+// still needs EBP at entry and the member needs its own spill.
+// m3 lane 8 r186 (fast with the matched caller 0x564c0, matched throughout; control 139): on the packet-cursor form
+// (`byte *packet = data + 2;` beside the count, advanced at the loop's end; re-measured 164 at 478 bytes, the member in
+// EBP): the relay arm's talker result in a named bool 164; both arms' talker results named 164; the member's NONE test
+// through a by-value inline predicate 164 (all three the same code as the cursor form); the packet-kind test ahead of
+// the member fetch with the NONE test after it 145 (EBP still the member); the entry order size, consumed, cursor,
+// stride 164; the cursor advanced ahead of the size and consumed updates 167. No form moved the channel into EBP.
+// Body unchanged.
+// Pre-dispatch budget debit, consumed increase after guard, both updates, and consumed
+// increase before guard: indexed 159/163/176/172; independent cursor 169/166/173/168.
+// Round 140 (m3 lane 9, fast with 0x564c0, matched each time): retail's ten extra bytes are a fourth exit on the loop's
+// zero-trip edge, `mov eax, ecx` returning consumed's initial 2 from ECX (a tail copy of `return consumed;`). On the
+// packet-cursor form (re-measured 164): the arms swapped with the test negated 157 (488 B, EBP then `packet + 3`); the
+// cursor advanced in the for header 166; the counter declared before the loop 164; `members` declared before the loop
+// 164; the advances ordered cursor, size, consumed 167. The compile-only harness keeps the cursor in ESI here (no help).
+// M3 lane 5 r204 (fast with 0x564c0, matched each time; control 139): the stride as `11 + 2 * relay` (0x55c40's
+// spelling) 178 (469 B); on the packet-cursor form (`data + 2` beside the count): the member's NONE test split ahead of
+// the kind test 164, the member test as a nonzero `word` 168 (471 B), the stride as `11 + 2 * relay` 165, the tail
+// advances ordered consumed, size, cursor 164. The member still takes EBP in every cursor form.
+// m3 lane 15 r107 (fast with 0x564c0, matched each time; control 139): on the packet-cursor form (re-measured 164, 478 B:
+// data in EDI from entry and `add edi, ecx`, the member in EBP, the channel in no register): the head ordered size,
+// consumed, cursor, stride 164 (same code); the cursor declared before the clamp (`byte *packet = data + 2;`, or `byte
+// *packet = data;` with `packet += 2;` after the stride, the clamp reading data[1] or packet[1]) 141 each (478 B: the
+// member is then spilled to a frame slot as retail's, but the cursor is folded back into `data + consumed` with consumed
+// in EBP, so the channel still has no register); consumed declared above the clamp 154 (479 B). 0-7 unused locals at the
+// top 139 each on this body and 164 each on the cursor form (no symbol-count state).
+// m3 lane 8 r198 (fast with 0x564c0, 0x55b40, 0x565c0, 0x56df0 and 0x53890, all matched each time; control 139; aligned =
+// difflib count with addresses masked, 93 at the control). The packet-cursor form (`byte *packet = data + 2;` advanced at
+// the loop's end, `consumed` kept beside it) re-measured 164 (478 B, aligned 88). Diagnostics on it, not keepable (a
+// compare of `channel->index` with a constant, placed in turn): at the loop's end 127 (488 B, aligned 52); after the else
+// arm's submit call 79 (488 B, aligned 41); after the relay arm's submit call 115 (488 B, aligned 41); at the top of the
+// relay arm 161 and after the else arm's kind test 160 (no change of homes); the member's second shift removed 186 (438
+// B). In the first three and the last the channel takes EBP from the entry and the member goes to a frame slot, the route
+// moves into the channel argument's slot and the whole loop body is retail's: one more reload point of the channel after
+// a submit call (whose index argument takes ESI) is the margin, or the member not living across the calls. With the
+// diagnostic after the else arm's submit call, the 24 orders of the four pre-loop statements (s `size -= 2`, z the size
+// ternary, c `consumed = 2`, p the cursor): s z c p 70 (488 B, aligned 24: the pre-loop block is retail's but for the
+// cursor's `add edi, ecx` three instructions late where retail has `add edi, 2`, the consumed and packet-size slots
+// swapped, and no separate zero-trip exit returning ECX); c p z s 79 (aligned 30); c z p s and c z s p 80 (33); z c p s,
+// z c s p and z s c p 79 (35); c s z p and s c z p 64 (41); c p s z, c s p z and s c p z 79 (41); every order with p first
+// 94 to 96 (65 to 66) and s z p c, z p c s, z p s c, z s p c 146 (493 B): in those the cursor is folded back into `data
+// + consumed`. `size -= consumed` for `size -= 2` gives the same code in each of its twelve orders. On s z c p: the
+// cursor's start as `data + 2u`, `&data[2]`, `data + sizeof(word)`, `data + consumed`, and the 2 of consumed or of both
+// as `sizeof(word)` 70 each (same code: the shared 2 stays in ECX for the add). Main's indexed form with the diagnostic
+// at either place 146/157 (data keeps EBP, no cursor). Natural forms on the cursor form with the s z c p head, no
+// diagnostic, 167 (478 B, aligned 124) and unchanged by each of: the member and kind tests as two ifs; `members == 0`;
+// a block-scoped copy of the channel pointer for the arms; the member's bit cleared outside its test; no explicit
+// convention on the function (also 139 on main's form: the compiler picks the same stack convention). The kind test
+// ahead of the member fetch 162. The member or the channel renamed (four names) and the member declared at function
+// scope 164 each on the plain cursor form (same code). A shared inline delivery helper taking the channel for both arms'
+// two calls 192 to 197 (457/451 B: the index is read once). Lead, saved as
+// build/r198/lead-0x55e10-70-diagnostic.diff in the m3-lane8 worktree: the s z c p cursor form needs a natural reason
+// for the channel to outweigh the member (a fifth reload point), then the immediate cursor add and the zero-trip exit.
+// m3 lane 15 r108 (fast with 0x564c0, matched each time; control 139): on the packet-cursor form (re-measured 164, 478 B):
+// the relay arm's three talker calls reading a `long channel_index = channel->index;` named inside the member-bit test
+// 158 (476 B: the member takes EBP straight from the call and the channel no register, retail reads [ebp + 0xc] three
+// times), that local in the plain arm too 193 (455 B); the member typed dword 164, the stride typed dword 164 (same code
+// each). On this body: the relay arm's channel_index local 174 (471 B).
+// M3 lane 1 r133 (fast with 0x564c0, matched each time; control 139; one-file compile-only screens where said). Retail's
+// frame is consumed, stride, counter, member from the bottom, and slots follow declaration order: with the four locals
+// declared bare at the function top in the order consumed, stride, cursor, counter and assigned later (size, stride,
+// consumed, cursor), lane 8's diagnostic form has retail's slots, 69 (488 B; left there: the cursor's add, the diagnostic
+// and the zero-count exit). Retail's separate zero-count exit (`mov eax, ecx` after the in-loop failure exit) comes out
+// only when that path has a return statement of its own: `i = 0; if (i < data[1]) { for (; i < data[1]; i++) { ... }
+// return consumed; } return consumed;` (the same as a do-while under the guard). On the diagnostic base that form is
+// retail's listing but for `add edi, ecx` three rows late where retail has `add edi, 2` and the diagnostic's own two
+// rows, 74 (493 B); without the diagnostic 160 (490 B, the member in EBP as before); with the guard as `0 < data[1]`
+// around an ordinary for 182 (506 B), the guard with one shared return 165 (494 B, lane 6's form). A compile-only grid of
+// the 120 orders of the five pre-loop statements on the guarded form: size, consumed, cursor, stride, counter gives
+// retail's instruction order (the add right after the size subtraction), but every order with the cursor after consumed
+// adds through the register holding 2 and every order with the cursor ahead of consumed folds the cursor into `data +
+// consumed`, whatever the declaration order, the order of the three tail advances (89 to 91 on the diagnostic base), an
+// unsigned consumed or the count read through the parameter's own address. Same code as the plain cursor form (167 with
+// the size, stride, consumed, cursor head): the member read through `long const &` or `long &`, the member filled
+// through an out-parameter of an inline reader (diagnostic), the in-loop failures as `valid = false; break;` with `if
+// (!valid) return NONE;` or `return valid ? consumed : NONE;` after the loop, the flag declared first. The flag in the
+// loop test (`valid && i < data[1]`) 153 (488 B, another loop layout); one `result` exit with gotos on the diagnostic
+// base 165 (479 B, no separate zero-count exit); consumed initialised at its top declaration 78 on the diagnostic base
+// (the 2 stored ahead of the clamp); the data parameter itself advanced with a `header` copy for the count 141/142 (the
+// link then passes data in EAX, ret 0xc); every local (member, members, route too) declared at the top in four orders
+// 160 each on the guarded form. Compile-only, same pre-loop code as `data + 2`: the cursor from a member address, a
+// typed pointer step, two one-byte steps or sizeof. Left: a natural reason for the channel to outrank the member (the
+// diagnostic's extra channel read after a submit call still does it) and the immediate in the cursor's add. Body unchanged.
+// Later the same round, on the guarded two-return form without the diagnostic (160): the three tail advances written at
+// the end of each arm 147 (488 B: the member goes to a frame slot as in retail, but the stride takes EBP and the channel
+// still has no register); the function as a member of the channel type, `this` on the stack or in ECX, 160 (and 139 on
+// the kept body: same code, so `this` earns no register either); same code as the guarded form: the relay arm's tests as
+// nested positive ifs with the failures in else arms, each failure in its own if, the size test as a block around the
+// body, the three relay failures in one condition, the relay arm's talker test through the inline copy, the plain arm
+// as an else-if; the member typed short 159 (492 B); members typed dword 179 (469 B). Probes (not forms): without the
+// member's NONE test the member still takes EBP (159); with either shift taking a second 0x54a20 call instead of the
+// member (so the member does not live across the talker calls) the channel takes EBP from entry (69 / 121).
+// M3 lane 11 r136 (fast with 0x564c0, matched each time; control 139): the route block taken out of the relay arm and
+// run after both arms on a `word members = 0;` set at the loop top 154 (488 B; frame 0x14, the data pointer in ESI),
+// on the packet-cursor form (re-measured 167, 478 B) 162 (476 B); the member chosen by `relay ? 0x54a20 : NONE` after the
+// size test 139 (same code: the two relay tests merge), on the cursor form 167 (same code); the kind byte read once into a
+// local used by both arms' tests and the two 0x56df0 calls 150 (480 B). Body unchanged.
+// M3 lane 13 r127 (fast with 0x564c0, 0x55b40, 0x565c0, 0x56df0 and 0x53890, all matched each time; control 139). Re-measured
+// as bases: the packet cursor beside the count 164 (478 B) and lane 1 r133's guarded two-return form with the four top
+// declarations 160 (490 B: retail's layout and zero-count exit, the member in EBP, the channel reloaded into ESI per arm,
+// `add edi, ecx`). Reading: retail's `add edi, 2` is an immediate although ECX holds 2 from the count's store, which fits
+// the cursor's start being emitted ahead of `consumed = 2`; every such order folds the cursor back, measured here without
+// the diagnostic on the guarded form: cursor, size, stride, consumed 130 (489 B); cursor, consumed, size, stride 130; that
+// with the cursor advanced first in the tail 130; that with the cursor declared first 130 (same code each: the member goes
+// to a frame slot as in retail, consumed takes EBP and the packet is re-formed from data + consumed in EDI per pass; the
+// guard and its second return are match-only forms, so not kept). Both arms as one inline delivery function taking the
+// channel, the packet and the relay flag, called from the indexed, cursor and guarded loops 139 / 164 / 160, with the
+// size test joined to it by `||` 160 (same code each: the function's own locals rank as the loop's did). The size and
+// count advanced through an inline function taking their addresses, at the tail or at the head too (the count started at
+// zero), on the guarded, cursor and indexed loops 160, 160, 164, 164, 139, 139 (same code: neither stays in memory for it).
+// Body unchanged.
+// M3 lane 7 r202 (fast with 0x564c0, matched each time; control 139): the packet-cursor form with the head ordered
+// size, stride, consumed, cursor re-measured 167 (478 B, the member in EBP, the channel in no register). Diagnostics on
+// it (each one conditional store to a spare byte, removed at once): an extra conditional block inside the member's live
+// range, after the members test 166 and ahead of the bit clear 155 (frame 0x14; the member keeps EBP, so the member's
+// block span is not what ranks it); a `channel->index` compare in the entry block 159 (the channel is loaded into ESI for
+// that test and dropped, so an entry-block reference does not earn it EBP here); lane 8's compare after the plain arm's
+// submit call re-measured 73 (491 B: channel EBP from entry, member in its frame slot). So the pair flips only for a
+// channel reference that follows a submit call; references ahead of the calls and block-count changes do not move it.
+// Source forms on the cursor form: the plain arm as its own `if (!relay)` (no else) 167 (same code); the member's bit
+// cleared ahead of the talker calls 152 (469 B, frame 0xc, channel EBP); the channel's index named once per pass at the
+// loop top 195 (445 B); the data parameter itself advanced with the count read through a `header` copy 163 (494 B;
+// 0x564c0 lost, 13: the data then arrives in EAX); the relay arm's three failure tests in one condition with the members
+// word read first 167 (same code). Body unchanged.
+// M3 lane 13 r134 (fast with 0x564c0 and 0x54810, both MATCH throughout; control 139): the cursor form re-measured
+// with the stride first 164 (478 B, aligned 81) and with retail's pre-loop order (size, stride, consumed, cursor) 167
+// (aligned 115). On the latter: the member and packet-kind checks as separate ifs with `members == 0`, the member
+// declared at the top of the loop body, `members` declared ahead of the member call, the loop counter at function
+// scope, `!= 0` spellings of the two membership tests, positive nesting of every check with `else return NONE` arms:
+// 167 each (the same code); the real 0x53720 called from both arms with no `inline` (the file is /Ob1, so neither
+// expands) 199 (445 B), on this body 181 (450 B); one failure exit through a result variable and a goto (diagnostic of
+// the exit shape) 159 (489 B, frame 0x14); a grid of 56 pre-loop bodies (the 24 orders of the size, stride, consumed
+// and cursor statements with `size -= 2` or `size -= consumed` and `data + 2` or `data + consumed`) best 141 (aligned
+// 77), none with the channel in EBP. Diagnostics, removed: one extra read of `channel->index` after the plain arm's
+// submit call 67 at 488 B (aligned 13: the channel loads into EBP at entry, the member is spilled at its definition,
+// the route takes the channel's dead argument home and the loop is retail's; left: `add edi, ecx` for retail's `add
+// edi, 2` and the zero-trip exit, where retail has its own epilogue returning ECX); the same read after the relay
+// arm's submit 104 (aligned 33); the clear written with a constant bit (one fewer member use) 159 (462 B, frame 0xc)
+// also puts the channel in EBP; a named member bit for the test and the clear 176 (467 B, the channel is not held).
+// With the plain-arm read kept: `long consumed = 2; size -= consumed;` ahead of the stride and the cursor 62 (retail's
+// immediate `add edi, 2`, but the flag loads into DL and the size goes through ESI), that with the cursor ahead of the
+// stride 77, size, consumed, cursor, stride 77, size, cursor, stride, consumed 88, cursor, size, stride, consumed 88,
+// `&data[2]` for the cursor 67. Reading: the channel (seven uses) and the member (three) are one use apart for the
+// last callee-saved register; no natural statement was found that changes either count without code.
+// The channel and count-byte address still share the packet-base allocation decision. Live count by pointer or
+// reference, with or without an entry snapshot, all 139 indexed and 164 with an advancing packet. The advancing
+// packet still gives EBP to the member and shortens the body to 478 bytes.
+// Shared payload boundary with indexed or walking packet. Prefix and stride 172/167,
+// end-minus-payload 168/158, stride-minus-payload 159/160, selected address 139/164.
+// Using the queued payload extent for the prefix gives the same 172/167.
+// The new boundary either grows the frame or leaves channel allocation unresolved.
+// Remaining bytes from input size and consumed bytes, indexed/walking 161/167.
+// Whole packet end versus input size 161/155. Last complete packet offset 175/169.
+// Available payload bytes from header-excluded size 160/167.
+// NOT kept: the derived budget drops the retail size update and the last-offset forms change the caller.
+// Round 666. The channel still needs EBP from entry.
+// Next cursor at admission 172, with early byte debit 171, at both validated prefixes 159,
+// with debit and prefix advance 160. One count read for the clamp 139, with admission cursor
+// 173, or with prefix advance 159. Immutable current packet and admission cursor 172.
+// The prefix-advance forms reach 488 bytes with a larger 0x14 frame.
+// M3 lane 4 r246 (H2M_FAST with 0x564c0, MATCH each time; control 139): on the packet-cursor form (re-measured 167, 478 B; every
+// register role but EBP is retail's: cursor EDI, members BX, stride ESI split around the submit call, the member in EBP where
+// retail keeps the channel): `long consumed = 2; size -= consumed;` then the cursor, then the stride 164 (478 B); then the stride,
+// then the cursor 162 (479 B); on that, the route declared at function scope 162, the member declared at function scope 162,
+// the members word read into a dword 188 (460 B). Reading: retail's zero-trip exit returns ECX, the register holding the
+// constant 2 that also feeds `size -= 2` and the count's store, so that exit returns the constant while the loop exit reloads
+// the count from its slot. Body unchanged.
+// M3 lane 5 r235 (h2m fast with 0x564c0, MATCH each time; control 139): the plain arm calling the out-of-line talker test
+// 181 (450 B: not expanded there); the relay arm through the inline talker test 138 (same code: only the call's target
+// symbol differs, the out-of-line copy is identical); `long consumed = 2; size -= consumed;` 139 (same code); the packet size
+// as `11 + 2 * relay` 178 (469 B); the member bit test as `(1 << member) & members` 139 (same code). Body unchanged.
+// M3 lane 14 r148 (fast with 0x564c0, matched each time; control 139, the packet-cursor form re-measured 164 at 478 B,
+// the member in EBP, the channel in no register): on the cursor form, the remaining mask `members & ~(1 << member)` formed
+// before the talker calls and tested `!= members` 168 (460 B); the member bound through a named `long const &` 164 (same
+// code); the members word bound through `word &` 164 (same code); a separate `remaining = size - 2` local in place of
+// debiting the size parameter 159 (479 B); the cursor started as `(byte *)((word *)data + 1)` 164 (478 B).
+// M3 lane 14 r149 (H2M_FAST with 0x564c0, MATCH each time; control 139; the packet-cursor form re-measured 167 at 478 B,
+// the member in EBP): on the cursor form, the arms in the other order (`if (!relay)` first) 156 (488 B, data in EDI from
+// entry, the channel still in no register); the member declared bare and assigned next 167; the members word read ahead
+// of the member call 167; the size test as `packet_size > size` 167 (the 167s the same code). On main's form the tail's
+// consumed update ahead of the size debit 139 (same code). Body unchanged.
+// M3 lane 15 r141 (fast screen with 0x564c0, MATCH each time; control 139). The allocator's ranking, read block by block
+// on the packet-cursor form (`long consumed = 2; size -= consumed;`, the stride, `byte *packet = data + 2;`, re-measured
+// 162 at 479 B; stride first 164, size first 167): the member scores 20 (its definition and NONE test +16, the bit test
+// and the clear +12 each, -20 for the four blocks it lives through unreferenced) and the channel 14 (+104 for its seven
+// uses, -90 for the 19 blocks from the entry on where it is live and unreferenced); the member wins ties, so the
+// channel needs 7 more. One more candidate referenced in either delivery block (the 0x56df0 and submit calls, two
+// channel uses each) is worth +8 to the channel and -2 to the member in the relay arm, which is why an extra channel
+// read after a submit call flips it and reads elsewhere do not. Main's indexed form has the channel at 42 and the
+// member at 10, but data (102) and consumed (127) take both registers. Forms on the cursor form: the two delivery
+// calls through a file-local inline taking the channel, the kind (long 191, byte 192, a pointer to it 192) and the
+// payload, or the packet and the payload's offset 183 (457 to 461 B: the index is then read once per arm and the
+// channel falls to -10 against the member's 24); the guarded two-return loop leaves both scores as they are (14 / 20);
+// the plain arm first (`if (!relay)`) 156 at retail's 488 B: the channel then outranks the member (30 against 18), but
+// a cursor-relative temporary spanning the loop (53) takes EBP ahead of both. Body unchanged.
+// Channel and packet ownership still differ at entry and the current member and route use different homes.
+// Typed relay, direct, both and size-derived wire entries with indexed packets: 139 each.
+// The same four with a walking cursor: 164 each. NOT kept: indexed forms fold to the opening
+// code, and walking forms shorten to 478 bytes and keep EBP away from the channel.
+// The channel still loses EBP in the tied forms. Forwarding-header storage with field or aggregate init
+// 139/139, separate forwarding header from fields or whole copy 159/146. Header declared before the loop
+// with the same four producers 139/154/159/146. NOT kept: separate headers add stores and enlarge the frame
+// or body, and outer value initialization shortens the body without restoring EBP.
+// Channel index field reference or pointer, bound per iteration or per delivery arm: 139 each indexed,
+// 164 each walking. The indexed forms keep data in EBP. The walking forms give EBP to the member and shorten
+// the body to 478 bytes. Original 488-byte body restored.
+// The channel still lacks EBP at entry and the member/cursor homes differ. NOT kept: moving both checks
+// before dispatch retains the 0x10 frame but shortens the body, and early cursor advancement increases
+// the frame. member gate then shared kind test 172; member gate then shared kind test with walking
+// packet 164; member selection then shared kind test 187; member selection then shared kind test with
+// walking packet 181; combined member and kind validation 172; combined member and kind validation with
+// walking packet 164; separate relay and direct validation phase 153; separate relay and direct
+// validation phase with walking packet 170.
+// M3 lane 6 r244 (h2m fast, 0x564c0 MATCH each time): on the packet-cursor form (164) the allocator's first pass
+// ranks the member local 20 above the channel parameter 14 (the channel loses about 54 in the entry blocks where it
+// is live but unread), so the member takes EBP. Cursor form plus one `payload = packet + 3` pointer for the submit
+// and add-packet calls 164 (folded); the member read through a `long const &` 164 on the cursor form, 139 on this
+// body (same code each); size debited at the loop top right after its check 169 on the cursor form, 159 here.
+// Channel EBP and the walking packet still disagree. Combined delivery predicate with a separate masked route
+// 154/164, named recipient bit with a separate route 171/179, removed local intersection 154/164, and named bit
+// with in-place route filtering 178/179 (indexed/walking). NOT kept: the masks raise the score and the
+// walking forms shorten the function.
+// Channel still lacks EBP, and member and route homes differ. Refresh the bound at the loop tail,
+// long/byte, seeded by the live header 139/139 or validated clamp 156/156. With a walking packet
+// 164/164 and 163/163. NOT kept: indexed forms tie or regress, and the walking forms shorten the body.
+// Channel EBP and the member spill still differ. Budget in the loop test or as a body break,
+// with malformed packets returning immediately or sharing the ordinal-based exit:
+// 167 in all eight indexed and walking forms. NOT kept: each folds to the same indexed
+// walk and shortens the body to 477 bytes.
+// M3 lane GA r11 (fast with 0x564c0/0x54810/0x55b40/0x54a20/0x565c0/0x56df0/0x53890/0x53720 and 0x57360, all MATCH
+// across 22 trials; control 139 at 488/488 B, mk=41; body unchanged): plain arm using `voice_available() &&
+// voice_xhv_has_remote_talker` directly (indexed 150, cursor 170 at 477 B, nested `if` 170) or inline clamp (indexed
+// 156, cursor 160, both 156) lets the ternary clobber ECX and naturally emits retail's immediate `add edi, 2`, though
+// retail's `mov eax, [ebp+0xc]` ahead of `je` confirms the plain arm really inlines `voice_has_remote_talker`;
+// `0x55c40`'s `packet_size = 11; packet_size += 2 * (relay != 0);` (indexed 139, cursor 164, guarded two-return 160 at
+// 490 B, mk=30); `if (relay) packet_size += 2` cursor 158 (494 B); guarded two-return + direct avail 157 (488 B) or
+// + `consumed = 2; size -= consumed; packet_size = ...; packet = data + 2;` 160 (490 B, mk=30); `memset(&route)` cursor
+// 170; step-in-arms + direct avail 165 (494 B: spills member, stride takes EBP); `packet = data; packet += 2;` 164;
+// plain-first + direct avail 156 (488 B: spills member, `lea ebp, [edi+3]` steals EBP); rewriting
+// `voice_has_remote_talker_inlined` with `&&` / ternary / early-return `if` ties 139 indexed and 162 cursor (guarded +
+// `&&` leaves it out of line, 187 at 456 B, mk=27, spilling member while stride takes EBP). Channel EBP vs member EBP
+// remains unchanged.
+// M3 lane GA r13 (56 compiled trials across 4 batches, fast with 0x564c0/0x54810/0x55b40/0x54a20/0x565c0/0x56df0/0x53890/
+// 0x53720/0x57360, all MATCH unless noted; control 139 at 488/488 B, al=150, mk=47; body unchanged): inline PIN clamp expr/
+// local 167/167 (guarded 160); `word_flags_set(&members, member, false)` on orig 139, guarded 160, do-while 160; guarded
+// plain-first (`if (!relay)`) 161 (496 B; + `&packet[3]` / `word_flags_set` 161); constant 13/11 step in arms 197; do-while
+// 2-return 160; `dword member` guarded 160; `bool ok` local guarded 160; `__forceinline` local-delivery helpers passing
+// `packet`/`byte const &kind`/offset or two helpers 160-167 (`sczp`/`czsp`/`scps`/PIN all `chEBP=0`, `fr=0x10`; plain-arm
+// `kind` local 165/167/163, `for+czsp` 160 emits `add edi, 2`; `kind` inside `if` / `payload` / `settings` / `payload_size` /
+// `&channel->index` all 160). New structural finding (without any diagnostic store): passing `byte kind` by value to a
+// `__forceinline` delivery helper (136 at 488 B, al=83, mk=19; guarded 148, al=77, mk=12; on orig 160) or declaring a
+// two-use `byte kind = packet[0]` live across `0x53720` in the relay arm (guarded 145 at 495 B, al=73, mk=8: plain arm, tail
+// and all 3 epilogues match retail; `for+szcp` 136 at 488 B, al=79, mk=15; `for+czsp` 141 at 488 B with both `chEBP=1` and
+// `add edi, 2`; `long kind` 145; `byte kind` after `member == NONE` 145, mk=8) flips `channel` into EBP from entry and spills
+// `member` because `kind` interferes with `member` across `0x53720`, but spills `kind` into `channel`'s dead arg slot
+// (`frame 0x14` vs `0x10`, bumping `route` to +0x10) so NOT kept (3 pts, frame grows); marking `0x53720` `inline` with shared
+// helper also hits `chEBP=1` at `frame 0x10` (+0x4f first diff, 148, 512 B) by adding 3 blocks inside `member`'s live range,
+// but breaks matched `0x53890` (45) and inlines `0x53720` into the relay arm.
+// M3 lane 3 r311 (fast screen with 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0, 0x53890, 0x53720 and 0x57360, all
+// MATCH; control 139). Allocator reading on the packet-cursor form (`byte *packet = data + 2;` advanced by the packet size
+// beside `consumed`, 164 at 478 B): its loop already has retail's cursor in EDI and `consumed` in memory, and the only
+// large gap is EBP, which the member takes because the allocator ranks it 20 against the channel's 14 (the channel
+// collects +104 from its seven reads but loses 90 over 19 blocks where it is live and unread, the entry and setup blocks
+// above all). A forced-ranking search confirms the lead: the member ranked below the channel (or the channel 7 higher)
+// gives 52 at 488 B with the route in the channel's argument slot as retail. Forms on the cursor form, none moving that
+// ranking: the member's NONE and kind tests as two returns 164; the route brace-initialised 164; the member bit test
+// written `(1 << member) & members` 164; `size -= consumed` after `consumed = 2` with the cursor from `data + consumed`
+// 164; `consumed` declared ahead of the packet size 168; the cursor declared ahead of `size -= 2` 139 (the cursor folds
+// back into `data + consumed`, this body's code). Body unchanged.
+// M3 lane 16 r193 (H2M_FAST with 0x564c0, MATCH each run; control 139). Allocator reading of the packet-cursor form
+// (re-measured 164 at 478 B): the channel loses 2 to 3 in each entry block, 10 in the setup block (ten candidates
+// referenced there) and 5 at the loop head, ending at 14 against the member's 20 (the member gains in its definition,
+// bit-test and clear blocks and loses 4, 6, 2 and 8 in the kind test, members load, talker and delivery blocks). On the
+// cursor form: the cursor stepped first 167; the size test as `packet_size > size` 164; the counter declared outside the
+// loop 164. On main: `size -= consumed` after `consumed = 2` 139 (same code); the route brace-initialised 139 (same code).
+// M3 lane 3 r314 (H2M_FAST with 0x564c0, MATCH each run; control 139, masked-aligned 50; cursor form re-measured 164 at
+// 478 B, masked 39, with the same ranking: channel 14 against member 20). The cursor declared ahead of `consumed` 139
+// (folds back to this body's code); the cursor form with `member` declared once outside the loop 164 (same code); the
+// cursor form with the non-relay arm first 157 (488 B); the non-relay arm first on this body 162 (490 B); the cursor
+// form with the kind test ahead of the member call and the NONE test alone after it 145 (478 B, member still in EBP).
+// Body unchanged.
+// M3 lane 4 r269 (H2M_FAST with 0x564c0, MATCH each run; control 139; packet-cursor form re-measured 164 at 478 B with
+// the member 20 against the channel 14, the channel's relay talker-check block counting one referenced candidate and its
+// setup block costing it 10). Setup work moved into the entry block, on the cursor form: the stride ahead of the clamp
+// 144 (479 B); `size -= 2` ahead of the clamp 140 (480 B, size takes ESI at entry); both 152 (488 B); with the plain arm
+// first 153 (488 B, the member still ranks 20). On this body `size -= 2` ahead of the clamp 143. With the guarded
+// two-return loop: `size -= 2` ahead of the clamp 134 (489 B), plus the plain arm first 155 (492 B), `consumed = 2; size
+// -= consumed;` ahead of the clamp 131 (489 B; member still in EBP, the gain positional) and the same without the guard
+// 162 (479 B). Body unchanged.
+// M3 lane 12 r199 (fast screen with 0x564c0, MATCH; control 139). The packet-cursor form re-measured 164 (478 B); its
+// cursor as one 2-byte header past the data (word-pointer arithmetic, diagnostic) 164 (same code: still `add edi, ecx`,
+// not retail's immediate 2); the cursor form with the loop under `if (i < data[1])` and its own `return consumed`
+// (retail's third, zero-trip exit) 160 (490 B), with bare declarations at the top 160 (same code), with the plain arm
+// first 150 (491 B). A forced-ranking search on the guarded cursor form: best 149 (the cursor ranked lower); the channel
+// given EBP alone 160. Body unchanged.
+// M3 lane 3 r322 (fast screen with 0x564c0, MATCH each time; control 139). The compiler strength-reduces `data + consumed`
+// into a walking pointer of its own (EDI, with an immediate start `add edi, 2 + bias`, as retail's `add edi, 2`) when
+// the loop body makes fewer loads through the packet: the two kind-byte tests' and both 56df0 arguments' four reads
+// at main's count keep the indexed form; with only three loads left (diagnostic: the two kind arguments as 0) it is
+// reduced, the channel takes EBP from the entry, the member is spilled and consumed/stride/counter take retail's slots.
+// The bias is the offset of the last packet address the body forms (+1 with the plain arm's payload last, +3 with the
+// arms swapped). Forms: the cursor started from a header record's array member 164 (same code as `data + 2`); a word
+// kind local read at the loop top for both arms 137 (471 B, reduced, kind in SI), as a byte 150; a word kind local per
+// arm (test and 56df0 argument, the member test split from it) 127 (476 B, reduced with bias +1, kind in SI, stride
+// in EBX, the plain arm laid out after the loop), as a byte 140 (488 B: kind spilled to a new frame slot, stride ESI,
+// channel EBP, members BX, frame 0x14), as a long 152; the word kind in the relay arm only 149, in the plain arm only
+// 133; the member fetch under its own `if (relay)` with one shared kind test before the arms 188 (459 B, relay tested
+// twice, not threaded); the per-arm word form with a named relay payload 127 (same code). The word type is picked by
+// score (the field is a byte), so none is kept. Lead: a natural reason for retail's reduction with five packet loads
+// (retail re-reads the kind byte from EDI after each talker call, as an uncoloured kind value reloaded from the packet
+// would). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x564c0, MATCH each run; control 139; body unchanged). Retail advances the data
+// pointer itself by 2 into the packet cursor (EDI), re-reads `data` from its argument slot for the loop test and keeps
+// `consumed` in memory, as the matched caller 0x564c0 walks its own `packet`. Ledger on the cursor form (re-measured
+// 164 at 478 B): the channel 14 (+104 over its five reading blocks, -90 over 19 blocks where it is live and unread,
+// -10 of that in the setup block with its ten referenced candidates), the member 20 (+16 definition and NONE test, +12
+// bit test, +12 clear, -20); constants count as referenced candidates (the 1 of `1 << member`, the NONE, the pushed
+// 10 and the settings address), so a block's weight follows its distinct constants. On the cursor form: the relay
+// arm's talker test through the inlined variant 164 (same code); the member's bit named once for the test and the
+// clear 179 (467 B); the channel index named in the relay delivery block 154 (488 B), in the plain arm for the test
+// and the delivery 187 (461 B); the bit name with both index names 186; the cursor declared ahead of `consumed` 139
+// (folds back to this body's code). On main: the bit named 161 (476 B); the plain arm's index named 162 (463 B).
+// M3 lane 16 r206 (fast screen with 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0, 0x53890, 0x53720 and 0x57360,
+// all MATCH each run; control 139; body unchanged). Reading of retail's setup: `add edi, 2` stands ahead of the loop's
+// zero-trip test, among the setup stores, where the compiler's own reduction of `data + consumed` (lane 3 r322's
+// diagnostic, re-measured 127 at 473 B) puts its start `add edi, 3` after that test: the walking packet pointer is a
+// source variable declared ahead of the loop, as in the matched caller 0x564c0, and `consumed` is the register that
+// `size` is debited by (`mov ecx, 2; sub edx, ecx`, stored and returned from ECX on the zero-trip exit). The cursor
+// form re-measured 164 (478 B). As a member of the channel record (`this` for the channel, the one caller changed) 139
+// on this body and 164 on the cursor form (the same code each: `this` ranks as the parameter did). Ledger on the cursor
+// form: the member 20 (+16 where it is fetched and tested, +12 at the bit test, +12 at the clear, -20 over the four
+// blocks between), the channel 14; a forced-ranking search over 17 priorities of the two: the member at 13 or the
+// channel at 21 gives 52 at 488 B, nothing else moves. What is left at 52: the setup order (retail debits the size and
+// stores it first, builds the stride in EDX after it and adds an immediate 2 to the cursor; this build builds the
+// stride first and adds ECX) and the zero-trip exit's own epilogue (`mov eax, ecx`). One more value referenced in
+// either delivery block (the relay one counts four: packet, channel, the settings address, the payload size) would
+// move the channel to 22 against the member's 18 or 20; no form found that adds one without a new home in the frame
+// (lane GA r13's by-value kind is that case). Setup orders on the cursor form: size, consumed, stride, cursor 162
+// (479 B); consumed, `size -= consumed`, stride, cursor 162; consumed, `size -= consumed`, cursor, stride 164; that
+// with the cursor from `data + consumed` 162; size, cursor, stride, consumed 141 (478 B, the cursor half folded back
+// into an indexed read, member spilled but the channel still reloaded in the arm).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

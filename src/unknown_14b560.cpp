@@ -478,11 +478,6 @@ void player_action_initialize(s_player_action *action)
 	target->unknown08 = NONE;
 }
 
-static inline bool function_x41b793(real value)
-{
-	return (*(long *)&value & 0x7f800000) != 0x7f800000;
-}
-
 static inline bool player_action_target_valid(s_player_action_target const *target)
 {
 	short type;
@@ -783,205 +778,16 @@ struct s_tag_instance_view
 	byte unknown0c[4];
 };
 
+/* the object of a player's unit; its read of the unit index stays a load of its own in 0x14df40, apart from the
+   walk's read of the same field */
+static inline s_unit_vehicle_view *player_unit_object(s_player *player)
+{
+	return (s_unit_vehicle_view *)object_get_unchecked(player->unit_index);
+}
+
 long function_baf40(long object_index);
 bool function_e4050(long object_index);
 
-// score 43 (was 43): left: the player datum's address in EBX for EDI with the unit in EDI for EBX, and the root
-// walk: retail starts it at the unit with the root NONE and keeps its entry test (the shape of 0xbaf80 expanded in
-// place, the step object in EAX), ours reads the first parent before the loop. BLOCKED-BY 0xbaf80.
-// MiniMax R run 92 (11-17): no new form, no lower score (43): the permuter cannot search this body over the reduced
-// image (it reads 44 there against 43 in the full one), and the carriers still come from the out-of-line 0xbaf80 walk
-// in src/unknown_0bad50.cpp and from the iterator's registers in include/data_iterator.h, both outside this lane's
-// queue.
-// MiniMax C (11-16): no new form, no lower score (43): the datum pointer still takes ebx where retail takes edi and
-// the player datum takes edi where retail takes ebx; the colouring comes from the shared iterator step in
-// include/data_iterator.h and src/unknown_0bad50.cpp, which this lane may not edit.
-// MiniMax E (11-16): no new form, no lower score (43): the datum iterator's data pointer still takes ebx where retail takes edi, and that register use comes from include/data_iterator.h and src/unknown_0bad50.cpp, which this lane may not edit.
-// MiniMax I (11-16): no new form, no lower score (43): the difference still opens inside the root walk, whose
-// body is the out-of-line 0xbaf40 in src/unknown_0bad50.cpp - the datum iterator's data pointer takes EBX here
-// where retail takes EDI - and that file and include/data_iterator.h are outside this lane's queue.
-// MiniMax C (11-15): the parent walk as a NONE-rooted do-while and as a current-rooted while: 109 each
-// (was 43), no lower score; the walk's shape only moves the allocator's choice (the datum pointer lands in
-// EBX, then in EBP), while retail keeps it in EDI and the unit index in EBX.
-// MiniMax H (11-14): no new form, no lower score (43): this round compared retail's listing with ours
-// region by region; the entry test and the 0x10 frame agree, and the difference opens inside the root
-// walk, whose body is the out-of-line 0xbaf80 in src/unknown_0bad50.cpp; the body is unchanged.
-// Earlier at 43 (was 43): unchanged this round: the unit record's address takes EBX where retail takes EDI
-// and the unit index takes EDI where retail takes EBX, and retail reads the unit object out of the
-// record into EBX once the record's address is dead; the root walk itself is the out-of-line 0xbaf80
-// whose body is in another file.
-// MiniMax E (11-11): no new form, no lower score (43): the unit-start NONE-root walk (the root preset
-// to NONE and the walk started from the unit) gives 109, and the datum and the unit still take ebx
-// and edi where retail takes edi and ebx.
-// MiniMax C (11-11): no new form, no lower score (43): the datum address is still computed in ebx
-// where retail computes it in edi, and the root walk is still the out-of-line 0xbaf80 in the other
-// file, which is what decides the carriers.
-// MiniMax C (11-11): no new form, no lower score (43): retail's walk (the root preset to NONE, the walk
-// started at the unit and each step's object in a named local, so that it loads into eax) reaches 109 - it
-// keeps the entry test and the eax step, but the carriers rotate (the datum in ebp, the unit in edi, the
-// unit object in ebx, the root in esi) and the roles and the frame both go; the same walk with the unit
-// object looked up after it gives 101 with retail's table and root registers but the datum, the unit and
-// the unit object still rotated among ebx, ebp and edi; the kept parent-first walk stays the best at 43.
-// Earlier: frame 0x10 agrees; player/unit carrier roles and the root-walk entry differ.
-// MiniMax D (11-09): no new form, no lower score (43); reading the unit index before the player pointer gives 43 (was 44) but leaves the carriers as they were - retail holds the datum address in EDI and the unit index in EBX, we hold them the other way round - so it is not kept.
-// MiniMax C (11-09): no new form, no lower score (43); retail's walk presets its root to NONE and
-// starts the walk at the unit, so the unit carrier takes EBX and the datum address EDI, the other
-// way round from ours, and the walk itself is still the out-of-line 0xbaf80.
-// MiniMax H (11-07): no new form, no lower score (43); the datum address is still computed in EBX
-// where retail computes it in EDI and the two are used the other way round, and the root walk is
-// still the out-of-line 0xbaf80, whose source sits in src/unknown_0bad50.cpp.
-// MiniMax E (11-06): no new form, no lower score; retail inlines the 0xbaf80 root walk with its entry
-// test, while our build keeps that walk out of line because another file pins it, so the player and
-// unit carriers stay the other way round.
-// MiniMax H (11-04, run 33): no new form, no lower score; the walk is still the out-of-line
-// 0xbaf80 pinned by another file, so the entry test and the root stay in the callee.
-// MiniMax H (11-04): no new form, no lower score; the player/unit carriers and the root-walk entry stay.
-// Earlier: the datum address is still computed in EBX where retail computes it in EDI, and the
-// walk is still 0xbaf80 called out of line because another lane's file pins it noinline: BLOCKED-BY 0xbaf80.
-// Earlier: the 44 differing lines are 34 real ones (the rest are the
-// unmatched callees and the relocated globals): the datum address is computed in
-// EBX where retail computes it in EDI, and the two are used the other way round.
-// The walk reads the first parent before the loop and keeps the root in a local,
-// retail's inlined 0xbaf80 keeps the entry test and the root in its register:
-// BLOCKED-BY 0xbaf80 (another file), so the swap is not ours to fix.
-// Earlier: the record pointer is kept in EBX here and in EDI in
-// retail, and the two are used the other way round after the index is masked;
-// the walk differs (retail's starts from the unit with the root preset to NONE and keeps its entry test,
-// the shape of 0xbaf80 inlined; ours is pinned out of line there: BLOCKED-BY 0xbaf80).
-// Round 199: consistent per-use unit, iterator-player and both observations 55/55/55; each with
-// retained ancestry pointer 113/113/113 (414 bytes); unsigned parent with unit/both observations
-// 55/55. Original body restored; datum/unit roles and root-walk entry remain.
-// Round 22 (lane 10): retail walks from the unit itself (root NONE, 0xbaf80's shape) and keeps the
-// walk's entry test, with the walk's object pointer in EAX. That walk shape 106 (our compiler
-// threads the entry test away); from a re-read unit field 171 and with a dword unit 171 (the test
-// returns but the unit takes EAX and the iterator index leaves the frame); with the unit object
-// fetched after the walk 100; the in-body inline_depth pair removed 185 (0xbaf40/0xbadc0 inline,
-// 508 bytes). Screened (one-file LTCG): the walk as an inline or cross-module function, under a
-// nested `if` for the unit test, or with a named object pointer: no entry test, or EAX unit.
-// Round 24 (lane 10): the walk through the existing 0xbaf80 126 (400 bytes; it stays a call here, retail
-// inlines it); the rest of the loop body nested under `if (unit != NONE)` 55; player/unit declared at
-// function scope 55; the walk as a for loop from the parent 55; the unit object fetched after the walk 171.
-// Round 294: Selected-handle/return-result common output, signed/unsigned handle, entry/late
-// storage and positive/failure completion, all eight 86 (404 bytes). Exact-only
-// output copies and complete body restored; player/unit roles and walk entry remain.
-// Lane 17 round 2 (kept, 55 -> 43): the e4050 and flag-bit exits as one `||` test (the exits' registers are then
-// retail's). Not kept: retail's walk from the unit with a NONE root 106 (player in EDI as in retail, but no entry
-// test), with the merged exits 109; a forced-inline copy of the walk (diagnostic) 106; nested 0x34c test 56; named
-// root object 56; the parent walk as a for loop 44; root declared before the unit object 46; the walk with its
-// load in the loop test 171; one class-dispatch test for both exits 49; else-if after the root exit 44.
-// Round 47: unit read before the player local 44; the root walk as a do/while from the unit 109;
-// the iterator step through the existing data_datum_iterator_next_inlined 44; exits storing the
-// unit local 182; the parent declared before the root 44. Retail inlines 0xbaf80 here (it calls
-// it elsewhere); ours keeps it out of line, pinned in another lane's file: BLOCKED-BY 0xbaf80.
-// Round 254: Private iterator publishes datum pointers (byte/player), entry-null defaults and
-// stored/local result combinations 44/44/149/149/44/44/149/149 (fast control 44; full baseline
-// 43). Original iterator, traversal and body restored; player/unit carriers and root-walk entry
-// remain.
-// Round 59 (m3 lane 10, fast): BLOCKED-BY 0xbaf80 (its pin sits in src/unknown_0bad50.cpp, off limits this
-// round). The call as it stands 124 (400 bytes); the pin removed as a diagnostic 109 (431): it inlines, but the
-// entry test folds away there too, so the pin is not the whole cause; with field reads for the test and the walk
-// 109, walk only 171 (405), test only 109. The walk from the unit with a NONE root: long 109, named object 109,
-// dword unit 171 (405, the test returns but the unit takes EAX and the iterator index leaves the frame), named
-// object 171, short test as well 172. Parent copied ahead of the unit object: while 108, for 108, guarded do-while
-// 108, dword 171; copied right after the unit read 106; parent and unit as two field reads 171 (405).
-// Round 92 (fast control 44; plain baseline 43): shared header table 44; existing typed object getter 44; typed
-// header getter 44; unit-first with the table 44; exact unit-start/NONE-root walk on that form 109; unit-object
-// declaration before the guard 44; const player/unit-object pointers 44; forced private object getter inline 44
-// (0x14deb0 stays matched). Original body/helper restored; player/unit carriers and root-walk entry remain.
-// Round 46 (m3 lane 2, fast; control 44, plain 43): the walk as a for loop from the unit with the root preset
-// to the unit 109; the unit object fetched from a re-read unit field 44; no player local (datum read at each use)
-// 44; `root_index == unit` for the parent test 82; NONE-root walk with the e4050 argument re-read 109.
-// Round 53: test on the field, unit local after it, walk from the field with a NONE root 109; `dword current = unit`
-// with a NONE root 171 (405 bytes: entry test returns, root EDX and table ESI as retail, but unit EAX and iterator index
-// EBX, so the frame goes); that with a dword root 171; `long current = player->unit_index`, unit local for the rest 171;
-// current ahead of the lookup in a for loop 108; dword current under `if` with do/while 171; lookup, walk and 0xe4050 all
-// from the field with the unit only tested 109 (431, no entry test); one of lookup/0xe4050 from the field 171/171; that
-// all-field form with a named parent 109; named parent with dword current 171/171/171. What is left in the 405 family:
-// the unit must leave EAX (0xe4050's argument) for EBX, which pushes the iterator index back to the frame.
-// Round 49 (m3 lane 2, fast 44 = plain 43): the private copy of the datum-iterator step replaced by the existing
-// data_datum_iterator_next_inlined (data_iterator.h) 44 (same code, kept); the NONE test on the field with the unit
-// local read after it 44 (same code); the parent test inverted with the vehicle arm first 114 (408 bytes); the vehicle
-// test as nested ifs 44 (same code); the no-parent exits through one found value 106 (409). Retail's datum/unit
-// EDI/EBX colouring follows its inlined 0xbaf80 walk (BLOCKED-BY 0xbaf80, still pinned in src/unknown_0bad50.cpp).
-// Round 105: on the unsigned unit-start/NONE-root walk, current before root / existing typed getter in the walk /
-// root before the unit object / const unit object / const player / const unit / typed getter for all three lookups
-// 171 each (405); a retained root object 182 (390). Original body and declarations restored.
-// Round 78 (m3 lane 1, fast; control 44, plain 43): 0xe4050 passed root_index 172 (404 bytes); 0xe4050 passed
-// player->unit_index 44 (same code); the aa byte read once into a named local 44; no iterator.datum_index set-up 44;
-// the bit18 exit storing the unit local 59. Re-measured: unit-start NONE-root walk with each step's object named 109,
-// root/current declared before the unit-object lookup 108, parent walk with the unit object after it 171 (405).
-// Diagnostic: in the dword-walk family (405 bytes, 171) the entry test returns, but its walk reuses ECX for the step
-// object, so the unit keeps EAX; retail's walk step takes EAX, which is why its unit sits in EBX. BLOCKED-BY 0xbaf80.
-// Round 70 (m3 lane 13, fast): the aa == 1 arm first 61; the seat parent in a named local before 0xbadc0 44; the walk
-// re-reading each step's parent in the loop test 171 (405 bytes); the iterator with a brace initialiser 44; the parent
-// walk with a named step object 44. Diagnostic: 0xe4050 without its asm rounding leaves this at 44 (roles unchanged).
-// Round 65 (m3 lane 15, fast; control 44, plain 43): in retail the unit and the parent value read after the walk both
-// want EAX (0xe4050's and 0xbaf40's argument); retail gives it to the parent, so the unit sits in EBX and the iterator
-// index stays in the frame, where the unsigned walk gives it to the unit. On the unsigned NONE-root walk (171, 405
-// bytes): the 0xe4050 exit storing the unit local, a use after the call 200 (377); 0xe4050 passed the field 171; the
-// walk variable declared first and the unit object looked up through it 82 (433; the frame returns, the unit still
-// EAX); the unit declared at function scope 171. On the kept body: the unit declared at function scope 44 (same code).
-// MiniMax R (11-10): no new form, no lower score (43): the walk's unit and parent still take the opposite
-// registers from retail, and the iterator step in the other file decides that colouring.
-// Round 71 (m3 lane 15, fast; control 44, plain 43): the NONE test on the field with the unit local read after it and
-// the NONE-root walk from that local 109 (431 bytes, entry test threaded away again); the `dword current = unit` walk
-// (405 family, 171) on matched 0x14deb0's record-pool iterator 171; the current body on that iterator 57; the root
-// declared at function scope 44 (same code); the walk reading the next parent into a local before `root_index =
-// parent` 44 (same code). Re-measured on the 405 family (listed forms on a listed base): the unknownaa byte named once
-// 171/171 (field-start and dword walks), the body nested under `if (unit != NONE)` 171. Matched 0x1e12b0/0x1e13f0 keep the same NONE-root entry test (`or ecx, -1;
-// cmp eax, -1; je`) because their walk starts from a copy of a value whose tested variable is reassigned before the
-// walk. In the 405 family the unit keeps EAX (0xe4050's argument) and the walk's step object reuses ECX; retail's step
-// object takes EAX, so its unit goes to EBX and the iterator index to the frame.
-// M3 lane 8 r161 (fast with 0xbadc0, 0xbaf40, 0xe4050, 0x14deb0, 0xbaf80 and caller 0x226190, all MATCH; control 43,
-// register-masked aligned 8): BLOCKED-BY 0xbaf80 still (its pin is in src/unknown_0bad50.cpp). The permuter's first run
-// here (anneal, 600 s, 50 tries; --fast needed --allow-mismatch, the reduced image scoring 44): best 40, only with a
-// volatile short store of the iterator index and two constant temporaries in the byte tests, not keepable; the volatile
-// store alone 45 (diagnostic, reverted at once). No unit local (the field read at the test, lookup, root start and 0xe4050)
-// 43; the iterator set-up with the datum index first 43; the parent walk as a do-while guarded by the unit object's parent
-// field 43 (aligned 28); `long const unit` 43; the unit object pointer declared at function scope 43 (same code). Body
-// unchanged.
-// Round 101 (m3 lane 1, fast; control 44, plain 43): in the dword-walk family (`dword current` from the unit, NONE
-// root, 171 at 405 bytes) the unit and the parent read after the walk both want EAX (0xe4050's and 0xbaf40's
-// argument); ours gives it to the unit (the parent then sits in ECX and is moved to EAX before 0xbaf40), which frees
-// EBX for the iterator index, so the frame goes; retail gives EAX to the parent. On that family: 0xe4050 passed the
-// unit field 171 (same code: the load is CSEd across the walk); a named parent local declared at function top, before
-// the unit, or first in the loop body 171/171/171 (same code each); the unit and the walk both `dword` 109 (431 bytes,
-// entry test threaded away again: only a signed/unsigned mismatch keeps it). Body unchanged.
-// MiniMax S (11-15): no new form, no lower score (43): retail's root walk keeps the unit's vehicle record in ebp and
-// the datum pointer in edi and tests the entry before the loop, ours keeps the datum pointer in ebx and the unit index
-// in edi and has no entry test; writing retail's shape makes the compiler peel the first iteration (109) and the same
-// walk with the record loaded after it gives 102, so both were restored. The remaining rotation comes from the datum
-// iterator's helper (include/data_iterator.h and src/unknown_0bad50.cpp), which this lane may not edit.
-// Earlier at 43 (was 43): unchanged this round: the datum iterator's register use (EBX against retail's EDI) comes from
-// include/data_iterator.h and src/unknown_0bad50.cpp.
-// MiniMax E (11-17): no new form, no lower score (43): the datum iterator's data pointer still takes EBX where retail takes EDI; that helper's register use comes from include/data_iterator.h and src/unknown_0bad50.cpp, which this lane may not edit.
-// Earlier at 43 (was 43): unchanged this round: the datum iterator's data pointer still takes EBX where retail takes
-// EDI; the helper's register use comes from include/data_iterator.h and src/unknown_0bad50.cpp, which this lane
-// may not edit.
-// MiniMax I (11-17): no new form, no lower score (43): the datum iterator's data pointer still takes EBX where
-// retail takes EDI; that helper's register use comes from include/data_iterator.h and src/unknown_0bad50.cpp,
-// which this lane may not edit.
-// b12C (11-17) walk against retail, fast build on r846: every statement checked against the listing - iterator
-// 0x14df50-0x14dfb1, unit 0x14dfb3, root walk 0x14dfc4-0x14e00c, unit-object tests 0x14e012-0x14e061, vehicle arm
-// 0x14e07c-0x14e0c5, exits 0x14e03c/0x14e067/0x14e0c5/0x14e0da. Fields, offsets, jcc senses (jbe at 0x14e061/0x14e0bf
-// is the unsigned byte > 0), callee arguments (eax at 0x14e024, 2 pushed before 0xbaf40) and the player->unit_index
-// re-read at each exit agree: no behaviour difference found. Retail's walk is the inlined 0xbaf80 from the unit (root
-// NONE at 0x14dfd5, entry test 0x14dfd8, step object in EAX at 0x14dfeb) and the parent is re-read at 0x14e012; ours
-// reads it once, same result. Fast score 44 (full 43). New: NONE-root walk with a long unit as do-while / for / next-
-// temp 109; with `dword current` 171 (405 bytes: entry test back and datum in EDI as retail, but the unit takes EAX
-// and the iterator index EBX, because the step object reuses ECX where retail's takes EAX). Grid of three walk shapes x
-// long/dword unit x inline/named parent x unit object before/after the walk: long unit 171/162/113, dword unit
-// 109/102/107/98; none under 43. Best match-only recipe: none reached a match.
-// M3 lane 1 r118 (fast with 0x14deb0/0xbadc0/0xbaf40/0xe4050/0xbaf80/0x226190, all matched throughout; control 43,
-// aligned 27 including two padding lines, register-masked 8): re-measured the NONE-root walk from a long unit 109
-// (431 B, aligned 40: no entry test; player EBP, unit EDI, unit object EBX, table EDX) and from a dword unit or with
-// a dword walk variable 171/171 (405 B, aligned 43: the entry test is back with the table in ESI, the unit object in
-// EBP and the player in EDI as retail, but the unit stays in EAX, the step object reuses ECX and the iterator index
-// takes EBX, so the frame goes). New: the continue test compared as unsigned on a long unit (`(dword)unit ==
-// (dword)NONE`) with the long NONE-root walk 171 (405 B, the same code as the dword unit), the same test read from
-// the field ahead of the unit local 171 (same code), the dword unit with 0xe4050 passed the field 171 (same code);
-// the unsigned continue test on the kept parent-first walk 43 (same code). Any signed/unsigned mismatch between the
-// continue test and the walk keeps the entry test and gives that one 405-byte allocation. Body unchanged.
 // @retail 0x14df40
 bool __stdcall function_14df40(long *unit_index)
 {
@@ -993,20 +799,19 @@ bool __stdcall function_14df40(long *unit_index)
 	while (data_datum_iterator_next_inlined(&iterator))
 	{
 		s_player *player = (s_player *)iterator.datum;
-		long unit = player->unit_index;
 
-		if (unit == NONE)
+		if (player->unit_index == NONE)
 		{
 			continue;
 		}
 
-		s_unit_vehicle_view *unit_object = (s_unit_vehicle_view *)object_get_unchecked(unit);
-		long root_index = unit;
-		long parent = unit_object->parent_index;
-		while (parent != NONE)
+		s_unit_vehicle_view *unit_object = player_unit_object(player);
+		long current = player->unit_index;
+		long root_index = NONE;
+		while (current != NONE)
 		{
-			root_index = parent;
-			parent = ((s_unit_vehicle_view *)object_get_unchecked(root_index))->parent_index;
+			root_index = current;
+			current = ((s_unit_vehicle_view *)object_get_unchecked(root_index))->parent_index;
 		}
 
 		if (TEST_FIELD_BIT(((s_unit_vehicle_view *)object_get_unchecked(root_index))->flags.bit18))
@@ -1019,7 +824,7 @@ bool __stdcall function_14df40(long *unit_index)
 		{
 			if (unit_object->unknownaa == 0)
 			{
-				if (function_e4050(unit) || (unit_object->unknown348 & 1))
+				if (function_e4050(player->unit_index) || (unit_object->unknown348 & 1))
 				{
 					*unit_index = player->unit_index;
 					return true;
@@ -1202,110 +1007,15 @@ bool function_14ed80(void)
 }
 
 
-// score 8 (was 8): the global is kept in EDX here and in ESI in retail, which
-// also moves the push of ESI in front of the add. Also tried: one declaration
-// for both outputs 8, the outputs declared between the player and the
-// globals 8 or after the index 8, the globals declared first and assigned
-// after the player 8, the outputs assigned after their declarations 8 (third
-// first 9), the representation pointer declared at the top 8, const views 8,
-// dword outputs 8. The globals pointer always takes the register the player
-// lookup frees. Round 41: the clamp through the file's PIN macro 19 (166 bytes); maximum at
-// function scope 8; globals declared after the index 8; player declared first 8; the bound
-// read from the globals at each use without the maximum local 21.
-// Round 43: all 23 other orders of the first/third/player/globals declarations: globals before the
-// player 49-50, the rest 8-9; no globals local (the global read at each use) 53 (first then takes
-// EDX, the globals EDI); index declared first 8, after the outputs 8; the third-person field assigned
-// first 9; renaming the globals or first local 8 (names do not steer it).
-// Round 135: no globals local with the player declared first 10 (first takes EDX as retail, the
-// globals EDI, their load after the NONE stores); third first 52; 30 orders x reads through a local
-// or direct: player first 10, first before player 52. Pointer + NULL test 20; pointer from a ternary
-// 25 (167 bytes); bound test nested 8; clamp's >= arm first 16; clamp as one ternary 40 (169 bytes);
-// index zeroed first 45; >= arm + pointer 28; zero + pointer 37.
-// Round 126: the existing shared remap helper 8, with inline or force-inline declarations 8;
-// primary/third output-parameter locals 8/8; const output parameters 8; const globals/player
-// pointers 8/8; one count snapshot 58 (169 bytes, caller convention changes); appearance <= NONE 10;
-// lower bound > NONE 13 (166 bytes). Original body restored; globals/first ESI/EDX remain.
-// Round 53: no globals local, player first 10 (the load sinks to the block end); globals first 50; `long first =
-// third = NONE` 9; `long third = first = NONE` 8; chained outputs declared after the globals 9; pointer to the two
-// representation fields 17 (170 bytes); third output assigned first in the block 9. Retail's colour order reads
-// first, globals, third; a named local ranks above both outputs and a read at each use below both.
-// Round 94 (fast): the representation index read once into a `char` local 48; the clamp's count read from the global
-// 53; NONE defaults in an else arm of the bound test 61 (152 bytes); the upper clamp as a ternary 19 (166 bytes); an
-// appearance pointer for both reads 13 (167 bytes); index initialised from the byte before the sign test 52.
-// Round 85 (fast): NONE assigned in an else arm instead of at the declarations 61 (152 bytes), the same without
-// the representation local 60 (153 bytes); the fields read through the globals without the representation local
-// 10 (the dead `add` stays); the representation index read into a char local 51, with the player getter folded
-// into it 48. Retail's 0x14f0f0/0x14f2e0 calls set up EBX then EAX after the push: the declared order already.
-// Round 173 (m3 lane 4, fast): the bound test's count read through the global, the local serving the clamp and the array
-// 53 (first takes EDX as retail, but third ESI and the globals EDI, and the player base folds into the add); the array read
-// through the global 53; one globals local scoped in the clamp arm and a second before the bound test 54; the outputs
-// declared and set to NONE after the remap 63 (151 bytes, 0x14f0f0 lost); the bound-test form with `globals` declared
-// between first and third and assigned after the player 53 (declaration order does not break the first/third tie).
-// Retail's two callers (0x14f0f0, 0x14f2e0) never read EAX after the call, so the void return stands.
-// Round 142 (m3 lane 8, fast; direct global reads mixed with the local): clamp direct, local declared before the bound
-// test 54; element through the global, clamp and bound test through the local 53; local before the bound test used there
-// only 53; local in the clamp arm only 53; bound test direct with the outputs declared after the local 10 (first EDX as
-// retail, third ESI, globals EDI).
-// Round 75 (m3 lane 14, fast): 1-8 unused initialised locals at the top (diagnostic) 8 each, so the tie is not symbol
-// numbering; re-measured round 142's element through the global 53 and round 135's index zeroed first 45; the remap as one
-// nested ternary 8; a named array pointer for the element 8; the element as `representations + index` 8; the remap as two
-// separate ifs 8; the remap as a two-case switch 34 (166 bytes).
-// Round 152 (m3 lane 7, fast; a one-file harness of this file is exact at 8): a 600 s permuter run (51 tries) best 8; the
-// representation as a reference 8; the outputs tested `!= NULL` 8; the game state named before its test 8; an appearance
-// pointer for the sign test and the read 13 (167 bytes). Harness: the representation as `representations + index` with third
-// read first 9; the outputs written third first 10; the clamp as `>= count` 44; the index declared first 8. Diagnostics: a dead
-// load at any of seven points never moves globals out of EDX (not a rotation step); an extra use of first leaves it in ESI.
-// M3 lane 12 r118 (fast; a one-file harness exact at 8): the globals bound as a reference 8; the globals local and its readers in an
-// inner block 8; the sign test and clamp as a force-inline helper taking the globals and the player 8; the whole body as a
-// force-inline helper taking the player and the globals 10 (first EDX as retail, globals EDI); the bound test and element through a
-// pointer to the count/elements pair 53. Harness: no player local 51; `register` on the outputs or the globals 8; an inline globals
-// getter 8; the clamp helper plain inline 8; the element read as a helper with output pointers 8. Harness diagnostics: the named
-// globals local keeps EDX against 1-3 extra uses of first, volatile-sourced outputs or an extra use of itself; as a CSE temp or an
-// inlined parameter it ranks last (EDI); without the clamp it ranks last; retail ranks it between first and third.
-// M3 lane 10 r100 (fast, with 0x14f0f0, 0x14f2e0, 0x14f190, 0x14f270 and 0x14f820): a return value the callers ignore
-// stays in the code (LTCG does not drop it): returning first 54 (0x14f0f0 1), `first != NONE` as bool 23 (173 bytes),
-// third 54, index 45. Declared player, first, globals, third 8 (same code); `long first;` then player, globals and
-// `long third = first = NONE;` 8 (same code), the chain ahead of the player 8 (same code); the NONE defaults repeated
-// in an else arm of the range test 61 (152 bytes; 0x14f2e0 272, 0x14f0f0 48), the same with globals declared between
-// the outputs 61. Diagnostic: without the clamp the function changes length and convention (140-142 bytes, 0x14f0f0
-// 40), so it does not isolate the ranking.
-// Round 197 (m3 lane 4, fast): the globals local assigned a second time before the bound test 54 (first EDX as retail,
-// third ESI, globals EDI, the player base folded into the add); the remap as `if (index == 0 || index == 1) index += 2;`
-// 42 (154 bytes); `short index` 52 (176 bytes); the outputs declared bare and set to NONE between the clamp and the remap 59
-// (155 bytes, 0x14f0f0 40); the sign test, clamp and remap as a force-inline helper taking only the player and reading the
-// global itself, a second globals local in the body for the bound test 54 (globals last, as the second assignment).
-// Round 106 (m3 lane 1, fast): the index read first and the clamp as an if/else-if against the count read at each use 53;
-// no player local (the getter at both reads) 51 in the full build (as the harness). Diagnostics: without the remap 73,
-// without the bound test 81, the outputs stored without their NULL tests 24: the named globals local takes EDX in each.
-// Round 185 (m3 lane 6, fast): the globals local declared before the outputs and the player 50 (still EDX, loaded at the
-// top); the two representation fields as a two-field aggregate copied whole 22 (retail's dead `add` goes); with the globals
-// read at each use, `third` declared just before the bound test 68 (149 bytes: first EDX and the global ESI as retail,
-// third in ECX and the third-person output moved to a register; 0x14f0f0 40), after the player 52 (third ESI, global EDI),
-// before the remap 64 (153 bytes).
-// M3 lane 8 r173 (fast with 0x14f0f0 and 0x14f2e0): `long third = first;` 8 (same code); the clamp's maximum computed before the
-// index read in its arm 8 (same code); the representation as `representations + index` with third read first 9 (re-measured
-// on the full build; listed from the harness); the bound test as `count > index` 9; the clamp as `maximum < index` 10.
-// M3 lane 12 r131 (fast with 0x14f0f0 and 0x14f2e0): the player looked up directly as `&((s_player *)g_4e8c24->data)[player_index &
-// 0xffff]` (0x14f190's form) 8 (same code); `s_player const *player` 8 (same code); the representation as a const pointer to
-// `representations + index` 8 (same code); index initialised from the field with the sign test on the local 52; no representation
-// pointer (both fields read through `globals->representations[index]`) 10.
-// Round 171 (m3 lane 7, fast with 0x14f0f0, 0x14f2e0 and 0x14f190): the multiplayer 0/1 -> 2/3 remap (also in 0x14f190 and
-// 0x14cad0) as an inline helper taking and returning the index 8, taking the index by pointer 8, that force-inline
-// 8; the bound test and both reads in an inline helper taking the globals as a parameter and writing first/third through
-// pointers 8; both outputs through an inline `if (output) *output = value;` setter 8 (all the same code: globals EDX, first ESI).
-// M3 lane 12 r137 (fast): the globals local declared at the top, between first and third, after third or after the player, with
-// one of its three uses (clamp, bound test or element) read from the global directly: 52 at each placement and use, 53 after
-// the player with the bound test direct (the direct read merges with the local, which then ranks last, EDI; first takes EDX
-// as retail, third ESI); the outputs as one `long tags[2]` initialised to NONE 8; first or third bound to a `long &` over a
-// plain local 8/8 (all the same code as main).
+/* two tags of the player's representation (its +0xb4 one and its third-person one), from the clamped,
+   multiplayer-remapped representation index; NONE when the index is out of range */
 // @retail 0x14f040
 void player_get_representation(long player_index, long *field_b4, long *third_person)
 {
+	long index;
+	s_player *player = player_get(player_index);
 	long first = NONE;
 	long third = NONE;
-	s_player *player = player_get(player_index);
-	s_globals_representations_view *globals = (s_globals_representations_view *)g_4e034c;
-	long index;
 
 	if (player->appearance.representation_index < 0)
 	{
@@ -1314,10 +1024,9 @@ void player_get_representation(long player_index, long *field_b4, long *third_pe
 	else
 	{
 		index = player->appearance.representation_index;
-		long maximum = globals->representation_count - 1;
-		if (index > maximum)
+		if (index > ((s_globals_representations_view *)g_4e034c)->representation_count - 1)
 		{
-			index = maximum;
+			index = ((s_globals_representations_view *)g_4e034c)->representation_count - 1;
 		}
 	}
 
@@ -1333,9 +1042,9 @@ void player_get_representation(long player_index, long *field_b4, long *third_pe
 		}
 	}
 
-	if (index >= 0 && index < globals->representation_count)
+	if (index >= 0 && index < ((s_globals_representations_view *)g_4e034c)->representation_count)
 	{
-		s_player_representation *representation = &globals->representations[index];
+		s_player_representation *representation = &((s_globals_representations_view *)g_4e034c)->representations[index];
 
 		first = representation->field_b4;
 		third = representation->third_person;
@@ -1520,212 +1229,6 @@ static inline s_players_globals *players_globals_14f2e0()
 
 /* gives a player its unit (the unit kept for it, the unit waiting to be
    reused, or a new unit at a starting location) and resets its spawn state */
-// score 5 (was 5): the NONE outputs are materialised with `or eax, 0xffffffff` as retail has,
-// the 0x198 field is cleared with a memset and the flag clear follows the zero store as in retail.
-// What still differs: retail tests the mode before the outputs are materialised, ours materialises
-// them first (the body reached 5 from 46 in MiniMax C's 11-11 round, below).
-// MiniMax E (11-11): no new form, no lower score (46): the timer-memset form reaches 43, under the
-// bar to keep, and the two NONE outputs are still written with a five-byte move where retail's
-// materialisation is three bytes long.
-// MiniMax H (11-11): the only real difference is the -1 constant's form (`or eax,0xffffffff` in retail,
-// `mov eax,0xffffffff` in ours), which MSVC only shortens where the flags are dead, and the two bytes this
-// costs shift every later address; the permuter (87 variants in 913 s) found no variant below the baseline in
-// either the reduced or the full image; no lower score.
-// Earlier at 46 (was 46): the NONE outputs are materialised with `mov eax, 0xffffffff` where retail
-// uses `or eax, 0xffffffff` (two bytes shorter, so every later stack address differs), and the
-// zero/flag store schedule differs; the success BL agrees. Round 29 (lane G): with the two
-// outputs declared and assigned separately and the timers cleared with a memset the score is 43,
-// but the constant stays a mov in every form tried (a struct of the two outputs, one and two
-// declarations, chained and separate assignments, ~0 and -1 spellings), so the gain is under the
-// keep threshold and the original body is restored.
-// MiniMax C (11-11): the two output locals are declared in the enclosing block (their stack homes
-// are unchanged) and the mode test is a nested if, so the sentinel is materialised with
-// `or eax, 0xffffffff` as in retail, and the 0x198 field is cleared with a memset, which puts the
-// flag clear after the zero store. What still differs: the order of the mode test and the output
-// materialisation (four instructions) and nothing else. Moving the two declarations into the mode
-// block puts the materialisation where retail has it, but the build then emits the five-byte
-// `mov eax, 0xffffffff` (43 at 1031 bytes), and the same happens with unsigned outputs, `~0`, a
-// copy from the first output, a goto restructure and a spelled-out constant; this round also tried
-// the two tests merged into one condition, the outputs declared at function scope (275), the outputs
-// declared without an initialiser and assigned inside the mode block, the sentinel as a long literal
-// and as 0xffffffff, and the outputs typed int with the address cast at the call - every one of them
-// gives the same five-byte `mov eax, 0xffffffff` (43); a permuter run over
-// the function was stopped by the harness's time limit before it reported a candidate.
-// MiniMax R (11-10): no new form, no lower score (46); the sentinel is still materialised with the five-byte
-// `mov eax, 0xffffffff`, the two outputs take the opposite stack slots and their stores the opposite order; the
-// outputs declared in the other order give 48, a named sentinel local and the second output copied from the first 46.
-// MiniMax S (11-09): no new form, no lower score (46); the NONE outputs are still materialised with
-// `mov eax, 0xffffffff` where retail uses `or eax, 0xffffffff`, and the zero/flag store schedule
-// still differs.
-// MiniMax I (11-08): no new form, no lower score (46): the two NONE outputs are materialised with
-// `mov eax, 0xffffffff` where retail uses `or eax, 0xffffffff`, and the tail's zero and flag stores are
-// scheduled with the byte clear first where retail zeroes the dword first. A full-build comparison puts
-// these two sites as the only differences from retail (the two bytes of the constant form are the whole
-// length difference), and one-file models show that both are this context's scheduler choice: in
-// isolation the sentinel comes out as `or eax, 0xffffffff` and the byte clear comes first whatever order
-// the statements are written in. Fixing one site alone is a three-point gain, under the keep threshold.
-// MiniMax C (11-04): no new form, no lower score; 0xffffffff literals, int outputs, a chained second output and reordered or chained tail clears all stay at 46 (the outputs declared outside the branch give 268).
-// Earlier: NONE materialization and the zero/flag store schedule differ; success BL agrees.
-// Round 39: joint/dependent output initialization 75/75; chained word/flag clears 75/75;
-// result before/after the final reset 60/75; after field_198/before the user tests 46/46;
-// early result with chained NONE 48; with chained words/flags or flags first 46/46/46;
-// shared field zero 46; word clears from field_198 58. Kept before the user tests; plain 46.
-// Shared direction helper for reuse/create/both 251/201/276; creation/colors/both entry scopes
-// 152/114/152; native/byte success 174/177; sentinel clears 114;
-// representation inline/out-of-line declarations 114/114.
-// Earlier: BLOCKED-BY 0x152bf0, whose retail body takes the loadout in eax and the unit in
-// esi (ours ecx/eax): without that call the unit takes retail's esi (diagnostic). `result = true`
-// before the user-index calls gives retail's bl result but 147 (one-line shift); at the tail start
-// 147; globals and reuse flag declared before the guard 114; chained NONE outputs 116; unit index
-// initialised NONE 114.
-// Round 199: actual reusable-unit query pointer through admission/fallback; conditional/guarded
-// acquisition, direct global observations and early final success:
-// 170/163/203/232/198/191/206/235. All restored; the pointer lifetime changes the frame and does
-// not fix the protected spawned-unit convention.
-// Round 22 (lane 10): only two real differences are left. The 0x198 field is the player's two
-// short timers (src/unknown_152000.cpp's view); clearing them with memset gives retail's tail
-// order exactly (43; not kept, a 3-point gain). The other is the NONE outputs' constant: ours
-// `mov eax, 0xffffffff`, retail `or eax, -1` (2 bytes, so every later address is flagged). One-file
-// LTCG screens: our build compares the mode byte through AL, and a partial AL write makes the
-// constant a mov (a dword compare or no mode test gives `or`). With the memset: globals read at the
-// top 290, chained outputs 45, outputs swapped 45, result declared first 43, kept-unit result before
-// its call 43. Screened, all `mov`: one-declaration/separate/chained outputs, nested result test,
-// mode-first or negated tests, long/char mode locals, byte-typed mode, a mode predicate, unit
-// initialised NONE, reused flag first, location declared first, long location, swapped bit arms.
-// Round 47: with the timers' memset the only real difference left is that `mov eax, -1` (masked
-// diff one line, 43). Ours loads the mode byte into AL at the join before folding it into
-// `cmp byte [edx+0xc], 4`, so the next -1 is a mov; any word/dword compare, or no mode test,
-// gives `or`. Real trials: outputs declared and set at the top 275; set just before the test
-// 268; declared at the top, set in the block 46; timers' memset 43; nested result and mode tests
-// 46. Diagnostics: 0xb8540 (a stub) replaced by a matched call 244 / removed 259, both still mov.
-// Compile-only screens, all mov: byte cast, nested, negated, De Morgan, named bool, long cast,
-// swapped operands, mode local, `result == false`, unit/result declaration order, unit NONE,
-// options pointer local, kept index cleared after its test, hidden-bit local, result set before
-// 0x14cad0; bitfield/unsigned/char mode fields in a small model.
-// Round 34 (m3 lane 2, fast with 0x14cdd0 and its callees in the image): timers cleared by memset 43; with
-// the two NONE outputs in one declaration 43; outputs declared the other way round 45; `if (result) goto
-// done;` before a separate mode test 192 (1041 bytes); `!(mode == 4)` 43. Compile-only: the mode read as a
-// masked word or dword, or as an unsigned byte against `(byte)4`, still narrows to the byte compare and mov.
-// 0xb8540 is still an empty stub here (its retail body makes calls).
-// Round 254: Provider-owned representation defaults: caller tag/third/both initializer elision
-// 241/241/251; with complete timer clear 241/241/251; both elisions with native result byte,
-// without/with timer clear 241/241. Original sentinel initializers, bool result, clears and body
-// restored; NONE materialization and timer/flag scheduling remain.
-// Round 59 (m3 lane 10; fast, then compile-only, which also gives the mov): two real causes only, the mov and the
-// tail store order; everything else in the 46 is the 2-byte address shift. The kept-unit flag as long / NONE-based /
-// dword / a second bool 46 each (the flag's test is not the partial write); no flag, a goto past the block 182 (1035
-// bytes, still mov); `long result` 108 (1030); mode test first 270. Diagnostics: two mode tests show `mov al, [edx+0xc]`
-// 255; a dword compare 4 at retail's length (`or`, only the compare and the tail differ); word 44. Compile-only, all
-// `cmp byte` + mov: masked dword/word, byte cast, byte index, `!(==)`, short and long casts, char constant, dword shift,
-// `(== 4) == false`, ternary, inline predicates, empty if with else-if or else, options local, mode local, named bool,
-// outputs declared outside or swapped or chained, const local, pointer or reference to the field, unsigned against 4u.
-// A test on the same pointer ahead of the mode test (another field, or the state) keeps the pointer live: `cmp [eax+0xc], 4`
-// then `or eax, -1` compile-only, but retail's pointer is EDX with no such test, so the byte temp avoids AL for another reason.
-// Round 93: separate output library fills 46; fills/existing positive/negated mode predicates/NONE|result outputs,
-// each with the timer memset, 43/43/43/43; unified output fill with the timer memset 71; XOR/subtraction mode
-// predicates with the timer memset 244/244 (subtraction reaches `or` but adds full-width work). NOT kept: the
-// 3-point timer-only gain and the grouped output workspace. Original body restored.
-// Round 46 (m3 lane 2, fast; control 46): reused flag declared before the outputs 59; `!(result || mode == 4)` 46;
-// result declared after unit_index 46; one options pointer local for the state/mode/state tests 228 (1046 bytes);
-// the two word clears before the flag clears 46 (the flag `and` still leads). The constant stays `mov eax, -1`.
-// Round 53: forward goto and label ahead of the NONE outputs 46 (mov stays, so a block label is not the cause);
-// the spawn block as do/while(false) 382 (1146 bytes, mov stays); `unit_index = NONE` after 0xb8540 46; that with the
-// unit initialised NONE 46; kept-unit success as a goto to the tail with no result test 182 (1035 bytes); `if (result)
-// {} else if (mode != 4)` 46. Retail scan: matched `mov reg, -1` after a folded byte test takes the register of the
-// byte temp (0x240300 ECX, 0xc5eb0 EAX, 0x2413c0 ECX), so retail's temp here avoids AL though its pointer is EDX.
-// Y571: Separate native word library clears, alias-safe up copy and color transfer, seven
-// subsets 46/94/149/94/149/169/169; complete graph with field_198 library clear 169.
-// Original copies, clears and full body restored; NONE materialization and final zero/flag order remain.
-// F369: Complete kept-unit failure ownership at all edges/state phase/admitted unit/full state
-// admission: 69/46/46/46; each with complete timer clear 66/43/43/43. NOT kept: no
-// byte match; the three-point clear is below the bar. Original body and observations restored.
-// B413: Kept-unit existence/admission result predicates, then the native two-short timer
-// model in all combinations, and the complete timer memset: 278/258/280/91/287/267/287/280.
-// Exact-only result-then-test forms and the timer model restored; NONE and tail scheduling remain.
-// P316: Final-success byte/signed-byte/short/unsigned-short domains on the retained
-// success graph: 108 each; with complete timer clear 105 each, frame 0x11c versus 0x118.
-// NOT kept: all regress and enlarge the frame. Original Boolean full body restored;
-// NONE materialization and timer/flag scheduling remain.
-// N355: Actual reuse admission result producers, original/complete timer clear:
-// 86/231/231/227/83/232/232/228. NOT kept: no exact match from the tested structural forms.
-// Complete original executable source restored; NONE materialization and timer/flag scheduling remain.
-// F375: Loaded byte/signed-byte/short/long, then fallback-needed bool/byte/short/long:
-// 46/46/105/103/110/110/108/109. NOT kept: no match; original body restored.
-// NONE materialization and native timer/flag scheduling still differ.
-// N364: All three user-notification indices held through their own guards/calls,
-// short/long/const-short/const-long, without/with complete timers: 46/87/46/87/86/98/86/98.
-// NOT kept: no equality; original observations, timer stores and complete body restored.
-// NONE materialization and tail zero/flag scheduling remain.
-// P349: Complete representation/spawn/player/global same-size lexical home orders:
-// 46/46/46/46/46/46/46/46. NOT kept: no byte equality; original executable source restored.
-// AC548: Separate retained/spawned handles, mutable/immutable and entry/phase declaration, then complete timer clear
-// 46/46/46/46/43/43/43/43. NOT kept: no qualifying supported gain or byte match.
-// Native NONE producer and timer/flag schedule remain. Original complete body restored.
-// Round 78 (m3 lane 1, fast; control 46): on the timer memset (the 0x198 field typed as two short timers, 43):
-// `tag_index == NONE` tested first 47; `return result` at the two failure exits in place of the gotos 273 (1018
-// bytes); one `facing` for both arms 54; const location index 43; one scenario pointer for the spawn block 216
-// (1036 bytes); full builds of earlier compile-only screens: swapped bit arms 122 (1035), result before 0x14cad0
-// 43. Permuter on the memset form (600 s): 905 s opening build, 14 tries, nothing below its own baseline.
-// Round 70 (m3 lane 13, fast): with the timers' memset (43 this round), the kept-unit NONE test merged into the state
-// test 48; the kept unit in its own block-scope local 43 (46 without the memset); that with the spawned unit declared in
-// the spawn block 43; that with the reuse flag declared beside the result 81. Diagnostics: in one-file models the -1
-// after a folded byte compare is `or` only when the byte temp avoids AL, and any call on a path into the mode test's
-// block gives AL and `mov`; a dword or word compare, or a second test on the same pointer, gives `or`; /G5 and /G7
-// change nothing. The real 0xb8540 body in place of its stub still gives `mov` (1029 bytes, 219); 0xb8540's call
-// replaced by 0xb8b70 puts the reloaded options pointer in EAX and gives `or eax, -1` (234), by 0xb7290 EDX and `mov` (244).
-// Round 65 (m3 lane 15, fast; control 46): the tail clears in five other source orders: the two words ahead of the
-// flags 46; the words first, then the 0x198 field and the flags 48; the two flags exchanged 46; the flags ahead of
-// the 0x198 field 46; flag 10 after the words 46. Our build emits the flags' `and` ahead of the zero register in
-// every order (retail: zero, the 0x198 store, then the `and`), so the order of the plain stores is not the cause.
-// Round 71 (m3 lane 15, fast on the effect-timers base: the 0x198 field as `short effect_timers[2]` cleared by memset,
-// re-measured 43 with only the `mov eax, -1` left): the bit-2 test's arms the other way round 122 (1035 bytes); one
-// options pointer local for the state-1 and mode tests 278 (1033; it gives `or eax, -1`, because the pointer is kept on
-// the stack and reloaded into EAX for the compare, where retail loads it fresh into EDX); `if (unit != NONE && bit2)
-// 0xb8540 else if (unit != NONE) {...}` 43 (same code); `result == false` 43 (same code; its first fast measurement,
-// earlier only compile-only); an options pointer for the mode
-// test and the later state-2 test 284 (1061). Diagnostics (reverted): an opaque store, or a direct write of g_4e8c20, in
-// the 0xb8540 stub leaves this at 46. Compile-only (/GL-) gives `mov` for every form that keeps the byte compare, even
-// with the state-1 block compiled out, so it cannot screen this. Hypothesis: the choice follows the byte temp's
-// register (matched 0xc5eb0 has `mov` after the same folded compare though its last EAX write is a full `shr eax`).
-// Round 116 (m3 lane 12, fast; control 5): re-measured the outputs declared in the mode block 43 (1031 bytes; `mov eax,
-// 0xffffffff` after the folded `cmp byte [edx+0xc], 4`); an inline helper that sets both outputs to NONE and then calls
-// player_get_representation, called in the mode block, 43 (same code as that form). A scan of every game function in
-// retail for a folded byte cmp/test, a jump, then a -1 finds seven sites (this one, 0x84f30 and 0x850c0 `mov`, 0x1070d0
-// `or`, 0x165f16 `or ecx`, 0x226a60 `or`, 0x2413c0 `mov ecx`); the two matched `or` sites (0x1070d0, 0x226a60) follow
-// loop or arithmetic code with no call into the test, so no matched function shows this one's idiom. 0xb8540 (the call on that path) stays a stub: enabling its draft loses 23 matched
-// functions (src/unknown_0b8540.cpp). No untried natural form found that changes this code.
-// M3 lane 11 r97 (fast; control 5 with the outputs ahead of the mode test, 43 at 1031 bytes with them inside the mode
-// block): a scan of every game function in retail finds 2875 `or reg, -1` against 100 `mov reg, 0xffffffff`; the mov
-// form appears only where an 8- or 16-bit value was last written to that register (a byte or word load, `setcc`, or the
-// temp of a byte compare folded into `cmp byte [mem], imm`). Of the 18 `or` sites that follow a byte compare, every one
-// but this has the register visibly in use across the compare or compares against a register, so retail has EAX
-// occupied at this mode test by something that leaves no instruction. On the inside-the-block form: the mode through a
-// bit-field view (long, dword, char or byte, 8 bits wide) 43 each; through a forceinline getter returning long, with no
-// argument or a pointer argument 43/43; compared as an enum value 43; `mode - 4` 244 (1032 bytes); the mode tested ahead
-// of the result in one condition 270 (1049 bytes), as the outer `if` 270. All `mov`. Output addresses evaluated ahead
-// of the test: a forceinline helper taking both output pointers that holds the mode test, the NONE stores and the
-// 0x14f040 call 43; a pointer local to the third-person output taken ahead of the test and used for its store and the
-// call 43 (both fold to the inside-the-block code, `mov`).
-// M3 lane 8 r167 (fast; control 5, the outputs moved into the mode block 43 at 1031 bytes, `mov eax, 0xffffffff`): on
-// that form the kept unit in its own state-block local with the spawned unit declared in the mode block 43; the reuse flag
-// declared ahead of the outputs at the top of the mode block 56; `long unit_index` declared ahead of the result 43; the
-// reuse flag declared beside the result at the function top 81; on the current body the kept unit in its own state-block
-// local 5 (same code). The two failure exits as `return false` 273 (1018 bytes, the round 78 form again).
-// Round 122 (m3 lane 16, fast; control: the outputs declared in the mode block 43 at 1031 bytes, `mov eax, 0xffffffff`): on
-// that control the mode test held in a named bool 43, a game-options pointer local for the mode test only 43, `(byte)` on
-// the mode 43, `(long)mode != 4L` 43 (each the same code), the outputs declared third_person first 45. A 1800 s fast
-// annealing permuter run on the current body (seed 122): 77 tries, none below 5. Body unchanged.
-// M3 lane 12 r131 (fast; control: the outputs declared in the mode block 43 at 1031 bytes): on that control the kept-unit NONE
-// test as an empty `if (unit_index == NONE) {} else` 43; `bool result` declared after `unit_index` 43; the outputs declared bare at
-// the top of the mode block, set and passed in a nested block 43; a const player pointer 43 (each the same code: the folded byte
-// compare keeps AL as its temp, so the -1 stays `mov eax, 0xffffffff`).
-// M3 lane 15 r94 (fast with 0xa9440 and 0x14d3a0, both MATCH; control 5): the outputs in the mode block with the mode read
-// through a forceinline accessor returning the options pointer 43; the mode as a reference-bound `char const &` local, in the
-// mode block 43 and ahead of it 5; the outputs declared in the mode block and set in a block of their own 43; re-measured:
-// the second output initialised from the first 5 (each the same code as its base). Code-changing, all worse: the kept-unit
-// block as a forceinline helper returning success 248 (1034 B), with the outputs in the mode block 250 (1036 B); the
-// second and third user-index tests merged into one 41 (1020 B); the reuse arm reading the unit through the `globals` local
-// throughout 225 (1019 B); the profile clamp as `profile_index >= starting_profile_count` 24 (1030 B).
 // @retail 0x14f2e0
 bool __stdcall function_14f2e0(long player_index)
 {
@@ -1764,128 +1267,131 @@ bool __stdcall function_14f2e0(long player_index)
 
 	if (!result)
 	{
-		long tag_index = NONE;
-		long third_person = NONE;
-
-		if (g_4e6948->mode != 4)
+		if (g_4e6948->mode == 4)
 		{
+			result = true;
+		}
+		else
+		{
+			long tag_index = NONE;
+			long third_person = NONE;
+
 			player_get_representation(player_index, &tag_index, &third_person);
 			short location_index = (short)function_14ef00(player_index, tag_index, true, false);
-			if (location_index == NONE || tag_index == NONE)
+			if (location_index != NONE && tag_index != NONE)
 			{
-				goto done;
-			}
+				s_players_globals *globals = players_globals_14f2e0();
+				bool reused = false;
 
-			s_players_globals *globals = players_globals_14f2e0();
-			bool reused = false;
-
-			if (globals->unknownac != NONE && function_badc0(globals->unknownac, 3))
-			{
-				s_scenario_spawn_view_14f2e0 *scenario = (s_scenario_spawn_view_14f2e0 *)g_4e0350;
-				s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
-				point3f position;
-				real facing;
-				vector3f forward;
-
-				marker_record_get_position_and_angle(location, &position, &facing);
-				forward.i = (real)cos(facing);
-				forward.j = (real)sin(facing);
-				forward.k = 0.0f;
-				function_b75a0(players_globals_14f2e0()->unknownac, &position, &forward, g_4687b0, NULL, false);
-				globals = players_globals_14f2e0();
-				function_b9c60(globals->unknownac, false);
-				function_b7290(globals->unknownac);
-				unit_index = players_globals_14f2e0()->unknownac;
-				players_globals_14f2e0()->unknownac = NONE;
-				reused = true;
-			}
-			else
-			{
-				s_scenario_spawn_view_14f2e0 *scenario = (s_scenario_spawn_view_14f2e0 *)g_4e0350;
-				s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
-				s_object_creation_14f2e0 creation;
-				real facing;
-				color3f colors[4];
-
-				function_b7930(&creation, tag_index, NONE, NULL);
-				creation.field_0c = third_person;
-				marker_record_get_position_and_angle(location, &creation.position, &facing);
-				creation.forward.i = (real)cos(facing);
-				creation.forward.j = (real)sin(facing);
-				creation.forward.k = 0.0f;
-				creation.up = *g_4687b0;
-				creation.player_index = player_index;
-				creation.team_index = player->team_index;
-				creation.field_a8 = *(dword *)((byte *)player + 0x89);
-				if (function_15f330(&player->appearance, player->team_index, colors))
+				if (globals->unknownac != NONE && function_badc0(globals->unknownac, 3))
 				{
-					creation.change_color_mask |= 0xf;
-					memcpy(creation.colors, colors, sizeof(colors));
+					s_scenario_spawn_view_14f2e0 *scenario = (s_scenario_spawn_view_14f2e0 *)g_4e0350;
+					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
+					point3f position;
+					real facing;
+					vector3f forward;
+
+					marker_record_get_position_and_angle(location, &position, &facing);
+					forward.i = (real)cos(facing);
+					forward.j = (real)sin(facing);
+					forward.k = 0.0f;
+					function_b75a0(players_globals_14f2e0()->unknownac, &position, &forward, g_4687b0, NULL, false);
+					globals = players_globals_14f2e0();
+					function_b9c60(globals->unknownac, false);
+					function_b7290(globals->unknownac);
+					unit_index = players_globals_14f2e0()->unknownac;
+					players_globals_14f2e0()->unknownac = NONE;
+					reused = true;
 				}
-				unit_index = function_b7b40(&creation);
-			}
-
-			if (unit_index == NONE)
-			{
-				goto done;
-			}
-			function_14cad0(player_index, unit_index);
-			function_a7870(unit_index);
-			function_a7a30(unit_index, 0x400);
-			if (g_4e6948->state == 2)
-			{
-				function_15e970(unit_index);
-			}
-			else if (!reused)
-			{
-				s_scenario_spawn_view_14f2e0 *scenario = (s_scenario_spawn_view_14f2e0 *)g_4e0350;
-				bool initial = !TEST_FIELD_BIT(player->flag3);
-				long profile_index = initial ? 1 : 0;
-				bool loaded = false;
-
-				if (profile_index > scenario->starting_profile_count - 1)
+				else
 				{
-					profile_index = scenario->starting_profile_count - 1;
-				}
-				if (!initial && (scenario->flags12 & 0x20))
-				{
-					s_tail_traits *loadout = function_1529a0(player_index);
-					if (loadout)
+					s_scenario_spawn_view_14f2e0 *scenario = (s_scenario_spawn_view_14f2e0 *)g_4e0350;
+					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
+					s_object_creation_14f2e0 creation;
+					real facing;
+					color3f colors[4];
+
+					function_b7930(&creation, tag_index, NONE, NULL);
+					creation.field_0c = third_person;
+					marker_record_get_position_and_angle(location, &creation.position, &facing);
+					creation.forward.i = (real)cos(facing);
+					creation.forward.j = (real)sin(facing);
+					creation.forward.k = 0.0f;
+					creation.up = *g_4687b0;
+					creation.player_index = player_index;
+					creation.team_index = player->team_index;
+					creation.field_a8 = *(dword *)((byte *)player + 0x89);
+					if (function_15f330(&player->appearance, player->team_index, colors))
 					{
-						loaded = function_152bf0((byte const *)loadout, unit_index);
+						creation.change_color_mask |= 0xf;
+						memcpy(creation.colors, colors, sizeof(colors));
 					}
+					unit_index = function_b7b40(&creation);
 				}
-				if (!loaded && profile_index >= 0 && profile_index < scenario->starting_profile_count)
+
+				if (unit_index != NONE)
 				{
-					function_cce00(unit_index, (short)profile_index, true, initial);
+					function_14cad0(player_index, unit_index);
+					function_a7870(unit_index);
+					function_a7a30(unit_index, 0x400);
+					if (g_4e6948->state == 2)
+					{
+						function_15e970(unit_index);
+					}
+					else if (!reused)
+					{
+						s_scenario_spawn_view_14f2e0 *scenario = (s_scenario_spawn_view_14f2e0 *)g_4e0350;
+						bool initial = !TEST_FIELD_BIT(player->flag3);
+						long profile_index = initial ? 1 : 0;
+						bool loaded = false;
+
+						if (profile_index > scenario->starting_profile_count - 1)
+						{
+							profile_index = scenario->starting_profile_count - 1;
+						}
+						if (!initial && (scenario->flags12 & 0x20))
+						{
+							s_tail_traits *loadout = function_1529a0(player_index);
+							if (loadout)
+							{
+								loaded = function_152bf0((byte const *)loadout, unit_index);
+							}
+						}
+						if (!loaded && profile_index >= 0 && profile_index < scenario->starting_profile_count)
+						{
+							function_cce00(unit_index, (short)profile_index, true, initial);
+						}
+					}
+					result = true;
 				}
 			}
 		}
 	}
 
-	memset(&player->field_198, 0, sizeof(player->field_198));
-	player->flag9 = false;
-	player->flag10 = false;
-	player->field_17c = 0;
-	player->field_17e = 0;
-	result = true;
-	if (player->user_index != NONE)
+	if (result)
 	{
-		motion_sensor_reset(player->user_index);
+		memset(&player->field_198, 0, sizeof(player->field_198));
+		player->flag9 = false;
+		player->flag10 = false;
+		player->field_17c = 0;
+		player->field_17e = 0;
+		if (player->user_index != NONE)
+		{
+			motion_sensor_reset(player->user_index);
+		}
+		player->field_194 = g_510c54->field_2_3;
+		if (player->user_index != NONE)
+		{
+			function_153b80(player->user_index);
+		}
+		if (player->user_index != NONE)
+		{
+			function_16f4b0(&g_4e9bd4[player->user_index]);
+		}
+		function_152340();
+		player->flag3 = false;
 	}
-	player->field_194 = g_510c54->field_2_3;
-	if (player->user_index != NONE)
-	{
-		function_153b80(player->user_index);
-	}
-	if (player->user_index != NONE)
-	{
-		function_16f4b0(&g_4e9bd4[player->user_index]);
-	}
-	function_152340();
-	player->flag3 = false;
 
-done:
 	return result;
 }
 
@@ -2567,7 +2073,9 @@ void __stdcall function_14c090(long index, bool reuse, s_player_creation_record 
 
 
 #include "unit_requests.h"
+#include "object_tag_definitions.h"
 #include <math.h>
+#include "unknown_11cc90.h"
 struct s_target_candidate;
 bool function_151c10(long, s_target_candidate *);
 bool function_151c90(long, s_target_candidate *);
@@ -2613,6 +2121,14 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
+// MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
+// MiniMax H (11-20): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and 0xccd20 and the first 0x151b80 call are still expanded here.
+// MiniMax S (11-20): no new form, no lower score (701): the frame is 0x4c against retail's 0x74, so retail's larger set of locals is missing and the actions, the flags word and the request copies sit at other offsets.
+// score 703 (was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
+// MiniMax C (11-19): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74 and this build
+// still expands the 0xccd20 call and the first 0x151b80 call that retail keeps out of line; both callees live in
+// files this lane may not edit, so the body stands.
+// MiniMax A (11-19): no new form, no lower score (701): retail still calls 0x151b80 where this build inlines it, the frame is still 0x4c against retail's 0x74, and the loop's index scratch is still in EBX where retail keeps it in ESI; the body is unchanged. BLOCKED-BY 0x151b80's inlining decision in src/unknown_1502e0.cpp.
 // MiniMax R run 92 (11-17): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and
 // this build still expands the 0xccd20 call and the first 0x151b80 call that retail keeps out of line; both callees
 // live in files this lane may not edit.
@@ -2640,7 +2156,9 @@ static __forceinline long player_round_ticks(real value)
 // MiniMax G (11-18): no new form, no lower score (701): the length agrees (2740 bytes) but the frame is still 0x4c against retail's 0x74, our
 // link-time inlining still expands the 0x151b80 and 0xccd20 calls that retail keeps out of line, and retail's two request homes are still one
 // here; the definitions of those callees sit in files this lane may not edit.
-// score 701 (was 701): frame 0x4c versus retail 0x74 and selective call expansion remain.
+// MiniMax H (11-18): no new form, no lower score (701): the length agrees (2740 bytes), but the frame is still 0x4c
+// against retail's 0x74, our link-time inlining still expands the 0x151b80 and 0xccd20 calls that retail keeps out
+// of line, and retail's two separate request homes are still one here; those callees sit in other files.
 // MiniMax S (11-10): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, the first 0x151b80 call is still expanded here, and retail's two separate request homes are still one here.
 // MiniMax H (11-06): no new form, no lower score - retail's frame is 0x74 with two separate request homes and
 // its first 0x151b80 stays a call, while ours has one request home and LTCG expands that call into the body;
@@ -2784,13 +2302,153 @@ static __forceinline long player_round_ticks(real value)
 // still inlines 0xccd20 and the first 0x151b80 call where retail calls them; both callees live in other files. The
 // activity tail spelled as a clamp gives 700 (retail's exact compare and cmovg, a gain of one), the clamp alone gives
 // 702 at 2741 bytes, and the activity words as `|` of shifted bools give 714 at 2743 bytes, so none of them is kept.
-// score 701 (was 701): unchanged this round: the frame is still 0x4c against retail's 0x74, and this build inlines
+// Earlier at 701 (was 701): unchanged that round: the frame is still 0x4c against retail's 0x74, and this build inlines
 // 0xccd20 and the first 0x151b80 call where retail calls them.
 // MiniMax E (11-17): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74; the permuter's best variant (700) used a flag set by one test and read by the next, a comparison written as `!= 0` and an argument swap, all ruled out.
-// score 701 (was 701): unchanged this round: the frame is 0x4c against retail's 0x74, and 0xccd20 and the first
+// Earlier at 701 (was 701): unchanged that round: the frame is 0x4c against retail's 0x74, and 0xccd20 and the first
 // 0x151b80 call are still expanded here where retail calls them; both callees live in other files.
 // MiniMax I (11-17): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and this
 // build still expands 0xccd20 and the first 0x151b80 call where retail calls them; both callees live in other files.
+// M3 lane 4 r215 (fast, control 701; aligned/masked = difflib-aligned exact/register-masked counts, control 450/166): BLOCKED-BY
+// 0x151b80 (unmatched, 17; its file is another lane's this round). Retail passes constants at both 0x151b80 calls (`xor cl, cl`,
+// `mov cl, 1`) and expands neither; ours expands the first. Diagnostic, not kept (a local holding a constant): the first call's
+// false through a named bool with each request declared in its own block gives 676 at 2735 B, frame 0x6c (retail 0x74), aligned
+// 421, masked 151, and exactly retail's 33 calls; what is left there: the candidate `input + 0x28` held in ESI where retail
+// recomputes it at each call and keeps the 0xfffd mask in ESI, EBX pushed late, the scaled unit index not kept in EBX.
+// A noinline redeclaration of 0x151b80/0xccd20 in this file changes nothing (701: LTCG ignores it). Trials: each request
+// in its own block 804 (2842 B; listed); with the 0x80 test as its own block around the `||` 804 (still expanded); with the
+// candidate written as `input + 0x28` at each of its four uses 810; the 0x80 block's `a || b` in a named bool 701 (same
+// code, still expanded), with the block requests 804.
+// M3 lane 5 r211 (fast with 0x151b80, 0x151aa0, 0x151940; control 701). Lead for the flag decision (diagnostic, not kept):
+// 0x151b80's file built /Ob1 keeps both 0x151b80 calls out of line, and 0xccd20 then stays a call too (our 33 calls are
+// retail's 33): 775 at 2636 B; with each request in its own block 676 (2735 B, frame 0x6c), with the candidate written
+// as `input + 0x28` at each call as well 698 (2742 B). 0x151b80 itself differs from retail only by an ESI/EDI swap, so
+// its own form is not what keeps retail from expanding it. Source trials on main: the `0x151aa0 || 0x151b80` pair
+// through a forceinline wrapper taking `primary` 701 (same code: the constant still reaches the inliner); the six flag
+// sets through the file's SET_FLAG(..., true) 701 (same code); only the 0x16 request in its own block 804 (2842 B); the
+// flag sets through the `player` pointer fetched at entry 807 (2643 B).
+// M3 lane 11 r124 (fast, control 701): the last request site (zero the request, type 0x16, send) is the existing no-argument
+// request function 0xe68c0 written out, and retail's second request home (+0x64) is that function's own local expanded here; the
+// function already calls 0xe68c0 at three other places. `function_e68c0(0x16, unit_index)` there 727 at 2696 B (frame 0x4c): this
+// build keeps it a call where retail expands it, BLOCKED-BY 0xe68c0 (a contributor's /Ob1 file, a build-flag question, with
+// 0x151b80 and 0xccd20 as before). With that call: the 0x1b request declared in its own block 727 (same code); the decay read
+// from the settings at each use 735 (2703 B, frame 0x54: eight more bytes, so retail's 0x74 is this frame plus the expanded
+// request); the tick scale read at each use as well 736 (2702 B). Diagnostic, reverted at once: a file-local inline copy of 0xe68c0
+// at the last site 804 at 2842 B, frame 0x6c, the same instructions as two function-scope requests (the listed 804), and the first
+// 0x151b80 call is still expanded, so that expansion does not follow from the caller's size.
+// M3 lane 1 r133 (fast with 0x151b80, 0x151aa0, 0x151940, 0x14f2e0, 0x14e970; control 701; aligned = difflib count of equal
+// rows with registers masked, 552 at the control). Retail evidence at the six flag sets: `or byte ptr [eax + edi + 2], N`
+// is followed by `add eax, edi` (the player pointer formed, unused at the four 0x10 sets), and at the two 0x20 sets the
+// expanded 0x1520f0 body reads the user index through that pointer (`mov ax, [eax + 0x28]`) with no second load of the
+// pool's data. Ours forms a dead `lea eax, [.. + edi + 2]` and reloads the data for the view clear. Not kept (no gain in
+// the count while the frame and the expansions stand): each flag set through a named player pointer in its own block
+// (`s_player *flagged = player_get(player_index); flagged->flags_word |= N;`) 702 (2732 B; retail's `or`/`add` pairs at
+// the four 0x10 sets; aligned 552); that with the view-clear helper taking the pointer at the 0x20 sets 701 (2720 B: no
+// reload, as retail, but the view lookup then reads +0xa2 ahead of forming the view address as 0x1520f0 itself does;
+// aligned 531); that with the candidate written `input + 0x28` at each call 705 (2722 B, aligned 556, the closest
+// opening so far); the function-scope `player` reassigned at each set 725 (2746 B); the candidate at each call alone
+// 708 (2742 B, re-measure, aligned 554). With those forms ours is 18 to 20 bytes short of retail, so the present equal
+// length hides that many bytes owed to the blockers (0x151b80 and 0xccd20 expanded here, 0xe68c0 not). Left in the
+// opening on the 705 form: retail keeps the unit's scaled index in EBX (pushed at entry, stored to its own home) and the
+// 0xfffd mask in ESI; ours keeps the mask in EBX. BLOCKED-BY 0x151b80, 0xccd20 and 0xe68c0 as before.
+// M3 lane 2 r117 (fast with 0x151b80, 0x151aa0, 0x151940, 0x14f2e0, 0x14e970; control 701, aligned 708,
+// register-masked 270): `idle = rest = 0;` in the negative arm 701 (same code); one function-scope `weapon` for the
+// 0x60 block and the read after it 701 (same code); the parent and the seat tested on the fields with both locals read
+// inside the block 701 (aligned 694); the +0x214 read of the two-slot arm through `current` 703 (2736 B); the latch's
+// node stored ahead of its target 702 (2741 B). `inline` on 0xe4050's definition (diagnostic, full check) leaves this
+// function unchanged. BLOCKED-BY 0x151b80, 0xccd20 and 0xe68c0 as before.
+// M3 lane 6 r218 (fast with 0x151b80, 0x151aa0, 0x151940, 0x14f2e0, 0x14e970; control 703 at 2742 B, 34 calls against
+// retail's 33). The link-time inliner compares a callee's size with a limit that follows how often it estimates the call
+// site runs, and a test in front of a site lowers that estimate even when the test itself folds away (0xd6c80 in round
+// 218's report). Diagnostics on that, none kept (a test that repeats the one before it, and the function does not match):
+// `(actions & 0x80) && (actions & 0x80) &&` at the 0x80 site 775 at 2636 B with retail's 33 calls (the first 0x151b80 and
+// 0xccd20 both stay calls: the state earlier rounds reached only with the callee's file flags or a pragma); two repeats
+// 775 (same code); `if (buttons & 0x10)` again inside the 0x10 block 720 (2714 B, 34 calls: 0xccd20 a call, the first
+// 0x151b80 still expanded); both 858 (2573 B, 33 calls); the 0x80 repeat with each request declared in its own block 676
+// (2735 B, frame 0x6c: round 215's lead without a constant-holding local); that with the candidate written `input +
+// 0x28` at each call 698 (2742 B); the 0x80 repeat with the last request through the existing 0xe68c0 819 (2592 B). So
+// both wrong expansions follow from the 0x80 site's estimate; what retail's source has in front of that site is not
+// known. On the 676 form: the six flag sets through a named player pointer in its own block 726 (2713 B), with the
+// candidate at each call as well 683 (2730 B); the 0x10 block reading the unit through a fresh lookup 677 (2736 B); the
+// parent and seat read through fresh lookups 696 (2732 B); both 688 (2740 B, retail's length). BLOCKED-BY 0xe68c0
+// (expanded at the last site in retail) as before.
+// M3 lane 4 r244 (h2m fast; control 703; body unchanged). Inline-cost reading (one-object link-time build of this file with
+// the objects of 0x151b80, 0xccd20 and 0xe68c0, threshold search; the build uses 81): 0xe68c0 is never expanded, even at 400,
+// because its file is built /Ob1 (a contributor file), so retail's expansion of it at the last site (its second request home,
+// frame 0x74) cannot happen in this build: BLOCKED-BY 0xe68c0's file flags. The first 0x151b80 site expands from 56 (the
+// second from 100) and 0xccd20 from 64; there the 0x80 test nested or repeated changes neither at 81. Trials: the 0x80 site
+// as `if (actions & 0x80) { bool dropped = ... || ...; if (dropped) ... }` 703; the 0xccd20 site nested under
+// `if (buttons & 0x10)` 703; both 703 (34 calls still); the last request through the existing 0xe68c0 725 (2698 B, a call).
+// M3 lane 16 r176 (H2M_FAST with 0x151b80, 0x151aa0, 0x151940, 0x14f2e0 and 0x14e970, unchanged each run; control 703):
+// the attack target as `long target = NONE; if (function_bae20(input[+0x30], 3)) target = input[+0x30];` 699 (2740 B:
+// retail's `or edi, -1; call; test eax, eax; cmovne edi, esi`, a gain of four, under the bar), with the input word in a
+// named local 699, as one conditional initialiser 707 (2746 B), with the activity clamp and `cmovg` forms of round 101
+// 699; the lunge count as `(short)(lunge + 1)` 699 (2740 B), with the target form 700; `1.0f > progress` written
+// `progress < 1.0f` 703; the lunge distance summed x, y, z 703; the first 4-bit clear as a word mask 704. Still
+// BLOCKED-BY 0xe68c0 (its /Ob1 file keeps the last request out of line), 0x151b80 and 0xccd20.
+// M3 lane 8 r228 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940, 0x14f2e0 and 0x14e970; control 703): the
+// 0x212/0x213 slot test through the entry `unit` pointer 702 (2736 B); `player` and `unit` initialised at their
+// declarations 703 (same code); the idle block's parent test on `parent_index` 704 (2744 B); the +0x238 object named
+// once for its test and the 0x151ea0 argument 703 (same code); the activity tests on `buttons` with no copy 721
+// (2714 B). Still BLOCKED-BY 0xe68c0's file flags, 0x151b80 and 0xccd20.
+// M3 lane 11 r161 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940, 0x14f2e0 and 0x14e970; control 703): the
+// target candidate formed at each of its four calls (retail re-forms the lea at each) 710 (2744 B); the idle decay read
+// from the settings at each use 717 (2749 B); the tick scale read at each use 702 (2741 B, under the bar); no `actions`
+// reference 703; the three target-latch references dropped for the player fields 703 (both the same code). Still
+// BLOCKED-BY 0xe68c0's file flags, 0x151b80 and 0xccd20.
+// M3 lane 15 r142 (H2M_FAST with 0x151b80, 0x151aa0, 0x151940, 0x14f2e0 and 0x14e970; control 703; 722 rows against
+// retail's 714, every row after the 0x80 site shifted, aligned exact/register-masked 452/170): the 0x80 test as
+// `(signed char)input[0x1c] < 0` 703; the 0x60 block's weapon looked up after its two flags 703 (both the same code);
+// the last two weapon lookups in the other order 709 (2747 B); `idle = 0; rest = 0;` as two statements 703; the attack
+// target preset NONE and set from the input on the 0xbae20 test 699 (2740 B; lane 16's form, a gain of four). Still
+// BLOCKED-BY 0xe68c0's file flags, 0x151b80 and 0xccd20.
+// M3 lane 6 r242 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940, 0x14f2e0 and 0x14e970; control 703, aligned 451, 170
+// with registers and stack offsets masked, 34 calls against retail's 33; body unchanged). Looking for a natural statement shape
+// that gives the 0x80 site the one extra estimate level the repeated-test lead needs: the two `actions & 2` requests as two
+// top-level `if ((actions & 2) && f())` statements 703; the `actions & 4` request nested 703; the 0x80 site nested (`if (actions
+// & 0x80) { if (f() || g()) ... }`) 703; all three 703; the 0x80 site as `bool dropped = f(); if (!dropped) dropped = g(); if
+// (dropped) ...` 703 (all the same code, 34 calls: the first 0x151b80 call and 0xccd20 still expand). Still BLOCKED-BY
+// 0xe68c0's file flags, 0x151b80 and 0xccd20.
+// M3 lane 11 r167 (fast screens with 0x151b80, 0x151aa0, 0x151940, 0x14f2e0 and 0x14e970; control 703 at 2742 B, 34 calls;
+// difflib-aligned exact/register-masked counts 708/268 at the control). The equal length is a coincidence: a frame past
+// 0x7f turns the stack offsets into 4-byte displacements (the 0x16 request in its own block re-measured 806 at 2844 B,
+// the same 34 calls, frame 0x6c), so retail's 2740 B are its 0x74 frame without the two expansions. 0xccd20 is still
+// expanded in round 218's 775 form (33 calls there only because its body's own call replaces it). Diagnostic, restored
+// at once: the last site as `function_e68c0(0x16, unit_index)` with that function's file built without /Ob1 806 at
+// 2844 B: it then expands at the last site only (its own request home) and stays a call at the three seat and ready
+// sites, as in retail, while 0x151b80 and 0xccd20 still expand (so their expansion is not an inline budget that retail's
+// own expansions use up). Trials: the 0x60 block entered on `(buttons & 0x20) || (buttons & 0x40)` 711 at 2748 B
+// (retail's `mov edi, edx; and edi, 0x20; jne; test dl, 0x40` exactly; aligned 695/255); that with `dword melee =
+// buttons & 0x20` for the entry and the else arm 711 (719/253); player_current_weapon's result preset to NONE and set
+// under `slot != NONE` 708 at 2726 B (the same code as the header getter form); the attack target preset NONE with the
+// lunge count as `(short)(lunge + 1)` 700 (a gain of 3); both with the two-test entry 707 at 2746 B (masked 247). Leads
+// (they need the repeated 0x80 test, kept only with a match): each request in its own block and the decay read at each
+// use 710 at 2702 B, frame 0x74, 33 calls (masked 242); with the two-test entry and the target and lunge forms as well
+// 691 at 2742 B, frame 0x6c (masked 214). A plain `inline` wrapper for the 0x151aa0/0x151b80 pair taking the flag 703
+// (the same code). Still BLOCKED-BY 0xe68c0's file flags, 0x151b80 and 0xccd20.
+// M3 lane 7 r234 (fast screen with 0x151b80 (5), 0x151aa0 (43), 0x151940, 0x14f2e0 and 0x14e970; control 703). Kept
+// (703, no rise): the seat block read through object_tag_definitions.h's typed unit definition
+// (`definition->unit.seats.address`, the same code) and the movement test's length through unknown_11cc90.h's
+// magnitude2d on the input's throttle pair in place of the hand-written square root (two loads reordered, same
+// count). Forms: the idle clamp's `first + second` named once as `long limit` inside an else block 700 (2740 B, a
+// gain of three, under the bar), declared after `second` 715 (2733 B); the else-block limit with lane 16's target
+// preset 701, with the `(short)(lunge + 1)` count 701 (2736 B), with both 702 (2734 B). Still BLOCKED-BY 0xe68c0's
+// file flags, 0x151b80 and 0xccd20.
+// M3 lane 3 r317 (H2M_FAST with 0x151b80, 0x151aa0 and 0x14d3a0; control 703). The frame packing (a diagnostic print of
+// the back end's slot assignment): our packer puts the two idle-block bools, the angle and the four rounding inputs
+// into the dead homes of player_index and input, where retail gives no object an argument home (its seven 4-byte cells,
+// the two position vectors and both requests make exactly 0x74). Forms: the 0x80 pair through a static forceinline
+// wrapper taking the flag 703 (the same code, like r167's plain inline one); one read of a parameter through its own
+// address (input, player_index, unit_index, all three) 703 each (the same code: the address folds before the homes are
+// packed). Diagnostic, restored: the lunge cooldown's fld/fistp written in the body 703 (the same code, so the inline
+// asm does not stop the home packing).
+// Still BLOCKED-BY 0xb8540 (a stub under the expanded 0xccd20), 0x151b80 and 0xe68c0's file flags.
+// M3 lane 8 r246 (fast screen with 0x151b80, 0x151aa0, 0x151940 and 0x14e970, unchanged each run; control 703): the
+// latch's expiry product written rate first 703; the two angle tests in the other order 703 (both the same code); the
+// activity decay as `if (ticks < 0) ticks = 0; idle = (short)ticks;` 701 (2740 B, retail's length; a gain of two, under
+// the bar); both activity masks tested on the buttons with no `activity` copy 721 (2714 B); the two later weapon
+// lookups in block locals of their own 703 (the same code). Body unchanged; still BLOCKED-BY 0x151b80, 0xccd20 and
+// 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
@@ -2843,8 +2501,8 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
     if (parent_index != NONE && seat_index != NONE)
     {
         byte *parent = object_get_unchecked(parent_index);
-        byte *definition = g_4e3b44[*(long *)parent & 0xffff].bytes;
-        byte *seat = *(byte **)(definition + 0x1cc) + seat_index*0xb0;
+        s_unit_definition *definition = (s_unit_definition *)g_4e3b44[*(long *)parent & 0xffff].bytes;
+        byte *seat = (byte *)definition->unit.seats.address + seat_index*0xb0;
         if ((*(dword *)seat & (1 << 11)) && !function_0c7070(unit_index) &&
             (g_4e6948->mode == 4 || !function_e68c0(0x1f, unit_index)) && (buttons & 0x4000000))
             function_e68c0(0x16, unit_index);
@@ -2964,8 +2622,7 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
         weapon = player_current_weapon(unit_index, 0);
         bool local_85417d = weapon != NONE && function_101340(weapon);
         real angle = (real)atan2(*(real *)(input + 0x10), *(real *)(input + 0xc));
-        real x = *(real *)(input + 0xc), y = *(real *)(input + 0x10);
-        bool moving = sqrt(x*x + y*y) > *(real *)(settings + 0x30) &&
+        bool moving = magnitude2d((vector2f const *)(input + 0xc)) > *(real *)(settings + 0x30) &&
             angle > *(real *)(settings + 0x34)*-0.01745329238474369f &&
             angle < *(real *)(settings + 0x34)*0.01745329238474369f;
         real remaining = idle - rest*decay;
@@ -3164,7 +2821,10 @@ bool function_14e970(long, long, point3f const *);
 struct s_unknown_13bf00;
 extern s_unknown_13bf00 *g_510c50;
 
-/* data_datum_iterator_next (0x6b380), which retail inlines here */
+/* data_datum_iterator_next (0x6b380), which retail inlines into function_14cdd0's first loop. The element's
+   address has a local of its own: retail computes it in a scratch register and copies it into the datum's register at
+   the end of the found arm, which keeps the address arithmetic out of the datum's range (the unit then outranks the
+   datum for the first callee-saved register). */
 static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 {
     s_record_pool *data = iterator->data;
@@ -3173,9 +2833,10 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 
     if (index != NONE)
     {
-        datum = data->data + data->size * index;
+        byte *address = data->data + data->size * index;
         iterator->index = index;
-        iterator->datum_index = (*(short *)datum << 16) | index;
+        iterator->datum_index = (*(short *)address << 16) | index;
+        datum = address;
     }
     else
     {
@@ -3187,259 +2848,6 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
     return datum != 0;
 }
 
-// MiniMax R run 92 (11-17): no new form, no lower score (103): the players-globals pointer still stays in edi where
-// retail keeps it in esi, and the status test retail inlines comes from src/unknown_13bf00.cpp, which this lane may
-// not edit.
-// MiniMax C (11-16): no new form, no lower score (103): the players-globals pointer is still kept in edi across both
-// loops where retail keeps it in esi, and the 0x16bc00 call is still expanded here where retail calls it out of line;
-// the stubs 0xb8540 and 0xb7b40 and the rounding in 0xe4050 are outside this lane's queue.
-// MiniMax E (11-16): no new form, no lower score (103): our build keeps the players-globals pointer in edi across both loops where retail keeps it in esi and reloads it late, and retail inlines the status test that this build calls out of line; that callee lives in src/unknown_13bf00.cpp, and the stubs 0xb8540 and 0xb7b40 leave nothing on loop 2's call tree seen to write g_4e8c20.
-// MiniMax I (11-16): no new form, no lower score (103 on the full build, 193 on the reduced one): the globals
-// pointer still ends up in EDI where retail keeps it in ESI, and the two loops still swap the datum and unit
-// registers with it; the status test retail inlines comes from src/unknown_13bf00.cpp, which this lane may not
-// edit.
-// MiniMax C (11-15): no new form, no lower score (103): the body stands as found.
-// MiniMax H (11-14): no new form, no lower score (103): retail's listing loads the flag's global
-// (0x510c50) ahead of the frame setup and keeps the globals pointer in ESI across the first block,
-// while this build loads the globals pointer first and takes the field's address with a lea, so the
-// two loads come in the other order from the first instruction on; the body is unchanged.
-// MiniMax G (11-18): no new form, no lower score (103): the globals pointer still ends up in EDI where retail loads it into ESI and
-// reloads it after the busy check and again before the final store, and the two loops still swap the datum and unit registers with it; the
-// stubs 0xb8540 and 0xb7b40 and the rounding in 0xe4050 are outside this lane's queue, and the reduced image overstates this body.
-// score 103 (was 103): unchanged this round: the globals pointer stays in EDI to the end of the
-// function where retail loads it into ESI and reloads it after the busy check and again before the
-// final store, and the two loops swap the datum and unit registers with it; the reduced image
-// overstates this body, the full build gives the same 103 at retail's 611 bytes.
-// MiniMax E (11-11): no new form, no lower score (103 on the full build, 193 on the reduced one):
-// reading the globals pointer at each use (175 on the reduced image), keeping it for the last write
-// (173), writing the status after the countdown (181) and giving the second loop its own iterator
-// (171 on the full build) all leave it at or above the baseline. On the full build the body is
-// retail's length (611 bytes, first difference +0x8) and the whole difference is the register the
-// globals pointer takes: ours keeps g_4e8c20 in edi where retail has it in esi, and the two loops
-// swap the datum and unit registers with it.
-// MiniMax C (11-11): no new form, no lower score (103 on the full build, 193 on the reduced one):
-// the globals pointer is still carried in edi to the end of the function where retail loads it into
-// esi and reloads it after the busy check and again before the final store, and the callees that
-// could show the store to that global are in other lanes' files.
-// MiniMax C (11-11): no new form, no lower score (103 on the full build, 193 on the reduced one): the
-// reduced image overstates this body, since the plain build gives the same 103 and the same 611 bytes
-// for the named `globals` local and for reading g_4e8c20 at every use; what still differs is the register
-// alone - ours keeps the pointer in edi to the end of the function where retail has it in esi - and the
-// callees that decide that summary are in other lanes' files.
-// Earlier: reading g_4e8c20 directly at every use instead of through the named
-// `globals` local builds to the same bytes in the full build (611 = 611, first difference
-// +0x8) and scores 175 against 193 in the reduced image, so the local is not what holds the
-// pointer in EDI; what still differs is the register itself: ours keeps g_4e8c20 in EDI where
-// retail has it in ESI, and retail's iterator holds the pool's index array in ECX where ours
-// has ESI, so the two roles are swapped.
-// MiniMax S (11-10): no new form, no lower score (193): retail keeps g_4e8c20 in esi and reloads it after the busy check and again before the final store, ours carries it in edi to the end of the function, so the pointer's role and the iterator's index array still swap registers.
-// MiniMax C (11-09): no new form, no lower score (103); the busy block is instruction for
-// instruction retail's, and the second loop's failure test already has retail's shape (the first
-// call's failure jumps straight to the flag store), so what is left all follows from the globals
-// pointer's register: retail loads g_4e8c20 into esi at the head and reloads it after the busy
-// check and again before the final store, ours carries it in edi to the end of the function and
-// reloads it only at the join after the failure store. Our build keeps the pointer across the
-// calls, so the callees it calls are summarised as never writing that global, and those callees
-// are in other lanes' files.
-// MiniMax H (11-07): no new form, no lower score; the globals pointer and the iterator's index
-// array still swap registers, and the two globals are still read in the other order, so the
-// reduced image still scores 193.
-// MiniMax H (11-04, run 33): the two stores through the named `globals` local again lower the
-// reduced image (193 -> 180), but the full build measured that form at 180 against the 103
-// baseline, so it is reverted; no lower score.
-// MiniMax H (11-04): no new form, no lower score; the globals pointer and the iterator's index array still swap registers.
-// MiniMax E (11-06): no new form, no lower score; the globals pointer stays in EDI here and in ESI in
-// retail, and the iterator's index array takes the other register, because our load of g_4e8c20
-// survives the out-of-line 0x6b380 step (LTCG sees that step write only the iterator).
-// Earlier: the store through the named `globals` local was tried again and scored
-// 180 in the full build against the 103 baseline, so it was reverted; the globals pointer stays
-// live in EDI through both iterator loops and retail keeps it in ESI, reloading it only at the
-// two stores; target/point homes still differ.
-// target/point homes still differ.
-// Earlier: the global is kept in EDI here and in ESI in retail,
-// so the prologue saves the other registers and the field that is written
-// afterwards is reached through a different base register.
-// pool through a helper parameter 141; no pool local 141; busy by duplicated
-// store plus continue 123; position through a pointer local 103; wide busy 134;
-// failed after the iterator init 108; failed at function scope 128; body wrapped
-// in the unit test 103; the existing out-of-line root helper called with its
-// noinline removed inlines to the same 103 but regresses 0x14e200 17 -> 534 and
-// 0x31910 139 -> 201, so the attribute and the written-out walk stay.
-// Round 415: retained unit 141; existing point setter 117; both 134; unsigned retained handle 103;
-// unit/setter/both with unsigned handle 141/117/134; setter with direct component receivers 130.
-// Original body restored.
-// Round 423: stage status published at the join as short/long/byte 191/191/163;
-// each with early globals scope 191/191/163; short status with retry accumulation 178,
-// also with early scope 178. Complete original body restored.
-// Round 433: Existing first iterator with direct data observations, returned datum ownership and
-// exhaustion-first arms; direct-data forced expansion; fast 103/103/103/102/102/102/102/103.
-// Original body and existing helper restored.
-// Round 51: the cause is the final `unknown9e = false` store: our build keeps the globals pointer
-// (EDI) available across both loops for it, reloading it on loop 1's back edge and after each loop-2
-// call, so `last_unit` takes EBP and the loop-1 registers swap; retail reloads the global only at that
-// store and keeps it in ESI for the prologue tests alone. On an LTCG env link (this file, its closure
-// and 0x13cb40's file; equal to the full listing; aligned counts against 77): the existing
-// players_globals_14f2e0() for the in-loop store, or for both stores 77; busy arm first 79;
-// `if (!failed)` store 77; global re-read into `globals` before the store 77; the store through
-// `globals` 73 (the global takes ESI as retail, but 618 bytes: the field address is kept on the
-// stack); `globals` scoped to the prologue 77; `failed` declared with the loop-1 locals 81.
-// Round 47: the EDI global is g_4e8c20 promoted from the entry read to the final
-// `unknown9e = false` (reloaded after the loop calls): LTCG sees a path with no possible
-// write of it (unknown9f set, no loop trips), retail reads it fresh at the end and keeps
-// globals in ESI. Final store through the getter 103; with the `= 6` store too 103;
-// `if (!failed)` final store 103; status block reading the global at each use 103; second
-// loop's own iterator 155; one unit_index for 0xcc170's out value and the last unit 103/103.
-// Diagnostics, not kept: final store to another global 91; an opaque call after the
-// status block 91 (retail prologue); g_4e8c20's address taken 91 but 21 matches lost;
-// 0x16bc00 built without link-time code generation 90 but 98 lost; 0x6b380 through a
-// pointer 146; 0x6b380 as the record-pool step on its +4 fields 103.
-// Round 131 (lane 4): ours reloads the global into EDI after the second loop's 0x14f2e0/0x14e970
-// calls and carries it through the 0x6b380 calls to the final store; retail loads it at the store.
-// The status block in its own braces 103, the entry pointer through players_globals_14f2e0() 103,
-// the busy store through the entry local 103 (all the same code); last_unit = NONE declared at the
-// function's top 157 (612 bytes); `if (last_unit == NONE) return;` before the second loop 103.
-// Round 244: joint busy/retry-failure byte, signed-byte and paired short/long
-// carriers 193/193/193/193/193/193/198/190 (fast control 193, 592 bytes);
-// paired long saves only three and is dropped. Existing-sibling control remains
-// 193; full baseline 103. Original predicate domains and body restored.
-// Round 34 (m3 lane 2; `--fast` with 0x14f2e0, 0x14e970, 0x6b380, 0x16bc00, 0xcc170, 0x1ca670, 0xbadc0 and
-// 0xe4050 in the image builds this function as the full build, 103; alone it is 193 at 592 bytes): with an
-// opaque call after the status block (diagnostic, not kept) the prologue is retail's, but loop 1 still swaps
-// the player pointer and the unit (ours ESI/EDI, retail EDI/ESI). The unit index read straight from the
-// iterator's datum (no player local) 103 (same code); the root walk as a while loop 103 (same); `last_unit =
-// unit` 141 (596 bytes); last_position copied before last_unit is set 101 (two, not kept); the root walk
-// starting from the unit's parent 159 (625 bytes).
-// Lane 9 round 67 (plain; fast controls 193 here): loop 1 through the real 0x6b380 180 (562 bytes: LTCG keeps
-// it out of line there too, so the inline copy stays); loop 2 reading iterator.datum_index at each call 103
-// (same code); the busy tests as `a && b` expressions 117; loop 1's unit test as a nested block instead of
-// `continue` 103; single exit (countdown and status tests enclosing, `if (!failed)` store) 103. Diagnostic:
-// 0x6b380 built without link-time code generation 146, ten matched callers lost (it is LTCG in retail).
-// Round 48 (m3 lane 11, plain; --fast gives 193 here): the root walk as a do-while 103 (same code); the
-// final store through `globals` under `if (!failed)` 176 (618 bytes). The hoisted g_4e8c20 load passes
-// only the out-of-line 0x6b380 call: loop 2 stepping through the inline copy (0x16bc00 called directly)
-// gives retail's ESI prologue and the final store's own reload (first difference +0x3e) but 566 bytes,
-// 173; loop 1 through 0x6b380 180 (562 bytes); both swapped 175 (566 bytes). Retail calls 0x6b380 in
-// loop 2 and still reloads at the store, so what to find is why retail's call there ends the load's reach.
-// Round 50 (lane 1, plain checks): with the final store aimed at another global (diagnostic) 88: the
-// prologue then matches; left are loop 1's datum/unit in ESI/EDI swapped and NONE not kept in EDX after
-// the 0x16bc00 call (retail `or edx,-1; cmp eax,edx`, reused for the NONE store, the last-unit test and
-// loop 2's set-up). Loop 1 on the record-pool iterator (current + cursor, data_iterator_next_calling) with
-// loop 2's own datum iterator 155; the header's data_datum_iterator_next_called 103; loop 2 in 0x14d3a0's
-// word-flags/continue form 103; position copied before the last unit is stored 101; loop 1's body nested
-// under `unit != NONE` 103. On that 101 form: loop 2 in 0x14d3a0's form 101, `if (!failed)` final store 101,
-// busy store through `globals` 101, `if (last_unit == NONE) return;` before loop 2 101.
-// Round 48 (m3 lane 11, plain; --fast gives 193 here): the root walk as a do-while 103 (same code); the
-// final store through `globals` under `if (!failed)` 176 (618 bytes). The hoisted g_4e8c20 load passes
-// only the out-of-line 0x6b380 call: loop 2 stepping through the inline copy (0x16bc00 called directly)
-// gives retail's ESI prologue and the final store's own reload (first difference +0x3e) but 566 bytes,
-// 173; loop 1 through 0x6b380 180 (562 bytes); both swapped 175 (566 bytes). Retail calls 0x6b380 in
-// loop 2 and still reloads at the store, so what to find is why retail's call there ends the load's reach.
-// Round 75 (lane 12, plain): busy and final stores through `globals` 180 (605 bytes); no `globals` local, the
-// global read at every prologue use 103 (same code); loop 2 passing iterator.datum_index at both
-// calls 103; last_position declared before last_unit 103; both declared at the top 157 (612 bytes).
-// Retail pops EDI before loop 2 and keeps last_unit in memory there; ours carries the global in EDI
-// through the out-of-line 0x6b380 step to the final store.
-// Round 288: Normalized first-iterator result in byte/char/short/long, each with signed/dword next
-// index, 103/103/103/103/103/103/103/103. All tie with full-context controls; original bool/long
-// helper, all iterator stores, traversal, copies, globals observations and whole body restored.
-// Global-pointer web and target/point homes remain.
-// Round 117 (m3 lane 8, fast, where this body builds 592 bytes and 193): last_position declared first, busy
-// declared at the loop-body top, failed at function scope, iterator.datum_index read at each use in loop 2: 193 each
-// (same code); the pool global read at each iterator init 213 (576 bytes). Matched retail callers of 0x6b380 neither
-// confirm nor rule out a clobber: 0x268510 reloads a global right after it but has no free callee-saved register,
-// 0x26ba60 keeps a global-derived pointer in EDI across it. Likely BLOCKED-BY 0x6b380: LTCG sees it write only the
-// iterator, so our build promotes g_4e8c20 into EDI through both loops.
-// Round 46 (m3 lane 2, fast with the callees above; plain confirmed): the split failure test in loop 2, as
-// `if (!a) failed = true; else if (!b) failed = true;` or as a failure store with `continue` before the 0x14e970
-// test, 91 each (608 bytes, the same code: the prologue keeps the globals in ESI and the final store reloads the
-// global, as retail), not kept: two identical failure arms. A lead: what retail has there is a second failure
-// path. The busy store after loop 1 behind a flag 158; last_unit declared before the pool local 103; root
-// initialised NONE 103; `succeeded` polarity 103; one `spawned` result through both calls 103. On the 91 body:
-// loop 1 without the datum_index init 91; busy arm first 106; position copied before last_unit is set 89; unit
-// declared before the player 91; no player local 91. Left at 91: loop 1's datum/unit in ESI/EDI (retail EDI/ESI),
-// immediate NONEs where retail keeps -1 in EDX, the iterator.data store before loop 1, last_unit in EBP.
-// Round 53 (fast image widened as in round 34, control 103): `succeeded` flag with the store under `if (succeeded)`
-// 103; status block as an inline helper taking the globals 234 (557 bytes); second pass as an inline helper 260 (478
-// bytes, stays out of line); named pointer assigned at the final store 103; status test through the global 103;
-// early return when no last unit 103.
-// Round 78 (m3 lane 1, fast with the round 34 image, control 103): iterator set up before the last-unit sentinel
-// 103; loop 1 through the header's data_datum_iterator_next_inlined 210 (661 bytes); the loop-2 failure
-// test as `!(a && b)` 103; the root == unit arm passing root to 0xbadc0/0xe4050 139 (598 bytes: prologue then ESI as
-// retail, but NONE takes EDI); 0xcc170's out value declared at the top 103; no pool local 141 (confirms round 117).
-// Re-measured round 46's two failure arms: 91 (608 bytes), still not a keepable form (flag set by if/else-if).
-// Round 70 (m3 lane 13, fast with the round 34 image): the two loops as a forceinline helper 310 (745 bytes); the
-// status block as a forceinline helper returning bool 337 (729 bytes); `busy = function_badc0(unit, 1) &&
-// function_e4050(unit);` 105; `busy = vehicle && vehicle[0x34c] > 0;` 117; the first iterator with a brace initialiser
-// 103. Cause found, BLOCKED-BY 0xe4050: its rounding is the inline-asm real_to_long, and any memory effect LTCG cannot
-// see through in 0xe4050 (that asm, a bare asm nop, a store through a pointer, a call) gives this function the EDI
-// globals pointer. 0xe4050 with a plain cast instead (diagnostic; 0xe4050 then 44) gives retail's ESI prologue here
-// (138 at 595 bytes, NONE then held in ESI through loop 1); a store to g_4e8c20 itself in 0xe4050 does not change
-// that. No asm-free spelling of the fld/fistp rounding is known under /arch:SSE (/QIfist is rejected with it, and an
-// asm-free /QIfist helper in its own file stays a call).
-// MiniMax R (11-10): no new form, no lower score (193 on the reduced image, 103 on the full one): the two
-// loops' datum and unit still take the opposite registers from retail, and the callee's inline rounding in
-// the other file decides the globals pointer.
-// Round 71 (m3 lane 15, fast with round 34's widened image; control 103): cause of the globals web, by diagnostics
-// (reverted): a direct write of g_4e8c20 in the 0xb8540 or 0xb7b40 stub (both reached from 0x14f2e0 in loop 2) gives
-// 91 at 608 bytes with retail's ESI prologue and the final store's own reload, while an opaque store through a pointer
-// in that stub leaves 103: our link sees nothing on loop 2's call tree write that global because those two are stubs.
-// BLOCKED-BY 0xb8540 (its real body is disabled: enabling it loses 23 matches) and 0xb7b40 (its draft does not match).
-// Left at 91: loop 1's datum/unit ESI/EDI (retail EDI/ESI), the iterator.data store before loop 1, immediate NONEs.
-// Trials: status codes in a byte local stored once at the join 163 (576 bytes), in a short 191 (592; both as in the
-// reduced image); loop 2's set-up without re-storing iterator.data 117 (608); loop 1's NONE test on the field with the
-// unit read after it 103 (same code); `busy` declared at the loop-body top 103 (same code; round 117 measured it only
-// in the reduced image).
-// Round 107 (m3 lane 9, fast with round 34's widened image, 103; first measurements in this reproducing image of
-// families listed only at the 193 image): busy and failed as `byte` 103 (same code), as `long` 104 (607 B); the
-// status published at the join as a `byte` local 163 (576 B; the prologue then keeps g_4e8c20 in ESI as retail, first
-// difference +0x3e, and the final store reloads the global as retail, but the status block stores once and loop 1
-// still swaps datum/unit ESI/EDI), as a `short` local 191 (592 B); busy declared at the loop-body top 103 (same
-// code). Re-measured: each loop with its own iterator, loop 2's declared in its block, 155 (597 B; the listed
-// second-loop iterator form; loop 1's iterator then lives in registers and no datum index is formed). Retail's loop 1
-// keeps the iterator's data and index in EBX/EBP and stores only datum and datum index into the iterator loop 2 uses;
-// ours also stores `iterator.data` before loop 1. BLOCKED-BY 0xe4050 stands; the status-block lead shows the globals
-// web also depends on how the status codes are stored.
-// MiniMax R (11-10): no new form, no lower score (193 on the reduced image, 103 on the full one): the two
-// loops' datum and unit still take the opposite registers from retail, and the callee's inline rounding in
-// the other file decides the globals pointer.
-// M3 lane 8 r161 (fast in round 34's widened image with 0x14d3a0 listed, all matched callees still MATCH; control 103,
-// register-masked aligned 25): loop 1's unit as `dword` 112; `s_player const *player` 103; the vehicle through this
-// file's typed view (`vehicle->unknown34c > 0`) 103; the last unit read straight from the iterator's datum 103; loop 1's
-// player pointer and unit declared at function scope 103 (the last four the same code). Also repeated by mistake, not a
-// trial: round 71's NONE test on the field with the unit read after it, 103 again.
-// BLOCKED-BY 0xb8540 and 0xb7b40 (stubs, so nothing on loop 2's call tree is seen to write g_4e8c20) and 0xe4050 stand.
-// Body unchanged.
-// Round 101 (m3 lane 1, fast in round 34's widened image, control 103): loop 1's busy test with the vehicle arm first
-// (`root != unit`) 117; busy as two conditional expressions (`badc0 ? e4050 : false`, `vehicle ? [0x34c] > 0 : false`)
-// 103 (same code); busy set by `&&` tests 117; loop 2's flags word in a named local used twice 103 (same code). Kept:
-// the 0x1121 flag read through the typed `g_4e6948->flag1121` 103 (same code, no raw offset cast).
-// MiniMax S (11-15): no new form, no lower score (plain 103, fast 193): the fast build of this function is not
-// faithful (193 against the plain 103), so only the plain check measures it. What still differs: our build keeps the
-// players-globals pointer in EDI across both loops where retail keeps it in ESI and reloads it late, and retail
-// inlines the status test that this build calls out of line; that callee is in src/unknown_13bf00.cpp, and the stubs
-// 0xb8540 and 0xb7b40 leave nothing on loop 2's call tree seen to write g_4e8c20: BLOCKED-BY 0xb8540, 0xb7b40 and
-// 0xe4050. The loop 1 busy test with the vehicle arm first, the busy test as two conditional expressions, the busy
-// test set by `&&` and loop 2's flags word in a named local all leave the same code.
-// Earlier 193 (was 193): unchanged this round: our build keeps the players-globals pointer in EDI across both loops
-// where retail has ESI and late reloads; the same source scores 103 on its own.
-// Earlier 103 (was 193): unchanged this round: the players-globals pointer is still kept in EDI across both loops
-// where retail keeps it in ESI and reloads it late, and retail inlines the status test that this build calls
-// out of line; that callee lives in src/unknown_13bf00.cpp, which this lane may not edit.
-// MiniMax I (11-17): no new form, no lower score (plain 103, fast 193 - the fast build of this function is not
-// faithful): our build still keeps the players-globals pointer in EDI across both loops where retail keeps it in
-// ESI and reloads it late, and retail still inlines the status test this build calls out of line.
-// m3 lane 10 r115 (fast in round 34's widened image with 0x14d3a0 listed, every listed callee as in the baseline;
-// control 103 = the full build's 103; body unchanged; the two stacked score lines above are relabelled `Earlier`). Same
-// code as the body (not trials): the busy test in a forced-inline bool helper with early returns; both iterator set-ups
-// through one forced-inline begin helper; the prologue's globals as a reference instead of a pointer; the loop-1 player
-// through a reference; `value` and `last_position` declared at the function's top; the countdown read into a local for
-// its test and its decrement. New, both worse: the last position copied by components through a position pointer 117
-// (625 B); the pause test called once into a bool used for the countdown and the status 177 (611 B; retail re-reads
-// the byte at both tests). Every other code-changing natural form I found is listed above. BLOCKED-BY 0xb8540 and
-// 0xb7b40 stands (both still disabled stubs, so nothing on loop 2's call tree is seen to write g_4e8c20 and our build
-// carries it in EDI to the final store); 0xe4050 now matches and the web is unchanged. What follows from the web, as
-// before: loop 1's datum and unit swap ESI/EDI, NONE is an immediate where retail keeps -1 in EDX, the last unit sits
-// in EBP where retail keeps it in memory for loop 2.
 // @retail 0x14cdd0
 void function_14cdd0(void)
 {
@@ -3460,11 +2868,10 @@ void function_14cdd0(void)
         }
     }
     if (globals->unknown9c != 0) return;
-    s_record_pool *players = g_4e8c24;
     long last_unit = NONE;
     point3f last_position;
     s_data_datum_iterator iterator;
-    iterator.data = players;
+    iterator.data = g_4e8c24;
     iterator.index = NONE;
     iterator.datum_index = NONE;
     while (player_datum_iterator_next(&iterator))
@@ -3486,15 +2893,16 @@ void function_14cdd0(void)
         }
         if (!busy)
         {
+            byte *unit_object = object_get_unchecked(player->unit_index);
             last_unit = player->unit_index;
-            last_position = *(point3f *)(object_get_unchecked(last_unit) + 0x30);
+            last_position = *(point3f *)(unit_object + 0x30);
         }
         else ((s_players_globals *)g_4e8c20)->unknown9c = 6;
     }
     if (last_unit != NONE)
     {
         bool failed = false;
-        iterator.data = players;
+        iterator.data = g_4e8c24;
         iterator.index = NONE;
         iterator.datum_index = NONE;
         while (data_datum_iterator_next(&iterator))

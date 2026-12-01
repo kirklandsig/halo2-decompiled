@@ -189,9 +189,9 @@ bool c_session_client::function_06de10(s_session_remote *remote)
 }
 
 // @retail 0x6de50
-void session_owner_initialize(s_session_owner *owner_, long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
+void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
 {
-	s_session_owner_view *owner = (s_session_owner_view *)owner_;
+	s_session_owner_view *owner = (s_session_owner_view *)this;
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->mode = 0;
 	owner->unknown40 = unknown40;
@@ -327,9 +327,9 @@ static inline short session_random_range(short lower, short upper)
 }
 
 // @retail 0x70190
-void session_state_matchmaking_initialize(c_session_state_matchmaking *state_, s_session_owner *owner)
+void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session_owner *owner)
 {
-	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)state_;
+	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner, 6, true, false);
 	bool &initial_flag = state->unknown97c;
 	initial_flag = false;
@@ -862,6 +862,320 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // `this` symbol does not break the tie; on the preset pair with the `while (remaining-- > 0)` copy (108, 477 B): the
 // pair as two flag ternaries 147 (493 B, session EBX, callers match), a redundant `if (0 < member_count)` around the
 // copy 108, the variant passed straight as `session->data4db0` 108 (both the same code).
+// Round 198 (m3 lane 5, fast with the inlined callees and both callers; control 22): a hand countdown over walked
+// address and member pointers with the count declared last (`*address = ...; member++; address++;`) 102 (477 bytes: the
+// count spill follows the two leas as in retail, the mask read folds, callers match), the same on the preset pair 109
+// (session ESI, both callers lost); the stored pair through a new inline getter returning bool with the outputs set only
+// under the flag 46, with a `for` copy 108 (the preset pair's code in both); the variant through a new inline accessor
+// with the live-state test (0x6ec80's idiom) before the summary getter 22 (same code), with a `for` copy 100.
+// Compile-only screens (build/r198): the fold goes with the copy loop's scratch registers, not its spelling. Every copy
+// loop that ends with retail's registers (output EDX, source EAX, count ECX: `for`, `while`, the walked countdown above)
+// folds the player loop's mask read; the ones that end otherwise (the countdown on main with the output in ECX, the
+// walked countdown with `address++` before `member++` and the output in EAX, `*address++ = ...`) keep it unfolded; a
+// 16-trip or deleted copy loop keeps it unfolded with the session in ESI. Player-loop spellings on the `for` copy
+// (do-while, `!= 0`, `1u`, an explicit continue, the slot test first, a player reference, plain `i` for the team
+// argument) all fold; the variant accessor after the summary, before the count or between the loops gives ESI. So
+// retail's unfolded read after its own copy registers needs one more scratch temporary between the copy loop and the
+// mask test than any of these forms creates.
+// Round 200 (m3 lane 5, fast with both callers; control 22): the 0x49c8 value named before the player loop on this body
+// 130 (493 bytes); a named player pointer for the test and the call 25 (the loop step moves to ECX); the copy counters
+// declared count first 22, a const reference to the copy source 22, the variant at the top of the state block 22 (all
+// the same code).
+// Round 202 (m3 lane 5, fast with 0x6e500, 0x72700, 0x5b080, 0x6d380, 0x5c5c0 and 0x6e910; control 22): the inlined
+// summary getter 0x5b080 with its state read once into a local 22, with its two tests merged into one `&&` 22 (both the
+// same code, the getter still matching); the tail's live and 0x5dd0 tests through a forceinline copy of the existing
+// 0x5dd0 getter (0x63e00's form) 127 (451 bytes: the limit helper's live test merges; both callers lost); the two
+// buffer clears swapped 26; the player buffer declared and cleared first 26.
+// M3 lane 5 r207 (fast with 0x6e500 and 0x72700; control 22): the preset stored pair under the flag alone 46 (re-measured
+// with the live test 46): register-masked it is retail but for one line, the copy loop's count spill ahead of the two
+// leas, and the callee-saved permutation (ours session ESI, index EDI, player pointer EBX; retail index ESI, pointer EDI,
+// session EBX); 1-7 dead initialised locals on that form 46 each (not a symbol-count tie); the pair set in both arms of
+// the flag test 46; the opening's condition held in a named bool 218 (361 B: the address tests fold inside `&&`); the
+// pair as two flag ternaries on the countdown copy 156 (499 B, callers match); the variant named between the pair and
+// its test with the summary inside 152 (495 B).
+// Round 116 (m3 lane 13, fast with 0x6e500, 0x72700, 0x6e910 and 0x5c5c0; control 22): the NULL-preset stored pair with a
+// `const dword *` mask pointer named before the summary 46, with the member count read above the pair 136, with the
+// summary fetched above the pair 55, with the variant and the summary above the pair 55; the summary fetched above the
+// three-test opening with the variant after it 59 (session ESI and both callers lost in each). Re-measured: the variant
+// and the summary above the opening 32. Compile-only first pass (lane 5's round 175 harness): a 0-16 dead-local sweep on
+// the preset pair keeps ESI, and mask or 0x49c8 pointer locals named before the summary are propagated back (ESI), so
+// the preset pair's flip is a ranking change, not a symbol-count tie.
+// M3 lane 11 r129 (fast with 0x6e500, 0x72700, 0x6e910 and 0x5c5c0; control 22), aimed at retail's second opening `lea`
+// placed ahead of the first branch: the two stored addresses passed to a new inline presence test taking both pointers
+// 22, the same test in result style 22 (the address arguments fold before allocation, same code), the flag and both
+// addresses through one such test 218 (361 bytes, both callers lost); the member count read ahead of the variant and the
+// summary 126; the copy's output pointer declared with the machine buffer ahead of the summary 22 (same code).
+// M3 lane 5 r210 (fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0; control 22, register-masked 2): the two buffers declared
+// at function scope 22 (same code); the NULL-preset stored pair in the state block re-measured 46 (masked 1, session ESI),
+// with a plain `for` copy 108; the plain `for` copy alone 100 (477 B: its copy loop is then retail's exactly with the
+// session in EBX; left one scratch step at the summary lea, at the player loop's mask/bit and argument temporaries and at
+// the final players lea, plus the folded mask read and the opening's second lea), with the mask read into a loop local
+// 100 (same code); a 600 s permuter run (context 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; without the callee
+// contexts its reduced image scores the body 137) 58 tries, best 22.
+// M3 lane 13 r125 (fast with 0x6e500, 0x72700, 0x6e910 and 0x5c5c0; control 22; the NULL-preset stored pair 46, aligned 51,
+// register-masked 2): on the preset pair, the player loop's index renamed `player_index` 46, the copy index `member_index`
+// 46, the pair renamed to sort first or last 46/46 (names do not move the session register); the member count bound by
+// `long const &` 46; the slot test ahead of the mask test 59 (479 B). The opening as an out-parameter getter in this
+// class's getter idiom (state range test, then the flag, the two addresses stored through the out pointers, bool result),
+// called as `!get(&machines, &players) || !machines || !players` 46, with a NULL preset and the result ignored 46, with
+// the live-state inline for the range test 46, without the range test 46 (the folded range test does not move it).
+// M3 lane 16 r158 (fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0; control 22), no-code forms aimed at the scratch
+// rotation, each 22 (same code): the member count through a new trivial inline accessor; the machine mask through a
+// new inline `(1 << count) - 1` helper; the mask stored through a new inline setter taking the machine buffer; the
+// summary argument through a trivial inline identity; the summary passed through a `const &` to it; the copy
+// countdown started from a `long const &` to the member count.
+// M3 lane 8 r204 (fast with 0x6e500 and 0x72700; control 22): the summary read directly under its flag (the getter's body
+// without its folded range test) 22 (same code), with a plain `for` copy 100; the opening's two addresses through two
+// one-address inline getters in 0x5b080's shape (result preset 0, range test, flag, address) tested as `!first() ||
+// !second()` 48 (483 B: the second flag test folds and the summary lea and mask temp take retail's EAX/EDX, but the second
+// lea stays after the je and the session moves to ESI; both callers lost), with a `for` copy 110 (477 B), without the range
+// test 48, with session_state_is_live() as the range test 48; on that getter opening the variant named at nine positions
+// (top, state block, after the summary, the buffers, the clears, the count, the mask store, the address pointer) 48 each.
+// The player loop through a copy of src/unknown_054fe0.cpp's present-player getter (pointer or NULL from the mask, then
+// `player && player->unknown14 != NONE`, the call taking `player`) 110 (487 B), with a `for` copy 98 (483 B), on the getter
+// opening 117 (487 B), on the getter opening with a `for` copy 107 (callers lost on the getter opening only).
+// M3 lane 14 r127 (fast with 0x6e500 and 0x72700; control 22): a redundant `result = false;` at the top of the state arm
+// 22; the opening as `!(flag && &machines && &players)` 22; the NULL-preset pair declared at the function top ahead of
+// `result` 46; on the preset pair the first pointer read through a `const &` bound to it 46; the variant as a
+// `const byte *const &` bound to the field 22 (the 22s the same code; both callers lost in each 46).
+// M3 lane 6 r215 (fast with 0x6e500, 0x72700, 0x6e910 and 0x5c5c0; control 22): on the NULL-preset stored pair (re-measured
+// 46: register-masked 2, the opening, the summary lea and every scratch register retail's, the session in ESI so both
+// callers lost): the pair assigned players first 46; preset in an else arm instead of the initialisers 46 (both the same
+// code); the 0x49c8 argument through the class's existing getter 136 (503 B: its range test re-reads the state in the
+// loop); the variant read at the call with no local 49; a named player pointer for the test and the call 49 (the session
+// stays in ESI in each). On the current body the scratch registers follow the opening: once the second address is formed
+// in the first test's block (as retail and the pair form do), the rest of the rotation is retail's.
+// M3 lane 8 r209 (fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22): the variant preset to 0 and set
+// under SESSION_STATE_IS_LIVE (0x64d70's in-place spelling) 22 (same code); the mask from the field with the member count
+// read after it 22; the member count read ahead of the two clears 124; the countdown started from the field 22; the
+// output pointer named ahead of the mask store 22 (all the 22s the same code).
+// M3 lane 8 r211 (fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). LEADS, not kept (both need a parameter
+// of 0x6e910 that its body never reads, and neither matches): (1) the plain `for` copy (100, 477 B: its copy loop is retail's)
+// plus one more parameter of 0x6e910 fed `session->player_mask` 8 at 483 B, 0x6e910 and both callers matched: the link
+// drops the unread argument, but the mask then has two uses in the loop body, so its read stays unfolded as in retail
+// (`mov eax, [ebx + 0x111c]` ... `test eax, edx`), and the call's temporaries and the last players lea follow; left are
+// the opening's second lea after the je and the summary lea / mask temp one scratch step off (build/r211/
+// lead-6e720-8.patch). (2) That with the NULL-preset stored pair 36: every instruction is retail's but for the
+// callee-saved permutation (ours session ESI, index EDI, player pointer EBX; retail EBX, ESI, EDI; both callers lost;
+// build/r211/lead-6e720-36.patch); without the tail's live block the same form keeps the session in EBX with everything
+// up to the tail retail's (diagnostic, 321 B), so the session and the loop index are one use-count step apart.
+// On (1): the unread parameter fed the index 22 or the session 22 on main's countdown copy (a dropped argument does not
+// move the ranking); also fed `&session->data4f24`, `&session->data4f90` or both 8 (an address is not hoisted by a second
+// use); the mask through a new inline accessor 100, the bit through a new inline 100, the test through a new inline (mask,
+// index) 100, `(1 << i) & mask` 100; a second mask test through a pointer-or-NULL getter at the call 100, as the test 98,
+// at all three places 98, at the unknown14 read 100 (inline second uses fold before they count); a getter local for the
+// test and the call 98 (483 B, a null test of its own). Openings on (1): only the second address named under the flag
+// with the flag tested again (`if (flag) players = &...; if (!flag || !&machines || !players)`) 134 (session EBX, callers
+// matched: retail but for an `xor ecx, ecx` preset and the summary lea in ECX), without the mask parameter 74 (477 B);
+// the same for the first address 134; that local declared bare 149 (495 B); both addresses named unconditionally 8, with a
+// named flag 8, in a `stored` bool set inside the flag arm 8, through a named base pointer to the flag byte 8 (all
+// propagated: main's opening); the pair in an if/else 36, declared players first 36, with the flag tested again 153
+// (495 B), from a named base pointer 36, as a bool getter with two out pointers 108 without the mask parameter; one
+// named address tested first with the other direct 39/39; a third preset address 150 (495 B). On (2): the mask through a
+// loop local for the test and the argument 36; a player pointer local 39, both 39; the session's player array named
+// before the loop 37, beside the variant 37; the variant named after the summary 36, not named 39; one index for both
+// loops 36; the variant named ahead of the pair in the state block 36, at the function top 36; the member array named
+// before the copy 36; no addresses pointer (the cast at both uses) 36, that with no variant local 39; the member count
+// read from the field at each use 132 (495 B) (none moves the session off ESI).
+// M3 lane 16 r165 (fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0; control 22): the two address tests joined with a
+// non-short-circuit `|` 152 (495 B: both leas come ahead of the test, as negate/sbb flag arithmetic); the variant and
+// the summary above the opening (round 75's 32, re-measured 32) with a plain `for` copy 109 (477 B, the mask read
+// folds); the typed flag-only stored pair with the variant above it and a `for` copy 108 (both callers lost); the pair
+// through a new inline getter that returns the machine address and stores the player address through an out pointer
+// (live and flag test) 46; through one taking both out pointers with both preset NULL inside, the result ignored 46
+// (register-masked 1 in both: only the session ESI against retail's EBX, both callers lost).
+// M3 lane 15 r126 (h2m fast with 0x6e500, 0x72700, 0x6e910 and 0x5c5c0; control 22, NULL-preset stored pair 46): the
+// opening's addresses as the arrays themselves (`!session->data4f24.data`) 22; the two addresses grouped as
+// `!(&a && &b)` 22 (both the same code); the opening as `flag ? !&a || !&b : true` 218 (361 B: the address tests fold);
+// one stored-players pointer from `flag && &a ? &b : NULL` 215 (361 B); the machine-limit helper's live test through
+// session_state_is_live() 22 on this body, 46 on the preset pair; that helper reading the state once 46 on the preset
+// pair (the tail's helper text does not move the session register).
+// M3 lane 4 r243 (h2m fast with 0x6e500 and 0x72700; control 22): on the NULL-preset stored pair (re-measured 46: the
+// opening and every scratch register retail's, the session ESI against retail's EBX, both callers lost): its test as
+// two `== NULL` compares 46, as `!(machines && players)` 46, players tested first 46; the two buffers declared in the
+// state block ahead of the pair 46. Diagnostic: a third, never-true term in the pair's test 152 (499 B).
+// M3 lane 1 r151 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0; controls 22, `for` copy 100, NULL-preset pair 46,
+// preset + `for` 108): `inline` on 0x6e910's definition 22/100/46 and `static` on it 22/100/46 (same code each); the
+// machine-limit helper moved beside 0x5c490 in 0x5c490's shape (only the link inlines it) 22/46/108; the preset pair with
+// the summary as `flag49fd ? data4a00 : NULL` 130, with the variant passed at the call 130; a chained pair (`machines =
+// flag ? &a : NULL; players = machines ? &b : NULL;`) 48, as nested ifs on a NULL preset 48 (session ESI, both callers lost).
+// M3 lane 6 r227 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset stored pair
+// re-measured 46, both callers lost): early returns in place of `result` (`if (state != 5) return false;`, `return true`)
+// 142, on the pair 143; the pair tested positively with the work in an else arm 46; the summary declared ahead of the
+// variant on this body 52 (the session moves to ESI, both callers lost: the session register is a declaration-order tie),
+// on the pair 46; the pair under `session_state_is_live(session) && flag` 46, with the variant preset NULL and set under
+// the same live test 46. Grid of the variant and summary declarations over the eight positions of the work block's first
+// nine statements (63 forms each): on this opening 22 (5 forms, the same code), 120 to 132 otherwise (52 whenever the
+// summary precedes the variant with the session in ESI); on the pair 46 at best (23 forms), 62/123/131 otherwise, every
+// one with the session in ESI and both callers lost.
+// M3 lane 7 r214 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH; control 22; the plain `for` copy
+// re-measured 100 at 477 B: its copy loop is retail's, but the player loop's mask read folds into `test [ebx + 0x111c],
+// eax` and the bit takes EAX): on the plain `for` copy, one index declared ahead of both loops 100; the mask test written
+// `(mask & bit) != 0` 100; the player record named at the top of the player loop's body 100; the copy loop under main's
+// `if (member_count > 0)` guard 100; the player loop as a do-while on a `player_index` 100 (all 477 B, the fold kept).
+// M3 lane 8 r227 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset stored pair
+// re-measured 46, session ESI, both callers lost): on the pair, 1 to 7 initialised dead locals at the top 46 each; the pair
+// declared at the function top 46, players declared first 46, the variant declared ahead of the pair 46; a 15-form grid
+// of summary before variant, one shared loop index, the addresses pointer before the clears and the member count before
+// the clears 46 (or 127 with the count before the clears); without the variant local 49, without the addresses pointer
+// 46, without both 49; a bool getter in 0x5b0d0's shape (both out pointers written under the live and flag tests) with
+// its result tested ahead of the two pointers 46 (inline or forceinline). On this body the two address tests through an
+// inline `a && b` helper 22, arguments swapped 23 (the addresses sink: the second lea stays after the `je`).
+// Diagnostics (removed): `value49c8` read into a local before the player loop puts the session back in EBX with both
+// callers matched (124 on the pair, 130 here, 493 B each), the player mask so 133 (493 B): the session's register
+// follows its loop uses.
+// M3 lane 4 r250 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset stored pair
+// re-measured 46, session ESI, both callers lost): on the pair, the pair re-pointed at the two new buffers and passed to
+// the setter 46; the pair declared at the function top ahead of `result` 46, after it 46, that with the variant at the
+// top too 46; the variant declared inside the player loop's call block 49.
+// M3 lane 13 r146 (h2m fast with 0x6e500, 0x72700; control 22): an identity forceinline pointer view (no code of its own)
+// around one read at a time, aimed at the one-step scratch rotation: the member count's session read 133 (495 B), the mask
+// store's machine buffer 130 (495 B), the summary getter's session 165 (511 B, both callers lost), the variant's session
+// read 157 (506 B), the opening's flag read 150 (495 B), the copy loop's member read 132 (495 B); every placement grows the
+// body by 12 B or more, so it changes more than the rotation.
+// M3 lane 11 r159 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, all MATCH unless noted; control 22): `result`
+// initialised from the state test (`bool result = session->state == 5; if (result)`, no `result = true`) 169; the player
+// loop skipping by `if (!mask || index == NONE) continue;` 22; the opening as a positive test with an empty arm and the
+// work in its else 22; the opening's address tests as `== NULL` 22; its flag test as `== false` 22; the machine mask as
+// `(1u << member_count) - 1` 22 (all 22s the same code); re-measured the `short` player index 127 (0x6e500 69, 0x72700
+// 94). Body unchanged.
+// M3 lane 1 r162 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset stored pair
+// re-measured 46, session ESI, both callers lost, its copy loop still one scratch step off): on the pair, the player record
+// as `session->players + i` at both uses 46, the mask and slot tests as two nested ifs 46, the player buffer typed as the
+// setter's 0x3648-byte block (cast at the 0x6e910 call) 46 (the three the same code), the summary passed through the
+// getter at the call 146 (493 B), the copy loop walking a member pointer and an address pointer beside the countdown 50;
+// on this body the two loop tests nested 22 and the 0x3648-byte player buffer 22 (same code each). Re-measured: the
+// pair's NULL preset in an else arm 46.
+// M3 lane 7 r223 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22): on the NULL-preset pair
+// (re-measured 46) the allocator ranks the session at 95 against the player-loop index at 86 (the pair's block references
+// four candidates), so the session is coloured first and takes ESI; with the index ranked first the pair form leaves 14
+// (the copy loop's scratch step). On the pair: a named session player record pointer in the player loop 49; the pair set
+// under the flag test alone 46; the pair assigned players first 46; the output buffer entry named 46.
+// M3 lane 5 r243 (reduced image with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Reading of the
+// allocator: on this opening the two opening addresses are scratch temporaries, so the EAX, ECX, EDX scratch cycle
+// reaches the summary lea one step after retail's (EDX for EAX) and every later scratch pick follows. The NULL-preset
+// pair makes both addresses register candidates, which restores retail's cycle, but its flag-arm block references the
+// session twice among four candidates, so the session ranks 95 against the player index's 86 (85 against 86 here). With
+// the index ranked first the pair leaves 14 (the copy loop: its output pointer takes ECX ahead of the member count, so the
+// count's spill moves ahead of the two leas); with a `for` copy the output takes EDX but the player loop's bit takes EAX
+// and the mask read folds (92 even with the ranking fixed). The player loop's latch is the only block that references the
+// index and not the session, so one more candidate referenced there moves the index about 10 against the session. On the
+// pair: the output buffer walked by its own pointer 54, that with the session player record walked too 54 (the latch's
+// candidate count does not change), the member count bound by `long const &` 46, the countdown declared ahead of the copy
+// index 46. On this opening: one stored players pointer set under `flag && &first` 215, the pair with the second address
+// set under a test of the first 215 (the address tests fold).
+// Roasted-Codes #1525 (released 2026-11-26; fast reduced-image scores with 0x6e910 and seven other neighbours, matched
+// at every run; control 22). Their earlier 8 reached without the extra 0x6e910 parameter: the plain `for` copy plus, in
+// the player loop, the mask read into a local bound by a const reference (`dword mask = session->player_mask;
+// const dword &player_mask = mask;`, the test on `player_mask`) 8 (483 B); the mask read stays unfolded and what is left
+// is the opening's scratch order. A one-use reference, not kept. On the flag-guarded stored pair with the `for` copy:
+// the mask read once ahead of the player loop and again at the loop's end, the loop left by `if (i == 15) break;` before
+// that re-read 115 (473 B; no mask spill, frame 0xeb8, one load site, the session still ESI); the re-read under `i < 15`
+// with the ordinary bound kept 146 (508 B; the mask spilled, frame 0xec0). The permuter on the whole image, 93 tries:
+// best 22.
+// M3 lane 3 r312 (h2m fast with 0x6e500, 0x72700, 0x6e910, 0x5c5c0; control 22; the plain `for` copy with the
+// reference-bound mask rebuilt 8). The NULL-preset stored pair on that 8 form gives 36: every instruction retail's
+// but the callee-saved permutation (session ESI, index EDI, player pointer EBX against retail's EBX, ESI, EDI; both
+// callers lost). Reading of the allocator: on main's body, the 8 form and this pair form the colouring is the same
+// (session first and given the first free register, then the index, then the player pointer), yet only main's body
+// and the 8 form come out with the session in EBX (the registers mapped session to EBX, index to ESI, pointer to EDI)
+// and with retail's callers (`push ebx; mov ebx, esi` around the call). So the session's register is not a ranking
+// tie here: it is decided after colouring, together with the callers. On the pair + `for` + reference form: the pair
+// typed as the two buffers' types 36; the variant and the summary declared above the pair 45, the variant alone 36;
+// the pair declared above `result` 36 (callers 69/94 in each).
+// M3 lane 1 r173 (fast reduced-image screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). Reading of
+// the allocator with those inlined callees kept in its reduced image (without them it builds a different body, which is
+// why round 312 saw one colouring for every form): the plain `for` copy with the reference-bound mask (8) ranks the player
+// index 90 above the session 89 (retail's registers); the NULL-preset pair on it ranks the session 99 above the index 90
+// (its flag arm references the session twice among four candidates), and a forced-ranking search moving either one past
+// the other gives a byte match. Only the player loop's latch references the index and not the session. On that pair + 8
+// form: the pair as two flag ternaries 156 (499 B); players assigned first 36; the pair tested positively with the work in
+// the else 36; the mask read through a field pointer set before the loop 36 (propagated back), without the reference-bound
+// copy 108; that pointer bound by a const reference 36 / 108; the players pointer formed from the machines pointer + 1 39;
+// the variant declared ahead of the pair or at the top 36; the variant preset NULL and set under the live test, also with
+// the pair under live && flag, 36 (session 99: the live test folds); the plain copy under `if (member_count > 0)` 36
+// (session 97: the guard's block deducts 2), the guard doubled 36 (folds); main's countdown copy loop 46.
+// M3 lane 4 r267 (fast reduced-image screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36
+// forms rebuilt). Allocator ledger on the 36 form: the session's 99 includes 16 from the pair's flag arm, 16 from the
+// variant's definition block and 16 + 24 from the player loop's mask and call blocks; an exact tie would go to the index.
+// Forms: on the 36 form the variant read in place at the call 39 (session 105: its definition block drops 10, the call
+// block gains 16), the summary declared above the variant 36, the variant declared just above the member count 36; the
+// variant read in place on the 8 form 45 and on main 55 (both callers lost in each).
+// M3 lane 8 r247 (fast reduced-image screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36
+// forms rebuilt). Ledger: the 8 form's opening blocks give the session 2 + 2 (one candidate each), the pair's arm 16
+// (two session uses among four candidates) less 2 for its test block, so the pair adds a net 10 to the session (99
+// against 89, the index unchanged at 90; a tie goes to the index); the index gains over the session only in the latch
+// (48), so one more candidate there or 9 fewer session points outside the loops is needed. Forms on the 36 form: the
+// pair set under two separate flag tests 149 (495 B; the tests are not merged), the same with the copy under `if
+// (member_count > 0)` 149; the NULL presets in an else arm 36; the pair through a file-local inline getter with
+// out-parameters (bool result, outputs set under the flag) 36, a void one with NULL presets 36 (the outputs are
+// promoted: the pair's code and ranking), on main's body 46/46; the member count read from the session at both uses (no
+// local) 132 (495 B: reread in the copy loop), on the 8 form 138; the player loop's two tests as `continue`s 36; the
+// opening test written `!(flag && &first && &second)` 22, on the 8 form 8 (same code each).
+// M3 lane 11 r178 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms
+// rebuilt). On the 36 form: the pair with no NULL presets, set under the flag and tested `!flag || !machines ||
+// !players` 153 (499 B: the two flag tests are not merged), with the flag read once into a named bool 153 (495 B); the
+// pair typed as the setter's const pointers 36; the addresses pointer declared ahead of the clears 36; one index
+// shared by both loops 36. Allocator reading with the callers in the image: the 36 form ranks the session 99 above the
+// index 90, and a forced-ranking search gives a byte match with the session at 89 or the index at 100; the player
+// loop's latch is the only block that references the index and not the session (six candidates, three of them
+// constants), so one more candidate there would move the index 8 and the session 2. Body unchanged.
+// M3 lane 4 r272 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt).
+// Reading: in the 8 form the two opening leas are scratch temporaries on the eax/ecx/edx cursor, which is why the summary
+// lea gets EDX and the mask EAX; with the NULL-preset pair they are register candidates and the cursor gives retail's
+// EAX/EDX. Ledger on the 36 form: session 99 (the pair's arm +16 over four candidates), index 90; one more candidate in
+// the player loop's latch would give 98 against 97. On the 36 form: players assigned first 36; the presets in an else arm
+// 36; the copy's source bound to a const reference 36; the shifted bit named ahead of the mask test 36; the mask in a
+// plain local 108 (477 B); the variant declared at the top of the player loop body 39; the variant declared between the
+// pair and its test 153 (495 B, the tests no longer threaded); an early `return false;` for the state test 144; the result
+// set false in an else arm 153 (491 B).
+// M3 lane 16 r202 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). On the 36 form: the NULL-preset pair tested again with the flag (`!flag || !machines || !players`) 153 (495 B,
+// the tests not merged); the bit test written `(1 << i) & player_mask` 36; the pair held as byte pointers 36; the
+// member count declared ahead of the clears and assigned after them 36; the clear mask as `(1u << member_count) - 1` 36
+// (callers 69/94 in each). Body unchanged.
+// M3 lane 13 r171 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms
+// rebuilt 8 / 36, the reference-bound mask copy hoisted above the player loop 122 (493 B), with the pair 129). Ledger on
+// the 36 form: the session 99 (its pair-arm block +16) against the index 90 (the latch +48). Forms: `__assume(i >= 0);`
+// or `__assume(i < 16);` after the player test (the latch block) 36 on the 36 form, 8 on the 8 form, 22 here (the assume
+// leaves no reference there); the mask in a `dword const` local at the loop body's top with the `for` copy 100 (477 B),
+// with the pair as well 108. A forced-ranking search over register picks on the 36 form: the search's best 9 (the
+// session given EBX at its own turn), so only the ranking swap gives the match. Body unchanged.
+// M3 lane 1 r184 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read: on main the index ranks 86 against the session's 85; the 36 form's pair arm block (two session
+// uses among four candidates) adds 16 where main's two address-test blocks give 2 + 2, and the reference-bound mask adds
+// 4 to each, so the session leads 99 to 90. Forms: on the 36 form both loop arrays spelled `base + i` 36 (same code), the
+// variant and the summary fetched ahead of the pair 45, the player loop's index copied from a counter declared at the
+// build block's top (diagnostic) 36; the opening as `!flag || !(&first && &second)` on the 8 form 8 and on main 22 (same
+// code each: the second lea stays after the je). Body unchanged.
+// M3 lane 7 r245 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH each run; control 22). Ledger
+// on main re-read: the player index 86 just above the session's 85 (retail's callee-saved registers); the scratch cursor
+// is one step off from the opening on, the two opening address tests taking EAX and ECX as scratch temporaries so the
+// summary address lands in EDX. Forms: the opening guard as 0x6ec80 writes it (`!(session_state_is_live(session) &&
+// session->flag4f20) || ...`) 22 (the live test folds under the state test); the addresses pointer declared ahead of the
+// clears and assigned after the mask 22; the countdown declared ahead of the copy index 22; the addresses pointer as
+// `machines.data + 1` 22; the addresses pointer formed ahead of the mask store 22 (all five the same code).
+// M3 lane 11 r185 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH unless noted; control 22;
+// allocator view of main: the two opening leas are scratch temporaries taking EAX and ECX, so the summary lea's search
+// starts at EDX; retail's EAX there needs the cursor one step on, or the two addresses as candidates). Forms: the two
+// address tests in the other order 23; the opening compared with `== 0` / `== NULL` 22 (same code); the summary fetched
+// ahead of the variant 52 (both callers lost, 69/94); the machine mask as `~(-1 << member_count)` 110. Re-measured:
+// `!(flag && &first && &second)` 22. All restored.
+// M3 lane 13 r176 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read on the 36 form: the session 99 (pair arm block +16, two session uses among four candidates)
+// against the player index 90 (latch +48 among six candidates: the index, the two walked pointers and three constants);
+// only the latch separates them inside the loop, and outside it every session use is in retail's code. Forms: the
+// player loop through a file-local present-player getter (pointer or NULL from the mask) on the `for` copy 98 (483 B:
+// the mask read folds and a NULL test of the pointer stays), on the pair 105; the mask test first with that getter
+// inside it for the pointer 100 (477 B), on the pair 108; that getter at the test and again at the call with no local
+// 98, on the pair 105; the two loops through the existing membership getter 0x5a680 (`membership->member_count`,
+// `->members`, `->player_mask`, `->players`) on the 8 form 8, on the 36 form 36 (same code each: the getter is inlined
+// and its pointer propagated back), without the reference-bound mask 100 / 108. Body unchanged.
+// M3 lane 3 r330 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms
+// rebuilt 8 / 36). Forms on the 36 form (callers 69/94 in each): an explicit output cursor stepped in the
+// for-increment 40; the loop bound as `i != 16` 37, as `i <= 15` 37; both loop arrays as pointer sums 36; the tail's
+// live test on a named state 36; the bit named ahead of the mask read 36 (the three the same code); the bit bound by
+// reference as well as the mask 108. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
@@ -1124,144 +1438,9 @@ bool __stdcall function_59e50(c_class_58d20 *session, long mode, long local,
  long count, const dword *identities, const long *values, const long *other_values,
  bool reserve, long timeout, const s_session_id *id, const void *extra);
 
-// score 9 (was 9): the four unrolled copies of the member's twelve bytes now match
-// retail; what is left is that our destination's base address is computed before the
-// branch, so the flag byte is loaded into cl instead of al and the player mask into
-// ecx instead of eax, while retail computes the base after the mask has been stored.
-// Tried: the copies through a struct, a local and byte or dword source pointers (all
-// 40); the count incremented separately (244), before the copy (331) or through a
-// running destination pointer (9, kept); the destination pointer assigned inside the
-// branch (195) and a local player mask (359).
-// source and the destination in the other registers, and the two stores that
-// follow are scheduled in the other order.
-// Retail aligns its frame; 0x6fcc0, 0x6f940 and 0x6fa60 push all three arguments.
-// The body still differs; this boundary preserves those callers.
-// destination in the other registers, ours copies from esi to ecx and retail
-// from ecx to esi, and the count's increment sits before the loop counter's
-// reload in ours and after it in retail
-// Round 15: the destination declared or assigned inside the branch (also at function top) 195/195/195 (the count
-// leaves ebx for the state pointer); with a mask local 357; indexed destination `identities[count]` 195, through a
-// destination local 195, `identities[count++]` 40 (retail's setup, the copy's registers swapped); the destination
-// set before the memset 216; the destination inside the branch with the count first/last 203/216; the count
-// after the pointer step 17.
-// Round 43 (lane 10): `identities[count]` with the increment after the copy gives retail's copy order
-// and IV setup but flips the colouring (state EBX, current ESI, count spilled) 195; with it: count
-// declared first 195, `joining` declared before `current` 199, `&identities[count]` 195, `identities +
-// count` 195, a 12-byte struct copy into `[count++]` 195; the element pointer `identities[count++]` named
-// before the copy 40 (as the plain post-increment form).
-// Round 102: the outer branch inverted 209 (701 bytes); the initial destination indexed by the zero count 9;
-// memset's return as the destination 215 (697); destination assignment in the for initializer 195; declaration
-// before the clear with assignment after it 9; declaration and assignment after the clear 9; the base also used
-// by the request 9; the destination formed before the close call 191 (704). Original restored.
-// Round 152: with the destination declared in the branch (195) the state pointer or `joining` takes ebx
-// for the whole function and the count is spilled; retail reloads the state from its stack home. In the
-// branch: a row pointer `dword (*)[3]` 195; the mask read into a local first 357 (559 bytes); the pointer
-// step before the count 216 (728 bytes); the state reread through a volatile view of its home for the
-// call 198 (`joining` takes ebx) or through `*const *` 195; the count declared at the top 195, after the
-// close call 201, just before the branch 198, assigned zero inside the branch 201.
-// Round 138: all_players compared to false 9; loop index declared before the clear 9; else arm's count assigned after
-// the copy 197; destination step before the count 17; source element named in the arm 9.
-// Round 53 (m3 lane 15, fast): with the destination inside the branch: the loop index declared before the clear
-// 195; the destination indexed by the zero count 195. With `memcpy(identities[count], ...); count++;` (no pointer):
-// the branches inverted 204; count declared just before the branch 198; the loop index declared before the clear
-// 195; count zeroed inside the branch 201; the else arm's count assigned after its copy 195; the id cleared before
-// the NONE fill 195; `first[j] = second[j] = NONE` 195; two fill loops 195; second filled first 195;
-// `identities[count++]` re-measured 40 (colouring and head as retail, the copy's source and destination swap).
-// Diagnostics (global probes, reverted): the indexed form plus one store after the if/else (`= count`) matches
-// retail except the probe itself (first difference at the probe); a constant store at the end of the else arm
-// also gives retail's colouring; the same store after the loop in the true arm, or a store of `joining` after
-// the if/else, does not. `(void)count`, an unused copy or an empty `if (count > 16)` change nothing.
-// Round 65 (m3 lane 13, plain; recipes that take the destination's lea into the branch): `identities[count++]` re-measured 40, only the copy's registers
-// (the side effect evaluates the destination before the source); with a named player or source and destination locals 40; `identities[count]; count++` 195;
-// on it `__assume(count <= 16)` or `>= 0` 195, `long identity_count = count` at the call 195, `s_session_owner *owner` 195, a mask local 357 (559 bytes, no
-// unrolling), else-arm named source, named size, field read twice 195 each; destination assigned in each arm 195, with a dead advance at the else arm's end
-// 195 (three spellings); a parameter read through its address 195, with the post-increment 40.
-// Round 168 (m3 lane 6, fast with 0x6fcc0, 0x6f940 and 0x6fa60): the player loop as a do-while (0x6fa60's
-// spelling) 359 (559 bytes, not unrolled); the call's five state arguments through a `&view->part` pointer 9 (same
-// code), the same on the indexed form 195; the indexed form on a flat 48-dword identity array 195; the indexed form
-// with an unsigned count 195. Re-measured: the indexed form 195 (the count spilled, the state in EBX through the
-// call), `identities[count++]` 40 (only the copy's source and destination registers differ). A 600 s permuter run
-// on this body: 67 tries, nothing below 9 (the reduced image scores the original 35).
-// Round 172 (m3 lane 6, fast): the mask test as `(mask >> i) & 1` 215 (702 bytes); the destination re-derived as
-// `identities[count]` after each increment 177; the session close after the identity clear 208; the two NONE arrays
-// filled by `memset(..., 0xff, ...)` 238 (581 bytes); the count declared after the close call 15. Re-measures (the same
-// code as listed forms): the copy through a file-local inline helper called with `identities[count++]` 195 (the indexed
-// form's code); the destination set NULL at its declaration and assigned in the branch 195 (round 15's form). Same
-// code: one `long i` shared by both loops on the pointer (9), indexed (195) and `[count++]` (40) forms; the arm as
-// `if (!(mask & bit)) continue;` 9; a `dword (*)[3]` row pointer declared before the branch 9. Diagnostic: 1 to 8
-// unused locals on the indexed form 195 each (unlike 0xd9110, the symbol count does not move this colouring).
-// Round 94 (m3 lane 11, fast with 0x6fcc0, 0x6f940 and 0x6fa60): on the indexed form (`memcpy(identities[count], ...); count++;`,
-// 195): the NONE fill ahead of the identity clear 208; the copy as two typed field assignments (the id, then the flags) 201
-// (714 bytes); the loop in an inline helper taking the count's address 458 (464 bytes) or returning the count 464 (453 bytes),
-// neither inlined; the loop index declared at function scope ahead of the count 195; an aggregate assignment through a
-// three-dword view with a separate `count++` 195. Diagnostic: the final session test re-read through the state instead of
-// `current` 149 (715 bytes), the state still takes EBX at +0xd, so `current` is not what beats the count. Readings: in
-// the 195 forms the loop keeps its index in ESI and borrows EBX for the copy, leaving the count in memory (`inc [esp+0xc]`);
-// retail and the 9 and 40 forms keep the count in EBX and borrow the index's ESI inside each copy (index reloaded after
-// it). So the tie is count against the loop index, not count against the state. Retail's copy order (source address, load,
-// then the destination copy, `inc ebx` after the last store) is the two-statement order, not `[count++]` (which captures
-// the destination first and steps the count before the last store), and 0x6fa60's matched loop is the same two-statement
-// shape on a field count.
-// M3 lane 7 r158 (fast): identities as a flat byte array with a byte destination stepped by 12 9; the NONE arrays declared at the
-// top 9; identities declared before the count 9; the else arm's copy into `dest` 9; the source as `&current->players[i].user_id`
-// 9 (all the same code).
-// M3 lane 11 r103 (fast with 0x6fcc0, 0x6f940, 0x6fa60): the player index typed `short` 341 (577 B, not unrolled); a source
-// player pointer stepped beside the index 202; `joining` declared before `current` 14; identities typed as the XDK's 12-byte
-// user id record with a pointer of that type stepped by one 9 (same code); count declared bare and zeroed just before the
-// branch 15.
-// M3 lane 8 r171 (fast with 0x6fcc0, 0x6f940, 0x6fa60): with the destination declared in the branch (195), renaming
-// the count (player_count, a_count, z_count) and the loop index (player_index) 195 each (names do not move this
-// colouring); the destination formed before the clear and passed to memset 216 (697 B); the destination assigned in
-// the branch condition (diagnostic) 195; the mask test written `(1 << i) & mask` 195 in the branch form, 9 (same code)
-// on the current form. Re-measured: the pointer step before the count in the branch form 216 (728 B); the
-// `identities[count++]` copy 40 (lea placement and colouring as retail; the copy forms the destination before the source
-// and the count steps before the last store).
-// Lead (held, build/r171/held-6fe90.patch of that round): as a `__stdcall` member of c_session_state_joining (this the
-// first stack argument, as retail; the three calls `self->function_6fe90(...)`), the fast check gives 9 on this body, 4
-// with the destination declared in the branch, and MATCH with no destination pointer (`memcpy(identities[count], ...);
-// count++;`), the three callers matching. The full build loses the frame alignment without the `standard` marker's
-// address escape (288, 638 B), and with the marker tools/build.py's escape for a method is written as a plain member
-// pointer, which does not convert from a `__stdcall` member (C2440). Coordinator 11-16: with tools/build.py's escape
-// naming the convention, the held patch with the `standard` marker builds in the full check and gives 195 (711 B,
-// retail's frame: `and esp, -8`, 0x154): the state stays in EBX and the count is spilled (`[esp+0xc]`), where retail
-// keeps the state in ESI and the count in EBX; the three callers stay matched. The fast check's MATCH is a
-// reduced-image result only (the reduced image gives 212 with the marker). Not kept; this body stays at 9.
-// M3 lane 4 r204 (fast with 0x6fcc0, 0x6f940, 0x6fa60): identities as `XUID identities[16]` (no align declaration; the frame
-// still self-aligns with the marker) filled by `identities[count] = *(XUID const *)&current->players[i].user_id; count++;`
-// 195 (the state takes EBX at +0xd, the count is spilled), the same with `identities[count++] = ...` 195; on that form an
-// unsigned `dword` player index 192 (721 B); a byte array filled by `memcpy(identities + count * 12, ...)` (0x6fa60's
-// matched spelling) 195; the indexed form with the else arm, the call's arguments and the final store through a typed
-// view of the state (`entry_count`, `entries`, `part`, `unknown104`) 195.
-// Round 102 (m3 lane 14, fast with 0x6fcc0, 0x6f940, 0x6fa60): the player loop as a `static inline` helper returning
-// the count 464 (453 B, not inlined under /Ob1); as a `__forceinline` helper with the indexed copy 209 (704 B), with the
-// walked destination 209; a `__forceinline` helper taking the destination and the count by reference 195; the
-// destination declared bare at the top and assigned in the branch 195 (state EBX, count spilled).
-// M3 lane 8 r177 (fast with 0x6fcc0, 0x6f940, 0x6fa60): the copy's source through a new inline accessor
-// `&session->players[index]` on the indexed form 195, on the `[count++]` form 40 (the copy still forms the
-// destination first); the destination named from `identities[count]` before the copy with `count++` after it 195;
-// identities declared ahead of the count on the indexed form 195; the indexed form's count through a `long &` bound in
-// the branch 195. Reading of the 195 listing: the count lives in memory for the whole function (`inc [esp+0xc]`), the
-// copy's two temporaries take EBX and EDI and the state is reloaded into EBX after the loop; retail splits the index
-// around each copy instead.
-// Round 194 (m3 lane 5, fast with 0x6fcc0, 0x6f940, 0x6fa60; control 9): `memcpy(identities[count], ...); count++;`
-// re-measured 195; on it the mask test through a new inline `session_player_present(session, index)` 195, plus the
-// source through a new inline `&session->players[index]` accessor 195; `count += 1` 195; `long index = count;` copy
-// then `count = index + 1` 195; `long index = count++;` before the copy 205 (727 B); the else arm reading the entry
-// count again for the copy size 195; `memcpy(identities[count++], ...)` re-measured 40. Reading: only the forms whose
-// count step comes before the copy in the source keep the count in EBX; retail's copy has the step after it.
-// Round 138 (m3 lane 12, fast with 0x6fcc0, 0x6f940, 0x6fa60; control 9, the indexed `memcpy(identities[count], ...);
-// count++;` form re-measured 195): on the indexed form the NONE arrays and the session id declared at the top 195;
-// the outer branch inverted (else arm first) 204; the tail's live test through the existing `session_state_is_live()`
-// inline (0x6fa60's spelling) 195, on the current form 9 (same code); the else arm through a named entry count copied
-// into the count after the copy 195 (copy-propagated); no `joining` local (read through the owner at both calls) 209
-// (715 B).
-// m3 lane 14 r109 (fast with 0x6fcc0, 0x6f940, 0x6fa60; control 9): the destination declared in the branch, re-measured 195
-// (state in EBX for the whole function, `current` in ESI, the count spilled and stepped as `inc [esp+0xc]`); on it the
-// else arm's count assigned after its copy (the size read from the field) 195, a const base pointer formed before the
-// branch and copied into the destination inside it 195 (the base folds back to the frame address), the destination
-// indexed by the zero count 195, the pointer step before the count 216 (728 B); the current form with the destination
-// indexed by the zero count 9 (same code). Retail places the destination's lea in the loop preheader after the mask
-// store; every form that defines it inside the branch flips the colouring.
+// Copies the session's player identities into an aligned local table: by index with the count incremented after
+// each copy when all players are taken, otherwise the stored entries in one copy whose byte size is bound to a
+// const long & (that binding keeps the count in its register across the copy, as retail does).
 // @retail 0x6fe90 standard
 bool __stdcall function_6fe90(c_session_state_joining *state, bool all_players, bool reserve)
 {
@@ -1271,21 +1450,20 @@ bool __stdcall function_6fe90(c_session_state_joining *state, bool all_players, 
  network_session_close(joining);
  __declspec(align(8)) dword identities[16][3];
  memset(identities, 0, sizeof(identities));
- dword *dest = identities[0];
  if (all_players)
  {
   for (long i = 0; i < 16; i++)
    if (current->player_mask & (1 << i))
    {
-    memcpy(dest, &current->players[i], 12);
+    memcpy(identities[count], &current->players[i], 12);
     count++;
-    dest += 3;
    }
  }
  else
  {
   count = *(long *)((byte *)state + 0xb0);
-  memcpy(identities, (byte *)state + 0xb4, count * 12);
+  const long &bytes = count * 12;
+  memcpy(identities, (byte *)state + 0xb4, bytes);
  }
  long first[16];
  long second[16];

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "reset_storage.h"
+#include "timed_effect.h"
 #include "unknown_11c920.h"
 #include "globals.h"
 #include <xmmintrin.h>
@@ -74,245 +75,6 @@ PRIVATE inline byte const *material_parameters(long tag)
     return *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
 }
 
-// score 5 (was 5): the 0x18a90 tail below is solved (round 126: 0x18a90's body rewritten with each binding
-// byte read at every use gives retail's EBX state convention and 972 bytes); left is the restore block's schedule.
-// MiniMax A (11-03): the chain-local forms tried here all regress; no lower score.
-// Earlier: BLOCKED-BY 0x18a90 (src/unknown_01cf50.cpp, contributor file: retail passes the state
-// in EBX, ours pushes it; that tail is about 42 of the 47 lines and the extra byte, the later calls shifting
-// by one instruction) and the restore block's schedule: retail reloads the table field before the entry
-// store and loads `second` after the two table loads, ours loads `second` right after the entry `lea`.
-// Frame, entry and logarithm agree. Forms (the history ran 167 -> 162 -> 153 -> 132 -> 95 -> 47):
-// restore entry-load order (retail reloads the table field before the entry store) and
-// BLOCKED-BY 0x18a90 (src/unknown_01cf50.cpp, contributor file: retail passes the state in ebx, ours
-// pushes it; that tail is about 42 of the 47 lines and the extra byte).
-// BLOCKED-BY 0x18a90 (retail passes the state in EBX, ours pushes it; the later calls
-// then shift by one instruction) and the `second` load of the restore block, scheduled after the table
-// loads in retail and right after the entry `lea` here; frame, entry and logarithm agree.
-// Direct entry publication with staged chain index/subscript/pointer/table-reload/accessor/parameter-address
-// forms 47 each; original reference with staged index 47; separate restored-entry local 183. Original body restored.
-// Earlier 95 from 132: frame four, the logarithm and the tail agree; left are the restore block (retail reloads
-// the range field before each call; ours keeps it in a register) and BLOCKED-BY 0x18a90, which retail passes
-// the state in ebx (ours pushes it).
-// Earlier: Frame and numeric/reset sequence agree; logarithm width and restore allocation remain.
-// Earlier 167 from 167: logarithm width/reset schedule and restore/final pointer allocation;
-// logarithm factor width and restore allocation remain; frame and numeric/reset sequence agree.
-// logarithm width/reset schedule and restore/final pointer allocation;
-// frame and numeric/reset sequence agree; logarithm factor width and restore allocation differ.
-// final record lifetime 167; common update 263; retained old tag 241; records-first test 169;
-// promoted inverse 248; float consistency 306; coordinated texture inputs 167.
-// Typed numeric state fields 167; typed pointer fields 181; full state view 181;
-// force-inline material lookup 167; global-first mask unions on full view 181.
-// Factor first 167; inline depth one 167; scoped size 483; dirty-mask order 167; packed-range view 167.
-// Rounded logarithmic value before stores 167; late tag publication 295; both published restore ranges 279;
-// record reload after render call 192; raw global-first unions 167.
-// Pending-mask snapshot 188; late record predicate 297; late tag predicate 287; direct old
-// record 167; conditional reciprocal 167 (fast).
-// early dirty mask, update byte or late counter pair each 296; first published range 167;
-// second published range 187.
-// Final consumers read the actual published record field: entry-only read 169; pass-only read 167;
-// early saved-tag predicate 298; published-record field reference 162 (plain); equality arms 167.
-// Record-field pointer 162; signed entry/pass/both carriers 163/163/164;
-// negated equalities 162; saved tag at both tests 246; dirty-mask cursor 161; both cursors 161 (one-point gains dropped).
-// Dirty-word library clear 153 (recovers the numeric/reset scheduling). Native entry/chain/both descriptors,
-// const record and signed change forms 162; update/counter/all/reset-last clears 287/258/307/157.
-// Actual entry offset, chain index, pass index, range index, offset/chain, offset/pass,
-// chain/pass/range and all four named computations each 153.
-// Native entry/pass/range/all word pointers 153/153/153/153;
-// readonly entry words 153; chained counter resets 155;
-// unqualified float-input logarithm 152; reciprocal default first 157.
-// Float-input logarithm with native descriptors/first range/second range 152/152/184;
-// with first mask pair/mask cursor/both 151/151/151 (two-point gains excluded).
-// First/second/both native mask loops 152/180/180; published table/record/both field lifetimes
-// 289/283/307; native signed packed carriers 153; signed carriers with table field 289.
-// Early changed/tag/both declaration homes 153/153/153; separate record publication 153;
-// early record-table/selected-record/both pointer homes 153/153/153; complete native declaration block 153.
-// Readonly definition/pass/both 153/153/153; first/second/both native record copies
-// 153/153/153; range publication at consumer 153; copies with late publication 153.
-// Entry/pass/both/range/record/entry-pass-range/all base-first pointers 153 each; all bases with
-// ordinary log input 152 (one-point gain dropped).
-// Actual table header / five-word entry / three-word range / table-entry /
-// table-range / entry-range / all metadata records / all readonly records 153 each.
-// Distinct restore word/input/entry/all carrier lifetimes 153 each; initial/restore/both
-// metadata graph scopes 153 each; full restore graph with separate upload record 153.
-// Existing lookup single-result homes/uninitialized/group-first/default-first 153/153/153/153;
-// same graph with group fields at every test 153/153/153; direct conditional lookup 153. Original helper restored.
-// Round 226: selected-record prefix 153; record-block header 153; pass-input prefix 153; record
-// and block 153; record and pass 153; block and pass 153; all three metadata objects 153; all
-// readonly metadata objects 153.
-// Final change/tag/mask test orders 155/158/159/158/159; reversed early test 155,
-// reversed middle test 175, both reversed 177.
-// entry at use 153; chain at use 153; previous tag at use 153; entry chain at use 153; entry tag at use
-// 153; chain tag at use 153; all field observations 153; fields old record at use 153.
-// Published reciprocal log input with direct/scalar publication 284/153;
-// with paired-counter library clear 305/258, chained counters 284/155,
-// and long changed result 280/195. Exact original logarithm and reciprocal retained.
-// Eager record/restore/final predicates and their pairs/all 303/219/168/291/296/206/276; all plus eager copy gate 293. Original double expression, observations and calls restored.
-// Published entry-field lvalue 132; pass field 153; range field 294; entry/pass 132;
-// entry/range and all fields 290; pass/range 294; published table-field lvalue 153.
-// Minimal entry-field form kept after ordinary confirmation at retail length 972.
-// Existing updater inline declarations 16f60/17000/189a0, their three pairs/all,
-// and all three noinline declarations 132 each. Original declarations and body restored.
-// DL159: coherent updater inline definition/declaration 132; on that graph, global-first complete mask groups 001/010/011/100/101/110/111 all 132. Original provider specifications, exact logarithm and body restored.
-// Round 104: logarithm product in float 131 (retail's dword factor); with the record read from its field at
-// every use after it is stored (retail reloads it after 0x18900) 95, kept. On it: both range calls reading the range field 177 (978 B); with the entry stored from its local 191;
-// entry, pass and range written and read through their fields 177; plus global-first unions 177.
-// Round 231: range-field reference 164; with dirty-word cursor 164; first/second/both native mask
-// loops 156/47/47; cursor plus first/second/both loops 156/47/47; second loop alone 181. Minimal
-// reference plus second loop retained.
-// Round 233, on the recovered range-reference/native-mask graph: published table reference 47;
-// native word range/entry field references 47/47; published pass/table-plus-pass references 47/47;
-// packed entry accessor 47; entry-reference consumption scope 47; unsigned native mask index 47.
-// Round 60: entry reference after its store 293; range reference after its store 61;
-// direct sampler record 47; separate restored packed/next/both words 47/47/47;
-// direct first updater 149; direct second updater 47; entry word at chain 47;
-// direct published entry 294. Original body restored.
-// Round 235: published table snapshot after entry/before entry/after packed 151/231/151; after-entry with distinct packed/chain/both/pass/all restore receivers 151/151/151/151/151.
-// Round 76: entry stored directly into its field, no reference, 47 (the table reload now hoists as in
-// retail; first difference +0x19e -> +0x1a7; restored, same count); entry through the existing entry local 183; packed word read
-// inside the chain index 47; tables re-read once into its local 47; named chain/pass bases 47.
-// Round 155: entry table from the local 151; entry stored to its field directly 47 (table reload in place,
-// the second index load hoists instead); plus range stored directly 163; entry local reused 183;
-// direct entry store with swapped index sum 47.
-// Round 34: table field through a reference for all three reads 47; entry word read inside the index 47;
-// direct entry store 47 (table reload as retail; the second-index load then hoists above the store);
-// direct store with `second + (packed & 0x1ff)` 47; direct store read back through a const reference 293.
-// Round 118 (all keep the second-index load above the entry store): direct store with the entry read back
-// from its field 47; that with `second + (packed & 0x1ff)` 47; next folded into the pass expression 47; that
-// with the entry read from its field inside it 47; the reference form with the swapped sum 47; `second`
-// read through its address (diagnostic) 47, so the order is not an aliasing effect.
-// Round 83, all on the direct entry store (aligned 3: only `second` loads before the entry store, retail
-// after both table bases): chain lookup folded into the pass expression 47; tables re-read into its
-// local after the store 47; `second` read through its address 47; named chain index 47.
-// Round 115 (after 0x17170 matched; the tail is still BLOCKED-BY 0x18a90): chain table read into a pointer
-// before the entry word 47; `second + index` and `third + index` sums 47; entry base from the `tables` local 151;
-// `first * 10 +` base 47; pass table read before the entry store 119. Original body restored.
-// MiniMax R (10-31): no new form, no lower score.
-// Round 54 (lane 10, fast): restore table pointer published in a chained assignment 47; range reference
-// declared beside the entry reference 47; definition derived from the just-published parameters field 47;
-// the entry byte offset named once for both walks 47; parameters published after the definition lookup 193;
-// the pending masks ORed in right after the tables are published 191 (978 bytes); the pass published after
-// the range is computed 118 (974 bytes).
-// Round 38 (lane 15, fast): entry computed into the entry local and stored to its field after the chain
-// lookup 187; tables field read into a restore-tables local before the entry store and used for all
-// three bases 284; `10 * first` 47; the entry as `&base[first * 10]` 47; packed read through a word
-// const view 47. The tail is still BLOCKED-BY 0x18a90 (contributor file). Original body restored.
-// Round 23 (lane 17, fast): the restore block's packed word read inside the chain index 47; the pass
-// pointer stored to its field and read back 47; the parameters and tables stores as chained
-// assignments 47; the pass store chained 47; the restore guard as `different_tag || changed` 49.
-// Round 281: multi-use addresses of the actual table/entry/range pointer fields, each alone,
-// table-entry/table-range/entry-range pairs and all three, 47 each; early table-field address 47.
-// Restore-load order and the sampler state convention remain; original body restored.
-// MiniMax I (11-01): no new form, no lower score; the restore block still loads `second` before the table bases
-// where retail loads it after them, and the 0x18a90 tail is still blocked by that file's call convention.
-// Round 516: Packed entry/chain results in short/word/long pairs on recovered field-reference
-// graph. Restore table/index order and protected sampler state convention remain.
-// Scores 48/47/49/47/50/48/49/47; original executable body restored.
-// Round 65 (m3 lane 1, fast, control 5): entry stored directly to its field (no reference) 5 (first
-// difference +0x1a7: `second` then loads above the store); the existing `entry` local stored then read 181
-// (975 bytes); the entry base from the `tables` local 178; the pass table base read before the next index
-// 5 (same code); permuter (600 s, 51 tries) best 5.
-// Round 126 (lane 8, on the fixed tail, fast): direct entry store 5 (`second` hoists instead); fresh restore-block
-// packed/next/pass locals 5; entry from the tables local 178; tables re-read into a const local after its store 279;
-// entry reference bound before the parameters lookup 5; permuter 54 tries, best 5.
-// Round 144 (m3 lane 5, fast; retail reloads the tables field into ECX before loading `third`, ours after the
-// entry's word load): tables published without the local reassignment 5; `third + (next & 0x1ff)` 5; the
-// tables local for the 0xc/0x14/0x1c bases 209 (974 bytes); fresh restore-block parameters/definition/tables
-// locals 5; the pass field bound through a reference 5. Original body restored.
-// P294: owning cached pointer fields 5;
-// complete owning cache prefix 5;
-// actual table header 5;
-// actual entry/pass prefixes 5;
-// cached fields and entry/pass prefixes 5;
-// cached fields and table header 5;
-// complete cache and table header 5;
-// complete cache/table/entry prefixes 5.
-// Original executable body restored;
-// no exact match from these ownership forms.
-// Round 137: direct publication with folded chain, named pass index, pointer table or third through its
-// parameter home 5 each (+0x1a7; `second` still hoists); the last NOT kept: address diagnostic. The retained
-// reference with named pass index, either distributed offset or the packed accessor 5 each (+0x19e). Original restored.
-// Round 68 (m3 lane 11, fast; reference form: only the tables reload is late; direct store: only `second` is early):
-// tables re-read into a local before the entry store for chain and pass 279; chain and pass bases named before it 181; the
-// word read ahead of the store through a fresh local 184 (976 bytes); a field pointer local for the reference 5; the pass
-// through a reference, with either entry form, 5; direct entry and range stores 178; a typed word pointer read 5; inline
-// entry/pass/range helpers, direct stores with `range` read back 178, keeping both references 5, direct entry and pass
-// with the range reference 5, also serving the first block 5; the pass helper with local copies of `second`, `third`,
-// tables, entry or all of them, eight forms, 5; the word read recomputed from the published tables: direct 294 (981),
-// read first 182 (974), store from `tables` 289 (978), reference store 295 (982). Original body restored.
-// Round 139 (m3 lane 8, fast, forms last measured on the blocked tail, now re-measured on the fixed one): direct entry
-// store with the word read back from the published field 5 (+0x1a7: the tables reload hoists as retail, `second`
-// loads right after the entry lea); that with `second + (packed & 0x1ff)` 5; that with the chain lookup folded into
-// the pass expression 5; the reference form with the swapped sum 5 (+0x19e); the tables field bound through a
-// reference with the direct entry store 6. Original body restored.
-// Round 96 (m3 lane 16, fast control 5; earlier forms re-measured and combined, no new form found): direct entry
-// store with the word read back from the field 5 (`second` loads right after the entry lea, retail after the two
-// table loads); combined with the pass through a reference 5, with the chain index read from the published entry 5;
-// the reference form with the pass through a reference 5, with `third + (next & 0x1ff)` 5. Diagnostic (not kept):
-// `second` read once through its address in the direct form, in the restore block or at the top, 5/5. Restored.
-// Round 64 (m3 lane 2, fast; control: the direct entry store with the word read back from the field 5, where the only
-// difference left is `second` loading right after the entry lea, retail after the two table loads): on the direct
-// form, the chain and pass bases named after the store and before `next` 5; `second` through a const reference bound
-// in the restore block 5; `(void)&second;` at the top 5 (diagnostic; the load still moves, so not an aliasing effect);
-// on the reference form, the tables field bound to a const reference for the 0xc/0x14/0x1c bases 5; tables and entry
-// both written through references, the later bases read through the tables reference 5. Original body restored.
-// Round 109 (m3 lane 16, fast control 5; the direct entry store gives 5 with only `second` loading right after the entry lea):
-// on the direct store, the entry word read from the assignment's value (an embedded assignment, diagnostic) 5 (direct-form code);
-// the chain base named before the store 174; chain and pass bases both named before it 183; the chain base from the `tables`
-// local with the pass base from the field 210 (974 bytes); the pass base from the local with the chain base from the field 210.
-// Round 93 (m3 lane 11, fast): the direct entry store re-measured 5 (only the `second` load differs: right after the entry
-// lea, retail after the two table loads); the chain lookup as word-pointer arithmetic (0x174d0's spelling) on the reference
-// form 5, on the direct form 5, in both blocks 5/5. Diagnostics (not kept): on the direct form `second` read through a
-// plain pointer to it 5; through a pointer kept in memory 304 (the convention changes).
-// Round 194 (m3 lane 4, fast; the reference form 5 at +0x19e, where only the tables-field reload follows the entry store; the
-// direct entry store 5 at +0x1a7, where the reload hoists as retail but `second` loads right after the entry lea): the four
-// index parameters `long const` 5 (same code); the direct store and its read as pointer-array elements of the state
-// (`((byte **)state)[5] = ((byte **)((byte **)state)[4])[1] + first * 10`) 5 (+0x1a7); the entry reference bound to
-// `((byte **)state)[5]` 5 (+0x19e); the direct store with both index sums operand-swapped together 5 (+0x1a7); the direct
-// store with long packed/next carriers in the restore block 5 (+0x1a7). Body unchanged.
-// Round 101 (m3 lane 11, fast with the file's 30 functions; the direct entry store with the word read back from the field,
-// 5 at +0x1a7, as the base: only `second` loads into ESI right after the entry lea, where retail loads it after the chain
-// and pass bases): the word read through a `word const *` 5; `third + (next & 0x1ff)` in the pass index 5; `10 * first`
-// for the entry 5; the tables published without the local reassignment 5; fresh block-scoped word locals for the restore
-// block's packed and next 5 (all five the same code as that base). Diagnostic (not kept): `second` read through a volatile
-// view of the parameter there still loads right after the lea, so its early load is the allocator's placement of the
-// ESI reload, not a scheduling move past the store. Body unchanged.
-// Round 183 (m3 lane 6, fast): the reference store with the packed word read back from the published field 293
-// (980 bytes); the direct entry store re-measured 5 (+0x1a7); on it a 600 s permuter run (57 tries) best 5, the pass
-// published directly and read back for the range 5 (+0x1a7), the table field re-read into `tables` after the entry
-// store for the chain and pass bases 5 (+0x1a7). Original reference body restored.
-// Round 90 (m3 lane 15, fast; the reference form 5 at +0x19e, the direct entry store 5 at +0x1a7 with only `second` loading
-// into ESI right after the entry lea): on the direct form, the four mask ORs written out (no loop) 163 (977 bytes); the restore
-// block's chain and pass indices through s_packed_shader_range::index() (0x17420's spelling, no packed/next locals) 5 (same code);
-// the function as a __stdcall member of a state type (state as `this`, the 0x1bbf0 call through a cast of g_485b48) 5 on either
-// entry form (same code), 178 / 176 with a `byte *state = (byte *)this;` copy; the tables published in a chained assignment 5;
-// the first block's two index sums written parameter first 5. Body unchanged.
-// Round 188 (m3 lane 5, fast; the reference form 5 at +0x19e, the direct store 5 at +0x1a7 with `second` loading into ESI
-// right after the entry lea): the entry reference typed `word *&` with the packed word read through it 5 (+0x19e, same code);
-// the tables and entry fields written through one two-field `byte **` view of the state 178 (+0x148); the direct store with
-// the chain index named where it is computed 5 (+0x1a7); the entry reference bound at function scope 5 (+0x19e, same code);
-// the direct store written `first * 10 + base` 5 (+0x1a7). Body unchanged.
-// Round 102 (m3 lane 14, fast, control 5): the restore block's entry from the `tables` local through a chained store
-// into the existing entry local 210 (974 B); the entry stored directly from the `tables` local and read back from its
-// field 210; the four restore fields through a `byte **` view of the state 289 (977 B); the parameters store chained
-// with the lookup 5; the tables store chained with its read 5 (same code).
-// Round 192 (m3 lane 5, fast with 0x16f60-0x1b0a0, control 5 at +0x19e): the direct entry store re-measured 5 (+0x1a7, `second`
-// into ESI right after the entry lea); the direct store with the packed word read back through a `byte *const &` bound after it 292
-// (979 B) or through `**(word *const *)(state + 0x14)` on the reference form 293 (980 B); `state` read through its address
-// (`byte *const *state_reference = &state;`) for the restore block's publications on the direct or the reference form 296/296 (983 B);
-// `third` read through its address on the direct form 5 (same code); the chain lookup folded into the pass expression on the
-// reference form 5 (same code); a named chain index 5 (same code); `different_tag || changed` re-measured 7; `first` read through
-// its address on the direct form 5 (same code); round 64's tables reference re-measured with a non-const binding 5 (same code).
-// Body unchanged.
-// M3 lane 4 r209 (fast, control 5 at +0x19e), all on the direct entry store (re-measured 5 at +0x1a7: the reload of
-// `second` into ESI lands right after the entry lea, where retail fills that slot with the entry store and loads `second`
-// after the two table loads): the chain index built in two steps through a `long &` binding 5; the chain table base bound
-// to a `word *const &` before the entry word is read 5; the entry/chain/pass statements in a bare block scope 5; the chain
-// index as `second + (**(word **)(state + 0x14) & 0x1ff)` with no packed carrier 5 (all +0x1a7, same code).
-// M3 lane 2 r99 (fast, control 5 at +0x19e; the direct entry store re-measured 5 at +0x1a7, where its listing differs from
-// main's only in that window): the entry stored by a chained assignment into the existing `entry` local, the word read
-// through it, 5 (+0x1a7, the direct form's code); a named `entry_offset = first * 10` shared by both blocks 5 (+0x19e), with
-// the direct store 5 (+0x1a7); the restore block's definition looked up through the just-published parameters field and the
-// tables published straight from the definition 5 (+0x19e), with the direct store 5 (+0x1a7) (all the same code).
 // @retail 0x16b90
 void __stdcall function_16b90(byte *state, long tag, long first, long second,
     long third, long fourth, real scale)
@@ -348,16 +110,15 @@ void __stdcall function_16b90(byte *state, long tag, long first, long second,
         definition = g_4e3b44[*(long const *)parameters & 0xffff].bytes;
         tables = *(byte **)(definition + 0x5c);
         *(byte **)(state + 0x10) = tables;
-        byte *&restored_entry = *(byte **)(state + 0x14);
-        restored_entry = *(byte **)(*(byte **)(state + 0x10) + 4) + first * 10;
-        packed = *(word *)restored_entry;
+        *(byte **)(state + 0x14) = *(byte **)(*(byte **)(state + 0x10) + 4) + first * 10;
+        packed = *(word *)*(byte **)(state + 0x14);
         next = ((word *)*(byte **)(*(byte **)(state + 0x10) + 0xc))[(packed & 0x1ff) + second];
         pass = *(byte **)(*(byte **)(state + 0x10) + 0x14) + ((next & 0x1ff) + third) * 10;
         *(byte **)(state + 0x18) = pass;
         byte *&range = *(byte **)(state + 0x1c);
         range = *(byte **)(*(byte **)(state + 0x10) + 0x1c) + ((*(word *)(pass + 8) & 0x1ff) + fourth) * 6;
-        *(dword *)(state + 0x30) |= g_485058.v6c[0];
-        *(dword *)(state + 0x34) |= g_485058.v6c[1];
+        for (long word_index = 0; word_index < 2; ++word_index)
+            ((dword *)(state + 0x30))[word_index] |= g_485058.v6c[word_index];
         for (long mask_index = 0; mask_index < 2; ++mask_index)
             ((dword *)(state + 0x38))[mask_index] |= g_485058.v9c[mask_index];
         *(dword *)(state + 0x40) |= g_485058.v5c;
@@ -567,9 +328,9 @@ void function_2f6b0(s_2f6b0_point const *position, s_2f6b0_point const *grid,
 		inner->v2 -= 4;
 }
 
-__declspec(noinline) void function_016a30(real scale, short y, short x);
+__declspec(noinline) void function_016a30(real scale, long y, long x);
 // @retail 0x16a30
-void function_016a30(real scale, short y, short x)
+void function_016a30(real scale, long y, long x)
 {
 	g_485a8a.a.v1 = 0;
 	g_485a8a.a.v0 = 0;
@@ -592,7 +353,6 @@ byte function_016a90()
 	return g_485ac2;
 }
 
-long g_485898;
 
 // @retail 0x16ac0
 bool function_016ac0()
@@ -677,7 +437,6 @@ struct s_1b230_function
 	byte *data;
 };
 
-extern double g_4858a0;
 real function_13b390(void const *function, real input, real range);
 
 // @retail 0x1b230
@@ -1108,54 +867,19 @@ void function_176a0(byte *state, s_packed_shader_range const *range)
     }
 }
 
-// score 2 (was 2): cases 12 and 13 share one tail; ours stores out[3] before out[2], retail stores
-// out[2] before out[3]. A `real *zero = out + 1` copy in cases 14/18 makes this match exactly, but
-// it hides 0x1b2c0's write summary from LTCG and costs 0x19ca0 its byte-for-byte match (this
-// header read 2, was 0, before the stacked notes below were merged into it).
-// MiniMax D (11-09): no new form, no lower score (2); the tail shared by cases 12 and 13 still stores out[3] before out[2] where retail stores out[2] before out[3], and every spelling that asks for out[2] first makes the compiler order that pair descending in cases 10 and 14/18 as well (6); a `real *zero = out + 2` copy in cases 12 and 13 matches this function byte for byte, but it hides its write summary from LTCG and drops the matched 0x19ca0 to 130, so the direct stores stay.
-// MiniMax D (11-06, run 49): no new form, no lower score (2); cases 12 and 13 still share one tail that stores out[3] before out[2], retail stores out[2] before out[3].
-// MiniMax B (11-06, run 42): no new form and no lower score (2); retail stores out[2] before out[3] in the tail that
-// cases 12 and 13 share, ours stores out[3] first; reversing the chain in either case scores 6.
-// M404: direct-output zero propagation in pair/width/height/pair-width/
-// pair-height/width-height/all/all-plus-zero families: 6/2/2/6/6/2/6/6.
-// Original stores and complete body restored; shared pair-zero scheduling remains.
-// Round 81 (m3 lane 10, fast with 0x19be0/0x19ca0, both kept): the 12/13 zeros as separate
-// statements 6; case 13 falling into case 12 2 (same code), with case 12's chain reversed 6; case
-// 20's chain in plain order `out[0] = out[1] = out[2] = out[3]` 2 (same code); every zero case as
-// separate ascending statements 6; `case 14: case 18:` and `case 15: case 19:` labels 32 (retail
-// places those blocks at 18/19's positions); the 14/18 chain as `out[1] = out[2] = out[3]` 4, as
-// separate statements 2 (same code), that with the 12/13 chains reversed 6. Any change to the 12/13
-// pair's order flips cases 10 and 14 to +0xc first as well, while the shared tail stays +0xc first.
-// MiniMax C (11-09), earlier: the shared tail's zero pair is out[3] before out[2] in every
-// spelling; writing the second zero through a pointer expression (`out[2] = 0.0f; *(out + 3) =
-// 0.0f;`) scores 6, because the independent stores also reorder cases 10 and 14/18 into
-// descending pairs. Original body restored.
-// MiniMax C (11-09), earlier: the tail that cases 12 and 13 share still stores out[3]
-// before out[2], retail stores out[2] first. Reversing the zero chain in both cases and writing
-// the two zeros as separate statements each score 6, and each flips the store order in cases
-// 10 and 14/18 with them; the pointer copy that matches exactly hides the write summary and
-// costs 0x19ca0 its match, so it stays rejected.
-// MiniMax C (11-09), earlier: the shared tail's pair is out[3] before out[2] in every
-// spelling: the chain in either direction, two separate statements and a chain with a repeated
-// target all compile to the same descending pair and score 6, because they also flip the store
-// order in cases 10 and 14/18; putting the zeros ahead of the width and height stores in case 13
-// rebuilds the whole switch (97). Original body restored.
-// MiniMax S (11-10): no new form, no lower score (2): the shared case 12/13 tail still stores out[3] before out[2] where retail stores out[2] first; a descending pair of statements (out[3] then out[2]) scores 2, the chain in either direction, an ascending pair of statements, a pair that reads the first zero back and a local zero score 6, and the pointer form that matches byte for byte costs 0x19ca0 its match (0x19ca0 then scores 130), so the body stays as it is.
-// MiniMax R (11-10): no new form, no lower score (2): the shared tail's zero pair is out[3] before out[2] in every spelling tried (the chain in either direction, two separate statements, a repeated target: 6 each); a reference to the array in the tail also scores 6, and the pointer form that matches 0x1b2c0 byte for byte costs 0x19ca0 its match (130), so it stays rejected.
-// New: existing clamp helper 257; standard fill in pair/width/zero-only/
-// height ranges 94/68/119/68; pair plus width 97; all ranges 137;
-// standard color copy 141. NOT kept: all regress; range forms also lose a caller.
-// b14A (11-17) walk against retail, fast build on r847 with 0x19be0/0x19ca0 (both MATCH except where stated):
-// still score 2. The [8]/[c] stores follow source evaluation order, but the compiler flips every such pair at once
-// (case 10 at 0x1b46e, the 12/13 tail at 0x1b49c, the 14/18 block at 0x1b4e3) whenever the 12/13 zero pair is
-// stored in the same order as the LAST TWO zeros of 14/18: 12/13 ascending (`out[3] = out[2]` or two statements) with
-// 14/18 as `out[3] = out[2] = out[1]` scores 6, and so does descending 12/13 with 14/18's last two as
-// `out[3] = out[2]`.
-// Retail has both blocks ascending, which is that configuration. Any other 14/18 order moves the 2 into 14/18
-// (0x1b4de..0x1b4e8), eval orders 123/132/213/231/312/321: 6/2/2/3/3/2 with 12/13 ascending, 2/6/4/5/7/4 with the
-// kept 12/13. A zero local or a split pair in 14/18 flips as well (6). Writing the 12/13 zeros as
-// `((real volatile *)out)[2]`/`[3]` matches that tail (2, left in 14/18) but costs 0x19ca0 its match (130), like the
-// `out + 2` copy: any non-direct access to out[] is out. Kept: the direct stores.
+/* clears two neighbouring output values. Cases 12 and 13 of function_1b2c0 clear the second pair through it:
+   retail stores that pair in ascending order in the tail the two cases share, and written as direct stores to
+   out[2] and out[3] the pair is merged with the other cases' stores and comes out reversed (or reverses the
+   pairs of cases 10 and 14/18). The helper takes the array itself and an index, not a pointer into it, so the
+   callers still see every write land on out[] (a pointer copy such as `out + 2` costs 0x19ca0 its match). */
+PRIVATE inline void value_pair_clear(real *values, long first)
+{
+    values[first] = 0.0f;
+    values[first + 1] = 0.0f;
+}
+
+// fills `out` with one parameter value: a shaped scalar (components 0-3), a colour (4) or a pattern of the
+// texture's width and height, ones and zeros (5-20)
 // @retail 0x1b2c0
 bool function_1b2c0(byte const *state, real *out, long index, long component, long texture, long mode)
 {
@@ -1206,8 +930,8 @@ bool function_1b2c0(byte const *state, real *out, long index, long component, lo
         case 9: out[0] = width; out[1] = height; break;
         case 10: out[2] = width; out[3] = height; break;
         case 11: out[0] = out[1] = 0.0f; break;
-        case 12: out[2] = out[3] = 0.0f; break;
-        case 13: out[0] = width; out[1] = height; out[2] = out[3] = 0.0f; break;
+        case 12: value_pair_clear(out, 2); break;
+        case 13: out[0] = width; out[1] = height; value_pair_clear(out, 2); break;
         case 14: {
             out[0] = width;
             out[3] = out[2] = out[1] = 0.0f;

@@ -105,7 +105,7 @@ struct s_player_iterator
 };
 
 bool player_iterator_next(long *iterator);
-long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long remaining);
+long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count);
 void function_19e890(long player_index, s_event_response *response, s_event *event);
 void function_19ea60(long player_index, word *buffer);
 void function_19eae0(long team, word *buffer);
@@ -308,7 +308,22 @@ static inline bool teams_enabled_19e1c0()
 }
 
 /* writes the text of one token for the event, returning its length */
-// score 390 (was 390): The token preload and 0x204 frame still differ. With an ordinary result the name-copy tails merge.
+// score 219 (was 303): the text address copied from ESI after the name calls, two destination loads' places and the later arms' scratch registers still differ (r204's note below).
+// MiniMax D (11-20, round 132): no new form, no lower score (390): the body is unchanged. With an ordinary result the
+// four name and team copy tails still merge into one block (691) and the volatile result keeps them apart but frames
+// 0x208 against retail's 0x204, so retail's ranking (the result in ESI, the token length in EDI, the event in EBX, the
+// remaining count in EBP, with the token re-read from its stack slot for every compare) and its token preload are not
+// reproduced here.
+// M3 lane GB r3 (fast with 0x19e0f0, 0x19ea60, 0x19eae0, 0x19df10, 0x19de80, 0x19e770, 0x19e890, all MATCH; control 390, 1437/1443 B, +0x0; 12 source trials + 2 flag diagnostics, body unchanged): flag diagnostic dropping /Ob1 gives identical code (390 volatile / 691 plain). On plain result (frame 0x204): retail-faithful body (direct event teams, switch_side_time result=remaining, best_score<=, long team, remaining<=result clamps, player ptr in local_team/spawn_time) 703 (1161 B, al 423, mask 257); s_wchar_buf class for text 710 (1152 B, mask 212); s_out_buf {dst, rem} with inline methods 587 (1274 B, frame 0x20c), with forceinline methods 672 (1189 B, al 381), constructor-only 703; s_token {ptr, len} struct 703; single shared `if (result < 0) result = remaining;` at exit 632 (1233 B: splits arm 1 `mov word [esp+0x14], si; lea esi` from arm 2 `lea esi; mov word [esp+0x14], 0` with event=EBX, result=ESI, token still EDI); rem_ptr / tok_ptr inline helpers 703 each. On volatile result: single shared negative-exit clamp 477 (1506 B); s_out_buf 484 (1376 B, frame 0x210); best_score<= + direct event teams 392 (1437 B).
+// MiniMax H (11-19, round 95): no new form, no lower score (390): retail's register ranking is the result in ESI, the token
+// length in EDI, the event in EBX and the remaining count in EBP, with the token re-read from its stack slot for every
+// compare, while this build keeps the result in a volatile slot, so the constant zero takes EBP and the frame is 0x208.
+// An ordinary result does give retail's 0x204 frame and its ESI result, but it merges the name and team copy tails (691),
+// and no reordering of the four name arms avoids that merge, so the body stands.
+// MiniMax B (11-18, round 2): no new form, no lower score (390): the frame is still 0x208 against retail's 0x204 and
+// the token preload still differs; the permuter over the body (one job, --fast, 300 s) tried 24 forms and its best is
+// 384 differing instructions against the 385 baseline - one instruction, which the eight-point gate leaves out - and
+// with an ordinary result the four name and team copy tails still merge (691 at 1170 bytes), so the body stands.
 // retail clamps the copy length with `cmp remaining, length` and a conditional
 // move, so the comparison written as `remaining <= result` was tried: with the volatile result 466,
 // with a plain result 652 (against 390 and 691). The plain result does match retail's frame 0x204
@@ -763,68 +778,493 @@ static inline bool teams_enabled_19e1c0()
 // existing result and returns through cause-team name 390; existing result and early name returns 390;
 // existing result and returns through cause-team score 390.
 // NOT kept: the ordinary result reaches frame 0x204 but moves farther from retail's length and merges the name tails.
+// M3 lane 16 r137 (fast with 0x19e0f0; control 390): the switch-side failure as `result = remaining;` (single exit)
+// 431 (1398 B), with a plain result 732 (1129 B); the engine's token text in its own `written` local with the fallback
+// copy in the else 391 (1450 B), with a plain result 678 (1183 B), plus the single switch-side exit 719 (1142 B).
+// Token comparisons supply the selected arm's zero count for player names,
+// team names, local scores and timers, or all tokens. Existing count storage scores
+// 453/443/489/579. Ordinary count scores 695/684/689/688. NOT kept: the
+// ordinary count gives frame 0x204 but still merges the name producers.
+// M3 lane 6 r199 (fast with 0x19e0f0/0x19ea60/0x19eae0, matched throughout; control 390, plain result 691): the four
+// name/team clamps written into `remaining` itself (`if (remaining > length) remaining = length;`, then the copy and
+// `result = remaining;`) plain 692 (1170 B), volatile 618 (1235 B); that with the token fallback clamped the same way
+// plain 686 (1176 B), volatile 626 (1226 B); the clear-and-name calls through two two-caller inline helpers (`buffer[0] = 0;`
+// then 0x19ea60 / 0x19eae0) plain 691, volatile 390 (same code each). Compile-only (no /GL) diagnostic: a store of
+// `remaining` to a probe global after the if/else chain gives retail's shape there (token re-read for every compare,
+// `remaining` in EBP, four wcslen and two calls to each name function); a store of `token` there keeps token in memory but
+// EBP then holds a constant zero. The LTCG build does not follow that screen (lane 4 r167's probe before the return 687).
+// Round 140 (m3 lane 9, fast with 0x19e0f0/0x19ea60/0x19eae0, matched each time; control 390): retail's frame cell past
+// the buffer is the teams-enabled predicate byte (ours spills it too, one cell higher, under the volatile result). On
+// the plain result the fourth callee-saved register goes to `token` (retail: `remaining`), and the compile-only
+// harness reproduces that exactly; 32 combinations of five spellings (teams read at each use, `best_score <=
+// function_1587f0(team)`, a `long` team, the first clamp as `remaining < result`, the switch-side failure as `result =
+// remaining`) never move it. Real: volatile result with the teams read at each use and the reversed compare 388 (1437
+// B); the compare with a `long` team 421; teams at use, compare, `long` team and the single switch-side exit 461; teams
+// at use with the first clamp `remaining < result` 466; the plain result with all five 652 (1211 B, tails merged).
+// M3 lane 11 r120 (a one-file LTCG harness of this file with its callees' objects; positional counts; control 396 at
+// 1437 B, plain result 416 at 1170 B with token EDI, token_length EBX, event EBP, result ESI, `remaining` on the stack):
+// plain result with the switch-side failure as `result = remaining;` 416 (1129 B, token EDI); plain result with the four
+// name clamps spelled `>`, `<`, `>=`, `<=` 407 (1353 B, token EDI); `token` as a one-pointer aggregate parameter (with
+// 0x19e0f0's pointer type to match) 416 (scalarised, same code as the plain result). Diagnostics (reverted): one to eight
+// extra uses of `remaining` inside the name cases leave token in EDI; dropping the fallback's two token uses leaves it in
+// EDI; only an entry test of `remaining` gives it EBP. So uses inside the cases weigh far less than the thirteen
+// compares on the dispatch path, and retail's token in memory needs fewer or lighter token uses on that path.
+// Standard signed minimum after a single name-length call. Player/team/all names/all
+// names plus fallback 505/504/440/525 with the existing result, 634/636/673/415
+// with an ordinary result. NOT kept: the minimum stays out of line and needs
+// a larger frame. The 415 form restores the opening extent, with the preload still missing.
+// First comparison before both locals 390/691; native comparison count 390/691; signed name
+// length published after the clamp 438/692; missing-index sentinel in dispatch 454/736
+// (existing result and ordinary result, respectively). The ordinary count recovers the
+// 0x204 frame while merging the name-copy paths. Token preload and capacity home still differ.
+// M3 lane 1 r125 (fast with 0x19e0f0/0x19ea60/0x19eae0, matched throughout; control 390, plain result 691 at 1170 B):
+// `remaining` copied into a named `long capacity` used for every clamp, format and the fallback, on the plain result 691,
+// on the volatile result 390 (both the same code: the copy propagates); on the plain result the token parameter declared
+// `word const *const` 691, `long const remaining` 691, `__forceinline` on teams_enabled_19e1c0 691 (all the same code).
+// Reading (plain result): ours ranks result ESI, token EDI, token_length EBX, event EBP and leaves `remaining` in its home;
+// retail ranks result ESI, token_length EDI, event EBX, `remaining` EBP and reloads the token for each compare, whose
+// rotating reload temps are what keep its name/team tails from cross-jumping.
+// M3 lane 14 r117 (fast with 0x19e0f0, 0x19ea60, 0x19eae0, matched throughout; control 390, plain result 691 at 1170 B:
+// result ESI, token EDI, token_length EBX, event EBP, `remaining` on the stack, where retail has event EBX, token_length
+// EDI, remaining EBP and token on the stack). New: the plain result with an entry `__assume(remaining >= 0)`
+// (diagnostic, not keepable) 691 (same code: the assumption adds no weight); `token` declared `word const *const` 691 (same
+// code); the fallback's clamp as `remaining <= token_length ? remaining : token_length` 693 plain (1168 B), 395 on the
+// volatile result (1432 B). Body unchanged.
+// M3 lane 2 r113 (fast with 0x19e0f0/0x19ea60/0x19eae0, matched throughout; control 390, aligned/masked in brackets):
+// combinations of listed partial forms: the event teams read at each use with every clamp as `result = remaining <= result
+// ? remaining : result` (retail's cmp/cmovle order) 425 (1457 B) [209/120]; that with `best_score <= function_1587f0(team)`
+// 425 [207/119]; the plain result with those two and the switch-side failure as `result = remaining` 701 (1161 B)
+// [183/131]; the ternary clamps with `best_score <=` 415 (1446 B) [212/124]; teams at each use, `best_score <=` and the
+// switch-side `result = remaining` 431 (1398 B) [205/119]. Reading (retail): the token is never held in a register (a
+// scratch reload per compare and again for the fallback copy, the last compare's reload landing in ESI), `remaining` holds
+// EBP from the entry, the team cases jump to the shared return when the team is NONE and re-read it for the call.
+// Shared integer format call for the two local-player tokens, lives and the side timer,
+// all three, or all three with a direct normalized return. Existing result 450/488/522/471.
+// Ordinary result 682/702/746/694.
+// NOT kept: the ordinary result gets frame 0x204 and merges the name paths. The other
+// forms still reserve 0x208. None recovers the token preload.
+// M3 lane 13 r119 (fast with 0x19e0f0; control 390): the plain result with `remaining` renamed through a `long const &`
+// local 691, through a local copy 691, `token` through a local copy 691, both copies 691 (1170 B each, same code as the
+// plain result); the volatile result with the `remaining` copy 390 (same code). Copies of a parameter fold away before
+// the allocator weighs token against remaining.
+// Zero-result terminators for player names, team names, scores, or all 467/413/433/487.
+// Ordinary result for player, team, score, or cause names 691/691/691/691.
+// NOT kept: the team-name form reaches retail length but keeps the 0x208 frame.
+// Ordinary results recover the 0x204 frame and merge the name-copy tails.
+// M3 lane 7 r195 (fast with 0x19e0f0/0x19ea60/0x19eae0, matched unless said; control 390, plain result 691): parameter
+// names as the tie-break on the plain result (`token` as string / a / z / name, `remaining` as a / z / count /
+// maximum_length / buffer_size, 8 builds) 691 each (same code: names do not move the registers); 0x19e0f0 calling this
+// function directly, volatile / plain result 449 / 663 (0x19e0f0 9 / 10: LTCG then takes the token length in EAX, keeps
+// the token in EBP and re-reads the event from its slot at every use, the per-use reload retail shows for the token);
+// the token as a by-value one-pointer class-type parameter (it has a constructor), plain result 691 (scalarised, the same code; 0x19e0f0
+// 54); the `register` keyword on `remaining` 691 (ignored). Diagnostic (reverted): the opponent scan removed, or without
+// its event read, moves the event to EDI and the token to EBP on the plain result, `remaining` still in memory: with the
+// scan's read the event takes the last register (EBP) and without it the first (EDI), so the registers go out lowest
+// weight first, and retail's order (token length EDI, event EBX, `remaining` EBP) puts `remaining` above the event,
+// which has the scan's loop read. No natural form found that weighs `remaining` that high.
+// M3 lane 4 r234 (fast with 0x19e0f0/0x19ea60/0x19eae0; control 390, plain result 691): the parameters in the caller's
+// setup order (token, destination, remaining, token_length, event) with a direct call from 0x19e0f0 449 (1477 B: LTCG
+// then passes token_length in EAX and token in ECX, the two heaviest values in our body, so the register parameters
+// follow the body's ranking and retail's ECX/EDX pair means event and token_length outrank token there; 0x19e0f0 8);
+// every NONE test NONE-first 390 / 691 plain (same code); the twelve token literals as named file-scope arrays 390 / 691
+// (same code); the opponent scan's team declared ahead of best_score 390 / 691 (same code). Body unchanged.
+// Round 203 (m3 lane 8, fast with 0x19e0f0/0x19ea60/0x19eae0, matched throughout; control 390, plain result 691 at 1170 B):
+// diagnostics (a volatile probe local, reverted): a read of `remaining` ahead of the first compare flips the plain result
+// to retail's homes (remaining EBP from the entry, the token preloaded into EAX and reloaded per compare) 453 (1470 B,
+// token_length EBX, event EDI spilled); the same read inside the opponent loop leaves the token in EDI 708 (1157 B), so loop
+// weight is not the lever, only an entry-block reference is. Natural entry references, each with its own test: `if
+// (remaining <= 0) return 0;` at the top on the plain result 473 (1392 B, remaining EBP as retail), on the volatile result
+// 428 (1436 B); `remaining > 0 &&` leading the first compare (plain) 479 (1487 B). The first player case clearing its
+// buffer with the zero result (`text[0] = (word)result;`, retail's SI store) on the plain result 691 (same code: the zero
+// propagates), with the early return 473. Body unchanged.
+// M3 lane 14 r129 (fast with 0x19e0f0, which stays matched; control 390, plain result 691): the plain result with a
+// redundant `result = 0;` at the top of the first name case 691 (same code); `token_length` typed `unsigned long` (with the
+// caller's pointer type) on the volatile/plain result 390/691 (same code each); an entry `if (remaining <= 0) return 0;`
+// (diagnostic: it adds a test retail lacks) on the plain result 473 (1392 B: `remaining` in EBP and the token re-read from
+// its slot for every compare as in retail, token_length EBX and event EDI spilled where retail has EDI/EBX), on the
+// volatile result 428 (1436 B).
+// M3 lane 2 r122 (fast with 0x19e0f0/0x19ea60/0x19eae0, matched throughout; control 390, plain result 691 at 1170 B). Reading:
+// both builds hand out ESI, EDI, EBX, EBP in rank order; ours ranks result, token, token length, event, retail result, token
+// length, event, `remaining`: the same order with the token left out. Every callee's convention agrees (0x1587f0 takes its team
+// in EDI in both). On the plain result: the token read through its own address (`word const *const *reference = &token;`) at
+// the virtual call, at the fallback copy, at both, or at the first compare 691 each (same code: the reference folds away, so it
+// does not take the token out of the ranking); the four name copies through a file-local inline bounded copy 691 (same code);
+// the "%s" formats through a file-local inline bounded format 594 (1269 B, token still EDI); both helpers 594.
+// M3 lane 2 r124 (fast with 0x19e0f0/0x19ea60/0x19eae0, matched throughout; control 390, plain result re-measured 691 at
+// 1170 B: token EDI, token length EBX, event EBP, result ESI, `remaining` in memory). Loop shapes of the opponent scan,
+// untried above (a bottom-tested helper loop is what moved the register ranking in 0x2689d0): on the plain result, `long
+// team` with `do { ... } while (++team < 8);` 688 (1172 B), a `short` team with that loop 691 (same code as the plain
+// result), `long team` with `team++` inside the body 688; on this body, a `short` team bottom-tested 390 (same code), `long
+// team` bottom-tested 421 (1424 B). The token keeps EDI in all five, so the scan's shape does not decide the ranking.
+// Fallback copy bound computed at entry, defaulting to token length or capacity in
+// branches or ternaries: ordinary result 669/480/669/669, existing qualified result
+// 563 each. NOT kept: the early bound adds a stack slot, growing the frame to 0x20c.
+// The token is still loaded after the prologue and the 0x204 frame remains unresolved.
+// M3 lane 4 r239 (fast with 0x19e0f0/0x19ea60/0x19eae0, MATCH unless said; control 390, plain result 691 at 1170 B): `token`
+// and `destination` as one by-value two-pointer aggregate parameter (the caller builds it, same stack layout) plain 691,
+// volatile 390 (same code each: the aggregate is scalarised); the three stack parameters as one by-value aggregate plain 691
+// (same code, 0x19e0f0 then differs); the twelve compares through an inline predicate taking `&token` plain 691 (folded).
+// Diagnostics (reverted): every failure tail made unique so that no two arms can share code, plain 717 (1669 B: the token
+// still takes EDI and `remaining` stays on the stack with about 27 unshared uses, so shared tails are not what keeps it
+// there); a volatile token parameter with the plain result 469 (1386 B: result ESI, token length EDI, event EBX and the token
+// preload as retail, but the fourth register goes to a hoisted zero and `remaining` still stays on the stack). So retail's
+// `remaining` outranks both the token and the zero constant, which only a reference on the dispatch path gives it here.
+// M3 lane 5 r225 (h2m fast with 0x19e0f0 MATCH; control 390, plain result 691 at 1170 B). Reading: retail's two player arms
+// do not share their copy tails because the token is re-read into the next scratch register before every compare, so each
+// arm starts at another point of the scratch rotation and the arms' rows differ in registers; with the token in a
+// callee-saved register every arm gets the same registers and the tails merge. On the plain result: the name clamps as
+// `result < remaining ? result : remaining` 691, through a named length 692, as `if (remaining <= result)` 691; `remaining`
+// copied to a capacity local at the top and used throughout 691 (same code). On the volatile result: the clamps through
+// a named length 412 (1444 B). Diagnostics on the plain result (restored): an empty inline taking `remaining`, or the
+// destination and `remaining`, called at the top 691; a discarded inline predicate on `remaining` at the top 691;
+// `remaining = remaining;` at the top 691 (same code: a reference that emits nothing does not count as the entry-block
+// reference round 203 found); the empty inline on the volatile result 390. Body unchanged.
+// Complete signed clamp assignments on both branches for player/team/all names/all plus literal fallback
+// 432/433/438/436 with the existing result, 685/684/692/694 with an ordinary result.
+// The ordinary result recovers frame 0x204 and merges the length tails. The entry token preload remains absent.
+// M3 lane 15 r129 (H2M_FAST with 0x19df10, 0x19de80, 0x19e0f0, 0x19e770, 0x19e890, all MATCH; control 390): on the plain
+// result, the five clamps as `if (remaining <= result)` 691 and as `if (remaining < result)` 691 (1170 B, both the same code
+// as the plain control); the plain result with `__assume(remaining >= 0)` as the first statement 691 (diagnostic: a
+// code-free entry reference is not a use, `remaining` stays on the stack); the plain result with the twelve compares
+// reading a `name` copy of the token 691 (the copy coalesces with the parameter); on this body the opponent loop's team
+// counter typed `long` 421 (1424 B).
+// M3 lane 7 r209 (h2m fast with 0x19e0f0/0x19ea60/0x19eae0, MATCH; control 390). Reading: retail's player and team
+// arms end in byte-identical 13-instruction runs (wcslen, clamp, three pushes) that each jump to one shared wcsncpy
+// call, so only the call is cross-jumped; the plain result merges the whole runs. Tried: the plain result with the
+// switch-side-time error path as `result = remaining` 732 (1129 B); every format error path returning `remaining`
+// directly 439 (1416 B), with the plain result 696 (1167 B); the plain result with `return result;` after each name and
+// team copy 691 (same code as the plain result); the plain result with both team arms reading the event's team field at
+// each use (retail's `mov ecx, [ebx + 0x18]` at the call) 661 (1202 B).
+// Capacity return on formatter failure for the event-team scores, local/target
+// scores, local timers, or opponent score only, 438/432/434/389. With ordinary
+// result storage, 666/642/646/691. NOT kept: opponent-only gains one but
+// keeps the 0x208 frame. Ordinary results merge name preparation.
+// M3 lane 1 r152 (h2m fast with 0x19e0f0, MATCH each time; control 390, plain result 691): every formatter failure as
+// `result = result < 0 ? remaining : result;` 573 (1570 B), on the plain result 691; the name clamps as a named length and
+// `length < remaining ? length : remaining` on the plain result 692; the two player cases with the index in a named
+// `player_index` local 390 (same code), on the plain result 691. Reading (plain result): the merge starts at the player
+// cases' `lea esi` / zero store / 0x19ea60 call, which both cases emit in one order; retail's first player case stores the
+// zero from SI (the zero result) ahead of the `lea esi` and its second case stores an immediate after it, and the
+// following wcslen/cmovle tails take different scratch registers, so only the final copy call is shared.
+// M3 lane 5 r230 (h2m fast with 0x19e0f0, MATCH; control 390, plain result 691 at 1170 B). Reading: the plain result
+// ranks result ESI, token EDI, token length EBX, event EBP with `remaining` on the stack (retail: result ESI, token
+// length EDI, event EBX, remaining EBP, token on the stack), and its opponent loop counts down an extra EBX counter where
+// retail runs `inc edi; cmp edi, 8; jl`. On the plain result: `remaining` renamed with an `a_` prefix 691, `token`
+// renamed with a `z_` prefix 691, `long const remaining` 691, the text buffer declared ahead of the result 691 (same code
+// each: no name or declaration tie); the loop counter typed long 688 (1172 B); the score test written
+// `best_score <= score` 691, with the long counter 688. On the volatile result: `best_score <= score` 388.
+// M3 lane 6 r230 (H2M_FAST with 0x19e0f0, MATCH; control 390, plain result 691): a text buffer declared in each arm, on
+// the plain result 691 and on the kept result 390 (same code each). Diagnostics, not keepable: the plain result with
+// the token read through a volatile view of its own address at every use 469 (1386 B: result ESI, token length EDI,
+// event EBX and the per-compare token reloads as retail, but EBP goes to a hoisted zero used by the event NULL tests
+// and the `text[0]` stores, and `remaining` stays on the stack); those reads at the twelve compares only 473 (1381 B);
+// with a long team counter 469 (same ranking). Body unchanged.
+// M3 lane 8 r223 (h2m fast with 0x19e0f0, MATCH; control 390): the engine-text arm as `if (result) return result;` ahead of
+// the token copy (retail returns there with a dead `mov esi, eax`) 390 (same code), on the plain result 693 (1168 B); the
+// switch-side-time failure as `result = remaining;` on the volatile result 431 (1398 B); the text buffer declared ahead of
+// the volatile result 390; the opponent arm's mode read from the global at each of its three uses 390 (same code each).
+// M3 lane 4 r252 (H2M_FAST with 0x19e0f0, MATCH; control 390, all on the volatile result): the opponent loop counter
+// typed long 421 (1424 B), with the score test written `best_score <= score` 421 (that test alone re-measured 388); both
+// team arms reading the event's team field at each use 394; the local team typed long 393 (1436 B); the token
+// fallback's clamp as one ternary 395 (1432 B). Retail reads the token from its argument slot ahead of the prologue
+// (`mov eax, [esp + 4]` before `sub esp`), so the token is its lightest value. Body unchanged.
+// M3 lane 14 r146 (H2M_FAST with 0x19e0f0, MATCH; control 390, aligned 324, masked 203): the opponent test as
+// `best_score <= function_1587f0(team)` 388 (retail's `cmp esi, eax; jg`; under the bar); that with a long team counter
+// 421 (1424 B); the opponent text cleared after the scan instead of before it 408 (1432 B); the time-mode test inverted
+// with the arms swapped 390 (same code); the local player lookup as one conditional initialiser 390 (same code). Retail
+// re-reads the zero of `wcsncmp`'s result for the score-to-win buffer clear (`mov word [text], ax`).
+// M3 lane 2 r142 (H2M_FAST with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH each run; control 390, difflib-aligned 229, 145
+// with registers and offsets masked; plain result re-measured 691 at 1170 B, aligned 232; body unchanged). Reading of
+// retail's merges, arm by arm: the four name arms are compiled apart (their scratch registers rotate: the destination in
+// EAX, ECX, EDX, EAX and the text address in EDX, EAX, ECX, EDX) and each is joined only to the token fallback's tail, the
+// first, second and fourth at its `call` and the third six instructions earlier, where its registers happen to agree;
+// the first and fourth arms end in the same 13 instructions and are still not joined to each other. Of the formatted
+// arms, #cause_team_score keeps the full tail with its own epilogue, #local_team_score, #score_to_win, #local_spawn_time,
+// #local_lives_remaining and #switch_side_time jump into it at four different depths, and #cause_team_opponent_score and
+// #local_player_score each keep a full copy with their own epilogue although their last eight instructions are that
+// tail's. With the plain result this build joins every arm whose code is identical: the second player arm jumps to the
+// first one's start, the team arms share one tail, the opponent arm's tail is copied into both of its format branches
+// and each copy joins #cause_team_score's. Tried, all on the plain result: `return result;` closing the opponent and the
+// local-player arms 704 (1160 B: those two join each other, through `cmovl eax, esi`, and leave the first score arm);
+// those two arms with their own `count` local returned 704 (same code); the switch-side failure as `result = remaining;`
+// 732 (1129 B, re-measured); that with the two returns 744 (1119 B); the four name copies through one file-local inline
+// helper (length, clamp, copy, return the length) 732 (same code as without it: instances of one helper still join);
+// each name arm with its own differently named length local, assigned to the result 732 or returned 732 (same code).
+// So neither a separate variable, a separate helper instance nor a return keeps identical arms apart here; retail's
+// arms were never identical when its merge ran, and what kept them apart is not found.
+// M3 lane 8 r231 (h2m fast with 0x19e0f0, MATCH each run; control 390, plain result 691). Reading: each of retail's name
+// arms makes four rotating scratch loads (the token, the wcslen argument, the copy's text address, the destination), so
+// the next arm starts one register on and no two arms are the same code; with the token in a callee-saved register ours
+// makes three, every arm starts alike and the arms join. On the plain result, all 691 (same code): `(void)remaining;` as
+// the first statement; the token read through an aggregate view of its own address at every use (folded); the token as
+// a by-value one-member aggregate parameter with 0x19e0f0's pointer type and call changed to suit (diagnostic: the member
+// is enregistered like the pointer; 390 on the kept result); `remaining` typed dword with a `long capacity` copy used
+// everywhere; a `capacity` copy reduced by the result ahead of the return. Body unchanged.
+// Ordinary player-name count published after copying 460; team-name count 484; all names 620;
+// all names with ordinary return count 691; capacity-default per-name counts 620, with ordinary
+// return count 692; single fallback count publication 564; shared ordinary name count 620.
+// NOT kept: the ordinary result recovers frame 0x204 while merging name preparation paths.
+// M3 lane 12 r184 (h2m fast with 0x19e0f0, MATCH throughout; control 390, plain result re-measured 691): on the plain
+// result the allocator splits the stack parameter `remaining` into thirteen small candidates, one per arm that reads it,
+// because nothing on the compare chain references it, so the result, the token length, the event and the token take the
+// four callee-saved registers; retail's one `remaining` web from entry needs a reference there. New forms: the whole
+// dispatch in a file-local `static inline` helper called from a one-line definition 1839 (not expanded), the same
+// helper `__forceinline` 691 (same code as the plain result); a dead `remaining -= result;` before the return 691 (same
+// code); one redundant clamp of the result against `remaining` at the exit 661 (1201 B, still thirteen candidates).
+// Diagnostic lever (a test retail lacks): `remaining > 0 &&` in front of the first compare only 479 (1487 B): `remaining`
+// loads into EBP at retail's entry instruction, but the event takes EDI and the token length EBX (retail EBX / EDI).
+// M3 lane 16 r185 (h2m fast with 0x19e0f0/0x19ea60/0x19eae0, MATCH each run; control 390, plain result re-measured 691 at
+// 1170 B). Reading: on the plain result the allocator ranks the result 223, the token length 75, the event 63 and the
+// token 52 (the token is one candidate from the entry block, where the first compare reads it), while `remaining` has no
+// candidate of its own: each arm that clamps makes its own two-use load of it (thirteen of them, 8 to 12 points each).
+// Retail's one load of `remaining` at entry therefore needs a reference to it in the entry block. Retail's first and
+// fourth name arms end in the same twelve instructions and are not joined, so its joins only take the tail of the block
+// ahead of the shared copy call; on our plain result whole identical arm blocks are joined (the second player arm jumps
+// back into the first). On the plain result, all 691 (same code): `__assume(remaining >= 0)`, `> 0` or `!= 0` at the
+// top (diagnostic); `do {} while (false);` at the top; that statement after or ahead of the copy call in each of the
+// four name arms; `remaining` read through a `long const &` bound to it; through a one-member aggregate local
+// initialised from it; through a `long` copy read by const reference. Body unchanged.
+// Direct format exits, unconditional name/fallback copy with per-arm/common bounds 552/488;
+// name-only copy with per-arm/common bounds 513/513; ordinary result with the same four forms 605/561/547/548.
+// NOT kept: all shorten the body and still miss the entry token load.
+// M3 lane 8 r237 (h2m fast with 0x19e0f0, MATCH; control 390, plain result 691). Ledger on the plain result: the token
+// is one candidate (52: the entry compare plus twelve chain compares, minus twelve unreferenced chain blocks), while
+// `remaining`'s only whole candidate is the fallback's (26, three references): no use of it dominates the arms. Forms:
+// the first compare reading the token through a `word const *const *` bound to its address, plain result 691, kept
+// result 390 (same code each: the indirection folds before the candidates form); a `long` copy of `remaining` made at
+// the top and used everywhere 691 (copy-propagated); the dispatch in a forceinline helper 691 (re-measure of r184's).
+// Diagnostic, a test retail lacks: `if (remaining < 0) return 0;` first on the plain result 473 (1392 B: `remaining`
+// in EBP from entry, the token read from its slot per compare and the name arms no longer joined, as retail; the event
+// takes EDI and the token length EBX where retail has EBX / EDI, and a frame word returns). Body unchanged.
+// Lane GA r4 (fast with 0x19e0f0/0x19ea60/0x19eae0, all MATCH each run; control 390 at 1437/1443 B, 22 distinct trials):
+// capacity-seeded plain result (`long result = remaining;` consumed by the 4 name clamps) with direct event->cause_team/effect_team,
+// long team + `best_score <=` and player locals in local_team/spawn_time recovers retail's token preload (`mov eax, [esp+4]`),
+// exact 0x204 frame, unmerged team tails, retail's `inc edi; cmp edi, 8; jl` scan and 1440/1443 B at +0xb (426; without player
+// locals 439 at 1454 B; with `return 0;` on rejected paths 432 at 1453 B; ternary clamps 439; format arms also consuming result
+// 439/432; shared negative-exit clamp 521), while neither direct teams alone (604) nor long team alone (671) nor the base seeded
+// form (661) flips it; `result` then dies after arm 4 so `token` re-enters EDI for arms 5..12. Also tried: plain result with
+// mutated entry `limit` local 589/589, shared negative-exit clamp on retail arms 632 (on volatile base 477), per-arm buffer struct
+// with constructor/copy_to/length plain 709/709 / volatile 625, inline `%s`/`%d` format helpers plain 588 / capacity-seeded 429,
+// split `return remaining;` on arms 5..7 plain 602, volatile base with `best_score <=` + player locals in local_team/spawn_time
+// 387 (-3, under the bar and one-use pointers), plain retail arms control 709. Original body restored.
+// M3 lane 8 r237 (h2m fast with 0x19e0f0, MATCH; control 390, plain result 691). Ledger on the plain result: the token
+// is one candidate (52: the entry compare plus twelve chain compares, minus twelve unreferenced chain blocks), while
+// `remaining`'s only whole candidate is the fallback's (26, three references): no use of it dominates the arms. Forms:
+// the first compare reading the token through a `word const *const *` bound to its address, plain result 691, kept
+// result 390 (same code each: the indirection folds before the candidates form); a `long` copy of `remaining` made at
+// the top and used everywhere 691 (copy-propagated); the dispatch in a forceinline helper 691 (re-measure of r184's).
+// Diagnostic, a test retail lacks: `if (remaining < 0) return 0;` first on the plain result 473 (1392 B: `remaining`
+// in EBP from entry, the token read from its slot per compare and the name arms no longer joined, as retail; the event
+// takes EDI and the token length EBX where retail has EBX / EDI, and a frame word returns). Body unchanged.
+// Successful token comparison supplies the buffer clear for score-to-win,
+// cause-player plus score-to-win, all names plus score-to-win, or every clear:
+// 390/391/449/417 with the existing result and 691 each with an ordinary result.
+// NOT kept: the entry preload still differs and the ordinary forms merge copy tails.
+// The inherited result slot still makes the frame 0x208. Publish a selected formatter count after the
+// success test with ordinary result storage: score text 640, local counters 650, side-switch timer 693,
+// pairs 692/700/650, all 690. All with inherited result storage 467. NOT kept: the 0x204 forms merge name-
+// length tails and shorten to 1162–1223 bytes.
+// M3 lane GB r7 (fast with 0x19e0f0, 0x19ea60, 0x19eae0, 0x19df10, 0x19de80, 0x19e770 and 0x19e890, all MATCH; control
+// 390 at 1437/1443 B, al=320, mk=207; 14 trials; body unchanged): capacity-seeded plain result (`long result = remaining;`)
+// consumed across all 13 arms with `long written` and `return 0;` on rejects 579 (1274 B, frame 0x208, al=413, mk=147),
+// with `result = 0;` on rejects 644 (1211 B, frame 0x208); `int` parameter/result types (matching `expand_token`) 691
+// plain / 390 volatile (same code); four-caller `format_score_to_buffer` + three-caller `format_int_to_buffer` inline
+// helpers 617 plain (1243 B, frame 0x204, al=321) / `format_score_to_buffer` on volatile 466 (1379 B); two-caller
+// `event_has_team_name` helper 661 plain (1202 B, al=253) / 394 volatile (1437 B, al=298); `return remaining;` on arms
+// 5..7 + `result = remaining;` on arm 12 + `best_score <=` on volatile 429 (1420 B); `size_t length = wcslen(text);` 691
+// plain / 390 volatile (same code); `do { ... } while (false);` wrapper on plain 425 (1435 B, frame 0x204, al=449, mk=358:
+// raises loop depth and inlines 0x19eae0 and 0x1587b0 while keeping token in EDI).
+// Separate text buffers in every token arm from the first write or the outer arm, with shared
+// or role-specific names: 390 each with the qualified result and 691 each with ordinary result.
+// The ordinary result restores 0x204 but still merges the name-copy tails.
+// M3 lane 11 r169 (h2m fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 390). Ranking on the plain result:
+// the result 223, the token length 75, the event 63 and the token 52 take the four callee-saved registers; `remaining`'s
+// whole candidate is -45 (its arm references add about 36, 37 blocks where it is live but unread take 81). Forcing that
+// candidate to the top (a forced-ranking search, not source) gives 499 against the plain 691: `remaining` then holds a
+// register from entry and the token is re-read per compare as retail, but a zero constant takes EBX, the event goes to
+// EBP and the frame grows a word, so the ranking alone does not give retail's body. Forms: the chain inside
+// `do { ... } while (false);` on the kept result 584 (1586 B); on the plain result 425 (listed, re-measured), with the
+// event teams read at each use 589 (1586 B), with a `long` opponent team and `best_score <=` 429 (1432 B), with both
+// 576 (1576 B); the kept result with the wrapper and the scan pair 486 (1511 B). Body unchanged.
+// Initial result clipped from capacity or token length. Zero at optional-arm
+// entry or on rejection, with engine success publication or miss-length
+// selection: 663/659/490/626/664/659/490/626. NOT kept: count rises, and the 0x204
+// form merges name tails. Token preload and EBP capacity still differ.
+// M3 lane 2 r154 (fast with 0x19e0f0/0x19ea60/0x19eae0, MATCH each run; control 390 at 1437 B): the side-switch arm's
+// negative result as `result = remaining;` like the other format arms 431 (1398 B: its tail then joins theirs); the local
+// team as a `long` (retail sign-extends it into EDI and jumps into the cause-team score arm's tail) 393; the fallback
+// clamp as one ternary 395; both 398; the event teams read at each use 394 (re-measured). Body unchanged.
+// M3 lane 1 r173 (fast with 0x19e0f0, 0x19ea60, 0x19eae0; control 390): with the plain result our build also merges the
+// two player-name arms' calls (arm 2 jumps into arm 1 with its index in EAX); retail keeps every arm whole, sharing only
+// the final wcsncpy call, and its arms differ in scratch choice (arm 1 stores text[0] from SI before `lea esi`, arm 2
+// stores an immediate after it). Forms: the clamps as `if (remaining < result)` 390 (same code), on the plain result 691;
+// the thirteen token compares through one file-local inline helper 390, on the plain result 691; the plain result with
+// the name arms' length in a named local and a one-ternary clamp 692.
+// M3 lane 16 r196 (fast with 0x19e0f0, 0x19df10, 0x19de80, 0x19ea60 and 0x19eae0, all MATCH; control 390, plain
+// result 691). Reading from the register allocator on the plain result: `remaining` totals -45 (references +36, live but
+// unread in 37 blocks -81) against the token's 52, so the token keeps the fourth callee-saved register; a forced-ranking
+// search over 14 single decisions finds nothing under 685, so retail's shape needs two moves at once (the token out of
+// the race and `remaining` above the zero constant). Forms on the plain result: every formatted arm returning
+// `remaining` on failure (the side-switch arm's form) 696 (1167 B); each name and team arm returning its result after
+// the copy 691; the text buffer declared ahead of the result 691; the teams test as a direct `return a && b` 736
+// (1128 B: retail's stored teams byte goes); the opponent arm's teams test and the engine-text arm through the
+// existing header helper and engine getter in place of the file-local copy 390 (same code; plain result 691), but
+// including that header here lost two matched functions elsewhere in the full check, so it is not kept. Body unchanged.
+// M3 lane 4 r271 (fast screen with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH each run; control 390, the plain result
+// 691 at 1170 B). Allocator reading from a back-end trace of the plain-result form: the remaining count is not one
+// register candidate here but fourteen small ones, one per arm (two references each), because nothing reads it before
+// the first arm branches off; the token, first read in the entry block, is one function-wide candidate and takes the
+// last callee-saved register. With one read of the count in the entry block (diagnostic) it is one candidate ranked 73
+// (about 61 without the read's own share), above the token's 52-54 and below the event's 63-70 and the token length's
+// 75-79: retail's order (result ESI, token length, event, count EBP, the token re-read per compare). A read placed in
+// the first arm's condition starts the candidate after the first call instead (514 at 1520 B, the count loaded after
+// the call). So the open point is what makes the count one function-wide value with no instruction of its own in the
+// entry block. Forms on the plain result: the name/team clamps assigning the parameter (`if (remaining > result)
+// remaining = result;`, copy, `result = remaining`) 692 (1170 B), as `if (result < remaining)` 692; that with the
+// fallback clamp the same way 686 (1176 B), the fallback alone 685; the clamps through a file-local minimum helper
+// taking both values by const reference, name/team 659 (1202 B), all five 644 (1210 B: the token length gets a stack
+// home); that helper by value 693 (1168 B). On the volatile result: the parameter-assigning clamps 519 (1525 B).
+// Diagnostic re-measured: a volatile read of the count at the top 453 (1470 B: count EBP at entry, token reloaded per
+// compare, tails apart; left there: token length EBX and event EDI exchanged, the clamp's operand order, the text
+// address copied from ESI where retail forms it again). Body unchanged.
+// M3 lane 16 r201 (fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 390; body unchanged): the team arms
+// with the subtype named once and the team read at each use 394; that on the plain result 661 (1202 B); the subtype
+// named once with the team locals kept 397; one `text[0] = 0;` at the top for every case on the volatile result 467
+// (1390 B; the plain-result form re-measured 644 as listed); the engine arm as `if (result) return result;` ahead of
+// the token copy 390 (same code).
+// M3 lane 16 r204 (fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 390, plain result 691; the plain check
+// agrees with the kept form). New structure, 390 -> 303 at 1420 B (first difference +0x2d, the prologue is retail's): the
+// count parameter is saved into `remaining` at the top and then reused as the running result (`count = 0`), which drops
+// the volatile result. A stack parameter read only inside the arms gets one small register candidate per arm; the saved
+// copy is defined in the entry block, so it is one function-wide candidate (loaded at entry into EBP as in retail), the
+// token loses its register and is re-read per compare, the frame is 0x204 and the arm tails stay apart. With it: the
+// event teams read at each use (the event then outranks the token length: event EBX, length EDI; with the team locals
+// 420), a `long` scan team (EDI directly as the 0x1587f0 argument; `short` 401), the side-switch arm clamped like the
+// other format arms (its tail joins theirs; `return remaining` 456), the engine text count in its own local, tested
+// before it becomes the result (316 without), and the five clamps as `remaining > length ? length : remaining`
+// (retail's `cmp ebp, eax; mov esi, eax; cmovle esi, ebp`; the name clamps as ifs 305, all five as ifs 422). Left: the
+// text address is copied from ESI after the two name calls where retail forms it again (four `lea`), the destination
+// load is hoisted in the cause-team-score arm and not in the local-player arm (retail the other way round), retail
+// forms the local team's player address before its byte read, and the later arms' scratch registers sit one rotation
+// step off. Also on the plain result, 691 each (same code: these copies fold, only the reused parameter keeps the saved
+// copy apart): `__assume(remaining >= 0)` at the top, an unsigned size parameter converted into a signed local, the three
+// stack arguments as one by-value record with the count copied out, a local record holding the count, a dead
+// `remaining -= result` at the end or after the fallback copy. On the new form: `best_score <= function_1587f0(team)`
+// 303 (same code); a one-use player pointer in the spawn-time arm 267 (1421 B; a match-only form, left out), with one
+// in the local-team arm as well 267 (same code), one function-scope player pointer for both 267, for the lives arm too
+// 293; on that 267 form a `long` local team 321 (the byte compare becomes a dword compare), the local team widened
+// into a named long ahead of the buffer clear 267 (same code), the two name functions in a file of their own or defined
+// ahead of this one 267 (same code: the copy from ESI stays).
+// M3 lane 3 r326 (h2m fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; plain check with the file and the caller
+// 0x15f120): kept 303 -> 219 (1446 B): in the local-team arm the player is a named pointer read at both uses (the team
+// test and the score call), which forms retail's player address (`add eax, edx`) and keeps the effect-player arm's tail
+// whole as retail; the team read at each use without the pointer 255. Left in that arm: the team is read twice (the
+// buffer clear between the test and the call orders the second read after it), where retail reads it once into AL and
+// jumps to the cause-team arm at the buffer clear; lead (a one-use local, match-only): the test on the field and a long
+// team local read after it 260 (1433 B, that arm then exactly retail's). Also: one function-scope team for both score
+// arms 303 (same code); the name helpers' buffer as `word *const` 303 (same code); the buffer declared ahead of
+// `remaining` 303 (same code); a block-scoped buffer in every arm 302 on the old body (the score-to-win field load then
+// moves ahead of the clear as retail), 428 on 219 (frame 0x208), 305 with the team read at each use; on 219 a player
+// pointer in the spawn-time arm 284 (that arm exactly retail's, but the effect-player tail merges again); both
+// match-only arm forms together 330 (1411 B); the opponent compare as `best_score <= function_1587f0(team)` 219 (same
+// code). Reading: the 8 bytes saved by the ESI copies move the opponent loop's top so it loses retail's 3-byte
+// alignment filler, which shifts the opponent and local arms by one instruction.
+// M3 lane 2 r168 (fast screen with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 219, 39 rows apart once the two
+// listings are aligned). Retail's matched code copies a buffer address back from ESI after a call that took it in ESI in
+// 32 places; only this function's four name calls re-form the `lea`, with no file or address order separating them.
+// Diagnostics, reverted: 0x19ea60 on a call cycle with this function (defined after it, just ahead of it, or at the top of
+// the file) 219 each; `inline` on 0x19ea60 219; a block-scoped buffer in the first name arm 208 (frame 0x404); the copies
+// stay in each. Forms: the first name arm through a `word *name = text` pointer 219; `inline` dropped from 0x19eae0 219;
+// the cause-team-score team named before the buffer clear 219 (the three the same code); the local-team arm with a `char`
+// team local for the test and the call 303 (one read, but no player address and other tails merge), through the named
+// player pointer 303. Round 326's lead re-measured 260 at 1433 B (32 rows apart once aligned, against main's 39).
+// M3 lane 1 r186 (h2m fast with 0x19e0f0, 0x19ea60, 0x19eae0, 0x1608e0 and 0x232d77; fast and plain checks agree).
+// HELD at review, body as on main (219): the record has one data member, the buffer, and the 2026-11-27 ruling holds
+// one-member records. The form, 219 -> 156 (1457 B): the two name fills are members of the text buffer's record (the buffer is their object), and
+// the buffers at their five calls are that record. Retail's only callers of 0x19ea60 are the two here and 0x19eae0's
+// other caller (0x232d77) overwrites ESI at once, so no retail call shows the buffer register read back after either
+// fill; with the fills as members our build stops reading it back too and forms the address again (four `lea`), both
+// fills still match, 0x232d77 still matches and 0x1608e0 stays 679. The player fill alone as a member 176.
+// Leads on that base, each a form kept only with a match: in the local-team arm the team read into a long after the
+// test (a one-use local) 71 at 1444 B, that arm then retail's (a `char` team read once for the test and the call 178,
+// read through the lookup with no player pointer 178); with the opponent compare written `best_score <= ...` and the
+// cause-team-score team named ahead of the buffer clear 69; with the score-to-win value named ahead of its clear 67
+// (masked 17 rows apart). On 69: a player pointer in the spawn-time arm makes that arm retail's (the address formed
+// and left unused, the jump into the cause-team-score tail at its destination load) but 140 at 1422 B: the lives arm
+// then loads the destination after its pushes and joins the same tail (retail loads it ahead of the index product, in
+// EDX), and the second name arm's tail joins the end's where retail joins the third's; a const reference in place of
+// the pointer 140 (same code); with the score-to-win name 138. The engine through the existing game_engine_get() 69
+// (same code: the engine globals' load stays shared by the side-switch and last arms, where retail loads it in each,
+// in EAX and EDX, which is one scratch-rotation step the later arms need).
+// M3 lane 1 r188 (fast screen with 0x19e0f0, 0x19ea60, 0x19eae0, 0x1608e0 and 0x232d77; control 219, 0x1608e0 679, the
+// other four MATCH throughout). Other ways to pass the name buffer, each changed at the definitions, the declarations
+// and the six calls, all the same code (the address is still copied back from ESI after the four name calls): both
+// fills taking the buffer as a reference to a 0x100-word array 219, only the player fill 219, only the team fill 219;
+// as a pointer to that array (`&text` at the calls) 219; the buffer as the first parameter 219; as an untyped pointer
+// 219. So only the member form (the held lead above) stops the read-back. The last two arms: retail loads the
+// multiplayer globals in each arm where ours loads them once ahead of the token test; the globals' address taken in
+// code (diagnostic) 219; the side-switch arm reading them through a named pointer local 280 at retail's 1443 B (each
+// arm then has its own load, but the first three arms' tails merge another way: 43 rows apart once aligned, against
+// 28). Body unchanged.
 // @retail 0x19e1c0
-long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long remaining)
+long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
-	long volatile result = 0;
+	/* count comes in as the room left at destination and goes out as the count written */
+	long remaining = count;
 	word text[0x100];
+
+	count = 0;
 
 	if (!wcsncmp(L"#cause_player", token, token_length) && event && event->cause_player_index != NONE)
 	{
 		text[0] = 0;
 		function_19ea60(event->cause_player_index, text);
-		result = wcslen(text);
-		if (result > remaining)
-			result = remaining;
-		wcsncpy(destination, text, result);
+		long length = wcslen(text);
+		count = remaining > length ? length : remaining;
+		wcsncpy(destination, text, count);
 	}
 	else if (!wcsncmp(L"#effect_player", token, token_length) && event && event->effect_player_index != NONE)
 	{
 		text[0] = 0;
 		function_19ea60(event->effect_player_index, text);
-		result = wcslen(text);
-		if (result > remaining)
-			result = remaining;
-		wcsncpy(destination, text, result);
+		long length = wcslen(text);
+		count = remaining > length ? length : remaining;
+		wcsncpy(destination, text, count);
 	}
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
-		long cause_team = event->cause_team;
-		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || cause_team != NONE)
+		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->cause_team != NONE)
 		{
 			text[0] = 0;
-			function_19eae0(cause_team, text);
-			result = wcslen(text);
-			if (result > remaining)
-				result = remaining;
-			wcsncpy(destination, text, result);
+			function_19eae0(event->cause_team, text);
+			long length = wcslen(text);
+			count = remaining > length ? length : remaining;
+			wcsncpy(destination, text, count);
 		}
 	}
 	else if (!wcsncmp(L"#effect_team", token, token_length) && event)
 	{
-		long effect_team = event->effect_team;
-		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || effect_team != NONE)
+		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->effect_team != NONE)
 		{
 			text[0] = 0;
-			function_19eae0(effect_team, text);
-			result = wcslen(text);
-			if (result > remaining)
-				result = remaining;
-			wcsncpy(destination, text, result);
+			function_19eae0(event->effect_team, text);
+			long length = wcslen(text);
+			count = remaining > length ? length : remaining;
+			wcsncpy(destination, text, count);
 		}
 	}
 	else if (!wcsncmp(L"#cause_team_score", token, token_length) && event && event->cause_team != NONE)
 	{
 		text[0] = 0;
 		function_159130(function_1587f0(event->cause_team), text);
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-		if (result < 0)
-			result = remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		if (count < 0)
+			count = remaining;
 	}
 	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && teams_enabled_19e1c0())
 	{
 		long best_score;
-		short team;
+		long team;
 		long mode;
 
 		text[0] = 0;
@@ -841,9 +1281,9 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		else
 			function_1630e0(text, L"%d", best_score);
 
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-		if (result < 0)
-			result = remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		if (count < 0)
+			count = remaining;
 	}
 	else if (!wcsncmp(L"#local_player_score", token, token_length))
 	{
@@ -854,9 +1294,9 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 			{
 				text[0] = 0;
 				function_159130(function_1587b0(player_index), text);
-				result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-				if (result < 0)
-					result = remaining;
+				count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+				if (count < 0)
+					count = remaining;
 			}
 		}
 	}
@@ -865,14 +1305,14 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			char team = event_player_get(player_index)->team;
-			if (team != NONE)
+			s_event_player *player = event_player_get(player_index);
+			if (player->team != NONE)
 			{
 				text[0] = 0;
-				function_159130(function_1587f0(team), text);
-				result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-				if (result < 0)
-					result = remaining;
+				function_159130(function_1587f0(player->team), text);
+				count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+				if (count < 0)
+					count = remaining;
 			}
 		}
 	}
@@ -880,18 +1320,18 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	{
 		text[0] = 0;
 		function_159130(g_4e6948->score_to_win, text);
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-		if (result < 0)
-			result = remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		if (count < 0)
+			count = remaining;
 	}
 	else if (!wcsncmp(L"#local_spawn_time", token, token_length))
 	{
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			result = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->respawn_ticks);
-			if (result < 0)
-				result = remaining;
+			count = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->respawn_ticks);
+			if (count < 0)
+				count = remaining;
 		}
 	}
 	else if (!wcsncmp(L"#local_lives_remaining", token, token_length))
@@ -899,30 +1339,30 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			result = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->lives);
-			if (result < 0)
-				result = remaining;
+			count = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->lives);
+			if (count < 0)
+				count = remaining;
 		}
 	}
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
-		result = unicode_string_vsnprintf(destination, remaining, L"%d", (short)g_4e9ae8->we0);
-		if (result < 0)
-			return remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%d", (short)g_4e9ae8->we0);
+		if (count < 0)
+			count = remaining;
 	}
 	else
 	{
-		result = g_55e4d0[g_4e9ae8->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
-		if (!result)
+		long engine_count = g_55e4d0[g_4e9ae8->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
+		if (engine_count)
+			count = engine_count;
+		else
 		{
-			result = token_length;
-			if (result > remaining)
-				result = remaining;
-			wcsncpy(destination, token, result);
+			count = remaining > token_length ? token_length : remaining;
+			wcsncpy(destination, token, count);
 		}
 	}
 
-	return result;
+	return count;
 }
 
 /* plays the response's sound for the event, or one of its random sounds */
@@ -1028,9 +1468,11 @@ void function_19ea60(long player_index, word *buffer)
 	buffer[0xff] = 0;
 }
 
-/* the team's name, as the text shows it */
+/* the team's name, as the text shows it; inline because retail expands it in
+   0x1608e0's team rows (the name buffer cleared twice) while its callers here and in
+   the postgame statistics keep the call */
 // @retail 0x19eae0
-void function_19eae0(long team, word *buffer)
+inline void function_19eae0(long team, word *buffer)
 {
 	s_event_universal_globals *universal = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->universal;
 	long team_names;

@@ -87,6 +87,32 @@ void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
 // forms before the connected test, one load); the two flags set by plain `if` statements 252 (two loads, but the address
 // is formed twice and the flags materialise with `and al, 1`); the pointer formed inside a connected branch with nested
 // tests 262 (one load). Retail: one address, formed after the connected test, and two loads.
+// M3 lane 10 r121 (fast; control 49): the inlined iterator is a build-level cause, BLOCKED-BY 0x20670. The compiler's
+// array-constructor iterator is one shared copy, taken from the first object in link order that needs it: here
+// src/main_menu.cpp, built for size, and a size-built copy is inlined into this size-built function. Retail's copy sits at
+// 0x20670 among speed-built code and every size-built screen calls it. Diagnostics (not kept): this file's flags with
+// /Ob1 49; an array of a constructed type declared in a speed-built file that links ahead of src/main_menu.cpp makes that
+// object supply the copy, and the plain `s_widget_item items[4]` then gives retail's call, 233 at 791 bytes (a
+// speed-built supplier without SSE does the same; an SSE size-built supplier still inlines). Under that condition:
+// `items` declared ahead of `controller` 226 (the controller's zero store then follows the call as in retail); both bits
+// read through the shared slot type 226; the live bit as a signed bitfield 227; the signed-in flag address-taken 226;
+// the slot through an inline accessor returning its address 226 (one load in all four). The slot's flags dword returned
+// by value, as a 4-byte bitfield aggregate, from an inline accessor called at each read MATCHES (fast, and in a full
+// check under the condition, which lost nothing): the two aggregate copies are not merged, so the address forms once and
+// the dword is loaded twice. In the plain tree that source scores 247 (790 bytes: the iterator is still inlined and the
+// second load shifts every later line), so the body stays as it was; the source is build/r121/held-252554.patch. Needed:
+// the build takes the iterator's copy from a speed-built object (the user's decision, like a flags change).
+// M3 lane 6 r202 (fast; control 49), re-measured on today's main: `items` declared ahead of `controller` 50; round 121's
+// recipe (that order plus the slot flags dword returned by value from an inline accessor at each read) 247, the same
+// without the declaration move 246. Diagnostic, restored: with an array-construction probe appended to a speed-built file
+// that links ahead of the size-built supplier, the recipe MATCHES and without the declaration move scores 7 (the controller's
+// zero store then sits ahead of the iterator call), so both parts are needed. Still BLOCKED-BY 0x20670 (build-level).
+// Coordinator trial (Fable, 2026-11-19, full checks): linking the objects of src/unknown_0815e0.cpp and then src/team_balancing.cpp first (both
+// Coordinator trial (Fable, 2026-11-19, full checks): linking the objects of unknown_0815e0.cpp and then team_balancing.cpp first (both
+// speed-built, both use the iterator; either alone loses 0x54590) gives retail's iterator call, and with the accessor above
+// 0x252554 matches (also 0x41640, 0 lost). Nine in-place forms of the two slot reads under that link order do not match.
+// HELD: the accessor is a new steering helper (one caller, a struct copied by value), which is not kept even with a
+// match, so the link-order change is not kept either. Needed: a form without a helper that loads the slot flags twice.
 // @retail 0x252554
 void c_4way_signin_screen::v3()
 {

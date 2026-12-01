@@ -472,6 +472,21 @@ real function_3eb70(void);
 typedef void (__stdcall *particle_callback_175610)(s_particle_175610 *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
 
 
+// walks the location's emitters by index into the definition's emitter array; each emitter frame call takes the
+// location flag as a named bool and the emitter cast to its frame, and the motion vector is rotated in place through
+// a pointer to it passed as both the input and the output of 0x2477b1
+// score 42 (was 42): row i of both rotations, the offset's zero store before the list test, the 1.0 defaults' order
+// and three reload pairs differ. M3 lane 14 r112 (fast with 0x173c10/0x2477b0, both MATCH; control 42): scale first 40
+// (two points, not kept); indexed definitions without scale first 115; the translation through the existing
+// vector3f_add 122 (1136 B); both rotations through vector3f_rotate_into_axes 84; scale first with the definition formed
+// before the emitter lookup 45. Compile-only screen of the rotation block (it reproduces the LTCG block exactly; scored
+// with registers masked against retail's 62 block lines): this body already has the rotation order of round 120's
+// indexed-plus-motion-reference form (7 lines off: only row i of both rotations, ours left/up/forward, retail
+// left/forward/up); the indexed form moves it to 35 and nothing natural brings it back: 56 single and paired rewrites
+// on it (declaration orders of the frame outputs and colour, the particle pointer hoisted, the index declared at the
+// top or stepped first, `+=` translation, const masks, `!= 0`, the definition first, the next index read late) all 35;
+// dead initialised locals of any type 11 at best (four or five), placed after the first rotation no effect; private
+// helper texts (operand order, component locals, by-value vector) 22 to 37.
 // MiniMax B (11-18): no new form, no lower score (42): a local copy of the emitter definition for the three property
 // tests measures 125 and a local copy of the emitter flags for the same three tests 181, both above the plain body; the
 // permuter's annealed run (900 s) finds nothing below 39, so row i of both rotations still sums the up product before
@@ -486,7 +501,7 @@ typedef void (__stdcall *particle_callback_175610)(s_particle_175610 *, s_partic
 // the forward one and that term order is the shared rotation helper's own text in include/matrix_transform.h, a file
 // this lane may not edit.
 // MiniMax S (11-16): no new form, no lower score (42): the emitter walk wrapped in an if with the offset's zero store inside it puts the store after the list test but shrinks the frame to 0x94 against retail's 0x98 (306), and moving the cache call ahead of the definition's test puts the two reloads in retail's order but flips the prologue's push order (140); the rotation's call sites (a temporary copy, a separate result, the two calls swapped and the origin added the other way round) leave the row-i order alone, as does the particle mask read before the particle loop.
-// score 42 (was 42): left: the offset's zero store before the list test, the 1.0 defaults' order, three
+// Earlier at 42 (was 42): left: the offset's zero store before the list test, the 1.0 defaults' order, three
 // reload pairs and row i of both rotations. Round 176 (m3 lane 5, fast): on indexed emitter definitions with
 // scale first (re-measured 113 at 1136 B; every integer difference fixed, only the rotations differ: VC
 // reassociates each row's three-term sum, retail row i (left*y + forward*x) + up*z, ours (up*z + forward*x)
@@ -640,11 +655,6 @@ typedef void (__stdcall *particle_callback_175610)(s_particle_175610 *, s_partic
 // indexed with scale first and `+=` translation 113 (1136 bytes); indexed with the one declaration 113. A
 // compile-only screen of the helper's copy as memcpy gives the same code as the struct copy; copying from
 // `*out` (the same vector) loses the copy's alias and turns every row.
-// Round 39 (m3 lane 14, fast): scale first with `+=` translation 40; that with the emitter definition formed before
-// the particle index 40; the motion copy declared before the position copy 50, with scale first 48; the next index
-// read before the particle-mask refresh 58. Diagnostic one-use locals (removed): at the top, after the emitter
-// lookup or before the multiplier 109 (the rotation rows move to another of their cycle states, nothing else
-// fixed); after the particle mask or the particle lookup 42 (no change).
 // Round 20 (lane 17, fast): permuter 600 s, 58 tries, none below 42. Row i's input copy is stored in the
 // order the row consumes it (ours y, z, x; retail y, x, z), so the copy follows the sum order. Both
 // rotations fed from a separate input copy (`position = translated_position`, rotated into it; the same
@@ -655,18 +665,10 @@ typedef void (__stdcall *particle_callback_175610)(s_particle_175610 *, s_partic
 // Round 295: Mutable per-emitter multiplier/scale/both defaults before the first-particle read [55, 54, 55],
 // before the emitter lookup [55, 54, 55], pre-gate multiplier/both [55, 55].
 // All overrides and memory observations stayed fixed; original defaults and complete body restored.
-// Round 39 (m3 lane 14, fast): scale first with `+=` translation 40; that with the emitter definition formed before
-// the particle index 40; the motion copy declared before the position copy 50, with scale first 48; the next index
-// read before the particle-mask refresh 58. Diagnostic one-use locals (removed): at the top, after the emitter
-// lookup or before the multiplier 109 (the rotation rows move to another of their cycle states, nothing else
-// fixed); after the particle mask or the particle lookup 42 (no change).
 // Round 299: Word carried particle mask with indexed definitions, scale-first defaults and early pure mask
 // derivation, masks 0..7: 199/201/197/199/259/260/260/261. Original dword mask, offset/default lifetimes and
 // body restored. Shared rotation/frame providers stay matched; offset/default/reload and row-i input/product
 // residence remain.
-// Round 295: Mutable per-emitter multiplier/scale/both defaults before the first-particle read [55, 54, 55],
-// before the emitter lookup [55, 54, 55], pre-gate multiplier/both [55, 55].
-// All overrides and memory observations stayed fixed; original defaults and complete body restored.
 // Round 453: Unscaled property residence with callback/pre-rotation scale product, indexed
 // definitions and scale-first defaults, masks 0..7: 304/308/305/309/315/316/315/316.
 // Original executable body restored.
@@ -896,6 +898,39 @@ typedef void (__stdcall *particle_callback_175610)(s_particle_175610 *, s_partic
 // 122/122/122 and with the offset in a for initializer and step 122.
 // NOT kept: the member reads tie and the low-byte mask grows the body by six bytes.
 // Empty-chain offset initialization, receiver reloads and row-i products still differ.
+// m3 lane 1 r120 (fast with 0x175270, 0x175430, 0x173c10, 0x2477b0 and 0x1751d0, all MATCH throughout; control 42). LEAD, not
+// kept (a reference that only renames a local): indexed definitions (`&definitions[index]`, `index++` at the latch) with
+// scale declared first and `vector3f &motion_vector = motion;` passed to the motion rotation: 33 at 1130 B, first +0x52.
+// Every integer difference is then gone (the zero store after the list test, the 1.0 stores, the three reload pairs) and
+// only row i of both rotations is left (28 aligned lines). Other forms: the system and location identity updates as
+// inline members of the value cache 42 (same code); the particle identity update as an inline member 42 (same code);
+// all three on indexed definitions with scale first 113 (1136 B), the first two 113; indexed with scale first 113.
+// Compile-only (whole file through CL /c /FAs reproduces both rotations; rows as the order of the matrix offsets
+// multiplied, l load-first, c copy-first): retail `l12,l0,l24 | l28,l4,l16 | c32,c8,l20` for the position and
+// `l0,l12,l24 | l28,l4,l16 | c32,c8,l20` for the motion, this body `l12,l24,c0 | l28,l4,l16 | c32,c8,l20` for both.
+// About 1900 forms: declarations hoisted to function scope (emitter, particle index, emitter definition, defaults, frame
+// locals, colour, both masks, particle, both copies; 450 subsets) never change the state; on the indexed form dead
+// initialised locals at function scope do (n = 0..12, diagnostic): with the motion reference n = 2..6 gives retail's
+// row i in both rotations (`l12,l0,l24` and `l0,l12,l24`) but rows j and k then multiply forward before up
+// (`l4,l28,l16 | c8,c32,l20`); dead locals in the particle loop or the emitter block, the inline members, the mask at
+// each use or inline, `+=` translation, pointer or reference locals for the position vector, the helper's returned
+// pointer and no-code mentions of the copied components give 20 other states, none retail's. So the row state follows
+// the function's tuple numbering, and retail's is one neither count reaches with the shared helper's text.
+// Typed ordinal for-latch and declared array member 115/115, on it
+// staged position rotation 119. Packed scale bit 42, all three property
+// bitfields 229, shared mutable update mask 209, input block copies 42,
+// linked latch with empty-emitter continue 212. NOT kept: the indexed
+// loop advances the first difference but the rotation rows grow the body.
+// M3 lane 1 r123 (compile-only build of the file, which reproduces both rotations; rows judged by the order the matrix
+// elements are read: retail l.i f.i u.i / f.j u.j l.j / u.k f.k l.k, ours l.i u.i f.i / the same j and k): explicit
+// parentheses (a reassociation barrier) always evaluate forward before up before left inside a pair, so retail's
+// left-then-forward pair is not reachable that way (row i parenthesised in all 6 term orders with matrix- or vector-first
+// products, all rows parenthesised: float ops aligned 20-57 against 18); the vector read into component locals in all 6
+// definition orders x 6 row-i term orders best 29; the helper's row statements in all 6 orders with the copy taken only
+// when aliased, always, or bound to a const reference (the first row computed gets left, up, forward when it is row i
+// and left, forward, up when it is row j or k); the translation's statements in all 6 component orders 18-25 (row i
+// unchanged); dead reads of the matrix elements before the rotation (no change). Reading: row i pairs the first two
+// components the in-place copy makes available (ours y, z; retail y, x).
 // @retail 0x175610
 void function_175610(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, particle_callback_175610 callback, void *context)
 {
@@ -911,17 +946,17 @@ void function_175610(s_particle_value_cache *cache, s_particle_system_datum *sys
 		cache->mask &= 0xfffecf7f;
 	}
 	long emitter_index = *(long *)((byte *)location + 4);
-	long emitter_definition_offset = 0;
+	long emitter_definition_index = 0;
 	while (emitter_index != NONE)
 	{
 		s_particle_emitter_175610 *emitter = DATUM(g_51ec88, s_particle_emitter_175610, emitter_index);
 		long particle_index = emitter->first_particle_index;
 		s_emitter_definition_175610 *emitter_definition =
-			(s_emitter_definition_175610 *)(*(byte **)((byte *)definition + 0x34) + emitter_definition_offset);
+			&(*(s_emitter_definition_175610 **)((byte *)definition + 0x34))[emitter_definition_index];
 		if (particle_index != NONE)
 		{
-			real multiplier = 1.0f;
 			real scale = 1.0f;
+			real multiplier = 1.0f;
 			if (TEST_FIELD_BIT(system->flag10))
 				multiplier = function_3eb70();
 			matrix3x3 rotation;
@@ -929,9 +964,11 @@ void function_175610(s_particle_value_cache *cache, s_particle_system_datum *sys
 			matrix3x3 const *rotation_result;
 			point3f const *origin_result;
 			color4f color;
+			s_particle_frame const *frame = (s_particle_frame const *)emitter;
 			dword emitter_mask = emitter_definition->mask;
+			bool location_flag = *((byte *)location + 2) != 0;
 			if (definition->unknown0c)
-				function_248450(&rotation, (s_particle_frame const *)emitter, &origin, &rotation_result, &origin_result, *((byte *)location + 2) != 0);
+				function_248450(&rotation, frame, &origin, &rotation_result, &origin_result, location_flag);
 			cache->function_173c10(emitter_mask & 0x107f0);
 			if (emitter_definition->flags & 1)
 				color.alpha = function_246cd0(&emitter_definition->alpha, cache->values);
@@ -964,13 +1001,14 @@ void function_175610(s_particle_value_cache *cache, s_particle_system_datum *sys
 					translated_position.x = origin_result->x + translated_position.x;
 					translated_position.y = origin_result->y + translated_position.y;
 					translated_position.z = origin_result->z + translated_position.z;
-					function_2477b1(rotation_result, &motion, &motion);
+					vector3f *motion_vector = &motion;
+					function_2477b1(rotation_result, motion_vector, motion_vector);
 				}
 				callback(particle, cache, &translated_position, &motion, scale, &color, context);
 			}
 		}
 		emitter_index = emitter->next_index;
-		emitter_definition_offset += sizeof(s_emitter_definition_175610);
+		emitter_definition_index++;
 	}
 }
 
@@ -1568,505 +1606,10 @@ void __stdcall function_174420(long system_index, bool view_pass, bool camera_re
 long function_155760(long index);
 bool function_17afd0(long effect_index, long value);
 
-// score 12 (was 12): main's body (MiniMax D's form, below); only the `same_view = 1` store's block differs (ours the view
-// test's, retail the availability test's); m3 lane 12 r134's forms are at the end of this note.
-// MiniMax E (11-15): 12 (was 47): the view global read at each use, the availability produced by a branch on
-// the query result and the same-view flag cleared by one owner/view/availability test; what still differs is
-// the flag's true store, which ours emits ahead of the view test where retail's sits between the
-// availability's test and its branch; the body is otherwise retail's, at retail's 498 bytes.
-// Before MiniMax D's form, 47 (was 47): availability clear/production and later view observation remain;
-// MiniMax E's not-kept 12 form (above): the same-view flag's true store is emitted ahead of the view test, retail writes it
-// between the availability's test and its branch; the availability's zero store also comes before the second
-// definition call where retail's comes after the owner lookup; frame 0x14, the owner, the view, the boolean
-// homes and the post-attachment view refresh agree.
-// what still differs is the same-view flag: ours writes its true value to the stack byte
-// before the availability query, retail keeps the flag in BL and writes the true value only after the owner
-// tests, with the availability's own production after its query; frame 0x14, the owner, the view and the
-// post-attachment view refresh agree.
-// MiniMax b (11-11): 12 (was 47), NOT kept (coordinator 11-11: a bool set true then cleared by a test and a bool set by an if are match-only; the direct expressions with the global re-read score 113; body at 47): the view global is read at each use, the availability is cleared with
-// `xor bl, bl` before the view test and set with a branch on success, and same_view is declared true before the
-// availability and cleared by one `owner == NONE || g != owner || !available` test; 498 bytes, as retail.
-// Left: our `same_view = 1` store is emitted ahead of the view test, retail's sits between `test bl, bl` and
-// `jne` in the availability test's block, and the availability's own test block is reached a store earlier.
-// frame 0x14, NONE/owner and Boolean stack homes agree;
-// availability clear/result and the post-attachment view refresh remain.
-// M3 lane 13 r75 (fast; masked aligned count in brackets, base [5]): round 81's `effect_index != NONE && available && ...` re-measured 46
-// [7]; with the availability false after the view read and set by a branch 131 [56] (504 bytes); with the view global re-read for the
-// camera test 109 [7] (500 bytes); the effect index read after the second definition call 54 [18]; that with the reordered attachment 53 [19].
-// MiniMax I (11-08): no new form, no lower score (47).
-// MiniMax C (11-06): no new form, no lower score; the availability flag is still computed with neg/sbb/inc where retail clears BL before the view test and sets it with a branch, and retail still re-reads the view global after the 0x17afd0 call.
-// MiniMax S (11-09): the availability set by a branch that turns it true scores 135, the same branch with its
-// initialisation moved after the view load 131, and the same-value ternary 47 (the same code); the base's 47 stands.
-// Earlier (47, was 47): frame 0x14, NONE/owner and Boolean stack homes agree;
-// availability clear/result and the post-attachment view refresh remain.
-// availability clear/production and the post-attachment view observation remain.
-// frame 0x14, eligibility width, NONE/owner and Boolean homes agree;
-// availability production and the post-attachment view observation remain.
-// Earlier: the availability flag written as `query(view) == 0` 102 (the
-// same code as the negation), the definition's bit 9 as (bool)(((dword)word >> 9) & 1) 128 (491
-// bytes: retail's movzx/shr/test shape, but the surrounding allocation gets worse). Retail's
-// availability flag lives in bl because its NONE sentinel lives in ebp and frees ebx; ours keeps
-// the sentinel in ebx, so the flag lands in al and the same-view in bl instead of a stack byte.
-// The sentinel's register and the Boolean homes remain.
-// Earlier (102): frame 0x14 agrees; retail keeps the NONE sentinel and the owner in ebp
-// Frame 0x14 agrees; retail keeps the NONE sentinel and the owner in ebp
-// (coalesced; later NONE tests use immediates) and the availability flag in bl; ours keeps the
-// sentinel in ebx, the owner in edi and the flag in al, and tests the definition's bit 9 as a
-// byte instead of a shifted word. Owner/NONE coalescing and Boolean homes differ.
-// View read from the global at each use 143 (gives the reload after the attachment query);
-// bit 9 as (word >> 9) & 1 102 (still a byte test), with view at use 143; view at use with the
-// flag false-then-set 148 (flag in a stack byte) or as view != NONE && !query 146; owner as a
-// conditional expression 149, with view at use 143, plus the && flag 144.
-// Next-slot assignments 107; word absolute slot 158; separate scan result 107;
-// shared datum conversion 199; long attachment 120; short same-view 145; byte draw 107;
-// long camera-relative 144 (fast preview 107, full 106). Original body retained.
-// Round 109: unavailable predicate 148; other-view predicate 146; detached predicate 108;
-// fixed-camera result 148; external system reference 107; nullable effect view 149;
-// const definition 107; packed effect handle 107 (fast preview 107, full 106).
-// Round 18: the availability gate (flag from view != NONE, then the query result if
-// set) 101 plain, kept; stack-bool rename 102; bit 9 as a named bitfield 102; nested
-// attached else-if 102; wide view 102; wide effect index 102; two-step same-view 102;
-// flag as false-init plus conditional set 144 (fast previews 107/102/144).
-// NONE/owner coalescing and Boolean homes remain; fast control 102.
-// Implied owner validity/availability-first equality 170/172; classification scope 102; scope
-// with implied validity 170; short/signed-byte availability 147/102; combined forms 148/102.
-// NONE/owner coalescing, BL availability and Boolean homes remain.
-// View-query inline/noinline, attachment noinline, draw inline/noinline,
-// scan inline/noinline and paired predicate boundaries all 102 fast, tying preview.
-// NONE/owner sharing and availability/Boolean homes remain.
-// Next-used helper entry/advance/both 200/202/244; native draw/query+draw bits 101/128;
-// native bits with entry/advance helper 195/198; inline/outline-inline query 101/101.
-// Arm-specific draw calls with original/word flag 134/137; camera scoped 143/129;
-// arm-specific draw and camera 144/121; direct other-view eligibility 144/121.
-// NONE/owner sharing and Boolean homes remain; original shared draw call retained.
-// Round 290: Complete effect observations, pass-selected draw and shared cluster-bit boundary
-// subsets 106/143/144/102/106/143/144; complete pass result arms 144. Original executable source
-// restored.
-// Round 189: Complete pool-global observations 102; implied back-edge NONE arm removed 150;
-// existing calling iterator with aggregate/field initialization 252/252 (exact-only). Coordinated
-// cluster-provider inline alone/pool/iterator/advance 102/102/252/150. All provider declarations
-// and the original body restored.
-// Lane 13 r20 (fast): with view read from the global at each use, bit 9 as ((dword)word >> 9) & 1 and
-// availability as one `view != NONE && !query`: 123; owner declared first 125; availability as false-init
-// plus conditional set 138; owner assigned in an if/else 113 at retail length (effect index in EDI as
-// retail; NONE stays in EBX because availability lands in AL); bit 9 form alone 128; if/else owner with the
-// false-init availability 138 (availability spilled, same-view takes BL), without the bit form 150, with a
-// view local 138.
-// Round 43: bit 9 as (bool)(((dword)word >> 9) & 1) gives retail's movzx/shr/test 128 (491 bytes); with
-// the view global read at each use 124 (retail length, and retail's view reload after 0x17afd0); plus
-// the availability as one `g != NONE && !query` 123 plain (aligned 63 -> 51; NONE/owner in ebx/esi
-// against ebp, availability in al against bl, same-view in bl against its stack byte remain); with
-// false-then-set availability 138 (508 bytes) or same-view 122 (499); view global alone 143; attached
-// computed only when not same-view 163 (retail computes it on both paths), with the forms above 121-152.
-// Round 312: same-view classification after attachment on the retained availability gate,
-// bool/byte/short/long attachment with original/direct camera result 100/125/100/125/111/122/110/122.
-// Two-point gain restored; later-result forms can coalesce owner/NONE but regress overall. Original snapshot and body restored.
-// Round r4 (lane 17): camera flag renamed to sort after same_view 102 (slots unchanged: not name-ordered here); camera
-// flag declared before same_view 103; shifted word bit 9 + view global at each use + false-then-set availability 138
-// (508 bytes); owner = NONE at the top of the loop body 141 (488); same_view assigned in if/else arms 102 (same code).
-// Round 27 (lane 13, fast): availability false-then-set 144 (availability spilled, same-view in BL, NONE in EBX);
-// plus same-view declared before availability 144; plus owner in an if/else 142/142; plus the view global at each
-// use 148/148, with the if/else owner 150/150, with the shifted bit 9 138/138 (510 bytes); the effect index read
-// from the field at each use 106; one-expression availability + view at each use + shifted bit 9 + if/else owner
-// 113 (498 bytes; owner in ESI, view in EBP, NONE in EBX), without the owner form 123.
-// Round 61 (lane 16, fast): all 71 combinations of six forms (the view read from the global at each use; bit 9
-// as (bool)(((dword)word >> 9) & 1); the availability as the two-step test, as false-then-set
-// `if (view != NONE && !query(view)) flag = true;` or as one `view != NONE && !query(view)`; the owner in an
-// if/else; same_view set in if/else arms; same_view declared before the availability): none below 102 (the
-// same-view arms and its declaration give the same code). Best at retail's 498 bytes: view at each use, bit 9
-// shifted, one-expression availability and the if/else owner 113 (aligned 63 -> 51; the NONE sentinel stays
-// in EBX where retail has EBP coalesced with the owner); with false-then-set availability 138-148 (the flag
-// spills to a stack byte and same_view takes BL, retail the other way round).
-// Round 105 (lane 7, fast): with the view global at each use, the shifted bit 9 and one-expression availability
-// 123 (496 bytes; NONE stays in EBX, so owner = NONE is a copy, not retail's EBP coalescing); availability
-// false-then-set (retail's `xor bl, bl` before the query) 138 (508 bytes, availability spilled, same-view in
-// BL), with the owner in an if/else 138, with same-view in an if/else 138, with the camera flag declared
-// before the owner 138; one-expression availability with the if/else owner 113 (498 bytes); owner declared
-// before the effect index 125; availability declared at the loop top 123. Retail keeps -1 in EBP until the
-// owner takes EBP; ours keeps -1 in EBX all through, so five values compete across the view query.
-// Round 20 (lane 17, fast): the cluster test through the existing bit_vector_test 102 (same code, kept in
-// place of its expression written out); on it, lane 13 r27's retail-length form re-measured as a base (the
-// view global at each use, bit 9 as (bool)(((dword)word >> 9) & 1), one-expression availability and an
-// if/else owner) 113 (498 bytes; NONE in EBX, owner in ESI, view in EBP, availability in AL, same view in
-// BL), and its false-then-set availability re-measured 138 (510 bytes); new on that base: the camera flag
-// declared before the availability 115; the same view false-then-set 121 (501 bytes). On the kept form:
-// the loop as `for (long index = ...; index != NONE;)` (this file's own form above) 102 (same code); the
-// availability as `view != NONE ? !query(view) : false` 107 (485 bytes).
-// Round 295: Native system/definition/cluster entry storage in all seven subsets [102, 102, 102, 102, 102, 102, 102].
-// All three plus effect/view entry storage 102. Original producers and body restored.
-// Round 297: Native unsigned owner/iterator/next-slot domains in all seven subsets, then all with owner declared before effect acquisition, 102 each. Original signed domains, declaration scopes, queries and complete body restored; NONE/owner, availability and Boolean homes remain.
-// Round 453: Nullable effect identity used for owner and attachment, conditional pointer/branch
-// pointer/joint arms/default results, original then shifted-word flag:
-// 144/144/142/73/152/152/133/113.
-// Kept the default-initialized effect record for owner extraction and attachment admission;
-// plain-confirmed 73 at 495/498 bytes, with no matched function lost.
-// Round 299: Complete owner-valid/equal/available conjunction orders ACB/BAC/BCA/CAB/CBA 102/102/102/147/147;
-// explicit owner-result arms with ACB/BCA/CBA 149/149/104. Original full predicate order, owner result and
-// body restored; NONE/owner coalescing, BL availability and Boolean homes remain.
-// Round 337: raw view classification consumed by both zero-status tests, long/dword/short/byte,
-// default/query then conditional producer: 137/137/135/155/136/136/134/149. Wider raw carriers
-// recover the first EBP save but worsen later homes; original availability and body restored.
-// Round 455: On the retained two-use nullable effect graph, false-default/direct logical/
-// complete valid-invalid arms/raw two-use status, original then shifted-word flag:
-// 144/150/150/145/132/140/140/72. One-point best rejected; original body restored.
-// Round 457: Same-view bool/byte/short/long after attachment on the recovered two-use effect
-// graph, original then shifted-word flag; original snapshot and call gates retained. Scores
-// 154/151/161/158/164/162/171/168. Original executable body restored.
-// Round 459: Complementary unavailable bool/byte/short/long on two-use effect graph, original/shifted-word flag
-// 155/155/154/152/144/144/144/142. Original executable source restored.
-// Round 313: Complete camera result after the unchanged attachment query, bool/byte/short/long,
-// original/shifted-word eligibility: 143/133/157/147/148/138/147/137. Original camera producer and
-// complete body restored; eligibility width and availability/view carriers remain.
-// Round 315: Complete optional-effect admission bool/byte/short/long shared by owner and
-// attachment, original/shifted-word eligibility 144/144/147/147/136/136/136/136. Original two-use effect
-// receiver and complete body restored; flag width, availability and view carriers remain.
-// M299: Attachment effect-first/nullable-conditional/complete/nested results,
-// original and shifted-word flags [72, 132, 134, 134, 113, 116, 87, 86].
-// One-point form rejected; original attachment result and eligibility restored.
-// Round 137 (aligned count in brackets, baseline 73 [58]; retail: availability BL from before the query, view ESI,
-// effect index EDI, owner EBP, same view on the stack): plain owner x availability false-then-set, nested, one
-// expression, two-step x view local, at each use, reread x bit 9 mask, shift: 102..148 [51..74], best aligned one
-// expression with the shift 123 [51]; false-then-set with every local at function scope, eight orders, 138 [61];
-// effect pointer kept x availability false-then-set, expression, two-step x mask, shift x view reread: 73..160
-// [55..88]. Same view keeps BL over availability in every false-then-set form. Body unchanged.
-// M330: Positive valid-view outcome cleared on query failure, bool/byte/short/long,
-// original/shifted-word eligibility: 134/134/142/139/126/126/132/129. Frame grows
-// to 0x18; original availability gate, snapshot and complete body restored.
-// Round 543: Early visibility result/complete eligibility/nested admission/negative rejection,
-// original then shifted-word flag: 73/238/73/73/113/244/113/113. Original two-use effect graph
-// and complete executable body restored; flag width and availability/view carriers remain.
-// Round 549: Same-view tests owner/available/equal, equal/owner/available,
-// equal/available/owner, available/owner/equal, available/equal/owner on the
-// two-use effect graph: 72/73/72/132/132; shifted-word flag with the first/fourth/fifth
-// orders 114/106/106. Last two recover retail length and entry through +0xb2.
-// NOT kept: one-point best or regression; original body restored.
-// F346: On the retained two-use effect graph, last-consumer scopes for owner, availability,
-// both and complete effect/classification, each original/shifted-word eligibility:
-// 73/113/73/113/73/113/73/113. Original complete executable body restored.
-// M3 lane 4 r159: 47 (was 73): the shifted flag, owner as if/else without the effect pointer, availability false at the arm's top, `available = !query`, attached
-// testing the effect index. Left: availability's false store belongs after the view read, retail's query test is test/jne/mov bl, 1, and retail reloads the view
-// after the attached query. Tried, aligned count in brackets: availability set only on success 135 [58]; availability false right before the query 133 (488 bytes)
-// [45]; false at the loop-body top 130 (498 bytes) [14]; owner default at the arm's top 47 (495 bytes) [6], owner after the second lookup 133 (496 bytes) [17], owner at
-// the loop-body top 154 (504 bytes) [42]; view at each use 110 (500 bytes) [5]; same_view false at the arm's top, set on the test, availability set on success 111 (492
-// bytes) [3], the closest shape: same_view's early false store keeps it on the stack and BL for availability, but the store shape differs; if/else same_view 131 (504
-// bytes) [57], with an early false 131 [57], with an inline out parameter 131 [57]; byte same_view 121 [51]; byte/char availability 131/131 [57/57]; two-step same_view
-// 117 [55]; named query result 47 [5].
-// Round 122 (lane 7, fast; base 73): availability false-then-set 144 (507 bytes); attachment gated on
-// effect_index != NONE instead of the effect record 102 (486 bytes: owner/NONE coalescing lost); view global
-// at each use 143 (502); bit 9 as (bool)(((dword)word >> 9) & 1) 113 (500); owner declared before the effect
-// record 73 (same code). Retail: effect index EDI, view ESI, owner EBP, availability BL; ours effect index EBX,
-// record ESI, view EDI.
-// M3 lane 14 r59 (fast, base 47): retail's 498 bytes are ours plus the view reload after 0x17afd0 (6) less the
-// branchy availability set (2). The view global read at each use with availability false-then-set 142 (510 bytes;
-// availability spilled to a stack byte, same_view in BL, NONE in EBX, owner in ESI); that with the owner defaulted
-// to NONE at its declaration 139 (508); that with the availability as one `g != NONE && !query(g)` 123 (496; view
-// in EBP, NONE in EBX, availability in AL); the view local with availability false right after the view read and
-// set on success 131 (504; availability spilled, NONE in EBX, owner in EDI); the view local with one-expression
-// availability 125 (492). Every branchy availability form moves NONE out of EBP and the flag out of BL.
-// AC515: Actual two-use view classification on the shifted-word/effect-index/owner-arm graph,
-// long/dword/short/byte with default-query then conditional producers: 139/139/141/129/139/139/141/125.
-// NOT kept: unmatched classification storage; original Boolean result and complete body restored.
-// AC522: Coupled availability/same-view outputs, complete and success-owned
-// producers with bool/byte/short/long same-view domains 142/135/132/135/125/133/138/141.
-// NOT kept: unmatched result residence; original observations and body restored.
-// F366: Phase-specific post-attachment view observation with original/complete/refined/logical/
-// success-only/complete-query/invalidation/complementary availability producers: 111/119/118/119/129/119/79/112.
-// Exact-only observation diagnostics restored; original snapshots, query gates and full body retained.
-// B419: Complete draw-arm/rejection/final-admission results on the recovered owner/Boolean graph,
-// conditional/direct camera result: 107/96/110/136/106/96/110/136. All regress; original
-// availability, input snapshots, query gates, draw tuple and complete body restored.
-// B421: Owner/view identity before the status query, bool/byte/short/long,
-// positive/complementary results 133/133/159/158/133/133/159/158. NOT kept:
-// all regress and exceed retail length; original snapshot/query graph restored.
-// DL261: Actual optional available-view index, valid-invalidating/default-success/conditional/complete arms, long then dword: 122/121/82/82/122/121/82/82.
-// NOT kept: no exact native form; original complete body and all temporary contracts/types restored.
-// DH350: Independent visibility/drawing getter lifetimes, availability default
-// after getter/owner/view, joined/nested success, view-default and conditional:
-// 47/138/125/125/131/131/124/125. NOT kept: no match or gain; original snapshots and body restored.
-// DH371: Partial owner-equality/attachment/camera-admission/camera-test/rejection/view-guard/
-// owner-validity/location-admission Boolean results: 47 each on the recovered owner-arm graph.
-// NOT kept: no match or gain; original snapshots, query gates and complete body restored.
-// Native availability clearing/branch production and later current-view observation remain.
-// AC541: Both downstream same-view/attachment outcomes with availability-owned or complete
-// rejection-owned results, bool/byte/short/long: 120/115/126/133/120/99/127/133.
-// NOT kept: all regress; original availability, snapshots, query gates and complete body restored.
-// AC544: Availability/owner/view lexical identities on the recovered owner-arm graph,
-// seven subsets then complete predicate/result identities: 47/47/47/47/47/47/47/47.
-// NOT kept: allocation-only ties; original names, snapshots, queries and whole body restored.
-// Round 588: Separate eligibility/drawing getters, complete eligibility producer scope
-// and immutable drawing data, seven graphs then early drawing declaration:
-// 47/219/47/219/47/219/219/219. NOT kept: no equality; original snapshots and body
-// restored. Availability clear/result and post-attachment view observation remain.
-// Y593: Independent raw-slot cursor and iteration-local salted handle, long/dword/int/short
-// with while/for traversal: 166/166/166/117/166/166/166/117. NOT kept: no equality; original complete
-// traversal and body restored; availability production and later view observation remain.
-// F380: Complete visibility/rejection results on the shifted-word/owner-arm graph,
-// bool/byte/short/long: eight 47. NOT kept: ties; original admission,
-// availability, view snapshot, query gates and complete body restored.
-// P337: Whole-iteration same-view/attachment/camera output declarations, masks
-// 1/2/4/3/5/6/7 then all with draw, each 47. NOT kept: no match; original
-// producer sites, snapshots and complete body restored. Early clear/conversion remain.
-// M381: View-validity-produced availability then unavailability, bool/byte/short/long
-// on the recovered owner-arm graph: 124/124/146/143/121/121/152/149. NOT kept: all regress;
-// original query gates, view snapshot, Boolean homes and complete body restored.
-// DH371: Partial owner-equality/attachment/camera-admission/camera-test/rejection/view-guard/
-// owner-validity/location-admission Boolean results: 47 each on the recovered owner-arm graph.
-// NOT kept: no match or gain; original snapshots, query gates and complete body restored.
-// Native availability clearing/branch production and later current-view observation remain.
-// M3 lane 8 r135 (fast; the view read from the global at each use, availability false late and set on success, aligned
-// count in brackets; plain form 138 [70]): one real use of effect_index right before the availability or right before
-// attached (diagnostic, removed) gives retail's whole allocation, 104 [1], the store itself the only difference; it counts
-// only there (after attached, in an arm or before the view read 134-142). Empty tests, `(void)`, `__assume`, an unused
-// bool, inline helpers or copies for availability/attached, `x * 1` no-ops, separate definition lookups, a named absolute
-// index, declaration orders: 138 [70], removed before allocation. Same view true at the arm's top and cleared on the
-// failed test 25 [2], placed just before the availability 12 [2] (only the true store's place differs), after the
-// availability 141; false at the arm's top with a nested set 28 [4]. Attached written in both same-view arms (true: effect
-// test and call; false: available test, effect test and call) 17 [8] at 498 bytes: retail's allocation with no early
-// store, only the arm layout left (retail's first arm jumps into the second's copy), the condition inverted 17; with direct
-// availability 120, with a view local 27 [5] (494 bytes); `attached = same_view ? short : full` or an if/else on same_view
-// 91 [2] (500 bytes: `je; mov; jmp` for retail's `mov; jne`). All need the flag form, so match-only: body kept at 47.
-// M3 lane 14 r68 (fast; the 47 body differs from retail in 7 aligned instructions: the availability's `xor bl, bl`
-// before the 0x1751d0 call, `neg/sbb/inc` for retail's `test; jne; mov bl, 1`, and the view reload after 0x17afd0):
-// `if (view != NONE && !query(view)) available = true;` 135 (availability spilled, NONE in EBX); `available = view
-// != NONE && !query(view)` reassigned 125 (492); `query(view) ? false : true` 47 (same code); retail's shape with
-// the view global at each use and same_view declared at function scope 138 (510); same_view defaulted false at
-// the arm's top and reassigned whole 138. The branchy availability always hands BL to same_view.
-// MiniMax B (11-06): no lower score (the availability produced by a branch 135, by a negated long 131,
-// moved after the view load 125, the view reloaded after the attachment query 110, the same-view result at
-// function scope 47); the availability is still cleared before the second definition call and the query
-// result still goes through a negated long where retail tests the result and branches.
-// MiniMax E (11-11): the view read once before the availability, the availability set on success and the same-view flag cleared by one owner/view/availability test reach retail's twelve (47 -> 12); the flag's true store is still early and the availability keeps its own home, so no untried form is left for them.
-// MiniMax E (11-06): no new form, no lower score.
-// The availability result moved after the view load 125, after the definition
-// call 138 and before the effect index 138: each move flips the NONE constant
-// from EBP to EBX. The branchy availability (test/jne/mov bl,1) 135 spills the
-// result to a stack byte. The base's 47 stands.
-// M3 lane 11 r76 (fast; aligned count in brackets): the view global at each use with the availability as one
-// if/else on `g != NONE && !query(g)` 113 (498 bytes); the view local for the availability, same view and
-// attachment with the global read only at the camera test 110 (500 bytes) [6: only the availability's xor placement
-// and neg/sbb/inc left; a mix, match-only]; the view at each use with availability false at the arm's top and set on
-// success 142 (510); that reload mix with availability false right after the view read and set on success 138 (510)
-// [70]; the reload mix with one-expression availability 113 (498) [51]. Every branchy availability keeps NONE in
-// EBX past the view and owner tests, where retail coalesces the owner with NONE in EBP.
-// P394: Post-attachment external-view suppression at its actual else-arm producer,
-// positive/complementary byte/short/long/dword results: 47/47/47/47/47/47/47/47.
-// NOT kept: one-use suppression results require equality; original admission and body restored.
-// Availability clearing/production and post-attachment view observation remain.
-// T80: Partial cluster-sentinel present/absent admission in bool/byte/short/long:
-// 47/47/47/47/47/47/47/47. Availability clear/production and later view observation remain.
-// NOT kept: no byte equality or qualifying gain; original complete body restored.
-// Round 81 (m3 lane 10, fast with this file and its callees): `bool available = false;` moved to just before
-// the view read 125 (490 bytes); the view read before the owner lookup 47 (same code); the attachment test as
-// `effect_index != NONE && available && ...` 46 (the attached block threads differently from retail; a one-point
-// change, not kept); `view_pass == same_view` 48; the availability left uninitialised and set in both arms of the
-// view test (`else available = false;`) 125 (492 bytes).
-// Lane 9 r99 (fast; the view global read at each use and the availability false after the owner and set on success
-// unless noted): the 12 form (same_view true before the availability, cleared on the failed test) differs only in
-// where VC puts the `same_view = 1` store (the view test's block, retail the third test's block), also with the true
-// declared between the availability's clear and its test 12, or the clearing test written with `||` 12; the value
-// same_view 138 (510 bytes: same_view takes BL, NONE EBX); effect index tested first in attached 138; `else if
-// (available && attached && ...)` 149; availability declared at the arm's top 138; availability in one if/else 113
-// (498 bytes); owner defaulted to NONE 138; attached false-then-set 146; same_view false-then-set 141, both 149;
-// same_view if/else 138, negated first 138, `? true : false` 138; the current body with the view at each use 110 (500
-// bytes; only the xor placement and neg/sbb/inc left), with the clear after the owner 121 (496 bytes), with a nested
-// set 138, with the early clear and the set on success 142.
-// M3 lane 8 r150 (fast; aligned count in brackets; "g base" = the view global at each use with the availability
-// false after the owner and set on success, 138 [59], NONE in EBX, owner EDI, same view BL): on the g base, dropping
-// `owner != NONE` from the same-view test (diagnostic) gives retail's homes, 96 [2], the missing compare the only
-// difference; removing the effect-index, view or attachment-availability tests instead does not (131/129/121), nor does
-// an owner store (127) or a constant store (149); an effect-index store before the availability 104 [1] (r135's
-// diagnostic). So retail ranks the effect index above the owner. Tried: an inline owner getter with a NONE default
-// (result local, early return, ternary, forceinline) 138/138/138/138 on the g base, 113 on this body; the effect record's
-// address taken ahead of the owner test 47 (same code), 138 on the g base; owner nested with an effect pointer and a NONE
-// default 138; a named effect-presence test used for the owner and the attachment 126, 157 on the g base (re-measures of round 315's
-// shared admission); the equality
-// written `owner == view` 47, 138; the camera table as `g_4ed284->entries[view].index` 47 (same code); the effect index read
-// from the record at every use (re-measure of lane 13 r27's form) 54 here, 132 on the g base, 117 with one-expression
-// availability.
-// Round 84 (m3 lane 1, fast with 0x175610, 0x1751d0 and 0x174420 listed, 47 [5] as the full check; aligned count in brackets). Base P:
-// r135's plain form (the view global read at each use, `bool available = false; if (g != NONE && !query(g)) available = true;`, same_view
-// and attached as plain `&&` expressions) re-measured 138 (510 bytes) [57]. Retail's `test bl, bl; mov same, 1; jne` is that plain
-// same_view with the true path threaded past attached's availability test. Diagnostics on P (removed): r135's effect-index store between
-// the owner and the availability re-measured 104 (501) [1]; new: a store of NONE there 120 [29, masked 4], of the owner 124 [29, masked
-// 3], of the view 133 [34, masked 4] (any store there gives retail's flag homes; the effect index gives the EDI/EBP assignment too);
-// the effect-index store between the availability and same_view 142 [61], after same_view 97 [11]; a compare-and-return on the effect
-// index there 146 [50]. Re-measured: same_view true first and cleared by one `||` test 12 (498) [1]; attached in both same_view arms
-// 17 (498) [4]; same_view in an if/else 138; the effect index tested first in attached 138 [56]; inline availability and attachment
-// helpers 138/138. New natural forms on P: same_view false with a nested set and clear 129 (506) [54]; false then `= available` under
-// the owner tests 131 (507) [55]; `effect_index != NONE &&` leading same_view 136 (509) [50]; the loop body as a force-inline helper
-// taking the index and the pass flag, nested or with early returns, or taking the system pointer too, or only the inner block 138 each
-// (same code; plain inline leaves a call); an inline owner helper, with or without the availability helper, 138/138 (same code); the
-// effect index read after the definition call 132 (504) [60], read from the field at each use 132, the owner from the field with the
-// local after it 132; the owner looked up before the definition call 128 (502) [31, masked 5: retail's flag homes, the call then
-// follows the owner load]; the definition call after the availability 126 (499) [70], after same_view 87 (498) [59]; the camera flag
-// declared before the availability 138 [58], at the block's top 102 (494) [48], between availability and same_view or after same_view
-// 138; attached or same_view declared false before the availability and assigned later 138/138, all three flags so 138. Body unchanged.
-// m3 lane 14 r82 (fast): register/esp-masked aligned diff 7 rows: the availability's `xor bl, bl` ahead of the second definition
-// call (retail after the view read), `neg; sbb; inc` for retail's `test; jne; mov bl, 1`, and retail's view reload after 0x17afd0.
-// No untried natural form for them; the listed branchy and view-at-each-use forms all move NONE out of EBP.
-// Also r82: the listed 12 form (the view global at each use, availability false after the owner and set on success, `bool
-// same_view = true;` just before the availability, cleared by one `owner == NONE || g != owner || !available` test) re-measured
-// 12 at 498 bytes, aligned 2: ours stores the true in the view-test block, retail between `test bl, bl` and `jne` in the third
-// test's block (the plain `&&` expression's pattern). Permuter on it (600 s, 56 tries): best 12.
-// Also r82 on this body (fast): the location-mode test before `attached` 52; same_view as `view == owner && owner != NONE &&
-// available` 47 (other code), `available && owner != NONE && view == owner` 107 (492 bytes), `owner != NONE && available && view ==
-// owner` 46 (masked 14, test order only, not kept); on that, the location-mode swap 51, the attached test effect-index first 46;
-// `view == owner && available && owner != NONE` 46, `available && view == owner && owner != NONE` 106 (492), the equality first
-// with the location-mode swap 52.
-// m3 lane 13 r79 (fast, base 47): the camera test in the idiom of src/unknown_03f2b0.cpp (`g_4b9ed8 != NONE &&
-// g_4ed284->entries[g_4b9ed8].index != NONE`) with the availability false early and set by a branch 142 (510 bytes);
-// the branchy availability with the attachment testing the effect index first 135 (504); the camera idiom with the
-// availability uninitialised and set in an if/else 113 (498: availability in AL, same view in BL); the second definition
-// lookup in its own local 47 (same code); same_view false then set by the full test 107 (498, owner in ESI, view in EBP).
-// Every branchy availability spills the flag or moves NONE out of EBP; ours keeps the flag in BL only with the early
-// `available = false` and the neg/sbb/inc set.
-// m3 lane 15 r74: a compile-only screen (/O2 /Gr, no /GL; it reproduces this body's allocation, window rows against
-// retail with the two call-argument rows the screen cannot model: this body 10, retail-like 3) of 120 forms: view as a
-// local, the global at each use, or a local with the global at the camera test; availability as the guarded value, a
-// branch, a nested branch or `== 0`; its clear early or late; owner as if/else, NONE default or ternary; owner before or
-// after the second definition call; same-view equality either way round. Best is this body (10); the branchy forms 20-34
-// (NONE in EBX or ESI, the availability or the owner spilled). Fast re-measures: the plain form P (view global at each
-// use, branchy availability) 142 with the clear early, 138 with it late (masked 19/18). Retail's code after the view
-// load is P's exactly (same-view materialised in the availability test's block, its true path threaded past attached's
-// availability test); only the allocation differs (retail NONE coalesced with the owner in EBP, availability BL).
-// Fast: the systems pointer reloaded before the next index 54; on P (clear late) same_view as `available && owner !=
-// NONE && g_4b9ed8 == owner` 118 (499 B, masked 8: availability in BL as retail), with the owner defaulted to NONE first
-// 59 (498 B, masked 8: effect index EDI and availability BL as retail; left: NONE in EBX and the owner in ESI where retail
-// coalesces them in EBP, and the availability tested first where retail tests the owner first); that order on this body
-// 107 (492 B); the availability declared at the loop-body top 134 (500 B). Same code: the outer test as nested ifs, the
-// cluster read at each use.
-// M3 lane 12 r115 (fast; matched siblings 0x3e9c0 and flexible_surface.cpp read the view global at each use in this same
-// test): the view global at each use with a nested branchy availability, a NONE-default owner, the second definition call
-// after the owner and same_view true then cleared 124 (500 B); the view local with the global in the attachment call and
-// the camera test, nested branchy availability, NONE default, call after the owner 124 (500 B); that with the plain
-// branchy availability, a ternary owner and the call after the availability 128 (500 B); the view local with the branchy
-// availability after the view read and a NONE-default owner 132 (502 B); the view global at each use with this body's
-// availability, the call after the owner and the true-then-clear same_view 134 (506 B); the view local with the global at
-// the camera test, nested branchy availability, NONE default, true-then-clear 141 (511 B); that with the availability as
-// one expression, the call after the availability and plain same_view 136 (504 B); the view local, one-expression
-// availability, ternary owner, true-then-clear 122 (495 B). Re-measured: the branchy availability after the view read 131
-// (504 B: NONE moves to EBX, the effect index to EBP, the owner to EDI, the flag to a stack byte, same_view to BL).
-// Diagnostic (not kept): on that, same_view and the camera flag written through pointers 158 (513 B, the flag still spills).
-// M3 lane 4 r190 (fast with 0x1751d0; "P" = the view global at each use, the owner as if/else, `bool available = false;
-// if (g != NONE && !query(g)) available = true;` after the owner, plain same_view and attached, 138 at 510 bytes): the
-// availability renamed to sort first or last 138/138 (same code: local names do not move registers here); P with the
-// owner defaulted to NONE and same_view's operands owner/view/available 138, available/owner/view 59, view/owner/available
-// 138, owner/available/view 138, available/view/owner 58 (498 bytes; availability BL as retail), view/available/owner 138;
-// on the 58 form the owner default declared before the effect index 60, the effect index read after the definition call
-// 105 (495 bytes), the owner as if/else 118 (499 bytes); the view read into a local with the global only at the camera test
-// 58, the availability set by a nested test 58 (same code). Cause found: NONE takes EBX first and the availability then
-// reuses it, so the owner cannot share NONE's EBP as in retail; only a body whose availability is live across NONE's
-// range (this one's early clear) gives retail's homes. Body unchanged.
-// MiniMax A (11-12): no new form, no lower score (47); our same-view store is still emitted ahead of the view test where retail's sits inside the availability test's block, and the 12 form needs the match-only bool (set true and then cleared by a test).
-// Round 113 (m3 lane 16, fast; "P" = the view global at each use, the owner as if/else, `bool available = false; if (g !=
-// NONE && !query(g)) available = true;` after the owner, plain same_view and attached; re-measured 138 at 510 bytes: NONE in
-// EBX, the owner in EDI, the availability spilled, same_view in BL): P with the second definition in its own local 138; the
-// owner NONE-defaulted and read through an effect pointer 138 (508 bytes); the walk as a for loop with the step in its
-// increment 138; the availability set by a nested test 138; `bool camera_relative = false;` at the block's top 102 (494
-// bytes: NONE now shares EBX with the owner and the later NONE tests are immediates, as retail's EBP pair, but the second
-// definition takes EBP, the availability still spills and the camera flag's store moves ahead of the second definition call);
-// P with `view_pass == same_view` 138.
-// T102: Complete different-view/detached/skip-draw result graphs, seven subsets,
-// then all with direct camera-result production: 116/50/96/118/119/98/121/121.
-// NOT kept: no exact availability/Boolean-home repair; original observations,
-// predicates, query gates, draw tuple and complete traversal restored.
-// M3 lane 7 r158 (fast, base 47): P (the view global at each use, owner if/else, availability false after the owner and set
-// on success, plain same_view and attached) 138; P with the owner NONE-defaulted through a block-scoped effect pointer 138
-// (508 B); P with the owner if/else inverted 142; this body with it inverted 47 (same code); `long const` effect index and view
-// 47 (same code); P with the query tested `== 0` 138. In every P form NONE's register stays live through the view and owner
-// tests (`cmp esi, ebx`, `cmp edi, ebx`), where retail's ends at the owner default.
-// P468: Existing camera/draw result byte/short/long/dword storage domains:
-// 113/140/141/141/47/111/110/110. NOT kept: no equality for the native byte homes;
-// original availability, view snapshot, query gates and complete body restored.
-// P482: Six eager pure-scalar owner/view/availability conjunction orders, then two
-// mixed complete joins: 122/122/122/122/122/122/139/162. NOT kept: all regress;
-// full eager joins grow the frame to 0x18, final mix grows to 515 bytes. Original
-// Boolean graph, read/query phases and entire body restored; availability/view gaps remain.
-// P484: Shared three-relation view outcome (unavailable/available-other/available-owner),
-// byte/short/long/dword, original/producer-local zero lifetimes: 60/133/131/131/70/87/85/85.
-// NOT kept: no equality/gain; original availability, owner/view observations, query
-// gates, callback arguments, traversal and entire body restored.
-// M3 lane 13 r91 (fast, control 47; difflib count with addresses masked in brackets, base [5]): the availability as
-// `function_155760(view) == 0` 47 [5] (same code); `bool available = false;` at the loop body's top 136 (500 B) [17]; the
-// camera test reading the view global (view local elsewhere) with the `== 0` availability 110 (500 B) [5]; the camera test on
-// the global with the early clear at the loop body's top 143 (506 B) [17], with the `== 0` availability as well 143. Body
-// unchanged.
-// MiniMax R (11-14): no lower score (47): the availability's zero store still comes before the
-// second definition call and the availability is still made from the query result arithmetically;
-// moving the clear to just before the view read measures 125. Left: the availability's store order
-// and its arithmetic form against retail's branch, the view's reload after the attachment call, and
-// the two flag byte homes.
-// M3 lane 3 r242 (fast; base T = the 12 form above: the view global at each use, the availability false then set on success,
-// same_view true before the availability and cleared by one `owner == NONE || g != owner || !available` test, re-measured 12
-// at 498 B with the true store's place the only difference): on T the true store before the second definition call 25, before
-// the owner lookup 22, above the effect-index read 25; the clearing test written `!(owner != NONE && g == owner && available)`
-// 12 (same code), as the plain `&&` reassignment after the true default 138 (510 B), placed after `attached` 59 (501 B), split
-// into the owner/view test and `else if (!available)` 105 (502 B), availability first 41. No match; body unchanged.
-// M3 lane 8 r167 (fast; T = the 12 form above, re-measured 12 at 498 bytes, masked 2: only the `mov byte [esp+0x18], 1`
-// placement; P = the view global at each use, the owner as if/else, the availability false after the owner and set on
-// success, plain `&&` same_view and attached, re-measured 138 at 510 bytes). Retail's flag code is the plain `&&`
-// expression's pattern (`test bl, bl; mov same, 1; jne` into attached past its availability test, `mov same, 0` at the
-// false label) with same_view in a stack byte and the availability in BL, which T gets only through its early true
-// default. New: T with the owner as a ternary 12 (same code); T with `draw = view_pass ? same_view : !same_view` 101 (508
-// bytes); P with that 140 (512 bytes); P with attached computed ahead of same_view 102 (490 bytes); P with the
-// availability's clear between the second definition call and the owner lookup 141 (510 bytes). All match-only; body kept.
-// M3 lane 3 r246 (fast; base 47): the camera test reading the view global (view local elsewhere) 110 at 500 bytes, re-measured:
-// it gives retail's view reload after 0x17afd0 and keeps the base's homes (NONE/owner in EBP, availability in BL, same_view
-// in its stack byte), so the rest is one instruction out of step (the early `xor bl, bl`) plus the 2-byte neg/sbb/inc; on
-// it: the availability as one `view != NONE && !query` with no early clear 113 (498 bytes; NONE takes EBX, owner ESI, the
-// availability AL, same_view BL); the early clear moved after the view read 121 (496 bytes); false after the view read and
-// set by `if (view != NONE && !query)` 138 (510 bytes, availability spilled); the early clear kept with that set 142 (510
-// bytes); that with same_view true and cleared by one test 145 (513 bytes). Only the early clear with the arithmetic set
-// keeps retail's homes in our build.
-// P515: Independent availability/same-view/attachment/draw binary enumerations, positive then complementary:
-// 129/143/120/110/122/147/120/112. NOT kept: no native result-home equality; original
-// snapshots, query gates, traversal and complete executable body restored.
-// MiniMax E (11-15), NOT kept: 12 (was 47) set same_view and available by tests (same_view = true, then false when
-// a test fails; available = false, then true) and read g_4b9ed8 again at each use in place of the view local.
-// Test-set flags and score-picked re-reads are kept only with a byte match; the form is a lead for a match. Code
-// back to main, notes kept.
-// M3 lane 11 r106 (fast, base 47): camera test reading the view global (view local elsewhere) 110 (500 B; only the early
-// `xor bl, bl` and the arithmetic set differ, the rest is retail shifted); that with the set as `if (view != NONE &&
-// !query) available = true;` and the early clear 142 (510 B: NONE moves to EBX, owner ESI, view EBP, availability spilled);
-// with `query(view) == 0 ? true : false` 110 (same code); the availability as an if/else (no early clear) 115, with the
-// branchy test in the if/else 113 (498 B; availability AL, cleared in the else block, so not live across the query);
-// lead form re-measured 12 (owner, then `same_view = true`, `available = false`, set, one clearing test); its true default
-// declared before the early clear 24, after the availability set 145 (513 B), with the clear after the owner as well 141.
-// P589: Original pool/salted-index/current-system identities, seven subsets then
-// cluster identity too: 47/47/47/47/47/47/47/47. NOT kept: no availability-clear/result
-// or later-view recovery; complete original body and observations restored.
-// MiniMax D (11-17): score 12 (was 47): the same_view flag is set true and cleared by one test, the availability is
-// MiniMax D (11-17): cleared and then set by the query's result, and the view global is read at each use instead of
-// MiniMax D (11-17): through a local; one byte store of the true value sits ahead of the query call, where retail
-// MiniMax D (11-17): stores it in the flag's set path.
-// MiniMax D (11-17): retail's shape needs the flag written as the conjunction of the owner test and the availability,
-// which moves the constant and the owner out of EBP (138); copying the availability into the flag gives 56.
-// M3 lane 12 r134 (fast; base 12): the plain conjunction re-measured 138 (510 B: NONE EBX, availability spilled, same_view
-// BL); the availability as `!(g == NONE || query(g) != 0)` with the plain conjunction 113, on this body 96 (branchy, but
-// same_view then takes BL); same_view as `owner != NONE && g == owner ? available : false` 56 (498 B: availability BL and
-// same_view on the stack as retail, but it stores BL where retail tests BL and stores 1, and the pairs are NONE+availability
-// EBX, pool+owner EDI, data+effect index EBP against retail's NONE+owner EBP, pool+effect index EDI, data+availability EBX);
-// on that, the owner NONE-defaulted then set 121 (495 B: effect index EDI as retail, owner ESI), the owner as one ternary 56
-// (same code); same_view from the owner pair then `if (!available) same_view = false;` 135 (508 B). Permuter on the 56 form
-// (900 s, 97 tries): best 56. Body unchanged.
-// M3 lane 16 r131 (fast; base 12): the plain conjunction after the availability re-measured 138 (510 B: its temporary takes BL,
-// the availability spills); the same as an if/else 138 (same code); diagnostic, same_view written through a forceinline pointer
-// setter 138 (the address folds); the true default after the availability re-measured 141 (513 B); a false default before the
-// availability, set true by one owner/view/availability test, 119 (502 B: availability BL and same_view on the stack as retail,
-// but the owner leaves EBP for EDI and NONE takes EBX); the true value set after the owner tests and cleared when unavailable
-// (`if (owner ok) { same_view = true; if (!available) same_view = false; }`) 149 (519 B: retail's `test bl; mov [x], 1; jne`
-// shape, but same_view takes BL), that with a false default before the availability 129 (506 B, owner in EDI). Permuter on the
-// 12 form (600 s, 61 tries): best 12. Body unchanged.
-// M3 lane 5 r197 (fast with 0x174420, matched throughout; base 12): the view-state logic (owner, availability, same_view,
-// attached, draw, camera flag) as a forceinline helper returning draw with same_view and the camera flag as output pointers,
-// same_view as the plain conjunction 138 (510 B, the plain form's code: the output pointers fold away, the conjunction's
-// temporary takes BL and the availability spills), stored 1 then cleared when unavailable inside the owner test 148 (518 B),
-// from the owner pair then `if (!available) *same_view = false;` 135 (508 B); the same helper as plain `inline` is not
-// inlined (283 B, 365). Without the helper, same_view declared ahead of the availability and assigned later: nested true
-// store and clear 148, owner pair then clear 135, plain conjunction 138 (each the same code as with the later declaration:
-// the declaration order does not decide who gets BL). In all six NONE takes EBX from the loop top, so the availability
-// (set before the query) finds EBX taken and spills, the owner goes to EDI and same_view is cached in BL after NONE's last
-// use; only the early true default keeps EBX free of NONE until the availability claims it.
+// The owner (the effect's unknown58) is defaulted to NONE at the loop body's top and read only for a valid effect
+// index; same_view is the plain owner/view/availability conjunction, and the attachment query runs only when the
+// view is available. This gives retail's allocation: NONE and the owner share EBP, the effect index is in EDI, the
+// availability in BL, and same_view in its stack byte with 1 and 0 stored on the conjunction's two exits.
 // @retail 0x174220
 void __stdcall function_174220(bool view_pass)
 {
@@ -2074,6 +1617,7 @@ void __stdcall function_174220(bool view_pass)
     long index = data_datum_index(systems, function_16bc00(systems, 0));
     while (index != NONE)
     {
+        long owner = NONE;
         s_particle_system_datum *system = DATUM(systems, s_particle_system_datum, index);
         s_effect_particle_system_definition *definition = system->function_1751d0();
         short cluster = system->location.cluster_index;
@@ -2084,18 +1628,13 @@ void __stdcall function_174220(bool view_pass)
         {
             long effect_index = system->effect_index;
             definition = system->function_1751d0();
-            long owner;
             if (effect_index != NONE)
                 owner = DATUM(g_4ea93c, s_effect_datum, effect_index)->unknown58;
-            else
-                owner = NONE;
-            bool same_view = true;
             bool available = false;
             if (g_4b9ed8 != NONE && function_155760(g_4b9ed8) == 0)
                 available = true;
-            if (owner == NONE || g_4b9ed8 != owner || !available)
-                same_view = false;
-            bool attached = available && effect_index != NONE && function_17afd0(effect_index, g_4b9ed8);
+            bool same_view = owner != NONE && g_4b9ed8 == owner && available;
+            bool attached = available ? effect_index != NONE && function_17afd0(effect_index, g_4b9ed8) : false;
             bool draw = same_view == view_pass;
             bool camera_relative = false;
             if (same_view)

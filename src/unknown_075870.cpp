@@ -140,8 +140,11 @@ long network_observer_find_channel(s_network_observer *observer, long owner, lon
 // machine copy before it (17), do-while with early return (46). The volatile
 // stays only because it lowers 10 to 1; it does not match.
 // Permuter (25 min on r660, about 1100 variants): nothing below 1.
+// Matched in a full build with stand-in SDK headers (was 1): owner is declared before address and is a plain long
+// (no volatile). The two tie in register priority and the later parameter wins ebx, so the order of the declaration
+// decides it; the three calls in unknown_1967d0.cpp pass (observer, 3, address).
 // @retail 0x75d30
-long network_observer_find_channel_by_machine(s_network_observer *observer, const s_session_machine_address *address, long volatile owner)
+long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, const s_session_machine_address *address)
 {
 	long result = NONE;
 	for (long i = 0; i < MAXIMUM_OBSERVER_CHANNELS; i++)
@@ -740,17 +743,8 @@ void network_samples_reset(s_network_samples *samples);
 
 static inline void observer_statistics_reset(s_network_statistics *statistics);
 
-// score 170 (was 170): the logic walk found no difference (state/close-reason dispatch, flag handling, the reset stores and
-// the -1.0f at 0x45dbcc all agree). What differs is the calling convention: retail takes channel_index in ebx and observer
-// on the stack, loaded once into edi (0x76ffc); without the volatile ours takes observer in ebx and channel_index on the
-// stack (score 177, and the callers 0x78880 0x76a40 0x75da0 stop matching), with it observer is reloaded from the stack at
-// each use (+12 bytes). Tried: dropping volatile (177), swapping the parameters (177), reading the volatile argument once
-// into a local (198), the same through *(T volatile *)&argument (198), channel->x spelt observer->channels[channel_index].x
-// (208), owner pointers walked in both loops (177 / 208). The volatile stays only because the callers need the convention.
-// Permuter (25 min on r663): 38 below its own baseline, only with network_observer_channel_forget_address's last two
-// arguments swapped (a behaviour change); not kept.
 // @retail 0x76ff0
-void network_observer_update_connection(s_network_observer *volatile observer, long channel_index)
+void network_observer_update_connection(s_network_observer *observer, long channel_index)
 {
 	s_network_observer_channel *channel = &observer->channels[channel_index];
 	if (channel->state)
@@ -844,9 +838,8 @@ void network_observer_update_connection(s_network_observer *volatile observer, l
 			*(long *)((byte *)channel + 0x470) = observer_time_get() - 1000;
 			long refresh = g_485ac0;
 			if (refresh <= 0) refresh = 60;
-			union { s_connection_counter parts; __int64 value; } counter;
-			counter.parts = g_4e6398;
-			*(__int64 *)((byte *)channel + 0x478) = counter.value - refresh;
+			/* the counter read as one 64-bit value (unknown_12b070.cpp's view of it) */
+			*(__int64 *)((byte *)channel + 0x478) = *(__int64 *)&g_4e6398 - refresh;
 			channel->flags |= 6;
 			channel->unknown10 = connection->local_sequence;
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
@@ -867,6 +860,25 @@ static inline void observer_statistics_initialize(s_network_statistics *statisti
 	statistics->period = statistics->interval / NUMBER_OF_STATISTICS_SAMPLES;
 	statistics->rate_scale = 1000.0f / statistics->interval;
 	observer_statistics_reset(statistics);
+}
+
+/* the text form of a title address: its internet address in dotted form and,
+   on request, its hardware address after it. Retail has this sequence inline
+   in 0x76aa0 and 0x78900 (the copy, the swap and the unread store of the
+   swapped address at both; the hardware address only in the first). The
+   swap's operand order in 0x78900 follows the count of locals ahead of `ip`:
+   with the hardware bytes read through a pointer here and the address named
+   in 0x78900 it is retail's (both match). */
+static __forceinline char *format_title_address(const XNADDR *address, char *string, long length, bool include_hardware)
+{
+	XNADDR remote = *address;
+	byte const *hardware = remote.abEnet;
+	dword ip = remote.ina.s_addr;
+	ip = (((ip & 0xff0000) | (ip >> 16)) >> 8) | (((ip << 16) | (ip & 0xff00)) << 8);
+	function_11c9c0(string, length, "%hd.%hd.%hd.%hd", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+	if (include_hardware)
+		function_11c9e0(string, length, "!MAC=%02X:%02X:%02X:%02X:%02X:%02X", hardware[0], hardware[1], hardware[2], hardware[3], hardware[4], hardware[5]);
+	return string;
 }
 
 // @retail 0x76aa0
@@ -924,12 +936,8 @@ long network_observer_attach_channel(s_network_observer *observer, long owner_in
 		{
 			s_network_observer *local_1 = observer;
 			s_network_observer_channel *channel = &local_1->channels[index];
-			XNADDR remote = *address;
-			dword ip = remote.ina.s_addr;
-			ip = (((ip & 0xff0000) | (ip >> 16)) >> 8) | (((ip << 16) | (ip & 0xff00)) << 8);
 			char name[256];
-			function_11c9c0(name, sizeof(name), "%hd.%hd.%hd.%hd", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
-			function_11c9e0(name, sizeof(name), "!MAC=%02X:%02X:%02X:%02X:%02X:%02X", remote.abEnet[0], remote.abEnet[1], remote.abEnet[2], remote.abEnet[3], remote.abEnet[4], remote.abEnet[5]);
+			format_title_address(address, name, sizeof(name), true);
 			long connection_index = link_connection_allocate((long)name, 0x38);
 			if (connection_index != NONE)
 			{
@@ -1340,14 +1348,21 @@ static __forceinline long observer_round(real value)
 	return real_to_long(value);
 }
 
-// score 7 (was 7): the only real difference (the call targets and trailing
-// int3 are artifacts of the reduced image) is the last clamp: retail forms
+// Matched in a full build with stand-in SDK headers (was 7): the burst limit is the product read through a
+// reference-bound local, and the larger of it and the minimum is named before the clamp.
+// Before:
+// score 7 (was 7): the differing instructions are in the last clamp. The checker also
+// lists relocated calls and trailing padding while the function differs. Retail forms
 // lea ecx, [ebp + 1]; imul ecx, eax and loads the minimum burst afterwards;
 // ours loads the minimum into ecx first, then inc ebp; imul eax, ebp. Swapping
 // the multiply operands, folding intervals + 1 into the product, or reading
 // the minimum inline all give 7; reversing the max direction gives 9.
 // Permuter (25 min on r660): best 5, only with config fields read as short where they are long (a behaviour
 // change); not kept.
+// Round 422: elapsed interval count 50; reuse the burst floor local 7; rounded floor
+// conditionals 7; cap selected in the call argument 36; configuration at the last
+// floor 7, configuration local per phase 86; two caps then their maximum 59;
+// named updated penalty 37. The product still lands in EAX.
 // @retail 0x79850
 void function_79850(s_network_observer *observer, long index)
 {
@@ -1372,10 +1387,11 @@ void function_79850(s_network_observer *observer, long index)
 	long intervals = real_truncate(delay * rate * 0.001f) + 1;
 	long local_0 = intervals + 1;
 	long local_1 = delay * budget / (intervals * 8000);
-	long limited_burst = local_0 * local_1;
+	long const &kept = local_1;
+	long limited_burst = local_0 * kept;
 	long local_2 = *(long *)((byte *)observer->configuration + 0xe0);
-	limited_burst = local_2 > limited_burst ? local_2 : limited_burst;
-	if (burst > limited_burst) burst = limited_burst;
+	long limit = limited_burst > local_2 ? limited_burst : local_2;
+	if (burst > limit) burst = limit;
 	function_79600(observer, index, budget, burst, rate);
 	channel->loss_penalty += *(long *)((byte *)observer->configuration + 0x184);
 	if (channel->loss_penalty >= *(long *)((byte *)observer->configuration + 0x188))
@@ -1406,15 +1422,8 @@ void function_797b0(s_network_observer *observer, long index, bool received)
 	}
 }
 
-// score 19 (was 19): the only differences are in the last block (everything before it, the loops, the division, the
-// scaling loop and the memset tail, is instruction for instruction retail). Retail reads the refresh rate
-// (movsx [0x485ac0]) into edx BEFORE `inc ecx` / `imul ecx, eax` and keeps burst in ecx with the minimum in eax; ours
-// reads it after the clamp and keeps burst in eax, so the flag byte registers (al/dl) and the burst register swap.
-// Tried: frame rate before the burst (31), between the minimum load and the clamp (23), before the clamp's compare
-// (25), as the call's argument (19), `limited` first (71), burst factors swapped (19), `samples` local (19),
-// `quotient` local (19), min-clamp spelled with ?: (19/25), reversed clamp `if (burst > m) m = burst` (18, cmov flips),
-// refresh read into a short local (25).
-// Permuter (25 min on r660): nothing below 19.
+// The tail is the burst limit of 0x79850 again: the per-interval quotient read through a reference-bound local,
+// and the larger of the product and the configured minimum held in its own local until the store.
 // @retail 0x78e60
 void function_78e60(s_network_observer *observer, long index)
 {
@@ -1500,15 +1509,17 @@ void function_78e60(s_network_observer *observer, long index)
 	channel->smoothed_interval = 0;
 	real rate = network_observer_rate_for_size(observer, budget, channel->has_callback, channel->callback_inactive);
 	long intervals = real_truncate(minimum_delay * rate * 0.001f) + 1;
-	long burst = (intervals + 1) * (minimum_delay * budget / (intervals * 8000));
+	long quotient = minimum_delay * budget / (intervals * 8000);
+	long const &kept = quotient;
+	long burst = (intervals + 1) * kept;
 	long minimum_burst = *(long *)((byte *)observer->configuration + 0xe0);
-	if (burst <= minimum_burst) burst = minimum_burst;
+	long clamped_burst = burst > minimum_burst ? burst : minimum_burst;
 	real frame_rate = network_frame_rate();
 	bool limited = function_78190(frame_rate, rate, observer, channel->wanted, channel->has_callback, channel->callback_inactive);
 	channel->budget = budget;
 	channel->rate = rate;
 	channel->rate_limited = limited;
-	channel->burst = burst;
+	channel->burst = clamped_burst;
 }
 
 PRIVATE __forceinline long function_79c01(real arg_0)
@@ -2070,8 +2081,7 @@ void function_7a4a0(s_network_observer *observer)
 }
 
 
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 
 // @retail 0x78a90
 bool __stdcall function_78a90(long first, long second, const void *context)
@@ -2216,8 +2226,8 @@ void function_78ac0(s_network_observer *observer)
 			limit = *(long *)((byte *)observer->configuration + 0x1c0);
 		*(long *)((byte *)observer + 0x4f44) = limit;
 		{
-			long maximum;
-			sort_4byte(&maximum, indices, count, function_78a90, values);
+			c_array_sorter sorter;
+			sorter.sort_4byte(indices, count, function_78a90, values);
 		}
 		for (long i = 0; i < count; i++) function_7a330(observer, indices[i]);
 		function_79260(observer);
@@ -2310,29 +2320,8 @@ static __forceinline long function_779f4(s_network_statistics *arg_0)
     return observer_round(local_0);
 }
 
-// score 2 (was 89; the text up to the round 135 paragraph describes the older 205 layout): no behaviour difference found. Still differs: (1) the stack
-// slots of rate/j and count/float temp are swapped (retail rate+j at esp+0xc,
-// count at esp+0x10; moving rate's or count's declaration did not change it);
-// (2) retail rereads the refresh word g_485ac0 (movsx) in each of the three
-// inlined frame-rate reads (0x77ccc, 0x77d59, 0x77de5) but keeps the configuration
-// pointer in ecx across them; ours keeps the word in a register (bx) and reloads
-// [edi+0x10] after each _ReadWriteBarrier, which shifts the registers of the whole
-// budget block; (3) flag4f18 test uses bl (ours) vs al (retail). Tried: dropping
-// both barriers (343), network_frame_rate under optimize("g", off) (225, x87 code),
-// min/max written as if/ternary forms (206), ternary vs sum order for
-// value4e28/rate (205-224).
-// Permuter (25 min on r663): nothing below 89.
-// Round 135 (m3 lane 9, plain with 0x78090, 0x78190 and 0x75da0; --fast gives 205 here, it builds this one differently):
-// retail inlines the matched 0x78090 twice (large set, limit clear then set) and 0x78190's test once: the existing
-// network_observer_rate_for_size and network_observer_rate_below called here stay out of line under LTCG (442, 1349
-// bytes). On the private copy: its `#pragma optimize("g", off)` and both barriers dropped, the limited flag through the
-// existing function_78190 92 (the second copy then multiplies frame rate by the table entry, one byte short); its limit
-// test written as 0x78090's (`real maximum = frame_rate * 0.5f; if (result > maximum) result = maximum;`) 2. Left: the
-// flag4f18 test loads into BL where retail uses AL: ours reads the 0x140 value before the flag, retail after the flag
-// test but ahead of the branch. Tried on 2: the sum as one expression `value140 + (flag ? value4e28 : rate)` 93 and
-// with the ternary first 93 (the flag gets AL, but the 0x140 load sinks to the join); if/else with the whole sum in
-// each arm 245; `budget = rate; if (flag) budget = value4e28; budget += value140;` 251; the flag read first into a
-// bool 2 (same code). The same pragma dropped from function_779f1 and function_779f4 as well: 2 (same code).
+// Matched: the raised budget is summed through a reference in each arm of the flag test, so the flag is tested
+// before the 0x140 word loads (retail's head-merged load and AL flag); written as one `+=` the flag took BL.
 // @retail 0x779f0
 void network_observer_update_channel_budgets(s_network_observer *observer)
 {
@@ -2393,8 +2382,19 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			else if (observer->value4f10 >= *(long *)((byte *)observer->configuration + 0x12c))
 			{
 				if (rate > observer->value4e20) observer->value4e20 = rate;
-				long budget = *(long *)((byte *)observer->configuration + 0x140);
-				budget += observer->flag4f18 ? observer->value4e28 : rate;
+				/* the sum is formed through a reference in each arm: both arms start from the 0x140 word */
+				long budget;
+				long &sum = budget;
+				if (observer->flag4f18)
+				{
+					sum = *(long *)((byte *)observer->configuration + 0x140);
+					sum += observer->value4e28;
+				}
+				else
+				{
+					sum = *(long *)((byte *)observer->configuration + 0x140);
+					sum += rate;
+				}
 				if (budget > observer->value4e28 && budget + *(long *)((byte *)observer->configuration + 0x13c) < observer->value4e24)
 				{
 					observer->value4e28 = budget;
@@ -2471,6 +2471,9 @@ void __stdcall function_78880(void *p)
 void link_connection_connect(s_type_99af70 const *address, s_link_connection *connection, bool initiator);
 long function_75890(long time);
 
+// Matched in a full build with stand-in SDK headers (was 8): the attempts count is read through a reference bound
+// before the two time stores, and the channel's address is passed through a reference-bound local.
+// Before:
 // score 8 (was 160; was 180 before that; the text up to the b15A paragraph describes the old 160 layout, which the
 // `due` form below removed): no behaviour difference found. The prologue and the
 // state-2/5/9 setup now match (retail reads observer->configuration separately in
@@ -2566,12 +2569,13 @@ void s_network_observer::function_776a0(long channel_index)
 				return;
 			}
 		}
+		short const &attempts = channel->attempts;
 		channel->time98 = 0;
 		channel->time9c = 0;
 		bool due;
-		if (channel->attempts >= 0 && channel->attempts < count)
+		if (attempts >= 0 && attempts < count)
 		{
-			long delay = delays[channel->attempts];
+			long delay = delays[attempts];
 			due = function_75890(channel->time) >= delay;
 		}
 		else
@@ -2591,7 +2595,9 @@ void s_network_observer::function_776a0(long channel_index)
 			}
 			else
 			{
-				link_connection_connect(&channel->address, connection, true);
+				s_type_99af70 *address = &channel->address;
+				s_type_99af70 *const &kept = address;
+				link_connection_connect(kept, connection, true);
 				if (channel->state == 5)
 					network_observer_set_channel_state(observer, 6, channel_index);
 				else
@@ -2746,12 +2752,6 @@ void network_observer_update(s_network_observer *observer)
 	function_7a4a0(observer);
 }
 
-// score 2 (was 2): the byte swap of the address is the same IR, but retail
-// masks the original register (and ecx, 0xff00) and shifts the copy
-// (shl edx, 0x10); ours does the opposite. Operand order of the | and +,
-// the usual htonl macro spellings, splitting into lo/hi locals in either order
-// and a separate mid = ip & 0xff00 all compile to the same 2.
-// Permuter (25 min on r660): nothing below 2.
 // @retail 0x78900
 void network_observer_recreate_connections(s_network_observer *observer)
 {
@@ -2760,11 +2760,9 @@ void network_observer_recreate_connections(s_network_observer *observer)
 		s_network_observer_channel *channel = &observer->channels[i];
 		if (channel->state)
 		{
-			XNADDR remote = *(XNADDR *)channel->remote_id;
-			dword ip = remote.ina.s_addr;
-			ip = (((ip & 0xff0000) | (ip >> 16)) >> 8) | (((ip << 16) | (ip & 0xff00)) << 8);
+			XNADDR const *channel_xnaddr = (XNADDR const *)channel->remote_id;
 			char name[256];
-			function_11c9c0(name, sizeof(name), "%hd.%hd.%hd.%hd", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255);
+			format_title_address(channel_xnaddr, name, sizeof(name), false);
 			long connection = link_connection_allocate((long)name, 0x38);
 			channel->connection_index = connection;
 			if (connection != NONE) link_connection_get(connection)->owner = (c_connection_owner *)observer;

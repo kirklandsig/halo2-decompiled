@@ -219,13 +219,13 @@ struct s_velocity_object_header
 };
 
 // @retail 0x1c4b00
-void function_1c4b00(long object_index, void *linear, void *angular, long force)
+void function_1c4b00(long object_index, void *linear, void *angular, bool force)
 {
 	s_havok_object *object = havok_object_get(object_index);
 	if (object->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(object->havok_component_index);
-		if ((byte)force || havok_component_any_rigid_body_active(component))
+		if (force || havok_component_any_rigid_body_active(component))
 		{
 			if ((1 << ((s_velocity_object_header *)g_4e0300->data)[object_index & 0xffff].type) & 2)
 			{
@@ -253,7 +253,7 @@ void function_1c4b00(long object_index, void *linear, void *angular, long force)
 					}
 				}
 			}
-			if ((byte)force && TEST_FIELD_BIT(component->flag5))
+			if (force && TEST_FIELD_BIT(component->flag5))
 				havok_component_rigid_bodies_activate(component);
 		}
 	}
@@ -1417,125 +1417,6 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
  contact_vector_set(out, (*value)(0), (*value)(1), (*value)(2));
 }
 
-// MiniMax B (11-18): no new form, no lower score (1): the entry guard still compares the count with the zeroed index register where retail tests the count against zero; dropping the volatile mirror folds the guard into retail's test but also loses the index reload after the 0x1d1160 call (126, 858 bytes), and a positive guard, a while, a do-while and the increment in the for clause all merge back into the register compare, so the last byte needs the write through the velocity pointer in 0x1d1160's impulse branch, in another file.
-// score 1 (was 3): retail tests the loop count against zero at entry; ours compares
-// it with the zeroed index register. The member call now matches retail's register setup.
-// Further trials: shared scale helper for both vectors 3; shared scale and output
-// assignment helpers 65; shared scale plus named progress and body count 3; native int
-// selected count 3; named saved iteration index 3; named selected and available counts 3;
-// shared scale plus all named loop state 3; available count read at every use 3.
-// Round 213: positive-guard exact-count long/int/short/word [4, 4, 132, 132]; positive-guard
-// last-index long/int/short/word [156, 156, 164, 164]. Count test and matched-callee setup
-// remain.
-// Round 88: while loop 3; index shared with the fill loop 3; mirror initialised from the index 3;
-// `count > i` 5; count initialised 3. This is 0x1d10b0's only caller, so its parameters can be
-// reordered to (component, index, change) in src/unknown_1cec30.cpp for the register-argument order.
-// Round 42 (0x1d10b0's file on the avoid list again): index declared before the mirror 3; mirror declared with
-// the selection locals 3; index declared outside the for 3; int index 3; fill loop counting into count 139.
-// Lane 10 round 42: the EBX compare comes from the mirror's zero (with no mirror at all the entry test is
-// retail's `test eax, eax`, 125 diagnostic; no reload in the impulse path 106 diagnostic); index initialised
-// before the selection 162; mirror zeroed before the selection 166; mirror stored at the top of each iteration
-// 111; default-NONE selected index in place of the goto 3; selected index stored before the count 5.
-// BLOCKED-BY 0x1d10b0 (its file on the avoid list; free in lane 15 round 42, form below, not kept).
-// Lane 15 round 42: 0x1d10b0's parameters as (component, index, velocity) in a free function 1, but 0x1d10b0
-// itself 1 (`[edx+ecx+0x40]`); as a member of s_havok_component (`component->...(index, &b)`, its siblings
-// 0x1d0bb0/0x1d0c00/0x1d0b20 are members and retail addresses `[index*0x60+data+0x40]`) 1 with 0x1d10b0 still
-// matched (plain check): the setup-order pair goes and only the entry `cmp eax, ebx` is left. Not kept (a gain
-// of 2 without a match). With no mirror at all the body is retail's except the index spills: the two stores,
-// the reload after the impulse call and the 4-byte frame slot (126 positional, 858 bytes, all three aligned).
-// Entry test, compile-only: the zero of the mirror store is shared with the compare in that block, so mirror
-// typed dword/int/unsigned, declared apart, set from the index, `i = local_0 = 0`, `local_0 = i = 0`, an
-// int index, store-through-index before the test all keep `cmp eax, ebx`; `(local_0 = i) < count` re-reads the
-// volatile; the mirror set in each selection arm gives `test eax, eax` but `mov [slot], 0` (+4 bytes); stored at
-// the top of each iteration with a store after the loop `test eax, eax` but no head merge. Plain loop with
-// `inline` on 0x1d1160's definition 126; with an unused fifth parameter on 0x1d1160 126. Fast, from 3: a positive
-// guard around the for 3; the mirror set in each selection arm 36 (872 bytes); the mirror stored at the top of each
-// iteration and after the loop 119 (870 bytes); `i = local_0 = 0` 161 (882 bytes); int index 3.
-// Round 124: uninitialised loop state inside a positive do guard 39; `_count`, vector names and count
-// declared first 39 each; reversed guard and initialised count 39 each; guarded for 39. Guard only around
-// the mirror 5, braced 5, nonzero 143 (882 bytes), induction in the for initializer 147 (882), literal zero 5;
-// the same-scope while with 0x1d10b0 as a component member 3 (the member stays matched). Restored.
-// m3 lane 9 r76 (fast): the fill loop bounded by count itself 139 (872 B); count declared before the indices 3;
-// `local_0 = ++i;` 3; the mirror declared at the top of the component block and zeroed at the label 3; the node
-// guard as nested ifs 3. Restored.
-// Round 127 (lane 7, fast): no mirror 125 (858 bytes), the same with `inline` on 0x1d1160's definition 125, with
-// 0x1d1160's aligned locals in a force-inline helper 232 (0x1d1160 35); mirror declared at the function's top and
-// zeroed at the label 3; `i = 0` then `if (i < count)` around a mirror set from i 5; a named count before the mirror
-// 3; a named count with i declared before the mirror 3. Restored.
-// Round 137 (m3 lane 8; plain unless fast): 0x1d10b0 as a member of s_havok_component (index, velocity), retail's ecx-then-edx
-// setup, 1 plain with 0x1d10b0 still matched (not kept: 2 points without a match); on it: no mirror 126 (858 bytes, fast);
-// `inline` on 0x1d1010's definition 249 (0x1d1010, 0x1d1160 and 0xe5300 lost); the goto as a default-NONE selected index 1
-// (same code, fast); `local_0 = ++i` as the for increment 1; `local_0 = i = 0` with i declared before the for 1; a volatile
-// copy of i saved just around the impulse call 100 (fast). Retail's +0x30 slot is a register spill of i (the entry test
-// uses the constant, the store follows it), as if LTCG believed 0x1d1160 clobbers EBX; no source store reproduces that.
-// Round 137 (lane 7, fast): the selected index stored before the count 5; the mirror declared then assigned 0 3; the index
-// declared at the top of the component block 3; the rigid-body count initialised at its declaration 3; the mirror stored in the
-// for statement's increment clause (`++i` at the end of the body) 3.
-// Round 75 (m3 lane 14, fast): re-measured the while loop 3, a positive guard around a do/while 3 and the mirror set from i 3;
-// an early `return result` for no rigid bodies 281 (902 bytes); the node index stored in the selection's condition 6; no mirror
-// with i at function scope 125 (858 bytes, round 127's no-mirror code); the component flag in a named bool for both tests 240
-// (894 bytes); the main-body comparison as `index == main index` 4; one rigid-body fetch shared by the linear and angular reads
-// 67 (861 bytes). Retail's 0x1d1160 (ends at +0xc5) never touches EBX; its only direct call, 0x1d1010, saves it, so the index
-// spill is no callee clobber in the bytes.
-// Round 175 (m3 lane 5, fast with 0x1d10b0 0x1d1160 0x1d1010 0xe5300; plain agrees): the cause of the index spill. The two
-// vectors and the loop index as the members of one local record (a, b, index, in that order: retail's frame) with a plain
-// `for` and no mirror give retail's `test eax, eax` entry and the index store at each definition; positionally 105 (864
-// bytes), aligned only the 4-byte reload after the 0x1d1160 call and the 0x1d10b0 setup pair are missing. The reload
-// appears (868 bytes, 2: the pair alone) as soon as the compiler takes 0x1d1160 to write through its velocity argument,
-// while 0x1d1010 and 0x1d10b0, given the same record's addresses, stay known not to. What makes it so in 0x1d1160
-// (each with the record form here; 0x1d1160 loses its match in every one): a real store through the pointer
-// (diagnostic); the vector conversion through a plain function of this file that stores through its output pointer
-// (under /Ob1 it stays out of line, even with one call site: 0x1d1160 146-176 bytes); an SSE load intrinsic on the
-// velocity's members (`_mm_load_ss(&velocity->i)`: 0x1d1160 204-240 bytes in six spellings, since the store intrinsic
-// goes through a `lea` and the member read through a stack copy). What does not (105, no reload): a non-const velocity
-// pointer; 0x1d1010 defined after 0x1d1160; `inline` on 0x1d1160; 0x1d1160 defined in this file; the conversion helper
-// as `inline` or `__forceinline`; the conversion (vector alone, or point and vector) through plain functions defined
-// in src/unknown_1cfb90.cpp, which is built without /Ob1 (they are inlined at link time, 0x1d1160 still matches, and
-// the caller then sees no write); local copies of the point and the vector; an early `return` on the first path; the
-// set intrinsics; a load intrinsic on the point only; the vector by value (copied to the stack, 252). So the callee
-// must keep, when this function is compiled, a call or intrinsic that takes the velocity pointer and may store, yet
-// end with retail's bytes: not found. With it the recipe is this record, 0x1d10b0 as a component member (index,
-// velocity) and that callee form.
-// Round 194 (m3 lane 4, fast with 0x1d10b0, 0x1d1160, 0x1d1010 and 0xe5300): 0x1d10b0 as an s_havok_component member (index,
-// velocity) re-measured 1 with 0x1d10b0 matched (not kept: two points without a match). Diagnostic on it: no `i = local_0;`
-// reload in the impulse arm still gives `cmp eax, ebx` (107, 864 B), so the entry compare comes from the mirror's zero store
-// sharing EBX, not from the index's induction status. On the member form: no mirror with the two changes as one
-// `vector3f changes[2]` 126 (858 B); the mirror kept with `changes[2]` 1 (same code); `long i = 0; while (i < count)` 1
-// (re-measure of round 124's member-form while, 3); an
-// `if (count > 0)` guard around the for 1; the mirror declared with count and zeroed in each selection arm 34 (872 B). Restored.
-// Round 83 (m3 lane 2; fast unless plain): the rigid-body index read from the array at each use 166 (878 B); the node's
-// rigid body stored straight into indices[0] and tested there 6; permuter (600 s, 61 variants) nothing below 3. Lead,
-// MATCH in the plain check but not kept (it needs a dead store): the two vectors and the loop index as the members of
-// one local aggregate (no mirror), 0x1d10b0 as an s_havok_component member (index, velocity), and in 0x1d1160's impulse
-// branch `*(vector3f *)velocity = *velocity;` (0x1d1160 stays matched: the copy is dropped from its code, but LTCG's
-// summary of 0x1d1160 still records a write through the velocity pointer, so the caller reloads the index after the
-// call, retail's spill). The aggregate and the self-copy without the member form 2 (the setup pair). A compiler
-// barrier in 0x1d1160 in place of the self-copy 106 (864 B, no reload; 0x1d1160 5). Patch: build/r83/lead-0x1c4c50.patch
-// in the m3-lane2 worktree. What retail's 0x1d1160 source had that LTCG counted as a write through velocity is the open
-// question.
-// Round 127 (m3 lane 12, plain over both files): 0x1d10b0 as a member of s_havok_component (`component->
-// rigid_body_linear_velocity_add(index, &b)`, kept: retail sets up ECX (the index) before EDX (the component), the order
-// a member's `this` declared first gives, and its siblings 0x1d08e0/0x1d0b20/0x1d0bb0/0x1d0c00 are members; 0x1d10b0 stays
-// matched) 1. Only the entry `cmp eax, ebx` is left. Permuter on it (600 s, 61 variants) nothing below 1.
-// On it (fast): the two changes and the index as one local record {a, b, index} with a plain `for` and no mirror 106 (864 B);
-// as {index, a, b} 126 (864 B); as {count, a, b, index} (retail's frame from +0x14 is count, a, b, index, indices) 106 (864 B).
-// The last with `inline` on 0x1d1160's definition 106 (864 B, 0x1d1160 still matched).
-// Register- and offset-masked, each leaves one difference: retail's index reload after the 0x1d1160 call.
-// J262: carried loop predicate 1; clamped fallback/traversal count 149/156; conditional singleton index 16;
-// append via count 3; save the next ordinal 11; continue with common step 1; named positive guard with equality 2;
-// remaining count as local/condition 18/18. Kept the shared object-tag acceleration scale fields at 1.
-// M3 lane 11 r115 (fast with 0x1d10b0, 0x1d1160, 0x1d1010, 0xe5300, all MATCH in every trial; the record form {a, b, index}
-// with no mirror re-measured 106 at 864 bytes, aligned one line: the reload after the 0x1d1160 call). The mirror cannot
-// reach retail's entry test: a volatile store in the block keeps the index compare from folding to `test eax, eax`, so
-// the cause is the callee's summary alone. On the record form, none gives the reload (106 each): 0x1d1160 as a member of
-// s_havok_component (index, point, velocity) at its definition, declarations and both calls (it and 0xe5300 stay matched;
-// retail sets up its component register last, as for its member siblings); `velocity` and 0x1d1010's `change` both
-// non-const; the forwarded argument in 0x1d1160's velocity-change arm written as the address of the vector's first member,
-// or as its component array. The member form with the mirror 1 (same code). All four files restored.
-// Descending count with saved or ordinary ascending ordinal 155/168; bounded pointer range 171;
-// endpoint advanced during selection 165; saved ordinal as sole induction variable 125;
-// count of populated indices 2; fill cursor distance as count 157; nonnegative unsigned extent 156;
-// inclusive next position test 23. The populated count changes the count store and retains the entry compare.
 // @retail 0x1c4c50
 bool __stdcall function_1c4c50(long object_index, long node_index, point3f const *point,
  vector3f const *change_a, vector3f const *change_b, long *result_object, vector3f *linear, vector3f *angular)
@@ -1547,12 +1428,19 @@ bool __stdcall function_1c4c50(long object_index, long node_index, point3f const
  {
   long root_index = function_baf80(object_index);
   s_havok_object *root = headers[root_index & 0xffff].object;
-  vector3f a;
-  vector3f b;
+  /* the two changes and the loop's rigid-body counter in one record (retail's frame: count, the
+     changes, the counter, the indices); the impulse call may write the first change, so the counter
+     is reloaded after it */
+  struct
+  {
+   vector3f a;
+   vector3f b;
+   long i;
+  } changes;
   if (change_a)
-   a = *change_a;
+   changes.a = *change_a;
   if (change_b)
-   b = *change_b;
+   changes.b = *change_b;
   if (root->havok_component_index != NONE)
   {
    s_havok_component *component = havok_component_get(root->havok_component_index);
@@ -1565,15 +1453,15 @@ bool __stdcall function_1c4c50(long object_index, long node_index, point3f const
      real scale = root_definition->acceleration_scale / definition->acceleration_scale;
      if (change_a)
      {
-      a.i *= scale;
-      a.j *= scale;
-      a.k *= scale;
+      changes.a.i *= scale;
+      changes.a.j *= scale;
+      changes.a.k *= scale;
      }
      if (change_b)
      {
-      b.i *= scale;
-      b.j *= scale;
-      b.k *= scale;
+      changes.b.i *= scale;
+      changes.b.j *= scale;
+      changes.b.k *= scale;
      }
     }
    }
@@ -1597,22 +1485,20 @@ bool __stdcall function_1c4c50(long object_index, long node_index, point3f const
     indices[i] = i;
    count = local_1;
 selected:
-   volatile long local_0 = 0;
-   for (long i = 0; i < count;)
+   for (changes.i = 0; changes.i < count; ++changes.i)
    {
-    long index = indices[i];
+    long index = indices[changes.i];
     hkRigidBody *body = havok_component_rigid_body_get(index, component);
     if (!body->m_fixed && body->m_motion->kind_code() != 6)
     {
      if (point && change_a && !TEST_FIELD_BIT(component->flag1))
      {
-      havok_component_rigid_body_point_impulse_apply(index, component, point, &a);
-      i = local_0;
+      havok_component_rigid_body_point_impulse_apply(index, component, point, &changes.a);
      }
      else if (change_a)
-      component->rigid_body_linear_velocity_change(index, &a);
+      component->rigid_body_linear_velocity_change(index, &changes.a);
      if (change_b && !TEST_FIELD_BIT(component->flag1))
-      component->rigid_body_linear_velocity_add(index, &b);
+      component->rigid_body_linear_velocity_add(index, &changes.b);
      if (havok_component_main_rigid_body_index_get(component) == index)
      {
       *result_object = component->object_index;
@@ -1629,8 +1515,6 @@ selected:
       result = true;
      }
     }
-    ++i;
-    local_0 = i;
    }
   }
  }
@@ -1878,9 +1762,9 @@ void function_22c390(c_havok_abstract_allocator *memory, s_fixed_memory_statisti
 void function_22cb00(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics);
 long function_1d3880(s_havok_component const *component, long *constraints, long *bodies, long *contacts, long *other);
 
-// score 6: only the argument-setup order at four havok_printf calls differs;
-// retail issues the fild before the integer push, ours after. Permuter: 299
-// tries in 600 s, no lower form.
+#define BYTES_TO_KB(bytes) ((real)(bytes) / 1024.0f)
+
+/* dumps Havok simulation, pool and component memory statistics */
 // @retail 0x1c4590 standard
 void __stdcall function_1c4590(long flags)
 {
@@ -1926,11 +1810,11 @@ void __stdcall function_1c4590(long flags)
     fixed_memory_get_statistics_16(g_47989c, &memory.scratch);
     function_22cb00(g_479898, &memory.pool);
     function_22c390(g_479894, &memory.startup);
-    havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", 1045.109375, (memory.pool.metadata_size + memory.scratch.unknown0c + memory.startup.unknown0c) * (1.0f / 1024.0f), memory.pool.used_fraction * 100.0f);
-    havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)", memory.startup.allocated_size * (1.0f / 1024.0f), memory.startup.header_size * (1.0f / 1024.0f), memory.startup.allocation_count);
-    havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", memory.scratch.allocated_size * (1.0f / 1024.0f), memory.scratch.header_size * (1.0f / 1024.0f), memory.scratch.allocation_count);
-    havok_printf("2nd Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", memory.physical.allocated_size * (1.0f / 1024.0f), memory.physical.header_size * (1.0f / 1024.0f), memory.physical.allocation_count);
-    havok_printf("Runtime Pool(%.2f KB): usage==pages(%d/%d)*size(%.2f KB)+last(%.2f KB)", (memory.pool.allocated - memory.pool.metadata_size) * (1.0f / 1024.0f), memory.pool.used_pages, memory.pool.pages, memory.pool.page_size * (1.0f / 1024.0f), (memory.pool.page_size - memory.pool.free_size) * (1.0f / 1024.0f));
+    havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", 1045.109375, BYTES_TO_KB(memory.pool.metadata_size + memory.scratch.unknown0c + memory.startup.unknown0c), memory.pool.used_fraction * 100.0f);
+    havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)", BYTES_TO_KB(memory.startup.allocated_size), BYTES_TO_KB(memory.startup.header_size), memory.startup.allocation_count);
+    havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.header_size), memory.scratch.allocation_count);
+    havok_printf("2nd Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", BYTES_TO_KB(memory.physical.allocated_size), BYTES_TO_KB(memory.physical.header_size), memory.physical.allocation_count);
+    havok_printf("Runtime Pool(%.2f KB): usage==pages(%d/%d)*size(%.2f KB)+last(%.2f KB)", BYTES_TO_KB(memory.pool.allocated - memory.pool.metadata_size), memory.pool.used_pages, memory.pool.pages, BYTES_TO_KB(memory.pool.page_size), BYTES_TO_KB(memory.pool.page_size - memory.pool.free_size));
     for (long i = 0; i < memory.pool.entry_count; ++i)
     {
         s_physics_pool_statistics::s_entry *entry = &memory.pool.entries[i];
@@ -1959,7 +1843,9 @@ void __stdcall function_1c4590(long flags)
         if (constraints_maximum <= constraints) constraints_maximum = constraints;
     }
     havok_printf("Havok Component Meta Information Resource Stats");
-    havok_printf("HEAP meta contact point memory %.2f KB (max %d), meta rigid body memory %.2f KB (max %d)", contacts_total * (1.0f / 1024.0f), contacts_maximum, bodies_total * (1.0f / 1024.0f), bodies_maximum);
-    havok_printf("HEAP meta phantom memory %.2f KB (max %d), meta constaint memory %.2f KB (max %d)", other_total * (1.0f / 1024.0f), other_maximum, constraints_total * (1.0f / 1024.0f), constraints_maximum);
-    havok_printf("TOAL HEAP meta memory %.2f KB", (contacts_total + bodies_total + constraints_total + other_total) * (1.0f / 1024.0f));
+    havok_printf("HEAP meta contact point memory %.2f KB (max %d), meta rigid body memory %.2f KB (max %d)", BYTES_TO_KB(contacts_total), contacts_maximum, BYTES_TO_KB(bodies_total), bodies_maximum);
+    havok_printf("HEAP meta phantom memory %.2f KB (max %d), meta constaint memory %.2f KB (max %d)", BYTES_TO_KB(other_total), other_maximum, BYTES_TO_KB(constraints_total), constraints_maximum);
+    havok_printf("TOAL HEAP meta memory %.2f KB", BYTES_TO_KB(contacts_total + bodies_total + constraints_total + other_total));
 }
+
+#undef BYTES_TO_KB

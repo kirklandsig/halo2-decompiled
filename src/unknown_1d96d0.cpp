@@ -73,6 +73,49 @@ PRIVATE __forceinline long function_1d96d4()
  return local_1;
 }
 
+// score 1088 (was 1088): BLOCKED-BY 0x20670: the full build expands the compiler's array-constructor helper for
+// the 16 damage entries into an in-line loop where retail calls 0x20670 (`push 0x1da540; push 0x10; push 0x94`);
+// the reduced image keeps the call (985, 3660 bytes). Beyond it: retail's frame is 4 bytes smaller, its zero register
+// is EBX (ours EBP) and the entry count's zero is stored after the array is built (ours at entry). Round 158 (m3 lane
+// 14, fast, with 0x20670 0xd66d0 0xe58e0 0x184060 0x1c58a0 0x1cfdf0 0x1d1c10 0x1da550 0x1da6d0 0x1da9e0 listed):
+// `long local_7 = 0;` declared after the entry array 951 (lead: a declaration moved later); with local_8 there too
+// 951; the mass total assigned after its declaration 985; the object flag as `!(local_5[2] & 0x20)` 985; the inverse
+// mass computed once 1063.
+// M3 lane 6 r248 (H2M_FAST with the same ten callees, control 985 at 3660 B; plain control 1088): the entry count's
+// zero declared beside the second count, before it 951, after it 951 (plain 1072 at 3677 B: a declaration moved later,
+// so match-only, and the function cannot match while the iterator expands), both counts after the entry array 951,
+// after the object flag 951, just before the contact loop 1066. On the 951 forms the reduced image still differs
+// from the first instruction: frame 0xc60 against 0xc5c, the zero in EBP (retail EBX) and the component pointer's
+// home at the frame's bottom (retail 0xc above it). Body unchanged.
+// M3 lane 5 r253 (fast screen, control 985 at 3660 B; plain 1088). Read from the register allocator: the zero takes EBP,
+// its own first-pass preference, because EBX carries 4600 of last-register penalties from four locals; retail's zero is
+// in EBX. Forms: the final damage loop through a named entry pointer 1004 (3657 B); the final link loop through a named
+// link pointer 985 (same code); the link record filled through a named pointer 999; all three 992; the object flag
+// computed after the speed magnitude 983 (a statement order, two points); the flag tested at its use with no local
+// 1054 (3676 B). Still BLOCKED-BY 0x20670. Body unchanged.
+// M3 lane 3 r321 (H2M_FAST with the same ten callees, control 985 at 3660 B, aligned 633 rows; plain 1088). Read on
+// the reduced image, where the iterator call stays: retail tests both entry counts unsigned (`cmp [count], 0x10; jae`
+// at 0x1d9b80 and 0x1d9bda) yet bounds its two final loops signed (`test edi, edi; jle`), so the counts are signed and
+// the bound is an unsigned one; and retail keeps the contact index and both counts in memory with nothing strength
+// reduced (`imul esi, esi, 0x94` + `lea esi, [esp+esi+0x32c]` at the damage call, `imul eax, eax, 0x2c` for the link
+// record, `lea ecx, [eax+eax*8]` for the contact, `inc dword ptr [count]`), where ours carries a stepped pointer for
+// each of the three; ours also keeps the fixed-body flag in BL where retail has it in a stack byte and the per-contact
+// flag in BL. Forms: both tests against the arrays' sizeof-based element counts 985 (the two `jae` appear, aligned
+// 630; plain 1088, no gain, not kept); the counts declared unsigned with the final loops cast back 985 (same code); a
+// dead pointer to each count 985 and the damage count stepped through a pointer in an inline step 985 (both same code:
+// an address that does not escape changes nothing); the damage count stepped by the call's result (`count += f()`) 1009
+// (3644 B): the entry pointer is then retail's multiply and the frame is retail's 0xc5c, but the step is `movzx; add`
+// where retail has `test al, al; je; inc`; the contact index declared ahead of its loop 985 (same code); diagnostic,
+// the contact index stepped by a value the compiler cannot fold: its offset is no longer carried and the frame is
+// 0xc5c again, while both entry pointers stay stepped (1000), so each of the three is reduced on its own and retail
+// has a cause for each or one that makes all three memory variables. Still BLOCKED-BY 0x20670. Body unchanged.
+// M3 lane 5 r258 (fast screen with the same ten callees, control 985 at 3660 B; plain 1088): the fixed-body flag
+// written directly (`local_19 == NULL || ...m_fixed || ...kind_code() == 6`) 1017 (3644 B); assigned from that test
+// inside the `if` 997; the other-object flag written directly into its named bool (`local_18 == NONE || !TEST...`)
+// 981 (3676 B, aligned rows 413 -> 316), plain 1069 at 3693 B, but with the test written in the `if` itself (no
+// named bool) 986 (3660 B), so the gain needs the one-use bool: a lead kept only with a match; both direct forms
+// 1012. The existing mass and keyframed members of the component are /Ob1 calls (retail expands both tests here).
+// Body unchanged; still BLOCKED-BY 0x20670.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

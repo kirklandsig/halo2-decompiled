@@ -59,7 +59,37 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 	long local_0 = arg_1 < 0.0f ? -1 : 1;
 	return (real)(sqrt(fabs((double)arg_1)) * local_0 * arg_2->field_6c + arg_0);
 }
-// score 489 (was 489; 679 before m3 lane 4 r203): The 0x88 frame agrees. Position is at +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// score 462 (was 489): The 0x88 frame agrees. Position uses +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// (A second header line, "489 (was 489)", with the same text, merged here in m3 lane 14 r145.)
+// Earlier header line, a stack merged here in m3 lane 2 r139: 489 (was 489; m3 lane 15 r132, m3 lane 8 r220 and m3 lane 11 r151 unchanged, their lines just above the marker): The 0x88 frame agrees. Position uses +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// Earlier first line (stacked, merged here in m3 lane 15 r132), 489 (was 489): The 0x88 frame agrees. Position uses +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// The 0x88 frame agrees. Position uses +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// M3 lane 8 r220 unchanged, its line just above the marker.
+// Earlier score 489 (was 489). The 0x88 frame agrees. Position is at +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// M3 lane 4 r230 (fast; control 489, difflib-aligned 224, register/offset-masked 77). With local_6.i/.j set before the k
+// test (retail's order: its `movaps xmm7, xmm5` / `movaps xmm6, xmm1` copies sit ahead of the branch, the zero is made once
+// before `cmp di, 2` and the field_68 test compares against it) the whole mode-2 block is retail's but for the MIN operand
+// order: 677 (3474 B, aligned 165, masked 64); that with both clamps as MIN(1.0f, ratio) (retail tests `1.0 > ratio` at
+// both) 676 (aligned 158, masked 59), the second only 677. The 25-byte shortfall is retail's per-arm y of the side point
+// (+4 instructions: local_8.y read in each arm, which may also be what gives local_8 the lower home), the flip's
+// `test al, al; setne al` (+2) and the 0x47c block (-1). The side ternary written in each coordinate, with the defaults
+// first 384, with MIN(1.0f, ...) too 373 (3483 B at retail's 844 instructions, but the arms become an x87 temporary and
+// the frame moves, masked 69: positional only); the y coordinate assigned before x 708 (frame moves); local_25 copied as
+// a planar vector 706 (frame moves); vector3f_add's operands swapped 489 and local_13 declared before local_11 489 (both
+// the same code); the side distance as an if/else assignment 489 and the flip as `local_21 = local_22 ? local_21 :
+// !local_21` 489 (both the same code). All match-only or worse; body unchanged.
+// MiniMax C (11-20): no new form, no lower score (489): the position and the sum still take each other's homes (the
+// position at +0x8c where retail has +0x80), and the normaliser still squares k, j, i where retail squares i, k, j;
+// that order is fixed in include/vector_products.h, which this lane may not edit.
+// MiniMax C (11-19): no new form, no lower score (489): the position and the sum still take each other's homes (the
+// position at +0x8c where retail has +0x80); neither declaring the position ahead of the sum nor hoisting the sum's
+// declaration to the top of the body moves that slot, and the normaliser still squares k, j, i where retail squares i, k, j.
+// M3 lane 8 r189 (fast; control 489): local_8 renamed `position` 489, local_14 renamed `destination` 489, both 489
+// (same code: names do not order these 12-byte homes); local_9 filled through vector3f_assign 665 (3499 B), through a
+// brace initializer of the three fields 765 (3486 B). Compile-only reading: the squares follow local_9's field ranks;
+// the aggregate copy, vector3f_assign, the three field stores and the initializer all give k, j, i and
+// normalize_inline k, i, j, against retail's i, k, j.
+// Earlier score history (679 before m3 lane 4 r203).
 // M3 lane 10 r119 (fast; control 489): local_13/local_14 renamed to sort after local_8 489 (same code: names do not order
 // these homes); the input copy as `memcpy` 489 (same code); the input copy defined j, k, i (diagnostic) 767 (the squares then
 // run i, k, j as retail, but the loads follow and 3481 B); the add's point through the position query's returned pointer
@@ -68,11 +98,14 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // 3499 and the three-way branch and the float constants still differ from retail's own expression
 // trees.
 // MiniMax I (11-17): no new form, no lower score (489): the body is 3503 bytes against retail's 3499 and the slot homes still differ (local_8 at +0x8c against retail's +0x80, with local_14 the other way round), which needs the declarations moved; the normaliser still squares k, j, i where retail has i, k, j, and the retail grouping through normalize_inline for local_9 scores 775; the body is unchanged.
+// Earlier: Frame 0x88 agrees. Position is at +0x8c for retail's +0x80,
+// and the normalization squares and steering allocation differ. At 679, the target was
+// changed to a vector3f from the existing
 // Earlier at 489: m3 lane 4 r203 (plain, starting at 679) kept the target point local_14 as a vector3f from the existing
 // Earlier score history (679 before m3 lane 4 r203).
 // Earlier at 489: m3 lane 4 r203 (plain) kept the target point local_14 as a vector3f from the existing
-// Earlier score 489 (was 489): m3 lane 4 r203 (plain) kept the target point local_14 as a vector3f from the existing
-// Earlier score 489 (was 489; 679 before m3 lane 4 r203): The 0x88 frame agrees. Position is at +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
+// Earlier: m3 lane 4 r203 (plain) kept the target point local_14 as a vector3f from the existing
+// Earlier: The 0x88 frame agrees. Position is at +0x8c for retail's +0x80, and the normalization squares and steering allocation differ.
 // Earlier: m3 lane 4 r203 (plain) kept the target point local_14 as a vector3f from the existing
 // vector3f_add (k is dead and stored nowhere): it now shares the 0x1f9760 output vector's 12-byte home as in retail and the
 // frame is retail's 0x88 (first difference +0x2 -> +0x4e). Left: slot homes (local_8 at +0x8c for retail's +0x80 with
@@ -632,12 +665,462 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // snapshot normalized directly 752, with planar target 785, with shared
 // planar input and point difference 776. The position and alternate
 // vector homes remain interchanged in the retained body.
+// The position and query homes are exchanged before the translated target reuses the query slot.
+// Pre-turn snapshot as fallback/weighted/both inputs 674/674/682; separate turn result with
+// delayed publication 716; planar snapshot before separate turns with immediate/late publication
+// 673/714; planar aggregate/component capture before in-place turns 752/765.
+// NOT kept: all scores rise. The separate-result forms reach retail length but lose the native alias.
 // Translated target through the point setter 489, point aggregate 669, position
 // copy plus coordinate updates 718, immutable vector aggregate 669, point
 // destination of the vector addition 489, coordinate loop after copying position
 // 733, direct coordinate loop 615, and target scoped to side selection 771. The
 // aggregates reach retail length while the position still uses the other stack
 // home. Original body retained.
+// Collision vector supplies the query direction, initialized on the miss before
+// location, after location, at collision processing or before the result branch
+// 577/589/790/786. Response vector supplies it with fresh/saved defaults
+// 848/834. Collision reuse with a late target or the response default 827/786.
+// Restore the original collision default into the expired query vector 641.
+// The first forms recover the position slot but regress the opening copies.
+// Working heading as the ignored query output, with the initial copy at entry, after
+// position lookup, after normalization, or on the no-settings path 487/771/790/804.
+// With a named query result 487/771/790/804. NOT kept: the entry form restores the
+// position's +0x80 home, but changes the separate query destination and gains only two.
+// The position and path workspaces remain exchanged. The normalizer's squares also run in a different order.
+// Tried position and normalized input scoped before the final latch 489;
+// spatial inputs scoped through the final latch 489; position and correction scoped before the final latch 489;
+// normalized input scoped through the final latch 489;
+// path query as a direct alternative to the bypass branch 489;
+// direct path branch with position scoped before the final latch 489;
+// direct path branch with correction scoped through the final latch 489;
+// direct path branch with normalized input scoped before the final latch 489.
+// NOT kept: All eight tie at the original length, with the same first differing stack slot.
+// M3 lane 16 r137 (fast; control 489): the input copy written member by member 765 (3486 B); local_7 copied from local_6
+// 489 (same code); local_9 declared ahead of local_8 and assigned after the 0xb9dd0 call 489 (same code); local_10
+// declared ahead of local_9 489 (same code); local_3 declared just before the input copy 538.
+// Input capture before position, or complete normalization before position 500/762.
+// Admitted position only, both producers, normalization only, input and
+// normalization only, position between input and normalization, or position after
+// normalization 750/998/874/890/998/998. NOT kept: the position home remains
+// unresolved. Moving both producers under admission also raises the caller score.
+// Round 431: planar position pointer/reference before query or after translation 497 each; planar target
+// pointer/reference 497 each; radial-only translation before side selection or before radial difference
+// 764/771. The position and alternate vector homes remain exchanged. Original body restored.
+// Split saved planar components 766, all components 766, point-shaped planar save 762,
+// and split capture with member stores 766. Reuse query lateral/both tail components
+// 746/729, or translated-target lateral/both 734/734.
+// The translated-target forms put the position at +0x80 with frame 0x88, then differ at +0x4e.
+// NOT kept: every form regresses and shortens the body.
+// M3 lane 5 r200 (fast; control 489, aligned 178, register-masked 79, frame-blind 45): the velocity-frame cross through the
+// existing cross3f_staged 489 (same code: its operand sides do not follow the helper's spelling); a `velocity` pointer local
+// for the three dots 640 (3499 B); the three dots as named speeds 671 (3487 B); the target point computed just before the
+// steering-side block 730 (3463 B); the input copy and its normalize ahead of the position query 762 (3499 B). Diagnostic,
+// reverted: 1..7 dead initialised locals 665/665/665/665/669/500/493.
+// M3 lane 6 r203 (fast with 0x30bf0; control 489, aligned 178/178): dead-local scan K = 0..31 at the top (diagnostic,
+// removed): K = 1-5, 9-13, 17-21, 25-29 move the frame homes (3499 B, 658-669), K = 6-8, 14-16, 30-31 493-500, K = 22-23
+// 574 (3509 B), K = 24 484 (aligned 176); the normaliser's squares stay k, j, i at every K, so that order is not a
+// symbol-count state. A matched-function scan of retail for the x87 square sums finds i, k, j only in 0x195070 (a vector
+// filled by a callee, then normalize_inline); k, j, i (ours) in 0x195370, 0x1b81c0, 0x1f1ee0, 0x23cbb0, 0x25dd50.
+// Tried: the input copy normalised through the existing function_30bf0 (retail calls it out of line three times
+// here) 874 (3398 B: stays a call); local_26 through the existing vector2d_from_points2d 665 (3499 B, frame moves);
+// local_25's components written y first (diagnostic: retail computes y in the select's arms) 708; the vector add's
+// operands as (arg_2, local_8) 489 (same code).
+// The frame still agrees with the position at +0x8c for retail's +0x80.
+// Point-typed target, query and shared query/target 489/489/489. Shared point
+// setter 487. Closing alignment products in j-k-i, k-i-j, j-i-k and i-k-j
+// order 741/750/747/747. NOT kept: the shared setter's gain is two. The named
+// products reach retail's length and one recovers the normalizer square
+// order, but the position slot stays different and the scores rise.
+// M3 lane 5 r204 (fast with 0x1f9e70 and 0x110ab0; control 489; all restored): the input normalised through a
+// file-local inline with the sum written j, k, i and the scale sides inverse * i, j * inverse, k * inverse 763 (3501 B:
+// the squares still run k, j, i, so the written order is not what sets them); LEAD: the closing dot written with the
+// copy's fields mentioned j, k, i (`local_9.j * local_7.j + local_9.k * local_7.k + local_9.i * local_7.i`) gives
+// retail's normaliser squares exactly (copy stores and squares i, k, j) but 756 overall (3486 B, homes move from +0x60,
+// the j/k scale sides flip); with local_7's fields first in each product 756; mentioned k, j, i 762; the j, k, i
+// mentions with normalize_inline 758 (3508 B). Retail's squares need local_9's fields ranked j, k, i by a direct
+// mention, not by the sum's spelling.
+// Independent collision vector seeded from the existing response default before/after location,
+// after planar normalization or at the collision split, scoped/entry declaration:
+// 790/790, 791/791, 790/790, 794/794. NOT kept: collision-split seeding reaches
+// 3499 bytes and position +0x80, but drops the early vector copy and shifts the heading spills.
+// M3 lane 2 r113 (fast with 0x1f9e70/0x110ab0/0x29b990/0x2922b0/0x29b2e0, each at its baseline; control 489, aligned/masked
+// 178/43): declarations of the locals whose addresses reach calls moved to function scope (the lever that gives 0x2922b0
+// retail's per-point reloads): local_11 and local_13 489; local_15 and local_17 (assigned where they were) 489; local_14
+// 489; all five 489; local_20 and the outer local_23 489; all seven 489 (all the same code: here no store is followed by
+// a read through a pointer that the scope decides, so the position/target homes and the squares stay as they are).
+// Shared heading fallback, with the no-settings arm or the settings-present arm first. Direct
+// fallback test 753/764, named fallback result 762/762, direct steering test 753/764, named steering
+// result 753/769. NOT kept: Every shared-call form grows the frame and raises the score.
+// The position query still uses ESP+0x8c for retail's ESP+0x80.
+// Planar snapshot after position 775, after normalization 751, at query admission 745.
+// Planar snapshot before or after the actor update 725/723, after the translated target 723,
+// after both planar normalizations 725, and before side selection 720.
+// NOT kept: The planar snapshots move the position to +0x68 or +0x58 and disturb the entry spills.
+// Shared query and steering direction-validity byte, separate target, direct/named arrival test 489/489.
+// same byte with shared query vector and 3D target 487/489.
+// same byte with shared query vector and XY target 669/669.
+// same byte with the target calculated in the lateral test 773/771.
+// Written-differs at 489. NOT kept: Sharing the query vector for the full translated target gains two
+// and leaves the position at +0x8c. The two-component target reaches 3499 bytes at 669 and moves the
+// first difference earlier. The opening body is restored.
+// M3 lane 13 r128 (screened, control 489): local_8 declared first in the function 489; local_14 declared ahead of the
+// 0x26c180 call 489; local_9 declared bare and assigned from the input 489; local_9 declared ahead of local_8 and
+// assigned after the position query 489 (all the same code: neither moves the position's +0x8c home); local_7
+// declared ahead of local_6 495.
+// Position remains at +0x8c for retail's +0x80. Both path vectors declared together before
+// the heading, before the position, before or after its query, or after normalization 489 each;
+// one path vector before the position or before or after its query 489 each.
+// Translated target as two scalars, query-vector coordinates, explicit planar writes, or shared setter into the query vector before planar normalization 702/669/546/487.
+// The same forms inside side selection 775/775/763/764. NOT kept: the setter gains two and retains the wrong position home.
+// Shared planar radial and heading vector with direct/helper subtraction
+// and copied/assigned heading 671/727/503/727. The same workspace as a
+// point 671/727/503/727. The 671 forms reach retail's 3499 bytes.
+// NOT kept: the initial position still goes to +0x8c and every score rises.
+// Per-arm Y with common X, positive/negative first: point field 718/718,
+// scalar forming point 703/703, scalar consumed by radial difference 720/720,
+// radial Y in each arm 694/686. NOT kept: the scalar Y forming a point reaches
+// position +0x80 and frame 0x88 but shortens the function to 3483 bytes and raises the score.
+// M3 lane 5 r219 (H2M_FAST; control 489): the closing test as dot3f(&local_7, &local_9) 489 (same code: retail's
+// local_7-first products there come from operand ranks, not argument order); the side flip held in a byte and converted
+// at the join (`local_21 = side != 0`, diagnostic for retail's `test al, al; setne al` after the flip: that pair then
+// appears, but the new byte takes a home and every slot below moves) 663 at 3499 B; local_25 assigned y first 708
+// (3488 B, frame moves); that with the byte flip 718 (3481 B); y first with local_26 through the existing
+// vector2d_from_points2d 721 (3476 B). Body unchanged.
+// Branch-owned side Y 720, advancing the planar base 718, selecting full Y 693 or its
+// displacement 698, branch/selected radial Y 694/627, shared planar cross test 702,
+// and shared planar difference 719. NOT kept: full Y selection recovers the +0x80
+// position home and frame 0x88 but shifts the first difference to +0x60 and regresses.
+// M3 lane 12 r166 (fast screen; control 489, aligned 156, register-masked 43): the 0x47c arm's dot with its operands
+// swapped 489 (same code); `local_24 *= (local_26 * 0.5f);` 503 (3506 B, masked 47: the half product is then formed apart
+// as retail, but the 0x47c arm stores its own result and the zero register stays XMM4); the byte side flag re-measured
+// 663 (3499 B, slot homes move); the dot and its floor ahead of the speed floor 498 (3500 B); local_25 folded into
+// local_26's initializer 711 (3484 B). Body unchanged.
+// M3 lane 8 r213 (H2M_FAST with 0x1f9e70/0x110ab0/0x29b990; control 489): the side flip through a `long side` (set from
+// the cross test, negated when the side flag is clear, then `local_21 = side != 0`) 627 (3501 B: retail's `test al, al;
+// setne al` conversion appears but in 32-bit form, and the new symbol moves the homes below, first difference +0x60),
+// with `local_21 = (bool)side` 627 (same code); the side point's y as a second ternary on the side flag (arms written with
+// local_23 and -local_23) ahead of x 746 (3524 B, frame moves); local_24 and y set in each arm of an `if (local_22)`, x
+// after it 718 (3501 B: the arms tail-merge, frame 0x90); the flip as one ternary `local_22 ? cross > 0 : !(cross > 0)`
+// 693 (3525 B). Reading: retail's flip value is a byte converted to bool at the join (byte ops, then `test al, al; setne
+// al`), and local_8 sits below the shared local_13/local_14/local_25 home, the order a second local_8.y mention gives.
+// Shared i/k/j normalizer with setter, aggregate, coordinate walk, or explicit assignment 772/764/755/761.
+// Working-heading query destination on the i/k/j graph, with copy, setter, aggregate, or named
+// outcome 755/767/760/755.
+// NOT kept: Setter and aggregate with the working-heading query output recover the +0x80 position
+// and postpone the first mismatch to +0x123. All eight forms raise the score.
+// M3 lane 4 r241 (plain check: the reduced image scores this body 654; control 489, aligned 178): retail squares i, k, j and
+// scales `inv * i`, `j * inv`, `k * inv`, the shape of src/projectiles.cpp's file-local normalize (`j*j + k*k + i*i`). Compile-
+// only grid of three normalizers by eight ways to fill local_9: only the aggregate copy gives retail's scale, and with it every
+// square-sum spelling starts at k (field ranks k > j > i); a field-by-field fill in the order j, k, i gives retail's squares
+// but `inv * j` and an in-place `inv * k`. Plain: normalize_inline 761 (3502 B); squares written j, k, i through
+// vector3f_scale (diagnostic) 741 (3499 B, aligned 174); a file-local copy of the projectiles normalize 763 (3501 B), with
+// local_9 filled j, k, i 585; local_11/local_13 declared at the top 489 (same code). Body unchanged.
+// M3 lane 12 r170 (plain each; control 489): the side distance as `local_24 = local_23; if (!local_22) local_24 =
+// -local_24;` 648 (3501 B); the side point as a planar copy of local_8 with `+=` of each offset 701 (3504 B, the frame
+// moves); the side distance read from field_20 at each use with no local_23 727 (3480 B); the flip as `local_21 = (cross >
+// 0.0f) == local_22;` 658; `bool local_21 = false;` at its declaration 489 (same code). Body unchanged.
+// Low-priority position name 654, target as radial difference by fields/helper
+// 718/718, and shared query-target overwritten by fields/helper 714/714.
+// Side point as radial difference by fields/helper, or with shared query target,
+// 656 each. NOT kept: the reduced control scores 654 against 489 full, and the
+// 3499-byte forms change the frame or early stack stores.
+// Returned position for path query, side coordinates, or steering query 752/789/773.
+// Path query with target translation, side coordinates, or steering query 818/767/784.
+// Side coordinates and steering 782, or all fallback geometry 695. NOT kept: the last
+// form shortens to 3479 bytes and grows the frame to 0x8c. The frame-preserving forms
+// move the first difference into the entry stores and raise the score.
+// Scaled side translation with aggregate axis, vector or point output, with direct or shared
+// planar difference 656/656/656/656. Axis through setter at the same uses 654/654/654/654.
+// Reduced control 654; full score 489. NOT kept: the length-exact forms move the first difference
+// earlier, and the setter forms leave the position slot displaced.
+// M3 lane 8 r220 (plain each: the reduced image still builds this body differently, 654 with or without 0x30bf0,
+// 0x1f38c0 and 0x29b990 listed; control 489): the side distance as `if (local_22) local_24 = local_23; else local_24 =
+// -local_23;` 489 (retail duplicates the y row's product and add into both arms of that select, ours computes it after
+// the join); the sum point written into the 0x1f9760 output vector (one 12-byte local for both, local_14 dropped) 489
+// (same homes: local_8 stays at +0x8c); local_9 filled field by field i, k, j 765 (3486 B: squares j, k, i), j, k, i 767
+// (3481 B: retail's i, k, j squares but its loads and the frame move); `perpendicular` declared after local_18-local_20
+// 501. Body unchanged.
+// M3 lane 11 r151 (plain each; the reduced image still gives 654 with 0x30bf0, 0x1f38c0, 0x29b990 and 0x2922b0 listed;
+// control 489): local_14's add with arg_2 first 489 (same code); local_19 with the compare sense flipped (`field_14 > 0.0f
+// ? field_14 : unknown03c`) 701 (3499 B, first difference +0x4e); the 0.99 test as `>= 0.99` 679 (3505 B); the side
+// test's products written vector first 489 (same code); local_25 assigned member by member 489 (same code). Body unchanged.
+// Complete/planar target after planar input normalization 669/701, after heading
+// normalization 744/744, at the steering test 730/730, and after the side point with
+// shared planar difference 781/781 (reduced control 654). NOT kept: the forms
+// that restore position at +0x80 shorten the body and leave the initial square order.
+// Frame 0x88 agrees; the position at +0x8c and path-output home are still exchanged.
+// Separate last unit velocity, steering motion, and rotated motion, singly and together:
+// velocity 672, steering 738, both 752, rotated 715, velocity/rotated 722, steering/rotated 749,
+// all 740, all with shared collision addition 764. Reduced control 654, full score 489.
+// NOT kept: the length-exact velocity form moves the first difference earlier; the rest grow.
+// M3 lane 14 r145 (plain check each, with 0x30bf0, 0x1f9760, 0x29b990 matched and 0x2922b0 521 throughout; control 489; body
+// unchanged). With general registers, XMM registers and ESP offsets masked the aligned difference is 77 of 844 rows (125 with the
+// offsets kept): the structure is close and most of the 489 is the exchanged position/path-output homes. What the 77 rows are: the
+// side point's y computed inside both arms of the side select in retail (ours once after it) with the planar difference's i squared
+// first; a `test al, al; setne al` after the first 0x2922b0 call; the half-angle block's 0.5 products; the stopping block's zero
+// kept in XMM1 (ours compares with the pooled zero). Tried: the call's result compared `!= false` 667 (3508 B, masked 109: the
+// conversion appears and the homes move); the side select as an assignment and an `if` 648 (masked 105); the side point as two
+// scalars with y first 688 (3499 B, masked 103); diagnostics, removed: one dead initialised local at the top 665 (3499 B, masked
+// 103), one after the position query 665 (masked 101), two at the top 665 (masked 99). Every added symbol moves the frame homes
+// and the float product sides together (masked 99 to 109), so a form has to be judged over the count phases, which costs a plain
+// check per phase here (the reduced image gives another body).
+// M3 lane 15 r132 (plain each; the reduced image still reads 654; control 489): retail 0x29be20-0x29be5f selects the side
+// distance into XMM1 with `0.0 - d` in the else arm and computes the y row (`* local_17.i + local_8.y`) inside each arm,
+// the x row after the join; ours computes both rows after the join. Forms: the select written in each coordinate (no
+// local_24) 589 (3512 B, first +0x4e; the 384 measured on an older base no longer holds); local_14 declared beside local_9
+// 489 (same code); both 589; the else arm as `0.0f - local_23` 489 (same code); local_14 typed point3f 489 (same code).
+// Body unchanged.
+// M3 lane 2 r139 (plain each; control 489, aligned 178, slot-masked 155): the side point built as two statements with the
+// y row first (retail's order) 708 (3488 B, first +0x4e), with the select written into each row 722 (3514 B), with the
+// select as an if/else 708; local_26 formed straight from the rows (no local_25) 711 (3484 B); the perpendicular as a
+// 2-D vector `{ 0.0f - local_17.j, local_17.i }` with both side tests through dot_product2d 661 (3499 B, aligned 235).
+// Body unchanged.
+// M3 lane 6 r234 (plain each; control 489, aligned-equal 799 of 844 masked rows): the blend rows reading field_64 at
+// each use with no `blend` local (retail's complement reads the field from memory while XMM6 holds it) 572 (3502 B);
+// that with both clamps as `MIN(1.0f, ratio)` 571; the side point with the y row inside each arm of an if/else select
+// and the x row after the join (retail 0x29be20-0x29be5f's shape) 718 (3501 B, first +0x2); the 0x47c override read
+// into a named local used for the test and the store 665 (3499 B, first +0x60); the turn factor's dot as
+// `dot_product2d(&local_17, &local_15)` 489 (same code). Body unchanged.
+// M3 lane 15 r139: the h2m fast screen reproduces the full check (489 at 3503 B, 0x29b2e0 130, 0x29b990 MATCH) once
+// 0x29b2e0, 0x29b990, 0x170d70 (the file of the rotation 0x29b2e0 expands), 0x11ce20, 0x11cc90 and 0x1e5450 are listed with
+// 0x1f9e70, 0x110ab0 and 0x2922b0; without 0x170d70 it builds 0x29b2e0 at 1309 B and this body at 654. Call list and order
+// agree with retail (23 calls). Control 489, aligned 224. Forms: the first 0x2922b0 result read through a `bool const &`
+// 665 (3499 B, aligned 305: the new symbol moves the homes from +0x60); the side decision cleared to false at the top of
+// the steering arm 489 and initialised false at its declaration 489 (same code each); the planar distance read through
+// a `real const &` at the field_44 test 665 (3499 B); the blend field read at each of its six uses (no local) 572
+// (3502 B). Body unchanged.
+// Location still uses ESP+0x8c instead of +0x80. Native planar points for input/actor heading/
+// both/pre-turn/input and pre-turn/actor and pre-turn/all seven forms score 654 in the reduced image.
+// All three points initialized from their two source fields 693. Reduced control 654, full 489.
+// NOT kept: the view forms tie and the coordinate initializers grow the frame.
+// M3 lane 3 r304 (h2m fast with lane 15 r139's companion list, which reads the full check's 489; control 489, aligned
+// 224, register-masked 125; body unchanged). Frame reading: this 0x88 frame is ordered by memory references per byte. The
+// position's home has 7 references and the home shared by the translated target, the second side distance and the path
+// output has 8, so the position sits above it; retail's second read of the position's y (the y row inside both arms of
+// the side select) is the one reference that puts the position below it, at +0x80. Forms: the side point through the
+// existing 2-D point setter 775 (3560 B: the setter's file is outside the reduced image, so the call stays out of line;
+// not a measure); the side point's y member assigned ahead of its x 708 (3488 B); one, two and three redundant pairs of
+// parentheses in the side point's rows 499/497/505 (aligned 234/230/238: main already sits on the best count phase); the
+// rows written product first, with either factor order, 489 (same code each); diagnostic: the y row written in each arm
+// of the side select 718 (3501 B: the compiler merges the two rows again, so retail's per-arm row is not two written rows).
+// With the setter's file (0x22bbca) added to the screen's list: the side point through the existing 2-D point setter,
+// declared here, 487 (3503 B, aligned 222, register-masked 123: a gain of 2, under the bar, homes unchanged); the setter
+// with the signed side distance written in both arguments (no local) 721 (3476 B).
+// M3 lane 15 r143 (fast screens with lane 15 r139's companion list; control 489 at 3503 B, aligned 202, 44 hunks left
+// once registers, stack offsets and addresses are masked; body unchanged). The count is two things at once: the frame's
+// home order, which any change to the set of locals moves (1, 2 or 3 unused locals at the top, diagnostic, 665 each at
+// retail's 3499 B with the first difference at +0x60), and about forty small structure differences that stay the same
+// in both frame states. Structure forms that add no local: both ratio clamps written `MIN(1.0f, ratio)`, which is
+// retail's `1.0 > ratio` compare with the ratio evaluated again in the taken arm, 488 (41 hunks), the first only 488,
+// the second only 489; with those, the half product of the squared ratio taken as its own statement ahead of the dot
+// clamp (`local_26 *= 0.5f;` after the divide, then `local_24 *= local_26;`) 502 (3506 B, 35 hunks: the half-angle
+// block is then retail's instruction for instruction but for register names, the square in place and the half
+// product between the compare and the jump), with the statement between the dot and its clamp 502 (39 hunks); the
+// scale factor read from field_50 ahead of the planar normalize (retail loads and stores it before the 0x2b400 call)
+// 489 on this body, 488 with the clamps, 502 with both (35 hunks; patch build/r143/lead-0x29bab0-structure.patch).
+// Forms that add a local: the side flag as a byte converted at the join (retail's `test al, al; setne al`) 663 with 0
+// to 3 unused locals, with both clamps 663, on the 35-hunk form 650 (3499 B, 50 hunks). Left after the 35-hunk form:
+// the side point's rows, the byte conversion, the scale factor's load order, the zero held in XMM1 through the stop
+// block, the five products of the frame-velocity block (retail keeps the object's axis on the left except its first
+// member) and the blend tail. Nothing kept: the two forms that lower the count gain one point.
+// M3 lane 6 r242 (fast screens with lane 15 r139's companion list plus 0x22bbca; control 489 at 3503 B, aligned 178, 158 with
+// stack offsets masked, 45 with registers masked too; body unchanged). Frame reading: the position's 12-byte home has 7 packing
+// references and the home shared by the path output, the translated target and the pre-turn copy has 8, so the position sorts
+// above it; retail reads the position's y twice (0x29be33-0x29be56: `A = r; y = r * h + py` in one arm, `t = 0 - r; A = t;
+// y = t * h + py` in the other, the x row after the join from A), which is the one count that puts it below. Both arms use
+// the selected value itself, so retail's row was cloned into the arms after the select, not written on A. The normaliser:
+// our squares are leaf * leaf on the copy's three forwarded members (ranks i < inverse < j < k, hence k, j, i); retail's
+// i, k, j with `inverse * i`, `j * inverse`, `k * inverse` cannot come from one numbering of those members.
+// Forms (score at bytes; aligned / stack-masked / register-masked): the y row inside the select's arms with a second select
+// for x (`side ? r * h + py : -r * h + py`, then `(side ? r : -r) * n + px`) 718 at 3533 B (334/197/67; the second select is
+// threaded into the first, but the else arm folds to `py - r * h` and forms `0 - r` again); the signed distance as
+// `r * (side ? 1.0f : -1.0f)` 712 at 3488 B (314/171/51); both rows written in each arm with `r` and `-r`, y first or x
+// first, 750 at 3539 B each (371/191/70: the position then sits below the shared home, nothing is merged); an assignment
+// inside the y row's select with x after it (diagnostic) 708 at 3488 B (309/171/49). Re-measured to read their code: two
+// selects with the y row first 722 at 3514 B (356/176/57; not threaded, the y row sits between them), the y row in both arms
+// with different operands 718 (351/175/55; the rows are merged after the join again), the side point as two scalars y first
+// 688 at 3499 B (263/182/64), the copy through vector3f_assign 665 at 3499 B (249/185/71; squares still k, j, i). A scan of
+// every game function for a float select whose arms both end in the same product-and-add row finds only this one.
+// GA4 (fast with lane 6 r242's companion list, kept confirmed plain with caller 0x1f38c0 MATCH; control 489): kept the blend tail
+// through existing vector3f_scale + vector3f_scale + vector3f_add (`vector3f previous; vector3f_scale(&local_6, 1.0f -
+// local_2->field_64, &local_6); vector3f_scale((vector3f const *)(local_0 + 0x678), local_2->field_64, &previous);
+// vector3f_add(&previous, &local_6, &local_6);`) 489 -> 462 (-27, 3504/3499 B: matches all 49 blend-and-clamp instructions
+// byte for byte, including retail's 5-byte `subss xmm0, [esi + 0x64]` and `xmm7`/`xmm6`/`xmm3`/`xmm1`/`xmm2`). Also tried (28
+// trials): blend as scale + add_scaled 485 (prev first 491, tmp 486, copy diag 626), two scales prev-first + add 483, scale +
+// scalar adds 572, vector3f_add + blend helpers 663 (3499 B); frame_velocity without local_28 pointer 487 (with swapped dots +
+// cross3f_staged 491); side select if/else with `real neg = -local_23` (y/x 751, x/y 751, scalar y/x 738, x/y 738, point2f_set
+// both arms 751, helper both arms 731 / ternary 721, direct local_26 both arms 593); inline bool flip helper 665; combined clean
+// structure with mode-2 early i/j + MIN(1.0f, ratio) + field_50 early + no local_28 + blend helpers 673-675 (3475-3478 B,
+// aligned 112, reg+esp-masked 43: all 53 mode-2/scale instructions match byte for byte), without mode-2 early 466-493.
+// Incoming/radial/both planar cross tests 669/703/703; planar normal in both dots 665.
+// Planar scale to a separate or in-place offset 706/714; one normal for dots and scale 720;
+// both crosses with a scaled offset 700. NOT kept: all keep the position at ESP+0x8c and
+// raise the score. The position and the path query outputs still occupy exchanged homes.
+// GA6 (21 trials on 462 base, fast calibrated 462 at 3504 B with 0x1f38c0/0x29b990 MATCH; body unchanged): closing dot3f(&local_7, &local_9)
+// 462 (aligned 147, masked 86); + dot3f(local_4, &local_1->velocity) 460 (with cross3f_staged 460, without local_28 465); clean mid
+// (dot79 + MIN(1.0f, ratio) both clamps + local_26 *= 0.5f + field_50 early) 475 (aligned 131, masked 62); + mode-2 early i/j 673
+// (3478 B, aligned 71, masked 34; without local_28 673 aligned 76); + byte local_21 with `local_21 = local_21 != 0;` matches retail's
+// `test al, al; setne al` at 0x29bf27 with frame 0x88 intact (670 alone at 3509 B; 670 on the clean-mid+mode-2 base at 3483 B, aligned
+// 71, masked 32); `byte side` in else arm on that base 674; `(bool)(!local_22 ? !local_21 : (byte)local_21)` 472; vector2d_from_points2d
+// 665 (3499 B); separate perp vector2f on clean base 545 (3501 B); side-select scalar/arm forms on clean base: symmetric cx/cy both arms
+// 699 (3512 B, frame 0x8c, local_8 moves below local_14, masked 37), negated offset 724, if-assigned local_24 + scalar cx/cy 715,
+// diagnostic asymmetric y-in-arms 719/735 (739 on clean base, aligned 80, masked 31; scalar cy 702/700 at 3499 B, frame 0x90).
+// GB6 (fast with lane 6 r242's companion list; control 462 at 3504/3499 B, +0x100, aligned 182, masked 118; 22 trials, body unchanged):
+// on the 462 base: separate scoped velocity at line 1162 682 (3499 B, +0x60); MIN(1.0f, ratio) both 461 (al 170, mk 108); early field_50
+// alone 462 (al 173, mk 109), + MIN(1.0f, ratio) both 461 (al 161, mk 99), + separate local_26 *= 0.5f 475 (al 171, mk 103; folded single-expr
+// 651); vector3f_add_scaled side point 665 (3499 B); sqrt(j^2+i^2) 462 (same code); magnitude2d(&local_26) 475; frame_velocity dots swapped 664.
+// Combined retail lead B2_01 (mode-2 early i/j + MIN(1.0f, ratio) both + early field_50 + separate local_26 *= 0.5f, held by the coordinator):
+// 673 (3478 B, fr=0x88, +0x100, 839/844 insns, al 98, mk 72; folded T04 677, al 103, mk 79); on B2_01: byte local_21 673 (same code),
+// (bool)((byte)local_21 != 0) 670 (3483 B, 841/844 insns, al 93, mk 76: recovers retail's test/setne without moving local_2; cast, match-only),
+// byte side_ok 554 (3499 B, +0x60), + per-arm center_y 682 (3488 B, pos +0x80, +0x60), + sep velocity 682, zero-new-local per-arm local_25.y
+// (direct or +=) 739 (fr=0x90), two-ternary side 644 (al 131, mk 94), 29bab3 mul order 673, cross3f_staged 673.
+// Side y accumulated in the two arms 719, conditional y product 560, named conditional y in the point
+// initializer 712, paired displacement before translation 714, planar position copy incremented y then x
+// 706, the two branch accumulations with the planar difference helper 719, conditional y with that
+// helper 713, and conditional y with the shared planar dot 558. NOT kept: all raise the score.
+// GB9 (fast with lane 6 r242's companion list, 7 peers MATCH; control 462 at 3504/3499 B, +0x100, fr=0x88; 14 trials, restored):
+// `local_24 = local_23; if (!local_22) local_24 = -local_23;` 649 (3502 B); `local_24 = -local_23; if (local_22) local_24 = local_23;` 654 (3502 B);
+// flipped `if (!local_22)` 478; `planar_scale` ternary 721 (3476 B, +0x4e), if/else 702 (3499 B, +0x4e); `local_26` member assigns 462 (same code);
+// `byte same` in 4th else arm keeping `bool local_21` 665 (3499 B, +0x60: recovers retail's exact 8-bit `test al, al; setne al` at 0x29bf27 without a cast);
+// norm `(i*i+k*k)+j*j` 747 (3499 B), `.n[0..2]` 750 (3499 B, mk 105 vs 117); drop `local_28` alone 467, + dot orders 469, + MIN(1.0f, ratio) + early field_50 468;
+// 0x29ab90's steering formula 655 (3500 B); combined retail structure + `byte same` + `dot3f(&local_7, &local_9)` 670 (3483/3499 B, 841/844 insns, mk 64 vs 117: leaves only the 16-byte side-point y-in-arms block as missing length).
+// M3 lane 1 r169 (h2m fast with lane 15 r139's companion list plus 0x1f38c0 and 0x22bbca; control 462 at 3504 B,
+// 0x1f38c0 and 0x29b990 MATCH each run). Frame reading from the back end's slot packing: the frame is over 0x80 bytes, so
+// slots sort by references per byte; the position's 12-byte slot has 7 (583) and the slot shared by the translated
+// target, the pre-turn copy and 0x1f9760's unused output has 8 (4 + 3 + 1, 666), so the shared slot sorts below it
+// (+0x70, position +0x7c; retail has the position below). One more reference of the position (retail reads its y in
+// each arm of the side select) makes the two equal, and equal densities keep creation order. Retail copies the
+// pre-turn vector whole (its k is stored) and forms only i and j of the translated target, as ours does. Forms: the
+// side point copied from the position and offset in place 694 (first difference +0x4e: the point gets an 8-byte home,
+// the position still 7), with y offset first 694; 0x1f9760's unused output declared ahead of its flag 462 (same
+// code); the side distance chosen by if/else with the point's y member then x member assigned 706 (3499 B, +0x4e,
+// the point again in memory); the if/else choice with main's point initializer 462 (same code).
+// 12-byte workspace names for the heading/defaults/request, location/query/target, matched point types
+// with distinct names, immutable request magnitude, and vector/planar request names: 462 each.
+// Immutable translated point 668; point setter 473; shared default-vector pointer 664; in-place
+// translation of the position or displacement copy 719/737; completed planar request copy 588;
+// both planar points immutable 668. NOT kept: the naming forms tie, and the other forms
+// raise the score. The position output still needs ESP+0x80 with the query output at +0x8c.
+// M3 lane 14 r157 (fast screens with GB15's companion list; control 462 at 3504 B, aligned 193, registers and stack
+// offsets masked 66). Frame reading from the back end's packer: the position's 12-byte slot has 7 references (583 per
+// 1000 bytes) and the slot shared by the translated target (4), the pre-turn copy (3) and 0x1f9760's unused output (1)
+// has 8 (666), so the shared slot sorts nearer ESP; the frame is otherwise retail's slot for slot. Forms: the two velocity
+// dots axis first (`dot3f(local_4, &local_1->velocity)`, `dot3f(local_28, &local_1->velocity)`) 458; with both clamps
+// as `MIN(1.0f, ratio)` 457 (aligned 180, masked 58: the cross product's six products are left, retail a.j, a.k, a.k,
+// b.k, a.i, a.j first); on that, the override read straight into the result (`local_24 = override; if (local_24 ==
+// 0.0f) {...}`) 663 (3511 B); the velocity vector built member by member 457 (same code), with the override form 663;
+// local_6.i/.j set ahead of the k test 675 (3475 B, 839 instructions, aligned 123, masked 44); that with the override
+// test written `== 0.0f` and the override in the else arm 655 (3499 B, but 850 instructions). A forced-ranking search
+// on the 457 form found no single allocator decision that lowers it (12 of 2718 candidates). The middle dot axis first
+// too (all three) 663 (3499 B, first difference +0x60: the frame's homes move). NOT kept: 457 is a gain of 5, under
+// the bar.
+// GB15 (fast with 0x29b2e0/0x29b990/0x170d70/0x11ce20/0x11cc90/0x1e5450/0x1f9e70/0x110ab0/0x2922b0/0x22bbca/0x1f38c0;
+// control 462 at 3504/3499 B, +0x100, fr=0x88; 17 trials, body unchanged): scalar cx/cy if/else (no neg local) cy-first/
+// cx-first/sub/local-s 718/718/717/738 (fr=0x8c, moves pos below local_14 at +0x84 but spills cx/cy); direct vector2f
+// local_26 if/else 584 (fr=0x88); existing vector2d_from_points2d 665 (3499 B); vector2f perp + dot_product2d 660 (3499 B);
+// scalar cx/cy with local_24 ternary 686 (fr=0x8c); 4th else arm bool == / ternary / long same 661/663/628; tail dot3f
+// swapped 462; frame_velocity retail dot3f argument orders 458 (-4, matches lines 628-653; + cross3f_staged 458), + both
+// MIN(1.0f, ratio) clamps 457 (-5, al 336, mk 106; + tail dot3f / cross3f_staged 457; NOT kept: under 8-point bar).
+// M3 lane 16 r192 (H2M_FAST with GB15's companion list, control 462 as plain; with only 0x1f38c0 listed it reads 656):
+// the side point through the existing point2f_set after the side ternary (its arguments evaluate right to left) 467;
+// the turn weight's half factor folded into local_26 (`local_26 *= 0.5f;` ahead of the dot, then `local_24 *=
+// local_26;`) 476 (3507 B); both 479 (3507 B); the +0x7c axis pointer as a typed member address beside forward 462 and
+// as `&local_1->forward + 1` 462 (same code each). Body unchanged.
+// M3 lane 11 r173 (H2M_FAST with GB15's companion list, all companions as in the control; control 462). Retail's side
+// select computes the y row in each arm (`A = r; y = r * h + py` and `t = 0 - r; A = t; y = t * h + py`, each arm in its
+// own registers, so the rows exist before allocation) and the x row after the join; ours merges any y row written per
+// arm back into one row on the selected value, even with different operands per arm. Forms: an if/else with the y row
+// in each arm on the selected value and the else value as `0.0f - local_23`, x after the join, 719 (3502 B, frame
+// 0x90: the y row merged after the join and stored); the same with the true arm's row on local_23 itself 719 (same
+// code); the y row as a second select whose else arm multiplies `(0.0f - local_23)` 734 (3521 B); the y member assigned
+// first from a `0.0f - local_23` select 706 (3499 B, first difference +0x4e); that with both clamps as `MIN(1.0f,
+// ratio)` and the first and last frame-velocity dots axis first 707 (3499 B, +0x4e). Re-measured: those two forms alone
+// 457 (a gain of 5, under the bar); the else value as `0.0f - local_23` alone 462 (same code).
+// GA22 (12 fast trials on calibrated companion list, control 462 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c, al=178, mk=64, 0x1f38c0 MATCH, body unchanged):
+// value-returning point2f_add_scaled_val in if/else (xy or yx) 793 (3555 B, fr=0x8c, pos=+0x84), ternary yx 838 (3590 B, fr=0x94);
+// symmetric if/else with same arm-local s (y before x or x before y) 729 (3527 B, fr=0x8c, pos=+0x84, ins=846/844: moves pos below local_14 but spills point2f to x87 fsub);
+// vector2f perp with dot_product2d at both perpendicular dots 660 (3499 B, +0x60, fr=0x88); normalize_inline on 462 base 763 (3503 B, +0x60);
+// on the 457 base (MIN(1.0f, ratio) both + axis-first frame_velocity dot3f): dot_product2d at 0.99 test 660 (3499 B, +0x60), double-parens 0.99 + cross3f_staged + dot3f(&local_7, &local_9) 467,
+// symmetric if/else s yx 729, direct == local_22 bool flip 661, early field_50 457 (3504 B, al=165, mk=56: under 8-point keep bar).
+// M3 lane 7 r237 (h2m fast with GB15's companion list; control 462): the side point's sum with the two operands swapped
+// 462, local_14 declared with the opening locals 462 (both the same code); the side value as `local_24 = local_23;
+// if (!local_22) local_24 = -local_24;` 649 (3502 B); the side point's y member assigned ahead of its x on the ternary
+// 706 (3499 B, first difference +0x4e: every 4-byte home four bytes lower, as the earlier select form); the direction copied
+// as a brace initializer from the three input members in i, j, k order 764 (3487 B); local_19's test written as
+// `field_14 > 0.0f ? field_14 : ...` 706 (3500 B); local_18 as the float product `field_1c * 0.5f` 703 (3499 B).
+// GB28 (28 fast trials on calibrated companion list, all 8 matched peers including 0x1f38c0 and 0x29b990 MATCH; control 462 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged):
+// scalar `local_24` + `cy` in arms / `cx` after join 720 (3535 B, fr=0x90: keeps `y` unmerged in both arms but spills `local_24`/`cy`); direct `local_26` in if/else with `local_24` xy 595 (fr=0x88, pos=+0x8c), yx no-s 707; ternary in both coords 589;
+// drop `local_31/32/33` 696; scalar `vx/vy/vz` frame_velocity 673; `vector3f_add_scaled` frame_velocity diff 672 (+0xf9, pos=+0x64); `vector3f_add(&local_7, &local_6, &local_6)` 664 (3499 B, +0x60); `0.99` dot swapped / ji 464/462;
+// turn factor `MAX(dot, 0.0f)` single expr 671; `dot_product2d` before `local_26` 461 (-1); `basis_dot_xzy(&local_9, &local_9)` + `vector3f_scale` 664 (3499/3499 B, +0x60: matches all 21 `i, k, j` normalize instructions verbatim; + 457 + early `local_6.i/.j` + `byte same` 673); zero-extra-local inline `i*i+k*k+j*j` + `vector3f_scale` 747 (3499 B, +0x100);
+// on the 457 base (MIN(1.0f, ratio) both + axis-first frame_velocity dots): `dot_product2d` before `local_26` 456 (-6, under 8-point keep bar; + tail `dot3f(&local_7, &local_9)` / `0.99` ji / early `field_50` / `cross3f_staged` 456, al=333, mk=104), `local_23 > local_24` 652, single-expr `local_24` 666, `vector3f_add(&local_6, &local_7, &local_6)` 663, single-stmt `local_27` 656, early `field_50` 457 (al=328, mk=97), clean combo 702, turn `MAX` 671.
+// M3 lane 7 r238 (h2m fast with GB15's companion list; control 462; a frame trace of the packer): local_8 (7 refs,
+// density 583) packs above the 12-byte cell of local_14, the copy of local_5 and local_13 (8 refs, 666), the reverse
+// of retail's order (local_8 at 0x80, that cell 12 higher). Tried: the copy of local_5 as its planar part 706 (3485 B;
+// retail copies all three members); the planar view built from the copy's two members (no address) 728 (3476 B);
+// local_13 declared with the opening locals 462; local_14 declared ahead of the 0x26c180 call 462; local_8 declared
+// with local_3 462 (each the same code).
+// GB35 (24 valid fast trials across 2 batches on GB15's companion list, 8/8 matched peers MATCH; control 462 at
+// 3504/3499 B, +0x100, fr 0x88, pos +0x8c; body unchanged): pre-initialized `real local_24 = local_23;` with arm-scoped
+// `cy` (`local_8.y + local_17.i * local_23` / `local_24`, or `- local_17.i * local_23` in else) recovers retail's exact
+// `fr 0x88` and `pos +0x80` (`b1_03` 709 at 3482 B; + `j^2+i^2` 709; + `vector2d_from_points2d` 709 / `+ j^2+i^2` 700;
+// + 456 base 709; + mode-2 early i/j + `byte same` 583 at 3499/3499 B; `else` sub form keeps `cy` unmerged in both arms
+// at 696 / 3504 B, 842/844 insns), but `fsub [esp+0x10]` spills `cy` and shifts `local_2` +0x1c -> +0x28 (+0x60). Also
+// tried: negated `vector2f side_perp` 714; `local_25.y` direct ternary 627 (fr 0x8c); `vector2d_from_points2d` + `j^2+i^2`
+// 665; out-param `p2_add_scaled` yx/xy 732/732 (fr 0x8c); `local_14` direct fields / `vector2f` 668 / 519 (fr 0x8c);
+// `local_25.y` in arms (`0.0f - local_23`) + `j^2+i^2` 719 (fr 0x90; MP combo 718); on GB28's 456 base: `local_6` member
+// scales 456, `0.99` swap 459 (mk 59), `local_26 *= 0.5f` early 471, retail cross order 662 (+ 0.99 + half 660),
+// `override == 0` 673, inline `(i*i+k*k)+j*j` norm 747.
+// m3 lane 13 r169 (fast with the eleven companions, control 462): the frame packer sorts the 12-byte slots by
+// refs*1000/size; local_8 (7 refs, 583) sits above the slot local_14/local_25/local_13 share (8 refs, 666). Retail reads
+// local_8.y once more (y in each arm of the side select, x after the join), which only ties the two at 666, so retail's
+// order is the quicksort's tie order. local_13 renamed to sort after local_8 462 (same code). Side point: y then x with
+// a ternary in each 722 (3514 B); local_24 and y set in each arm of an if (second arm `0.0f - local_23`) 719 (3502 B);
+// the same with `-local_23` 719; y assigned before x from local_24 706 (3499 B, first difference +0x4e); offsets
+// written distance-first 462 (same code). local_8 stays at +0x8c in all of them.
+// M3 lane 7 r242 (reduced-image screen with GB15's companion list, 0xf8db0 added for the first form; control 462). Rank
+// reading (pass 2) of the opening normalize: the copy's i ranks as symbol 612, the reciprocal 613, j 630 and k 631, so
+// the squares sort k, j, i and the scale takes the reciprocal first only in the i row (retail's scale); retail's
+// squares (i, k, j) would need i above k above j while its scale needs the reciprocal between i and j, so retail's
+// length and scale cannot read the same member symbols. Forms: the existing externally linked normalize of 0xf8db0's
+// file (squares written j, k, i) through a declaration 765 (3502 B, first +0x60: the squares stay k, j, i); the copy
+// filled member by member j, k, i with that normalize 558 (squares and stores i, k, j as retail, but the loads follow
+// the fill and the scale takes the reciprocal first in every row); a same-file normalize with j, k, i squares
+// (diagnostic, a new helper) 763 (squares unchanged: the aggregate copy numbers the members); the copy as a separate
+// assignment after the declaration 462 (same code); the copy through the existing vector3f_assign of the three members
+// 664 (3499 B, first +0x60).
+// M3 lane 5 r260 (reduced-image screen with GB15's companion list; control 462). Retail normalises the flipped side flag twice
+// (`test al, al; sete al`, then at the join `test al, al; setne al`, skipped by the two `true` arms), the shape of
+// a byte-wide value converted to bool after the flip. Forms: the last side test as a named bool and `local_21 =
+// local_22 ? t : !t` 664 (3499 B, first +0x60); as `(t) ^ !local_22` 664 (3503 B); the flip on a long temp converted
+// with `!= 0` 628 (3502 B, a 32-bit setne); `local_21 = local_21 != false;` after the flip 670 (3509 B); the flip on a
+// byte temp converted with `!= 0` 665 (3499 B: retail's flag instructions exactly, but local_6 then counts 40
+// references against main's 39, ties local_5's density and packs below local_2, so every 4-byte home moves; held as a
+// patch as a lead); the same with char 665, with the byte declared in the side-select block 665; the forward planar
+// copy normalized ahead of the input's 717 (3505 B); the 0.99 test as `>= 0.99` 681 (3506 B); the forward dot as
+// dot_product2d(&local_17, input) 462 (same code).
+// M3 lane 13 r174 (reduced-image screen with GB15's companion list; control 462, aligned distance 303). Frame reading
+// from the packer's own counts: local_8 has 7 references and sorts above the 12-byte cell of local_14, the copy of
+// local_5 and local_13 (8); local_2 (13 references, 4 bytes) and local_6 (39, 12 bytes) tie behind local_5 (40);
+// local_26 (6) sorts above local_17 (10). A side select that reads local_8's x and y in each arm gives local_8 9
+// references and retail's cell order outright, and one that reads only y in each arm ties it at 8 in retail's order,
+// but every such form moves something else: with member stores per arm the side point becomes a stack object 750
+// (frame +4); with the y value set in both arms of an if (as a scalar, the x row after the join) it is a stack cell
+// that the rows after the join read through x87 702-720, local_26 and local_6 each gain a reference (7 and 40) and
+// the 4-byte homes shift from +0x5d on. Forms: the y value and the side value as two conditional expressions on the
+// side flag 579 (the else row with `-` or as a subtraction: same code); the same as an if/else with the y row ahead
+// of the side value 577; with the side value preset and negated in the else arm 709, set in both arms 702; both rows
+// as scalars in each arm, y first, 717 (frame +4; the else rows as subtractions 717); the difference vector set in
+// each arm 707 (first +0x4b); the conditional expression inside each row 589 (first +0x4b); the rows as scalars after
+// main's select, y first, 686 (frame +4); the point's y member set in each arm 716 (frame +8); the difference's j set
+// in each arm 695 (frame +4); the y row as a conditional expression consumed directly, in the point's or the
+// difference's initializer or member by member, 607-739 (frame +4 or +8). Diagnostic: 1-7 unused locals on main 664,
+// 664, 664, 664, 669, 477, 477 (main is at its best symbol count), and 5-7 of them on the two-expression and if/else
+// forms 686-697 with the first difference at +0x122 (both cells and the 4-byte homes retail's up to there; the
+// opening normalize's squares, the planar copies' slots and the stack y value remain). Body unchanged.
+// M3 lane 3 r328 (H2M_FAST with GB15's companion list; control 462): the input's planar copy as a brace initializer
+// from its two members 509 (3512 B), the facing's 501 (3515 B); the perpendicular as a unary negation 462 (same code);
+// the turn factor's cap as `MIN(local_20, local_27)` 463; the translated target computed inside the side-select arm
+// that reads it 770 (3445 B, first difference +0x4e).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -835,10 +1318,10 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 				local_6.j += local_7.j;
 				local_6.k += local_7.k;
 				function_1f3e40(arg_1, &local_5, &local_6);
-				real blend = local_2->field_64;
-				local_6.i = *(real *)(local_0 + 0x678) * blend + local_6.i * (1.0f - blend);
-				local_6.j = *(real *)(local_0 + 0x67c) * blend + local_6.j * (1.0f - blend);
-				local_6.k = *(real *)(local_0 + 0x680) * blend + local_6.k * (1.0f - blend);
+				vector3f previous;
+				vector3f_scale(&local_6, 1.0f - local_2->field_64, &local_6);
+				vector3f_scale((vector3f const *)(local_0 + 0x678), local_2->field_64, &previous);
+				vector3f_add(&previous, &local_6, &local_6);
 				local_6.i = function_29bab2(local_6.i, -1.0f, 1.0f);
 				local_6.j = function_29bab2(local_6.j, -1.0f, 1.0f);
 				local_6.k = function_29bab2(local_6.k, -1.0f, 1.0f);
