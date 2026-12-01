@@ -1166,6 +1166,19 @@ struct s_physical_block_iterator
 // A forced-ranking search on the 96 form (45 single decisions): best 90 (the walk's sum register), 98 with the lowest
 // instruction distance (the element base in EBX, first difference back at +0xcb); two and three of the differing
 // register picks together 94 to 98, so the lead needs more than three decisions at once and stays a lead.
+// M3 lane 12 r207 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201, difflib-aligned 87, 87 with stack offsets masked, 56 with registers masked too). New: case 0
+// in a block of its own, `bool older = false; if (older test) older = true; better = older;`, gives retail's
+// materialised `xor al, al ... mov al, 1` with all three cases in place before the shared `test al, al`, with no
+// helper: 234 (1178 B, aligned 72/72/42; a flag set inside a test, match-only); that with the second age as
+// `MAX(physical->time - best.time, 0)` 225 (1183 B, aligned 85/83/38: the switch is then retail's but for the
+// default arm's product order); that with the insertion written in 0x13d830's idiom (each block read as
+// `((s_physical_block *)physical->blocks->data)[index & 0xffff]` at its use, the successor's next in `long next`,
+// the predecessor read afresh after the arms) 203 at retail's 1213 B (aligned 92/89/33); that with the successor
+// through one `after` pointer 204 (aligned 96/93/43); that with the entry, the head arm and the successor read
+// through a `blocks` local and only the predecessor read afresh 215 (1198 B). Left on the 203 form: the default
+// arm's product order, the deletion walk (retail adds into the pages register and compares a copy of best.offset)
+// and the insertion's data reloads (retail reloads only for the predecessor after the arms). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
