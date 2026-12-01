@@ -627,9 +627,8 @@ long __stdcall function_74800(const s_match_player_rating_collection *collection
 		(total > g_network_configuration.valuec78 ? g_network_configuration.valuec78 : total);
 }
 
-extern long g_510518;
-long g_510514;
-long g_510530;
+#include "online_round_state.h"
+s_online_round_state g_online_round_state;
 
 // @retail 0x73dc0
 void function_73dc0(long value)
@@ -645,8 +644,6 @@ void function_73dc0(long value)
 		g_510514 = value;
 	}
 }
-
-extern s_session_id g_510540;
 
 extern long g_467214;
 long online_task_get_logon_status(long task_index);
@@ -695,12 +692,6 @@ long __stdcall function_73b10(long a, long b)
 	return result;
 }
 
-extern bool g_51051c;
-extern bool g_51051d;
-extern s_session_id g_510520;
-extern s_session_id g_510528;
-long g_510534;
-long g_510538;
 long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
 // @retail 0x73bc0
@@ -843,6 +834,21 @@ struct s_search_value_group
 	s_search_player_values players[16];
 };
 
+struct s_cache_property
+{
+	long unknown00;
+	long type;
+	long unknown08;
+	long unknown0c;
+};
+struct s_cache_property_record
+{
+	byte identity[12];
+	long type;
+	long count;
+	s_cache_property *properties;
+};
+
 /* the search value globals (0x509450, 0x70f8 bytes): set by the network
    initialize, cleared by the network dispose */
 struct s_search_value_globals
@@ -850,7 +856,26 @@ struct s_search_value_globals
 	bool initialized;
 	byte unknown01[3];
 	s_search_value_group groups[5];
-	byte unknown3010[0x70f8 - 0x3010];
+	long read_failures;
+	long read_state;
+	long read_time;
+	long read_task;
+	long read_record_count;
+	s_cache_property_record read_records[80];
+	long read_property_count;
+	s_cache_property read_properties[480];
+	long unknown55a8;
+	byte read_buffers[2048];
+	long write_state;
+	long write_time;
+	long write_task;
+	long write_record_count;
+	s_cache_property_record write_records[32];
+	long write_property_count;
+	s_cache_property write_properties[128];
+	long unknown68c0;
+	byte write_buffers[2048];
+	byte unknown70c4[0x70f8 - 0x70c4];
 };
 s_search_value_globals g_509450;
 #define g_509454 g_509450.groups
@@ -1561,20 +1586,6 @@ void __stdcall function_741f0(s_match_player_rating_collection *collection, s_qu
 }
 #pragma inline_depth(255)
 
-struct s_cache_property
-{
-    long unknown00;
-    long type;
-    long unknown08;
-    long unknown0c;
-};
-struct s_cache_property_record
-{
-    byte identity[12];
-    long type;
-    long count;
-    s_cache_property *properties;
-};
 void function_80940(long record_capacity, s_cache_property_record *records,
     long property_capacity, s_cache_property *properties, long buffer_capacity,
     byte *buffers, long *record_count, long *property_count, long *buffer_count);
@@ -1588,24 +1599,6 @@ bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word co
 long online_stats_write(XONLINE_STAT_SPEC const *specs, word count);
 bool online_stats_write_succeeded(long task_index);
 long online_task_poll(long task_index);
-
-long g_50c460;
-long g_50c464;
-long g_50c468;
-long g_50c46c;
-long g_50c470;
-s_cache_property_record g_50c474[80];
-long g_50cbf4;
-s_cache_property g_50cbf8[480];
-byte g_50e9fc[2048];
-long g_50f1fc;
-long g_50f200;
-long g_50f204;
-long g_50f208;
-s_cache_property_record g_50f20c[32];
-long g_50f50c;
-s_cache_property g_50f510[128];
-byte g_50fd14[2048];
 
 static __forceinline long query_time_now();
 
@@ -1626,7 +1619,7 @@ static __forceinline void query_restore_pending()
 
 bool function_1900a5(long index);
 
-// score 643 (was 643): The aligned 0xc0 frame and retail's 2862 bytes agree. The logon compare, properties-based user cursor, slot selection and request-loop scratch homes still differ.
+// score 633 (was 643): The aligned 0xc0 frame and retail's 2862 bytes agree. The logon compare, properties-based user cursor, slot selection and request-loop scratch homes still differ.
 // Earlier at 663 (was 703): the same differences at 2878 bytes.
 // Earlier at 703 (was 703). The 0xc0 frame agrees. The logon branch, user cursor and slot selection still differ.
 // The 0xc0 frame agrees. The status branch, validity-based user cursor and slot selection still differ.
@@ -2410,6 +2403,149 @@ bool function_1900a5(long index);
 // same flag from the source validity gives 643/736/753/792 in the same order.
 // NOT kept: the combined test ties and the split forms lengthen the body.
 // M3 lane GA r5 (24 fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, all MATCH; control 643 at 2862 B; body unchanged). Tested clean subsets of s_search_value_globals g_509450 without the two match-only forms (keeping main's query_time_now() and fill store order): struct alone 646 (2878 B); +named completion owner/unknown10 667; +failed=true in else 647 (2862 B); +direct g_509454[group] 647; +long property_index 647; +goto-free state<0||state>1 polls 644 (2862 B); +named record_space/property_space 654 (2846 B); +last_write 644 (2862 B); +last_read/last_write 646; +all 657 (2846 B); +properties pointer in main's store order 673 (2830 B); +polls/last_write 668. Also tested retail's `if (variant) { ... } else player->state = 1;` completion structure (emits retail's exact `player->state = 1` tail after state==5): on g_509450 struct with main's `failed || received != 6` 702 (2910 B), with per-arm `failed = true` (retail's stores in state==2 and state==5) 660 (2878 B), with single `failed = true` in else 680, per-arm + named id 656 / + last_write 659 / + dup continue 691 / + all clean 673, orig fail + named id 676 / + last_write 706 / + dup+lw 757; on loose globals with main's `failed ||` 663 (2878 B), with per-arm `failed = true` 637 (2862 B, -6 pts, under keep bar and flag-in-test).
+// The logon CMP, input cursor and slot conditional move still differ.
+// Shared XUID flags before/after the property copy 643/643. Member copies,
+// shared member flags, after-copy publication, after-slot publication, on
+// admission and late flag sample 743/743/743/745/750/747. NOT kept: the
+// after-slot store follows retail, but EDX holds the flags instead of EBX
+// and the member forms grow the body.
+// M3 lane 14 r156 (h2m fast with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 643): the user's identity
+// copied after the properties 645; `team` computed ahead of `valid = true` 643 (same code); the variant loop's index as
+// `long` 714; the values' identity refreshed from the local identity 726; the variant test as nested ifs 643 (same
+// code). Body unchanged.
+// M3 lane GA r15 (24 fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50, 0x80940/aa0/bf0/d70 all MATCH; control 643):
+// Lane form, 643 -> 623 (2878/2862 B, 773/772 insns, addr-aligned 631 -> 514, masked 680 -> 593, plain verified): consolidated
+// s_search_value_globals g_509450 (+0x3010..+0x70c4, restoring retail's [esp+0x13] flag slot and completion reloads), completion loop
+// reading g_509454[group] directly with loop-hoisted variant_type = variant->type (retail's [esp+0x30]) and named unknown10/&owner fields,
+// and range-first if (state < 0 || state > 1) read/write polls — keeping main's query_time_now(), fill store order and failed || update.
+// Also tried (not kept): carried record/properties pointers across request loop 679/687 (loose) and 687/690 (struct); typed XUID team 662
+// (loose) / 667 (struct); direct completion + variant_type 661 (loose) / 643 (struct, +last_write 665, +dup continue 658, +dup+lw 663,
+// +value-if+lw 664, +record_space/property_space 642 at 2862 B / addr-aligned 357); without variant_type 667 (read poll only 663, +space
+// 636 at 2862 B / addr-aligned 360); if (added >= 4) break 643 (loose) / 646 (struct); read-only struct 646; combined carried/typed/space
+// subsets 659-687.
+// Review: the range-first read/write polls are a condition-order change (match-only), so main's if (state == 2) / else-if
+// shapes stay; kept at 643 (unchanged): the g_509450 fields at +0x3010..+0x70c4 (0x8d9f0 and 0x8dd70 clear the whole
+// 0x70f8-byte block with memset, which now resets these counters and tasks as in retail), the completion loop's direct
+// g_509454[group] with the unknown10/&owner fields and the variant_type local. The fields alone 646; the range-first polls on
+// this form are the 623 lead.
+// M3 lane GA r18 (12 fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50 all MATCH; control 643 at 2878/2862 B,
+// +0x1a; body unchanged): tested on the consolidated g_509450 + direct completion + variant_type base: variant->type read inside
+// completion record loop 667; completion if (variant) { ... } else player->state = 1; with in-loop variant->type 676 (2910 B);
+// request identity pointer (no local XUID copy) 661 (2846 B); request due byte flag (state==1 / state==4 elapsed) 648 (2894 B);
+// request properties pointer with literal 6 and += 6 after fill 696 (2910 B); users loop direct g_509454[group] 753; completion
+// property->type == 0 ? 0 : ... 643; two-use last_write local 664, nested 665; nested last_read local 643; both nested 665,
+// with in-loop variant->type 667. Blockers stand: 0x1900a5 cmovne needs /arch:SSE (file flag), users cursor needs inlined 0x647d0.
+// M3 lane GA r21 (14 fast trials + plain check across all 51 file/caller/callee VAs, 50/50 peers MATCH; baseline 643 at 2878/2862 B -> kept 633 at exact 2862/2862 B):
+// Kept (both retail-verified and strictly additive, -7 and -3 -> -10): three-use `s_cache_property *properties = &g_509450.read_properties[properties_used];` in main's
+// store order (recovers retail's rolled property fill without `record->properties` reloads and restores 2862 B; 636 alone) plus `read_failures > 3 ? 300000 : 2000`
+// (matches retail's exact `setle` / `and 0x48c10` / `add 0x7d0` at lines 141-147 verbatim; 640 alone, 633 together). Also tried on the 636 base: existing_record pointer 636,
+// completion values pointer 636, typed query_restore_pending pointer 636, fill element pointer 636, users player pointer 638, records_used++ after fill 639, dup continue 684;
+// with `/arch:SSE` on this file (0 peer regressions): SSE alone 751 (2862 B), + properties pointer 759, + online_logon_connected() 692, + both 687, + space 757, + dup+space 769.
+// M3 lane GB r21 (25 fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50, 0x80940, 0x80aa0, 0x80bf0, 0x80d70 all MATCH; control 643 at 2878/2862 B, aligned 361 / masked 272; body unchanged):
+// three-use s_cache_property *properties pointer in main's store order with j < record->count and properties_used += record->count 636 at retail's 2862 B (rolled property fill, -7 pts, one short of keep bar, not kept);
+// on that 636 form: + record_space/property_space 643 (aligned 403 / masked 311), + two-use last_read 639, + two-use last_write 640, + both 643, + space + last_read/last_write/both 645/642/644,
+// + space + read_record_count > 0 guard 656 (+ both times 639), + space + nested variant 643 (+ both times 644), + space + both times + real XUID/word/dword fields 644 (all 2862 B except rcount 2878 B);
+// on 643 base: real XUID/word fields on s_cache_property_record/s_cache_property (+ XUID team_owner, or + dword count) 643/643/643 (+ space 643 at 2862 B, aligned 359 / masked 261);
+// properties pointer with properties_used += 6 736 (2926 B, unrolled; + space 704, + XUID/word + space 704, + dup continue + space 730);
+// nested if (variant) + space 643 (2862 B, aligned 358 / masked 260); while duplicate scan 643; read_record_count > 0 guard + space 642; if (variant) ... else state=1 + guard 736 (2942 B).
+// M3 lane GA r24 (15 fast trials on the 633 base with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50, 0x80940,
+// 0x80aa0, 0x80bf0, 0x80d70 all MATCH; control 633 at 2862/2862 B, 768/772 insns, al=376, mk=253; body unchanged):
+// two-use last_write local 637 (mk=252); two-use last_read local 636; both nested under !state 637 (al=373, mk=249);
+// completion per-arm `else if (state == 2) { state = 1; failed = true; } else if (state == 5) { state = 4; failed = true; }`
+// 658 (2846 B, al=362, mk=240), with `if (variant) { ... } else player->state = 1;` and `property->type == 0 ? 0 : ...` 658
+// (2878 B, al=368, mk=245), plus `if (read_record_count > 0)` around variant_type 680 (2910 B, al=357, mk=235);
+// fill `long count = 6` for record->count, loop bound and properties_used += count 696 (2910 B, al=343, mk=233);
+// `properties_used += 6` ahead of `j < record->count` loop 681 (2910 B, al=357, mk=227); carried `next_property` cursor
+// 673 (2874 B, al=363); named record_space/property_space 640 (2862 B, al=363), + per-arm failed 674 (2830 B, al=348, mk=235),
+// + last_write 674; polls as `state != 0 && state != 1` / `state == 0 || state == 1` 633 (al=374, mk=251); `pstate` local in
+// request loop 633; `buffers` declared first 633. All retail-aligned structural forms shift positional rows up behind the
+// three cross-file/flag blockers (0x1900a5 cmovne /arch:SSE, 0x647a0/0x647d0 and 0x75890 /Ob1).
+// M3 lane 12 r194 (h2m fast with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50, 0x72700, 0x75890, 0x6c7e0, all MATCH;
+// control 633): the opening test through the existing logon helper 0x6c7e0 itself 763 (its /Ob1 file keeps it a call); the
+// request gate through the existing elapsed-time function 0x75890 itself 646 (a call, same file reason); the delay as one
+// conditional expression 633 (same code); the property value as `= 0` then `if (type)` 642; the team flag declared ahead of
+// the valid flag 633 (same code).
+// M3 lane 11 r174 (h2m fast with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633): the opening test as
+// the file's own logon switch (a `connected` flag set in `case 1`, as 0x73ae0 and 0x73040 write it) 759 (2878 B: retail's
+// `dec eax`, but the users loop then loses its entry jump and pad); that with a request `due` flag 759; the request
+// test as a `due` flag set for state 1 and else-if for an elapsed state 4, 633 (same code); `bool due = state == 1`
+// then the elapsed test 634; the fill gate as `80 - records_used > 0 && 480 - properties_used > 0` 641.
+// M3 lane GA r27 (15 fast trials on the 633 base with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50, 0x80940,
+// 0x80aa0, 0x80bf0, 0x80d70 all MATCH; control 633 at 2862/2862 B, 768/772 insns, al=376, mk=262; body unchanged):
+// XUID record->identity with struct assign 633 (same code); with inner type-5 `if (existing < records_used) continue;`
+// 681 (2910 B, al=399, mk=271; + XUID team_owner 681; + named record_space/property_space 664 at 2894 B; + `properties_used += 6`
+// before `j < record->count` 730 at 2926 B, mk=234; + `j < 6` 737, mk=239; + space + write_task local 644 at 2878 B, al=374);
+// word id field in s_cache_property 633 (same code); users loop `&values->owner` struct copy + `values->unknown10` 633 (same code);
+// completion `if (variant) ... else player->state = 1;` keeping `failed ||` 674 (2894 B, mk=259); completion nested `state == 2 || 5`
+// 633; request loop `added < 4 && i < 16` 640 (2862 B); completion `long property_index` 633 (al=378); read_task local 655
+// (2846 B, al=355, mk=258); write_task local 656 (2846 B, al=358, mk=257). Positional score stays gated by the /arch:SSE and /Ob1 blockers.
+// M3 lane 7 r237 (h2m fast with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633): the opening test
+// through the existing online_get_logon_status (0x6c7c0, called) 734 (2878 B); the header's online_logon_connected()
+// re-measured on this base 759 (2878 B: retail's `dec eax`, the users loop's 9-byte pad, retail's `jmp` over a 7-byte
+// lea, dropped), with a user record pointer for the flag, identity, slot and properties 752 (the cursor becomes the
+// identity at +1 in EBP, not retail's record base in memory); the logon result in a named bool 633, the request count
+// tests as `!= 0` 633, the slot index read into a local ahead of the properties copy 633 (all three the same code).
+// Blockers unchanged: retail inlines the session-user getters 0x647a0/0x647d0 (one valid test for both) and the elapsed
+// time 0x75890, all in /Ob1 files, and the slot test's cmovne needs the SSE flag.
+// M3 lane GB r29 (14 fast trials across 2 batches with all 10 peers MATCH; control 633 at 2862/2862 B, 768/772 insns,
+// al=424, mk=303; body unchanged): two-`if` `due` byte flag in request loop 612 (2878 B, 774/772 insns, al=436, mk=302;
+// NOT kept: flag set inside test and longer than retail); single `failed = true;` in completion `else` 658 (2846 B,
+// al=399, mk=296); `received != 6` first + `property->type == 0` 659 (2846 B, al=393, mk=293); completion without
+// `continue` + `failed = true` 658 (2878 B, al=397); structured range-first write poll 640 (2862 B, al=416, mk=298),
+// both polls range-first 635 (2862 B, al=410, mk=291); `delay` single ternary / nested read gate / nested write gate /
+// request `long state` local / `read_records` pointer all 633; `now` before counters 643; `delay` default 2000 668;
+// users loop `players` pointer 742 (2878 B).
+// M3 lane GB r33 (78 fast trials across 7 batches with all 53 file/caller/callee peers MATCH; control 633 at 2862/2862 B,
+// 768/772 insns, al=424, mk=303; body unchanged). Major match-pursuit lead (not kept: uses /arch:SSE file flag, inline on
+// 0x647d0, if/return query_time_now + query_time_elapsed, switch polls, request due flag, if (records_used > 0), and
+// fill store order): reached 113 at retail's 2862/2862 B and 772/772 insns (first difference +0x1a -> +0x28d, al=85,
+// mk=38, all 53 peers MATCH including 0x647a0, 0x647d0, 0x18fd94, 0x199c47, 0x199c94 and 0x755d0): /arch:SSE on this file
+// alone 759 (0 peer regressions); inline on 0x647a0 breaks /O1 callers 0x199c47 (29) and 0x199c94 (46), whereas inline on
+// 0x647d0 alone keeps all 53 peers MATCH; combining /arch:SSE + inline 0x647d0 + switch logon/read/write polls + if/return
+// query_time_now + query_time_elapsed + request due flag + direct g_509454[group] completion + if (!failed) + stepped
+// existing_record under if (records_used > 0) with while (existing < records_used) + MSVC alphabetical stack-slot names
+// (group_added, record_count/stat_count/buffer_count, stats_received) + dword type/count on s_cache_property_record +
+// variant->field_8 == record->type + properties_used += 6 after j < 6 gives 113 (al=85, mk=38; 685+ of 772 insns verbatim:
+// lines 40-216, 231-268, 285-301, 360-508, 512-526, 531-811 exact). Also tried on the lead: for-loop dup scan 115 (mk=50);
+// properties_used += 6 before stepped properties++ loop 411 (2846 B, mk=44, matches add eax,0x10; inc ecx); plain indexed
+// for dup scan 527-550 (mk=48); properties_used += 6 ahead of record 594 (hoists values load into edx before cmp [ecx],5
+// and matches lines 217-218); memcpy/no record local/XUID field 411-594; view_id local / inline getter 407; clean subset
+// without due flag (two-use last_read/last_write, main fill store order) 579 (still needs /arch:SSE and inline 0x647d0).
+// Remaining 38 masked diffs on 113: identity carried in (ecx,edx,esi) instead of (eax,ecx,edx) with lea esi,[ebx-0x14],
+// cmp [mem],reg on variant->field_8 at both sites, and lines 217-230 IV load order.
+// M3 lane GA r32 (30 real + 1 flag diag fast trials across 2 batches with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x80940,
+// 0x80aa0, 0x80bf0, 0x80d70, and 0x647d0/0x18fd94 on getter trials, all MATCH; control 633 at 2862/2862 B, al=400, mk=574;
+// body unchanged): `inline` on existing `0x647d0` (`network_session_interface_get_user_properties`) in `src/unknown_054fe0.cpp`
+// and `src/unknown_190001.cpp` (0x647d0/0x18fd94 stay MATCH) 716 (2878 B, al=392; checked or direct call identical; + logon
+// switch 767, al=362; + in-loop `variant->type` 716, al=391; + both poll switches + `query_time_now()` if/return 727; diag
+// + `/arch:SSE` 759 at 2862 B, al=378, reproducing all 120 users-loop instructions verbatim); on clean 633 base, in-loop
+// `variant->type` 633 (al=399, LICM hoists after `jle` as retail), `dword j` fill 633, `switch` read poll 633 (2878 B, al=396),
+// `switch` write poll 640 (al=392), both poll switches 654 (al=388), `query_time_now()` if/return 656 (2846 B; + switches 673),
+// read-fail cleanup order 633, `j < 6` with `+= record->count` 643 (2862 B, stays rolled), `records_used++` after `record->type`
+// 634 (2862 B, al=395), `properties_used += 6` after rolled `j < record->count` loop 736 (2926 B, recovers retail's carried `+0x60`
+// properties cursor; + `record_space`/`property_space` 704 at 2910 B, al=343, mk=533; + `last_write` 706, al=337; + `if (variant)`
+// per-arm `failed = true` 711, al=337, mk=492; + `dup continue` 742, al=345, mk=486; with `j < 6` 696; carried `next_properties`
+// 736 / + space 704). Positional score remains gated by `/arch:SSE` (`0x1900a5` `cmovne`) and `/Ob1` helper inlining blockers.
+// M3 lane 1 r179 (h2m fast with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, all MATCH; control 633): retail keeps
+// two running insertion pointers across the request loop (EBX = the next record, EBP = the next property block, both set
+// up from the used counts ahead of it); a carried record pointer (`record = next_record++`) 653 (2894 B); with a carried
+// property pointer too 679 (2874 B); both also passed to the fill call 674 (2862 B); the users loop's owner copied from
+// the local identity 741; the logged-out time reset as one chained assignment 633 (same code). Body unchanged.
+// M3 lane GA r35 (84 fast trials across 7 batches with 11 peers MATCH; control 633 at 2862/2862 B, +0x1a; body unchanged):
+// Built a match-only lead (held as a patch; uses /arch:SSE, inline on 0x647d0, query_time_elapsed, and request due/duplicate flags)
+// reaching 2862/2862 B, frame 0xc0, 398 (+0x28d, mk=39) with nested direct completion (`g_509454[group].players[i].state == 2 || 5`
+// without `player` local or `continue`: drops masked diffs 380 -> 61 and matches lines 1-181 and 496-776 verbatim), direct
+// `values->players[i]` in the request loop (`no_player`), `variant->field_8 == record->type` (`mov [esp+0x20], edx`), and
+// separate team `XUID key` (`al=44, mk=29` at 2862/2862 B, recovering `lea esi, [ebx-0x14]` and `eax/ecx/edx` identity copy plus
+// `function_749b0` clamp verbatim). Remaining diffs on that lead: `jle` vs `mov eax, 0x50c474` order, `key` reload after scan vs
+// `values->unknown10` re-read, `properties_used` in `edi` vs `edx`, `cmp mem, reg` on `record->type`, and stack slot offsets.
+// Also tried on the lead: `before6_step`/`before6_idx`/`after6_idx`/`props_first`/`pbefore_id`/`no_rec_local`/`j_lt_rcount`,
+// `while`/`if (records_used > 0)`/`do-while`/`for` duplicate scans, `long`/`dword` `record->type`, `memcpy` vs `XUID` copy,
+// `byte key[12]`, `record_matches_id` inline helper, and `!=` early `continue` (398-652).
+// m3 lane 13 r169 (fast, control 633): the variant-slot loop index as long 714; the logon test as two nested ifs 755;
+// pre-increment in the slot loop 633 (same code); the identity copied with memcpy 633 (same code); the delay as an
+// else-if chain 633 (same code). BLOCKED-BY 0x647d0 (the record-base users cursor needs that getter expanded; its file
+// is /Ob1) and 0x75890 (the request gate's by-value time, same reason); the slot test's cmovne needs /arch:SSE.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
@@ -2457,9 +2593,9 @@ void function_074aa0(void)
         if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state != 3)
             delay = 300000;
         else
-            delay = g_50c460 <= 3 ? 2000 : 300000;
-        if (!g_50c464 && g_47d8f4.count && (g_47d8f4.flags & 2) &&
-            (!g_50c468 || query_time_now() - g_50c468 > delay))
+            delay = g_509450.read_failures > 3 ? 300000 : 2000;
+        if (!g_509450.read_state && g_47d8f4.count && (g_47d8f4.flags & 2) &&
+            (!g_509450.read_time || query_time_now() - g_509450.read_time > delay))
         {
             long records_used = 0;
             long properties_used = 0;
@@ -2483,8 +2619,8 @@ void function_074aa0(void)
                             memcpy(&identity, values->unknown10, 12);
                             for (existing = 0; existing < records_used; existing++)
                             {
-                                if (!memcmp(g_50c474[existing].identity, &identity, 12) &&
-                                    g_50c474[existing].type == variant->field_8)
+                                if (!memcmp(g_509450.read_records[existing].identity, &identity, 12) &&
+                                    g_509450.read_records[existing].type == variant->field_8)
                                     break;
                             }
                         }
@@ -2492,16 +2628,17 @@ void function_074aa0(void)
                             identity = values->owner;
                         if (existing == records_used)
                         {
-                            s_cache_property_record *record = &g_50c474[records_used];
+                            s_cache_property_record *record = &g_509450.read_records[records_used];
                             memcpy(record->identity, &identity, 12);
                             record->type = variant->field_8;
+                            s_cache_property *properties = &g_509450.read_properties[properties_used];
                             record->count = 6;
-                            record->properties = &g_50cbf8[properties_used];
+                            record->properties = properties;
                             records_used++;
                             for (long j = 0; j < record->count; j++)
                             {
-                                *(word *)&record->properties[j].unknown00 = (word)(j + 1);
-                                record->properties[j].type = 1;
+                                *(word *)&properties[j].unknown00 = (word)(j + 1);
+                                properties[j].type = 1;
                             }
                             properties_used += record->count;
                             added++;
@@ -2513,54 +2650,54 @@ void function_074aa0(void)
             if (records_used < 80 && properties_used < 480)
             {
                 long records = 0, properties = 0, buffers;
-                function_80940(80 - records_used, &g_50c474[records_used],
-                    480 - properties_used, &g_50cbf8[properties_used], 32, g_50e9fc,
+                function_80940(80 - records_used, &g_509450.read_records[records_used],
+                    480 - properties_used, &g_509450.read_properties[properties_used], 32, g_509450.read_buffers,
                     &records, &properties, &buffers);
                 records_used += records;
                 properties_used += properties;
             }
             if (records_used > 0 && properties_used > 0)
             {
-                long task = online_stats_read((word)records_used, (XONLINE_STAT_SPEC *)g_50c474);
-                g_50c468 = query_time_now();
+                long task = online_stats_read((word)records_used, (XONLINE_STAT_SPEC *)g_509450.read_records);
+                g_509450.read_time = query_time_now();
                 if (task != NONE)
                 {
-                    g_50c46c = task;
-                    g_50c470 = records_used;
-                    g_50cbf4 = properties_used;
-                    g_50c464 = 1;
+                    g_509450.read_task = task;
+                    g_509450.read_record_count = records_used;
+                    g_509450.read_property_count = properties_used;
+                    g_509450.read_state = 1;
                 }
                 else
                 {
                     query_restore_pending();
-                    g_50c460++;
+                    g_509450.read_failures++;
                 }
             }
         }
-        if (g_50c464 == 1)
+        if (g_509450.read_state == 1)
         {
-            long state = online_task_poll(g_50c46c);
+            long state = online_task_poll(g_509450.read_task);
             if (state == 2)
             {
                 bool failed = false;
-                if (online_stats_read_result(g_50c46c, (XONLINE_STAT_SPEC *)g_50c474,
-                    (word)g_50c470, g_50e9fc, sizeof(g_50e9fc)))
+                if (online_stats_read_result(g_509450.read_task, (XONLINE_STAT_SPEC *)g_509450.read_records,
+                    (word)g_509450.read_record_count, g_509450.read_buffers, sizeof(g_509450.read_buffers)))
                 {
                     for (long group = 0; group < 5; group++)
                     {
-                        s_search_value_group *completed_values = &g_509454[group];
                         for (long i = 0; i < 16; i++)
                         {
-                            s_search_player_values *player = &completed_values->players[i];
+                            s_search_player_values *player = &g_509454[group].players[i];
                             if (player->state != 2 && player->state != 5) continue;
                             s_surface_description *variant = function_192e60(i);
                             if (!variant) { player->state = 1; continue; }
                             long received = 0;
-                            for (long record_index = 0; record_index < g_50c470; record_index++)
+                            long variant_type = variant->type;
+                            for (long record_index = 0; record_index < g_509450.read_record_count; record_index++)
                             {
-                                s_cache_property_record *record = &g_50c474[record_index];
-                                const byte *identity = (const byte *)completed_values +
-                                    (variant->type == 5 ? 0x10 : 4);
+                                s_cache_property_record *record = &g_509450.read_records[record_index];
+                                const byte *identity = variant_type == 5 ? g_509454[group].unknown10 :
+                                    (const byte *)&g_509454[group].owner;
                                 if (!memcmp(identity, record->identity, 12) && record->type == variant->field_8)
                                     for (dword property_index = 0; property_index < (dword)record->count; property_index++)
                                     {
@@ -2582,66 +2719,66 @@ void function_074aa0(void)
                             failed = failed || received != 6;
                         }
                     }
-                    function_80aa0(g_50c474, g_50c470);
+                    function_80aa0(g_509450.read_records, g_509450.read_record_count);
                 }
                 else { query_restore_pending(); failed = true; }
-                function_6b640(g_50c46c);
-                g_50c46c = NONE;
-                g_50c464 = 0;
-                g_50c468 = query_time_now();
-                if (failed) g_50c460++;
-                else g_50c460 = 0;
+                function_6b640(g_509450.read_task);
+                g_509450.read_task = NONE;
+                g_509450.read_state = 0;
+                g_509450.read_time = query_time_now();
+                if (failed) g_509450.read_failures++;
+                else g_509450.read_failures = 0;
             }
             else if (state < 0 || state > 1)
             {
                 query_restore_pending();
-                g_50c464 = 0;
-                function_6b640(g_50c46c);
-                g_50c46c = NONE;
-                g_50c468 = query_time_now();
-                g_50c460++;
+                g_509450.read_state = 0;
+                function_6b640(g_509450.read_task);
+                g_509450.read_task = NONE;
+                g_509450.read_time = query_time_now();
+                g_509450.read_failures++;
             }
         }
-        if (!g_50f1fc && (!g_50f200 || query_time_now() - g_50f200 > 300000))
+        if (!g_509450.write_state && (!g_509450.write_time || query_time_now() - g_509450.write_time > 300000))
         {
             long records = 0, properties = 0, buffers;
-            function_80bf0(32, g_50f20c, 128, g_50f510, g_50fd14, &records, &properties, &buffers);
+            function_80bf0(32, g_509450.write_records, 128, g_509450.write_properties, g_509450.write_buffers, &records, &properties, &buffers);
             if (records > 0 && properties > 0)
             {
-                long task = online_stats_write((XONLINE_STAT_SPEC *)g_50f20c, (word)records);
-                g_50f200 = query_time_now();
+                long task = online_stats_write((XONLINE_STAT_SPEC *)g_509450.write_records, (word)records);
+                g_509450.write_time = query_time_now();
                 if (task != NONE)
                 {
-                    g_50f204 = task;
-                    g_50f208 = records;
-                    g_50f50c = properties;
-                    g_50f1fc = 1;
+                    g_509450.write_task = task;
+                    g_509450.write_record_count = records;
+                    g_509450.write_property_count = properties;
+                    g_509450.write_state = 1;
                 }
             }
         }
-        if (g_50f1fc == 1)
+        if (g_509450.write_state == 1)
         {
-            long state = online_task_poll(g_50f204);
+            long state = online_task_poll(g_509450.write_task);
             if (state == 2)
             {
-                if (online_stats_write_succeeded(g_50f204))
-                    function_80d70(g_50f20c, g_50f208);
+                if (online_stats_write_succeeded(g_509450.write_task))
+                    function_80d70(g_509450.write_records, g_509450.write_record_count);
             }
             else if (state >= 0 && state <= 1) return;
-            function_6b640(g_50f204);
-            g_50f1fc = 0;
-            g_50f204 = NONE;
-            g_50f200 = query_time_now();
+            function_6b640(g_509450.write_task);
+            g_509450.write_state = 0;
+            g_509450.write_task = NONE;
+            g_509450.write_time = query_time_now();
         }
     }
     else
     {
         for (long group = 0; group < 5; group++)
             for (long i = 0; i < 16; i++) g_509454[group].players[i].state = 0;
-        if (g_50c464 == 1) { function_6b640(g_50c46c); g_50c464 = 0; }
-        if (g_50f1fc == 1) { function_6b640(g_50f204); g_50f1fc = 0; }
-        g_50c468 = 0;
-        g_50f200 = 0;
+        if (g_509450.read_state == 1) { function_6b640(g_509450.read_task); g_509450.read_state = 0; }
+        if (g_509450.write_state == 1) { function_6b640(g_509450.write_task); g_509450.write_state = 0; }
+        g_509450.read_time = 0;
+        g_509450.write_time = 0;
     }
 }
 

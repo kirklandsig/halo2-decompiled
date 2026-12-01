@@ -152,7 +152,7 @@ struct s_contrail_structure_bsp
 
 void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 void function_11bed0(s_location *location, point3f const *point);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 
 /* the leaf and cluster of the structure bsp a point is in */
 static inline void contrail_location_from_point(s_location *location, point3f *point)
@@ -382,27 +382,12 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	contrail->unknown2c += dt;
 }
 
-// score 6 (was 4; 2026-11-23: rose with data_find_index reading its two fields directly for 0x2689d0's match, lane 8 r230;
-// the text below describes the 4): a shared `one` local for the three literal 1s (the
-// 0x17c0e0 count, the flags03 bit and the index step) fixes the two locals'
-// EBX/EDI load order. The remaining differences are the two `frame_time`
-// updates' remaining/elapsed XMM registers.
-// b14G (11-17) walk against retail, fast build on r847: every statement matches retail, and so do the registers, the
-// compares and their NaN directions. The only difference is the layout of the two out-of-line `frame_time` blocks that
-// share the store at 0x17bdde: retail puts the no-rate block (`frame_time += elapsed`, xmm5 at 0x17bdca) first and
-// the loop-break block (`frame_time += remaining`, xmm2 at 0x17bdd5) second, so the `jbe` at 0x17bd82 and the `jb` at
-// 0x17bdad point the other way round; ours emits break first, no-rate second. The addss register operands differ
-// only because of that order. Tried (fast build): `remaining` declared inside the `rate > 0` branch (6), `if (!(rate
-// > 0)) {no-rate} else {loop}` (118), `if (rate <= 0)` first (119), while(true) with a bottom break (138), a
-// for(;;) with continue (275), `while (remaining > 0)` and a hoisted `step` (4, same layout), else using `remaining`.
-// M3 lane 8 r230 (h2m fast over this file, with data_find_index rewritten without its count and bits locals, the
-// 0x2689d0 lead): 6 with or without `one` (EBX/EDI reloads swapped again); there, literal 1s 6; the definition read
-// ahead of the elapsed time 6; a named next index 6; the definition declared ahead of the elapsed time 6; the step through
-// data_next_absolute_index_inlined 6 (with `one` 6); `flag0 = active` 168; the two `active` tests merged 105.
+/* advances every contrail: refreshes its marker state, steps its bitmap frames by the elapsed time
+   (without a positive frame rate the time only accumulates), scrolls its texture and deletes it once it has
+   no points and no object */
 // @retail 0x17bc40
 void function_17bc40(real dt)
 {
-	long one = 1;
 	long contrail_index = data_datum_index(g_4ea944, function_16bc00(g_4ea944, 0));
 
 	while (contrail_index != NONE)
@@ -421,7 +406,7 @@ void function_17bc40(real dt)
 				real scale = contrail->scale;
 
 				contrail->scale = 0.0f;
-				function_17c0e0(contrail_index, one, true);
+				function_17c0e0(contrail_index, 1, true);
 				contrail->scale = scale;
 			}
 			if (active)
@@ -434,32 +419,34 @@ void function_17bc40(real dt)
 		if (elapsed > 0.0f && (definition->unknown24 > 0.0f || definition->unknown28 > 0.0f))
 		{
 			real remaining = elapsed;
-			real rate = definition->frame_rate;
+			real rate;
 
-			if (rate > 0.0f)
+			if (definition->frame_rate > 0.0f)
 			{
+				rate = definition->frame_rate;
 				if (definition->flags02 & 0x20)
 					rate = contrail->scale * rate;
-				do
-				{
-					real step = 1.0f / rate - contrail->frame_time;
-
-					if (!(remaining >= step))
-					{
-						contrail->frame_time += remaining;
-						break;
-					}
-					function_17bf80(contrail);
-					remaining -= step;
-				} while (remaining > 0.0f);
 			}
 			else
 			{
 				contrail->frame_time += elapsed;
+				remaining = 0.0f;
+			}
+			while (remaining > 0.0f)
+			{
+				real step = 1.0f / rate - contrail->frame_time;
+
+				if (!(remaining >= step))
+				{
+					contrail->frame_time += remaining;
+					break;
+				}
+				function_17bf80(contrail);
+				remaining -= step;
 			}
 
 			real a = definition->unknown24;
-			if (definition->flags03 & one)
+			if (definition->flags03 & 1)
 				a = contrail->scale * a;
 			contrail->unknown1c -= a * elapsed;
 
@@ -481,7 +468,7 @@ void function_17bc40(real dt)
 			function_17c880(contrail_index);
 			record_pool_release(g_4ea944, contrail_index);
 		}
-		contrail_index = data_datum_index(g_4ea944, data_find_index(g_4ea944, contrail_index == NONE ? 0 : (contrail_index & 0xffff) + one));
+		contrail_index = data_datum_index(g_4ea944, data_find_index(g_4ea944, contrail_index == NONE ? 0 : (contrail_index & 0xffff) + 1));
 	}
 }
 
@@ -569,9 +556,6 @@ static inline real contrail_scale_if_17c0e0(word flags, word mask, real scale, r
 	return value;
 }
 
-// Tried (full build with stand-in SDK headers, where this function starts at 54, not the SDK build's 96): the test
-// that the marker has not moved evaluated into a bool first (`bool same_place = false; if (previous) same_place =
-// !memcmp(...) && !force; if (same_place)`) 28; not kept, a test-and-set flag stays only in a byte match.
 // @retail 0x17c0e0
 void function_17c0e0(long contrail_index, short count, bool force)
 {
@@ -624,7 +608,7 @@ void function_17c0e0(long contrail_index, short count, bool force)
 						point->state_time = 0.0f;
 						point->state_rate = 0.0f;
 						point->scale = contrail->scale;
-						random_vector_in_cone(&g_4e7408->seed, &marker->matrix.forward, &direction, 0.0f, cone_angle);
+						random_vector_in_cone(&g_4e7408->seed, &marker->matrix.forward, 0.0f, cone_angle, &direction);
 						point->position = marker->matrix.position;
 						contrail_location_from_point(&point->location, &point->position);
 						function_ba1d0(contrail->object_index, &velocity, 0);
@@ -645,7 +629,8 @@ void function_17c0e0(long contrail_index, short count, bool force)
 							point->position = position;
 							point->velocity.i = previous->velocity.i * s + point->velocity.i * t;
 							point->velocity.j = previous->velocity.j * s + point->velocity.j * t;
-							point->velocity.k = previous->velocity.k * s + point->velocity.k * t;
+							/* the k weights spelled out: retail multiplies the fraction into velocity.k in place */
+							point->velocity.k = previous->velocity.k * (1.0f - t) + point->velocity.k * ((real)j / (real)point_count);
 						}
 						point->next_index = contrail->point_indices[i];
 						contrail->field_x92e145[i]++;
@@ -722,7 +707,7 @@ void __stdcall function_17c540(long contrail_index, real dt)
 				s_contrail_point_state *state = &definition->states[point->state_index];
 
 				if (state->physics_tag_index != NONE)
-					function_211060(&point->velocity, 0, g_4e3b44[state->physics_tag_index & 0xffff].bytes, &point->location, NONE, &point->position, 0, 0, 0, state->width * 0.5f, dt);
+					function_211060(0, g_4e3b44[state->physics_tag_index & 0xffff].bytes, &point->location, NONE, &point->position, &point->velocity, 0, 0, 0, state->width * 0.5f, dt);
 			}
 			point_list[count++] = point_index;
 			point_index = point->next_index;

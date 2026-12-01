@@ -1,5 +1,5 @@
 #include "unknown_4cf790.h"
-// @flags /O2 /Ob1 /Gr
+// @flags /O2 /Ob1 /arch:SSE /Gr
 /* ONLINE_TASKS.CPP: the online tasks (the data array g_4cf78c, 24 tasks of
    0x14 bytes) (lane D) */
 
@@ -859,12 +859,14 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 }
 
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
+bool function_1900a5(long index);
 
+/* retrieves a pending Xbox Live notification for a non-guest controller */
 // @retail 0x6d080
 bool function_6d080(long controller, s_channel_message *result)
 {
 	bool found = false;
-	if (!(g_54e8e0[controller].s_player_slot_flags::flags & 3) && online_logon_connected())
+	if (!function_1900a5(controller) && online_logon_connected())
 	{
 		XONLINE_NOTIFICATION_EX_INFO notification;
 		DWORD state_flags;

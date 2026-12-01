@@ -615,13 +615,13 @@ void first_person_weapon_sound_event(long user_index, long field_x11c898, s_firs
 }
 
 // @retail 0x166d50
-void __stdcall first_person_weapon_sound_event_right(long user_index, long unused, s_first_person_event const *event)
+void __stdcall first_person_weapon_sound_event_right(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, 0, event);
 }
 
 // @retail 0x166d62
-void __stdcall first_person_weapon_sound_event_left(long user_index, long unused, s_first_person_event const *event)
+void __stdcall first_person_weapon_sound_event_left(long user_index, real frame, s_first_person_event const *event)
 {
 	first_person_weapon_sound_event(user_index, 1, event);
 }
@@ -2193,6 +2193,67 @@ static __forceinline real function_x82e52f(dword *seed, char const *file, long l
 // orientation index as `user_index * 2 + weapon` 17; the +0xb8 play through the channel pointer 17 (same code each).
 // With the +0xb8 pointer forced into ESI (diagnostic, not source) the lead reads 14; the other 14 rows are the weapon's
 // EDI reload, placed at its first use where retail places it one block earlier. Body unchanged.
+// M3 lane 1 r168 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 172; lane 8 r232's lead rebuilt, 17). On
+// the lead: the orientation count read into a local ahead of the callback select 342 (2200 B). Reading on the lead: the
+// weapon's EDI piece is ranked 49 over the push block to the last weapon use, so it starts at the push block after the
+// select; nothing in the lookup block references the weapon (its index is the test's load). On main: one time-globals
+// reference declared ahead of the aiming springs and used for all six rate reads 208 (2193 B); the first-weapon test
+// without its null check 565 (2185 B: retail keeps the check); the user flags tested and set through the field (no flags
+// local) 172 (same code); the weapon loop's index declared in the for statement 172 (same code). Body unchanged.
+// Indexed aiming inputs with mutable or const unit pointer/reference, each with
+// or without one vector address shared by the first spring and later magnitude:
+// eight at 172. The unit and mode slots remain exchanged.
+// Orientation count or buffer ordinal before object lookup 361/172; typed
+// target, output or both banks 172/171/171; shared user ordinal or byte offset
+// 172/383; both banks and count before lookup 361. NOT kept: the output bank
+// gains one and the early count changes its read phase. The byte offset grows
+// the frame to 0x30. The unit and mode slots remain exchanged.
+// M3 lane 16 r192 (H2M_FAST with 0x165dc1, 0x166561, 0x11eed0; control 172, aligned 76, masked 73): the exchanged
+// unit/mode homes against name order: `mode` renamed to a name sorting after `unit` 172, `unit` renamed to one sorting
+// before `mode` 172, both 172 (same code each: these homes do not follow names); the unit local replaced by a pointer to
+// its aiming velocity (the only member read) 562 (2189 B); the look angles read from the table at each use (no look
+// pointer) 408 (2208 B). Body unchanged.
+// GA16 (fast with 0x165dc1, 0x166561 and 0x11eed0, all MATCH; control 172, 2196 B, 50 trials):
+// LEAD, match-only (build/ga16/lead-0x166d75-score3.patch): on the r232 match-only lead, scoping
+// `s_animation_state *animation = &weapon->animation;` to 1..4 uses (`update`, `channels[0]`,
+// `overlay_get`, `channel_update`) moves `mov edi, [ebp - 0xc]` up to retail's exact 0x16710b
+// (keeping frame 0x2c) and replacing the embedded-assignment clear test with `bool should_clear` +
+// `long current_set` in the else branch hits score 3 (2199/2199 B, +0x593, masked 0: 576/579 insns
+// exact); 5+ uses of `animation` grow the frame to 0x30 (309..374); `should_clear` omitted 8,
+// plain `else` play 230 (2193 B). On the score-3 base, all +0xb8 pointer forms (`get_duration`/
+// `set_frame_position`, `overlay_play_for_class`, reference, top/pre-98 init, direct `&weapon->channelb8`)
+// stay at 3 (only `lea ecx/mov eax, ecx` x3 vs retail's `esi` across `call 0xb6760`, whose LTCG
+// register summary preserves ECX here); `channel++` from channel98 309 (frame 0x30), inverted
+// animation-name guard 65 (2195 B). On the 172 base, `s_animation_state *animation` (2..4 uses,
+// with or without `== 0 ? right : left`) fixes the 0x16710b reload cleanly at frame 0x2c (173,
+// 2196 B; 5+/all uses 374, frame 0x30); shift/bitfield/TEST_FIELD_BIT channel-byte tests all fold
+// to `test byte ptr [edi + 0x19], 0xa` (331..337, 2197 B). Body unchanged (score-3 lead is match-only).
+// M3 lane 3 r313 (fast with 0x165dc1, 0x166561 and 0x11eed0; main 172, the round-232 lead rebuilt at 3): on the lead,
+// `inline` on 0xb6760's definition gives MATCH (a held form) but 0x1cd070 MATCH -> 150 and 0x106790 61 -> 113; `inline` on
+// this file's declaration only 3; an explicit cdecl convention on 0xb6760 everywhere 3. Retail's 0x106790 also keeps its
+// pointer in ESI across both of its out-of-line 0xb6760 calls (ours ECX) and expands 0xb6760's shape at its channel-0
+// tests, so retail's callers had no register summary for it: BLOCKED-BY 0xb6760. On main: the user flags read ahead of the
+// look pointer 178; a named aiming-velocity pointer for the two aiming smoothing calls 190 (2193 B); the four overrides as
+// conditional assignments 172; the first-weapon pointer ahead of the springs 172; the frame-settings reference taken ahead
+// of the yaw clamp 203 (2193 B).
+// M3 lane 3 r315 (H2M_FAST with 0x165dc1, 0x166561, 0x11eed0, 0x166992, all MATCH; control 172). Diagnostic, restored at once:
+// 0xb6760's unchanged body moved to a new file of its own built without link-time code generation, with the round-232 lead
+// here: 3 again (the lead's ESI use is then retail's at all three calls, but the argument goes in ECX where retail's own
+// 0xb6760 takes it in EAX, a link-time convention), and 0xb6760 itself 2, 0x1cd070/0x1cd8a0/0x1cdb00 MATCH -> 1 (the same
+// argument register), 0x106790 61 -> 7. So retail's 0xb6760 was built with link-time code generation and only its callers
+// lacked its register summary (the `inline` lead of round 313). Frame view (allocator): `unit` (3 references) is created
+// ahead of `mode` and `active` joins unit's slot; retail's homes need `mode` created first (the lead's two overlay calls
+// give it a fourth reference) and `active` in spring_d's slot. On main: the channel-0 flag test as a named long tested
+// `& 0xa` 172, as `(flags & 2) || (flags & 8)` 368, nested under the update call 172; the sound callback chosen by an
+// if/else 172; the lead's zoom/scope block alone (positive flags, retail's second zoom test before the tail-merged overlay
+// call) 368 (2193 B), with the clear test as one direct condition 364. Body unchanged.
+// The BLOCKED-BY 0xb6760 lines above are superseded by the match below.
+// MATCH (11-27, #1605; reduced image with 0x165dc1, 0x166561, 0x11eed0 and 0xb6760, then the full image). The form is
+// M3 lane 8 r232's lead (the active preset, the callback as `== 0 ? right : left`, the channel byte in a long local, the
+// zoom logic in retail's positive sense with the play per arm under `else if (zoomed)`) with GA16's `animation` pointer
+// for three animation-state calls and one field read, `should_clear` and `current_set`, completed by M3 lane 3 r313's
+// `inline` on 0xb6760's definition (retail's callers keep nothing in ECX/EDX across that call). With that `inline`,
+// 0x106790 gains its match too (61 on main); 0x1cd070 needs the form noted there.
 // @retail 0x166d75
 void __stdcall function_166d75(long user_index)
 {
@@ -2266,49 +2327,59 @@ void __stdcall function_166d75(long user_index)
 			{
 				weapon->unknownf2--;
 			}
-			active = user->unit_index != NONE && weapon->weapon_index != NONE &&
-				!function_155760(user_index) && function_0b6780((s_index_triple *)&weapon->animation);
+			active = false;
+			if (user->unit_index != NONE && weapon->weapon_index != NONE)
+			{
+				active = !function_155760(user_index) && function_0b6780((s_index_triple *)&weapon->animation);
+			}
 			first_person_weapon_set_active(user_index, field_x11c898, active);
 
 			if (weapon->weapon_index != NONE)
 			{
+				s_animation_state *animation = &weapon->animation;
 				s_166d75_weapon_object *weapon_object = (s_166d75_weapon_object *)first_person_object_get(weapon->weapon_index);
 				byte *orientations = first_person_orientations + (field_x11c898 + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) * 0x1000;
-				animation_event_callback callback = field_x11c898 ? (animation_event_callback)first_person_weapon_sound_event_left :
-					(animation_event_callback)first_person_weapon_sound_event_right;
+				animation_event_callback callback = field_x11c898 == 0 ? (animation_event_callback)first_person_weapon_sound_event_right :
+					(animation_event_callback)first_person_weapon_sound_event_left;
 				real zoom;
-				bool no_zoom;
-				bool no_scope;
+				bool zoomed;
+				bool scoped;
 				c_animation_channel *channel;
 
-				if (weapon->animation.update(callback, user_index, weapon->orientation_count,
-					(s_blend_orientation *)(orientations + 0x800), (s_blend_orientation const *)orientations) &&
-					(weapon->animation.channels[0].unknown11 & 0xa))
+				if (animation->update(callback, user_index, weapon->orientation_count,
+					(s_blend_orientation *)(orientations + 0x800), (s_blend_orientation const *)orientations))
 				{
-					first_person_weapon_animation_finished(user_index, field_x11c898);
+					long channel_byte = animation->channels[0].unknown11;
+
+					if ((channel_byte & 2) || (channel_byte & 8))
+					{
+						first_person_weapon_animation_finished(user_index, field_x11c898);
+					}
 				}
 				zoom = magnitude3d(&unit->aiming_velocity);
-				no_zoom = !(zoom > 0.1f);
-				no_scope = no_zoom || !function_c8a10(user->unit_index);
+				zoomed = zoom > 0.1f;
+				scoped = zoomed && function_c8a10(user->unit_index);
 				if (function_d03b0(user->unit_index))
 				{
-					no_zoom = true;
-					no_scope = true;
+					zoomed = false;
+					scoped = false;
 				}
-				if (!no_scope)
+				if (scoped)
 				{
-					c_type_709360 animation_id = weapon->animation.overlay_get(0x60000d8);
+					c_type_709360 animation_id = animation->overlay_get(0x60000d8);
 
 					if (animation_id.index == NONE)
 					{
-						no_scope = true;
+						scoped = false;
 					}
 				}
 				if (function_0b6760((s_index_pair *)&weapon->channel98))
 				{
-					if (!no_zoom)
+					bool should_clear;
+
+					if (zoomed)
 					{
-						if (no_scope)
+						if (!scoped)
 						{
 							weapon->channel98.rate = PIN(zoom, 0.5f, 1.0f);
 						}
@@ -2317,39 +2388,42 @@ void __stdcall function_166d75(long user_index)
 							weapon->channel98.rate = 1.0f;
 						}
 					}
-					else if (!no_scope)
+					else if (scoped)
 					{
 						weapon->channel98.rate = 1.0f;
 					}
-					weapon->animation.channel_update(&weapon->channel98, NULL, 0);
-					if (no_zoom && no_scope ||
-						!no_scope && weapon->channel98.unknown08 != 0x60000d8 ||
-						!no_zoom && no_scope && weapon->channel98.unknown08 == 0x60000d8)
+					animation->channel_update(&weapon->channel98, NULL, 0);
+					if (!zoomed && !scoped)
+					{
+						should_clear = true;
+					}
+					else
+					{
+						long current_set = weapon->channel98.unknown08;
+
+						should_clear = scoped && current_set != 0x60000d8 || !scoped && current_set == 0x60000d8;
+					}
+					if (should_clear)
 					{
 						weapon->channel98.clear();
-						if (no_zoom && no_scope && weapon->animation.animation_name == 0x400000c)
+						if (!zoomed && !scoped && weapon->animation.animation_name == 0x400000c)
 						{
 							first_person_weapon_save_orientations(user_index, field_x11c898, 0.267f);
 						}
 					}
 				}
-				if ((!no_zoom || !no_scope) && !function_0b6760((s_index_pair *)&weapon->channel98))
+				if ((zoomed || scoped) && !function_0b6760((s_index_pair *)&weapon->channel98))
 				{
-					long set;
-					dword channel_flags;
-
-					if (!no_scope)
+					if (scoped)
 					{
-						channel_flags = 0x3f;
-						set = 0x60000d8;
+						weapon->animation.overlay_play_for_class(&weapon->channel98, 0x3f, mode, 0x7000101, 0x60000d8);
+						first_person_weapon_save_orientations(user_index, field_x11c898, 0.1335f);
 					}
-					else
+					else if (zoomed)
 					{
-						channel_flags = 0x803f;
-						set = 0x6000060;
+						weapon->animation.overlay_play_for_class(&weapon->channel98, 0x803f, mode, 0x7000101, 0x6000060);
+						first_person_weapon_save_orientations(user_index, field_x11c898, 0.1335f);
 					}
-					weapon->animation.overlay_play_for_class(&weapon->channel98, channel_flags, mode, 0x7000101, set);
-					first_person_weapon_save_orientations(user_index, field_x11c898, 0.1335f);
 				}
 				channel = &weapon->channelb8;
 				if (function_0b6760((s_index_pair *)channel))
