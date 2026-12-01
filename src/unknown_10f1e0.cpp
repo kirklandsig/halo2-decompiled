@@ -770,6 +770,15 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // `if (!alternate)` 5 (the branch sense flips; the back edge still reloads the table first); `found` initialised false
 // in the loop 2; both markers declared inside the pair-name test's block 2; the target marker declared inside the
 // visited test 2; the entry tests as an early `return` ahead of the body 2 (the 2s the same code). Body unchanged.
+// M3 lane 1 r188 (fast screen with 0x113ba0, 0x113c60, which stay matched; control 2). The second lookup's name as a
+// 64-bit read of the iterator's b field truncated back to long (the form that matched 0xbd090's lookup index): with
+// the tests reading the field and no local 42 (545 B), with the test local kept 42 (the read joins the tested value
+// and is held across the first query, as the plain direct read is), as the re-read's right side 2, as the test
+// local's initialiser 2 (both the same code); the first query's source name as such a read of the a field 6.
+// Allocator view re-read: the iterator's pick of EBP splits the NONE constant, the state and the object index in
+// that order; the NONE piece takes the one low free number (10, the alternate flag's) and the state's piece the
+// unused 26, above the table's 24. The state's piece would need that low number: one piece fewer ahead of it (no
+// NONE piece for the entry tests) or a second low number freed together with the alternate flag's.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
