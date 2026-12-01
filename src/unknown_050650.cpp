@@ -1223,6 +1223,11 @@ struct s_collision_result_buffer_1697c0
 // collision result (a header field at +4) 295 (1439 B, first +0x2); `result` declared last, after the pitch axis 266;
 // the header normalize3d at the success and fallback normalizations only 239 (same code); the rotation wrapper passing
 // the float overloads of sine and cosine 242 (0x297d30 145). Body unchanged.
+// M3 lane 4 r281 (fast screen with 0x297d30 (23), 0x297660, 0x297a50, 0x2980d0 and 0x24590 (MATCH unless noted);
+// control 239): the ten attempts as a do/while with the counter declared ahead 585 (1178 B; 0x297660 4); both draws
+// through a two-use file-local inline taking the bounds 239 (same code); the candidate copied from the forward vector
+// ahead of the two draws 278; the candidate copied member by member i, j, k on the 239 body 295 (1431 B). No game
+// callee under this function is built outside link-time code generation. Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
