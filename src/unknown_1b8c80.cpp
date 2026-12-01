@@ -1090,6 +1090,11 @@ extern "C" void _ReadWriteBarrier(void);
 // through an integer round trip of the slot 6 and a const reference to the state declared after the barrier 6 (same
 // code); the flags arm's point copied ahead of its 0x420/0x41c stores 40 (207 B); no barrier, actor first, the busy
 // field in a named long and the slot joined to the busy test 50 (212 B). Body unchanged.
+// Typed slot data block 29. Selecting the optional point directly or from the data block 39/25,
+// returning it from a reader 39, filling an output pointer on success 6. Installing the point
+// before the fallback tests through the slot/tail 106/104, forced inline 6/29. An idle writer
+// taking the optional point 160, without the barrier 156, forced inline 39. Keeping the idle
+// test in the slot operation 198, forced inline 39. At 6 the slot still loads after the branch.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

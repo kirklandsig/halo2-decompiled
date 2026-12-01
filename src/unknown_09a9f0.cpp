@@ -1278,6 +1278,13 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // expressions apart without the movzx): signed 42 with the second store and 77 (160 B) without, unsigned 42 and 77 (the
 // wide mask folds to the plain one and is shared); a 64-bit `% 0x10000` with the store 90 (195 B, real code); the index
 // through a short widened again with the store 8 (same code). Body and 0xbb780 unchanged.
+// Creating and publishing before validation 75, returning a validated handle 75, returning
+// validity with the handle in the entity or a separate output 75/75. Creating and attaching
+// together 143, forced inline 75. Publishing and attaching the returned handle 75, returning
+// the validated header 75, filtering the virtual result before attachment 75, validating
+// through the published field 67. Publishing through a handle output and returning validity,
+// the accepted handle, or corrected-field validity 71/75/71, validating the raw result into
+// the output 71. The 176-byte forms still save EBP across both virtual calls.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

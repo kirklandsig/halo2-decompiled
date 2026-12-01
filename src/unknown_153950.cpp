@@ -653,6 +653,10 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // its workspace and scaling into the slot 299, copying the normalized slot vector before rotating 86,
 // and publishing after scaling 275. With a constructed heading the same four forms scored 318, 304,
 // 231 and 334. The in-place rotation still differs only in the load and multiply for the i projection.
+// Shared horizontal flatten/normalize operation 14, shared unit-length predicate 60, both 68.
+// Returning horizontal directions by value 356, writing through an output parameter with the
+// view in place 14 or separate 283, consuming returned pointers 395, returning validity 314.
+// The in-place and output forms retain the reversed i product and change the unit-test loads.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
