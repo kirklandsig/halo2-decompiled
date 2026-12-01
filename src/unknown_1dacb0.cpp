@@ -1871,6 +1871,9 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // 963, the candidate initialised by that ternary 963; the search as a while loop testing the result and then the
 // iterate call's result 812 (same code); the default path as an early `return result;` with the block unindented 828
 // (2807 B); the named-animation pointer to const 812 (same code). The twin stayed 812 in each. Body unchanged.
+// Deferred rejected record on iterator exhaustion. Default candidate, conditional candidate, direct hit,
+// three-way name test, with result- and entry-tested traversal: 1030/1086/1046/1035/1078/1109/1053/1077. The
+// class/NONE registers and the candidate and resolved-mode homes differ.
 // M3 lane 4 r281, HELD LEAD (held as a patch, this body unchanged): with the sorted-array search 0x1dd560
 // (src/sorted_array.cpp) built with link-time code generation (/GL- dropped, its result in a local of its own, the
 // search still matching) this function is 354 in the fast, plain and full checks, since it is then compiled knowing
@@ -2659,6 +2662,9 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 // entries, then the three keys) 812 (same code); the animation id declared ahead of the loop and reset each
 // pass 947 (2837 B); the id picked by a ternary straight into the result 963; the id declared after the lookup call
 // 1011 (2837 B); the entry pointer declared at its iterate call inside the loop 812 (same code). Body unchanged.
+// Deferred rejected graph on iterator exhaustion. Default candidate, conditional candidate, direct hit,
+// three-way name test, with result- and entry-tested traversal: 1029/1058/1020/1020/1059/1103/1051/1051. The
+// class/NONE registers and the candidate and resolved-mode homes differ.
 // M3 lane 4 r281, HELD LEAD (held as a patch, this body unchanged): with the sorted-array search 0x1dd560
 // (src/sorted_array.cpp) built with link-time code generation (/GL- dropped, its result in a local of its own, the
 // search still matching) this function is 354 in the fast, plain and full checks, since it is then compiled knowing
