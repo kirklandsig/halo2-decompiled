@@ -1981,6 +1981,8 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // sign applied by a ternary 273 (1200 B). Diagnostic, restored: the held `inline` on 0x210d10's definition re-measured
 // on this body 236 at 1158 B (aligned 128/67, first difference +0xd7; 0x210690/0x210770/0x210d10/0x29a190 still MATCH,
 // 0x299460 726 at 3349 B, 0x1fe620 373). Body unchanged.
+// The radius still loads into XMM4. Projecting the origin and adjusted center to two points, then subtracting by the point helper / by coordinate:
+// together 313/313, origin at basis setup 305/305, after type selection 262/262, between side scaling and center addition 309/309.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

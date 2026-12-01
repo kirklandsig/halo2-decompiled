@@ -1168,6 +1168,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // tested at the bottom where retail tests it at the head, and memcpy expands inline (retail calls the library); that
 // with memmove 278 (746 B: the count moves to a register again); with `indices[hull_count++] = current;` 213. Body
 // unchanged.
+// AC671: keeping the closure origin after departure as a pointer 284 or index 247; the index gives the 0x14 frame
+// and 784 bytes, but the register assignments differ at +0xe. A pointer to the winning candidate 239; the current
+// index selecting the winner with a fixed incoming point 191; updating the outgoing heading when a candidate wins
+// 228; tracking the minimum by point address 213; maintaining both angular tie bounds 253; holding the initial
+// point for both geometric closure checks 258. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
