@@ -1375,6 +1375,9 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // gives 309); that with the hit copied y, x, z and published by aggregate assignment 364 (1275 B). On main's body the
 // material read through a copy of the shape-material helper of src/unknown_182020.cpp (its output local scoped in the
 // helper) 238 (frame still 0x40: the one-object origin keeps the cells packed). Body unchanged.
+// Capturing the origin as xy, yz or xz plus its remaining coordinate gave 312/310/311. Loading the yz pair z first
+// gave 310. The hit as xy or yz plus its remaining coordinate gave 322/322. Using yz for both captures, or z-first
+// origin yz with xy for the hit, gave 360/360.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

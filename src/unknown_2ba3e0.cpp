@@ -297,6 +297,19 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
 // cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
 // Body unchanged.
+// Phase offset before wind sample or cell selection, raw phase property at those points, offset between ticks or
+// duration and the product, curve input accumulated in the same two orders: 46/60/46/46/46/46/56/56. The clock
+// operands still fold and the wind products differ.
+// M3 lane GB r40 (22 fast trials with 0x2b8da0 and 0x2ba3a0 MATCH throughout; control 46 at 664/664 B, +0xc9, al=40,
+// mk=15; body unchanged): a constructor-initialised `(long ticks, real rate)` pair (or with a `.sec()` method, or fed
+// by `function_146650()`) unfolds both clock loads verbatim without reference-bound locals, scoring 10 (665 B, mk=6) on
+// main's tail and 7 (665 B, al=25, mk=2: only the i row differs) with `vector3f_scale` + `vector3f_add` (NOT kept:
+// wrapper struct without a byte match); inline 8-byte struct return 224 (733 B); `memcpy` of ticks/rate 49 (669 B);
+// template non-const lvalue-ref multiply on fields 47; const/non-const pointer helper on local ticks/rate 46/46;
+// `function_146650()` + local rate into by-value ref-bound helper 44 (rate unfolds, ticks fold). On the 7 form: vector
+// by-value return 262 (765 B), wind by-value arg 232 (737 B), `real wind[3]` 7, plain non-union struct wind 7 (also via
+// `&wind.i` 7), inline wind-sampling wrapper returning `&wind` 7, `&wind.n[0]` 7, early unused `real const &` to
+// `wind.i` 29 (664 B, flips velocity.i add) and used in `delta.i` 7, inline `amount * properties_values[0]` 7.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {

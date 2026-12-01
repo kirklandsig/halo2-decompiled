@@ -5104,6 +5104,18 @@ struct s_weapon_projectile_creation
 // (same code). Frame reading: retail packs the synchronized point directly below the creation block and the clipped
 // point directly above it, so its clipped point carries 3 weighted references (density between the damage block's 220
 // and the creation block's 306) where ours carries 4 (333). All restored.
+// M3 lane 11 r188 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930 and 0x293130, all MATCH unless said; control
+// 1121, aligned 770, 508 with registers, stack offsets and jump targets masked; body unchanged). Lane 8 r200's saved
+// lead rebuilt on today's file 1039 (5212 B, frame 0x1e9c, masked 463). The zero register is the same case as
+// 0x263810's seat maxima in src/unknown_265cb0.cpp: retail does not carry a float register across one call (here
+// 0xb7930, there 0xc8f60) although another retail caller of that function does (0x293130, 0x274470). Measured on the
+// lead: `inline` on 0xb7930's one definition 1147 (5168 B) with the masked count down from 463 to 215, the zero then
+// set after the 0xb7930 call as retail has it, but 0x293130 drops to 161; the same on main's body 1157 (5176 B,
+// masked 436, 0x293130 161). Inert on the lead (1039, the same code): 0xb7930 through a file-local `__forceinline`
+// forwarding wrapper; an `inline` declaration of 0xb7930 in this file only. Retail holds byte-identical functions
+// at different addresses (0x202370 and 0x2024c0, 169 bytes each, and nine other groups), so its link did not fold
+// identical functions and the call is not to a folded twin.
+// BLOCKED-BY 0xb7930: this call needs the callee's register use unknown here while 0x293130 keeps it known.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

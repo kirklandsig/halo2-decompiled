@@ -1221,6 +1221,24 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // uses with no local 832 (same code); the body under `if (function_12de70(...))` with one `return true` 850 (3504 B).
 // Retail's latch keeps both element offsets and the down counter in memory, pushes only ESI, EDI and EBP, and never
 // writes EBX: the state arrives there and stays for the whole function.
+// M3 lane 12 r208 (one-file link-time builds searching for the smallest inlining threshold that expands the 0x38390
+// call here, without the ballast, which pins the link's threshold; then fast screens with 0x38390, 0x36b50, 0x391f0,
+// 0x27aa0 and 0x22bbca). The call's cost is 56 in a small link (the palette call of 0x15b10 reads 72 there and 92 in
+// the full image, so this one sits under the build's 81 and is expanded) and no call-site or callee form moves it: all
+// fifteen draws through the file's float helpers 56, those helpers plain `inline` 56 (no inline budget runs out); the
+// body under `if (function_12de70(...))` 56; the volume loop with the test nested under `if (!inside)` and no break,
+// with `!inside` in the loop condition (either side), as `inside = inside || ...`, as an assignment with a separate
+// break test, or with a leading `if (inside) break` 56 each; a second caller of 0x38390 56; 0x38390 in another source
+// file of the same options 56; 0x38390 written with the existing point-difference, squared-length and plane-distance
+// helpers 57 (56 with the plane helper alone). LEAD, HELD as a patch (a body moved for its file's inline level, kept
+// only with a byte match of this function): 0x38390 moved alone into src/unknown_01cf50.cpp, the /Ob1 file that
+// already holds its address neighbours 0x37a60 and 0x36880. It still matches there, stays a call here as in retail
+// (retail's `call 0x38390` at 0x38ec8 with the vertex in ESI and the volume in ECX, in a loop two deep, is the
+// evidence for that inline level), the state arrives in EBX and this function returns `ret 4`: 985 at 3321 B (aligned
+// 408), 0x391f0 still MATCH, 0x36b50 258 -> 286. On that base: the float helpers at all fifteen draws 980 (3341 B,
+// aligned 365); plus the body under the geometry test 956 (3353 B, aligned 362); plus the player divisor as the
+// matched 0x391f0 writes it 916 (3369 B, aligned 352; the held patch); plus the plain `j < start + count` loop 923
+// (aligned 367); plus the volume scan reading g_4e0348 directly 927 (3402 B, aligned 383). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
