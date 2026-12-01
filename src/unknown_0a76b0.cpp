@@ -4292,7 +4292,7 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 
 /* the pose sat down from finished: the unit leaps to the kept point on a
    ballistic arc */

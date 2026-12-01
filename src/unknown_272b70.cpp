@@ -1011,6 +1011,10 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // here g_4f55f0 is hoisted into EDI for the loop and the product is recomputed from the shared mask; retail's
 // 0x12ce00 shows the same missed CSE (the block index masked twice) in a loop whose pool globals are hoisted. Body
 // unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x274f30 and 0x2a55a0; control 47): the erase helper's swarm handle named
+// once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
+// helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
+// 47s the same code). Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
