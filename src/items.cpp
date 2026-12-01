@@ -1667,7 +1667,7 @@ bool __stdcall function_168f40(long, s_vehicle_ray const *, long, long);
 bool function_109a00(long, vector3f *, bool, vector3f *);
 bool function_181db0(long, vector3f *);
 void function_b7740(long, vector3f const *, vector3f const *, bool);
-void function_1c4b00(long, void *, void *, long);
+void function_1c4b00(long, void *, void *, bool);
 transform4x3f *function_b8bd0(long, short);
 
 static __forceinline real item_dot(vector3f const &a, vector3f const &b)

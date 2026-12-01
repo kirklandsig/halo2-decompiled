@@ -3153,7 +3153,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 void __stdcall function_1ca9f0(long object_index, long unknown);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
 bool function_b9d20(long object_index);
