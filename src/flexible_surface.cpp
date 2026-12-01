@@ -1087,6 +1087,12 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // the 4-byte frame gap); on it: one seed pointer for the three draws 149; the rate converted with an explicit cast 125
 // (same code); the gust and the direction as one two-member record global 125 (same code); the rotation's axis taken
 // from the draw's returned pointer 125 (same code). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x118140, 0x117c80 and 0x1462e0, all MATCH; control 130). Forms: the rotation's sine
+// and cosine as sinf/cosf 132; both table draws through random_unit_vector re-measured 125 (888 B); on it: the fraction
+// drawn ahead of the time product 198 (885 B), the sine and cosine named ahead of the axis draw 152 (880 B), the
+// magnitude test written `fabs(...) >= 0.0001f` 174 (890 B), the angle written oscillation first 125 (same code). A
+// forced-ranking search over 40 spill, pick and priority decisions gives 128 at best, every result keeping the 4-byte
+// frame gap. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

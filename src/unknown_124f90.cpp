@@ -1983,6 +1983,15 @@ long function_2197f0(real gain);
 // the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
 // its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
 // sum written interpolation first 100 (688 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: retail's arm-1
+// colours need a value for the fade-out time that outranks the inverse (retail: product XMM0, fade-out XMM1, inverse
+// XMM2, elapsed XMM3, 1.0 XMM4); here the fade-out time has no candidate past the window test, and as a local it ranks
+// 24 against the inverse's 60, elapsed's 41 and the 1.0's 36, so it takes XMM4. Forms: the product in retail's
+// operand order `(elapsed - hold) * inverse * fade_out` 87 (reassociated to the fade-out time first, same score); a
+// fade-out local for both window tests and the product 92 (the product then multiplies inverse before the fade-out
+// time as retail does, colours still off); on it the product in retail's order 92, the time written product first
+// `... * fade_out + (ambience - elapsed)` 92, the inverse formed ahead of the window test 181 (633 B). A forced-ranking
+// search over 40 single priority and pick decisions on the fade-out local form finds nothing below 92. Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {

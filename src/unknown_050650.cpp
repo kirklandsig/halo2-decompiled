@@ -1218,6 +1218,11 @@ struct s_collision_result_buffer_1697c0
 // test as `<= 0.f` 219 (not closer: comiss/jb for retail's equality test, the prologue reorders, first difference
 // +0x6); the fallback copying the best direction out and normalising the output in place, re-measured, 344 (1396 B,
 // 0x297660 4). Body unchanged.
+// M3 lane 16 r208 (fast screen with 0x297d30 (23) and 0x297660 (MATCH); control 239): both draws passing the file and
+// line (as other callers of the random range do) 239 (same code); the hit fraction read as a typed member of the shared
+// collision result (a header field at +4) 295 (1439 B, first +0x2); `result` declared last, after the pitch axis 266;
+// the header normalize3d at the success and fallback normalizations only 239 (same code); the rotation wrapper passing
+// the float overloads of sine and cosine 242 (0x297d30 145). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2540,6 +2545,15 @@ struct s_actor_looking_structure_view
 // in-place rotation spelled as the Halo CE rotate-about-axis routine (projection from `dot3f(axis, vector)`, cross terms
 // axis-first, rows cosine-first) 144 (925 B; 0x296e60 239 -> 249), the same with the dot written out 23 (same code).
 // Restored.
+// M3 lane 2 r170 (fast screen with 0x296e60, 0x297660, 0x2980d0 and 0x24590; control 23). Rank reading of the rotation's
+// dot: the three candidate reads (through the loop's walking pointer) share one rank and the three up-axis reads take
+// three others, so every product puts the candidate first; retail's axis-j-first product needs the axis j to rank
+// above the candidate and the candidate's k above the axis j. Forms: the candidate through a named `vector3f *`
+// pointer for the copy, the rotation, the trace and the score 139 (first +0x53); the fraction initialised ahead of the
+// candidate copy 23 (same code); the clamp as an if with `score *= fraction` 141; the candidate array declared at the
+// function's top 23 and the trace record there 23 (same code each). Diagnostics: K unused initialised longs at the
+// top, ahead of the candidate array or at the loop-body top give 33 for K = 1 and 23 for K = 2 to 8 at all three
+// places, so these ranks do not follow the source symbol count. Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

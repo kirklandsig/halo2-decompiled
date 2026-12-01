@@ -945,6 +945,24 @@ s_1a8a10 g_4453c0[] =
 // order 32, with each of the 24 orders of the four value stores 31, with the left sum declared first and assigned after
 // 31, in retail's term orders 31, with the left sum reading the actor's i 115 (548 B). A forced-ranking search (30
 // allocator decisions, then 30 scheduler decisions) on the forward-first form found nothing below 31. Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x1a8c30, MATCH; control 17). Rank reading: in the left sum the negated product ranks
+// on a higher level than the i * y product (its `0 - j` operand is a computed node), so it is always the accumulator;
+// retail's i * y accumulator needs the negation to be a leaf. Forms: the forward sum first with the left sum reading
+// the actor's i and j in place 115 (548 B: i loaded twice); the negated j as a named real declared ahead of the copy 17
+// (same code: substituted); a perpendicular vector local (`left.i = 0 - j`, `left.j = copy.i`) with the copy's j
+// assigned after the left sum 29 (the left sum's accumulator and the second j load become retail's, but two more
+// temporaries colour ahead of the zero, which then takes XMM2, and the copy goes to the left product). A screen of 112
+// combinations (the left sum in place, reversed, or through that perpendicular local with i or j set first; its i from
+// the copy or the actor; the forward sum i first or j first; the copy's j before or after the left sum, the forward sum
+// before the left sum, the left sum ahead of the copy; the main or identifier, index, score initialisation order): best
+// 15 (the listed initialisation order), the perpendicular forms 29 to 39, the left sum ahead of the copy 85 to 91.
+// Lead: copy's i, then the perpendicular local (negation first), then the copy's j, the forward sum, the left sum, with
+// the identifier, index, score order, 27: retail's whole float block (the copy of i goes to the forward product, the
+// loaded i is the left accumulator, j is loaded once and read again by the negation), but the loaded i (cost 12 in a
+// block of nine) colours ahead of the zero constant (94), so i takes XMM0, the negation XMM1 and the zero XMM2 where
+// retail has XMM2, XMM0, XMM1; one reference fewer on i would put it under the zero. On that lead (22 forms): the four
+// stores in five orders, the negations from the locals or read back from the array, the sums written straight into the
+// array: best 24 (stores [2], [0], [3], [1]), the zero still third. Body unchanged.
 // @retail 0x1a8a10
 bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {

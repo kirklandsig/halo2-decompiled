@@ -455,6 +455,10 @@ void function_254200(void)
 // the parameter in place of the point copy 111 (1113 B); the size parameter doubled in place (no size local) 19; the
 // colour helper's products declared red, green, blue 9; the depth as a `real const` named just ahead of the primitive
 // start 4; the colour call written with its three products as arguments 4 (both the same code). All restored.
+// M3 lane 3 r329 (H2M_FAST with 0x254200 MATCH and 0x2548f0 2; control 4): the two dimension locals declared `long
+// const` 4; the colour helper taking the colour by `color3f const &` 4; the bitmap lookup helper declared plain
+// `inline` 4 (the three the same code); the colour helper declared plain `inline` 339 (985 B: it stays a call); the
+// point copy direct-initialised 4 (same code). All restored.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
