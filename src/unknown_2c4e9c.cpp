@@ -3496,6 +3496,25 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // loop's first clause 30; a `const` pointer to the current preferences block for the guard and the loop compare 30;
 // the id from a file-scope inline accessor called at the guard and in the loop compare (no local) 30; the hit kept
 // in a found flag with the selection after the loop 30 (all the same direct EBX load). All restored.
+// M3 lane 5 r266 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30). The other reader of the
+// field (0x19a864, matched) has two real definitions of its id and loads straight into ESI, and the compare-then-copy
+// shape of 0x11a570's family comes from an id that a call redefines inside its loop, so neither names a source form
+// for this head. Forms: the id started from the first read and read again from the field under a test of the list's
+// pool, no else (`if (!data) map_id = field;`), guard on the first read 33 (85 B) and on the id 33 (the pool test
+// stays: only an if/else of equal copies is dropped); the id read again from the field when the first read is NONE,
+// guard on the id 33 (85 B: the field into EAX and copied to EBX as retail, but the copy ahead of the compare, both
+// tests on EBX and NONE cached in ECX); the same second read with the guard on the first read 30 (the dead arm goes
+// early, the direct EBX load); the two adjacent preference fields copied by value as a two-long record with the id its
+// first member, guard on the id 37 (88 B: the id still straight into EBX, the other member copied to the frame), guard
+// on the record's member 37, the record returned by value from a file-local inline 37 (the three the same code). The
+// id through a 64-bit value truncated back: one truncation, at the declaration or from a first local that the guard
+// reads, signed or unsigned, or a 64-bit read of the field for the walk's id beside a plain read for the guard, 30 each
+// (five spellings, the direct EBX load: a single truncation folds at once); a signed 64-bit local truncated at the guard
+// and again for the walk 31 (85 B: the field into EAX, `cdq`, a copy to EBX, the high half stored), with no id local 31;
+// the unsigned local 12 (84 B, not kept: the id straight into EBX, the zero high half stored), with no id local 12; the
+// id itself 64-bit 55 (99 B; 0x2c9a58 8). Diagnostic (equal arms, the held form's shape on another test): the two
+// definitions selected by the list's pool pointer 4 at 81 B (retail's head, but the pool is then loaded into ECX ahead
+// of the branch and kept for the iterator's store). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

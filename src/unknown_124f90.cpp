@@ -4316,6 +4316,19 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // the advance at its end and `case 1` jumping to a label ahead of it 78, with `default: break;` 78; ND with an empty
 // statement ahead of case 1's `continue` 78; ND with `default: break;` written first 78 (the four the ND code). Body
 // unchanged.
+// M3 lane 3 r330 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH unless said; control 8;
+// ND = no default label, re-measured 78, index 59 against voice 60). Ledger re-read: the index wins from 60 up to 71
+// (at 72 it ties the voice index and takes EDI). On main the pool's five reload blocks are the callback block, the
+// stop-7 block, case 0's tail, one pad for the three callback-test exits and one pad shared by the waiting test's
+// exit and the mode dispatch's exit; on ND the `dec` test's two exits each get their own pad, which is where the
+// index's ten points go. Diagnostics (reverted at once): a file-scope pointer to the sound-system global (address
+// taken) ND 88 (561 B), main 10; to the pool global ND 78, main 8 (0x126df0 lost, 40); to the voice-array global ND
+// 78, main 8; a reader of the sound-system global in a natively built file changes nothing: retail's latch reload is
+// not an aliasing effect. Forms on ND: the loop test written `NONE != sound_index` 78; the first datum in a second
+// local copied into the index 78; the index declared NONE and assigned in the for's init 78, or by a separate
+// statement 78 (the four the ND code); the first absolute index tested before the datum is formed (`if (first !=
+// NONE) index = datum`) 170, with the datum in a named local 170 (the datum is computed straight into the index,
+// which outranks the voice index); that guard on main 165. Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
