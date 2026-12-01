@@ -1204,6 +1204,9 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // Forms: the two direction flags declared bare and set by `straight = aligned = true;` 720; the entry dot `real const`
 // 718; the unit's location copied with memcpy 718; the unit's object named in a block for the location copy 718 (the
 // three the same code); the self-unit pointer as one ternary 887. All restored.
+// First marker permission from its input bit or dot first, strict threshold in request or marker mask, both
+// thresholds in request or marker mask, post-setup clearing or collecting: 928/878/931/782/777/918/955/947. The
+// no-actor setup and the order of the loop-head loads still differ.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -1121,6 +1121,9 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // from its two members 509 (3512 B), the facing's 501 (3515 B); the perpendicular as a unary negation 462 (same code);
 // the turn factor's cap as `MIN(local_20, local_27)` 463; the translated target computed inside the side-select arm
 // that reads it 770 (3445 B, first difference +0x4e).
+// Turn rejection throughout. Combined or split facing gate, conditional inversion or side comparison, then the
+// same forms with opposite-side selection: 463/686/662/515/480/686/663/515. The position and path-output homes
+// and the normalized input squares still differ.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

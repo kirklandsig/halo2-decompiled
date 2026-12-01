@@ -297,6 +297,9 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
 // cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
 // Body unchanged.
+// Phase offset before wind sample or cell selection, raw phase property at those points, offset between ticks or
+// duration and the product, curve input accumulated in the same two orders: 46/60/46/46/46/46/56/56. The clock
+// operands still fold and the wind products differ.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
