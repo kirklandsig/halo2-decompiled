@@ -3354,6 +3354,10 @@ real function_2683f0(long actor_index, long node_index, short type)
 // started NULL at the loop top 365; that plus the found slot in a long local 372; the relative difference ahead of the
 // velocity copy 253; the distance test right after the direction normalize 172; the reference query after the two
 // vectors 283 (2898 B). Body unchanged.
+// P674: Gate the unit handle on the player result, by conditional value or guarded assignment
+// 158/158. Gate the datum pointer instead, testing its unit directly or selecting the handle
+// 363/363. With the existing player getter the four forms score 838/838/833/833 and reserve
+// 0x84 instead of 0x80. The two scans, contact-head addressing and later direction reloads remain.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
