@@ -970,6 +970,11 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_22` outer decl, separate `local_11b` 249 each (same code); `cos` inside arms 255; `fy` local 240; `local_15.y`
 // first 258 (mk 40); `local_15 = local_1; -=` 279; far `double` trig 176 (1726 B, mk 42). Only 3 tiny masked diffs remain
 // on the 166/249 leads (`arg_3->y * cos` operand sides, 2nd normalize + tangent dot `y` rank, 1 `fxch` in far y row).
+// Stepping the ordinal after the fixed pair, tangent pair or both scored 354/410/440.
+// Reserving both pairs before emission scored 434. With a signed word ordinal, stepping
+// after or reserving before scored 368/458. Writing the fixed pair through its first table
+// entry scored 404, or 415 with a word ordinal and paired tangent emission. None recovered
+// the unity register at entry while preserving both the byte extent and the caller.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
