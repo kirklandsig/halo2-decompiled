@@ -1167,6 +1167,43 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
 // statements (named `t = 1.0f - cosine`, `tij = (t * axis->i) * axis->j`, a shared `tk = t * axis->k`), over three
 // places for axis, scalar or vector squares, two tail orders and two places for t: 91-92 at 845 B, without the
 // shared tk 163-165 (851 B); a named t is computed early and takes another register.
+// M3 lane 14 r167 (H2M_FAST with 0x3bf00 and 0x4d640 MATCH; control 84). Lane 15 r149's 18 form rebuilt 18. LEAD,
+// match-only, 6 at 845 B without unused locals or redundant pairs: on the 18 form the angle's offset named (`real offset
+// = ...0x8c`) and the angle split into a named heading (`double heading = atan2(...); double angle = heading +
+// offset;`) 14 (these two named parts stand in for lane 16's four unused longs), plus the three shared products grouped
+// as 0x1544e0 groups its own (`((1.0f - cosine) * axis->i) * axis->j`, likewise xz and zy) 6; the residual is lane 16's
+// two schedule spots (the cosine reload ahead of the x87 sine product; up.j's subtract ahead of the left.k store).
+// Grid on the 18 form (named offset / heading split / trig pair / parameter alias, 16 forms): offset+split 14, alias
+// alone 18, the rest 51-186. On the 14 form: the same grouping on the three diagonal terms 115, on both sets 14; two
+// redundant pairs in any matrix-block expression 6, one 14, three 115 (diagnostic). On the 6 form: scalar squares 6
+// (same code); position as three statements 6; left.k stored first 7, with three position statements 7; the i sine
+// product last 185, written sine-first 6; the sine products ahead of the squares 126 (809 B); forward.i ahead of the
+// sine products 38; cosine computed first 22; a named `inverse` after the cosine 115, after the axis 115, after the
+// squares 85, after the sine products 164, after forward.i 166; permuter on the 6 form (1200 s, 136 tries) none below
+// 6. Restored (each form is match-only: the versine is still written at each use).
+// M3 lane 6 r262 (fast screen with 0x3bf00 and 0x4d640 MATCH; control 84). Lane 14 r167's 6 form rebuilt 6. A forced-ranking
+// search on it: one scheduler height (up.j's subtract one higher, or the left.k store chain one lower) gives 3; the other
+// spot is the cosine reload, ready only three cycles after the x87 cosine store, against the x87 sine product's load,
+// ready one cycle after it; a two-level search over 59 height pairs found nothing below 6. On the 6 form: left.k written
+// `sine_axis.i + zy` 6 (same code); left.k stored ahead of up.j with the position as three statements z, y, x 7; the
+// position as three statements x, y, z 6 (same code); a named versine in the three shared products 115 (849 B); zy
+// computed ahead of the up.k store 18. Restored (the 6 form is match-only). A second search over 32 height and ready
+// decisions on the cosine reload, the x87 product's loads and the cosine store left 6 (the first spot is not one decision).
+// M3 lane 5 r265 (fast screen with 0x3bf00 and 0x4d640 MATCH). Lane 14 r167's 6 form rebuilt 6. Scheduler reading of
+// its two spots: up.j's subtract (height 2 plus 1 successor) loses to the left.k store (3 plus 1), whose chain runs
+// through the zero to the first position store, the last code-generation tuple of the 81-tuple region; with that
+// store outside the region the tie would go to the subtract (lower index) as in retail. The cosine reload is ready two
+// cycles after the x87 sine load. On the 6 form: the cosine bound to a const reference for the forward.i diagonal 8;
+// the cosine bound to a reference 8 (the reload one cycle earlier, still behind the x87 load); the sine bound to a
+// reference 8; the heading as a real 55; the angle as a real 165 (849 B); the offset or the heading cast to double 6
+// (same code); the position zeroed right after the scale 186, ahead of the zy product 28; coalescing copies (a second
+// sine, angle, axis pointer or zero) 6; a second zy for up.j 115. LEAD, match-only: the 6 form with the offset local
+// declared double (added to the double heading) 3 at 845 B: the conversion is one more code-generation tuple, so the
+// first position store leaves the region and up.j's subtract goes first as in retail. Left there: the cosine reload,
+// ready two cycles after the cosine store, against the x87 sine load one cycle after it (with the cosine's cell
+// address-taken through a reference 5; the trig pair as an aggregate or an array 93, 819 B; the cosine computed first
+// 19; the angle sum's operands swapped, the heading declared ahead of the offset or the axis pointer read first, 3
+// each); a forced-ranking search over 60 single decisions on that form found nothing below 3. Body unchanged.
 // @retail 0x3c650
 void function_3c650(byte const *state)
 {
@@ -1312,6 +1349,33 @@ s_3c9a0_matrix g_4c1b68;
 // tangent alone in a memory home does not move them: the tangent computed ahead of the 0x3c9a0 call 302 (stored across
 // the call, then `fdiv` from memory); the aspect's 1.5 test ahead of the tangent 303; the view tangent as
 // `(real)tan(half_angle) * aspect` 291 (same code); both 302; both tangents `real const` 291 (same code).
+// M3 lane GB r38 (28 fast trials, 0x3c9a0/0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330/1387 B, +0x5):
+// on HEAD: 0x3c9a0 param order `(matrix, forward, up)` 289 (0x3c9a0 MATCH), `__forceinline` ref min/max 293 (1354 B),
+// `__forceinline` ref divide 291, `__forceinline` tan*scale 291, `g_4c1b68.position = camera` + z/scale 293 (1351 B),
+// `__forceinline` 3-loop/1-loop corner transform 325/291, 2-iteration edge loop 477 (1594 B), near .x/.z before sqrt +
+// two-mul angle 266 (1396 B; statement/operand order, not kept), double divide cast 300, two separate ifs with
+// `!(width_scale > 1.0f)` or `max` ternary 306 (1321 B, still folds second compare), g_4c1b38 col order 0/2/3/1 301,
+// local scaled forward/left vectors 285 (1341 B). On r236's 210 lead (213 at 1396 B, +0x17, fr=0x4c with two-mul angle):
+// 3-loop helper / `point3f *pts` / direct `g_4c1b68.up`+`camera` / retail near .x/.z order 213 each (same code),
+// `div_ref` replacing const refs 245, two separate ifs / `max` ternary / scoped `half_angle` 211 (1389 B, still folds
+// second compare), col order 0/2/3/1 or 2/3/0/1 221/220 (1-loop 245), local scaled vectors 282 (1445 B), reused
+// `half_angle` 236. Body unchanged.
+// M3 lane 14 r167 (H2M_FAST; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the near angle's
+// 0.04 product named first (`real near_angle = fov * 0.04f;`, then `tan(near_angle * -12.0f)`) 285 (1336 B: retail's two
+// separate multiplies, a one-use named part), written `-12.0f * near_angle` 285; the corner rows' products in x, y, z
+// order 291 (same code); the 1.5 aspect scale as a conditional expression 291 (same code); the early return as one
+// guarded block (single exit) 291 (same code). Retail reading (r151's reused pair explains it): retail stores the near
+// corners to g_4c1b08 and keeps those stores because its corner sums read them back, while the far corner's values are
+// forwarded; its near_x and far_x share one cell, as do near_y and far_y.
+// M3 lane 6 r262 (fast screen; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the half-angle
+// clamp as a conditional expression 291 (same code); the offset (+0xa8) read at its one use with no local 339 (1319 B);
+// the distance's sign flip as unary minus 291 (same code); the height (+0x84) read at both uses with no local 334 (1322
+// B); the far corner's x (+0x88) read at each use with no local 300 (1441 B). All restored.
+// M3 lane 5 r265 (fast screen; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the scale
+// stored after the position 291; the camera copy const 291; tangent2 const 291; the width scale's last product as
+// `distance * width_scale` 291 (the 291s the same code); the camera read from g_485618 at each use with no copy 332
+// (1325 B). Reading: retail's near_y/far_y share one cell and near_x/far_x another, and its corner sums read the near
+// corners back from g_4c1b08 while far_x comes from its cell, the reused-pair shape. Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1617,6 +1681,51 @@ void function_41040(short index, long part_index, long group, byte weight,
 // fixes `value0c` but spills `material_index`), primitive switch `case 4,5` first (6 arms or grouped), `default` in
 // middle, `long primitive` 6 arms, inline sel/shader helpers all stay 9/20 (`1,2,3,default` grouped 55, `if 4||5` 65,
 // pre-init + break 80, no default 104, `1cb20` in cases 363).
+// M3 lane 1 r181 (fast screen with the file's matched functions and 0x449e0/0x44940/0x402b0/0x44ac0/0x4cbb0/0x15d70, all
+// MATCH; body unchanged). The allocator gives source ESI, material EDI (its range comes after tag's), mode EBX, the
+// record pointer EBP, tag the left-over EDI and pass EBP, and stage no register at all; retail's tag EBP, stage EDI and
+// pass in memory came only with the two locals dropped (match-only). Tried: case 16's enabled flag inside its arm 305
+// and its flags read at each use 305 (same code), a long index 308, a const source pointer 305, the stage cases in
+// ascending order 321 (1192 B).
+// M3 lane 6 r258 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0 and 0x40f60, all MATCH;
+// control 305). GA r38's match-only lead (the local lookup block, `material_index` from out->unknown04, `(byte)` on
+// 0x4cbb0's result, the test `(signed char)out->unknown04 != NONE`) re-measured 9 at 1204 B. Reading: retail's jump table
+// sends 1, 2, 3 and the default to its first arm (+0x10, placed right after the dispatch) and 4, 5 to the second, which
+// falls into the join; in this build the +0x11 arm always comes first and the +0x10 arm falls into the join, and matched-
+// shape 0x1caa0 (22 here) shows the same reversal. On the 9 form: the default grouped with cases 1-3 55 (1184 B: the cases
+// are dropped for a range test), the default label first in that group 55, the default between the two arms 9, the default
+// reading `*(byte *)(section + 0x10)` 9, a `(signed char)` cast in the default 9, six separate arms 9 (same order each);
+// a range guard `primitive < 1 || primitive > 5` ahead of a default-free switch 136 (1240 B), the guard written the other
+// way round with an else 136, the guarded switch with `default: __assume(0)` 89 (1192 B: both range tests stay).
+// Diagnostic on a scratch copy of 0x1caa0's file (that function unchanged): the index initialised from +0x10 with no
+// default, the default arm first, the 1-3 arms last: the +0x11 arm is laid out first in every case, so the order does
+// not follow the arms' text; retail's layout reads as identical arms merged late, the first copy kept.
+// M3 lane 1 r185 (h2m fast with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020, all
+// MATCH; control 305). The seventh parameter typed `s_sort_record *out` as the peers declare it (no renaming local; the
+// declaration and the 0x41020 call cast to match) 305 (same code); the shader value typed word 305 (same code); the
+// availability read through the peers' long/bool overlay 336 (1188 B); the geometry lookup reading g_4e0348 at each use in
+// place of the structure local 308 at retail's 1204 B (aligned rows 135 -> 121, the register split unchanged); the
+// one-use sections local dropped 305 (same code).
+// M3 lane 4 r278 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020,
+// all MATCH; control 305). Lead (under the bar): 0x4cbb0 returns 0 or 1 through `mov eax, 1` / `xor eax, eax`, the code
+// of a bool function returning one logical expression; typed `bool` and written as one `&&` expression (the tag table
+// read at each use) it still matches, as do the three peers that read its result through the long/bool overlay; this
+// function then gives retail's `test al, al` with `!= 0`, 304 (assigned without `!= 0` 336, 1188 B). The bool type with
+// `if`/`return` arms 6 on 0x4cbb0 (57 B, a separate `xor al, al` exit); with one result variable 20 (the peers off).
+// Tried: the stage-5 result without its bool cast 305 (same code); the primitive switch on the field without its local
+// 305 (same code); `pass = 0` ahead of the tag override in both cases 305 (same code); the key declared after the
+// source pointer 360 (1192 B). On the separate material tag local (316 at 1204 B, re-measured; the allocator ranks tag
+// 135 against stage 36, so tag takes EDI where retail has stage in EDI and tag in EBP): the local also feeding the
+// format group lookup 316; initialised at the top 340; a separate material pass local as well 312 (1208 B). The
+// instance bit as `(unknown00 & 0x1000) != 0` 305 (same code).
+// M3 lane 13 r175 (H2M_FAST with the record's users 0x4dfa0 0x4de20 0x4e0d0 0x41020 0x40f60 and 0x1caa0; control
+// 305): a byte match, HELD at review. Built on the earlier 9 form: the primitive switch only sets a flag and
+// `first ? section[0x10] : section[0x11]` follows it (switch arms are laid out by case value with the default last,
+// so arms that load the byte themselves cannot give retail's order), and s_sort_record's unknown04 declared
+// `byte unknown04 : 8`. That full-width bitfield emits no code; it only keeps the mask operators alive until the
+// byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
+// kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
+// choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -2222,6 +2331,28 @@ void function_4d720(short, long);
 // On GB r23's 291 base: typed compound 290, `g_4ba138[index]` first / `entry` after geometry / tag store first /
 // `entry_idx` each 290, no `record` local 291, `mask = 0` reset 377, arm1 `bitmap = NONE` + size/texture order 382,
 // inline `structure` geometry 410, index/value/part decode order 418, `group_index` 428.
+// M3 lane 1 r183 (fast screens with 0x4daa0, 0x3bea0, 0x3c3c0 and 0x4cbf0 MATCH; body unchanged): the 0x100000 test as
+// `(bool)((x >> 20) & 1)` with the shader read inline in the 0x1caa0 call 394 (aligned rows 200 -> 181); the inline
+// shader alone 400 (aligned 188); the prefetch counter as a long 453 (1384 B); the compound walk without `continue`
+// 370 (same code); the 0x44940 flag through TEST_FIELD_BIT on the shifted word 370 (same code). Its callee 0x1caa0 is
+// still unmatched.
+// M3 lane 7 r246 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the top byte of the packed word
+// computed at the 0x4d9c0 call (no local) 425 (1402 B); the stream declared ahead of the mask 370; the extra resource
+// pointer declared just ahead of the selection call 371; the closing calls after an early return on the 0x1caa0
+// test 370; the record pointer named at the top 370. All restored.
+// M3 lane 3 r328 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the compound walk through the matched
+// 0x16e330's own record types (the shader's bitmap block, its 12-byte references and the bitmap group, with that
+// function's loop counters) 367: the walk then lines up with retail's but for the group and counter registers (EDI/EBX
+// for retail's EBX/EDI: the allocator ranks the group 36 above the counter 8, and retail's counter shares the outer
+// loop's zero register); with the counters declared in the for statements 367, with the NONE test as `continue` 367,
+// with the definition typed as that shader record for the 18/19 test and the compound flag 367 (same code), `char
+// value` 367 (same code). Under the bar (-3), restored.
+// M3 lane 4 r280 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370). Frame packer reading: the 1-byte
+// `value` joins packed's dead argument home here; retail's unread byte (same size and count, reaching its count first)
+// takes that home, so `value` founds the lowest cell and every other cell sits 4 bytes higher. Kept-store probes, each
+// 370 (same code: the stores fold away): the flag as the first member of a two-member record local set false after the
+// 0x4000 test and true after the palette call, the same record declared after the early return, element 0 of a
+// two-element bool array. Also the entry pointer to const 370 and the definition pointer to const 370 (same code).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

@@ -1086,6 +1086,33 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // direct read with every square cast to double 1566 (6022 B); the input copy declared `const` 1346 (same code); the copy
 // as a separate assignment 1346 (same code); the helper as `(real)sqrt(dot3f(arg_0, arg_0))` 1624 (5990 B); the copy
 // kept with the squares summed into a `double` (k, j, i) 1370.
+// M3 lane 2 r163 (reduced-image screen, control 1345 there at 6238 B; full 1346). Diagnostic: 20 or 80 extra calls of
+// 0x2079f0 in a never-taken arm of the contact pass (6474/7242 B) still step every contact pointer, so no loop-size
+// limit stops the reduction. Forms: one counter for the first loop and the contact loop 1344; the three counters and the
+// moving-surface flag declared at the top of the function 1439; the magnitude helper's snapshot copy in its own block with
+// a named result 1368 (6211 B, frame 0x5cc: each inlined snapshot still takes a slot of its own, the five never share
+// although their ranges are disjoint); that with the shared counter 1367. Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x2056e0, MATCH each run; control 1346, aligned 1399, registers and stack
+// offsets masked 920). The impact loop at the end, read against retail: retail tests the count from a fresh pool read,
+// then reads the pool again for the element (`[data + (handle * 16 + i) * 4 + 4]`) and keeps that data pointer in a
+// stack slot for the duplicate search; it compares the stored tick against NONE before it converts the 0.2 s span; in
+// the duplicate search it loads the outer impact's two material words (`mov cx, [edi + 0x2c]; cmp [eax + 0x2c], cx`)
+// where ours loads the candidate's. Forms: the duplicate search's two word compares written outer impact first 1346,
+// only the first one 1346, the candidate's active byte read as a bool 1346 (all three the same code); the tick span
+// converted inside the condition (no span locals) 1353 (6249 B, masked 884); the list pointer formed after the count
+// test 1353 (6248 B, masked 865). The last two align better and score worse, like the earlier natural forms of this
+// loop. Body unchanged.
+// M3 lane 16 r206 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B; body unchanged). Retail's nine square roots are double sums in x87 read from each vector's own stack home
+// (`fld m32; fmul m32` right after the SSE stores of that vector), which a double product of the fields gives by
+// itself. The magnitude helper reading its argument directly with each product cast to double (lane 8 r248's form
+// re-measured) 1566 (6022 B): the frame is then 0x590 against retail's 0x58c (this body 0x5d0), and both listings have
+// 1458 / 1455 instructions, so the 216 missing bytes are not missing instructions but short stack displacements: this
+// build's vectors sit below +0x80 where retail's sit at +0x60 to +0xcc above some twenty dword cells, i.e. the cells'
+// order in the frame, not the code, is what is left on that form. On it: the wheel loop's velocity cross through this
+// file's k-first cross helper 1619 (6022 B); the three products summed i, j, k 1566 (same code); the three components
+// read into named doubles 1605 (6022 B). On this body: the snapshot kept with its three products cast to double and
+// the k-first wheel cross 1446 (6238 B, retail's length).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

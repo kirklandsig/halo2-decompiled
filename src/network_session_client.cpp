@@ -189,9 +189,9 @@ bool c_session_client::function_06de10(s_session_remote *remote)
 }
 
 // @retail 0x6de50
-void session_owner_initialize(s_session_owner *owner_, long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
+void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
 {
-	s_session_owner_view *owner = (s_session_owner_view *)owner_;
+	s_session_owner_view *owner = (s_session_owner_view *)this;
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->mode = 0;
 	owner->unknown40 = unknown40;
@@ -327,9 +327,9 @@ static inline short session_random_range(short lower, short upper)
 }
 
 // @retail 0x70190
-void session_state_matchmaking_initialize(c_session_state_matchmaking *state_, s_session_owner *owner)
+void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session_owner *owner)
 {
-	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)state_;
+	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner, 6, true, false);
 	bool &initial_flag = state->unknown97c;
 	initial_flag = false;
@@ -1120,6 +1120,57 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // index 90, and a forced-ranking search gives a byte match with the session at 89 or the index at 100; the player
 // loop's latch is the only block that references the index and not the session (six candidates, three of them
 // constants), so one more candidate there would move the index 8 and the session 2. Body unchanged.
+// M3 lane 4 r272 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt).
+// Reading: in the 8 form the two opening leas are scratch temporaries on the eax/ecx/edx cursor, which is why the summary
+// lea gets EDX and the mask EAX; with the NULL-preset pair they are register candidates and the cursor gives retail's
+// EAX/EDX. Ledger on the 36 form: session 99 (the pair's arm +16 over four candidates), index 90; one more candidate in
+// the player loop's latch would give 98 against 97. On the 36 form: players assigned first 36; the presets in an else arm
+// 36; the copy's source bound to a const reference 36; the shifted bit named ahead of the mask test 36; the mask in a
+// plain local 108 (477 B); the variant declared at the top of the player loop body 39; the variant declared between the
+// pair and its test 153 (495 B, the tests no longer threaded); an early `return false;` for the state test 144; the result
+// set false in an else arm 153 (491 B).
+// M3 lane 16 r202 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). On the 36 form: the NULL-preset pair tested again with the flag (`!flag || !machines || !players`) 153 (495 B,
+// the tests not merged); the bit test written `(1 << i) & player_mask` 36; the pair held as byte pointers 36; the
+// member count declared ahead of the clears and assigned after them 36; the clear mask as `(1u << member_count) - 1` 36
+// (callers 69/94 in each). Body unchanged.
+// M3 lane 13 r171 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms
+// rebuilt 8 / 36, the reference-bound mask copy hoisted above the player loop 122 (493 B), with the pair 129). Ledger on
+// the 36 form: the session 99 (its pair-arm block +16) against the index 90 (the latch +48). Forms: `__assume(i >= 0);`
+// or `__assume(i < 16);` after the player test (the latch block) 36 on the 36 form, 8 on the 8 form, 22 here (the assume
+// leaves no reference there); the mask in a `dword const` local at the loop body's top with the `for` copy 100 (477 B),
+// with the pair as well 108. A forced-ranking search over register picks on the 36 form: the search's best 9 (the
+// session given EBX at its own turn), so only the ranking swap gives the match. Body unchanged.
+// M3 lane 1 r184 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read: on main the index ranks 86 against the session's 85; the 36 form's pair arm block (two session
+// uses among four candidates) adds 16 where main's two address-test blocks give 2 + 2, and the reference-bound mask adds
+// 4 to each, so the session leads 99 to 90. Forms: on the 36 form both loop arrays spelled `base + i` 36 (same code), the
+// variant and the summary fetched ahead of the pair 45, the player loop's index copied from a counter declared at the
+// build block's top (diagnostic) 36; the opening as `!flag || !(&first && &second)` on the 8 form 8 and on main 22 (same
+// code each: the second lea stays after the je). Body unchanged.
+// M3 lane 7 r245 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH each run; control 22). Ledger
+// on main re-read: the player index 86 just above the session's 85 (retail's callee-saved registers); the scratch cursor
+// is one step off from the opening on, the two opening address tests taking EAX and ECX as scratch temporaries so the
+// summary address lands in EDX. Forms: the opening guard as 0x6ec80 writes it (`!(session_state_is_live(session) &&
+// session->flag4f20) || ...`) 22 (the live test folds under the state test); the addresses pointer declared ahead of the
+// clears and assigned after the mask 22; the countdown declared ahead of the copy index 22; the addresses pointer as
+// `machines.data + 1` 22; the addresses pointer formed ahead of the mask store 22 (all five the same code).
+// M3 lane 11 r185 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH unless noted; control 22;
+// allocator view of main: the two opening leas are scratch temporaries taking EAX and ECX, so the summary lea's search
+// starts at EDX; retail's EAX there needs the cursor one step on, or the two addresses as candidates). Forms: the two
+// address tests in the other order 23; the opening compared with `== 0` / `== NULL` 22 (same code); the summary fetched
+// ahead of the variant 52 (both callers lost, 69/94); the machine mask as `~(-1 << member_count)` 110. Re-measured:
+// `!(flag && &first && &second)` 22. All restored.
+// M3 lane 13 r176 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read on the 36 form: the session 99 (pair arm block +16, two session uses among four candidates)
+// against the player index 90 (latch +48 among six candidates: the index, the two walked pointers and three constants);
+// only the latch separates them inside the loop, and outside it every session use is in retail's code. Forms: the
+// player loop through a file-local present-player getter (pointer or NULL from the mask) on the `for` copy 98 (483 B:
+// the mask read folds and a NULL test of the pointer stays), on the pair 105; the mask test first with that getter
+// inside it for the pointer 100 (477 B), on the pair 108; that getter at the test and again at the call with no local
+// 98, on the pair 105; the two loops through the existing membership getter 0x5a680 (`membership->member_count`,
+// `->members`, `->player_mask`, `->players`) on the 8 form 8, on the 36 form 36 (same code each: the getter is inlined
+// and its pointer propagated back), without the reference-bound mask 100 / 108. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

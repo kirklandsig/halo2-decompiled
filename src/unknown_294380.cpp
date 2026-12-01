@@ -443,6 +443,28 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // separation test as `local_26 > 0.0f && local_1->field_34 > local_26` 256; the self test on the iterator's object 252 (same
 // code); the count raised ahead of the three sums re-measured 253; the nearest point declared ahead of the nearest distance
 // 252 (same code).
+// M3 lane 16 r201 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; control 252; body unchanged): the wander (0x295600) output in its own vector 746 (3736 B); the avoidance
+// (0x293d30) output in its own vector 744 (3736 B); the path (0x294050) output in its own vector 743 (3736 B); the waypoint
+// index read once into a `long` local used three times 456 (3711 B); the walk's cone test as an early `continue` 704 (first
+// +0x72); the request's +0xc member typed as a vector (no cast at the copy) 252 (same code). Frame model (the back end's
+// density quicksort re-run over this build's packing list): retail's layout needs the walk position packed ahead of the
+// offset and the speed vector one reference lower, and even then the object spill and the nearest distance stay swapped;
+// no change of one to three objects' counts by up to two references reaches retail's layout, so retail's set of homes differs.
+// M3 lane 7 r244 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; control 252, aligned 90, 34 with stack offsets masked; body unchanged). Reading of the scaled centre: retail
+// loads the centroid sum's y and z into two registers at the head of the innermost block, ahead of the remaining-strength
+// subtraction, and multiplies them in place by the reciprocal, where ours copies the reciprocal and folds each component
+// from memory. Forms: the sum copied into the point at the head of that block and scaled in place 775 (3765 B, masked
+// 45); copied just ahead of the scale and scaled in place 775 (3765 B, masked 46); the reciprocal named ahead of the
+// remaining strength 281 (3721 B, masked 45); the whole scale ahead of the remaining strength 285 (3721 B, masked 45); the
+// sum scaled in place with no point of its own 455 (3712 B, aligned 84, masked 28: retail's y and z loads come back but
+// the dead zero store to the speed vector's i goes again, as round 141 found).
+// M3 lane 8 r256 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; fast control 280 at 3717 B). Records holding the speed vector, as the round-64 lead asks: with the steering
+// vector (the request's first two members, either order) 761 (3741 B); with the speed value and the 0x294050 minimum
+// (20 bytes, vector first or second) 597 each. The orientation request declared at the top of the function 252 fast at
+// 3716 B, plain 252 (the same code as the full build's main). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

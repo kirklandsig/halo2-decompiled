@@ -1007,6 +1007,37 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // (1726-1730 B). Diagnostic (reverted): 0-7 unused initialised locals at the top x 0-3 parenthesis pairs on the pitch
 // difference, with the pointer local: best 121 (5 locals, no pairs, 1710 B); 1-3 locals move the frame (211 to 334).
 // Body unchanged.
+// M3 lane 2 r163 (H2M fast with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130; without
+// those companions the reduced image builds this function at 1309 B, 817). Forms: the second copy's k cleared ahead of
+// the planar pair 130 (same code); the planar pair filled by two assignments 130 (same code); the fallback arm's angle
+// zeroes ahead of its facing copy 130 (same code); both angles zeroed at their declarations with the else arm copying
+// only the facing 329 (1716 B); the planar normalisation tested ahead of the length 221 (1710 B); the planar pair read
+// from the copy re-measured 303. Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH each run;
+// control 130, aligned 162, registers and slots masked 80). Forms: the pitch axis's source vector read at each use of
+// the cross (no pointer local) 225 (1715 B, first difference +0x2); the pitch axis declared at the top of the turned
+// arm 130 (same code); the yaw and pitch limits as ternary initialisers 210 (1711 B); the planar pair declared ahead of
+// the second copy 128 (+0x179, the planar-first state the note lists); the sine and cosine of both rotations named
+// ahead of each call 162 (1706 B, retail's length, aligned 147, masked 84); that on the planar-first order 160 (1706 B,
+// aligned 145, masked 82); only the yaw pair named 164 (1706 B), on the planar-first order 162; only the pitch pair
+// named 228 (1691 B, first difference +0x2), on the planar-first order 228. The named pairs reach retail's length and
+// fewer aligned rows while the positional score rises. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 96). Rank reading of the first rotation: its dot sorts the products k, j, i because the up global's three loads take
+// classes 0, 2 and 4 (offset 0, 4, 8) and the copy's k is a named field (written `local_3.k = 0.0f` at the top) while
+// its i and j are late; a pointer local for the up axis gives the i load class 1 to 4 by position (j and k stay at 2),
+// so retail's (i + k) + j also needs the facing's k numbered after its j. Forms: the negated half-range named once for
+// both clamps 295 (frame moves); the up pointer before the half-range, the yaw limit, the pitch limit and the input
+// copy 223/191/175/151 (1709 B; i class 1/2/3/4); the first copy built `{ arg_3->i, arg_3->j, 0.0f }` 358; the planar
+// pair first, the turned facing in a fresh copy stored back after the second rotation and the up pointer before the
+// first rotation 220 (1696 B: the first rotation's dot is then retail's (i + k) + j, but the facing leaves the first
+// copy's home); the first copy zeroed and normalised through function_29b32b 312 (1690 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x29b990, 0x11cc90, 0x11ce20, 0x1e5450 and 0x170d70, all MATCH; control 130). Forms:
+// the current yaw read once into a named local for the subtract, the scale test and the add back 269 (1693 B, first
+// difference +0x2); the current pitch the same way 299 (1688 B); the yaw scale test written `yaw * delta >= 0.0f` 131;
+// the pitch axis's cross written forward-first in its i row and up-first in its j and k rows 130 (same code); the pitch
+// axis as a brace initialiser 130 (same code). A forced-ranking search over 30 scheduler decisions in the region of the
+// first difference finds none that moves it. Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

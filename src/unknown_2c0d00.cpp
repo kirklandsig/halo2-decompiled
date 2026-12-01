@@ -1155,6 +1155,11 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `0x2c0e9a`; the unit index in a named local 529; `basis_dot_xzy` + inline obj `distance_squared` + retail sphere vel dot 490 (`3731 B`;
 // + nested vehicle `if` 490; + `moving | (sphere_flags | obstacle_flags)` 490; + 1-expr sphere `squared` + inline radius 488
 // `3731 B, mk=56`); keeping `distance_squared` 539 (`mk=47`); x-z-y + retail sphere vel dot 542 (`mk=45`).
+// M3 lane 15 r157 (fast screen with 0x2c0d00, 0x29a190 and 0x25d810; control 718, aligned 165, masked 73): the dot flag
+// kept in its own `facing_straight` and `straight` set after the actor block as `actor_index == NONE ||` that flag (so
+// the no-actor edge would store the 1 and the actor edge coalesce) 912 (+0x19, masked 135; caller 0x29a190 1), the
+// same with `!actor ||` 912; `aligned` declared ahead of `straight` 720 (+0x3c); both flags in one declaration 718
+// (same code); re-measured, the no-actor `else straight = true;` 544 (masked 66, match-only).
 // M3 lane GA r37 (29 valid untried fast trials across 2 batches with 0x25d810, callers 0x29a190/0x29cbb0/0x2c41b0 and 10
 // file peers, all 11 matched peers MATCH; control 718 at 3731/3731 B, +0x4a, fr=0x2cac, al=159, mk=68; body unchanged):
 // on 718 base, uninit `straight` set after `ai_object_get` + `else straight = true;` 722 (+0x3c, drops 0x2c0e9a); `if (dot <= ...)
@@ -1168,6 +1173,37 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // early `enabled` 383; + `actor_team` 379; + direct `+0x248` reread 501 at 3745 B mk=51; + 3-use `marker_flags` 554 / 549);
 // fixed retail bundle (`i,j,k` `!(d2 <= r*r)` + `x-z-y` + all-3 vel + nested sphere `<=` + early `enabled`) 408 (3731 B, al=177,
 // mk=39; + nested height 408; + marker swaps 408; + `moving | (sph|obs)` 408; + direct `+0x248` 529 at 921/921 insns, al=144, mk=36).
+// M3 lane 6 r257 (fast screen with the three callers, 0x2c0d00, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060, 0x25d810; control
+// 718; without the callers the reduced image builds this body differently, 844). On the no-actor `else straight =
+// true;` form (re-measured 544, aligned 158 against 165 here: most of its gain is the two rows realigning everything
+// after them): the flag uninitialised and set in the previous-direction else as well 865 (re-measure on this body); the
+// no-actor else also clearing the actor pointer 605; the entry dot written previous-direction first 546; the unit's
+// object named for the location copy 544 (same code). Next differing rows on it: the location copy's object register
+// (retail EDX, ours EAX) and the search call's argument setup, both a scratch rotation one register off.
+// M3 lane 11 r182 (fast screen with 0x2c0d00, 0x29a190, 0x25d810, 0x2c41b0 and 0x29cbb0; control 718, aligned 165): the
+// facing dot with its vectors swapped 720; an explicit `else` setting both direction flags true on the previous-
+// direction test 729; the object radius sum radius-first 718 (same code); the settings test with the object index
+// first 718 (same code); the object offset through vector3d_from_points3d 862 (3713 B). Body unchanged.
+// M3 lane 13 r174 (reduced-image screen with the three callers, 0x2c0d00, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718, aligned distance 310). Reading of the head: up to the location copy our integer code equals
+// retail's except for the no-actor store, yet the copy takes the object in EAX and the two cells in EDX, EAX where
+// retail takes EDX and then EAX, ECX (retail keeps the object's register and continues the scratch rotation after
+// the data pointer's ECX; ours starts it again at EAX). Forms: the no-actor `else straight = true;` re-measured 544
+// (aligned 278, first difference +0x8e; a redundant store, match-only); on it, the location declared with the opening
+// locals 544, the raised point declared at function scope 544, the unit pointer declared at function scope 544 (each
+// the same code), the self-unit test ahead of the 0x26c flag 609; on main, the location declared with the opening
+// locals 718 (same code), the self-unit test ahead of the 0x26c flag 743. Body unchanged.
+// M3 lane 3 r328 (H2M_FAST with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): the sphere's grown radius named once for both list adds 860 (3722 B); the two marker side
+// tests through `(real)fabs` 718 (same code); the location's two arms swapped 718 (same code); the moving flag as a
+// word 721; one transform pointer for the sphere (the object matrix unless it has a node) applied once 911 (3681 B).
+// M3 lane 3 r329 (H2M_FAST with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718). Rank reading of the entry dot: its k and j products sort on the two pointer parameters'
+// address ranks (the previous direction's above the direction's), the i product ties and keeps the written order;
+// retail needs the direction's rank at least the previous direction's, which only the held parameter-order lead gives.
+// Forms: the two direction flags declared bare and set by `straight = aligned = true;` 720; the entry dot `real const`
+// 718; the unit's location copied with memcpy 718; the unit's object named in a block for the location copy 718 (the
+// three the same code); the self-unit pointer as one ternary 887. All restored.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

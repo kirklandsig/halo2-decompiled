@@ -798,6 +798,43 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // base: object index, array, absolute index, rigid body from the array, header array, type 96 [0]; the array first 94
 // [2]; header array, array, object index, absolute index, rigid body, type 118 at 268 B [155]; the object index as
 // `dword` 28 [0] and const rigid-body and header pointers 28 [0] (same code each). Body unchanged.
+// M3 lane 1 r180 (fast, caller 0x1d5bf0 matched in every run; control 96). Round 60's one-read form rebuilt 28, with
+// case 0 through the bit2 view 24 at 256 B (case 0 then retail's byte shift; left the entry permutation and the byte
+// type's `mov al` + `movzx eax, al`). On the 24 form: the type local as `word` 35 and `short` 35 (260 B), as `dword` 89
+// (retail's single `movzx`, but `cmp edi, 7` is then scheduled ahead of the type load); the kind-7 route as
+// `if (type == 1) result = 0xc; else result = 1;` with the main switch as its else (one exit) 94, with a long type 101.
+// Allocator reading of the 24 form: absolute index 110 (EAX), rigid body 94 (ECX, first free), the component's object
+// index 73 (EDX) and the header table 53 (ESI); retail needs the object index and the table coloured ahead of the rigid
+// body. A forced-ranking search (40 decisions) gives no match; its best single decision (the rigid body in EBX) leaves
+// 39 of 66 distance. Body unchanged.
+// M3 lane 4 r274 (fast screen, caller 0x1d5bf0 in brackets; control 96 [0]). Round 60's 24 form rebuilt 24 [0]; on it the
+// object index and type locals const 24 [0], the header table a pointer to const 24 [0] (same code each), a long type
+// read ahead of the rigid body 122 (276 B) [194]; headers, object index, rigid body, absolute index, long type 86 [13];
+// object index, headers, rigid body, byte type read through `headers[(word)object_index]` with case 0 the same 132
+// (220 B) [213]. Body unchanged.
+// M3 lane 11 r183 (h2m fast, caller 0x1d5bf0 in brackets; control 96 [0]). Round 60's one-read form with case 0 through
+// the bit2 view rebuilt 24 at 256 B [0]. On it: the order table, rigid body, object index, absolute index, type 94 [13],
+// with a long type 93 [13], without the absolute-index local 94 [13]; rigid body, table, object index, absolute index,
+// type 96 [13]; the model pointer as a local ahead of the rigid body 24 [0] (same code), with a long type 89 [0], the
+// model local first of all 21 at 256 B [2] (the owner then arrives in EAX and the component on the stack); the type
+// read through a pointer to the header element 121 (272 B) [194]; the rigid body declared after `result` 111 (268 B)
+// [9]. Reading on the 24 form: a forced-ranking search over all 102 single decisions gives no match (best 19, the
+// rigid body in ESI). The entry block's schedule emits ready loads first, so retail's entry order (the table's two
+// loads first, the owner chain in EBP, the incoming index copied to ESI, then the object index into ECX) follows from
+// the registers alone: the object index's load has to wait for the copy of the incoming index out of ECX, and the
+// table in EDX is the only load ready at entry. What is open is one colouring order, the object index and the table
+// ahead of the rigid body (ranks here: absolute index 110, rigid body 94, object index 73, table 53). The pass that
+// picks the incoming registers uses the same ranks: a forced compile with the object index and the table ranked above
+// the rigid body (or with retail's three registers picked) gives their registers but moves the incoming index from ECX
+// to EDX, where retail's index arrives in ECX and is copied to ESI (a parameter the first pass holds in a callee-saved
+// register). Body unchanged.
+// M3 lane 4 r279 (fast screen, caller 0x1d5bf0 in brackets; control 96 [0]). The one-read form (object index, absolute
+// index, rigid body, header array, byte type; case 0 through havok_object_get and the word-bit view) rebuilt 28 [0];
+// allocator ranks on it: absolute index 110, rigid body 94 (its entry-block cost 8 against 4 for the object index and
+// the table, each times 11 candidates), object index 73, table 53. On it: the rigid-body array as a named local, then
+// indexed, 96 [0]; both flag selections as ternaries 71 (260 B) [0]; case 0 through the header array at the object
+// index local 101 [0]; `result` declared ahead of the type 28 [0] (same code); the kind-7 route as one ternary return
+// 94 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

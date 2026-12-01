@@ -1195,6 +1195,70 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // 77 (160 B); the header flag test positive with the clearing arm first 33; `char result` 23 (180 B); the header test
 // through a named header pointer 8 (same code). On retail's plain shape (77) the whole header address is one shared
 // value (`lea ecx, [ecx + edx*4]`, then `[ecx + 2]` and `[ecx + 8]`) and f takes EBP for the body. Body unchanged.
+// M3 lane 8 r250 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, re-measured 77 at 160 B). On R, through the existing getters of the slot handler header
+// (included ahead of this function): the header test through `object_header_get` 77, that with the object read through
+// `object_get` 77; the store and attach through 0xbb780 with the header test through `object_header_get` 77; the
+// creation result stored by a chained assignment (`long object_index = entity->object_index = v29(...)`) 77 (all the
+// same code as R: the getters' pool lookups merge like the macro's). Body unchanged.
+// M3 lane 2 r165 (h2m fast with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index). On R: the object read's pool data read through a dword view of the field 77 (the load
+// type does not split the two lookups); the object read's index taken from a 16-bit bit-field overlaying a copy of
+// the index 77 (folds to the mask); the clear as `if (index != NONE && flagged) entity->object_index = index = NONE;` and
+// the attach block under a separate `if (index != NONE)` 75 (160 B: threaded first, then merged); that with the flagged
+// arm returning false 75. LEAD (diagnostic shape, not retail's flow): the clear arm storing only the entity's field and
+// the attach block under `if (entity->object_index != NONE)` 53 (177 B): the object read is then retail's exactly (pool
+// data reloaded through the kept table pointer, index masked again from EAX) because its block is a join with a store
+// on one incoming edge, but the re-test stays (`cmp [edi + 8], -1`) and f takes EBP. So retail's object read sat in a
+// block that the optimiser saw as a join when it merged expressions, and a later pass removed the other edge.
+// M3 lane 2 r166 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the clear as
+// `entity->object_index = object_index = NONE;` 8 (same code); the header test indexed through `(word)object_index` as
+// well 48 (the scaled index is shared again); retail's shape (no second store, plain index) with the entity store moved
+// into both arms of the NONE test 68 (179 B: the stores are not hoisted and the lookups merge); the flag test as
+// `(... & 0x10) == 0` 8; the creation result by a chained declaration on this body 8 (both the same code). Body
+// unchanged.
+// M3 lane 1 r184 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the creation result stored
+// straight into the entity and read back into the local 8; the NONE test on the entity's field, the rest on the local 8;
+// `result` declared ahead of `value` 8 (the three the same code); the object read indexed by `entity->object_index`
+// after the second store (no word cast) 42; the second store moved ahead of the header test 70. Body unchanged.
+// M3 lane 11 r184 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, re-measured 77 at 160 B): R with `__assume(object_index != NONE)` at the top of the unflagged arm 77, at
+// the top of the NONE block 77; this body with it in the unflagged arm 8; R with the header test through a
+// const-qualified header view of the pool data 77 (all the same code: the assumption adds no block boundary ahead of
+// the merge). Body unchanged.
+// M3 lane 2 r169 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). A file-local
+// inline holding the header flag test and the clearing store, returning whether the object can be used (early returns
+// or one result variable, `inline` or `__forceinline`): with every read through the entity's field 82 (157 B) each, with
+// the local index 75 (160 B) each; that inline also holding the NONE test 75 (160 B) (all threaded before the lookups
+// are merged, as the flag forms were); a void inline that only clears the field of a flagged object, with the valid
+// block under a retest of the field 35 (176 B: the reload and `cmp ecx, -1` stay, the object read is retail's). The
+// local cleared in the flagged arm and ONE field store at the join, ahead of a retest of the local (`if (flagged)
+// object_index = NONE; entity->object_index = object_index; if (object_index != NONE) { ... }`, the creation result
+// stored first as now) 38 at 176 B: everything from the object read to the end is retail's (data pointer reloaded
+// through the kept table pointer, index masked again from EAX, e and f read from the stack, no EBP home), and what
+// differs is the join itself, which is not threaded (`je; or eax, -1; cmp eax, -1; mov [edi + 8], eax; je`, where
+// retail jumps straight to the clearing block); that with the object read through `(word)` 68, through the field 38;
+// the same join with the retest on the field 38; without the first store (one store at the join only) 68 (f takes
+// EBP); the flagged arm clearing local and field, the other arm storing the local, then the retest of the local 42;
+// the flagged arm storing NONE and reading the local back from the field ahead of the retest 75 (160 B, threaded
+// early); the join store as a conditional expression (`flagged ? NONE : object_index`) with a retest of the field
+// 45; a named `deleted` bool, the clear under it and the valid block under `!deleted` 72; the flag test positive
+// with the clearing arm first and no second store, re-measured 75 (160 B: a store in the sibling arm written first
+// does not end the data pointer's reach). Reading: a store at a join gives retail's object read without any second
+// store on the valid path, but this build threads a retest only when the join holds nothing else (and then merges
+// the lookups), so the form that joins, stores and is then threaded was not found.
+// M3 lane 15 r165 (h2m fast with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8; R = retail's shape,
+// no second store, plain index, re-measured 77 at 160 B). A block operation that leaves no store behind as the thing
+// that ends the data pointer's reach (diagnostics, on R, ahead of the object read): a zero-length memset of the entity
+// 52 (180 B); a zero-length memcpy of the entity onto itself 39 at 176 B (the data pointer is reloaded through the kept
+// table pointer, but the scaled index stays shared and the copy leaves `xor ecx, ecx` and an EDI set-up behind); an
+// empty-record assignment through the entity pointer 77 (removed before the lookups are merged); the zero-length copy
+// with the object read on the entity's field 53 (183 B), with the attach argument on the field as well 52 (180 B: the
+// index is then really re-read from the field where retail copies it from EAX, so retail's second lookup is on the
+// local). Retests an early pass cannot fold (the flagged arm clearing the field and the local in one `index != NONE &&
+// flagged` test, the valid block under the retest): `index + 1 != 0` 63 (177 B), `(index ^ NONE) != 0` 67 (178 B),
+// `~index` 67 (178 B), `index > NONE` 45 (181 B), `(dword)index < 0xffffffff` 45 (181 B); each retest stays in the code,
+// none is folded after the lookups are merged. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

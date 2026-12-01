@@ -1061,6 +1061,38 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // mk=62; `mov esi, [g_4e7408]` between pushes, frame still 0x1c; not kept: one-use local and moved statement); in shared
 // `include/axis_rotation.h` on `random_unit_vector`: `axis->*` first in rows 125 (all matched peers intact), k/j/i dot +
 // cross_k,j,i order 158 (880 B; breaks matched 0x2551f0 15, 0x1ff360 60, 0x26d570 23).
+// M3 lane 2 r163 (H2M fast with 0x118140 and 0x1462e0, MATCH unless noted; control 130). The reassociation ranks of the
+// rotation's dot read: the global's i and j leaves weigh 0x540/0x500 and the named k copy 0x280, the axis copy's j, k, i
+// 0x320/0x3a0/0x3c0, so the products sort i, j, k where retail sums (k + j) + i. Both table draws through the existing
+// random_unit_vector re-measured 125 (888 B); on it: the time product written rate first 125 and with the rate cast to
+// real 125 (same code); the frame count stored as a plain read 214 (894 B, matched 0x118140 53: the address-of read stays);
+// only the axis draw through random_unit_vector 154 (880 B); only the first draw through it 154 (880 B). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x118140 and 0x1462e0, MATCH each run; control 130, aligned 93, registers
+// and slots masked 69). Retail's dot is (k + j) + i with the global's j and k loaded early and i late, the order the
+// product ranks give when j is a named copy like k. Measured in the shared rotation helper (every user listed, body
+// here unchanged, header restored): a `vector_j` copy declared ahead of `vector_k` and used in every row 150 (883 B,
+// frame 0x20 as retail, first difference +0x2a, aligned 100, masked 56), but matched 0x1ff360 93, 0x2551f0 63 and
+// 0x26d570 36, with 0x1e5bb0 111 -> 118 and 0x1161f0 95 unchanged; `vector_k` declared first, then `vector_j`, 148
+// (883 B, frame 0x20, aligned 76, masked 52), matched 0x1ff360 90, 0x2551f0 59, 0x26d570 39, 0x1e5bb0 111; only
+// `vector_j` named (k read from the vector) 157 (880 B, retail's length, frame 0x1c), matched 0x1ff360 96, 0x2551f0
+// 116, 0x26d570 20. LEAD, held: the named j copy gives this function retail's frame and fewer aligned rows, but as the
+// shared helper it loses three matched users, and a second spelling of the helper for this site is a twin form. On
+// this body: the axis declared at the top of the function 130 (same code); the refresh test written `g_55e710 <
+// (long)g_4ba034` 130. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x118140, 0x117c80 and 0x1462e0, MATCH each run; control 130, aligned 65). Rank reading
+// of the rotation's dot: the global's i and j fields rank 0x10540 and 0x10500, the axis copy's i, j, k 0x103c0, 0x10320
+// and 0x103a0, the helper's k copy 0x10280, so the products sort i, j, k; no numbering of the global's fields can put the
+// k product first while the helper keeps only the k copy. Forms: both table draws through random_unit_vector re-measured
+// 125 (888 B, aligned 64; a forced-ranking search over 30 single decisions on it finds 123 at best, every result keeping
+// the 4-byte frame gap); on it: one seed pointer for the three draws 149; the rate converted with an explicit cast 125
+// (same code); the gust and the direction as one two-member record global 125 (same code); the rotation's axis taken
+// from the draw's returned pointer 125 (same code). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x118140, 0x117c80 and 0x1462e0, all MATCH; control 130). Forms: the rotation's sine
+// and cosine as sinf/cosf 132; both table draws through random_unit_vector re-measured 125 (888 B); on it: the fraction
+// drawn ahead of the time product 198 (885 B), the sine and cosine named ahead of the axis draw 152 (880 B), the
+// magnitude test written `fabs(...) >= 0.0001f` 174 (890 B), the angle written oscillation first 125 (same code). A
+// forced-ranking search over 40 spill, pick and priority decisions gives 128 at best, every result keeping the 4-byte
+// frame gap. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

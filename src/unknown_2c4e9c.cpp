@@ -3443,6 +3443,59 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // the iterator's stores ordered datum index, index, pool 29 and datum index, pool, index 29 (two stores move, the id
 // still straight into EBX); the id declared, then assigned on the next line 30; a pool local read from the list at the
 // top ahead of the id 30; the guard as `if (~map_id)` 32 (83 B, `not`/`test`). All restored.
+// M3 lane 6 r255 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id from a file-local
+// inline getter of the saved map id, called at the declaration: the getter reading the field into a local and
+// returning NONE or it from two returns 30; testing the field and returning it again or NONE 36 (87 B); returning
+// `id != NONE ? id : NONE` 36 (87 B); a NONE-defaulted result set from the local when valid 30; a bool getter writing
+// the local through an out pointer under `if (getter(&map_id))` 30 (the 30s the same direct EBX load: an inlined
+// return value is propagated like a plain read). All restored.
+// M3 lane 2 r164 (fast screen with 0x2c9a58, matched in each; control 30): diagnostics, restored: the id read through a
+// 32-bit bit-field overlay of the field (a load the optimiser simplifies late) 30, the id as `field ^ 0` 30 (both the
+// same direct EBX load); the iterator set up first with `if (map_id == NONE) return;`, the walk unnested and `return` at
+// the hit 29; the iterator first with the id bound as a `long const &` to the field 29; the iterator first with no id
+// local (the field read at the guard and the loop compare) 29 (the 29s layout only: the two NONE stores move ahead of the
+// load, which still goes straight into EBX). All restored.
+// M3 lane 2 r165 (fast screen with 0x2c9a58, matched in each; control 30): the id copied into place by a 4-byte
+// memcpy from the field 30; a named bool for the guard (`bool has_saved_map = map_id != NONE;`) 30; the field read into
+// a saved id and copied into the walk's id inside the guard 30 (the 30s the same direct EBX load). Diagnostics, not
+// kept: the guard as `map_id + 1 != 0` 9 (82 B) and as `(dword)map_id + 1` 9 (82 B): the test then runs on a scratch
+// temporary (`lea eax, [ebx + 1]; test eax, eax`) and `this` moves to EDI ahead of it as in retail, but the load still
+// goes straight into EBX. All restored.
+// M3 lane 2 r166 (fast screen with 0x2c9a58, matched in each; control 30): a negative id clamped to NONE ahead of the
+// guard 37 (86 B, the `test`/`jge` stays); `register` on the id 30; the id read through a const reference bound to the
+// current preferences block 30; the loop compare against the field itself (main's guard and local kept) 30 (the field
+// load is shared across the loop's calls, so the walk still compares EBX); diagnostic, not kept: `map_id = NONE;` after
+// the selection 30 (removed as dead before allocation). A forced-ranking search (17 single decisions) leaves 20 at best,
+// by moving a temporary this build does not have. All restored.
+// M3 lane 1 r184 (fast screen with 0x2c9a58 and 0x2c9ac4, matched in each unless noted; control 30; allocator view
+// re-read: the id is one candidate, 16, defined by the load in the entry block, coloured first with EDI/EBX free; a
+// forced-ranking search over twelve single decisions gives 20 at best, by moving a temporary). Forms: the hit clearing
+// the id with the loop as `while (map_id != NONE && next(&iterator))` re-measured 35 (88 B; 0x2c9a58 8); the guard as a
+// switch with a NONE case and the walk in the default 30; a bool for the guard read from the field ahead of the id's
+// read 30; the iterator's pool stored first, the test on the field and the id assigned inside it with the two NONE
+// stores 27 (80 B; the id still loaded straight into EBX); the loop compare through a file-local inline predicate
+// taking the entry and the id 32 (78 B). All restored.
+// M3 lane 7 r245 (fast screen with 0x2c9a58, matched in each; control 30). Allocator view: on main the id is one
+// candidate (16) coloured first into EBX; on the if/else two-definition form the field's load is a candidate of its own
+// (20, EAX) copied into the id (EBX) as in retail, and NONE is a candidate too (9: five references, ECX), but a
+// forced-ranking search on that form (31 single decisions, NONE among them forced out of a register) leaves it at 36 at
+// best, so its cost there is the unthreaded NONE arm, not NONE's register. Forms: the if/else two-definition id with
+// the iterator's NONE stores chained and the walk guarded by the field 33 (85 B); a ternary id from a named copy of the
+// field with the stores chained 36 (87 B); the id assigned inside the field test with an `else map_id = NONE;` after
+// the walk 30 (the dead arm goes); the `== NONE`-first if/else id with the stores chained 13 (80 B, the NONE-default
+// code); the if/else id with the pool stored first and the stores chained 36 (87 B). All restored.
+// M3 lane 11 r185 (fast screen with 0x2c9a58, matched in each unless noted; control 30): the guard negated with an empty
+// first arm and the walk in the else 30; the looked-up entry and definition named in the loop body with `return` at the
+// hit 30; the id bound as a `long const &` to the field 30 (the three the same direct EBX load); the iterator declared at
+// function scope ahead of the id with `if (map_id == NONE) return;` and the walk unnested, `return` at the hit 30;
+// re-measured the found flag in the loop condition 40 (90 B); the entry read from the list's pool by the iterator's
+// absolute index 53 (100 B; 0x2c9a58 8). All restored.
+// M3 lane 11 r187 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id assigned inside
+// the guard, `if ((map_id = field) != NONE)`, 30; no id local, the guard on the field and the loop compare reading
+// the field through a named definition pointer 30; a saved id for the guard with the walk's id set in a `for`
+// loop's first clause 30; a `const` pointer to the current preferences block for the guard and the loop compare 30;
+// the id from a file-scope inline accessor called at the guard and in the loop compare (no local) 30; the hit kept
+// in a found flag with the selection after the loop 30 (all the same direct EBX load). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

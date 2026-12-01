@@ -1612,6 +1612,34 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // drops nearest off EDI); offset via vector3f_assign or real_point3d_set on entries + first ahead 781 each (2307 B, fr
 // 0x30); copy_light_sample long order 418, const sample ref 418; `fraction > 0` / `< 1` nesting 416 (2111 B, al 418, -2
 // under bar); fallback via vector3f_assign 419; local bsp pointer for count 418.
+// M3 lane 12 r200 (H2M_FAST with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418). Allocator reading: scan 2's
+// three dot products are live together here (the i product formed before the first add), so only delta.i and
+// delta.k get XMM registers and delta.j is read from memory; retail adds the j and k products before it forms the i
+// product, keeps all three delta members in XMM5-7, and that pressure spills offset.i and the pass counter into its
+// 0x2c frame. Forms: one best-distance variable for both scans 418 (same code); scan 1 as a do-while 971 (1724 B,
+// not unrolled); the count == 1 copy as an if/else around the scans 418 (same code); scan 2 under a redundant
+// `if (0 < count)` 585 (2100 B); `first` formed ahead of scan 2 on the samples local with the delta from it 439
+// (2088 B). Body unchanged.
+// M3 lane 11 r181 (fast screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged): scan 2's
+// offset through vector3f_add_scaled(position, sample, -1.0f) 418, with the delta the same way 418 (same code each);
+// the first with scan 2's distance through particle_direction_squared_2b(&offset) (retail's k, j, i sum order) 646
+// (2039 B). Lane GA r13's 402 form rebuilt (402 at 2124 B, frame 0x2c); on it scan 1's distance as
+// distance_sq3f(position, sample) 408. Ranking read on the 402 form: the first-sample pointer ranks 288 for EBP and a
+// zero constant takes EAX for the count test, so scan 1's nearest index never gets retail's EDI.
+// M3 lane 16 r204 (fast with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged): scan 2's dot
+// written on the members in retail's sum order, `delta.k * offset.k + delta.j * offset.j + delta.i * offset.i` 593
+// (2076 B), with the j product first 595 (2076 B), with the offset's members on the left 583 (2144 B), as
+// `delta.i * offset.i + (delta.j * offset.j + delta.k * offset.k)` 418 (same code); the k, j, i dot with scan 2's
+// distance from the offset's members (j, k, i squares) 646 (2039 B).
+// M3 lane 11 r186 (fast screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418, aligned 273). Scan 2's offset as a
+// brace-initialised `vector3f offset = { position->x - samples[i].position.x, ... }` (the helper's body written out, so
+// match-only) 433 at retail's 2122 B (aligned 259): the offset then has a home and its x is stored before each `jb` as
+// retail's dead store, delta.k is spilled, frame 0x28 against retail's 0x2c (the pass counter stays in ESI where retail
+// spills it to +0x18, one induction pointer for retail's two); with a `point3f const *sample = &samples[i].position;` for
+// the offset and the distance 433 (aligned 254; a forced-ranking search's best single pick 299); with the delta written
+// the same way too 418 (the homes go again); with the distance as length_sq3f(&offset) 649 (2039 B); with scan 2 reading
+// source->entries[i] 859 (2366 B). Also: the offset filled by a component loop 1184 (1467 B, scan 2 no longer unrolled);
+// `samples` taken before scan 1 and used by both scans 623 (2071 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -994,6 +994,27 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // breaks peers); 0x274e70-only `(word)actor_index` in update (0x274f30 untouched) 15 at 193/192 B (both volatile and work-struct
 // no-volatile, al=5, mk=5, all 8 peers MATCH; NOT kept: writes update out by hand + steering `(word)` cast -> `movzx ecx, ax`
 // + `and eax, 0xffff` instead of retail's single `and eax, 0xffff; mov ecx, eax`); in erase 43 (196 B).
+// M3 lane 7 r243 (fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the stored copy declared at function scope
+// and assigned in the loop 47; stored after the update call 40 (not kept: a statement order, and it adds an ebp home for
+// the index where retail has none); the iterator declared at function scope 47; the loop test written `!= NULL` 47; the
+// stored copy read from the iterator ahead of the index local 47. The product is still shared.
+// M3 lane 7 r246 (h2m fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase helper's arms swapped with
+// the test negated 47; update's zero test written `!value` 47; update defined ahead of erase (erase declared first)
+// 47; the index local `long const` 47; the flag read once through a const pointer to the parameter 47. The product
+// is still shared.
+// M3 lane 5 r264 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the update written out
+// here with the dead copy stored after the lookup 49 (product shared); the index local's address taken and read through
+// a pointer for both lookups, no volatile, 59 (176 B: the address folds at once, the store goes, the product stays
+// shared); no dead copy at all 59 (176 B, product shared, so the volatile copy does not decide the CSE); the keep arm
+// tested `!actor->value084` 47 (same code); the erase step given the update's actor pointer 175 (67 B, the update stops
+// inlining; 0x274f30 373). Reading: retail's 0x274f30 reloads g_4f55f0 at each lookup and shares the product, while
+// here g_4f55f0 is hoisted into EDI for the loop and the product is recomputed from the shared mask; retail's
+// 0x12ce00 shows the same missed CSE (the block index masked twice) in a loop whose pool globals are hoisted. Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x274f30 and 0x2a55a0; control 47): the erase helper's swarm handle named
+// once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
+// helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
+// 47s the same code). Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1707,6 +1728,31 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // 80/82, unit local before leave 68, staged obj/si/u before request.type 41 (al=36, mk=13), 4-arg helper + 0x274470
 // slot order (u/v/s/r, r/u/v/s, r/s/v/u, u/s/v/r) 41 each (al=36, mk=13), staged seat/actor helper 50, scoped request
 // / slot / both 193/200/193 (al=33, mk=10, frame changes). Body unchanged.
+// M3 lane 7 r243 (fast with 0x274a10, 0x274da0, 0x274470, all MATCH; control 32): the leave type as `0x1e - !load` 70
+// (848 B); as a `long exit_type` named at the top of the chosen-seat block 32 (same code); the slot cleared by value
+// initialisation in place of memset 100 (867 B); the unit's parent index in a named local for its two tests 32 (same
+// code); the slot's two far limits set by one chained assignment 34. Retail computes the leave type in eax ahead of the
+// unit push (its load in bl), ours pushes first and builds the type in ecx: the argument order, not the type's spelling.
+// M3 lane 16 r205 (reduced-image screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32): the unit
+// lookup declared ahead of the zero count 36 (first +0x28); the busy query taking the stored row's actor index 32; the
+// actor pointer declared in the `while` condition 32; the seat count initialised at its declaration 32; the load flag
+// copied into a bool at the top of the chosen-seat block for both tests 32 (all four the same code). A forced-ranking
+// search: the best single decision (the append's index temporary in EDX) gives 31 and moves the first difference to
+// +0xa6, so several decisions remain.
+// M3 lane 1 r185 (h2m fast with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). A forced-ranking search on main
+// (40 decisions): the best is the append's index temporary in ESI, 29 (first difference +0x254), then EDX/EDI 31; no
+// single decision matches. Retail's matched 0xa30b0 pushes the unit before building a ternary type for the same callee,
+// so the leave block's order here is particular to this function. Forms: the iterator's actor index read once into a
+// named local for the append and the busy query 32 (same code); the vector declared at the top of the actor loop 32
+// (same code); the unit lookup above the zero count 36 (r205's form again); the iterator set up ahead of the seat-count
+// test 52; the leave type in a local set to 0x1d and raised to 0x1e by `if (load)` 59 (850 B).
+// M3 lane 4 r278 (fast screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32). Allocator
+// reading: the append's scaled index (priority 168) takes ESI first; the sign-extended count feeding it (84) then takes
+// ECX as the first free register, where retail's takes ESI (a forced decision giving it ESI 29, EDX 31; the
+// iterator's actor-index load, coloured later at 56, wants ECX). Forms: the request and the slot declared in the
+// chosen-seat block 190 (the frame changes); the best seat index declared ahead of the best score 32 (same code); the
+// parent compared seat-first 33; the squared distance through dot3f 32 (same code); the slot's flag pairs set by
+// chained assignments 32 (same code).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
@@ -2470,17 +2516,46 @@ long function_276dd0(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline bool function_276381(long arg_0, s_unit_request *arg_1)
+/* sends a unit a request of type 0x24 with every other field clear; the request is this helper's own local
+   (see the note at 0x276380) */
+PRIVATE inline bool function_276381(long unit_index)
 {
-	arg_1->type = 0x24;
-	return function_e6900(arg_0, arg_1);
+	s_unit_request request;
+	memset(&request, 0, sizeof(request));
+	request.type = 0x24;
+	return function_e6900(unit_index, &request);
 }
 
 /* whether an actor an ai index names runs the command script named */
-// score 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// MATCH (105 B). The request is the helper's own local, and the unit index is the helper's argument, so the index is
+// read outside the block that declares the request. Retail's order is the same instructions as before with the unit
+// load free to sit among the request's zero stores; the earlier body kept every zero store behind that load.
+// Why: the scheduler orders a load against the stores of an escaped local only when the load's alias group lists that
+// local, and (measured with small test programs, `h2m trace --order` prints the group of every load) a load's group
+// lists the escaped locals whose declaring block is open where its base pointer is formed. Read in the request's own
+// block, the unit load listed the request (lane 12's "memory edge" below); read as the argument of the inline that
+// owns the request, it lists nothing. Measured in the reduced image with 0x272b70, 0xe6900 and 0x1ac270 matched each
+// run: the body before 7; the request in a nested block of its own inside this function, the helper unchanged,
+// MATCH; this form MATCH; this form with the helper `__forceinline` MATCH.
+// Earlier at 7 (was 7): Seven request-clear versus actor-address scheduling rows remain at exact retail length.
+// Roasted-Codes (claimed 2026-11-28, returned the same day; whole-image baseline 7 at 105 B, first difference +25; the
+// forms below are check.py --fast runs on reduced images, so their scores are diagnostic): the actor named through
+// actor_datum_get, the request cleared, then actor->unit_index passed 16 (+17; the actor pool's data load then waits
+// behind all eight clear stores, where retail loads it early); the uninitialised request declared at function scope
+// after the result's initialisation 7 (+25, the same schedule); the admitted-actor arm as a guarded do-while(false)
+// that breaks on a NONE actor 272 of 300 B (+14; more callee code is inlined); the two outgoing values in a record
+// local to the body, the unit field assigned before the memset, 30 of 109 B (+2; the frame grows from 0x20 to 0x24 and
+// the address-against-clear schedule stays).
 // DL209: Byte/char/short/long results born after actor lookup, constant false or actor-admission
 // produced: 28/29/28/29/28/37/28/34. All remove the saved BL lifetime and regress; original result
 // restored.
+// M3 lane 12 r201 (fast screen with 0x272b70/0xe6900, both MATCH; control 7). Scheduler reading: the unit load keeps a
+// memory edge ahead of the first zero store (a load before frame stores of the escaping request), so the lookup chain
+// inherits the store chain's height (the mask ranks 36 against the zeroing xor's 29) and is emitted first; retail's
+// interleaving fits the same instructions with no such edge. The matched 0x1ac270 (lookup, then clear) keeps that edge in
+// retail too. Forms: the clear ahead of the lookup re-measured 16 (the pool's data load then waits for every store); that
+// through the slot handlers' actor view 16; the lookup through that view in place 7 (same code); the clear first with the
+// type store and the 0xe6900 call written out 16, through the actor view 16; the request initialised `= {0}` 28.
 // @retail 0x276380
 bool function_276380(long ai_index)
 {
@@ -2488,10 +2563,7 @@ bool function_276380(long ai_index)
 	long actor_index = function_272b70(ai_index);
 	if (actor_index != NONE)
 	{
-		long unit_index = actor_datum_get(actor_index)->unit_index;
-		s_unit_request request;
-		memset(&request, 0, sizeof(request));
-		result = function_276381(unit_index, &request);
+		result = function_276381(actor_datum_get(actor_index)->unit_index);
 	}
 	return result;
 }

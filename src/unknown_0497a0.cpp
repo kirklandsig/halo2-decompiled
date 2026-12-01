@@ -784,6 +784,25 @@
 // 2622 B): the inverse's mode switch as `if (w8e == 1) ... else ...` 574; the perspective arm's two reciprocals ahead
 // of its two crosses 639 (2603 B); the second mode switch with case 1 ahead of the default 536 (same code); `*mode` set
 // first in each range arm 577; the plain sine's argument summed in float (no double cast) 538. Body unchanged.
+// M3 lane 3 r322 (fast screen with 0x4a1e0, unchanged at 323; control 536): the special path's first cross through the
+// existing staged helper 536, its second cross 536 (the same code each); v3 chosen by an if/else chain 718 (2680 B);
+// the default reciprocal written per shape in an if/else 602 (2623 B); one special test selecting v1 to v4 in its two
+// arms 759 (2706 B). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 unchanged at 323; control 536,
+// aligned rows 578, 222 with registers masked; body unchanged): the two-cell wave leads re-measured 634 / 634 (array
+// 2670 B, point2f 2672 B; aligned 789 / 788, so further away by rows as well); the two wave scales written constant
+// first 536, the mixed wave's 0.5 applied outside the float cast 536, the mixed wave declared ahead of the plain sine
+// 536 (the same code each); each offset through the existing vector3f_scale and vector3f_add 664 (2672 B); the three
+// position rows as one statement each 646 (2640 B).
+// M3 lane 16 r206 (fast screen with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536
+// at 2622 B; body unchanged). The differing rows are spread over the whole listing (38 to 40 of every 40 rows from the
+// special arm to the range arms), so the frame and the reciprocal's register (XMM5 against XMM1 here) carry all of it.
+// Retail stores the plain sine right after its fsin and ahead of the mixed wave's x87 code, which a value needs when it
+// is assigned in one block and read in another; tested as a diagnostic (removed): a label between the two wave values
+// and the scaled adds 536 (same code, the blocks are merged again). Forms: the two wave values `const` 536; declared
+// at function scope ahead of the special test and assigned in the arm 536; the mixed wave's product grouped as the
+// fast sine times (cosine times sine) 536; the mixed wave rounded to a real before the half 536 (the same code each);
+// the wave point's two coordinates as named reals 619 (2608 B).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

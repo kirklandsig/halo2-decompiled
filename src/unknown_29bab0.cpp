@@ -1070,6 +1070,57 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `local_25.y` in arms (`0.0f - local_23`) + `j^2+i^2` 719 (fr 0x90; MP combo 718); on GB28's 456 base: `local_6` member
 // scales 456, `0.99` swap 459 (mk 59), `local_26 *= 0.5f` early 471, retail cross order 662 (+ 0.99 + half 660),
 // `override == 0` 673, inline `(i*i+k*k)+j*j` norm 747.
+// m3 lane 13 r169 (fast with the eleven companions, control 462): the frame packer sorts the 12-byte slots by
+// refs*1000/size; local_8 (7 refs, 583) sits above the slot local_14/local_25/local_13 share (8 refs, 666). Retail reads
+// local_8.y once more (y in each arm of the side select, x after the join), which only ties the two at 666, so retail's
+// order is the quicksort's tie order. local_13 renamed to sort after local_8 462 (same code). Side point: y then x with
+// a ternary in each 722 (3514 B); local_24 and y set in each arm of an if (second arm `0.0f - local_23`) 719 (3502 B);
+// the same with `-local_23` 719; y assigned before x from local_24 706 (3499 B, first difference +0x4e); offsets
+// written distance-first 462 (same code). local_8 stays at +0x8c in all of them.
+// M3 lane 7 r242 (reduced-image screen with GB15's companion list, 0xf8db0 added for the first form; control 462). Rank
+// reading (pass 2) of the opening normalize: the copy's i ranks as symbol 612, the reciprocal 613, j 630 and k 631, so
+// the squares sort k, j, i and the scale takes the reciprocal first only in the i row (retail's scale); retail's
+// squares (i, k, j) would need i above k above j while its scale needs the reciprocal between i and j, so retail's
+// length and scale cannot read the same member symbols. Forms: the existing externally linked normalize of 0xf8db0's
+// file (squares written j, k, i) through a declaration 765 (3502 B, first +0x60: the squares stay k, j, i); the copy
+// filled member by member j, k, i with that normalize 558 (squares and stores i, k, j as retail, but the loads follow
+// the fill and the scale takes the reciprocal first in every row); a same-file normalize with j, k, i squares
+// (diagnostic, a new helper) 763 (squares unchanged: the aggregate copy numbers the members); the copy as a separate
+// assignment after the declaration 462 (same code); the copy through the existing vector3f_assign of the three members
+// 664 (3499 B, first +0x60).
+// M3 lane 5 r260 (reduced-image screen with GB15's companion list; control 462). Retail normalises the flipped side flag twice
+// (`test al, al; sete al`, then at the join `test al, al; setne al`, skipped by the two `true` arms), the shape of
+// a byte-wide value converted to bool after the flip. Forms: the last side test as a named bool and `local_21 =
+// local_22 ? t : !t` 664 (3499 B, first +0x60); as `(t) ^ !local_22` 664 (3503 B); the flip on a long temp converted
+// with `!= 0` 628 (3502 B, a 32-bit setne); `local_21 = local_21 != false;` after the flip 670 (3509 B); the flip on a
+// byte temp converted with `!= 0` 665 (3499 B: retail's flag instructions exactly, but local_6 then counts 40
+// references against main's 39, ties local_5's density and packs below local_2, so every 4-byte home moves; held as a
+// patch as a lead); the same with char 665, with the byte declared in the side-select block 665; the forward planar
+// copy normalized ahead of the input's 717 (3505 B); the 0.99 test as `>= 0.99` 681 (3506 B); the forward dot as
+// dot_product2d(&local_17, input) 462 (same code).
+// M3 lane 13 r174 (reduced-image screen with GB15's companion list; control 462, aligned distance 303). Frame reading
+// from the packer's own counts: local_8 has 7 references and sorts above the 12-byte cell of local_14, the copy of
+// local_5 and local_13 (8); local_2 (13 references, 4 bytes) and local_6 (39, 12 bytes) tie behind local_5 (40);
+// local_26 (6) sorts above local_17 (10). A side select that reads local_8's x and y in each arm gives local_8 9
+// references and retail's cell order outright, and one that reads only y in each arm ties it at 8 in retail's order,
+// but every such form moves something else: with member stores per arm the side point becomes a stack object 750
+// (frame +4); with the y value set in both arms of an if (as a scalar, the x row after the join) it is a stack cell
+// that the rows after the join read through x87 702-720, local_26 and local_6 each gain a reference (7 and 40) and
+// the 4-byte homes shift from +0x5d on. Forms: the y value and the side value as two conditional expressions on the
+// side flag 579 (the else row with `-` or as a subtraction: same code); the same as an if/else with the y row ahead
+// of the side value 577; with the side value preset and negated in the else arm 709, set in both arms 702; both rows
+// as scalars in each arm, y first, 717 (frame +4; the else rows as subtractions 717); the difference vector set in
+// each arm 707 (first +0x4b); the conditional expression inside each row 589 (first +0x4b); the rows as scalars after
+// main's select, y first, 686 (frame +4); the point's y member set in each arm 716 (frame +8); the difference's j set
+// in each arm 695 (frame +4); the y row as a conditional expression consumed directly, in the point's or the
+// difference's initializer or member by member, 607-739 (frame +4 or +8). Diagnostic: 1-7 unused locals on main 664,
+// 664, 664, 664, 669, 477, 477 (main is at its best symbol count), and 5-7 of them on the two-expression and if/else
+// forms 686-697 with the first difference at +0x122 (both cells and the 4-byte homes retail's up to there; the
+// opening normalize's squares, the planar copies' slots and the stack y value remain). Body unchanged.
+// M3 lane 3 r328 (H2M_FAST with GB15's companion list; control 462): the input's planar copy as a brace initializer
+// from its two members 509 (3512 B), the facing's 501 (3515 B); the perpendicular as a unary negation 462 (same code);
+// the turn factor's cap as `MIN(local_20, local_27)` 463; the translated target computed inside the side-select arm
+// that reads it 770 (3445 B, first difference +0x4e).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

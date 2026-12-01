@@ -1234,6 +1234,43 @@ void __stdcall function_25eea0(
 // `addss xmm0, [ecx]` (`mk=12`) while flipping Loop 2 to 3-insn (`245`, `1322 B`, pairs/triples `245`-`246`); Loop 3
 // `position`+`geometry` `239`, both-bonuses locals `167`, reversed `<` ternary `124`, `if/else` `line_score` `237`, Loop 2
 // `if/else` `score +=` `266`/`265`, `12.f` + `weight < 4.f` `314`.
+// M3 lane 5 r259 (H2M_FAST with the same callees and 0x1b0780, MATCH throughout; control 111). A forced-ranking search:
+// no priority change moves the weight block; the search's best single decision is the weight's register pick (XMM1 ->
+// XMM2) at 95, so the lever is the pick's register score, not the ranking. 0x1b0710's (actor, object, ...) order
+// re-measured 109; with the leader distance's unrounded double root kept for the inner compare (a second name for the
+// value) 93; with the leader check nested on a one-use leader unit as well 68 (left: the weight block's colours, the
+// leader loop's score add and one inner/outer load); that with the leader loop's add written bonus-first 68, and the
+// bonus-first add on the reorder alone 109.
+// M3 lane 16 r203 (fast screen with the same callees and 0x1b0780, control 111). Reading of the float colours: retail's
+// weight, the loop's 0.0 and its 1.0 each sit one register above ours (XMM2, XMM3, XMM4 against XMM1, XMM2, XMM3) and
+// the loop's quotient takes XMM1 where ours gets XMM4 last, so in retail XMM1 is held across the weight loop by a value
+// coloured ahead of the weight (ranked 57 here); ours has none there (the quotient is a block-local temporary). Forms:
+// the quotient named (`real ratio = ...; real factor = 1.f - ratio;`) 246 (1322 B, the quotient stays a temporary in
+// XMM4); the factor built as `factor = 1.f; factor -= ...` 111 (same code); the clamp folded into the add as
+// `(0.f > factor ? 0.f : factor) * weight` 246 (1322 B); the context's range read once into a two-use local ahead of the
+// guard 248 (1322 B); the geometry pointer of the weight loop declared const 111 (same code).
+// M3 lane 14 r172 (h2m fast with the same callees and 0x1b0780, MATCH throughout; control 111). Retail calls 0x1e5240
+// out of line in six functions (0xcf040, 0x1af810, 0x1b9540, this one, 0x262ba0, 0x265d30); in the matched ones the call
+// sits in an else arm of a long if / else-if chain or under three or more tests, here under the 0x5b exit and the 0x618
+// test only. On 0x1b0710's (actor, object, ...) order (retail's call sets EAX, then ECX; 109): the whole body nested
+// under `if (!context->unknown5b)` 109 (same code); the leader distance's squared sum named ahead of the root 109 (same
+// code); the leader index read from the squad at each use (no local) 243 (1322 B); inner and outer through sqrtf 261
+// (1308 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with the same callees, 0x1b0780 and 0x1e1f20: without 0x1e1f20 the reduced image builds
+// this function at 324 / 1338 B; control 111). Diagnostic: `/Ob1` on this file with the inline-depth pragma dropped 364
+// (1336 B): 0x1e5240 is still expanded here, so the caller's own inline level does not keep it out of line. Forms: the
+// leader index named ahead of the zone test (three uses) 287; the leader band test as `distance >= inner && distance <
+// outer` 245 (1322 B); the leader bonus set to 12 in an else arm 200 (1308 B); each loop declaring its own counter 111
+// (same code); the weapon-range weight as an `if (range > 1.5 max) ... else if (range > max)` chain 246 (1322 B).
+// M3 lane 13 r175 (fast screen with the same callees and 0x1b0780, MATCH throughout; control 111). Colouring order: the
+// weight (ranked 57) is coloured with only XMM0 taken (the weight loop's limit and factor), so it takes XMM1; retail's
+// XMM2, with the loop's 0.0 and 1.0 in XMM3 and XMM4, needs the loop's quotient coloured ahead of all three in XMM1, and
+// here the quotient is a block temporary placed last (XMM4). Forms that fold back to this body's weight loop and only
+// flip the leader loop's add to the three-instruction form: the quotient assigned first with `factor = 1.f - factor`
+// 246 (1322 B); `factor = unknown18; factor /= range; factor = 1.f - factor` 245; a ratio local divided in place 245; a
+// ratio local with `factor = 1.f; factor -= ratio` 246; the context's range in a two-use local under a nested position
+// test 246. The factor as `(range - distance) / range` 306. BLOCKED-BY 0x1e5240: its call site here needs one more
+// written conditional level before the inline-depth pragma can go and the real helpers be used.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

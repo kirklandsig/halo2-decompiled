@@ -210,54 +210,16 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
-// score 8 (was 35): the rotate helper now has the held form below (named square and dot, w2 after d) and the
-// scaled position goes through the existing point3f_scale; two operand-rank ties are left at +0x50.
-// Gemini GB r19 (held as a patch, coordinator review): quaternion_rotate_point summed in i, j, k order with named
-// square and dot locals and w2 computed after d, plus the existing point3f_scale for the scaled position: 8 (was 35),
-// and 0x11dd80 4 (was 48). The locals and the w2 placement are statement and operand order, kept only with a byte
-// match. Left at 8: the dot sums (j + i) + k in retail and cy multiplies q->i * v->z.
-// M3 lane 13 r163 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; main 35): the held form rebuilt 8 (0x11dd80
-// 4). Its rotate already has the shape of the vector twin in src/unknown_141590.cpp. The two spots left are operand-rank
-// ties: in the commutative sorts the field loads rank by their address temporaries, here q.j and v.x 6, q.w 4, q.i and
-// v.z 2, v.y and q.k 0 (units of 0x2000), so the dot's i and k terms tie and keep the k term first, and cy's q.i * v.z
-// keeps v.z first; retail's order needs v.z alone at 0 or 1. On the held form: cy as `v->z * q->i` 8 (same code); the
-// helper's definitions reordered (dot and d first 79, w2 before the dot 66, cy/cx/cz 8, cz/cy/cx 27, cx/cz/cy 27,
-// cross products first 93, dot before m 8, dot before the square 8, cy/cz/cx 8, cz/cx/cy 27, w2 last 88, w2 after cx 8,
-// w2 between cy and cz 78); `2.f *` spellings of m, d and w2 8; the cross product into a named vector 83 (0x11dd80 92),
-// through the existing cross3f the same ranks; `out->scale = a->scale * b->scale` 8; the position sum as `+=` 8; the
-// copies through memcpy 8, with `out == a` tests the same ranks, from `*out` 35 (the copy reads EDX). Diagnostics: without
-// the copies only v.x moves (to 5); without the tail or the 0x11d820 call nothing moves.
-// M3 lane 11 r175 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820, which must be listed: without the callers
-// the held form reads 16; held form rebuilt 8, 0x11dd80 4): the dot's terms in other orders and each product's
-// operands both ways, named dot, 8 each (10 spellings, same code); diagnostic unused locals at this function's top, 0-7:
-// 8, 4, 21, 14, 16, 6, 8, 12 (0x11dd80 4 throughout). With one more symbol the dot's terms take retail's order and
-// q.j * v.x (cz) and q.i * v.z (cy) are left with the v field first (each cross spelled both ways there 4). Redundant
-// parentheses on the square or the m chain 29-76 (they change that chain), on the dot's first term 6 (8 with the extra
-// local). Natural extra symbols: the scale named once for its three uses 9, declared at the top and assigned there 9.
-// M3 lane 16 r199 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; plain check 8): kept, 35 -> 8, the held
-// form applied now that 0x11dd80 matches byte for byte with it (the helper's statement order is kept on that match;
-// point3f_scale here is the existing helper in place of its three statements). The rotate helper alone, with this
-// body's three `*=` statements, 40. Left: the dot's i and k terms and cy's `q->i * v->z` (the two ties above).
-// M3 lane GA r31 (28 fast trials with 0x11dd80/0x27a100/0x11d820, calibrated 35/48/MATCH/MATCH): on HEAD, calling
-// existing point3f_scale alone 59 (456 B). On the held 8 form (0x11dd80 4): q->vector/q->scalar 8, v->n[] / q->n[] 8,
-// point3f * return 8, static __forceinline / static inline 8, rotate defined after 0x11dbb0 8, void point3f_scale 8,
-// real two = 2.f 8 (0x11dd80 7); existing dot3f / dot_11ea30 12 (0x11dd80 7, without dot local 69/29), basis_dot_xzy
-// 41 (21); cross3f_staged / cross3f + point3f_scale + vector3f_add_scaled 120/122; real_point3d_set 89; safe v scalar
-// / struct copy 118/149; explicit dot parens (j+i)+k 68, j+(i+k) 20; 3-stmt dot 20; real w 92; no cx/cy/cz locals 53.
-// M3 lane 6 r254 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; control 8). Rank reading: q.i ranks by
-// the parameter `a` itself (level 2, fixed: unused locals do not move it), v.x by the helper's point parameter (level 6,
-// +1 per local), every other field by its expression position (q.j 6, q.w 4, v.z 2, v.y and q.k 0). Both spots left are
-// exact ties that ours breaks against q.i (cy's q.i * v.z 2/2, the dot's i and k terms); by these levels only q.i 3
-// with v.x 5 or 6, or q.i 4 with v.x 5, give retail's whole rotate, which no shift of locals or expression count reaches
-// while q.i goes through `a`. Forms: a `left` copy of `a` re-pointed at the temporary (q.i then ranks 4, v.x 7) 19 (a
-// moves to EAX, 0x107ed0 and 0x27a100 139), declared ahead of the temporary 19, with a one-use position pointer 17;
-// `left = a` after the two copies 77 (455 B); `left` and `right` copies for both operands 28 (callers 139).
-// Diagnostics: `left` with six unused locals (v.x 5) 17, the whole rotate retail's, only the convention and the first
-// scale product differ; with seven (v.x 6) 17, the dot's i term then ties ahead of j.
+// Matched (M3 lane 8 r253, plain check): the parameters are declared (a, out, b). Retail's convention is the same
+// either way (`out` in EDX, both operands on the stack), but the body is not: the rotation's first component is read
+// straight through `a`, so in the inlined rotate it ranks by `a`'s place in the parameter list. With `a` declared
+// first it ranks above the point's z, which gives retail's dot order (j, i, k) and `q.i * v.z`; declared second it
+// tied with z and both came out the other way (8). The callers 0x107ed0 and 0x27a100 keep their byte match with the
+// call arguments reordered, and 0xe01d0's count does not move.
 // @retail 0x11dbb0
 void function_11dbb0(
-	real_quaternion_transform *out,
 	real_quaternion_transform const *a,
+	real_quaternion_transform *out,
 	real_quaternion_transform const *b)
 {
 	real_quaternion_transform temp;
@@ -326,26 +288,16 @@ vector2f *function_11df30(
 	return angles;
 }
 
-// score 37 (was 77): vector_products.h helpers (length_sq3f, vector3d_from_points3d, dot3f, vector3f_add_scaled) and inline ternary clamp match lines 1-46; left: two-return tail schedule and else subtraction order. Single-exit `real result;` matches byte-for-byte (0, 290/290 B; also improves 0x260670) but triggers LTCG auto-inlining in matched 0x1a8fa0 (435), so held as a patch; in-place v 48 (inlines 0x1a8fa0); kji/jki return sums 39; parenthesized xyz return 41; if/else clamp with helpers 78.
-// M3 lane 12 r195: this helper form is applied together with 0x11e800's; each alone moved 0x24cf66 (a link-time
-// layout flip) in an earlier full build, both together keep it matched (this round's full check). The single-exit
-// match stays out of line at 0x1a8fa0 when that caller tests a flag in place of its goto (0x1a8fa0 then 2: its
-// `distance += actor->unknown36c` takes the parameter first, the field load ranking below it; flag spellings,
-// stores in the inner test, named range, the direction or the dot through the vector helpers 2-6, statement orders
-// in the block 4-39); the existing 0x1f8640 flag reader in 0x1a8fa0 493 (still inlined). Same-shape bodies: if/else
-// clamp single-exit 70 (296 B), main's old body single-exit 69 (296 B), a named length squared 95 (265 B, inlined).
-// M3 lane 7 r235 (fast, with 0x1a8fa0): every 290-byte form is expanded at 0x1a8fa0's first site and every 296-byte
-// form is not, whatever the spelling, so the decision follows the callee's compiled size: the single-exit form 0
-// (0x1a8fa0 428), with a named clamp fraction 0 (428), with the else arm's vector named like the first arm's 0
-// (428), with `0.0f -` for the negation 0 (428); the inverted test with the else arm first 83 (269 B, 430); the
-// two-return form with the clamp and result named 37 (0x1a8fa0 MATCH). BLOCKED-BY 0x1a8fa0 (its flag form, listed
-// above, is the lead; its file was another lane's this round).
+// Matched with one exit (the two-return form is 37). Its callers then expand it in other places: 0x1a8fa0 keeps its
+// calls with a flag in place of its goto.
 // @retail 0x11e000
 real function_11e000(
 	point3f const *b,
 	point3f const *a,
 	vector3f const *d)
 {
+	real result;
+
 	if (length_sq3f(d) > 0.0001f)
 	{
 		vector3f v;
@@ -353,14 +305,15 @@ real function_11e000(
 		real t = dot3f(&v, d) / length_sq3f(d);
 		vector3f diff;
 		vector3f_add_scaled(&v, d, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &diff);
-		return length_sq3f(&diff);
+		result = length_sq3f(&diff);
 	}
 	else
 	{
 		vector3f u;
 		vector3d_from_points3d(b, a, &u);
-		return length_sq3f(&u);
+		result = length_sq3f(&u);
 	}
+	return result;
 }
 
 PRIVATE inline real function_11e5e1(vector3f const *arg_0, vector3f const *arg_1)
