@@ -1206,6 +1206,13 @@ static inline bool teams_enabled_19e1c0()
 // code (diagnostic) 219; the side-switch arm reading them through a named pointer local 280 at retail's 1443 B (each
 // arm then has its own load, but the first three arms' tails merge another way: 43 rows apart once aligned, against
 // 28). Body unchanged.
+// M3 lane 4 r281 (fast screen with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH each run; control 219). What makes the
+// compiler form the buffer address again after a name call: 0x19ea60 declared `__cdecl` 219, `__stdcall` 219, as a
+// static member of a record taking (player index, buffer) 219, its two calls through a file-local inline wrapper
+// taking (buffer, player index) 219 (all the same code, the address still copied back from ESI); diagnostic, reverted:
+// the callee clearing its buffer parameter at its end 219. The held form's first step re-measured: 0x19ea60 as a
+// non-static member of a one-array record 176 (first difference +0x6b). So only an object argument is treated as lost
+// across the call; no callee under this function is built outside link-time code generation.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
