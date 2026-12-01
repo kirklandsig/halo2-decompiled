@@ -681,6 +681,12 @@ long g_55e6c0;
 // one-pass `do { } while (false)` 29 (same code: no block boundary is left); the height term computed on a 64-bit copy
 // of the height, or shifted as a signed or an unsigned 64-bit value and truncated, 29 each, through a `long const *` to
 // the parameter 29 (the four the lead's code: the conversions and the address fold). All restored.
+// A native parent texture scores 165, native child surfaces 36, both 165, or 161 together with sibling packing.
+// One size/format operation on both records scores 165 or 161 with sibling packing. Attaching each surface using
+// its level dimensions also scores 165 or 161. Sharing row bytes with level storage scores 140 at packing or 157
+// before the clamp. Computing both pitches together scores 154, the full storage size there 89 or before the clamp
+// 157. Base-resource registration of the native parent still scores 165. Texture registration alone scores 29.
+// Sibling packing with native surfaces and the original parent scores 36.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

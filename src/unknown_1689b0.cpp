@@ -1561,6 +1561,11 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // too 22 (the pointers fold away, and the parameters still count in the entry block); on main's bool mask those
 // three pointers 4 (same code). Diagnostic: one variable for the mask and for the flags after the second call 214
 // (898 B: the flags then sit in EBX from the entry). Body unchanged.
+// A combined category test before the dword world bit scores 239 with an empty-query return or 232 with a guarded
+// query. Combining the hit query and world collection scores 214, or 239 after the early return. A separate BSP
+// lookup after the early return scores 239. Separating the leaf walk scores 214, or 239 after that return. Passing
+// the complete world query's hits into the separate leaf walk scores 214. Optional world output 246, querying leaves
+// separately on the no-world path 259, one category mask throughout 262, its world bit retained separately 285.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
