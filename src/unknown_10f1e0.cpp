@@ -779,6 +779,22 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // that order; the NONE piece takes the one low free number (10, the alternate flag's) and the state's piece the
 // unused 26, above the table's 24. The state's piece would need that low number: one piece fewer ahead of it (no
 // NONE piece for the entry tests) or a second low number freed together with the alternate flag's.
+// M3 lane 4 r281 (fast screen with 0x113ba0, 0x113c60, 0x1dcf20, 0x1dcfa0 and 0x1dd560; control 2). Cause found. The
+// state's back-edge reload is a piece the allocator makes when the iterator takes EBP, but the tag table's reload is
+// already in the optimizer's code before allocation (in the first cost pass the table is referenced in the back-edge
+// block, the only candidate there): our compiler loads the table again inside the loop because a call in the loop may
+// write it. Both pair iterators call the sorted-array search 0x1dd560, whose file carries /GL-, and a callee outside
+// link-time code generation may write any global as far as its callers know. Retail's order (state, then table) is
+// what two allocator-made reloads give. HELD LEAD (held as a patch; this function's body does not change): /GL-
+// dropped from src/sorted_array.cpp with the search's result in a local of its own (the search then still takes its
+// three arguments on the stack and matches at 99 bytes; with the parameter reused as the result it is 5 there, the
+// null store taking an immediate) gives MATCH here in the fast, plain and full checks, 0x1dcf20, 0x1dcfa0 and
+// 0x1dd560 MATCH, and 0x1db170 and 0x1dbc80 812 -> 354 each; the full check then loses the layout flipper 0x24cf66
+// (2: its two tied loads swap; its call tree does not reach the search) and 0x41640 (4), so main's code is back.
+// Other forms: the non-alternate arm through a file-local inline step mirroring pairs_iterate 2 (same code, same
+// candidate numbers); with /GL- dropped and the search's body as it is: this function MATCH, 0x1dd560 5; the lower
+// bound declared ahead of the parameter's null store: 0x1dd560 MATCH; the null store after all three locals 41
+// (100 B), after the upper and the lower bound 42.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
