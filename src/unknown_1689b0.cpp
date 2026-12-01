@@ -1536,6 +1536,18 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // `dword test_world = (flags & 1) != 0;` 22, `long test_world = (flags & 1) ? 1 : 0;` 22 (the dword mask's code each);
 // the bool mask with the entry test on `flags & 1` itself 96; the query call written in the found test (no found
 // local) 4 (same code); the dword mask with the collision global named once for both calls 22 (re-measured).
+// M3 lane 11 r187 (fast screen over this file's markers plus the six listed above; control 4, dword-mask form 22;
+// traces run on the same image, since the single-address image builds this function differently). Reading added to
+// the ledger: `flags` itself ranks 27 in the first pass but has no register there (it is tested as a byte, and EBX
+// carries the second call's collection argument), and while it waits every candidate that needs no byte register
+// pays 4000 for EBX (diagnostic: with the flag tests on bits 10/11 EBX scores 101 in place of 4101, and the mask
+// still takes EDI at 0), so the dword mask reaches EBX only when EDI is already taken, i.e. the collision pointer
+// coloured first. `(void)&position; (void)&ignore_object; (void)&ignore_parent;` leave the entry block at eight
+// candidates (diagnostic, 22). Forms: no mask local with the entry test as three flag tests and `found && (flags &
+// 1)` 22; the dword mask with the entry test as three flag tests 22; the dword mask with `(bool)test_world` at the
+// found test 22 (all the dword mask's code); `long test_world = (byte)flags & 1;` 244 (898 B); the dword mask with
+// the found arm as `if (found) if (test_world & flags)` 214 (898 B); a dword entry flag with the bool mask derived
+// from it 249 (901 B). All restored.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2520,6 +2532,12 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // 587 (2895 B); `return true`/`return false` with no result local re-measured 630 (2866 B); the zero-based loop with
 // the successor named at the loop top (retail divides there, before the first point) 619 (2904 B, masked 125). Body
 // unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551). Forms: one average scale declared
+// ahead of the sums and assigned in each average arm 552 (2879 B; the averages still copy the inverse and multiply the
+// sums from memory, z before y, where retail loads each sum and multiplies by the inverse x, y, z); the plane distance
+// as one expression in all six term orders 550 each (2878 B, the same code for every order); the side test's dot
+// product with its operands swapped 551, the perpendicular dot swapped 551, the point-count cap written
+// `point_count < 8 ? point_count : 8` 551 (same code each). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

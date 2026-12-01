@@ -1128,6 +1128,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // (A 1016/595); the fade scan's datum index written at its one use 845 (A 1024/609); the fade scan's in-use test as a
 // plain mask `!(sound->flags & 0x200)` 857 (3309 B, A 1000/591); the override's suppression gain computed once ahead of
 // its loop 959 (3384 B: retail computes it inside the loop). Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0 and
+// 0x219650, all MATCH each run; control 837, difflib-aligned 646, 443 with stack offsets masked, 262 with registers
+// masked too). Reading: retail's 34 code references to 0x44a0b4 include 0x2195f0's own `< -64.0f` compare, so the
+// floor is the shared -64.0f constant (the literal form was measured before, 866, same code). Forms: a long choice
+// count incremented first with every store through `&choices[choice_count - 1]` 977 (3260 B, aligned 690); the
+// repair scan's two flag tests under one `& 6` gate with the other sound named 925 (3304 B, aligned 640), the gate as
+// `flags & 4 || flags & 2` 908 (3304 B); the planar fraction as a value divided in place with one shared pin 913
+// (3327 B); the flags-8 scale named once for the three products 904 (3327 B, aligned 645). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

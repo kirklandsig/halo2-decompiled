@@ -460,6 +460,11 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // remaining strength 281 (3721 B, masked 45); the whole scale ahead of the remaining strength 285 (3721 B, masked 45); the
 // sum scaled in place with no point of its own 455 (3712 B, aligned 84, masked 28: retail's y and z loads come back but
 // the dead zero store to the speed vector's i goes again, as round 141 found).
+// M3 lane 8 r256 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; fast control 280 at 3717 B). Records holding the speed vector, as the round-64 lead asks: with the steering
+// vector (the request's first two members, either order) 761 (3741 B); with the speed value and the 0x294050 minimum
+// (20 bytes, vector first or second) 597 each. The orientation request declared at the top of the function 252 fast at
+// 3716 B, plain 252 (the same code as the full build's main). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
