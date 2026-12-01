@@ -1031,6 +1031,10 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // 885; `position` by value 904; `now` before `scale` 905); local `scale` inside `if` 916; null-pointer slot selection on
 // 0x60 base 919 (3506 B, frame 0x64). Left on lead: hoisted `1.0f` at +0xd, `&placement->position` (`+0x14`) swapped
 // with `perpendicular` (`+0x18..0x20`) displacing `scale`/`count`, and `/Ob1` on the transform helpers' file.
+// The selected axes transformed in place or through one reused basis-space direction reduce the frame to 0x84 but score
+// 863/860. Both signed table entries read once give 821 at 3598 bytes (retail 3591), still with the 0x90 frame.
+// In-place position followed by point setter 837, available-slot countdown 874, oldest record retained by pointer 876,
+// staged crosses 837, two-dimensional projection and normalized dot 844. Indexed normal bounds 836 at retail length.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
