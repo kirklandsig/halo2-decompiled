@@ -482,6 +482,10 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // inside the record's store 12 (same code each). Re-measured: the equal arm's inner test positive with the clear
 // first 29; the result flag declared after the 0x261280 call 62. Lead: retail's order needs the clear's lookup after
 // the not-equal arm in statement order with the block still laid out ahead of that arm.
+// Empty-reference handling returning success 197, with the found path first 202; reporting whether the empty
+// result was handled 12 (same paired stack homes). Separate fallback sites 179; short-circuited direct attempt
+// 186; three dispositions 186. A disposition-returning operation 252, forced inline 194; returning the resolved
+// reference 316, forced inline 199.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

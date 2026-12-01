@@ -1176,6 +1176,11 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // for-increment 40; the loop bound as `i != 16` 37, as `i <= 15` 37; both loop arrays as pointer sums 36; the tail's
 // live test on a named state 36; the bit named ahead of the mask read 36 (the three the same code); the bit bound by
 // reference as well as the mask 108. Body unchanged.
+// Shared bit-vector test 111, indexed machine copy 99, published pair 103, pair and indexed copy 91
+// (the mask word selection adds sar). Selecting an output slot by its bit 122, indexed copy 111;
+// next-present-slot walk 333, with the pair 328. The live-membership query for count and members 100,
+// with players 102, with the published pair 109, with the original counted copy 23. Querying each
+// slot's mask 128, mask and players 143, mask and players with the pair 137.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

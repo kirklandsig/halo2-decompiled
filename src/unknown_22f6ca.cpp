@@ -440,6 +440,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // as an else arm of the model's null test 23, of the model's flag test 23, of the text test 23 (same code), of the pane
 // test 30; the text and model elements through a file-local inline element accessor (a template, by index) 32 (413 B: it
 // stays out of line under /O1). Body unchanged.
+// An optional animated screen 139, animation record 152, or animation-type pointer 152; the active record
+// returned by a query 159. Selecting the recipient at each creation 148. Starting each child from the
+// optional record 152, forced inline 152, from the optional screen 139. Separate inlined creation loops
+// for texts 23, models 23, both independently 23, or both together with a common index 23.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
