@@ -384,6 +384,46 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // `!= 0` 76 (same code); the kind lookup after the index 80; the player pointer formed after the 0x1e9ce0 call 91 (434
 // B); the team read ahead of the engine test 107 (422 B); the row formed by short-element indexing 76 (same code).
 // Body unchanged.
+// M3 lane 13 r154 (H2M_FAST with 0x1ea770, 0x1e9ce0, 0x1e9df0 and 0x1e9fa0, MATCH each run; control 76, aligned 70).
+// A scan of retail's code for the enable byte's address as an immediate finds none: only 0x510cb0's address is formed
+// (pushed at 0x1962f6, 0x196415, 0x196766, loaded at 0x195a4b, 0x195ba1 and others), so the reload after the counter
+// store comes from the object the enable byte shares with that record, as listed above. On main's body: the old
+// maximum in the getter's own shape (`long value = NONE; if (index != NONE) value = ...; old_maximum = value;`) under
+// the enable test 99 (430 B), the team maximum so 96 (430 B), both 101 (428 B), both with the increment through the
+// statistics address and the row formed after it 105 (430 B, first +0x16), the player one with that increment 103.
+// Body unchanged (76).
+// GA3 (fast with 0x1e9fa0, 0x1ea770, 0x1e9ce0, 0x1e9df0, MATCH each run; control 76): team_maximum as nested
+// `if (g_510ca0) { if (team != NONE) ... }` (dropping redundant `?: NONE`) 100 (427 B); with limits loaded ahead of
+// `index != NONE` 107 (420 B); baseline with nested clamp guard + long limits 102 (425 B); baseline without `consecutive`
+// local + long limits 78 (431 B); increment-before-row + old_maximum-after-increment + long limits forms (keeping or
+// dropping team `?: NONE`, direct `player->team`, `bool teams`, limits before `index != NONE`, ternary clamp, no
+// `consecutive` local, both nested, `enabled` after increment, `row` after `old_maximum`, `consecutive` reused in team)
+// 100..114 (420..435 B; the increment-first forms free EDX and emit retail's `xor eax, eax; mov ax` and `inc word
+// [edx+eax+0x16]; lea`, but swap EBP/EDI at +0x16). Reading: 0x195a40 (which passes 0x510cb0's address to 0x321aae in
+// retail) is still `todo`, explaining why lane 8 r207's 0x510ca0..0x511000 object did not escape in this LTCG image.
+// Body unchanged (76).
+// Existing player statistics record for consecutive/recent/timestamp in all seven subsets 85 each.
+// Typed increment before binding the row 85. NOT kept: all reach 434 bytes but exchange the opening player and kind registers.
+// The later enable reload and previous maximum home still differ.
+// M3 lane 15 r146 (H2M_FAST with 0x1ea770, 0x1e9ce0, 0x1e9df0, all MATCH each run; control 76 at 432 B). Still
+// BLOCKED-BY 0x196960/0x1968b0 (their /Ob1 file is another lane's this round). Lane 1 r149's 70 form (the enable read at
+// each use, long limits, a counter pointer and the nested conditional store) re-measured 70 (427 B); the increment
+// through the statistics address with the row formed after it, on main's bool body with long limits 83 (434 B), on the
+// 70 form 79 (429 B); on the 70 form the counter pointer ahead of the limits 70, the store clamping a `value` copy 70
+// (same code each), the index test nested inside the enable test after the limits 106 (425 B).
+// M3 lane 7 r234 (fast screen with 0x1ea770, 0x1e9ce0, 0x1e9df0 and 0x1e9fa0, MATCH each run; control 76 at 432 B).
+// Reading: retail's player block is 0x1968b0's body expanded (its own enable and lock tests, the enable byte re-read
+// after the counter store) where the team block calls it, the same one-site expansion as 0xb8bd0 in 0xbd090; both
+// helpers' file (/Ob1) was on this round's avoid list. Forms: the old maximum through a plain call of the existing
+// 0x196960 141 (420 B), the team maximum so 103 (425 B), both 140 (423 B: the getter stays a call); the row formed
+// ahead of the enable read 94 (434 B); the clamp's upper test as its own `if` (no else) 96.
+// M3 lane 13 r165 (H2M_FAST, about 185 runs, all agreeing with check.py --fast): a byte match, held as a patch. It
+// models 0x510ca0 (the enable byte), 0x510cb0 (the results record's valid flag) and 0x511bf4 (the input counters) as
+// one object, from which retail's reload of the enable byte after the counter store follows, with the player block in
+// 0x1968b0's expanded shape (a counter pointer, the clamp on a `value` copy) and the team test as a byte compare.
+// Not landed: the same range holds separately declared globals (0x510ca1 the lock, 0x510cb1, 0x511000 and others),
+// and 0x510cb1 as a member beside the valid flag changes the results getters' code, so the one-object layout is not
+// yet a consistent model of retail's data.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {

@@ -894,6 +894,150 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // and without the planar pair first, 128-311 (0/0 with the pair first 128, 0/3 155, 1/3 208, 2/2 210, the rest 225 to
 // 311); 0-7 unused locals at the top x 0-3 pairs on the pitch difference with the pair first: 128/308/309/237,
 // 222/299/232/256, 219/296/232/256 (2 and 3 locals), 124/204/299/237 (4 to 7 locals); no match. Body unchanged.
+// The planar J and full-depth stores still exchange order. Fixed-size copies for the full snapshot 130,
+// planar snapshot 346, failed restore 130, both snapshots 346, full snapshot and restore 130, both full
+// inputs 130, full snapshot plus restore and turned input 130, and all four facing transfers 346. The planar
+// copy moves the first difference earlier.
+// M3 lane 13 r153 (h2m fast with 0x29b990 and 0x170d70, both MATCH each run; control 130, aligned 162). Rank levels of the
+// first rotation here: axis i 0, j 4, k 2 against the facing copy's three members just above level 0, so retail (axis i and k
+// above the members, j below) needs i off level 0 and j and k four levels on. The degree factor written as a parenthesised
+// constant quotient at its three sites 130 (same code: a folded constant in parentheses does not advance the levels); the
+// yaw clamp's lower bound in a named local 295 (retail's 1706 B, but the frame is 0x28; the levels of the rotation do not
+// move, one pitch field read moves from level 0 to 6); both turn clamps' lower bounds named 292 (1706 B, frame 0x28); the
+// shared lower bound of the first two clamps named 295 (1706 B, frame 0x28); the turn limit field read once into a local
+// for both limits 291 (1706 B, frame 0x28); the shared limit computed ahead of the pitch difference 167. Body unchanged.
+// The planar J and full-depth stores still exchange order. Fixed-size copies for the full snapshot 130,
+// planar snapshot 346, failed restore 130, both snapshots 346, full snapshot and restore 130, both full
+// inputs 130, full snapshot plus restore and turned input 130, and all four facing transfers 346. The planar
+// copy moves the first difference earlier.
+// Round 479: Planar J and copied depth still exchange stores. Declare the planar pair first with
+// late member writes 130; planar i early 130; planar j early 137. Interleaved full and planar member
+// stores in four orders 406 each; full component initializer with the independent planar pair 406.
+// The full component forms shrink the frame and length. Body restored.
+// Four-byte planar transfers of I, J, both I-first or both J-first 269/314/335/335.
+// I copied before the full snapshot and J assigned afterward 272; I assigned before
+// and J copied afterward 314; both copied first 345; J copied before and I afterward 345.
+// All move the first difference earlier, even at retail extent.
+// Round 469: whole-value conditional at the pitch calculation 379. Immediate branch
+// choosing the pitch comparison input 365, and the branch at the angle use 368. Five
+// input and projection name orders tie 130. The projected J/depth stores remain exchanged.
+// Planar pair before the full copy, with branch/conditional base rate, in-place bounds or
+// named lower bound on yaw only: 220/220/237/295. The same rates and bounds on both angles:
+// 208/208/299/292. NOT kept: the better forms fix the store pair but grow the body, and
+// the separate lower bounds reach retail length with a smaller frame.
+// Dot-first in-place rotation for yaw/pitch/both 222/130/222. On planar-first
+// initialization the same forms score 222/128/222. Both dot-first rotations with
+// the shared direct or staged side-axis cross score 222 each.
+// NOT kept: the pitch-only rotation gives the same code with either prefix. The
+// planar-first two-point lead fixes the store pair, below the keeper threshold.
+// Planar pair before the full copy, with branch/conditional base rate, in-place bounds or
+// named lower bound on yaw only: 220/220/237/295. The same rates and bounds on both angles:
+// 208/208/299/292. NOT kept: the better forms fix the store pair but grow the body, and
+// the separate lower bounds reach retail length with a smaller frame.
+// Planar-first yaw/both. Selected or assigned final step 149/219 each. Selected time factor
+// 246/255. Named directional test 295/232. Early zero bound 295/292. NOT kept: the 149 forms
+// recover the store pair but shorten to 1696 bytes and regress. The 0x2c frame and opening body remain.
+// Planar-first plus memcpy at planar/spatial/fallback transfers 356/128/128;
+// planar with spatial or fallback 356/356; spatial with fallback 128; all three 356;
+// all three through memmove 402. NOT kept: 128 only gains two; planar copy changes the
+// first normalization. The opening J/depth store order and later rotation differences remain.
+// Planar-first with bounded-add on yaw/pitch/both 240/247/299; with one current-angle
+// read 208/230/304; with a distinct bounded result for yaw/pitch 200/222.
+// NOT kept: the single-axis forms recover the store pair but all regress. The yaw zero
+// placement and later rotation schedule remain.
+// With planar first, selected target, selected current, two selected pitches, or selected current
+// in the difference: 296/237/251/251. Both angles before signs with selection or updates 312/148.
+// Assign signed target first and subtract selected or updated current 311/312.
+// NOT kept: all regress, including the 148 form with retail length and the J/depth store pair.
+// M3 lane 12 r189 (reduced-image screen with 0x29b990, 0x170d70, 0x154df0, 0x11cc90, 0x11ce20 and 0x1e5450; control 130,
+// 33 rows that differ in meaning): 1/2/3 redundant pairs around the actor lookup's masked index 130 each (same code:
+// integer parentheses add no expression node, float ones do); the actor and object lookups written out as direct array
+// references 131 (25 meaning rows; the axis i moves from level 0 to 2), with 1/2/3 pairs around the masked index 131
+// each (same code); 1/2/3 pairs around the first rotation's cosine argument 231/226/158 (the first two grow the frame by
+// 4), the same on the direct lookups 236/228/140 (at 3 pairs 17 meaning rows are left: the first rotation's dot starts
+// as retail's, its accumulation order and cross terms do not). Body unchanged.
+// For the object side axis, staging the positive terms, the subtracted terms,
+// both sets, or accumulating in the destination scores 202/202/149/220
+// with the original projection and 202/202/147/220 with planar first.
+// NOT kept: both-set staging with planar first fixes the projected J/depth
+// stores, then shortens to 1696 bytes and raises the score.
+// M3 lane 3 r311 (fast screen with 0x29b990, 0x170d70, 0x154df0 (13), 0x11cc90, 0x11ce20 and 0x1e5450; control 130). Phase
+// diagnostic (removed): 1-7 unused initialised locals at the top give 222/219/219 for 1-3 and 126 for 4-7 (1695 B at 1-3),
+// and 1-3 redundant pairs around the yaw test's length or the pitch's stored-angle load move nothing, so no symbol or
+// node phase cell holds retail's rotation operand order. Forms: the planar copy taken from the planar vector (`{ local_5.i,
+// local_5.j }`) 303 (frame changes, first +0x2); the planar k cleared before the planar copy 130 (same code); both limits
+// as ternary initialisers like the half-range 210 (1711 B); the half-range as a default plus `if` 236; the two sign tests
+// as `0.0f > k` 130 (same code); the yaw scale as `local_8 = field_38 * local_8` 130 (same code). Body unchanged.
+// M3 lane 16 r193 (H2M_FAST with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 162, masked 80): the planar copy as `*(vector2f const *)arg_2` 346 (first difference +0x60); the planar copy declared
+// ahead of the 3-D copy 128 (retail's store order at +0x101, first difference now +0x179: the yaw clamp's `movaps` and the
+// first rotation, whose dot retail sums as (i + k) + j and ours as (k + j) + i, the copy's loads j, i, k against ours j,
+// k, i); the yaw sine and cosine named ahead of the first rotation 164; the planar members assigned as two statements 130
+// (same code); the planar i taken from the 3-D copy 292.
+// M3 lane 3 r314 (H2M_FAST with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, masked 80):
+// both turn tests as `rate * angle >= 0.0f` 217 (1708 B); the second axis's products written forward-first 130 and the
+// two sign tests as `0.0f > k` 130 (both the same code: the second axis's four products still load the other operand
+// first); the rotation input copy through the existing vector3f_assign 191 (1679 B); the 3-D input copy at the top
+// through vector3f_assign 413 (1731 B). Body unchanged.
+// GB27 (fast with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20, 0x1e5450, all MATCH; control 130, 30 trials): cross_j/k
+// before inline cross_i (sin/cos 3/4-arg, angle 3/4-arg, proj-first, (i+k)+j parens) 130/130/202/202/130/127; on
+// direct pool lookups + planar-first: same 3-arg/inline/cross_i-last/drop-hdr 129 (1711 B, first diff +0x179, axis.i
+// on retail's side, axis.j still above v.j), 3/4-arg angle 198/199, (i+k)+j 232, cross3f 225, vi/vj locals 150,
+// new i/j/k locals or axis-first products 221; existing function_x84d9e8 151 (1696 B) / 258 on direct+planar;
+// `0.0f - limit` 129 (same code); approach_126660 311; `cur + PIN` 293; direct up cast 190; yaw if/else 284. Restored.
+// M3 lane 4 r269 (H2M_FAST with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130; the shared
+// rotation helper's file was not open this round): the planar copy ahead of the 3-D copy re-measured 128 (+0x179); on it
+// the second axis computed ahead of the first rotation 200 (1737 B), the up pointer declared right after the object
+// lookup 237 (1710 B), a named forward pointer beside the up pointer for the cross terms 149 (1696 B); on this body the
+// second axis ahead of the first rotation 202 (1737 B) and the named forward pointer 151 (1696 B). Body unchanged.
+// M3 lane GA r33 (14 fast trials, 0x29b990/0x170d70/0x11cc90/0x11ce20/0x1e5450 MATCH unless noted; control 130 at 1707/1706 B,
+// body unchanged): 0x29c860-style if/else-if clamps all four 212 (1709 B), + shared limit local 239 (1711 B), yaw-only 239,
+// planar-first + shared 237 (+0x179), direct pools + planar-first + shared 221 (1709 B; none hoists movaps xmm5, xmm1 above ja);
+// PIN_126660 + shared limit / yaw empty-then-arm / local_3 = *arg_2 before local_9 += / fallback-first if/else 130 each (same code);
+// local_3 = *arg_2 before pitch clamp 432 (fr=0x28, 0x29b990 DIFF); planar-first + local_1->tag_index + early copy 128 (+0x179);
+// direct pools + planar-first + early copy 129; pitch clamp before yaw 253 (1719 B); inline clamp_turn_rate_29b2e0 230 (1706 B).
+// M3 lane 12 r199 (fast screen with 0x29b990 and 0x170d70, both MATCH; control 130). Rank reading of the first rotation
+// on the planar-pair-first form (re-measured 128, +0x179): the dot sorts the k term (axis k level 4), the j term (axis j
+// level 2), then the i term (axis i level 0: the up-axis global is the first global the body names), giving (k + j) + i
+// against retail's (i + k) + j, so retail needs axis i at level 4 or more with axis k at 4 or 5 and axis j at 2 or less.
+// On that form: the up axis read into a pointer local right before the first rotation 126 (axis i rises to level 4 and
+// the dot becomes (i + j) + k, but axis k falls to level 2; a pointer that only renames a global, so match-only); the
+// same pointer ahead of the rotation input copy 149, ahead of the yaw subtract 190, ahead of the half-range 221, ahead
+// of the yaw ratio call, after the angle declarations, at the top or ahead of the definition lookup 442/442/438/442
+// (1726-1730 B). Diagnostic (reverted): 0-7 unused initialised locals at the top x 0-3 parenthesis pairs on the pitch
+// difference, with the pointer local: best 121 (5 locals, no pairs, 1710 B); 1-3 locals move the frame (211 to 334).
+// Body unchanged.
+// M3 lane 2 r163 (H2M fast with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130; without
+// those companions the reduced image builds this function at 1309 B, 817). Forms: the second copy's k cleared ahead of
+// the planar pair 130 (same code); the planar pair filled by two assignments 130 (same code); the fallback arm's angle
+// zeroes ahead of its facing copy 130 (same code); both angles zeroed at their declarations with the else arm copying
+// only the facing 329 (1716 B); the planar normalisation tested ahead of the length 221 (1710 B); the planar pair read
+// from the copy re-measured 303. Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH each run;
+// control 130, aligned 162, registers and slots masked 80). Forms: the pitch axis's source vector read at each use of
+// the cross (no pointer local) 225 (1715 B, first difference +0x2); the pitch axis declared at the top of the turned
+// arm 130 (same code); the yaw and pitch limits as ternary initialisers 210 (1711 B); the planar pair declared ahead of
+// the second copy 128 (+0x179, the planar-first state the note lists); the sine and cosine of both rotations named
+// ahead of each call 162 (1706 B, retail's length, aligned 147, masked 84); that on the planar-first order 160 (1706 B,
+// aligned 145, masked 82); only the yaw pair named 164 (1706 B), on the planar-first order 162; only the pitch pair
+// named 228 (1691 B, first difference +0x2), on the planar-first order 228. The named pairs reach retail's length and
+// fewer aligned rows while the positional score rises. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 96). Rank reading of the first rotation: its dot sorts the products k, j, i because the up global's three loads take
+// classes 0, 2 and 4 (offset 0, 4, 8) and the copy's k is a named field (written `local_3.k = 0.0f` at the top) while
+// its i and j are late; a pointer local for the up axis gives the i load class 1 to 4 by position (j and k stay at 2),
+// so retail's (i + k) + j also needs the facing's k numbered after its j. Forms: the negated half-range named once for
+// both clamps 295 (frame moves); the up pointer before the half-range, the yaw limit, the pitch limit and the input
+// copy 223/191/175/151 (1709 B; i class 1/2/3/4); the first copy built `{ arg_3->i, arg_3->j, 0.0f }` 358; the planar
+// pair first, the turned facing in a fresh copy stored back after the second rotation and the up pointer before the
+// first rotation 220 (1696 B: the first rotation's dot is then retail's (i + k) + j, but the facing leaves the first
+// copy's home); the first copy zeroed and normalised through function_29b32b 312 (1690 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x29b990, 0x11cc90, 0x11ce20, 0x1e5450 and 0x170d70, all MATCH; control 130). Forms:
+// the current yaw read once into a named local for the subtract, the scale test and the add back 269 (1693 B, first
+// difference +0x2); the current pitch the same way 299 (1688 B); the yaw scale test written `yaw * delta >= 0.0f` 131;
+// the pitch axis's cross written forward-first in its i row and up-first in its j and k rows 130 (same code); the pitch
+// axis as a brace initialiser 130 (same code). A forced-ranking search over 30 scheduler decisions in the region of the
+// first difference finds none that moves it. Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

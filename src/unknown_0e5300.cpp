@@ -10,6 +10,7 @@
 #include "unknown_1cec30.h"
 #include "unknown_1eb550.h"
 #include "unknown_1e1f20.h"
+#include "unknown_0259d0.h"
 
 /* an object header of g_4e0300 (12 bytes) */
 struct s_e5300_object_header
@@ -132,33 +133,22 @@ PRIVATE inline s_e5300_object *e5470_object_get(long object_index)
 	return object;
 }
 
-/* the weapon a unit holds (unit_get_current_weapon through
-   e5470_object_get) */
-PRIVATE inline long e5470_unit_current_weapon(long unit_index)
-{
-	s_unit_weapon_view *unit = (s_unit_weapon_view *)e5470_object_get(unit_index);
-	short weapon = unit->current_weapon_index;
-	long result = NONE;
-
-	if (weapon != NONE)
-	{
-		result = unit->weapon_indices[weapon];
-	}
-	return result;
-}
+/* the weapon a unit holds (unit_get_current_weapon), with the same object
+   and header lookup as e5470_object_get; the unit index expression is
+   evaluated in each lookup (a byte match; the header local is unused, as in
+   e5470_object_get, and without it the function scores 99) */
+#define E5470_UNIT_CURRENT_WEAPON(unit_index_expr, out_weapon) \
+	do \
+	{ \
+		s_unit_weapon_view *local_unit = (s_unit_weapon_view *)E5300_OBJECT_GET(unit_index_expr); \
+		s_e5300_object_header *local_header = E5300_OBJECT_HEADER_GET(unit_index_expr); \
+		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
+	} while (0)
 
 /* whether a player's unit and an AI unit next to it could swap the weapons
    they hold: both hold one, they stand less than 1.0 apart, the player's
    unit aims at the other and the other faces it, and each accepts the
-   other's weapon (inferred).
-
-   Near: the object lookups go through e5470_object_get, which reads
-   g_4e0300's data pointer again for each object (0xe54bc, 0xe54e2) as
-   retail does. Retail also reads the player's unit again for each use
-   (0xe551f, 0xe5595, 0xe5638), which only a volatile player pointer
-   reproduces here (11 instructions left with it); not kept. Re-measured on
-   r809: adding `volatile` to the player pointer in the current body gives 121,
-   so the 11 form above was a different body; the 47 body stays. */
+   other's weapon (inferred). */
 // @retail 0xe5470
 bool __stdcall function_e5470(long player_index, long unit_index)
 {
@@ -167,8 +157,11 @@ bool __stdcall function_e5470(long player_index, long unit_index)
 	if (e5470_object_get(unit_index)->actor_index != NONE)
 	{
 		s_e5470_player *player = (s_e5470_player *)g_4e8c24->data + (player_index & 0xffff);
-		long unit_weapon_index = e5470_unit_current_weapon(unit_index);
-		long player_weapon_index = e5470_unit_current_weapon(player->unit_index);
+		long unit_weapon_index;
+		long player_weapon_index;
+
+		E5470_UNIT_CURRENT_WEAPON(unit_index, unit_weapon_index);
+		E5470_UNIT_CURRENT_WEAPON(player->unit_index, player_weapon_index);
 
 		if (unit_weapon_index != NONE && player_weapon_index != NONE)
 		{
@@ -179,21 +172,19 @@ bool __stdcall function_e5470(long player_index, long unit_index)
 
 			function_caf60(player->unit_index, &player_position);
 			function_caf60(unit_index, &unit_position);
-			direction.i = unit_position.x - player_position.x;
-			direction.j = unit_position.y - player_position.y;
-			direction.k = unit_position.z - player_position.z;
+			vector3d_from_points3d(&player_position, &unit_position, &direction);
 			distance = function_30bf0(&direction);
 			if (distance > 0.0f && distance < 1.0f)
 			{
 				vector3f aim;
 
 				function_cb7e0(player->unit_index, &aim);
-				if (direction.i * aim.i + direction.j * aim.j + direction.k * aim.k > 0.8f)
+				if (dot3f(&direction, &aim) > 0.8f)
 				{
 					vector3f forward;
 
 					function_118e80(unit_index, &forward);
-					if (forward.i * direction.i + forward.j * direction.j + forward.k * direction.k < 0.0f)
+					if (dot3f(&forward, &direction) < 0.0f)
 					{
 						bool modes[4];
 

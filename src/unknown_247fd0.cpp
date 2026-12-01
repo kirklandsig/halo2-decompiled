@@ -1083,6 +1083,132 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // scaled reals and a named age sum stored after all four 335; the scale step through the existing vector3f_scale in place
 // 354; vector3f_scale into a point local assigned as a whole after a named age 404 (1697 B); the age step ahead of the
 // in-place vector3f_scale 354.
+// M3 lane 2 r146 (h2m fast with 0x247fd0/0x248cc0, both MATCH each run; control 334, aligned 188, 72 with registers and
+// stack offsets masked; body unchanged). Read against retail again: the age copy goes through an XMM register (`movss`
+// load and store, an integer move here and in the matched sibling), the three real arguments are all loaded right after the
+// 0x249170 call, and the blend's three sums stay in XMM2-4 until they are added to the position (ours keeps them in the
+// workspace record). Forms: the cache block in the sibling's spelling (`local_2 != arg_0->field_50`, the owner stored
+// first, then the clear) 346 (aligned 184, masked 68); the cleared flags named, the owner stored, then the flags stored
+// (retail's load, mask, owner store, flags store) 346 (same code as the sibling's spelling: retail's order appears, the
+// rows after it shift); the blend as three scalar reals 390 (1617 B, aligned 173: the workspace record loses its first
+// member's use and the frame shrinks); the blend written inside the three sums after the rotation call 392 (1617 B,
+// aligned 197); the sibling's cache spelling with the scalar blend 383 (1617 B, aligned 170, masked 65), with the blend
+// inside the sums 383 (aligned 194); the named cleared flags with the scalar blend 383 (same code).
+// Byte and word gate projections gave quotient parity 441/441, remainder threshold 441/441, masked quotient 334/334,
+// and shift to high bit 403/403. The effect address still folds into the flag load.
+// Direct C word conversions on draw one/two/three/four 403/392/381/357;
+// last three 416; long-to-word on the first 403. Staging the product before a word
+// conversion on the first or last three 404/416. The gate address and gate/settings
+// homes still differ. The fourth-only form preserves length and raises the count.
+// M3 lane GB r2 (12 compiled trials, fast control 334 at 1652 B, aligned 271 / masked 177, 0x247470/0x247fd0/0x248cc0 MATCH throughout; body restored):
+// Member function s_247950::function_247950 (with caller 0x247470 calling via this) 334 (same code); dropping local_10 normal pointer 334 (aligned 271), with normal stored before |= 0xa and value24 = NONE after function_137bd0 334 (aligned 268); compound += on position/velocity + no (bool) cast + local_2 != arg_0->field_50 333 (1652 B, under bar), with blend x flipped 333; sibling 0x247fd0 child loop without one-use locals (particle_object_for_tag, (short)local_13, DATUM in link, if/else reciprocal, value24 after lookup) 376 (1696 B, aligned 207, masked 127), plus 0x247fd0 cache test/order 393 (1696 B, aligned 203, masked 120), plus compound +=/no_local10/combined header 393; dropping local_19/20/21 in final call 338; age copy after cache block 380 (1665 B); inline s_248000::set_age/scale_pos methods 337 (field_10 still integer mov); scaled point3f + next_age stored after both 386 (1681 B).
+// Combined effect rejection and allocation failure in the handle, with conditional/branch/default
+// assignment or a terminal failure guard. Low-byte projection 417/417/417/417; bitfield
+// 344/344/344/344. NOT kept: the low-byte forms gain the two homes through a readback,
+// and the bitfield forms retain the folded address and raise the score.
+// M3 lane 16 r187 (h2m fast with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334 at 1652 B, aligned 246,
+// register-masked 106; body unchanged). Ranking read: the definition pointer never gets a register piece here (its
+// piece from the 0x249170 call to the child loop has three costed uses and comes out at a negative cost in the seventh
+// pass), while the shared `&local_2->field_28` address is coloured in the third pass (49) and takes EDI from the second
+// rotation call to the velocity add; retail keeps the definition in EDI over that span (the unknown0c load, the bit-4
+// load, the tag index) and forms the field's address again at each use. Forms (G the bit-4 test as
+// TEST_FIELD_BIT(local_3->flag4), L the in-loop particle_object_for_tag, R the if/else reciprocal, C the sibling's cache
+// test and store order, V the velocity default, D the link call given the DATUM sum as the sibling writes it): G 352,
+// GR 352, GV 354, GRV 354, GC 358 (1665 B), GRC 357, GCV 359, GL 390 (1696 B), GLR 391, GLC 391, GLV 393, GLRCV 390; with
+// G the definition still does not take EDI. LRV 331, LRCV 327, LRCVD 318 (1696 B each), but with V the frame is 0xb4
+// (first difference +0x2) and the aligned count rises (LRC 196, LRCV 221), so those drops are positional only and V is
+// not retail's test-first shape: not kept. Without V: D 335 (1654 B), RCD 353 (1658 B), LD 375, LRD 376, LCD 393, LRCD
+// 393 (1696 B, aligned 187, register-masked 78: the closest natural structure so far, 44 bytes long from the blend and
+// draw stores). LRCV with the `(short)` ordinal, `!local_3->unknown0c` or the sibling's record index 327 each (same code).
+// Typed cursor advance at the gate, velocity, particle and child lookups 443/367/442/354.
+// Gate/velocity, gate/particle, velocity/particle and all three 459/446/460/462.
+// Direct cursor updates at the gate, velocity, particle and both effect reads 334/348/334/350.
+// NOT kept: the library advance adds calls and bytes. Direct updates retain 1652 bytes,
+// but the gate still folds the address and uses AL, with its spill at +0x1f.
+// The effect load still folds the base addition. Mask then shift (byte/word) 334/334;
+// low-nibble threshold 403/403; rejection-path flag store 426/426; admission-first
+// flag stores 440/440. NOT kept: the best forms tie and the split stores grow.
+// Nullable velocity receiver by ternary/branch 353/353. Nullable gate by ternary/branch
+// 421/421, each with the two nullable velocity forms 424/424. NOT kept: the nullable
+// gate gives the separate address add and DL but adds a null branch, grows to 1665
+// bytes and leaves the gate byte at +0x1f.
+// Combined short-circuit gate/allocation test and conditional allocation result:
+// byte 334/334, word mask 334/334, word shift 334/334, bitfield 344/344.
+// NOT kept: the effect load and gate spill remain in AL and ESP+0x1f.
+// Single failure exit with a typed byte shift, word mask, named bit or named
+// low byte: 334/334/344/334. Enclosing admission with the same first three
+// projections: 334/334/344. Both admission-result arms before allocation 425.
+// NOT kept: the address remains folded. The result arms add 13 bytes.
+// M3 lane 1 r168 (fast with 0x247fd0 and 0x248cc0, both MATCH each run; control 334): the final call's tag index read
+// from a fresh getter call without re-assigning the definition pointer 334 (same code); one tag index local read before
+// the child loop for both lookups and the spawn call 375 (1658 B); the age copy moved up beside the field_08 clear 390
+// (still an integer move); the second rotation call through a file-local inline helper taking the record 334 (same
+// code: the +0x28 address stays shared in EDI); the collision normal bound as a `vector3f const &` 334 (same code). A
+// forced-ranking search over 40 single decisions found nothing under 334. Body unchanged.
+// Gemini lane GB r10 (2026-11-25, 16 source trials + 1 diagnostic, fast control 334, al=164, mk=69; 0x247fd0/0x248cc0/0x247470 MATCH):
+// direct `local_2->field_1c.{x,y,z} += local_2->field_28.{i,j,k} * local_11;` in the else arm recovers retail's exact 19-insn
+// staged scale/age sequence and keeps all three scaled components in xmm registers into the else arm (343 at 1652 B, mk 69->59);
+// with staged scale/age locals 343/343, component normal copy 352 (1665 B), compound velocity adds 343, no normal pointer 343,
+// reversed else add + `local_2 != field_50` 342 (mk 58), plain 2-def gate 346, `point3f *pos` 332 (1652 B, under bar), short child index 343,
+// plain blend + shared `last_sample` 425 (1633 B); combined with sibling 0x247fd0 forms (`particle_object_for_tag`, cache order, if/else
+// reciprocal, short ordinal, DATUM in link) 386 (1696 B, al 122, mk 41), + plain `point3f blend` 342 (1664 B, al 86, mk 34, 428/430 insns),
+// + shared `last_sample` 416 (al 102, mk 48), + unpacked workspace 411 (fr=0xa0). Diagnostic (reverted): `#pragma optimize("a", on)` 334 (same code). Body unchanged.
+// M3 lane GA r12 (18 real trials, fast control 334 at 1652 B, 0x247fd0/0x248cc0/0x247470 MATCH throughout; body restored):
+// `TEST_FIELD_BIT(local_3->flag4)` + plain `point3f blend` + compound `+=` + direct `else +=` + sibling `0x247fd0` forms (`particle_object_for_tag`, cache order, if/else reciprocal, `(short)` ordinal, DATUM in link) + no `local_10` hits 271 (exact 430/430 insns, al 134, mk 47, lines 346-434 lockstep) — NOT kept: frame shrinks 0xb0->0xa4 (+0x2) and length grows 1652->1664 B without 0x5c collision; + sibling loop locals 331 (al 130, mk 40, recovers `local_3` in EDI), + `switch (unknown0c)` 341, + `if/else if` `TAG_GROUP` 275 (still folds `[edx+eax]`). Keeping `fr=0xb0` on main with those clean subsets: 350/352/386. Plain locals + `s_placement` ctor at 0x247e3a + `0x5c` collision ctor recover `fr=0xb0` (+0x20), 3-load probe copy and early normal loads (396/399/368, al 135, mk 52), but `real_truncate` asm still sorts 0x28 placement (+0x3c) below 0x5c collision (+0x64). Direct `function_x82e52f` without `function_248076` constant-folds `(1/65535)*65535` (427/408/419/415); standalone `s_placement` ctor on main 334; `point3f *pos` + direct `else +=` 335; reversed blend x + direct `else +=` + NONE after 0x137bd0 343.
+// M3 lane 16 r191 (h2m fast with 0x247fd0/0x248cc0/0x247470, all MATCH each run; control 334 at 1652 B, aligned 246,
+// register-masked 106; body unchanged): no grouping record, the probe point, direction and result declared in the trace
+// block, the placement in the allocation block, the blend a point3f and the four draws into one sample 449 (1617 B, frame
+// 0xa0, aligned 205); the four aggregates at function scope in retail's address order 446 (frame 0xa0, aligned 229). A
+// compile-only frame listing of that shape orders the aggregates the same way whatever their declaration order, names or
+// store counts (the placement stays below the result). The result's normal as a typed member at +0x28 read directly (no
+// pointer local) 334 (same code). The 271 combination (bit-4 bitfield test, point3f blend, compound scale and velocity
+// adds, the else arm's add written out, the sibling's cache order, in-loop lookup, if/else reciprocal, short ordinal and
+// DATUM in the link call) on the retail-ordered locals with the result padded to 0x5c in an aggregate wrapper
+// (diagnostic) 412 at 1664 B, frame 0xb0, aligned 164, masked 76: the placement still homes below the result, so its
+// three references are short and the result's six normal reads long. The blend added through the existing vector3f_add
+// 335; with the velocity add through it too, either operand order, 342.
+// M3 lane 4 r264 (h2m fast with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged): the
+// child loop's tag and effect indices in named locals as the sibling 0x247fd0 writes them 337; that with the sibling's
+// if/else reciprocal 337; that with the sibling's cache test and store order 346; the blend's x row written like the
+// y and z rows (start point term first) 334, and all three rows in the x row's order 334.
+// M3 lane 1 r173 (fast with 0x247fd0, 0x248cc0, 0x247470; control 334): the blend as its own point3f local 390 (1617 B,
+// the frame shrinks), with the adds written `+=` 390; the blend adds as `+=` on the record member 334 (same code); the
+// velocity pointer preset to the default and set under `if (local_0 != NONE)` 348; the +0x1c scale written `*= arg_7` 334.
+// M3 lane 4 r269 (H2M_FAST with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334). Frame reading: the
+// definition pointer's slot has six references against retail's four (retail holds it in EDI after 0x249170), so it
+// sorts below the gate byte (density 1500 against 1000) where retail puts the byte below it; one fix to the EDI contest
+// would move both. Forms aimed at the shared +0x28 address, all 334 (same code): the collision normal copied with
+// memcpy; the second rotation call's two arguments through one named `vector3f *` local; the definition pointer typed
+// const; the velocity add's x row written `velocity->i + field_28.i` like the y and z rows; the collision result
+// declared ahead of the workspace record. Body unchanged.
+// M3 lane 8 r248 (fast screen with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged).
+// Allocator reading: the definition pointer is split into pieces whenever a callee-saved pick takes its last register;
+// its final piece is never coloured (weighted cost at or below zero), and EDI goes to the shared +0x28 address, live from
+// the second rotation call through the collision copy and the velocity add's x row (`[edi]`); retail recomputes that
+// address with a fresh `lea` and holds the definition pointer in EDI from 0x247ba8 on. Forms: the kind test as
+// `!local_3->unknown0c` 334; the second rotation call's arguments cast like the first's 334; the velocity add's x row as
+// `field_28.i = field_28.i + velocity->i` 334; the velocity pointer chosen by an if/else 334 (all the same code); the
+// velocity test on `arg_2->effect_index` in place of local_0 411 (+0x1b).
+// M3 lane 16 r201 (fast with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged): the
+// else arm's add written out on the members (diagnostic: an existing helper's body) 343, its rows then add the scaled
+// +0x1c values from registers as retail does, so the add-scaled helper's pointer reads are what make ours reload them;
+// on that, the kind word read into a named short first 343; the kind word named on main's body 334 (same code); the
+// collision normal read at each use (no pointer local) 334 (same code); the velocity j and k rows as `+=` 334 (same
+// code); the blend's start weight `1 - t` named once for the three rows 335.
+// M3 lane 7 r244 (fast screen with 0x247fd0 and 0x248cc0, both MATCH; control 334, aligned 246, 221 with stack offsets
+// masked; body unchanged). Reading: retail leaves the effect datum's address unfolded at both sites (`add eax, edx` then
+// `[eax + 2]` at the gate; `add eax, edx; add eax, 0x30` for the velocity, which is stored into the effect index's own
+// stack home), so neither site reads as one address expression. Forms: a function-scope effect pointer (NULL, then the
+// datum) read by the gate and by the velocity choice 419 (1633 B, aligned 235, masked 208: the velocity lookup is no
+// longer repeated as retail repeats it); that pointer for the gate alone with the velocity as it was 334 (same code:
+// the second definition folds); the velocity choice as an if/else assignment 334 (same code); the velocity's datum named
+// in its arm before the member address is taken 334 (same code); the gate's datum through a named pointer to const 334
+// (same code).
+// M3 lane 8 r256 (fast screen alone; control 334). Retail forms the effect datum's address before the gate byte read
+// (`add eax, edx; mov dl, [eax+2]`). Forms: the datum named as a pointer with the gate through its flag-3 bit field
+// 344; the pointer with the byte read as now 334 (same code); the datum bound to a const reference 334 (same code);
+// the 0xe004/4 update as one expression 334 (same code); the gate tested straight through the bit field with no
+// volatile flag 394 (first +0x2). Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

@@ -1010,6 +1010,146 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // test, compared and updated in place 78, with the compare on the saved mask 78, with the store as `new | present` 78
 // (all the uncast store's code: the copy is forwarded); that local without the carrier 77; the team bit through a
 // file-local forceinline helper at its three uses 23 (same code). Body unchanged.
+// M3 lane 1 r166 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading of the plain present: it
+// ranks 15 against the pool pointer's 11 and the globals pointer's 3 and takes EDI, because the change block computes
+// the OR into present (three references there: OR source, OR result, the store); with present held out of the first
+// pass (a forced decision, not source) the loop is retail's byte for byte and only the post-loop block differs, where
+// present then also takes the OR result. Retail computes the OR into the mask (`or ecx, [present]`), which would leave
+// present one reference in that block and rank it below both pointers. Every spelling keeps present as the OR's
+// destination: plain present with `old_team_mask |= (word)present_teams` then stored 63, `word` local of the OR 63,
+// `present_teams | old_team_mask` uncast 63, present declared first 63, present declared last 63, the old mask read
+// from `globals->team_mask` 139 (368 B), `present_teams = playing_teams = 0` chained 63 (plain) / 23 (volatile, same
+// code); 0..7 dead locals (diagnostic) 63 / 23 each (no operand-order phase).
+// M3 lane 8 r236 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23; all on a plain, non-volatile present, 63 at
+// 384 B). Reading of the change block's OR: retail computes it into the saved mask's register (`or ecx, [present]`), so
+// present has one reference there and never gets a register (retail even loads it into a scratch register only for the
+// compare). Here the OR's two operands are the saved mask and a 16-bit copy of present that the compiler creates when it
+// narrows the OR for the word store; that copy is always the newer symbol, so it sorts first, becomes the OR's
+// destination and gives present three references in that block (present ranks 15 against the pool pointer's 11; with
+// one reference it would rank below zero). Every spelling keeps that order (same code, 63, unless stated): the store as
+// `old_team_mask | present_teams`, as `(word)(old_team_mask | present_teams)`, as `present_teams | old_team_mask`, in
+// place (`old_team_mask |= present_teams;` then stored), into present (`present_teams |= old_team_mask;` then stored),
+// into a dword local; through a file-local inline (teams, mask) or (mask, teams) helper returning the word, with the
+// cast inside the helper or on the whole OR (its mask parameter folds back into the saved mask); the saved mask read
+// through an inline getter of the field, with or without a named local inside it; present's low word in a named word
+// local declared at the top or in the change block; the saved mask as a one-member word record with get/set members,
+// with direct member access, or copied whole from the field 59 each; the saved mask as `short` with `(word)` casts at
+// both uses. Diagnostic (a second read of the field after the loop as the OR's mask operand, restored): present then
+// stays in memory through the loop with the pool in EDI and the globals in EBP as retail (130 at 374 B, the entry
+// read folds away), which is the cause confirmed. Body unchanged.
+// M3 lane GB r12 (52 fast trials with 0xb58c0, 0x196780, both MATCH; control 23 at 390/390 B, +0x60, al=17, mk=12; body unchanged): on plain (non-volatile) `present_teams`: `*team_mask = (word)(old_team_mask | (present_teams & ~(dword)old_team_mask))` (`B06`, semantically identical) gives `present_teams` only 1 ref in the change block and `old_team_mask` 3+ refs after the loop, matching retail's prologue, `0x10` frame, `globals` in `EBP`, `pool` in `EDI`, 100% byte-exact player loop (`or ebx, esi; mov [esp+0x10], ebx` with zero `volatile` and zero team-bit carrier), and pre-`jne` 32-bit reload of `[esp+0x18]` + `movzx` from register at **mk=8** (`87` at `391/390 B`, `+0x56`; only the extra `not`/`and` differs; without `word *team_mask` `74` at `381 B`, `+0x2`, loop still exact); ternary `present != old ? old | present : old` 117 (`404 B`, loop exact); De Morgan `~(~old & ~present)` 112 and `(old ^ present) | old` 110 (both keep `present` in `EDI`); `c_word_team_flags` 59 (also with `c_dword_team_flags` 59); `u_team_bits` union (`all`/`low`), `team_bit_or(dword *, long)`, `old | old | present`, `(old | present) | old`, `(old & 0xffff) | present`, `(old + 0) | present`, `dword`/`word` copy + `|=`, `mask_or_in_place(word &, dword)`, signed `long` / `unsigned int`, `(short)` casts, `old_team_mask` updated before `playing_teams`, `dword p = present_teams`, `present` declared first with `old_team_mask |=` all compile to `63` (`384 B`); both saved masks `word` with both pointers 139 (`368 B`). On main's `volatile` base (`23`): `team_masks_commit` inline helper 84 (`390 B`, `mk=9`, 32-bit `or eax, [esp+0x18]`; with `team_mask` ptr 84; `volatile dword &` 77); `B05` (`old | (present & ~old)`) 85 (`391 B`, `+0x56`, `mk=10`, `mov ecx, [esp+0x18]` + `movzx edx, cx`); De Morgan 86 (`391 B`, `mk=10`); nested `bool changed`, `goto changed`, `added_teams` after stores (with `(word)`), `engine` local, signed `long` 23 each; uncast `dword updated_team_mask` / `short old_team_mask` 24; `word` updated / `old | old | present` / `(old | present) | old` / `added_teams` after uncast store 77; `(playing != old) | (present != old)` 82 (`381 B`); `xor != 0` 84; `c_word_team_flags` 90 (`393 B`); both saved masks `word` 60/59; `two_bools` 105; `for` + `pool` local 169 (`426 B`).
+// M3 lane 7 r229 (fast with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading: after the loop the saved
+// mask's pieces have two references (the compare's zero extension and the OR's source) and no net gain, so they are
+// never given a register; retail's piece holds ECX because its OR takes the mask as the destination. Here the OR sorts
+// the present side first in every spelling: with a plain present its narrowed 16-bit copy is the newest symbol, with
+// the volatile one its load outranks the mask's widening (12 store spellings and all 24 orders of the four entry
+// declarations checked, none mask-first). Forms: the uncast OR into the dword local with the declarations ordered old
+// playing, playing, mask, present 24; plain present with the update as a word local copied from the mask, `|=`, then
+// stored 63, as `(word)present_teams | old_team_mask` 63, through a `word &` bound to the saved mask 63 (384 B each).
+// Diagnostic, restored at once (volatile reads, not keepable): the saved mask read through a volatile view at the
+// compare and the OR with a plain present 115: the OR then takes the mask as its destination, present stays in memory
+// through the loop and its update there is retail's load/or/store in EBX, so the OR's operand order is the cause.
+// M3 lane 8 r239 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23, the one-use team-bit carrier 20). Allocator
+// reading on the carrier: after the loop the saved mask's piece ranks 16 with two references (the compare and the OR's
+// source) and a cost of 0, so it is never coloured; retail's piece also carries the OR's result and the 16-bit store.
+// Forms: present read into a dword local just ahead of the OR, with the OR stored through the existing dword local 78,
+// stored in one expression 78, with the local narrowed in the OR 78 (on the carrier 79/79/79: the local's load is still
+// the OR's destination); the OR into a dword copy of the saved mask made in the change block (`updated = old; updated |=
+// present;`) 25, on the carrier 22 (the first form where the mask side is the OR's destination, but present is loaded
+// into a register ahead of the playing store and the mask's piece still is not coloured); that copy OR-ed with the
+// narrowed present on the carrier 20; that copy made ahead of the change test and compared there, OR-ed in place, on main
+// 134 and on the carrier 134, compared through the saved mask 134, with the compare's operands swapped 134 (374 B: the
+// compiler re-reads the field after the loop instead of keeping the word spill, though the OR then has retail's
+// `or reg, [present]`); the compare's mask widened by a cast 23, on the carrier 20 (same code); the in-place
+// `old_team_mask |= present_teams` on the carrier re-measured 78 (the narrowed OR keeps present as destination).
+// M3 lane 2 r153 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23): a forced-ranking search over 40 single
+// decisions gives at best 22 (the playing teams EAX -> EDX), nowhere near a match. Forms: the playing store without its
+// cast 23 (same code); the update as a word local of the cast OR stored uncast 77; a word copy of the saved mask in the
+// change block OR-ed in place and stored 77; the present update as test-then-set (0x157970's idiom) 39 (398 B); the mask
+// field through a `word &` reference instead of the pointer 23 (same code).
+// M3 lane 14 r160 (fast screen with 0xb58c0/0x196780, both MATCH; control 23): present's update with the team re-read from
+// the player 42 (382 B); as `present_teams = present_teams | 1 << team` 23 and `= 1 << team | present_teams` 23 (same
+// code); the saved mask `word const` 23 and both saved values `const` 23 (same code).
+// M3 lane 4 r267 (fast screen with 0xb58c0/0x196780, both MATCH; control 23): on the one-use team-bit carrier, the OR into
+// a dword copy of the saved mask made in the change block with the engine pointer named at that block's head 21 (the
+// copy is the OR's destination and the engine index loads first, but the table entry load moves up with it, the playing
+// teams stay in EAX and the saved mask's post-loop piece is still uncoloured; a forced-ranking search over 40 single
+// decisions on it gives 21 at best); the copy and the named engine pointer without the carrier 24; the field pointer
+// dropped (entry copy and store through globals) 131 (374 B, the field is read again after the loop); the saved playing
+// teams as a word 60; the added teams as `playing & ~old_playing` 23 (same code).
+// M3 lane 3 r319 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23): the mask stored through `globals->team_mask`
+// (the field pointer then only read) 23 (same code), that with the uncast OR 24, with the engine read as
+// `g_55e4d0[globals->engine_index]` 37; no added-teams local (the counter loop testing `~old_playing_teams &
+// playing_teams & (1 << team)`) 94 (396 B); one function-scope `team` for both loops 23 (same code). Re-measured: the
+// uncast OR into the dword local 24, stored in one expression 77, with a plain present 63 (384 B: the saved mask's reload
+// there is retail's dword load of the word slot, but present takes EDI and is the OR's destination). Reading: retail's
+// present stays in memory, so its OR can only be the source and the saved mask's post-loop piece (reload, zero
+// extension, OR, store) is coloured ECX; the playing teams' EDX and the early engine-index load follow from that.
+// M3 lane 15 r156 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading on main: after the loop the
+// old mask's pieces are never coloured (no gain), and the playing teams take EAX behind the old playing teams' EBX. Forms,
+// all on the in-place word OR (`old_team_mask |= present_teams; *team_mask = old_team_mask;`): with the second change
+// compare written `old_team_mask != present_teams` 77; stored through `globals->team_mask` with no field pointer 129
+// (375 B); the OR and its store ahead of the playing store 129 (375 B); the added teams computed after the stores 77; both
+// change compares written saved value first with the mask widened 78. Body unchanged.
+// M3 lane 7 r241 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Ledger on the plain present: present 15 (entry
+// 18, loop update 20, compare 4, change block 42 for the OR's source, its destination and the store) against the pool
+// pointer's 11, the globals pointer uncoloured; one reference in the change block would leave present at -13. Forms:
+// the update as a read-modify-write of the field, `*team_mask |= (word)present_teams;`, 130 (375 B, the field is read
+// again after the loop), with a plain present 130 (374 B), uncast 130; `*team_mask = *team_mask | present_teams;` with a
+// plain present 130, with the volatile one 130; a plain present declared first (ahead of the globals pointer) with the
+// uncast one-expression store 63 (384 B), with `(word)(present_teams | old_team_mask)` 63. Body unchanged.
+// M3 lane 12 r202 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Operand ranks of the change block's OR on
+// main: the present side (cast 0x30215, uncast volatile load 0xd9) sorts ahead of the mask's widening (0x9c); leaf ranks
+// follow declaration order. Forms: the volatile present with the mask declared after it and the uncast OR into the dword
+// local 24 (the OR now sorts the mask first, but the volatile load is not folded: present is loaded into EDX ahead of the
+// mask's movzx); the same with a plain present 63 (384 B, present takes EDI and its register becomes the OR's
+// destination); a plain present with the mask declared last and the in-place `old_team_mask |= present_teams;` 63; that
+// with the volatile present 77 (the mask is reloaded as a dword, as retail, but present stays the OR's destination); the
+// volatile present, the mask declared last and the one-expression `(word)(old_team_mask | present_teams)` store 77.
+// Body unchanged.
+// M3 lane 14 r171 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading on main: the saved mask's
+// post-loop piece is referenced once in the compare block and once in the change block (one use per path), so its
+// weighted cost is 0 and it is never coloured; retail's ECX piece needs three or more uses on one path (the OR's base,
+// its result and the store), and every spelling here makes present the OR's base (the volatile load is the newer
+// operand; on a plain present, present is the base and takes EDI for its whole range at 15 over the pool's 11).
+// Re-measured: the uncast OR 24, the in-place word OR 77, the plain present with the in-place OR 63 and with the
+// one-expression store 63, the one-use team-bit carrier 20 (the loop then matches; listed lead). Forms: a plain present
+// defined first in the function with the in-place OR 63 (384 B); the mask defined after the volatile present with
+// `old_team_mask |= (word)present_teams` 77; present copied to a dword local and a word copy of the mask OR-ed with it
+// in the change block 78; a plain present declared ahead of the playing teams with the in-place OR 63; a plain present
+// zeroed after the iterator set-up with the in-place OR 63. Body unchanged.
+// M3 lane 8 r254 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23). Operand-rank reading of the change block's
+// OR on a plain present: the OR is narrowed to 16 bits for the word store, and the narrowing gives present a new
+// 16-bit copy numbered after every named local (22 here), which always outranks the word mask's own number (4), so
+// present's copy is the OR's destination in every word-mask spelling; with a dword saved mask both sides get copies,
+// numbered in the order of their variables, so a present mentioned first puts the mask's copy on top and the OR is
+// retail's `or reg, [present]` with present uncoloured and retail's loop update. Forms: a dword saved mask with a plain
+// present declared first in the function 109 (378 B: the loop and the change block's OR are retail's, the entry
+// zero-extends the mask and spills a dword); a `short` saved mask with present declared first 63 (no copy for the
+// mask); the one-expression store with the mask widened by a cast 63 and with `present_teams & 0xffff` 63 (present's
+// copy still first); a word present 68 (16-bit compare). Diagnostics: the mask declared after a plain present 63, a
+// dword copy of the mask in the change block 63 (the copy folds into the mask). Body unchanged.
+// M3 lane 15 r163 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23; all on a plain present): the saved
+// pair as one local two-member aggregate (word mask, dword playing teams) with the one-expression store 59, with the OR
+// in place on the member 59 (384 B each: the members are scalar-replaced, the one-member record's code); a dword copy
+// of the mask made ahead of the change test, compared there and OR-ed in place 150 (358 B), compared through the word
+// local 150 (the field and the globals pointer are read again after the loop and present, in EDI, is still the OR's
+// destination). Diagnostic (not source, restored): the saved mask's address passed to a call added at the end, so the
+// mask lives in memory: 156 (455 B) with the one-expression store, 180 with the in-place OR; the mask is then loaded
+// from its slot at each use (a dword load at the OR) but present keeps EDI and stays the OR's destination, so a
+// memory-resident mask is not what gives retail's operand order either. Body unchanged.
+// M3 lane 8 r257 (reduced-image screen with 0xb58c0/0x196780, both MATCH each run; control 23). Operand-rank view of
+// the change block's OR on a plain present, last sort: the two operands are plain symbols, the saved mask with its own
+// number (4, or 5 with present defined first) and a 16-bit copy of present numbered where the OR statement stands (15,
+// or 14), after the loop's locals; a higher number sorts first and becomes the destination, so the mask would need a
+// number above the copy's although it is read at entry. Every way of reaching present's low word makes that same late
+// copy, and every way of reaching the mask folds back to the entry symbol. Forms, all with a plain present, 63 at 384
+// B each (present takes EDI over the whole function and `or edi, <mask>` is formed in it): present defined first with
+// the store as `old_team_mask | *(word *)&present_teams`; that with present at its usual place; present first with
+// `old_team_mask |= *(word *)&present_teams;` then stored; present as a two-view record (`all` / `low`) defined
+// first, the OR on `low`, one statement or in place; the mask read through a file-local inline getter of the field
+// pointer, with present first or at its usual place; the store inside a file-local inline helper taking (field, mask,
+// teams) or (teams, mask, field). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6118,6 +6258,162 @@ void __stdcall function_d6bc0(long object_index);
 // stored field; the object's NULL declared ahead of the loop-top index read; the tail's reset as `countdown = 1; value04
 // = countdown`; the tail's index read once into a block local for its test and 0x158ff0; the delay through a named
 // `short` before its store. Re-measured: the reset limit named once for both uses 182 (869 B). Body unchanged.
+// M3 lane 7 r225 (H2M_FAST; base 29; flag recipe rebuilt 7 at 869 B, its field-test form 172 at 858 B). Allocator
+// readings on the field-test form: `entries` is left uncoloured in the first pass (-203) and coloured in the fourth on
+// its B6..B53 piece at 8 (+132 where referenced: the loop-top index read 24, the reset and countdown stores 16 each, the
+// index test 12, the countdown block's index read 12, the 0xd6bc0 argument 8, the 0x15aad0 call 28; -124 where live and
+// not referenced), so it takes EDI, the only register left, and the timer address, coloured in the next pass, gets EBX;
+// with the local test the index-test block counts -6 instead of +12 and `entries` (-10) stays uncoloured, as retail's.
+// One forced decision that keeps EDI busy in the object-lookup block gives 24 with retail's allocation everywhere else,
+// so the field-test form needs `entries` at least 8 lower in that pass. On the field-test form: the object's NULL
+// declared ahead of the index read 172; the countdown block's index read into the loop-top `index` for its test and
+// 0x158ff0 172; the countdown decremented in the field (`if (--entries[i].value04 == 0)`) 172; 0x15aad0 given
+// `&entries[0]` 172; the reset arms in the other order 172 (all the same code).
+// M3 lane 3 r312 (h2m fast with 0x15c150, MATCH each run; base 29). Lead, not kept (a new helper with one caller): the
+// whole schedule block (zero test, index test, mode switch, delay and its store) as a file-local forced-inline helper
+// taking (entries, i, placement, index, object) with early `return`s where this body has `continue`, called in
+// place of the block: 21 at 869 B, so every failed schedule falls into the countdown block as in retail with no
+// flag or label. Left: the index test on the local (`cmp ebx, -1`, retail compares the field) with case 1's bit in
+// CL, and the reset block's first squared distance now summed j, i, k where retail (and this body) sums k, j, i:
+// with the helper inlined, that displacement's three members get other symbol numbers (k lowest). On the helper
+// form: parameters as (entries, i, placement, object, index) 21, placement first 21, `static inline` 21, an entry
+// pointer for the zero test and the store 21, the index test inside the helper on `entries[i].index` (no index
+// parameter, `short` or `long` i) 21/21 (that read is merged with the loop-top read: still `cmp ebx, -1`), the
+// helper's displacement declared at its top 21, the reset displacement declared at the object block's top 21,
+// case 0's distance tested without the named local 21, the reset block's likewise 21, `kind` read ahead of the delay
+// call 21; 1-7 unused locals in the helper or at the function's top 21 each (diagnostic).
+// M3 lane 13 r163 (h2m fast with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Allocator reading on the field-test form: `entries` is coloured in the fourth pass at 8 (the loop-top
+// index read 24, both reset arms 16 each, the zero test 16, the index test 12, the countdown's index read 12, the 0xd6bc0
+// argument 8, the 0x15aad0 call 28; -124 over 37 blocks where it is live and not referenced) and takes EDI, so it has to
+// fall to 0 or below to stay in memory as in retail; a forced-ranking search over 12 single decisions again found 24 at
+// best (the object block's table pointer in EDI). New forms: the placement's kind byte read at each use with no `kind`
+// local 29 on main's body, 172 on the field-test form (same code each); the object's NULL declared ahead of the engine
+// lookup and the 0x15a090 call 207 (879 B) on main's body, 201 (864 B) on the field-test form; the field-test form with the
+// flag declared false at the loop top 172 (same code). Body unchanged.
+// M3 lane 11 r175 (h2m fast; base 29; the early-return helper lead rebuilt at 21, 869 B): on the helper form, the helper
+// taking the countdown field by reference (`short &timer`: retail forms and spills that field's address) 26, by pointer
+// 26 (both dots' term orders flip); the index test on `entries[i].index` inside the helper (no index parameter) 182
+// (858 B), the index field passed by reference as well 182, the timer by reference with the field test 182. Allocator
+// reading on the field-test helper form: `entries` is again coloured late at 8 (+132 over eight referencing blocks, -124
+// over 37 live unreferenced ones) and takes EDI; a forced-ranking search over 16 single decisions found 43 at best.
+// Body unchanged.
+// M3 lane 8 r247 (fast reduced-image screen; base 29; flag recipe rebuilt 7 at 869 B, its field-test form 172 at 858 B;
+// on the latter `entries` again ranks 8 in the fourth pass, +28 of it from the 0x15aad0 call block, which counts seven
+// candidates). On the field-test flag form: the countdown block's index test on the loop-top local (0x158ff0 and
+// 0xd6bc0 still on the field) 207 (878 B); the reset counter as one store `value06 = reset ? 0 : value06 + 1` 182 (851
+// B). On main's body: the same countdown test on the local 254 (891 B); the same one-store reset counter 156 (861 B);
+// the switch's `default: continue;` written first 29 (same code).
+// M3 lane 5 r257 (h2m fast; base 29; flag recipe rebuilt 7 at 869 B, its field-test form 172 at 858 B). Allocator
+// reading on the field-test form: `entries` is coloured in the fourth pass at 8 (+132 over eight referencing blocks:
+// the loop-top index read at n6 24, the index test at n3 12, the 0x15aad0 call at n7 28; -124 over 37 live
+// unreferenced blocks) and takes EDI, the only register left; the countdown address is coloured only in the fifth
+// pass (6). So the field test needs `entries` 8 lower in the fourth pass (for example one candidate fewer referenced
+// in both the loop-top block and the 0x15aad0 block). Forms: the countdown field's address in a named `short *timer`
+// for the zero test, the delay store and the countdown (read, store, the reset to 1) on main's body 173 (858 B), on the
+// flag recipe 178 (853 B), on the flag + field-test form 177 (854 B); on main the countdown decremented in the field
+// (`if (--entries[i].value04 == 0)` under `if (entries[i].value04 > 0)`, no countdown local) 29 (same code); the flag +
+// field-test form with no loop-top index local (the field read at each use) 172 (same code).
+// M3 lane 3 r323 (fast with 0x15c150 MATCH; base 29; flag recipe re-measured 21, its field-test form 173 at 857 B):
+// the schedule block inside `do { } while (false)` with each failing case as `continue` 7 (869 B: the failing cases
+// fall into the countdown as in retail, a disguised jump, not kept; left the index test on the local and case 1 in
+// CL); that with the field index test 172 (858 B, `entries` coloured in pass 4 at 8 and given EDI), with the test on
+// the object pointer 204 (852 B); the zero test inside the do-while as `if (value04 != 0) break;` 7 (same code), with
+// the field test 172. Body unchanged.
+// M3 lane 15 r160 (h2m fast; base 29; flag recipe rebuilt 7 at 869 B, its field-test form re-measured 172). Allocator
+// ledger on the field-test form: `entries` gets +132 over eight referencing blocks (the loop top 24, three reset-counter
+// blocks 16 each, the 0x15aad0 block 28 with seven candidates) and -124 over 37 live unreferenced blocks, so 8, and
+// takes EDI; on the 7 recipe the case-1 bit temporary takes CL from the scratch rotation. Forms on the 7 recipe: the
+// flag declared at the loop body's top 7, the zero test as `!entries[i].value04` 7, the kind byte as plain `char` 7
+// (same code each), the object fetched by a ternary at its declaration 194; on main the switch's `default: continue;`
+// first re-measured 29. Body unchanged.
+// M3 lane 6 r260 (h2m fast with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Ledger of `entries` on the field-test form, block by block: the loop-top index read 24 (six
+// candidates there: entries, the index, its widened loop counter, the object, and the constants 0 and NONE, which
+// count as candidates too), the reset counter's `= 0` arm 16, its `value04 = 1` store 16, the zero test 16, the index
+// test 12, the countdown's index read 12, the 0xd6bc0 argument 8 and the 0x15aad0 call 28: that block also holds a
+// copy of the loop latch (five more candidates), as the `value04 = 1; continue;` block does, the copies being merged
+// only after allocation. So 132 - 124 = 8, and the call block alone decides it. A forced-ranking search over 14
+// decisions on `entries` (earlier passes' ranks, two cut points) found nothing below 172. Forms on the field-test
+// form: the 0x15aad0 call written in both arms of the release test (after 0xd6bc0, and in an else arm) 172 (same
+// code), on the 7 form 152, on main's body 152; the countdown as early `continue`s (`<= 0`, then `!= 0`) with the
+// release test and the call at the loop body's own level 172 (same code), on main's body 29 (same code); the kept
+// entry as one `&&` condition with the release and the call in its else arm (no `continue`) 182 (886 B). Flag
+// spellings on the field-test form that add assignment arms (to add blocks `entries` only crosses): no initialiser,
+// case 1 as if/else, the distance as if/else, an explicit `default: schedule = false` 173 (857 B); that with the
+// distance as an assignment 173; with `schedule = false` ahead of the switch as well 173; false ahead of the switch,
+// case 1 a plain if, the distance if/else, no default arm 172; case 1 if/else, the distance a plain if 173; false at
+// the declaration with every arm explicit 173; case 1 written failure first 172; plain ifs with an explicit default
+// arm 172, without one 172 (the recipe). The flag's arms are threaded away before registers are chosen, so they
+// do not move `entries`. Body unchanged.
+// M3 lane 14 r172 (h2m fast with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Lead: on the field-test form, the object's NULL moved into its own arm (`s_engine_object *object; if
+// (index == NONE) object = NULL; else { ... }`) gives 159 at 869 B, and from the reset counter on the code is retail's
+// (the index test reads `[eax+esi*8]` through the zero test's EAX load, the timer address in EDI spilled to +0x20); left
+// the NULL store in a block of its own where retail stores it ahead of the index test's branch, and case 1's bit in DL.
+// Allocator reading: the loop-top block then counts four candidates (entries, index, the widened counter, NONE) where
+// main's counts six (the object and its zero too), so `entries` falls from 8 to -6 in the fourth pass, stays in memory
+// and gets only the B18..B19 piece in EAX, as retail. Retail keeps the NULL store in that block, so the 8 points have
+// to come off elsewhere (for example a block `entries` is live across but does not reference). Forms: the object
+// left uninitialised 200 (856 B) on both forms; the NULL arm on the 7 form 190 (870 B); the NULL as an else arm after
+// the reset block (field-test form) 187 (869 B); the loop-top index `long const` 172; the object declared at function
+// scope and set NULL in the loop 172 (same code). Body unchanged.
+// M3 lane 15 r163 (fast screen with 0x15c150, MATCH each run; base 29; flag recipe rebuilt 7 at 869 B, its field-test form
+// 172 at 858 B). Ledger of `entries` on the field-test form re-read: +132 over eight referencing blocks (each use costs
+// 2 x 2 x the block's candidate count: the loop top 24 with six candidates, the release-call block 28 with seven, five
+// of them the loop-carried values re-established at the back edge) and -124 over 37 live unreferenced blocks, so 8;
+// at 0 or below it is left in memory as retail's. Forms on the field-test form, all 172 (same code: the added blocks
+// are threaded away before registers are chosen): an explicit `default: break;` in both delay switches; the kind
+// range test as nested ifs (`kind >= 1`, then `kind <= 7`); the reset flag's far arm as one expression (`reset =
+// !(distance_squared > 100.0f) || function_15f060(...)`); that with no loop-top index local (the field read at each
+// use); the release as a flag (`release = false` beside the `= 1` store, 0x15aad0 under `if (release)`, no
+// `continue`). Diagnostic (a volatile local, restored at once): the object pointer volatile 218 (911 B) on the
+// field-test form and 276 (918 B) on the 7 form, so the object is an ordinary candidate in retail. Body unchanged.
+// M3 lane 8 r257 (reduced-image screen with and without 0x15c150, the same scores; base 29; flag recipe rebuilt 7 at
+// 869 B, its field-test form 172 at 858 B; the true-default flag spelling 21 / 173). A forced-ranking search on the
+// field-test form: ONE forced decision is a byte MATCH, `entries` ranked below zero in the pass that colours it (8 ->
+// -7 or lower; 8 -> 1 is still 172, and no change of its rank in the earlier passes moves anything). So the flag
+// recipe with the field test is retail's shape and the whole gap is those 8 points. Ledger of that pass, block by
+// block (each use costs 2 x 2 x the block's candidate count, coloured candidates and other candidates' reload points
+// included): the loop-top index read 24 (entries, index, counter, object, the zero and NONE constants), the reset
+// counter's `= 0` arm 16, its `value04 = 1` store 16 (entries, counter and the reload points of the object and the
+// zero constant, whose pieces start at the zero test's join), the zero test 16 (entries, counter, the timer address,
+// zero), the index test 12 (entries, counter, NONE), the tail's index read 12, the 0xd6bc0 argument 8, the 0x15aad0
+// call 28 (entries, counter and five reload points: scenario, the rate, the short counter, a constant piece and the
+// game-time globals pointer, whose pieces end at that call), and -124 over the 37 blocks it only crosses (the
+// schedule switch 8 blocks, the delay call 8, the two modifier switches 15 blocks before they are merged, the
+// countdown 10, the release tests 12, nine edge blocks 26). The timer address has -6 there (+84 over five blocks,
+// -90 over 31). Two fewer candidates in a block that reads `entries`, or four more in blocks it only crosses, is the
+// match. Forms on the field-test form: an entry pointer declared ahead of the zero test for that test and the index
+// test (the delay store on the field) 212 (862 B), the same as a const reference 212; the pointer declared inside
+// the zero test's block for the index test only 172, `(&entries[i])->index` 172 (same code); the two modifier
+// switches as one file-local two-call inline helper taking (delay, modifier) by value, with `break`s or with a
+// return per case, 163 / 163 (862 B: `add eax, eax` for the doubling), taking the delay by pointer or by reference
+// 170 / 170 (873 B, the delay then lives in memory), the pointer helper as a forceinline 172 (same code), the pointer
+// helper with the local index test 121 (884 B). Body unchanged.
+// M3 lane 3 r330 (reduced-image screen with 0x15c150, MATCH each run unless not listed; base 29; flag recipe rebuilt
+// 7 at 869 B, its field-test form 172 at 858 B). HELD (a volatile parameter read, for the reviewer to decide; held as
+// a patch): the field-test form with the `entries` argument of the 0x15aad0 call read through a volatile view of the
+// parameter's own address is a byte MATCH in a whole-image check with nothing lost; the same read at the reset
+// counter's `value04 = 1` store instead is a MATCH too. Either takes one reference off `entries` (28 or 16 points),
+// so it falls from 8 to 0 or below and stays in memory as in retail. The read at any other single use: loop-top index
+// 90, `++value06` 171, `value06 = 0` 171, the limit compare 171, the zero test 194, the index test 130 (aligned 3),
+// the delay store 162, the countdown read 168, the countdown store 164, the tail's index read 167, 0x158ff0's
+// argument 167, the tail's `= 1` 173, 0xd6bc0's argument 168. A plain read through the parameter's address at the
+// 0x15aad0 argument, the `= 1` store, the loop-top index, `value06 = 0`, the zero test, the index test, the tail's
+// index read or 0xd6bc0's argument 172 each (folded). Two extra copies of the delay store (one per kind arm and an
+// else) put `entries` at exactly 0: the allocation is then retail's, index test and case 1's AL included, and only
+// the two switch copies' tail merge differs (119, 904 B, aligned 32; on the local test 125); two copies leave it at 4
+// (172). Forms on the field-test form, 172 unless given: the switch copies as a by-value inline 162, the whole delay
+// computation as an inline returning it 250 (790 B, called), forceinline 172, with a return per case 250, as an
+// inline that also stores 287; the schedule decision as a forceinline helper with returns or one result 139 / 139
+// (869 B, aligned 62), plain inline 367; kinds 0..7 tested in one outer condition with the store shared or copied 171
+// / 171 / 173; the 0x15aad0 argument or the `= 1` store through a const reference to the parameter or to a copy 172 /
+// 172 / 172; the four countdown stores through an inline setter (entries and index, or the entry) or a forceinline
+// one 172 each; the reset block's entry as a reference 171; the release type in a byte, the mode, modifier and spawn
+// position named, the distance as an if, the object through a second local 172 each; `long kind` 171; a long
+// countdown 178; the flag started from the index test 154; the kind as one switch 173 (855 B); a short delay 163 (874
+// B). Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {
@@ -6475,7 +6771,7 @@ void __stdcall function_b6df0(dword const *previous, dword const *current, long 
 void function_d4de0(void);
 void function_d4e20(void);
 void function_d4e30(void);
-void function_d4e60(short bsp_index);
+void __stdcall function_d4e60(short bsp_index);
 void object_list_initialize(void);
 void object_list_dispose(void);
 void object_list_initialize_for_new_map(void);

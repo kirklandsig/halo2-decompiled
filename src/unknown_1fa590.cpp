@@ -465,16 +465,23 @@ real function_30bf0(vector3f *v);
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
+/* facing comes second: both retail callers (0x1197b0, 0xe01d0) form the facing address only after the settings and
+   control addresses, the order a right-to-left evaluation of (object_index, facing, settings, control, ...) gives.
+   With facing that early its i component outranks the test's forward.i read unless two named values come ahead of
+   that read (speed_squared, limit_squared) and the cross product reads forward.i through the forward pointer, with
+   the up pointer the older symbol; the operand orders below are retail's only in that arrangement */
 // @retail 0x1faf80
-bool function_1faf80(long object_index, void const *settings_pointer, vector3f const *control,
-    real threshold, vector3f *facing, real *turn)
+bool function_1faf80(long object_index, vector3f *facing, void const *settings_pointer, vector3f const *control,
+    real threshold, real *turn)
 {
     s_slot_object_view *object = object_get(object_index);
     real const *settings = (real const *)settings_pointer;
     vector3f desired;
-    if (object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
-        object->velocity.k * object->velocity.k < 0.25f &&
-        ((vector3f *)object->unknown094)->i * ((vector3f *)object->unknown094)->i + ((vector3f *)object->unknown094)->j * ((vector3f *)object->unknown094)->j + ((vector3f *)object->unknown094)->k * ((vector3f *)object->unknown094)->k < g_557c70 * g_557c70 &&
+    real speed_squared = object->velocity.i * object->velocity.i + object->velocity.j * object->velocity.j +
+        object->velocity.k * object->velocity.k;
+    real limit_squared = g_557c70 * g_557c70;
+    if (speed_squared < 0.25f &&
+        ((vector3f *)object->unknown094)->i * ((vector3f *)object->unknown094)->i + ((vector3f *)object->unknown094)->j * ((vector3f *)object->unknown094)->j + ((vector3f *)object->unknown094)->k * ((vector3f *)object->unknown094)->k < limit_squared &&
         control->i * control->i + control->j * control->j + control->k * control->k < 0.0001f &&
         object->forward.k * facing->k + object->forward.j * facing->j + object->forward.i * facing->i > threshold)
         desired = object->forward;
@@ -489,11 +496,11 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f c
                 desired = *facing;
         }
     }
-    vector3f *forward = &object->forward;
     vector3f const *up = (vector3f const *)((byte *)object + 0x7c);
+    vector3f *forward = &object->forward;
     vector3f left;
     left.i = forward->j * up->k - *(real const *)((byte *)object + 0x80) * forward->k;
-    left.j = up->i * forward->k - up->k * object->forward.i;
+    left.j = up->i * forward->k - up->k * forward->i;
     left.k = up->j * forward->i - up->i * forward->j;
     real value = (facing->k * left.k + facing->j * left.j + facing->i * left.i) * 3.3333332538604736f;
     value *= control->i;
@@ -523,90 +530,27 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f c
     return true;
 }
 
-// MiniMax S (11-06): no new form, no lower score: the idle arm still pairs and adds its products in a different order from retail's, and the sine, the cosine and the axis keep different homes; the body is still 15 bytes longer than retail.
-// Statement-by-statement walk against retail (b6E, 11-06; every score here is a fast check, 221 as committed, the
-// full build 214): no logic or structure difference found. Active arm (0x1faa38-0x1fac9a): up and forward copies from
-// state+0x100 and +0xf4, c7840 call with {-pi, pi, -pi, pi} and settings+0x88/+0x8c, angle stored as a float at
-// 0x1faae7 and reloaded for both fcos (0x1faaf7) and fsin (0x1fab4e), cos and sin rounded to float (fstp at
-// 0x1fab40 and 0x1fab6d), dot summed j, k, i, then Rodrigues terms (a + b) - c, projection summed k, j, i, the
-// zero-length reset at 0x1fac5d and the final angle == 0 clear at 0x1fac87 all agree in order and direction.
-// Idle arm (0x1facad-0x1faea6): both crosses, the zero reset to g_4687a8/g_4687ac, the two reloads of state+0x28
-// (0x1fad9c, 0x1fadaf), base scaled by cos, axis scaled after the trig, up = axis * sin + base, projection and
-// the three normalisations agree too. Remaining difference is scheduling only (retail loads axis.j and axis.k
-// before fcos and reloads the angle for fsin; ours dups it with `fld st(0)`). Also tried: cross3f before the
-// trig 235 (1161 bytes, the retail size), cross3f between sin and dot 223, cross3f after cos+dot and before sin 221.
-// score 132 (was 214): the x87 trig sequence, the angle/trig homes and the active rotation are retail's; left: the active
-// arm's sine store and one product two slots late, the idle first cross loading g before forward->i in two products, and
-// the idle second cross and final projection loading forward first where retail copies the register operand (`movaps reg;
-// mulss mem`), 12 bytes in all. Earlier at 214: frame 0x28 agrees; angle/trig homes, the x87 angle copy (ours `fld st(0)`,
-// retail reloads the angle from its home for fsin in both arms) and projection/product scheduling remain. Earlier, 214 from 251:
-// trig homes and projection registers differ;
-// shared trig scope 254; sine declared first 251; forward projection loop 235;
-// rotation loop 246; idle base loop 235; projection plus base loops 235; all loops 246.
-// pointer scale loop 239; fixed do scale 237; idle reconstruction loop 235;
-// two-component idle projection loop 235; native bounds pair 235.
-// global optimization off 721; size optimization 409; inline depth zero 362;
-// active rotation scope 235; idle sine after scaling 235.
-// active/idle/both real trig 233/235/233; shared weighted axis 214 plain kept;
-// weighted cross 218; both weights 258; output cosine scale 235; real trig plus axis 226.
-// Earlier at 214: frame 0x28 agrees; angle/trig homes and projection scheduling remain. Active angle
-// name 214; external up reference 212; forward reference 216; both output references
-// 178 (held: reference aliases of the two parameters); external velocity reference 214.
-// Round 67 (m3 lane 13, plain; fast is unreliable here): the existing rotate_direction (forced inline in
-// src/unknown_1eb8a0.cpp) for the hand rotation with `(real)sin(angle), (real)cos(angle)` 249 (1182 bytes, aligned
-// 178 -> 154), with named cosine and sine 250 (1182, aligned 137); the existing rotate_vector_170d70 250 (same code);
-// sine after the dot 214 (same code); the idle angle field read at each trig call 214 (loads merged). Kept: the
-// shared cross3f in place of a file-local copy of it, 214 (same code). The active arm is 4 bytes and the idle arm
-// 11 bytes longer than retail's; the idle crosses differ in product operand order (`movss mem; mulss reg` against
-// retail's `movaps reg; mulss mem`).
-// Round 228 (m3 lane 6, fast with 0xc7840 listed, confirmed plain): kept 132 = the idle trig reading the angle field at
-// each call (both arms then reload for fsin as retail) with the base scaled by the existing vector3f_scale, the existing
-// rotate_direction for the active rotation, both projections as vector3f_scale(.., dot3f(up, forward), &offset) then three
-// subtractions (every component read before the first store, as retail), and cosf/sinf for the four trig calls.
-// Steps: cosf/sinf alone 226 (1161 bytes); the field read at each call alone 214, with the loop 214, the sine after the
-// scaling 214; the cosine inside the base loop 236 (the active arm's x87 becomes retail's); three scaling statements 251,
-// with the field read 252; rotate_direction on that 248 (sin/cos arguments 247); the offset projections 193 (active only
-// 204, idle only 245); active cosf/sinf 186 (either alone 230, all four 188); vector3f_scale for the base 130 (plain
-// cos/sin in the active arm then 202; all four cosf/sinf 132, kept for one spelling). Same code: dot term orders,
-// cross3f_staged or a plain-order cross for either idle cross, dot3f either way round, base/axis declaration order,
-// renamed cosine, the projection named or passed straight in. Worse: vector3f_add_scaled for the idle up rows 142-163;
-// sin/cos as rotate_direction arguments 141; main's idle projection statements 186; a normalize call between the idle
-// crosses 163 (diagnostic: the second cross still loads forward first). Dead-local phase scans 0-7: no effect.
-// Permuter (900 s, 94 tries): best 103 by its own count only through a swapped cross3f argument order (a sign change,
-// not usable) plus constant and volatile temporaries.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the rotation through include/axis_rotation.h's helper in place of rotate_direction 214 (1175 B). Restored.
-// M3 lane 16 r181 (h2m fast with 0xc7840, 0x30bf0 and 0x1eb8a0 listed, which reproduces 132; without 0x1eb8a0 the
-// rotation is a call, 962 bytes): aligned, 36 instructions differ. Retail's commutative operands put forward->i first
-// against every leaf (both dots' i products, the scale's i) and forward->j/k last (the second cross, the scale's j/k);
-// ours puts all of forward first in the idle arm and up->i first in both dots. The matched 0x109660 (scale plus a
-// subtract helper) gets retail's forward->i-first dot, so the keys are context. Redundant paren pairs anywhere
-// give two states only (count 0 mod 4 = this code; 1, 2, 3 or 5 pairs = one other listing, 130): the first cross's
-// i row becomes retail's but its j/k second products flip. Parameter renames 132; casts on either cross or the
-// projection inputs 132; a pointer local for forward in the idle arm at any one use 130 (the paren state); the
-// sine declared first 143; the rate first in the angle product 132; the angle call result in parens 170 (1164
-// bytes, the rotation reschedules); double sin/cos in the active arm 204, in the idle arm 130, both 202.
-// M3 lane 8 r230 (h2m fast with 0xc7840, 0x30bf0 and 0x1eb8a0 listed, base 132): both projections' subtractions through
-// a file-local a - b helper (0x109660's scale-then-subtract shape) 188; the global up pointer named for the first idle
-// cross 132; both idle cross outputs declared ahead of the first cross 132 (same code each); the idle axis normalized
-// ahead of the base scaling 127 (1149 bytes: the call moves ahead of the scaling, retail calls it after; not kept);
-// the active offset declared ahead of the angle 132 (same code). Left as before: the active sine store and the dot's
-// i term (retail forward->i first), the idle first cross's i row (retail loads g first) and its j/k rows.
+// Matched with the forward vector as the first parameter, the global up named for the first call, the length of the
+// axis named and the double cosine and sine in both arms: the named length and the conversions each add a value that
+// the operand ranks of the later products follow (with the parameters in the old order 8).
 // @retail 0x1faa20
-void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks)
+void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {
     if (*ticks > 0)
     {
         *up = *(vector3f const *)(state + 0x100);
         *forward = *(vector3f const *)(state + 0xf4);
+        vector3f const *global_up = g_4687b0;
         byte *settings = *(byte **)(state + 8);
         real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -3.1415927410125732f, 3.1415927410125732f };
         vector3f *velocity = (vector3f *)(ticks + 1);
-        function_c7840(NULL, up, g_4687b0, g_510c54->rate, velocity, limits,
+        function_c7840(NULL, up, global_up, g_510c54->rate, velocity, limits,
             *(real *)(settings + 0x88), *(real *)(settings + 0x8c));
         vector3f axis = *velocity;
-        real angle = function_30bf0(&axis) * g_510c54->rate;
-        real cosine = cosf(angle);
-        real sine = sinf(angle);
+        real length = function_30bf0(&axis);
+        real angle = length * g_510c54->rate;
+        real cosine = (real)cos(angle);
+        real sine = (real)sin(angle);
         rotate_direction(up, &axis, sine, cosine);
         vector3f offset;
         vector3f_scale(up, dot3f(up, forward), &offset);
@@ -632,8 +576,8 @@ void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *t
             base = *g_4687a8;
             axis = *g_4687ac;
         }
-        real cosine = cosf(*(real const *)(state + 0x28));
-        real sine = sinf(*(real const *)(state + 0x28));
+        real cosine = (real)cos(*(real const *)(state + 0x28));
+        real sine = (real)sin(*(real const *)(state + 0x28));
         vector3f_scale(&base, cosine, &base);
         function_30bf0(&axis);
         up->i = axis.i * sine + base.i;

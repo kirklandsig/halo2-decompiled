@@ -1,3 +1,4 @@
+#include "object_tag_definitions.h"
 #include "unknown_11c920.h"
 #include "unknown_1cec30.h"
 #include "unknown_1eb550.h"
@@ -6,6 +7,7 @@
 #include <math.h>
 #include "vector_products.h"
 // @flags /O2 /arch:SSE /Gr
+#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 struct s_object;
 s_object *function_badc0(long arg_0, dword arg_1);
@@ -105,7 +107,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 838 (was 838): r143, m3 lane 8 r221, m3 lane 11 r152 and r158 unchanged (r152's line just above the marker); the 780 removal through the shared Havok array's remove_at lost matched 0x54590 in the full check (see the end of this note). Earlier first line: score 838: m3 lane 11 r141 reached 780 with the list local moved from the loop head to the removal (the head reading the component's field itself), not kept at review (a moved declaration, kept only on a byte match; lead in the r141 note below). Kept: the three rigid-body reads through the existing havok_component_rigid_body_get (838 alone, no rise). The r141 note shows the loop head is not blocked by 0xbadc0. Earlier 838 (was 895): m3 lane 11 r139 kept the validity tests nested around the body with the removal after it, the slot index read from the element, the scale helper as three statements, the motion position copied field by field and the angular residual scaled then added (see the end of this note). Earlier 895 (was 1014): round 116 kept the residual subtract in both limit arms and the record flags read from the field. Earlier at 949 (was 949): retail keeps the argument pointer in ECX and the field it reads in EAX, ours keeps the
+// score 808 (was 838): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
+// (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
+// local_24's rotation in EDX and the transposed body rotation in ECX; main had the two swapped; 808 either way at m3
+// review) and a `MIN` slew in the tail, which gives the 30 points (`if (local_74 > local_72) local_72 =
+// MIN(local_72 + local_70, local_74); else local_72 = MIN(local_72 - local_70, local_74);`, matching retail's entry `push
+// ebx` and entire 79-instruction tail `0x1d343a..0x1d3540`, 838 -> 808 plain, 4260/4259 B, aligned 247 -> 223, masked
+// 123 -> 112); earlier 838 notes follow. Earlier first line: r143, m3 lane 8 r221, m3 lane 11 r152 and r158 unchanged (r152's line just above the marker); the 780 removal through the shared Havok array's remove_at lost matched 0x54590 in the full check (see the end of this note). Earlier first line: score 838: m3 lane 11 r141 reached 780 with the list local moved from the loop head to the removal (the head reading the component's field itself), not kept at review (a moved declaration, kept only on a byte match; lead in the r141 note below). Kept: the three rigid-body reads through the existing havok_component_rigid_body_get (838 alone, no rise). The r141 note shows the loop head is not blocked by 0xbadc0. Earlier 838 (was 895): m3 lane 11 r139 kept the validity tests nested around the body with the removal after it, the slot index read from the element, the scale helper as three statements, the motion position copied field by field and the angular residual scaled then added (see the end of this note). Earlier 895 (was 1014): round 116 kept the residual subtract in both limit arms and the record flags read from the field. Earlier at 949 (was 949): retail keeps the argument pointer in ECX and the field it reads in EAX, ours keeps the
 // pointer in EAX and the field in ECX; the frame is 0x1f0 against retail's 0x1d4, the second activity flag sits
 // at +0xa where ours has +9, and the record pointer and the counter sit at other homes.
 // MiniMax A (11-20): no new form, no lower score (949); the first difference is still the argument's register (retail EAX, ours ECX) and the frame (retail 0x1d4 against our 0x1f0), so every later stack home differs, and the rolled scale loop stays unrolled into three multiplies; the cross-file causes stand (BLOCKED-BY 0x24590, 0xbadc0 and the contact array's destructor).
@@ -735,6 +743,103 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // multiplies field_28 by the rate in source order at both uses in the second limit arm where ours loads the rate
 // first, the same side swap at the scale products of both limit arms, the flag pairs' store order, and the tail's
 // ECX/EDX roles. Body unchanged.
+// M3 lane 11 r165 (fast screen, single address; control 838 at 4255 B, aligned exact / register-masked 340 / 88).
+// Retail holds the list in EBX only from the loop head through the validity tests to the swap-remove (the body's
+// paths never reach the removal and reuse EBX as a call argument register) and materialises the element pointer in
+// ESI; this build ranks the list's data pointer 204 over the whole loop (EBX) and the index 144 (EDI). The operand
+// sort is what orders the limit products: the field_20 load ranks above the step parameter (the first symbol the
+// function references, so the lowest rank) and field_28 ties with the rate, where retail's orders need the step
+// ranked between the field_20 and field_28 loads; one to four dead locals leave those load ranks alone. Forms: the
+// first arm's product written `field_20 * arg_1` 838 (same code); the step named once in the loop body for the three
+// limit products 838 (same code, the copy is folded before the sort); the tick rate named once in the second limit
+// arm for its two products 839 (4254 B: both products then load in retail's order, aligned 358 / 84); the second arm's
+// step limit named once 858 (4236 B); the tick rate named in both limit arms 828 (4268 B, aligned 365 / 88: positional
+// only, the length moves from 4 short to 9 long, and retail multiplies by the rate from memory at each use, so not
+// kept). Body unchanged.
+// Typed object model field 838, also with typed runtime object and/or named linked indices 838.
+// Shared tag table base with each of those forms 844. The 0x1d8 frame and late EBX save remain.
+// Kept the typed object model field alone. Plain comparison 838 at 4255 bytes.
+// M3 lane 1 r167 (h2m fast, single address; control 838, aligned 333, masked 81; full check where noted). The removal
+// through the existing remove_at (the array declared with the growable-array members, the loop head reading the
+// component's field) re-measured: 780 at 4264 B (masked 64), and the full check still loses matched 0x54590 (two
+// loads swapped at +0xff) and 0xc2d00, so reverted. The same 780 code with the header untouched: the head reading the
+// field and the removal through a reference bound there (`s_havok_array08 &list = *arg_0->unknown94;`, four uses) 780
+// (lead, not kept: it is lane 11 r141's list local moved to the removal under another spelling); r141's pointer form
+// re-measured 780; the head's list pointer declared `*const` 838 (same code); the reference form with the object
+// type in a long local for both mask tests 838 (4263 B). Body unchanged.
+// M3 lane GA r8 (fast with 0x1d2280, 0x1d2070, 0x1cf9f0, 0x54590 and 0xc2d00, all MATCH each run; control 838 at 4255 B,
+// aligned 247, masked 123). KEPT 838 -> 808 (plain-confirmed, 4260/4259 B, aligned 223, masked 112): (1) BEHAVIOUR FIX at
+// 0x1d3155: `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)` (the old call swapped the two
+// non-commutative matrix arguments; 838 alone, exact `lea ecx, [esp+0x194]; lea edx, [esp+0x14c]`), and (2) Bungie's `MIN`
+// slew in the tail (`if (local_74 > local_72) local_72 = MIN(local_72 + local_70, local_74); else local_72 = MIN(local_72
+// - local_70, local_74);`), which explains retail's `>` clamp on the subtract arm, moves `push ebx` to entry with no EBX
+// in the tail, and matches retail's entire 79-instruction tail (`0x1d343a..0x1d3540`) instruction for instruction (`je;
+// jle; mov esi, [esp+0x1c]; add eax, esi; jmp; sub eax, [esp+0x1c]`, `local_71` in EDX clamped into ECX). Other trials:
+// `if (local_74 > local_72) { ... if > } else if (local_74 < local_72) { ... if > }` 805 (4256 B, aligned 232, masked 119,
+// + `0x142eb0` fix 805, + staged `function_1d24a2` 805, + 4 separate fraction locals 803); staged `function_1d24a2` alone
+// 838; separate `scaled` vector + `local_39 + local_37.k` 838; reversed dot operand order 847; nested `function_142b80`
+// inside `function_142eb0` + split tail 811; `if (local_74 > local_72) ... else if (local_74 < local_72) ...; if (local_72
+// > local_74) local_72 = local_74;` (shared clamp) 836 (+ split fraction 834, + `field_5c` read 846, + both reads/split
+// 848); `if (local_74 != local_72)` with `if/else` clamp duplicated 810 (4256 B, masked 118); `if (local_74 != local_72)`
+// with `else if` shared clamp 834 (4259 B); `MIN` with `if/else if` (no outer `!=`) 808 (aligned 225, + split fraction
+// 806); `MIN` using `<` 808 (aligned 224); `MIN` + split fraction 806 (frame 0x1dc); split tail + angular reads + split
+// fraction 818 (4226 B, frame 0x1d4, +0x14). Lead (not kept here: adding `remove_at` directly to `s_havok_array08` in
+// `include/unknown_1cec30.h` without `ELEMENTS_2D91D0_MEMBERS` would have only one caller until `0x1d2070` in another file
+// also calls it): `s_havok_array08::remove_at` alone 780 (4264 B, aligned 175, masked 100), + `0x142eb0` fix + split tail
+// 753 (4265 B, aligned 160, masked 96), + angular reads + split fraction 742 (4235 B, frame 0x1d4, +0x14, aligned 150,
+// masked 89, first 84 rows byte-exact; `0x54590` and `0xc2d00` both MATCH in fast check). Left on 808: frame 0x1d8 vs
+// 0x1d4 (angular coefficient homes), loop head / swap-remove (`s_havok_array08::remove_at`), object-type `movzx`, and
+// limit-arm float product sides.
+// M3 lane GA r12 (fast with 0x1d2280, 0x1d2070, 0x1cf9f0, 0x142eb0, all MATCH; control 808 at 4260/4259 B, fr 0x1d8, al
+// 352, mk 112; 29 valid compiled trials, body unchanged): on 808: `long object_type` for both mask tests (`movzx`) 806 (al
+// 350, mk 111); `local_18` before `local_17` 796 (al 341, mk 103, exact flag-shift block; declaration order, not kept), +
+// `long object_type` 794 (mk 102); `local_23` before `local_22` 809, both flag pairs swapped 797; `field_58`/`field_5c`
+// read at each use + 4 block-scoped `response_fraction` locals 809 (4230 B, fr 0x1d4, +0x14, al 228, mk 105), + `long
+// object_type` 804 (al 226, mk 104), + `local_18` first 796 (al 216, mk 96), + all 3 791 (al 214, mk 95); `field_5c` read
+// alone 807 (fr 0x1d4, al 326), + split fraction 814; aggregate `local_28 = *local_76` 834; operand/dot/limit trials
+// (`function_1d24a1(&local_31,&local_30)`, `local_37.k = local_39 + local_37.k`, angular/block-2/block-3 dot orders,
+// separate `scaled` vector in limit arms, `k,j,i` `function_1d24a6`): all 808 on main (MSVC canonicalizes operands), 809
+// on `fr=0x1d4` (al 222/226), 804 with `long object_type` (al 220, mk 104). Diagnostics (moved list local at removal on
+// 808): alone 757 (al 289, mk 89), + `fr=0x1d4` 738 (al 164, mk 82), + `local_18` first 724 (4239 B, fr 0x1d4, +0x14, al
+// 153, mk 76; + math/limit 724, al 151), + `long object_type` 800.
+// M3 lane 4 r265 (fast screen, control 808 at 4260 B, frame 0x1d8 against 0x1d4; 71 stack cells sit elsewhere
+// than retail's): the attachment offset through vector3d_from_points3d into local_31 with no local_75 909 (4218 B);
+// into local_75 then copied 808 (same code); local_31 written by three field rows with no local_75 912 (4216 B);
+// response_fraction declared above local_25 808 (same code); the body-slot clamp as `local_16 = field_1;` plus an
+// if / else-if pair 913 (4259 B); the marker declared at the top of the loop body 808 (same code). Body unchanged.
+// M3 lane 5 r253 (fast screen with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280, 0x54590 and 0xc2d00; full checks). LEAD, held
+// as a patch: a `remove_at(index)` member on the contact list type (`size--; data[index] = data[size];`, the shared
+// growable array's remove_at form) used by this swap-remove and by matched 0x1d2070's, with the loop head reading the
+// component's list field (no list local), 757 (4269 B; retail's entry, loop head and removal); with the angular
+// coefficients read from the record at each use and the second limit block and the angular block each given its own
+// fraction output (as the first and third blocks have) 738 (4239 B, frame 0x1d4 = retail's, first difference +0x14).
+// Not kept: every full check with the member used (by either caller alone or both, `data[index] = data[--size]` too,
+// under another member name, with a second member) loses matched 0x24cf66 (two tied loads before its split-screen
+// branch swap), whose file does not include the header; the member unused loses nothing. `operator[]` with remove_at
+// through it (the shared array's two members) loses 0x54590 instead. On the member: the list local kept at the loop
+// top 809; the coefficients alone 774; the fractions alone 753.
+// M3 lane 14 r164 (H2M_FAST, single address; control 808 at 4260/4259 B, frame 0x1d8 against 0x1d4, difflib-aligned
+// 352, 226 with stack offsets masked). Retail forms the element pointer in place (`mov edi, [esi + eax + 4]` folded,
+// then `add esi, eax`, spilled) with the list header in EBX, the shape of a pointer with more than one definition. Forms:
+// the element pointer declared ahead of the loop and assigned at its top 808 (same code); the list pointer declared
+// ahead of the loop 808 (same code); 1/2/4/8 dead initialised longs at the top of the body 808 each, the frame staying
+// 0x1d8 (not a symbol-count state); the second rigid body looked up with the clamped slot local 829 (4267 B, frame 0x1dc);
+// local_15 initialised from the clamped slot 929 (4273 B); the zero vector local_25 and response_fraction declared after
+// the object-type block 853 (4259 B, retail's length). Body unchanged.
+// M3 lane 3 r321 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280, 0x54590, 0xc2d00 and 0x142eb0, all MATCH each
+// run; control 808 at 4260 B, register-masked aligned 110 rows of 977/982). LEAD without any new member or helper
+// (match-only, held as a patch): the element pointer formed from the component's list field at the loop head
+// (`&((s_1d24a0 *)arg_0->unknown94->data)[local_8]`, as the loop test already reads the field) and the list local
+// declared at the removal for its three uses 757 (4269 B, aligned 87): the loop head (list header in EBX, `shl eax, 3`,
+// the element pointer formed in place and stored at +0x64) and the swap-remove are then retail's instruction for
+// instruction, the same result as round 253's member lead. Not kept: it is the field read directly at one use with a
+// local for the others, and a declaration moved later, both match-only. The same head with the list local left at the
+// loop top 757 (the same code); with the removal spelled `data[i] = data[--size]` as matched 0x1d2070 spells it 757;
+// no list local at all, the removal reading the field at each use 910 (4286 B, aligned 96); on main's head: the
+// removal as `*local_10 = data[size]` 808 and spelled as 0x1d2070's 808 (same code each); the list local declared
+// ahead of the loop with the loop test through it 929 (4256 B). Left on the 757 form: frame 0x1d8 against 0x1d4, the
+// flag bytes' homes and `and cl, 1` placement after the two simulating tests, the object-type `movzx`, and the float
+// product sides in the limit arms. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -746,8 +851,8 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
  if (arg_0->unknown94 && local_0)
  {
   byte *local_4 = (byte *)havok_object_get(arg_0->object_index);
-  byte *local_5 = g_4e3b44[*(long *)local_4 & 0xffff].bytes;
-  byte *local_6 = g_4e3b44[*(long *)(local_5 + 0x38) & 0xffff].bytes;
+  const s_object_definition *definition = (const s_object_definition *)g_4e3b44[*(long *)local_4 & 0xffff].bytes;
+  byte *local_6 = g_4e3b44[definition->model.tag_index & 0xffff].bytes;
   byte *local_7 = g_4e3b44[*(long *)(local_6 + 0x24) & 0xffff].bytes;
   for (long local_8 = 0; local_8 < arg_0->unknown94->size; ++local_8)
   {
@@ -906,7 +1011,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        function_142b80(&local_60.rotation, &local_60.rotation);
        matrix3x3 local_61;
        quaternionf local_62;
-       function_141f60(function_142eb0(&local_60.rotation, &local_24.matrix.rotation, &local_61), &local_62);
+       function_141f60(function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61), &local_62);
        vector3f local_63;
        real local_64;
        function_11d790(&local_62, &local_64, &local_63);
@@ -951,9 +1056,8 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
   long local_74 = (long)(local_73 * 255.0f);
   if (local_74 != local_72)
   {
-   if (local_74 > local_72) local_72 += local_70;
-   else local_72 -= local_70;
-   if (local_72 > local_74) local_72 = local_74;
+   if (local_74 > local_72) local_72 = MIN(local_72 + local_70, local_74);
+   else local_72 = MIN(local_72 - local_70, local_74);
   }
   local_71 += local_69;
  }

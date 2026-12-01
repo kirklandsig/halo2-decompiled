@@ -1020,6 +1020,42 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // because the failure exit's `result = false` is split off into its own literal-false exit; at entry retail colours the
 // pathfinding pointer (EBX, then stored) and the flag pointer (EDI), where this build leaves the pointer uncoloured
 // (its weighted cost is not above zero) and gives EBX the constant 1 and EDI NONE.
+// M3 lane 13 r154 (H2M_FAST with 0x270930, 0x2c4030, 0x2c0d60, 0x29a190 and 0x29cbb0; control 675). Aimed at the entry's
+// constant candidates (ours gives EBX the result's 1 and EDI NONE, retail the pathfinding pointer and the flag pointer):
+// the failure exit as `return false;` in place of `result = false; goto done;` 776 (2986 B, first difference +0x1,
+// aligned 1071), that with `bool result` 776, that with no result variable (`done: return true;`) 776; the actor's
+// 0x26c and 0x86 reads through `((s_actor_view *)actor)->` 675 (same code); the actor as an `s_actor_view *` from
+// actor_get with those fields 676. Body unchanged.
+// M3 lane 12 r188 (h2m fast with 0x270930, 0x2c4030, 0x2c0d60, 0x29a190 and 0x29cbb0; control 675, aligned 418). Tracer
+// ledger: the pathfinding pointer is live but unread over 132 blocks (priority -672, only four reading blocks: entry,
+// both searches and the trace call), so it is never coloured here, where retail gives it EBX at entry and then stores
+// it; the NONE constant ranks -783 in its first pass and takes EDI later at 60. Forms: the actor table bound as a
+// `byte *const &` to the clump data (retail loads the table first) 675 (same code); the pathfinding pointer declared
+// ahead of `result` 675 (same code); `result` assigned true just ahead of the step loop 757; the radius lines ahead
+// of the pathfinding pointer 674 (one count, a declaration move, not kept); the radius read first and raised to 0.2
+// (re-measure of round 108's form) 754. Body unchanged.
+// M3 lane GB r3 (36 fast trials with 0x270930/0x29a190/0x2c3900/0x2c4030 MATCH and 0x2c0d60 925 / 0x29cbb0 378 unchanged; control 675 [al 358, mask 274]): on main's body separate `long goal_node = input->node_index` + `previous_node = goal_node` + `dest` copy-back 738 (2974 B, mask 252), `vector3f delta` + `vector2d_from_points2d` + `avoidance_normalize2d` + `delta.k = 0.0f` + `if (distance > 0.0f)` 720 (0x1f90), file-local `byte value04` in `s_avoidance_search`/`0x2c3900`/`0x2c4030` 729 (2960 B), `vector3d_from_points3d` 675, separated `dest = &out[*out_count]; *dest = *input; (*out_count)++;` + single `if (i == 0)` 768 (2958 B), plus early `node_index = node->parent` 744 (2986 B), plus retry `(flag3_count > 0 && result != NONE) || flag0_count > 0` 767. Rebuilt retail-aligned 3-sibling `input->type == NONE` shape (without touching 0x2c0d60 or 0x2c0d00): adding separate `goal_node` (recovers retail's `value28` tail-merge `mov ecx,[esp+0x18]; jmp store`), early `node_index = node->parent` after `position.y` (matches 28/30 node-walk lines), `short output_count` (matches 28/28 copy-out lines byte-for-byte), separated `dest` copy-back (matches passthrough 100%), single `if (i == 0)`, `obstacles`/`search` before `last`, `if (distance > 0.0f)` and `avoidance_normalize2d` reaches 847 (3050 B, 0x1f8c, al 186, mask 71) with `obstacle_list_add` on state point and 814 (3021 B, 0x1f88, al 185, mask 69; `actor_data` local 828 al 182 mask 69) with pre-loaded state-point radius/object (saved in `build/gb3/2c41b0-b3-shape.cpp`); remaining 69 masked diffs are prologue `xor ebp, ebp` (18), 0x2c0d60's 9th param (12), 0x2c0d00's volatile spill (21), `avoidance_normalize2d` `fst`/mul order (4), and loop-tail epilogue duplication (8). Body unchanged.
+// M3 lane 7 r234 (fast screen with 0x270930/0x2c4030 MATCH and 0x2c0d60, 0x29a190, 0x29cbb0 listed; control 675).
+// A forced-ranking search over twelve single decisions found none below 675 (the entry piece of the obstacle-entry
+// pointer to EDX 743, the inserted count to EBX 737). Forms: the radius read from the source first and raised to
+// 0.2f (`real radius = state->source.radius; if (radius < 0.2f) radius = 0.2f;`) 754; `radius` renamed
+// `search_radius` 675 and `actor` renamed `actor_data` 675 (same code: names do not move these homes); the two
+// in-loop cache reads into their own block locals 675 (same code); the input pointer formed ahead of the out-count
+// test 685.
+// M3 lane 3 r317 (H2M_FAST with 0x270930, MATCH each time; control 675, difflib-aligned exact/register-masked 601/468).
+// The 0x40 flag's three-part test is the existing slot_type_enabled(9): calling it 777 (2944 B: our link keeps it out
+// of line here, `mov ecx, 9; call`, where retail expands it). Rebuilt round 129's closest shape (bool result, the
+// retry search assigning `found`, one `if (!found)` block with retail's short flag loop testing `flag` per obstacle,
+// short ignored and short retry and ignored loop indices) 739 at 2986 B (aligned 570/380); with slot_type_enabled(9)
+// 770, with that and a short frame 778; the enabled bit as `(bool)((g_557c40[0] >> 9) & 1)` on it 734 (retail's
+// `shr; test al, 1`, aligned 571/378), with a short frame 744. From there retail sets the two block pointers and the
+// last-step flag in another order at the loop head (search, last test, obstacles; `ignored` stored after the
+// out-count compare) and keeps the step counter in ECX with a dword home, where ours holds a zero in EDI.
+// M3 lane 8 r246 (fast screen with 0x270930 and 0x2c4030, both MATCH each run; control 675): the search node's
+// position copied into the previous point's first two members as one point2f 722 (2960 B); the same copy for the
+// inserted step's point 675; the failure exit's flag test written pointer first 675; both obstacle transform loops
+// through an element pointer 675 (the same code each); the retry flag raised by a guarded `if` in place of the `||`
+// assignment 727 (2960 B). Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

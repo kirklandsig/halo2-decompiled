@@ -588,6 +588,59 @@ __forceinline bool function_184448(long arg_0)
 // group read (retail forms the element address with a lea and reads +6 through it), the worklist cursor zeroed ahead
 // of the six bounds stores, the per-face bounds constants loaded at the face-loop top, and the product order in the
 // plane transform. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r244 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). On the form
+// with retail's frame (the axes read from g_440b94 at each use, re-measured 974 at 4595 B, first difference +0x1c; with
+// the flag word in a long for the index and the flip test, re-measured 970 at retail's 4590 B): the face array in a
+// per-face local indexed by the face for both field reads and for the neighbour tests, with no element pointer
+// (retail's `[ebx + esi*8]` and its +0x10 home) 970 (same code: the array was already one value); that with the plane
+// array in a per-face local as well 975 (4573 B); that with the edge and vertex arrays in locals ahead of the vertex
+// loop 968 (4590 B); that with the per-face bounds initialised at the face-loop top 979 (4590 B); the worklist scan
+// with a found flag (retail has no index == count test) on this body 970 (4573 B), on the 968 form 987 (4595 B).
+// Reading of the allocator's order on the 970 and 968 forms: the head's three register differences (the start face in
+// EBX for retail's EDI, the scenario base in ECX for EDX, the surface list in EDI for ECX) are one decision. The list's
+// range from the head to the vertex loop ranks 124 and takes EDI, the lowest-scored free register; retail gives it ECX,
+// which needs the face array (EBX; ranked 56 here), the plane array (EDI) and the face index (ESI; ranked 152 here and
+// given EDX) coloured ahead of it, and the flag word (ranked 96 here, given ECX) in EDX. Forcing any one of those
+// decisions (a diagnostic, not source) moves the count by 13 at most (957), so no single count gives retail's head.
+// Body unchanged; still BLOCKED-BY 0x48e70 for the reloads after its calls.
+// Per-face surface-array capture 965, neighbor record 984, both 984; signed plane word alone
+// 984, with the array 983, with the neighbor 983, with both 978, and current-face reference 978.
+// The 0x11d4 frame and the initial scene and surface homes remain.
+// M3 lane 2 r148 (screens with the callers 0x9cca0/0x184060/0x184250 and 0x48e70 in the image, all MATCH each run; control
+// 965 at 4590 B, aligned 711, 279 with registers and offsets masked; body unchanged): the worklist's first entry stored ahead
+// of its count (retail's store order) 965 (same count); the material lookup's inner test as a conditional expression 968; the
+// surface list computed ahead of the record pointer in the else arm 963; the material table pointer declared ahead of the
+// lookup 962 (three points, a declaration move); the plane word read once into a long for the index and the flip test on
+// this body 974; the lookup's sign test joined to the count test 965 (same count); the edge's far face read ahead of the
+// vertex copy 986 (4602 B); the first and third together 963. Reading of retail's head, for the next round: the record
+// pointer is never in a register there (its NULL is one immediate store to +0x98 and every later test reloads it), the
+// material count is loaded into EBX ahead of its compare, and the vertex loop keeps the two axis offsets pre-scaled
+// (`axis * 4 - 8` from a pointer stepped through the vertex array) with the table row offset saved for the sample loop,
+// which is the axes-read-at-each-use form already listed at 974/970. Still BLOCKED-BY 0x48e70 for the reloads after its calls.
+// M3 lane 5 r251 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Reading of
+// the head: retail keeps the record pointer (local_5) in memory from the start (one immediate NULL store, +0x98) and the
+// material record (local_9) in memory as well (+0xe0, NULL stored from a zeroed EDX). Forms: local_5 started NULL at its
+// declaration with the NONE arm setting local_6 only 966; the material count named ahead of its compare (retail loads
+// it into EBX first) 965 (same code); the start face as a named element pointer read at +6 965 (same code); the three
+// together 966; local_5 and local_6 as two conditional initialisers 965 (same code). 0x48e70 is machine 3's now, but its
+// lever (its register use hidden from link-time code generation: an `inline` definition or a separate non-LTCG build)
+// is a held or flag-only form, so this stays BLOCKED-BY 0x48e70.
+// M3 lane 12 r196 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// The start face's plane distance through the existing plane_distance_to_point in place of its body written out 965 (the
+// same count; that block's three products then run z, y, x as retail's do), but the full check then lost the matched
+// 0x1c4590 and 0x24cf66 (whole-image flips), so it was reverted. Forms: the projected point through the
+// existing vector3f_add_scaled 1009 (4553 B), with the distance helper as well 1009; the two sample offsets through it
+// 964 (4591 B; one lower at another length, not kept); the two force sums through it 986 (4563 B). Still BLOCKED-BY
+// 0x48e70 for the reloads after its calls.
+// M3 lane 8 r246 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Reading:
+// 0x48e70 is integer-only code (it reads its argument's bits from the stack and touches no XMM register), so retail's
+// XMM reloads after both calls can only come from callers that could not see its register use, which keeps the held
+// lead (an inline-declared definition kept out of line) as the one explanation. Forms: the material record's effect
+// index named once for its NONE test, the table index and the 0x173fd0 argument 981; the two force arms through one
+// file-local inline helper (distance, radius, exponent, scale) 1054 (4669 B); the spacing default as one conditional
+// expression 972; the worklist append as a store and a separate increment 965 (the same code); the start face's
+// plane offset written `d - (dot)` 959 (4592 B; six lower at another length, not kept). Body unchanged; still
+// BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
