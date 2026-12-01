@@ -1821,6 +1821,20 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // length order, one flying-cross product, the history block's faddp/fsqrt order, the low-normal rows, both speed
 // bands' products (the sort ranks (k - s58) over (s4c - 1) and (s50 - 1) over (k - s60); retail needs the reverse in
 // both) and one byte. Main's body unchanged.
+// M3 lane 12 r208 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198; lane 3's
+// held 52 form rebuilt 52 at 3048 B). Scheduler reading of the history block on the 52 form: retail issues the second
+// add of the squared length and the square root one slot later than ours (each behind an SSE load of the stored
+// input), which is our schedule with the second add ready one cycle later; one float conversion step sits between the
+// two adds, one ahead of the root and two behind it (the root goes through the float math entry). The root's
+// spelling also renumbers symbols (each float entry's parameter is one), which flips cross products elsewhere. On the
+// 52 form: the history root through the float entry by name 74 (3047 B, retail's length, two cross products flip),
+// through the double root 72 (3047 B), the double root with the tolerance added inside the cast 52 (same code); the
+// input length through the float entry by name 402 (3050 B), through the double root 351 (3055 B); both by name 402,
+// both double 338, mixed 348 and 404; the planar part of the history sum named 56, with the float entry by name 78,
+// with the double root 76; the whole sum named 83 (3051 B); a `(real)` cast on the planar part 52 (same code); the
+// length named ahead of the tolerance 83. None moves the history spot. On main: the input length through the float
+// entry by name 305 (3036 B), through the double root 540; the history root by name 198 (other code, aligned
+// worse), double 196 (3050 B); both by name 313, both double 530. Main's body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
