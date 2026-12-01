@@ -565,7 +565,7 @@ void function_1d56f0(s_havok_component *component);
 long __stdcall function_1d5940(s_havok_component *component, bool a, bool b, bool c);
 void function_1d6b80(s_havok_component *component);
 void function_1d6ca0(s_havok_component *component);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 
 // @retail 0x1cf120
 void function_1cf120(long component_index)
@@ -1692,299 +1692,37 @@ PRIVATE __forceinline real component_scalar_magnitude(real value)
 
 #define COMPONENT_SCALAR_PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
-PRIVATE __forceinline real component_acceleration_scale(bool scale_by_mass, real mass, real target, real acceleration, real exponent)
+PRIVATE __forceinline real component_acceleration_scale(real target, real acceleration, real exponent)
 {
 	real result;
 	if (exponent > 0.001f)
 		result = (real)pow(component_scalar_magnitude(target), exponent) * acceleration;
 	else
 		result = acceleration;
-	if (scale_by_mass && mass > 0.001f)
-		result /= mass;
 	return result;
 }
 
-PRIVATE __forceinline real const &component_time_step()
+PRIVATE __forceinline real component_time_step()
 {
 	return g_510c54->rate;
 }
 
-// score 26 (was 26): r131, r232 and r234 unchanged. The scaled acceleration lands in XMM1 where retail has XMM0, and the time step is loaded into a register where retail multiplies it from memory and keeps its address; rounds below.
-// r133 unchanged. The scaled acceleration lands in XMM1 where retail has XMM0, and the time step is loaded into a register where retail multiplies it from memory and keeps its address; rounds below.
-// M3 lane 11 r135 (fast; control 26): the magnitude helper taking its value by `real const &` 26; `target -= position`
-// through a forceinline helper writing through a pointer 26; the stop distance in a forceinline (velocity, step, `real
-// const *` time step) helper given `&delta_time` 26; the scale helper writing its result through an out parameter 26 (all
-// four the same code); `real distance = target - position;` used by the tests and the square root in place of the
-// adjusted target 29. Lead: retail's `add eax, 4` looks like a kill of the global load between the reads: a compile-only build
-// gives retail's `mulss xmm0, [eax + 4]` ... `add eax, 4` ... `[eax]` as soon as a store through an unknown float pointer
-// sits between them (a stand-alone test), but the link-time build does not (diagnostic: `*ratio = target;` after the
-// subtraction 142 at 476 B, still `[eax + 4]` twice): at link time the out pointer is known to address the caller's
-// locals. Retail's only stores between the reads are the step and target homes; matched 0x1b54d0, 0x1be6e0, 0x25ae40
-// and 0x267840 show the same fold-then-materialise shape for a point passed to vector3d_from_points3d from a call result.
-// MiniMax A (11-18): no new form, no lower score (43): the tail still keeps the scaled value in XMM1 where retail
-// holds it in XMM0 (retail divides XMM0 by XMM1 and multiplies the step in place with `mulss xmm0, [eax + 4]` and
-// `add eax, 4`, ours loads the step into XMM0 and multiplies it by the same memory operand), retail's second product
-// multiplies by the base field while ours keeps the field at +4, and the zero register is XMM3 in retail and XMM2
-// here; the step's own value still sits in a register instead of the memory multiply retail uses.
-// Earlier (score 26, was 43): the scaled acceleration still lands in XMM1 where retail has XMM0, and the time step is
-// loaded into a register where retail multiplies it from memory.
-// MiniMax B (11-18): score 43 -> 26: the stop test compares the target with the step before the stop distance
-// (the step-predicate-first form earlier rounds measured at 26); the acceleration register and the memory time
-// step still differ.
-// Earlier (score 43, was 26): retail's stop-first test order, see b13C below; earlier 43; Acceleration XMM0/memory
-// timestep prefix and stop-test schedule still differ;
-// negative-target guard 50; stopping branch first 106; step predicate first 26 (kept, plain 26);
-// negative guard with step predicate 32; independent/eager stop decisions 129/124;
-// explicit fraction branches 43; velocity input/output lifetime 219.
-// acceleration/timestep registers and stop scheduling remain; direct stopping decision 106;
-// conditional/stopping-first results, stopping ticks, squared speed, limit magnitude, normalized speed
-// and captured step decision 26 each. Original body retained.
-// acceleration/timestep allocation remains; assigned correction and positive clamp 26;
-// nonpositive/all assigned clamps 45; shared velocity clamp 148; shared bounds 148 (449/450 bytes).
-// acceleration register, memory timestep multiply and stop-test schedule differ.
-// Ordinary acceleration/magnitude/time inline contracts and paired forms 26;
-// completed clamp before ratio 82; accelerated candidate default 114.
-// the time step is still loaded before its product; retail multiplies from memory
-// and keeps the step's address. Step on the left of both products 26; direct field reads 26;
-// one-expression step 26; address-taken target 26; step pointer first 142; direct reads with the
-// stopping test first 43; product inside the scale helper 26; per-arm mass step 135.
-// acceleration/timestep allocation and stopping schedule remain.
-// Combined forced/stopping step-first, distance-first, eager distance, conditional result,
-// named decision and stopping guard 106 each; merged default/return scaling 140/110.
-// isolated mass return 113; threshold-first return 121; returned
-// selection/nested return/power selection 113 each; direct/default/assigned magnitude
-// results with mass return 113/127/113. XMM0 prefix improves; memory timestep still differs.
-// acceleration/timestep allocation and stopping order remain.
-// Mass eligibility early scale/mass-first 164/166, late 26/120; selected divisor early/late 143/114;
-// early eligibility with selected normalization scale/mass-first 164/166. Original helper retained.
-// Round 15: stop distance tested before the step 43 (retail's test order, zero register rotated);
-// the same with the step on the right of both products 43; time-step reference declared first 142,
-// with the stop-first test 142; time step copied into a value local 99 (acceleration in xmm0 as
-// retail, but the step stays in a register instead of the memory multiply).
-// Round 115 (lane 6, fast): the stop-first test with the stop ticks and tick distance named 43; the time
-// step bound inside the scale helper between the exponent result and the mass division, the helper
-// returning the step 31 (the time-step global is then loaded before the mass test, still loaded before
-// its product); the helper scaling its own acceleration parameter 132 (the acceleration load hoisted);
-// the step as a value local at function scope 147 (479 bytes); `(velocity * delta_time)` as the first
-// factor of the stop distance 26. One-file LTCG harness screens (exact here, ~45 forms): every product
-// operand order, either test order, value/reference/pointer/struct-pointer reads of the step and the
-// stop distance's groupings give the load-first products; an intervening float store (to a file global
-// or through `ratio`) never folds the step either, and `(void)&local` changes nothing.
-// Lead (harness diagnostics): the product's operand order follows where the step's value is first defined.
-// A step value read before the exponent test and used only in the step product gives retail's in-place
-// `mulss xmm0, [mem]` with the scaled value in xmm0, but it is spilled across the power call (`mulss xmm0,
-// [esp+8]`, 160, 490 bytes); read after the exponent result 50; a constant multiplier also puts the scaled
-// value in xmm0. Retail loads the global right at the product, so its step read must rank earlier in another way.
-// Round 140 (c1C): retail's three extra instructions are only the memory operands: `mulss xmm0,[eax+4]` then
-// `add eax,4` (the step's address kept) and `movaps xmm7,xmm4; mulss xmm7,[eax]`; no statement is missing. Same
-// code (26, 470 bytes) for: product operands swapped, the step as a `real const *` local, the step read as
-// `g_510c54->rate` at the first product with the reference bound after it, the stop distance in a helper taking
-// the step by reference. Both products through a helper taking `&g_510c54->rate` 138 (462 bytes).
-// Permuter (25 min on #1044 round 2, about 730 variants): nothing below its own baseline (23 in its render).
-// b13C (11-17) walk against retail, fast build on r846: no logic difference (exponent test jbe 0x1d22ca, abs by jb,
-// allow_reverse in BL, every jcc sense incl. the sqrt arm 0x1d237d-0x1d2397 and both clamp tails agree; its only caller
-// 0x1d24a0 stays 902). Remaining: accel XMM1/mass XMM0 against retail's XMM0/XMM1 at 0x1d22d0-0x1d22e7, then retail's
-// `mulss xmm0,[eax+4]; add eax,4` (0x1d22f0, 0x1d22f8) and `mulss xmm7,[eax]` with velocity first (0x1d235d) where ours
-// loads the step first and keeps [eax+4]: the 3 extra bytes. Retail tests the stop distance first (0x1d236d) then the
-// step (0x1d2372); `target > stop_distance && target > step` gives retail's opcode order for that part (43, only
-// xmm2/xmm3 swap, zero register against the stop temp) and is kept, with `velocity * delta_time` (0x1d235d). New forms,
-// all 43 or worse: the stop temp split into a named tick count 43, the stop test inline 43, magnitude after `target -=
-// position` 53 (with the stop-first test).
-// Per-tick travel first 43; early correction floor 113; shared accelerated
-// candidate 124; both reverse bounds before the branch 142; ratio stored in
-// each arm 143; named power, named power base, nested mass threshold 43 each.
-// The acceleration result and timestep memory operand still differ.
-// M3 lane 13 r111 (one-file LTCG harness, exact here; counts positional/aligned, this body 17/14 = the check's 26, the
-// stop-first order 36/36): about 90 forms. Same code as one of those two: a pointer local to the step (declared late, or
-// at the top and assigned late); the step multiplied in place; target or step stored through a reference or pointer
-// bound to the local; products through a helper taking the step by pointer or reference; the step as element 0 of a real
-// view; a globals pointer local; direct reads at both products in either operand order; the address by integer or byte
-// arithmetic; type-punned views of the field (byte array, long field, the short field + 1); an aggregate-returning
-// accessor holding the pointer; accessor methods on a base or member object at +4 (14 forms). A value local declared at
-// the top and assigned at the product 94/39 (461 B: scale in XMM0 and retail's divide, the step value kept in XMM1).
-// Diagnostics: a store through the out pointer between the reads 476 B (still `[eax+4]` twice); a store through the step
-// pointer 483 B; `*++p` on a real view folds too. A null-checked pointer (`g ? &g->rate : NULL`) for both products 479 B
-// keeps `add eax, 4` and `[eax]` reads but also the test; after a direct first read the test is dropped and all folds.
-// Closest, match-only and not kept: `__assume(g != NULL)`, then that null-checked pointer, the first product reading the
-// field directly, the second through the pointer: 466 B, aligned 8, the whole head retail's (scale in XMM0, `divss xmm0,
-// xmm1`, `mulss xmm0, [eax+4]`, zero in XMM3); missing `add eax, 4` and the second product from `[eax]`. The checked
-// pointer defined inside the stop-distance block gives the second product from memory (469 B, aligned 12) and loses the
-// head; both together fold back to 17/14; 16 variants of it 8 at best.
-// Reading: a product takes the step from memory when the base pointer is a block-local temporary; retail has that at
-// both products plus the materialised `base + 4`. 0x1d2280 is the only game function with that load-then-add shape on a
-// float read.
-// M3 lane 15 r102 (one-file LTCG harness, exact here: this body 17/14 = 26 at 470 B; stop-first 36/36): a forceinline
-// helper returning `value * rate` for both products 462 B, 133/19 (the 0.001 constant hoists into XMM7 and the stop
-// distance reassociates to `(v / s + 1) * rate * v`); that helper for the first product only 17/14 (same code); the stop
-// distance in a helper taking (velocity, step) and reading the global itself 17/14 (same); the mass eligibility as a
-// ternary inside the step product (`(scale && mass > 0.001f ? a / mass : a) * dt`) 473 B, 115/15: the head becomes
-// retail's (scale in XMM0, mass in XMM1, `divss xmm0, xmm1`) but the step is still loaded first, after a `movaps xmm1,
-// xmm0`, and the global load hoists above the mass test; the rate's address handed back through a helper's out parameter
-// 17/14 (same); the reference accessor, or a pointer accessor, called again at each product 17/14 (same). Each with the
-// stop-first test 36/36 (462 B forms 133/41, ternary 115/35). Every spelling folds `base + 4` at both reads.
-// M3 lane 2 r106 (the same harness, positional/aligned): the scale helper with the acceleration as its default and the
-// power arm assigning over it 131/16 (468 B); the helper as two ternaries 107/11 (473 B, head retail's but the step
-// loaded first after `movaps xmm1, xmm0`); its result through a one-member aggregate return 116/16 (492 B); `result =
-// result / mass`, and the step through a pointer to the accessor's reference 17/14 (same code); the mass ternary alone
-// 107/11, with the field read directly 107/11, with the time-step reference bound first 131/38. Diagnostic (not kept):
-// with 3, 11 or 19 extra dead locals (symbol count 3 mod 8; main's helper or the mass ternary) the head and the first
-// product are retail's (`mulss xmm0, [eax + 4]` in place) at 465 B, 104/6; only `add eax, 4` with the second product
-// from `[eax]` is missing, and the stop-first test then swaps the zero and stop registers (105/29; other counts 36/36).
-// On that dead-3 base: the step through a pointer local at both products 104/6, the pointer then the reference 104/6
-// (still `[eax + 4]` twice); the first product read directly or through the accessor with the reference bound after it
-// 17/14 (the head reverts). So the head is a symbol-count tie: a natural +3 names is worth trying once `add eax, 4` has
-// a cause.
-// M3 lane 16 r147 (one-file harness, exact: main 17/14 positional/aligned = 26, stop-first 36/36): the time globals bound
-// as one const reference with `.rate` read at both products 17/14 (same code); the pin bounds named in each arm 462 B,
-// 74/40; the scaled value assigned back into `acceleration`, step-first 17/14 and stop-first 36/36 (same code each);
-// stop-first with the step started as the scale result and multiplied in place 36/36; stop-first with the stop tick
-// count and the per-tick travel named 36/36, plus the final change named 36/36 (same code each).
-// M3 lane 15 r112 (one-file harness, exact: 17/14 = 26; fast 26): the scale written in the body as an if/else on
-// `scaled_acceleration` 26 (fast, same code); that with the power's base and the power named 26 (same code); bare
-// declarations of next_velocity, fraction, stop_distance, magnitude and step at the top 26 (same code); the time step
-// through a getter defined in another source (inlined at link time) read at each use, bound as a reference or as a
-// pointer 26 each (same code), its value in a local 461 B, 90/48; `target - position` named at the top 467 B, 76/69.
-// Diagnostic (dead locals, not kept): the head is retail's for 3 mod 8 extra symbols numbered before the time-step
-// binding (465 B, 104/6; stop-first 105/29: then only the XMM2/XMM3 swap and `add eax, 4` differ). Dead locals after
-// the binding never give it; a named base or power in the body counts one each, locals inside the inline helpers and
-// bare declarations count nothing. A pointer with a second, live definition in the low-step arm still folds both reads.
-// M3 lane 14 r130 (fast with 0x1d87b0, 0x1d06c0, 0x1d0400, 0x181db0, 0x1d24a0; control 26): the acceleration scale in
-// the body with the power's base and the power named 26 (same code); that with the stop-first test 43; the stop ticks
-// and per-tick travel named 26; `(velocity / step + 1.0f) * velocity * delta_time * 0.5f` 138 (462 B); the base and
-// power names plus the time-step reference bound through a `game_time` globals pointer local 105 (467 B, the head
-// retail's but no `add eax, 4`, every later line one off). Diagnostics: base and power plus one dead local 105, three
-// dead locals ahead of the scale 105, the first with the stop-first test 106: any third symbol ahead of the binding
-// gives the head; the pointer step still has no cause.
-// M3 lane 16 r155 (fast; control 26): `target - position` named as an offset after the magnitude (target left
-// unchanged), step-first 29, stop-first 46; the target-below-zero and square-root arms as one ternary, step-first 26
-// (same code), stop-first 43. The stop-first listing: the whole head and branch layout retail's except the scale in
-// XMM1, the zero in XMM2 and the stop temp in XMM3 (retail XMM3/XMM2), and the step loaded from `[eax + 4]` both times.
-// M3 lane 2 r121 (fast, control 26; a/m = aligned / register-masked aligned unmatched lines, control 14/11). LEAD, not
-// kept (the positional score rises): the body from the step product on as one forceinline helper called in the `return`,
-// with the scale helper's result as an argument expression, the time step as a `real const &` parameter bound to the
-// globals' rate, the target as a `real &` parameter and the stop distance tested first: 106 at 465 B, a 30/3. The whole
-// head is then retail's with no dead locals (scale in XMM0, `divss xmm0, xmm1`, `mulss xmm0, [eax + 4]`) and the adjusted
-// target is stored to its own home; left are `add eax, 4` with the second product from `[eax]`, and the zero and the stop
-// temp in XMM2/XMM3 for retail's XMM3/XMM2. On that helper: the step tested first 105 (a 5/5, the registers retail's);
-// the target by value 105 / 106 (a 7/7, 32/5: the adjusted target lands in the exponent's home); a pointer parameter for
-// the time step 105 and the reference accessor as its argument 105 (same code each); the time step by value 99 / 103
-// (461 B: the value stays in XMM1 and the target moves to XMM3), unchanged by 1..7 dead locals; the magnitude from the
-// product written again 38 (468 B); the stop distance dividing by the product written again 106; a by-value inline getter
-// called at each use in place of the parameter 26 step-first and 43 stop-first (main's code and the old stop-first code:
-// the head reverts), with a third getter call in the stop distance 111 (479 B) or in the magnitude 118 (473 B); the
-// scale in a named local with `target -= position` in the body ahead of the helper 119 (473 B); 1..7 dead locals in the
-// outer body 43 each (any outer local loses the head); the stop distance written inside the test, through a nested
-// forceinline helper taking the time step by reference, or with the stop ticks and the per-tick travel named 106 each
-// (the lead's code). On main's body: the magnitude from the product written again 118
-// (473 B); the stop distance dividing by the product written again 45. Diagnostic: `*ratio = 0.0f;` between the two reads
-// on the helper 126 (471 B, still `[eax + 4]` twice). Compile-only synthetic screens: a reference or pointer bound to the
-// field gives `[eax + 4]`, `add eax, 4`, `[eax]` exactly when something between the two reads may change the globals
-// pointer itself (a store through any pointer when the pointer is an extern, an opaque call when it is a file static);
-// a store that can only change the pointed-to value, direct reads at both uses (they reload the pointer), a math call
-// ahead of both reads and a by-value copy (kept in a register, or spilled to the stack under pressure, never re-read
-// through its address) do not. In the link-time build no pointer store counts and retail has no call between the reads.
-// M3 lane 8 r214 (fast; control 26): the rate's address in a pointer local read through a `real const *const &` bound
-// to it, at both products 26 (same code); the step as a forceinline helper returning the scale helper's result times the
-// time step 142 (476 B, the global load hoists above the mass test); `target -= position` ahead of the step product 119
-// (473 B); the pin macro as a forceinline function 89 (462 B); the step as a `real &` bound to the scaled value and
-// multiplied in place 26 (same code). Reading: retail never takes the globals pointer's address (its 876 references are
-// 875 loads and one store), so no store can kill its load between the reads; matched 0x25ae40's fold-then-add shape has
-// a call result as the base (an inline pointer parameter `result + 4`), which the load of a global never gives here.
-// Diagnostic (reverted): the globals pointer's address taken in this body (a tail compare of `ratio` with it) still
-// reads `[eax + 4]` at both products (484 B), so an address-taken global alone does not give the `add eax, 4`.
-// M3 lane 3 r287 (fast; control 26): the rate's address in a pointer local read through a `real const *const &` bound
-// to it at both products 26; the step as `real &step = scaled_acceleration; step *= delta_time;` 26; the globals
-// pointer copied to a local and read through a `const &` to that local at both products 26; a second `real const &`
-// time-step binding inside the stop-distance block for the second product 26; the scale helper's result initialised
-// to the acceleration at its declaration (the else arm kept) 26 (all the same code: `[eax + 4]` at both reads, the
-// scale in XMM1).
-// M3 lane 12 r167 (h2m fast; control 26): `target -= position` ahead of the time-step binding 119 (473 B); the stop distance
-// computed ahead of the force test 26 (same code); the step's magnitude taken at the return 157 (485 B); no reference, the
-// getter called at each product 26 (same code); the stop distance reading `g_510c54->rate` directly 26 (same code). Retail's
-// only other `[reg + 4]` read then `add reg, 4` on this global is matched 0xc6810, where four direct reads (the first in each
-// of two arms, float stores through an object pointer between them) make the rate's address a common subexpression; here
-// only argument-home stores sit between the two reads, and the link-time build keeps the globals pointer. Body unchanged.
-// M3 lane 5 r228 (h2m fast; control 26): the force-acceleration arms swapped (`if (!force_acceleration)`) 101 (460 B);
-// the step test's arms swapped (`if (step <= 0.001f)` first) 140 (498 B); the ratio stored without the `fraction` local
-// 26 (same code); one to three redundant parenthesis pairs around the step product's operand, the whole step product, the
-// mass argument of the scale helper or the stop distance's `velocity / step` 26 each (same code). Diagnostic, reverted:
-// an opaque float store through a table pointer between the two reads 125 (483 B): the rate is still loaded first and
-// read again from `[eax + 4]`, so killing the loaded value alone gives neither the memory operand nor `add eax, 4`.
-// M3 lane 2 r130 (h2m fast; control 26): the force arm's step written as the product again 45 (the product is shared,
-// the zero register moves); the head's time-step reference in its own block with a second binding in the stop block 26
-// (same code); the time step's address in a pointer local taken ahead of the scale 142 (476 B); the ratio computed and
-// stored right after the subtraction 153 (488 B, the rate still read as `[eax + 4]` after it); the stop distance halved
-// by `/ 2.0f` 26 (same code). Diagnostic (wrong code): a third surviving rate read (the low-step lower bound times the
-// time step) 88 at 479 B, all three `[eax + 4]`, so the kept `add eax, 4` is not a use-count effect. Matched 0xc6810's
-// `add ebx, 4` follows a call (0xb58c0) between its reads, which kills the value but not the pointer; retail here has no
-// call and no store that can reach the globals between its two reads.
-// M3 lane 5 r228 (h2m fast; control 26): the force-acceleration arms swapped (`if (!force_acceleration)`) 101 (460 B);
-// the step test's arms swapped (`if (step <= 0.001f)` first) 140 (498 B); the ratio stored without the `fraction` local
-// 26 (same code); one to three redundant parenthesis pairs around the step product's operand, the whole step product, the
-// mass argument of the scale helper or the stop distance's `velocity / step` 26 each (same code). Diagnostic, reverted:
-// an opaque float store through a table pointer between the two reads 125 (483 B): the rate is still loaded first and
-// read again from `[eax + 4]`, so killing the loaded value alone gives neither the memory operand nor `add eax, 4`.
-// M3 lane 11 r150 (h2m fast with 0x1d24a0; control 26): plain `inline` (not forceinline) helpers, in case a late
-// expansion kept the rate's address as a pointer argument: the stop distance through a (velocity, step, `real const &`
-// time step) helper 26, with the stop-first test 43; both products through a (value, `real const &` time step) helper
-// 138 (462 B); the time-step getter itself plain `inline` 26; a plain-inline getter returning the rate's address, read
-// through a `real const *` at both products, stop-first 43 (each the forceinline form's code: /Ob1 expands them before
-// optimisation, so the address still folds into `[eax + 4]` twice). All restored.
-// M3 lane 15 r131 (h2m fast with 0x1d87b0/0x1d06c0/0x1d0400/0x181db0; control 26): compare operands constant-first or
-// target-right: the step test `0.001f < step` 26; `0.0f > target` 26; `step < target && stop_distance < target` 26; the
-// scale helper's `0.001f < exponent` and `0.001f < mass` 26; the ratio's `0.001f < magnitude(limit)` 26 (all the same code).
-// M3 lane 5 r232 (h2m fast with 0x1d24a0; control 26): the magnitude taken after `target -= position` with the
-// step-first test 55; the stop distance as `0.5f * (velocity / step + 1.0f) * (velocity * delta_time)` 26; its sum as
-// `1.0f + velocity / step` 26; the final change named ahead of the return's pin 26; the step started as the scale
-// result and multiplied in place (`step *= delta_time;`) with the step-first test 26 (the last four the same code).
-// All restored.
-// M3 lane 5 r234 (h2m fast with 0x1d24a0; control 26): the scale helper's result started as the acceleration and
-// multiplied by the power (`result *= (real)pow(...)`, no else arm) 132 (468 B), with the stop-first test 132; three
-// natural names (the power's base and the power in the scale helper, the limit's magnitude in the ratio) 26 (same code),
-// with the stop-first test 43; the ratio stored by if/else with no fraction local 143 (477 B). All restored.
-// M3 lane 15 r133 (h2m fast; control 26; a = aligned unmatched rows, control 14): what gives retail's kept address
-// (`mulss xmm0, [eax + 4]`, `add eax, 4`, later `[eax]`), measured here. (1) The rate's address defined on two paths:
-// the step product written in each arm of the mass test, the getter called in each arm, keeps `add eax, 4` and reads the
-// second product from `[eax]`, but once per arm and never merged: as `x / mass * dt` and `x * dt` 135 (487 B, a 19; the
-// compiler regroups to `dt / mass` and factors `* x` out of both arms, not `* dt`); in place (`step /= mass; step *= dt`
-// and `step *= dt`) 141 (489 B, a 23); the time step written first 141; through a new one-line per-tick helper called in
-// each arm, either operand order, as a ternary, or with the step started as the scale result 135 each; a reference bound
-// in each arm 141 (a 19); each of these unchanged by 0..8 dead locals ahead of the test. One reference bound ahead of
-// the two arms 128 (477 B, no kept address). (2) Diagnostics, reverted at once: with the globals pointer's address taken
-// in this file and the ratio stored between the two reads, the kept address appears (139, 472 B); the address taken
-// alone 26 (same code); the early ratio store alone 137 (no kept address). With the address taken, `target -= position`
-// through a pointer local, a reference local or a new inline helper writing through a pointer, and the step stored
-// through a pointer local 26 each (same code: a local's pointer is resolved first and kills nothing). Retail has no
-// store through a pointer and no call between its two reads, so (2) needs a cause not in the final code. Full-image
-// diagnostic (reverted): the globals pointer's address taken in the file that defines it loses 164 matched functions
-// and gains none, so retail does not treat that pointer as address-taken and (2) is ruled out; (1) is the open cause.
-// Also: the time-step reference bound ahead of the scale helper 142 (476 B: the globals pointer loaded before the
-// power call, kept in ESI, `[esi + 4]` at both reads); r121's helper lead re-measured: 105 step-first (a 8: only the
-// kept address, the second read and the test order differ), 106 stop-first (a 31: plus the XMM2/XMM3 swap); the same
-// helper with the time step third and the target fourth, the getter as the argument, 26 step-first and 43 stop-first
-// (main's code: the lead needs the reference parameter last); the mass test and the per-arm product moved into that
-// helper (reference parameter) 128-131 (477-480 B, no kept address), with the getter called in each arm 135/141.
-// M3 lane 14 r147 (h2m fast with 0x1d24a0; control 26): the time step bound straight to the field (no getter) 26 (same
-// code); the magnitude helper negative-first (`value < 0.0f ? 0.0f - value : value`) 52; the stop distance computed at the
-// top of the step block, ahead of the force test, with the stop-first test 43; the mass test nested (`if (scale_by_mass)
-// { if (mass > 0.001f) ... }`) 26 (same code); the power product acceleration-first 26 (same code). Diagnostic, reverted
-// at once: a pointer getter defined in another source (expanded only at link time) read at both products 26 (same code:
-// the link-time expansion folds `base + 4` as well). All restored.
-// M3 lane 15 r135 (h2m fast with 0x1d24a0; control 26, the stop-first test alone re-measured 43): stop-first with the
-// stop distance's product as `delta_time * velocity` 43; `real next_velocity;` declared first in the body 26 (same code),
-// with the stop-first test 43; the second test as `step < target` after the stop test 43; `real stop_distance;` declared at
-// function scope beside the result and assigned in the arm 26 (same code), with the stop-first test 43. All restored.
-// M3 lane 4 r255 (h2m fast with 0x1d24a0; control 26): the step product scaled-value first 26 (same code); the time-step
-// reference bound after `target -= position` 119 (473 B); the stop distance's product `delta_time * velocity` 26 (same
-// code); `step = scaled; step *= delta_time;` 26 (same code); the reference bound ahead of the scale helper with its
-// result used straight in the step product 142 (476 B).
+/* one tick of a component's speed toward a target position: the acceleration (scaled by a power of the distance
+   and, when asked, divided by the mass) is applied until the stopping distance is reached, after which the speed
+   follows sqrt(2 a d); returns the change in speed pinned to one tick's acceleration and stores |velocity / limit|
+   in *ratio */
+// The tick length is read at each use, once in each arm of the mass test and again for the stop distance: retail
+// forms the rate's address in both arms and keeps it (`mulss xmm0, [eax + 4]`, `add eax, 4`, later `[eax]`).
 // @retail 0x1d2280
 real function_1d2280(bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration,
 	real velocity, real limit, real position, real exponent, bool force_acceleration, real *ratio)
 {
-	real scaled_acceleration = component_acceleration_scale(scale_by_mass, mass, target, acceleration, exponent);
-	real const &delta_time = component_time_step();
-	real step = delta_time * scaled_acceleration;
+	real scaled_acceleration = component_acceleration_scale(target, acceleration, exponent);
+	real step;
+	if (scale_by_mass && mass > 0.001f)
+		step = scaled_acceleration / mass * component_time_step();
+	else
+		step = scaled_acceleration * component_time_step();
 	real magnitude = component_scalar_magnitude(step);
 	target -= position;
 	real next_velocity;
@@ -1994,8 +1732,8 @@ real function_1d2280(bool allow_reverse, bool scale_by_mass, real mass, real tar
 			next_velocity = velocity + step;
 		else
 		{
-			real stop_distance = (velocity / step + 1.0f) * (velocity * delta_time) * 0.5f;
-			if (target > step && target > stop_distance)
+			real stop_distance = (velocity / step + 1.0f) * (velocity * component_time_step()) * 0.5f;
+			if (target > stop_distance && target > step)
 				next_velocity = velocity + step;
 			else if (target < 0.0f)
 				next_velocity = velocity;
@@ -2981,12 +2719,20 @@ PRIVATE inline void component_frame_matrix(hkTransform const *frame, transform4x
     vector3d_from_havok((vector3f *)&matrix->position, &frame->m_translation);
 }
 
-// BLOCKED-BY match cost: enabling this body loses 10 matched functions that neither call it nor
-// are called by it (0x82980, 0xbfa40, 0xebaa0, 0xec940, 0xec970, 0x141f60, 0x142360, 0x1424f0,
-// 0x16c4f0, 0x16c5f0; maintainer's full check on #566), so `@stub 0x1d3920` in src/stubs/lane_s.cpp
-// stays active. The body behaves like retail on 6/6 in-game snapshots (fecheck): retail keeps all
-// three arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
-#if 0
+/* the matrix of one child frame of a list shape (the shape builds the frame in the buffer when it keeps none) */
+PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames *shape, long index, transform4x3f *matrix)
+{
+    hkVector4 buffer[16];
+    s_component_child_frame *frame = shape->get_frame(index, buffer);
+    component_frame_matrix(&frame->transform, matrix);
+}
+
+// The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Observed in my
+// full build (stand-in image): with the buffer declared here, 0x141f60 stops taking
+// an argument in ebx, through the /Ob1 functions 0x1d3d20 (this file) and 0x142360 (src/unknown_141590.cpp); the earlier
+// full check on #566 listed ten losses (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40, 0x16c4f0, 0x16c5f0 and
+// functions above those). With the buffer in the inline helper nothing is lost in my build. Retail keeps all three
+// arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
 /* views of s_component_node_object and s_component_node_render_model with the fields
    this function reads named (same layouts) */
 struct s_component_node_object_1d3920
@@ -3006,9 +2752,17 @@ struct s_component_node_render_model_1d3920
     s_component_node_default *nodes;
 };
 
+// MATCH (was 298). Retail looks the object up a second time for the orientation test (`cmp word [ecx+0x112]`
+// reloads the object pointer after the mask stores, the block itself is read through the first lookup), so the
+// object index is one local used by both lookups. The mask is zeroed with `= {}` after the other zero locals: an
+// explicit `{ 0, ... }` list made the constant 0 a register candidate that took ebx from the component. The node
+// count is tested before the entry loop (retail tests it twice) and the ancestor marking reads the parent through
+// the node's record. The ancestor test is a loop with a found flag (reduced image): `ancestor` declared ahead of
+// `below` MATCH; `below` first, the ancestor in the for header, or a while loop 2 (two operand orders); the test on
+// the walk's end value, no flag, 158; goto out of the loop 2 and 31; a one-use inline predicate MATCH (not kept).
 /* Moves the component's driven nodes onto their rigid bodies (raised by `offset`), marks
    them in `updated` and rebuilds the rest of the hierarchy from the moved nodes. */
-// Retail 0x1d3920, disabled with its blocker above.
+// @retail 0x1d3920
 void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offset)
 {
     /* retail keeps all three arguments on the stack (ret 0xc); its callers push them */
@@ -3018,17 +2772,18 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     s_havok_component *component = (s_havok_component *)*component_reference;
     if (TEST_FIELD_BIT(component->flag9) || component->rigid_bodies.size <= 0)
         return;
-    s_component_node_object_1d3920 *object = (s_component_node_object_1d3920 *)havok_object_get(component->object_index);
+    long object_index = component->object_index;
+    s_component_node_object_1d3920 *object = (s_component_node_object_1d3920 *)havok_object_get(object_index);
     s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
     s_component_transform_model *model = (s_component_transform_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
     s_component_node_body_model *physics = (s_component_node_body_model *)g_4e3b44[
         ((s_component_collision_model_link *)model)->physics_model_index & 0xffff].bytes;
     s_component_node_render_model_1d3920 *render_model = (s_component_node_render_model_1d3920 *)g_4e3b44[model->render_model_index & 0xffff].bytes;
-    dword moved[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     long unknown = 0;
     rigid_transform_scaled *orientations = NULL;
     bool changed = false;
-    if (object->orientations_offset != NONE)
+    dword moved[8] = {};
+    if (((s_component_node_object_1d3920 *)havok_object_get(object_index))->orientations_offset != NONE)
     {
         unknown = (dword)object->unknown110 >> 5;
         orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
@@ -3036,44 +2791,55 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     for (long i = 0; i < component->rigid_bodies.size; i++)
     {
         s_component_node_body_link *first = &physics->bodies[component->rigid_bodies.data[i].nodes[0]];
-        for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
+        if (component->rigid_bodies.data[i].node_count > 0)
         {
-            s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
-            if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
-                continue;
-            long node = link->node;
-            if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
-                continue;
-            /* a node below the body's first node follows that node */
-            long ancestor = node;
-            while (ancestor != NONE && ancestor != first->node)
-                ancestor = physics->nodes[ancestor].parent;
-            if (ancestor != NONE && link->node != first->node)
-                continue;
-            long parent = physics->nodes[node].parent;
-            transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
-            component->rigid_body_matrix_get(i, matrix);
-            matrix->position.z += *offset_reference;
-            if (link->node != first->node)
+            for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
             {
-                hkVector4 buffer[16];
-                transform4x3f frame_matrix;
-                c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
-                s_component_child_frame *frame = shape->get_frame(j, buffer);
-                component_frame_matrix(&frame->transform, &frame_matrix);
-                function_142a60(matrix, &frame_matrix, matrix);
+                s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
+                if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
+                    continue;
+                long node = link->node;
+                if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
+                    continue;
+                /* a node below the body's first node follows that node */
+                long ancestor = link->node;
+                bool below = false;
+                for (; ancestor != NONE; ancestor = physics->nodes[ancestor].parent)
+                {
+                    if (ancestor == first->node)
+                    {
+                        below = true;
+                        break;
+                    }
+                }
+                if (below && link->node != first->node)
+                    continue;
+                long parent = physics->nodes[node].parent;
+                transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
+                component->rigid_body_matrix_get(i, matrix);
+                matrix->position.z += *offset_reference;
+                if (link->node != first->node)
+                {
+                    transform4x3f frame_matrix;
+                    c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
+                    component_child_frame_matrix(shape, j, &frame_matrix);
+                    function_142a60(matrix, &frame_matrix, matrix);
+                }
+                (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
+                changed = true;
+                moved[link->node >> 5] |= 1 << (link->node & 31);
+                while (parent != NONE)
+                {
+                    s_component_node_parent *above = &physics->nodes[parent];
+                    moved[parent >> 5] |= 1 << (parent & 31);
+                    parent = above->parent;
+                }
             }
-            (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
-            changed = true;
-            moved[link->node >> 5] |= 1 << (link->node & 31);
-            for (; parent != NONE; parent = physics->nodes[parent].parent)
-                moved[parent >> 5] |= 1 << (parent & 31);
         }
     }
     if (changed && render_model->node_count > 0)
         component->function_1d3d20(0, *updated_reference, moved, orientations, unknown);
 }
-#endif
 
 // The rigid body is read through the component at each use: a local body pointer makes LTCG pass the
 // component in ECX instead of retail's EAX (194). Retail takes the component in EAX and the body index
@@ -3344,121 +3110,6 @@ struct s_1cf531
  word field_2 : 4;
 };
 
-// MiniMax H (11-20): no new form, no lower score (2): the corrected vector still spills to 0x40 where retail keeps it in
-// the argument vector's own slot (0x30). The corrected vector copied into the argument vector before the scale call
-// measures 23 and the final product in its own temporary 65, so it stays a plain temporary.
-// MiniMax C (11-20): no new form, no lower score (2): retail stores the corrected vector into local_13's slot at 0x30 and folds its reload into the final mulps while this build stores it at 0x40 and reloads it there; the in-place form measures 23 and the store can only be written as an hkVector4 temporary, which the header does not allow here.
-// MiniMax G (11-19): no new form, no lower score (2): only the corrected vector's spill slot differs (retail stores it to
-// local_13's slot at 0x30 and folds its reload into the final mulps, this build stores it to 0x40 and reloads it there);
-// the correction in place in local_13 measures 23 (the store goes to 0x30 but the reload after 0x183dc0 is a separate
-// movaps, never folded), the correction as a named hkVector4 and the correction declared earlier both give the same 2,
-// the final product's operands swapped 19, and a plain correction sharing local_13's slot grows the frame to 0x64 (94).
-// MiniMax B (11-20): no new form, no lower score (2): the corrected vector still spills to 0x40 and the final
-// mulps folds that slot, where retail keeps the corrected vector in the argument vector's own slot (0x30) and
-// folds its reload. The cause is now pinned: in retail the copy of local_7, the corrected vector and the scaled
-// vector all live in the one slot at 0x30, so the argument vector is corrected in place and MSVC folds the
-// reload of that slot into the mulps; in this build the in-place form (23, and 19 with the operands swapped)
-// makes MSVC reload the vector right after the get_inverse_scale call instead, because the argument's address
-// escapes and the x87 store of the scale factor may then alias it. A plain __m128 for the corrected vector folds
-// the way retail does but takes its own slot (94 with a named argument, 93 with a materialized temporary whose
-// slot MSVC does not share with the plain one), and the copy-propagation spelling (94) grows the frame. The two
-// remaining differences are the spill address and the folded operand address.
-// score 2 (was 11): The corrected vector spills to 0x40 and reloads from that slot in the final mulps. Retail
-// uses the saved impulse slot at 0x30.
-// Earlier score 2 (was 11): only the corrected vector's spill differs: retail stores it to local_13's slot (0x30) and
-// folds its reload into the final `mulps`, ours stores it to 0x40. (Earlier first lines: the friction magnitude in
-// another dead slot, the element formed offset-first in retail, retail's y loaded early and stored after z; the
-// round 139 forms below fixed the first and the last.)
-// Tried: the element through the array's operator[] 27; the vector through _mm_setr_ps or _mm_set_ps 104;
-// the magnitude in a second local for the finiteness result 27; the bits read as long 27; the magnitude
-// renamed either side of the other locals 27/27; the finiteness test through a by-value bit helper 25 (the
-// magnitude then shares the friction pointer's slot, as in retail; a new one-caller helper, not kept). With
-// that helper: element fields read at each use 105; the rigid body read before the vector 25; the corrected
-// vector updated in place in the impulse 44; impulse/difference vectors renamed 25/25; `index + data` 25
-// (same code); the 0.6 scale declared before the vector 25. Typed field at +0x30 and named flag18 bit
-// (kept, same code). Still differ: (B) element address data + offset in retail; (C) y stored after z;
-// (D) the corrected vector spills to 0x30 in retail (ours 0x40).
-// Round 139: the corrected vector computed in place in the impulse vector 46 (908 bytes; the store
-// goes to retail's 0x30, but the final product loads the impulse into a register where retail folds
-// a spill reload as its memory operand); that with the final product impulse-first 43; the impulse
-// as an __m128 with the product in a new vector 107 (frame 0x64, the copy forwarded from the scaled
-// vector), also with the copy in its own block 107; the surface components in named x/y/z locals
-// 27; the surface vector through havok_from_vector3d 27.
-// Round 140 (c1C): the corrected vector computed in place in the impulse, with the final product splat-first, in a
-// named splat, or after a no-op self-assignment: 46 (908 bytes; the reload after get_inverse_scale is a separate
-// hoisted load, retail folds it as `mulps xmm1,[esp+0x34]`); the early copy as an __m128 snapshot and the impulse
-// declared late: frame grows to 0x64+. Element as `data + index`, pointer arithmetic on bytes, or a long index
-// local: 27 (same code).
-// Permuter (25 min on #1044 round 2, about 3100 variants): nothing below 27.
-// b13D (11-17) walk against retail, fast build on r846: no logic difference (fields, jcc senses, constants, the three
-// vcalls and callees agree; 905 bytes). Kept: the rigid-body type test read from data[index] before the element pointer
-// is formed (retail 0x1cf715 reads [eax+edx+0x44] with eax = data, then 0x1cf719 adds), 27 to 11; it fixes the element
-// order named in the first lines and the register rotation after it. Not kept: the finiteness test through a copy of
-// the by-value helper that src/unknown_0a0190.cpp and src/unknown_14b560.cpp each keep privately (a third copy would be
-// a twin) puts the magnitude in the friction pointer's slot as retail does (0x1cf61e, esp+0x18): 9 with the read above.
-// Still differ (9 with the helper): y (retail loads it at 0x1cf738, stores it at 0x1cf759 after z and the 0.6 load at
-// 0x1cf751) and the corrected vector (retail 0x1cf86a stores it to esp+0x30 and 0x1cf890 folds it; ours esp+0x40).
-// Tried on this base: corrected in place in the impulse 30 (908 bytes, the load is a separate movaps ahead of
-// 0x1cf87a); early copy as an __m128 snapshot with the impulse declared late 99 (frame 0x64); impulse as an inline temp
-// 98; the vector through _mm_setr_ps or _mm_set_ps 99; component stores in x, z, y order, y or x/y/z in locals,
-// havok_from_vector3d 9 (same code, the scheduler orders the loads); the element's data pointer in a local 25 (old
-// base).
-// M3 lane 1 r117 (fast, base 11): corrected in place in local_13 re-measured 32 (908 B, the reload after 0x183dc0 a
-// separate movaps); that with the final scale through a pointer helper 32; local_13 or corrected renamed to sort
-// first/last 11/11/11/11 (the spill slot ignores names); the friction magnitude renamed magnitude/value/sorting
-// first/last 11/11/11/11 (slot 0x14 unchanged); a separate final impulse vector 101 (frame 0x64), with the copy and
-// corrected in an inner block 100; the subtraction reading the scaled vector with no copy 101 (frame 0x64).
-// M3 lane 2 r100 (a one-file LTCG harness of this file with src/unknown_277b80.cpp, src/unknown_1d8dd0.cpp and
-// src/unknown_183da0.cpp gives the full build's 11 exactly): corrected in place in local_13 re-measured 24 (the store
-// goes to retail's 0x30, but the final product reads local_13 with its own movaps after 0x183dc0, never folded); on
-// that form the final product reading local_13 through a const reference 24, through a const pointer 24, local_13
-// copied with hkVector4's operator= 24; with the by-value finiteness test (as the private copies in
-// src/unknown_0a0190.cpp and src/unknown_14b560.cpp) 22; the by-value test alone re-measured 9; local_7 written
-// through m_quad.m128_f32[0..3] in place of set() 11 (same code), with the by-value test 9. Retail's fold of the
-// final operand marks it as a spill reload of a temp packed into local_13's slot, not a read of local_13.
-// M3 lane 9 r139 (fast): 1-7 dead initialised locals 11 each, with the by-value test 9 each (no symbol-count tie).
-// Kept: the surface vector through a `vector3f` and the file's two converters (vector3d_from_havok, then
-// havok_from_vector3d) with the finiteness test through the shared by-value helper: 11 -> 2 (y now loaded early
-// into xmm1 and stored after z, the magnitude in the friction pointer's 0x18 slot); without the helper 28 (the zero
-// and 1.0 constants swap xmm1/xmm2); through the top's x/z/y converter into a real[3] or vector3f 2/2. On that
-// base: corrected in place in local_13 23 (908 B, its reload after the scale call is a separate movaps, never
-// folded); through new hkVector4 subMul4/mul4 members 23, through file-local forceinline helpers taking
-// `hkVector4 &` 23, the final scale alone through mul4 23 (all the in-place code); corrected as a named hkVector4 2
-// (same code); local_13 by `local_13 = local_7;` 2, copy-initialised from local_7 124/124 (932 B); a 1500 s
-// permuter run (608 tries) none below 2.
-// Impulse snapshot aggregate 2; separate final aggregate 94; read-only snapshot and final aggregates 94;
-// immutable correction 2; immutable square, projection and correction 2; correction declared before
-// the length test 2; impulse and velocity declarations with the surface 7; named scaled SIMD product 2.
-// Projected velocity vector named before subtraction 2, Intrinsic broadcast of the final scale 7, Intrinsic
-// broadcasts of projection and final scale 16, Intrinsic broadcasts of all three scalar scales 87, Initialize
-// corrected register from the saved impulse before subtracting 2, Velocity and normalization workspace ends at
-// correction 2, Newton product named separately from the reciprocal-length correction 2, Final scale splatted in
-// its own statement 2, Corrected vector and final scale in one intrinsic expression 7, Corrected vector formed at
-// the final product with the original scale splat 50. NOT kept: The projection names, velocity scope and split
-// splat leave both spill operands unchanged. The intrinsic broadcasts preserve the extent at higher scores.
-// Forming the correction at the final product extends the body to 915 bytes.
-// M3 lane 12 r180 (h2m fast, 2): local_14 declared before local_13 2, on its own line first 2 (same code); the copy
-// into local_13 after the velocity call 62; the subtraction reading local_7 instead of the copy 57 (915 B, frame
-// 0x64); local_13 declared and copied ahead of the length test 8.
-// M3 lane 12 r181 (h2m fast, 2): the copy as an __m128 value with local_13 written only by the final product, with
-// the correction named 94, in place in that value 94, local_13 declared just before the final product 94 (all frame
-// 0x64: the value and local_13 never share a slot); local_13 corrected in place and read back into a named __m128
-// for the final product 29; in place with the factor through _mm_load_ss 28; the factor through _mm_load_ss alone
-// 23 (907 B). Diagnostic: the final product into local_7 and local_7 passed (local_13 no longer address-taken) 100
-// either way, the subtraction then moves after 0x183dc0 and the copy gets its own slot.
-// M3 lane 4 r255 (h2m fast, 2): corrected in place in local_13 with the final product `local_13 * splat` 19 (908 B; the
-// store goes to retail's 0x30 and only the last product differs), on it a named splat first/last 23/19, the factor
-// splatted in place first/last 23/19, splat first unnamed 23; the splat through `__m128 &` bound to the factor 6 or a
-// named splat read through `__m128 const &` 6 (both 905 B: only the hoisted local_13 load differs); local_13's value or
-// local_13 through a const reference 23/23; corrected also stored into local_13 ahead of the scale call 30 (910 B);
-// local_13 copied back into an `__m128` for the final product 29 (910 B). Compile-only (CL without /GL, /FAs; it gives
-// this build's frame exactly: local_7 -64, local_13 -48, two temps and corrected -32, local_14 -16): an address-taken
-// local is never folded into `mulps` (a read of local_13 not just written is a separate load too), and it never shares
-// its slot with a temp unless it is block-scoped (a block-local final vector shares with the spilled local_18); corrected
-// declared ahead of local_13, after it, or in the outer block, and local_14 declared first: corrected stays at -32. A
-// block-local copy (also via operator=) is forwarded from local_7 and never stored. Reading: retail's 0x30 is written by
-// the copy, the correction and the final vector and folded once, so its folded read is a non-address-taken value packed
-// with the address-taken final vector; no spelling here gives that packing.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {
@@ -3513,10 +3164,10 @@ void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, l
     real speed;
     _mm_store_ss(&speed, function_1cf527(local_19));
     __m128 along = _mm_set_ss(speed);
-    __m128 corrected = _mm_sub_ps(local_13.m_quad, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), local_18));
+    local_13.m_quad = _mm_sub_ps(local_13.m_quad, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), local_18));
     real local_20 = ((s_scale_owner *)local_9)->get_inverse_scale() * 0.2f;
     __m128 factor = _mm_set_ss(local_20);
-    local_13.m_quad = _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), corrected);
+    local_13.m_quad = _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), local_13.m_quad);
     ((s_1d8e40 *)local_9)->function_1d8ec0(local_13, local_0->field_0);
    }
   }

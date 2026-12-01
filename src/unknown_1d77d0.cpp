@@ -11,24 +11,7 @@
    whose two ends land on two different rigid bodies of the component */
 
 /* the joints of a physics model: six kinds, each a tag block */
-struct s_physics_constraint_iterator
-{
-	byte *physics;
-	short type;
-	short index;
-};
-
-struct s_physics_constraint_block
-{
-	long count;
-	byte *elements;
-};
-
-struct s_physics_model_shape_key;
-struct s_impact_tag_block;
-void function_1eb110(s_physics_constraint_iterator *iterator);
-void function_1eb160(s_physics_constraint_iterator *iterator);
-s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
+#include "physics_constraint_iterator.h"
 bool function_db4c0(long object_index, long key_a, long key_b);
 
 struct s_list_rigid_bodies
@@ -368,6 +351,35 @@ static __forceinline s_havok_contact_entities *joint_constraint_create(s_havok_c
 // case (`case 6`) beside the unreachable default 102 (1832 bytes, our tail stays: not the switch's block count); an
 // unreachable `__assume(0)` arm in the tail loop 22; the reachable `default: constraint = NULL; break;` 370 again (its
 // default block sits just ahead of the 0x1d0150 call, and the second loop's head is then entered by a `jmp`).
+// Round 223 (m3 lane 7, h2m fast with 0x1d6ad0): the builder `static` without `__forceinline` 1829 (left out of line);
+// `if ((unsigned long)type > 5) __assume(0);` ahead of the switch with the default kept 22; the builder `__forceinline`
+// with external linkage 22; the builder returning through an out-parameter 22; the builder calling 0x1d0150 itself 22
+// (the four 22s the same code).
+// Round 225 (m3 lane 7, h2m fast): the builder's whole body written into the loop body 445 (first +0x50; its tail is
+// still ours, so the unreachable default does not act through the inline helper); the six cases in reverse order 434
+// (+0xc); the unreachable default between cases 2 and 3 22; the found path's clear test as nested ifs 22; the `|= 0x400`
+// ahead of the clear test 41 (1828 B); the switch on `(unsigned long)type` 22, on the iterator's short type 22.
+// Diagnostic (range check, not retail): case 5 written as the default with no `__assume(0)` 459 (1828 B), and its
+// tail is retail's (`or dword ptr [ecx+4],0x400` whole, the size guard into the found path's epilogue): any form
+// with no unreachable block lays the found path out ahead of the exit, as retail does.
+// M3 lane 15 r155 (h2m fast with 0x1d0150/0x1d7ef0/0x1eb110/0x1eb160/0x181bd0/0x1d6ad0): retail's jump table has six
+// entries and no range check, so retail's default is unreachable as well; only the guard's epilogue copy differs.
+// Tried: the unreachable default right after case 0 22 (same code); the object index read at the 0xdb4c0 call 27;
+// the found path ending in `break` with an explicit return after the loop 22 (same code); the iterator's index at
+// each use 449 (1808 B); the iterator's type at each use 192.
+// M3 lane 6 r256 (h2m fast; confirmed with the fast and the plain check): MATCH (1820 B) with the joint lookup written
+// as the first loop's condition, `for (begin; (joint = damage_constraint_element(&iterator, &element_size)) != NULL;
+// step)`, the index read again in the body. damage_constraint_element is the accessor src/damage.cpp already had for
+// 0xdb810 (the block lookup, the count test and the element address); it and the iterator declarations both files
+// carried now live in include/physics_constraint_iterator.h, and 0xdb810 stays matched. The same loop through a new
+// file-local getter (or a `while` on it with the step at the end of the body) matches too but costs the layout flipper
+// 0x24cf66 (2: one more function ahead of that file), so the existing accessor is used. Cause, from diagnostics: the
+// builder's unreachable default is emitted as the function's last block (a call written ahead of its `__assume(0)`
+// lands after the found path), so the final return is no longer the last block and the found path gets its own merged
+// epilogue; a masked eight-case switch with no default, or an unreachable `if` arm outside the loops, keeps retail's
+// tail, and an in-loop one does not. Same code as before (22 each): `while (true)` with the break and the step at the
+// end of the body; the getter called in the unconditional loop with the `break` kept (so the loop's shape gives the
+// match, not the helper); the joint declared at function scope ahead of the loop.
 // @retail 0x1d77d0
 void __stdcall function_1d77d0(s_havok_component *component, s_physics_model_owner *owner)
 {
@@ -377,15 +389,12 @@ void __stdcall function_1d77d0(s_havok_component *component, s_physics_model_own
 	s_physics_constraint_iterator iterator;
 	long physics_model_index = owner->model->physics_model_index;
 	iterator.physics = g_4e3b44[physics_model_index & 0xffff].bytes;
-	for (function_1eb110(&iterator); ; function_1eb160(&iterator))
+	s_component_joint *joint;
+	long element_size;
+	for (function_1eb110(&iterator); (joint = (s_component_joint *)damage_constraint_element(&iterator, &element_size)) != NULL;
+		function_1eb160(&iterator))
 	{
-		long element_size;
-		s_physics_constraint_block *block = (s_physics_constraint_block *)physics_model_shape_block_get(iterator.physics,
-			(s_physics_model_shape_key const *)&iterator.type, &element_size);
 		long index = iterator.index;
-		s_component_joint *joint = index < block->count ? (s_component_joint *)(block->elements + index * element_size) : NULL;
-		if (!joint)
-			break;
 		long object_index = component->object_index;
 		long type = iterator.type;
 		if (!function_db4c0(object_index, type, index) && joint->frames.node_a != NONE)

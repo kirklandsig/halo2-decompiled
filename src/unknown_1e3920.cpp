@@ -1331,6 +1331,129 @@ void function_1e3b60(long actor_index);
 // is top-tested (the walk test at the loop head, `mov edi, edi` aligned) with sample/update/sampled_one in stack bytes
 // 0x11/0x12/0x13 and the actor index in EBX throughout; ours is rotated and keeps sample in BL, so the actor index is
 // spilled in the loop and LTCG keeps it a stack argument. Still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r183 (h2m fast with 0x262ba0, control 404; 25 here in every form): in 0x262ba0 the context record declared
+// ahead of the motion record, the two flags declared after the 0x263670 call, the prior state read ahead of the next
+// link, case 1's tracking pointer in its own block, the prior state as a `word` at both uses: 404 each (same code).
+// Retail expands 0x2641c0 inside 0x262ba0 and calls it elsewhere; its noinline declaration sat in a file held by another
+// lane this round. Still BLOCKED-BY 0x262ba0 (and through it 0x2641c0).
+// M3 lane 4 r257 (h2m fast with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x26be00 and 0x26be30; 25 here in every
+// form; 0x262ba0 control 404 at 1624 B, aligned rows 209). Measured ranking in 0x262ba0: the node 634, the prop index
+// 118, the update flag 30, the actor index 17 (eighteen references, but live and unreferenced across 62 blocks);
+// the update flag takes EBX, the last callee-saved register, and the actor index is left in its stack home. The
+// loop-top block touches eleven values, so the update flag's clear there counts 44 of its 76. Retail's loop head is the
+// existing walk (0x26be00 / 0x26be30) expanded inline: the next link and the index live in two stack cells and the
+// three flags in stack bytes. That walk form re-measured: 443 there at retail's 1616 B and frame, aligned rows
+// 209 -> 187; in it the prop index takes EBX (36), the update flag 26, the actor index 14. Diagnostic (forced
+// ranking, not source): with the actor index ranked first in either body it gets a callee-saved register but is
+// still loaded from its stack home (469 / 472 there), so its weight alone does not make it a register argument.
+// On the walk form: a `short` prior state 443 (same code); the actor looked up again at each use in the loop
+// 466 (1648 B); a plain `short` maximum 446 (1620 B); the release pair written at case 2's failing test 442; the
+// two flags declared after the 0x263670 call 443 (same code). Retail expands 0x2641c0 here; its noinline
+// declaration sits in a file another lane held this round. Still BLOCKED-BY 0x262ba0 (and through it 0x2641c0).
+// M3 lane 7 r227 (fast with 0x262ba0, 0x263210, 0x264330 and 0x265680; 25 here in every form): in 0x262ba0, the
+// case-3, case-2 and completion view pointers each declared in its own block (no function-scope view) 404 (same code);
+// that with the walk through the existing 0x26be00/0x26be30 443 (1616 B). Readings: forcing the actor index's
+// colouring priority in 0x262ba0 (73 forced decisions, diagnostic) fixes its frame (0xa0) at best but never makes it a
+// register argument; in a plain compile of 0x262ba0 (no link-time code generation) the actor index sits in EDI and is
+// re-read from its stack home six times (EDI goes to the view pointers), and none of the forms above changes that
+// count. Retail keeps the loop index in a stack cell (the walk's iterator) and the actor index in EBX. Still
+// BLOCKED-BY 0x262ba0.
+// M3 lane 7 r228 (fast with 0x262ba0; 25 here in every form; 0x262ba0 control 404 at 1624 B). Ranking in 0x262ba0:
+// the actor index 17 (references +332, live and unreferenced over 62 blocks -315) against the update flag's 30 (its
+// clear in the eleven-value loop-top block counts 44), so the flag takes EBX, the only callee-saved byte register.
+// Retail's loop is the existing 0x26be00/0x26be30 walk with the iterator's index and next in stack cells re-read at
+// each use; written that way (443 at 1616 B) the iterator's index is scalar-replaced and takes EBX first (36; the flag
+// 26, the actor index 14). In 0x262ba0: the two flags assigned in each arm of the sampling test instead of at their
+// declaration 428 (1624 B), on the walk 442; on the walk the flags declared at function scope 442; the actor fetched
+// once per iteration for the loop's reads 463 (1644 B); the 0x264b50 guard testing `update` first 435. Still
+// BLOCKED-BY 0x262ba0.
+// M3 lane 2 r151 (fast screen with 0x262ba0; 25 here in every form, the actor index still pushed for 0x262ba0): in
+// 0x262ba0, the 0x2641c0 call written out as its body (diagnostic) 509 there; the update flag computed from the sampling
+// test after the 0x263670 call 453; both flags declared after that call 404; the parameter copied into a local at entry
+// 404; both flags at function scope, cleared at the loop top, 402. A first-pass (all-stack) compile of 0x262ba0 holds the
+// actor index in EDI but reloads it from its home five times after EDI goes to the view pointers, so link-time code
+// generation keeps it a stack argument. Still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r239 (h2m fast with 0x262ba0, 0x263210, 0x264330, 0x265680; 25 here in every form): in 0x262ba0 (forms
+// and counts in its note) an all-stack compile-only screen that reads the actor index from its home once (the update
+// flag at function scope, cleared after its use) still leaves it a stack argument here (0x262ba0 431); a nested
+// 0x264b50 test 404, `actor[0x48] != 0` 404, the existing prop walk 446 and that with the function-scope flag 447.
+// Still BLOCKED-BY 0x262ba0 (0x2641c0's expansion; its noinline declaration is in another lane's file this round).
+// M3 lane 4 r263 (h2m fast with 0x262ba0, 0x263210, 0x264330, 0x265680 and 0x264210; 25 here in every form). In
+// 0x262ba0 with 0x2641c0's noinline declaration dropped (diagnostic: 0x264210 then 114 at 139 B): `sample` and `update`
+// declared bare at function scope and set false at the loop top 512 there (1696 B); `sampled_one` replaced by the
+// sampled prop's index (NONE until set) 505 (1688 B), and without the expansion 439 (1616 B, against 404); case 1's
+// 0x25c820 call jumping to the release pair's own 0x25c820 call 461 (1660 B); the 0x264b50 guard nested under
+// `if (sample)` 509. The actor index stays a stack argument in each. Still BLOCKED-BY 0x262ba0.
+// M3 lane 15 r150 (h2m fast with 0x262ba0, 0x263210, 0x264330, 0x265680; 25 here in every form; 0x262ba0 control 404).
+// In 0x262ba0: the tracked-prop tests written field first (three sites) 406; the prior state read ahead of the next link
+// 404 (same code); the prior state read after the 0x263670 call 434 (1620 B); the sampling test with the actor's sampling
+// flag tested first 429; the tail reading a fresh actor lookup after the walk 421 (1632 B). The actor index stays a stack
+// argument in each. Still BLOCKED-BY 0x262ba0 (and through it 0x2641c0's noinline declaration, in another lane's file
+// this round).
+// M3 lane 4 r267 (fast screen with 0x262ba0, 0x263210, 0x264330, 0x265680; 25 here in every form). In 0x262ba0, more
+// actor-index references by fetching the actor again: the loop's three tracked-prop reads 476 there (1652 B), every
+// actor read in the loop 473 (1648 B), every actor read in the tail 501 (1696 B), both 530 (1708 B), both with the
+// update flag at function scope cleared after its use 531. The actor index stays a stack argument in each. Still
+// BLOCKED-BY 0x262ba0 (and through it 0x2641c0's noinline declaration, in another lane's file this round).
+// M3 lane 5 r255 (fast screen with 0x262ba0, 0x263210, 0x264210, 0x264330, 0x265680; 25 here in every form; 0x262ba0
+// control 404 at 1624 B). Reading: our link expands 0x25c820 at 0x262ba0's release label (its 0x25c780 call takes the prop
+// index in EBX) and calls it at case 1; retail calls it once, case 1 loading the index and jumping into the release
+// label's call. Diagnostic, restored: the release label's 0x25c820 call kept out of line 450 there (1580 B), the actor index
+// then held in EDI at entry but re-read from its home five times (the loop index takes EBX). Forms in 0x262ba0: the
+// maximum as a plain `long` (no volatile) 432 (1620 B); the three inline-depth pragmas around 0x25d700 dropped 613
+// (1784 B: 0x25d700 expands at all three sites); the sampling call written in 0x263210's own form (actor offset,
+// 0x28fa60 or the copy) 503 (1704 B); the first prop index read through the named actor field 404 (same code). Still
+// BLOCKED-BY 0x262ba0.
+// M3 lane 15 r156 (h2m fast with 0x262ba0, 0x263210, 0x264330, 0x265680; 25 here in every form; 0x262ba0 control 404 at
+// 1624 B). In 0x262ba0: `sample` and `update` as two declarations 404; the sampling arm setting `update` then `sample`
+// in two statements 404; the motion and context records declared at the loop body's top 404; the prior state read after
+// the flag declarations 404; the next link read after the prior state 404 (all the same code). Still BLOCKED-BY 0x262ba0
+// (0x2641c0's expansion; its noinline declaration is in another lane's file this round).
+// M3 lane 15 r157 (fast screen with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210; 25 here in every form;
+// 0x262ba0 control 404): in 0x262ba0 a named tail index 409 (1616 B), a one-exit tail 421, typed node fields 404, the
+// named tail index with case 1 jumping to the release call 460; diagnostic, 0x264210 in an /Ob1 file with 0x2641c0's
+// noinline declaration dropped 509 there (0x264210 still expands it, 114). Retail calls 0x25c820 at the release block
+// (case 1's call tail-merged into it) where our link expands it, so the actor index stays a stack argument: BLOCKED-BY
+// 0x262ba0 (the link's inlining limit at 0x25c820's release site).
+// M3 lane 14 r168 (h2m fast with 0x262ba0, control 404 at 1624 B; 25 here in every form): in 0x262ba0, the loop tail's
+// 0x25d690 test on the held node instead of a fresh datum lookup 430 there (1616 B, retail's length, but retail does
+// look the datum up again there, so not a lead); the tail's state test written first 404 (same code); the release
+// pair in its own braces 404 (same code). The actor index stays a stack argument in each. Still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r171 (fast screen with 0x262ba0, 0x263210, 0x264210, 0x264330, 0x265680; 25 here in every form; 0x262ba0
+// control 404 at 1624 B). Retail's 0x262ba0 holds the actor index in EBX from its entry and has 0x2641c0's body expanded
+// (no call there). Forms: 0x2641c0's existing noinline declaration dropped (measured, put back) 25 here, 0x262ba0 509
+// (1696 B), and the matched 0x264210 lost (114 at 139 B: it expands there too); in 0x262ba0 the three sampling flags in
+// one chained store 405, the counter reset ahead of the flag stores re-measured 405, main's volatile maximum as a plain
+// word or a plain short 432 / 432. Still BLOCKED-BY 0x262ba0.
+// M3 lane 13 r173 (fast screen with 0x262ba0, 0x263210, 0x264210, 0x264330, 0x265680, 0x25c820 and 0x2641c0; 25 here in
+// every form). 0x262ba0 rebuilt from retail's listing (forms and counts in its note): the retail-shaped body 557 there at
+// 1728 B (aligned rows 317 -> 172); that with the release site's 0x25c820 call kept out of line (diagnostic) 462 at
+// 1644 B: the three flags are then in memory as retail, but the index value takes EBX for the whole loop and the actor
+// index is still pushed. A forced-ranking search on that body: with the index value ranked below 14 in the loop's pass
+// (it has 64) the actor index holds EBX for its whole range and the link passes it in EAX (frame 0xa0, first difference
+// +0x7), which is the call this function needs; raising the actor index's own rank does not do it. Still BLOCKED-BY
+// 0x262ba0 (0x25c820 expanded at its release site; the index value outranking the actor index).
+// M3 lane 2 r168 (fast screen with 0x262ba0, 0x2641c0, 0x264210 and 0x2641c0's five other callers; 25 here in every form).
+// Retail's 0x262ba0 keeps all three loop flags, the next link, the maximum, the actor pointer and its offset in stack
+// cells, so EBX is left to the actor index. Forms on 0x2641c0's weight to the inliner, each with its noinline declaration
+// dropped (0x262ba0 / 0x264210 / 0x2641c0): a single-exit result 489 (1684 B) / 114 / 15; no read of `point` through
+// its address 509 / 114 / MATCH; the swarm index read once into a local 511 / 116 / 2; the first test on the typed
+// unknown007 flag 509 / 114 / MATCH. With the declaration kept, no read of `point` through its address leaves 0x262ba0 404
+// and every caller matching. Still BLOCKED-BY 0x262ba0 (0x264210 expands 0x2641c0 whenever 0x262ba0 does).
+// M3 lane 15 r163 (fast screen with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0; 25 here in every
+// form; 0x262ba0 control 404 at 1624 B). In 0x262ba0: the three sampling flags as one local three-member aggregate
+// 394 there at retail's 1616 B and frame (the members are scalar-replaced, the update flag still takes BL); the
+// existing 0x26be00/0x26be30 walk re-measured 443 (1616 B), with the flag aggregate 441. Diagnostics (volatile locals,
+// restored at once): the three flags volatile 428 (1628 B); the flags, the next link and the index all volatile 443
+// (1624 B, retail's frame): the actor index is still read from its stack home in both, so keeping the loop's values in
+// memory is not what makes it a register argument. Still BLOCKED-BY 0x262ba0 (0x25c820 expanded at its release site,
+// 0x2641c0 called).
+// M3 lane 7 r248 (fast screen with 0x262ba0, 0x263210, 0x264330 and 0x265680; 25 here in every form; 0x262ba0 control 404 at
+// 1624 B). In 0x262ba0, loop values bound by reference to keep them in their own cells as retail's are: the prop index
+// read through a `long const &` at every use 404; the next link through a `long &` 404; the sample and update flags
+// through `bool &` 404; the update flag alone 404; all of these with the sampled-one flag as well 404 (the same code
+// each: every reference folds, the update flag keeps BL and the actor index stays a stack argument). Still BLOCKED-BY
+// 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2082,6 +2205,60 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // 280 (1216 B, unrolled into the two-call form); filled through a cursor 280; both queries through 0xcbd50 with fresh
 // slot lookups, the grenade type through a fresh lookup and the unit fetched after the queries 280 (the same code
 // each); the pair as an initializer of two 0xcbd50 calls with a `long` loop index 333 (1186 B). Body unchanged.
+// M3 lane 6 r239 (fast with 0x1e5240/0x1e5280/0x1e53e0/0x1e04a0/0x1e5380/0x2758b0/0x1e3b60/0x1e1f20/0x1e1fd0; control 251,
+// aligned 135): both halving tests with the flag first 251 (aligned 143, other code); the second block's queries through
+// 0xcbd50 on a named `unit_index` 280; the rounds pair cleared by `rounds[1] = 0;` 253; the rounds pair declared at the loop
+// top 251 and the weapon pair ahead of the grenade lookup 251 (same code each). Body unchanged.
+// M3 lane 14 r152 (h2m fast with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60 and 0x259a0, all MATCH
+// unless said; control 251, sequence-aligned 183 rows). Allocator reading: the three long-lived values are coloured in
+// the order options (rank 82, 20 references) > actor (68, 20 references) > the random-state pointer (38), each taking
+// the first free callee-saved register (ESI, EDI, EBP); the pool global never becomes a register candidate because its
+// lookups are merged into three. Retail's order is actor (ESI), pool (EDI), options (EBP): its actor and pool carry the
+// references of six unmerged lookups. A forced choice of EBP for the options alone (diagnostic, not source) leaves the
+// count at 257 but brings the aligned distance from 252 to 198, so the options' register is the larger half and the
+// pool's residency the rest. Diagnostics on the two callees whose link-time summaries differ from retail's, restored at
+// once: `inline` on 0x1e53e0's definition 277 (1216 B, aligned 198; 0x2758b0 21 -> 114, it expands there); 0x259a0's
+// file built with link-time code generation and /Ob1 (the draw stays a call) 306 (aligned 183), both 308 (1218 B,
+// aligned 189): neither order gives the pool a register here on this body, so the unmerged lookups have to come
+// first. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag) and by 0x1e53e0's summary. Body unchanged.
+// Source forms, same round: block 2's two queries in the matched siblings' idiom (0x1e1f20 / 0x1e1fd0: `long unit_index =
+// actor->unknown018;` then 0xcbd50 with the slot read through a fresh lookup) re-measured 298 (1232 B), but with stack
+// offsets masked the aligned count falls from 213 to 109 (actor ESI, options EBP, the pool loaded once above the `je`);
+// that with 0x259a0's file link-visible as above 235 at 1236 B (aligned 113: left are the actor index in EDI for EBX,
+// the pool's data held where retail holds the pool and re-reads its data at each lookup, the random-state pointer in
+// EDI/EDX for EBX, ticks in a register for retail's home, the unit and the actor's unit index not re-read after the
+// first weapon store, the weapon cursor and countdown for retail's 32-bit index, the tail's counter address). A lead
+// only: that flag change costs eight matched functions in a full check (0x1a9ec0, 0x1aa9f0, 0x1aea20, 0x1b4560,
+// 0x1b54d0, 0x1b7210, 0x1c0300, 0x25b910 need the draw opaque), so the flag stays. Every lookup through an
+// out-of-file function taking the pool as a parameter (diagnostic) 251, on the sibling-idiom form 298 (same code each:
+// the parameter is substituted, no pool copy survives); the two slot queries as out-of-file functions writing through
+// an out pointer (diagnostic) 281 (1247 B, aligned 136), with the link-visible draw 351. On the sibling-idiom form: the
+// `unit_index` local serving the first query only (the second reading the actor's field) 294 (1217 B, aligned 128); the
+// secondary query stored first 298 (1232 B, aligned 109); the current weapon through the existing 0x1e1f20(actor_index)
+// with the secondary through 0xcbd50 285 (1182 B, aligned 136: 0x1e1f20 stays a call).
+// M3 lane 5 r245 (h2m fast with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, 0xcbd50, 0x1e1f20
+// and 0x1e1fd0, all MATCH; control 251, sequence-aligned 183 rows exact and 97 with registers and stack offsets masked).
+// The count is positional and moves against the aligned distance here: the rounds' lower bound read once into a named
+// `short minimum` (retail keeps it in DX from the test through the subtraction to the final add) 263 but aligned 136 /
+// masked 70; that with the draw inside the rounds expression 263 (same code); with a `long` weapon index 323 (1185 B,
+// aligned 124 / 55); with block 2's two queries through 0xcbd50 as well 298 (1186 B, aligned 120 / 48: what is left is
+// the pool global held in EDI with its data re-read at each lookup, the seed pointer loaded ahead of the 0x259a0 call
+// and the 30 bytes of the three unmerged block-2 lookups); the `long` index with 0xcbd50 but no minimum 333; the
+// minimum with 0xcbd50 and the short index 275. Retail's scheduler moves the third lookup's loads above the first
+// weapon's store, so that store is not what ends the cached lookup; diagnostic (reverted at once): each block's unit
+// assigned through a pointer to the local 298 on the 298 form (same code, the pointer is propagated away).
+// M3 lane 7 r234 (fast screen with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251). Allocator reading unchanged: options 82 ahead of the actor 68, the pool never a candidate. Forms: one
+// `bool halved` for both halving tests, read ahead of the weapon loop, 278 (1197 B); block 1's first slot query
+// through the `unit` already looked up (the second through its own lookup) 340 (1191 B), the second only 337 (1191
+// B); the per-pass weapon read into `long weapon` 251 and the grenade reset test as nested ifs 251 (listed forms,
+// re-measured: same code); the fraction tests written `0.0f < x` 251 (same code).
+// M3 lane 16 r197 (H2M_FAST with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, all MATCH;
+// control 251). Allocator reading unchanged (options 82, actor 68, the random-state pointer 38; the pool global never
+// becomes a candidate, where retail keeps it in EDI across every call, the draws included). Forms: block 1's unit through
+// a fresh lookup at each use 306 (1218 B); block 2's unit at each use 254 (1231 B, first +0x26); both 315; block 2's
+// grenade query alone 251 (same code); the +0x23e store alone through a fresh lookup 254 (1231 B, aligned 164 against
+// 183, first +0x26: a lead, a re-read after a call, match-only). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

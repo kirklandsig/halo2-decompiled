@@ -413,7 +413,7 @@ real function_30bf0(vector3f *arg_0);
 real normalize2d(point2f *arg_0);
 extern point2f *g_468778;
 
-// score 389 (was 389): one note (the r125 header below gives the current state). Earlier 375 (was 375): Frame 0x40 agrees. The actor loads after the settings call, and actor, settings and prop homes still differ.
+// score 280 (was 389): one note (the m3 lane 13 r154 lines at its end give the current state). Earlier 375 (was 375): Frame 0x40 agrees. The actor loads after the settings call, and actor, settings and prop homes still differ.
 // Frame 0x40 agrees. The optional prop spills into the second argument home.
 // Earlier at 389 (was 389; 407 before m3 lane 2 r125; stacked header merged in m3 lane 16 r172): Frame 0x40 agrees. The optional prop spills into the second argument home.
 // Earlier 375 (was 375): The actor loaded after the settings call, with different actor, settings and prop homes.
@@ -954,6 +954,116 @@ extern point2f *g_468778;
 // index named for its four calls 187 / 27 (retail reads the field at each call); the rate named for both predictions
 // 219 / 57; pointers to the actor's position or the prop's origin 184 / 45 (same code); the second prediction's scale
 // in its own local 184 / 45 (same code); no direction pointer (the field at each use) 275 / 73.
+// M3 lane 8 r232 (h2m fast with 0x265d30, MATCH each run; control 389 at 1563 B, aligned 124, register-masked 51; body
+// unchanged). Colouring order read on main: the slot argument (priority 157) takes ESI and the actor (134) EBP as retail,
+// then the direction pointer local_20 (73) and the view (44) both take EBX, and the prop is never coloured as a whole
+// (its weighted cost is not positive), which is the spill into arg_1's home. On the listed dot3f lead (the first facing
+// dot named through dot3f ahead of the facing pointer, re-measured 377 at 1549 B, masked 85 by this round's counter) the
+// prop does take EBX; what turns the other three registers is one decision: the facing pointer (21 references,
+// priority 176) is coloured ahead of the slot (157) and takes ESI, so the slot falls to EBP and the actor to EDI with a
+// spill (frame 0x44). The pointer's 176 is 48 from the facing-dot block (its definition and three reads, six candidates
+// referenced there), 36 each from the weight-dot and sign-dot blocks, 20 from the reversed copy and 12 + 18 + 18 from the
+// three vector copies, less 12 for the blocks it only crosses; the slot's 157 is 222 less 65 for 31 crossed blocks. The
+// slot goes first, and the pointer then takes retail's EDI, the actor EBP and the frame 0x40, once the pointer loses 20
+// or the slot gains 20: two of the facing dot's reads counted on the view instead of the pointer would do it. Forms: the facing dot through the facing pointer 410 (re-measure; the pointer 176 again, the same
+// rotation); the dot named ahead of the pointer through the view's fields 401 (1571 B, re-measure; it compiles as main,
+// view EBX and a separate lea), with the copy vector declared first 401, as a named bool 415 (1581 B).
+// M3 lane 13 r154 (H2M_FAST with 0x265d30, MATCH each run; kept form plain-checked with the file's 15 matched functions,
+// 0x1acda0, 0x1b4560 and 0x265d30, all MATCH): KEPT 389 -> 280 (1557 B): the actor's unit index read once into
+// `unit_index` ahead of the field_12 test and passed to both 0x110ab0 calls. Reading: retail's field_12 arm has
+// `mov ebp, [ebp + 0x18]; push ebp` (0x1aa1f4): the index is a value the allocator colours (it takes the actor's
+// register, free again there), not a temporary of the call expression; the facing arm reads it again for its call.
+// Left: retail reads the field at each call (ours once, in EDI), the prop pointer in arg_1's home (retail EBX), the
+// view in EBX with a separate `lea` for the facing pointer, and the prediction rows' XMM numbering. Forms: a one-use
+// local for the field_12 arm's call only 394 (1567 B, but aligned 61 against main's 124: the entry, that call, the
+// copies' scratch registers and the weight's XMM4 then are retail's); one-use locals at both calls 381 (1560 B); the
+// sibling form `!function_110ab0(unit_index = actor->unknown018)` at both calls 381; `long const` 280 (same code);
+// LEAD 262 (1555 B, not kept: a steering form): an inline function taking the index by value (`return
+// function_110ab0(unit_index);`) at both calls, or one taking the actor with the index read into a local inside it
+// (262 each; the same without that local 389); with it the -0.4 dot through the facing pointer 355 (1550 B), as
+// `dot3f(local_8, &actor)` 371 (1549 B), as `dot3f(&view->unknown2c, &actor)` 364 (1549 B), with the two planar
+// copies member by member 282 (1553 B). On the kept body: that dot3f 370 (1558 B), that with both member-wise planar
+// copies 371, the copies alone 363. Allocator reading on the dot3f form: the facing pointer ranks 176 and the slot 158,
+// so the pointer takes ESI; the pointer's 176 counts six values in the facing-dot block and in the 0.8 arm's copy
+// (the copied dwords are values because the planar copies read them later); with the planar copies member by member
+// the actor (154) and the slot (146) go first and the pointer takes EDI as retail, but the copies then cost bytes.
+// The 0x40 frame and settings home agree. The optional prop still spills into the input slot.
+// Native prop datum/node lookup 389/389, one prop-index read 395/395, null in the absent arm 370/370,
+// conditional distance limit 395/395. NOT kept: retail zeros EBX before the presence test. The absent-arm
+// forms move the zero and leave the spill. The typed receivers alone tie.
+// M3 lane 13 r156 (H2M_FAST with 0x265d30, MATCH each run; control 280, aligned 101 / register-masked 44). Allocator
+// reading: the prop pointer is split into pieces and never coloured as a whole (live through the field_12 logic with
+// few referencing blocks), so it spills to arg_1's home where retail holds it in EBX from the NULL to the 0.8 test; the
+// facing pointer (priority 152) takes EDI over the dot and arms, so the view falls to EBX with a separate `lea` where
+// retail forms the facing pointer in place (`add edi, 0x2c` between the dot's j and i reads). Forms: the unit index
+// as a local inside the field_12 arm only, the facing arm reading the field at its call 394 (1567 B, but aligned 61 /
+// masked 29: both 0x110ab0 calls then retail's, EBP for the field_12 one; the 18 extra bytes are the prop's spill
+// stores and reloads); on that, the -0.4 dot through the facing pointer 403 (frame 0x44), its i term alone through the
+// pointer 401 (1572 B, masked 24; on main 385); the prop's NULL assigned in the absent arm 375 (1567 B, aligned 61; on
+// main 266 at 1561 B, aligned 101 / masked 44 as main: positional only, and an initialiser moved into a branch, so
+// match-only); the facing pointer formed right after the view with the dot through it 407 (frame 0x44; on main 406).
+// Body unchanged.
+// M3 lane GA r12 (fast with 0x265d30 and 5 matched file peers, all MATCH; control 280 at 1557/1549 B, al 101, mk 36; 34
+// distinct trials, body unchanged): on main (280): 0.8-arm `local_7->unknown2c` copy 280, `memcpy` planars 280, `dot3f` at
+// 2nd/3rd dots 280, zero-goto `bool submit` 280 (all same code); planar1/planar2 member-wise 313/304; `field_15` if/else
+// 294; `vector3d_from_points3d` prediction helpers 342; arm-1 view reads 387 (mk 32). On `dot3f` lead (377 at 1549 B, fr
+// 0x44, al 214, mk 44): `0.8`-arm view copy / `memcpy` planars / all-3 `dot3f` / all-3 view copies / zero-goto 377 each;
+// `i,j,k` pred 376 (al 205); `vector3d_from_points3d` pred helpers 376 (al 198, mk 38); single planar1/planar2 member-wise
+// 386/386; both planars member-wise 310 (1553 B, +0x14, fr 0x40, al 180, mk 43: recovers `prop=EBX`, `arg_0=EDI`,
+// `facing=EDI` with `add edi, 0x2c`, swapping only `actor=ESI`/`slot=EBP`); `0.8`-arm member-wise copy 407 (1551 B, al 191,
+// mk 29); `field_15` if/else 377; arm-1/arm-1+2 view reads 435/435 (mk 32); no `local_8` 384 (+ all-3 `dot3f` 431); late
+// `local_8` in `else` 429; no `local_20` 414 (1525 B, fr 0x40); early return 394; `field_12`-only `unit_index` + `0.8` view
+// / `memcpy` / `field_15` if/else 400/400/387; main `unit_index` + `dot3f` + `memcpy` 410; pointer dot + view / `memcpy` 410/410.
+// M3 lane 6 r248 (H2M_FAST with 0x265d30, MATCH each run; control 280 at 1557 B; body unchanged): the allocator splits
+// the prop pointer and leaves the piece that spans the field_12 logic in memory (its weighted cost is not positive),
+// while the unit index holds EDI across the two view calls, so the view falls to EBX. Forms: the unit index at all five
+// uses (both 0x110ab0 calls, 0x10f340, 0xe6900 and the submit call) 375 (1562 B); the index and its two arms in their own
+// braces 280 (same code); the index declared above the prop pointer 417 (1576 B); the field_12 arm reading the field and
+// the facing arm declaring the index ahead of the view calls for all four of its uses 378 (1565 B), declared after the
+// view calls 407 (1572 B); the clock read at its one compare instead of a named local 356 (1555 B).
+// M3 lane 15 r153 (H2M_FAST with 0x265d30, MATCH each run; control 280, aligned 166 / stack-masked 68 / register-masked
+// 23). Allocator reading on main: the slot (161) takes ESI, the facing pointer (152) EDI and the actor (128) EBP as in
+// retail, but the view is a candidate of its own that overlaps the facing pointer, takes EBX and so splits the prop
+// pointer; a forced-ranking search (12 links) found no single decision that lowers the count. Forms: the unit index read
+// at both 0x110ab0 calls (no local) with the -0.4 dot through the facing pointer 410 (1549 B, frame 0x44); with the facing
+// pointer straight from the 0x25d740 call 384 (retail's `xor ebx, ebx` prop and threaded field_12 test, but the facing
+// pointer then ranks 182 over the slot's 158 and takes ESI); with the prop's NULL in the absent arm 370 (1563 B); pointer
+// dot plus absent-arm NULL 383; the facing pointer from the call plus both planar copies member by member 298 (1559 B:
+// prop, threading and the slot / facing / actor registers all retail's; left the in-place add right after the call, the
+// dot summed k, i, j, and float copies where retail moves integers), with only the 0.866 copy member by member 390;
+// pointer dot with both / first / second copy member by member 314 / 407 / 407. Body unchanged.
+// M3 lane 14 r164 (H2M_FAST with 0x265d30, MATCH each run; control 280 at 1557/1549 B, difflib-aligned 101). Forms on
+// the prop pointer's definition (retail `xor ebx, ebx` ahead of the index test, then the node in EBX throughout): one
+// conditional definition `local_3 = index != NONE ? prop_node_get(index) : NULL` 429 (1570 B); that with the first block
+// tested on the pointer 431 (1574 B); the NULL and the lookup kept and the first block tested on the pointer 425 (1574 B);
+// the unit index read at the top of the outer test 417 (1576 B); the distance limit given its maximum in an else arm
+// instead of its initialiser 382 (1563 B). Body unchanged.
+// M3 lane 3 r321 (H2M_FAST with 0x265d30 MATCH; control 280 at 1557 B, register-masked aligned 35 rows of 411). Retail
+// reads the unit index from the actor at each 0x110ab0 call (`mov ebp, [ebp+0x18]` in the field_12 arm, `mov eax,
+// [ebp+0x18]` in the facing arm); with that and the first facing dot as `dot3f(&local_7->unknown2c, &local_0->unknown290)`
+// in the condition (414, 1549 B, re-measured) the dot is retail's to the instruction, because the helper's pointer
+// temporaries are numbered after every named symbol and the view's after the actor's, so each product sorts view-first.
+// Allocator ledger on that form: the view-and-facing candidate ranks 176 (four references in the dot block, weight 6)
+// and the slot 157 (222 of references less 65 for 31 blocks it only crosses), so the facing pointer takes ESI, the slot
+// EBP and the actor EDI with a spill (frame 0x44). A forced-ranking search (40 links) found the one decision that
+// separates the two: the facing candidate in EDI gives retail's frame and registers (the search's best 293 on its own
+// positional scale, 14 rows of other differences left: scratch registers at the two unit-index reads, the weight dot's
+// operand sides, the second prediction's store order). Retail's weight dot is facing-first (`movss xmm4, [edi+8];
+// mulss xmm4, [ebx+8]`), which under the same ranking needs the facing operand numbered after the velocity pointer,
+// as a helper's pointer temporary is. Forms: `dot3f(local_8, &local_0->unknown290)` in the condition 412 (1549 B, the
+// same rotation); the actor's facing through a named pointer for the first dot, declared ahead of the view calls 277
+// and at the dot 276 (a gain of 3-4, not kept: the k and j products turn view-first, the i product follows the two
+// pointers' numbers), without the unit-index local 395 / 395, declared at the top of the block 395; diagnostics: the
+// dot's i term through the facing pointer with k and j through the view, the actor through the named pointer 402
+// (1573 B), without the pointer 392, with the unit-index local 385 (the i read folds back onto the view each time and
+// the facing pointer is formed after it, so the view keeps EBX). Open: what puts the slot ahead of the facing pointer
+// in the colouring order (20 points), with every reference of the two already matching retail's. Body unchanged.
+// M3 lane 5 r258 (fast screen with 0x265d30, MATCH each run; control 280 at 1557 B): the facing pointer declared ahead
+// of the 0x110ab0 call 421 (1565 B); the slot parameter typed as the slot record, without the renaming local, 344
+// (1552 B); the alignment weight as a ternary 313 (1554 B); the distance limit chosen by a ternary inside the field_12
+// test 382 (1563 B); the facing arm's call reading the unit index from the actor, the local kept for the field_12
+// arm 280 (same code: the read is merged into the local). A forced-ranking search (30 priority, cut, pick and flag
+// decisions, the prop pointer's cuts included) has no single decision below 280. Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -992,13 +1102,14 @@ bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 			local_2->field_2c = false;
 			local_2->field_14 = true;
 		}
+		long unit_index = local_0->unknown018;
 		if (local_2->field_12)
-			local_2->field_13 = !function_110ab0(local_0->unknown018);
+			local_2->field_13 = !function_110ab0(unit_index);
 		else if (local_3)
 		{
 			s_1aa0d2 *local_6 = (s_1aa0d2 *)function_25d690((s_prop_datum *)local_3);
 			s_prop_view_fields *local_7 = (s_prop_view_fields *)function_25d740((s_prop_node *)local_3);
-			if (!function_110ab0(local_0->unknown018))
+			if (!function_110ab0(unit_index))
 			{
 				vector3f const *local_8 = &local_7->unknown2c;
 				vector3f local_9;
@@ -1566,6 +1677,42 @@ static __forceinline long real_to_long(real value);
 // place, retail reads the object velocity off the AI object pointer kept at [esp+0x20] (+0x88/+0x8c/+0x90) where ours
 // keeps a velocity pointer in EBX, and forms the two position pointers for 0xfa1a0 ahead of the direction rows. Still
 // BLOCKED-BY 0x25d740's expansion at this site. Body unchanged.
+// M3 lane 15 r142 (H2M_FAST with 0x25d740, MATCH each run; control 382, aligned exact/stack/register-masked 157/109/58;
+// the score is positional, so nothing below the threaded false exit can move it): the computed entry result tested as
+// `if (local_2 == true)` 508 (1921 B, 0x25d740 expanded); the computed result then `if (!local_2) return false;` with
+// the body unnested 526 (1911 B, frame 0x54, 0x25d740 expanded), `return local_2;` there 526; diagnostics, not keepable
+// (an always-true test in front of the getter site): `else if (!field_18 && local_1)` on the computed result 489
+// (1904 B, 0x25d740 a call, object-speed root a call), with `&& local_0` too 490. Re-measured: result preset false 495,
+// rejection written first 382, computed result 508, that with magnitude3d 508 (both expanded), magnitude3d alone 468.
+// Checked prop index or missing arm first 382/496; assign the prop in every
+// branch or handle no metadata first 415/415; checked index with read-only metadata
+// 382. Usable prop index selected first, missing index arm first, or exhaustive pointer
+// assignment from the selected index 382/496/473. NOT kept: the tying forms still send rejection to the late exit.
+// M3 lane 3 r307 (H2M_FAST with 0x25d740, MATCH each run; control 382 at 1904 B, aligned 155 by a sequence diff): the
+// facing read off the view at every use with no pointer 517 (1945 B, aligned 218); the velocity through an AI object
+// pointer at each use 486 (1924 B, aligned 223); both 531 (1960 B, aligned 219), all re-measures of listed forms on
+// this base with the aligned count added: none is closer structurally either. The exits respelled on the nested body:
+// the rejection as `return false;` with the result returned after the body 508; `return true;` at the end of the body
+// and `return false;` after it 508; `return local_2;` at the end of the body and `return false;` after it 508 (each
+// 1904 B with 0x25d740 expanded, the listed 508 code). Still BLOCKED-BY 0x25d740's expansion at this site.
+// M3 lane 15 r146 (H2M_FAST with 0x25d740, MATCH each run; control 382 at 1904 B, 21 calls). Ours is retail's
+// instruction for instruction up to the first goto arm's jump; retail then places the false exit (`xor al, al`, its
+// own epilogue) there and ours places it last, so every later row is four off. Forms: the entry test as `!(f13 || f14
+// || f2d)` 382, the far-limit flag declared ahead of the limit 382, the result declared ahead of the slot pointer 382
+// (same code each); `local_2 = true` after the two lookups 389; the prop pointer declared ahead of the tag lookup 496
+// (1913 B). Still BLOCKED-BY 0x25d740's expansion at this site.
+// M3 lane 5 r252 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382 at 1904 B): the
+// timeout's frame count computed inside its real_to_long call (no float local) 382 (same code); the near flag declared
+// bare and cleared at the top of the far arm 383; the object velocity pointer declared just ahead of the facing test
+// that first uses it 446 (1908 B); the result declared ahead of the slot pointer 382 and the near-limit flag ahead of
+// the limit 382 (same code each). Body unchanged; the false exit still lands last (first difference +0xf, its jump).
+// M3 lane 15 r154 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382 at 1904 B): the
+// computed entry result puts the 0x25d740 site under three tests (the result, the else of the field_12 test, the
+// field_18 test), where this build's link expands the getter and retail's calls it, so the threaded false exit and the
+// call do not come together here (BLOCKED-BY the link's inlining limit, not a source form). Forms on this body: the
+// three direction rows written i, j, k 382; the alignment dot written i first 382; the first dot written i first 382
+// (same code each); the first dot named before its divide 381, with the 1 added after the quotient 381 (a gain of 1,
+// not kept); the actor lookup ahead of the entry tests 489 (1909 B). Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

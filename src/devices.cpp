@@ -1805,6 +1805,113 @@ bool function_108530(long device_index, long name)
 // (ramp_up_time > duration) ramp_up_time = duration;` 116, both 116; the half ramp-down as `0.5f * ramp_down_time` 116; both
 // half times as `/ 2.0f` 116 (all the same code); the ramp-up minimum ahead of the ramp-down zero clamp 138 (528 B, callers
 // 31/13).
+// The ramp-down time still stays in an SSE register across its upper bound.
+// Distance-only exit 116; terminal time, rate or both exits 116/116/116;
+// staged duration and numerator 146/116; published initial speed 116;
+// deceleration-only cruise snapshot 116. NOT kept: the staged duration grows
+// to 535 bytes and changes both callers' velocity convention. Other forms tie.
+// M3 lane 7 r227 (fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B). Reading: the two
+// half times are tied in colouring priority (146 each); the half ramp-up colours first (made later), and a forced
+// diagnostic putting the half ramp-down first gives 81 (not source). Forms: the half ramp-down computed first, the
+// acceleration zero between, 123 (525 B, callers 31/13); the halves adjacent after the acceleration zero, down first,
+// 123 (525 B, callers 31/13), up first 116 (same code); both halves written out at their two uses 136 (callers
+// 26/28); the denominator from `remaining` re-measured 131 (528 B, callers 31/13).
+// M3 lane 16 r188 (H2M_FAST with 0x108600/0x108670, both MATCH; control 116). Reading: retail never gives the
+// zero-clamped ramp-down a register (`ja` over a store of the zero straight from XMM0, then the minimum compares
+// `remaining` with the stack cell); ours holds it in XMM2 from the zero clamp to that compare (the allocator ranks it
+// 14 over five blocks). Forms: the ramp-down minimum as `ramp_down_time < remaining ? ramp_down_time : remaining` 116;
+// the ramp-up minimum as `duration < ramp_up_time ? duration : ramp_up_time` 116; the ramp-down zero clamp as `0.0f <
+// ramp_down_time ? ramp_down_time : 0.0f` 116, with that minimum as well 116; the cruise numerator's products written
+// velocity first (`initial_velocity * half_ramp_up_time`, `final_velocity * half_ramp_down_time`) 116 (same code each).
+// Body unchanged.
+// Duration is still in XMM3 and ramp-down is cached at the upper bound. Float absolute
+// value at duration, distance and both 116/116/116; both comparisons in double 130;
+// direct clamped duration 117; with double distance 120; signed distance limits 132;
+// both direct limits 121. NOT kept: the first three tie and the other forms lose both
+// XMM6 caller matches.
+// Promoted products rounded to real at the half times, half-ramp travels or doubled
+// rates, the three pairs, all three, and the phase squares: 127/143/117,
+// 176/170/143, 188/115. NOT kept: the squares gain one but extend the body
+// and lose both callers. The half times preserve the callers and also increase the extent.
+// M3 lane 14 r156 (h2m fast with both callers, 0x108600/0x108670 MATCH unless noted; control 116). The allocator ranks the
+// two half times equal (the later-created one colours first) and colours the ramp-down's clamp piece (a split of the
+// parameter) into a register; a forced-ranking search found no single decision below 69. Forms: the half ramp-down named
+// first 123 (525 B; callers 31/13); the denominator adding the half ramp-up first 116 (same code); the numerator
+// subtracting the ramp-down part first 115 (one point, not kept); the cruise velocity stored in each arm with no local
+// 127 (528 B: the tail then reloads the field and hoists 2.0 as retail, but the clamp keeps its register copy), with the
+// numerator swapped too 126; the deceleration distance read back from its field 116 (same code); the position stored to
+// start and position in one chained assignment 142 (509 B; callers 26/28). Body unchanged.
+// M3 lane 15 r148 (h2m fast with 0x108600/0x108670, both MATCH unless noted; control 116). Reading: the position piece
+// (B12..B22) cannot take XMM3 because the half ramp-down holds XMM3 in the inner block while our position store comes
+// after the half times (retail stores target, position and start ahead of them), so the duration piece takes XMM3 and
+// position XMM5; a forced-ranking search's best single decision is the half ramp-up one priority lower, 81. Forms: the
+// position store moved up beside the start store 142 (509 B; callers 26/28); the inner stores in retail's order
+// (target, position, start, the halves, the acceleration and deceleration distances, velocity, cruise) 169 (486 B;
+// callers 19/34); the acceleration block reading the cruise-speed local 116, both blocks 116 (same code); the two half
+// times adjacent ahead of the acceleration zero, up first 116 (same code), down first 123 (525 B; callers 31/13).
+// M3 lane 7 r231 (H2M_FAST with 0x108600/0x108670, both MATCH in the control; control 116). Allocator reading: the two
+// half times tie at 146 (B22 +104, B23 +42 each) and the later-created half ramp-up colours first; a forced-ranking
+// search's best single decisions (69, 78, 81, 82) all move the initial velocity off XMM6. Forms: the half ramp-down
+// computed right after `distance` 142 (532 B; callers 31/13); the half ramp-up there 126 (529 B; its priority falls to
+// 84 and the half ramp-down, 138, colours first, but the position takes XMM6 ahead of the velocity; callers 31/13); both half times right after the ramp-down
+// minimum 133 (524 B; 31/13), right after `delta` 136 (527 B; 31/13); the cruise numerator named ahead of the
+// denominator test 116 (same code). Body unchanged.
+// M3 lane 11 r173 (H2M_FAST with 0x108600/0x108670, both MATCH unless noted; control 116, difflib-aligned 54). The
+// conditional-store clamps re-measured on this XMM6 body (earlier rounds measured them on the 121 body): the ramp-down
+// zero clamp as `if (!(ramp_down_time > 0.0f)) ramp_down_time = 0.0f;` 116, the ramp-down minimum as `if (!(remaining >
+// ramp_down_time)) ramp_down_time = remaining;` 116, both 116, all five clamps as ifs 116 (same code each: the clamp
+// piece still takes a register); the ramp-down minimum on `duration - ramp_up_time` with no remaining local 131 (528 B;
+// callers 31/13).
+// M3 lane 4 r269 (H2M_FAST with 0x108600/0x108670, both MATCH unless noted; control 116). A forced-ranking search (20
+// single decisions) found nothing below 116; the duration's entry piece is coloured late (priority 10) and takes XMM3.
+// Forms: `delta` computed after the eight motion stores 109 (523 B, callers MATCH; the entry registers are unchanged, so
+// the gain is layout, a moved declaration under the bar), the same between the cruise and duration stores 109 (same
+// code); `distance` computed beside `delta` 134 (callers 26/28); `delta` inside the duration block 140 (26/28); the
+// late `delta` with the cruise velocity stored per arm 120 (528 B). Body unchanged.
+// M3 lane GA r35 (19 fast trials with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B, al 54, mk 19;
+// body unchanged): inline `motion_max`/`motion_min` helpers (`__forceinline` or `inline`) 116/116 (same code); reading
+// `motion->velocity` in acceleration or numerator+acceleration 116/116 (same code); `final_velocity` in an inner local
+// 116; early returns for duration/distance guards 116 (same code); right-parenthesized denominator sum 129 (527 B, mk 14,
+// callers MATCH); shared `motion_ramp_distance` helper (bool out-param) 117 (on separate-arm cruise store 130, returning
+// real 126, callers MATCH); separate-arm cruise store + `0.5f *` halves + `2.0f *` rate 127 (528 B, al 40, mk 12, callers
+// MATCH, matching the entire cruise+accel block verbatim); same with `remaining - ramp_down_time` and late `delta` 127
+// (al 47, callers MATCH). Separate local for `target` 131 (callers 31/13), `duration` 128 (18/24), `ramp_down_time` 139
+// (26/28), `ramp_up_time` 136 (26/28); `motion->start = motion->position` readback 142 (26/28); moving `position` and
+// `cruise_velocity = 0.0f` ahead of halves 142 (26/28); retail-order inner block with shared cruise store 170 (19/34).
+// M3 lane 15 r159 (reduced-image screens with 0x108600/0x108670, both MATCH each run; control 116, aligned 71). The
+// declared place of the two register parameters (motion, the initial velocity) among the five stack floats, eight
+// orders: 116 each (same code; measured only, the 0x108600 call belongs to a contributor). The cruise velocity stored
+// once from a conditional expression, with the arms the other way round, or through a local set by that expression
+// 116/116/116 (same code but the second, aligned 74); the quotient by the duration as the local's initialiser with the
+// denominator arm assigning over it 99 (aligned 85: another block layout, not retail's); the result kept in `delta`
+// 116. The ramp-down zero clamp as `<=` or with the zero on the left and the minimum as `>=` 116 each; the minimum on
+// `duration - ramp_up_time` written twice 131; the ramp-down as one pin between zero and `remaining` 134. LEAD, not
+// kept (a statement moved, and the minimum then stands after the pins where retail has it before them): the ramp-down
+// minimum moved below the two pins 95 (aligned 70); the clamp piece then gets no register, as in retail (its
+// references are too far apart for the allocator's 14), so that register and not the store order is what the opening
+// needs. Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x108600 and 0x108670, both MATCH each run; control 116, difflib-aligned 54). Retail
+// reads the cruise velocity from the motion field twice in the deceleration block (ours keeps the stored value in XMM4),
+// consumes its register in the acceleration block (`mulss xmm4, xmm2`), holds 2.0 in XMM3 for both rate products and the
+// distance in XMM5 to the last store. Forms: the acceleration block reading the `cruise_speed` local with the
+// deceleration block reading the field 116; the deceleration block reading the local with the acceleration block reading
+// the field 116; both blocks reading the local 116; the local in the rate and the field in the squares 116; the field in
+// the rate and the local in the squares 116; the deceleration distance updated with `-=` from its stored distance 116
+// (same code each: the stored value is forwarded whichever name reads it). Ranking reading: the ramp-down clamp's piece
+// ranks 14 (its two clamp blocks 4 each, the minimum's block 10, two blocks between them at -2 each) and takes XMM2;
+// retail gives that piece no register and stores the zero and the minimum straight to the stack cell. Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x108600/0x108670, MATCH unless given; control 116, difflib-aligned 48, 47 with
+// stack offsets masked, 13 with registers masked too: the shape is retail's, the registers are not). Reading: the
+// position pin takes XMM5 and the duration XMM3 where retail has the reverse, because our `motion->position =
+// position` store sits after the denominator, so position stays live across the two half-time products (they take
+// XMM2/XMM3 first); retail stores target, position and start first and reuses XMM3 for the ramp-down half. Every
+// move of the inner stores changes the link-time convention, though: the initial velocity keeps XMM6 only while its
+// store comes first. Forms: the remaining-time minimum with its `remaining` line moved below the two pins 123
+// (callers lost); that with `delta` after the reset stores 120 (callers lost); the minimum alone below the pins
+// re-measured 95 (aligned 48/47/17, no better than the control: positional only); the inner stores in retail's
+// order (target, position, start, halves, the zero, the distance, the velocity, the zero) 169 (486 B: the ramp-down
+// time takes XMM6, callers 19/34); only the position store moved up beside the start 142 (509 B, callers lost);
+// only the velocity store moved to retail's place 142 (504 B, callers lost). Body unchanged.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)
@@ -1932,7 +2039,7 @@ void function_1420f0(transform4x3f *out, point3f const *position, vector3f const
 void function_141590(transform4x3f const *in, transform4x3f *out);
 int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 real function_30bf0(vector3f *vector);
 struct s_location;
@@ -1955,188 +2062,8 @@ PRIVATE inline real device_translation_distance_squared(point3f const *a, point3
 	return difference.k * difference.k + difference.j * difference.j + difference.i * difference.i;
 }
 
-// score 2 (was 2): the float argument is stored to the stack before edi is pushed; retail pushes edi first and
-// stores the float one slot higher. Round 23: had_animation set after the time / first in the block 43/44;
-// the animation as a const reference 203; sampled declared after the time 2; time before the animation 2.
-// Round 30: sampled at function scope 39; the animation direct-initialised 2; time declared beside speed and
-// assigned in the block 2; time computed after the first sample call 20; had_animation set before the node
-// lookup 31. Round 99: existing vector subtraction/length helpers 2; seconds divided by 30 2;
-// sampled renamed 2; start renamed 2; an independent duration matrix 13; step declared beside speed 2;
-// a forceinline distance helper 2; one shared distance local 33. All restored.
-// Round 134 (fast): a pointer local for channels[0] in both animation blocks 2; the same pointer in the first
-// block only 2; a const time 2; a const animation 2; the frame position named before the scale 2. Every form
-// keeps the fstp of the time between the 0.0f push and the animation push.
-// Round 31 (lane 18, fast): sampled at function scope beside start 39; the 1/30 factor written first 2; one
-// function-scope animation variable for both blocks 2; had_animation declared just before the flag test 10;
-// had_animation and speed declared after the matrices 2. All restored.
-// Round 70 (lane 10, fast): the time declared first in the block 2; the channel read as `channels->` 2; the sampled
-// matrix declared after the time 2; the 1/30 factor in a const local 2; `time *= 1.0f / 30.0f` 2. Compile-only (which
-// reproduces the order): 0-16 probe locals, `(void)&time`, a `(real)` cast and a named frame position move nothing.
-// Round 94 (fast): the animation default-constructed then assigned 2; `time - step` named in a nested test 2; speed
-// declared before had_animation 4; the state declared after both flags 2; the time renamed 2. With the time read only
-// by the second call (diagnostic) the fstp still precedes the animation push.
-// Round 58 (m3 lane 2, fast): the factor as the literal `0.033333335f` (as 0x0a76b0's file writes it) 2, written first 2;
-// the first call's time as integer `0` 2; the frame position named before the product 2; `(real)(frame / 30.0)` 5.
-// Diagnostic: 1 to 12 dead locals at the top (symbol count) 2 each, so the fstp slot is not a numbering tie.
-// Round 174 (m3 lane 4, fast): the first call reading the channel's animation id directly with the local named after it
-// 337 (1634 bytes); the time computed after the first sample call 20; the render model held as a pointer and cast at
-// each call 2; the time as `frame_position / 30.0f` 2; a const render model 2. LTCG harness (this file with the files of
-// the sampling, transform and object callees; not exact, but it shows the same swap): only the first call's render model
-// replaced by a constant (diagnostic, wrong value) puts the fstp after `push edi`, so the render model load's timing
-// sets it; a volatile render model (diagnostic), the time given to the first call, a label between the samples move nothing.
-// Round 75 (m3 lane 14, fast): the animation id through a file-local inline getter in both blocks 2; the time through an
-// inline seconds getter 2; both 2; `adjusted` copy-initialised at its declaration 2; the node index declared before the
-// time 2.
-// Round 172 (m3 lane 6, fast): a 600 s annealing permuter run (its full-image baseline alone took 924 s): 12 tries, none
-// below 2; `time - step` named before the step test 9; the animation id read from the channel at each of the three
-// sample calls (no local) 203. Same code: `time /= 30.0f` on the frame position; a `c_animation_channel const &`
-// for the animation id and the frame position. On round 174's render-model lead: the render model read through the tag
-// table at each of the five calls (no local) 532 (1744 bytes); computed inside the 0xbf5a0 block 424 (1681); the model's
-// render model index in a local used at its test and the lookup 317.
-// Round 94 (m3 lane 11, fast): the time assigned inside the first call's object expression (diagnostic, so its store
-// follows the animation push in source order) 2: the store's source position does not set the order; a block-local copy
-// of the render model for the block's three calls 2; a block-local copy of the state pointer 2; one function-scope
-// seconds variable shared with the later duration 315; the flag test in a named bool ahead of the matrix copy 352
-// (1633 bytes). Compile-only (same relative order as ours): the time declared first; the animation id read from the
-// channel at the first call. Reading across four builds: in ours, the compile-only copy and round 174's constant
-// render model the fstp is the eighth instruction after the branch, and in all of them except ours three instructions
-// separate it from the call (ours four, since the render model's reload opens the block); retail has both the reload
-// and three, as if that reload were not in the block when the store was placed.
-// M3 lane 12 r121 (fast, and a one-file LTCG harness with the callee files that reproduces the swap): the render model
-// declared at function scope 2; the animation and time read through a channel pointer local 2; the time computed first in
-// the flag block with the sampled matrix after it 2 (harness); the render model as `(long)(void *)` of the tag data 2; the
-// animation state fetched after the matrix copy 341 (harness positional; the prologue reorders). Diagnostics (harness,
-// reverted at once): the render model or the time address-exposed, or the render model volatile, same code.
-// M3 lane 16 r121 (fast): the matrix copy as memcpy 2; `register` on the render model 2; a function-scope channel pointer
-// for both blocks 2; diagnostics (reverted at once): the first call's render model as 0 346, with the fstp after the
-// animation push as retail, so the render model's reload sets the order in the real build too; 0x1cbf50 keeping the
-// unused argument by a bare address expression after its call 378 (the argument is dropped). A compile-only build gives
-// another argument order, so it cannot screen this.
-// M3 lane 9 r127 (fast): the second sample call reading the channel's animation id directly (the first keeps the local)
-// 330 (1634 bytes); the factor as `(real)(1.0 / 30.0)` 2; the first call's 0.0f through a start-time local 2; the
-// definition, model and render-model lookups through a file-local inline tag getter 2; a const state pointer with the
-// flag block reading the animation and time through a const channel reference declared first in the block 2.
-// M3 lane 4 r205 (fast): the sampling method's unused third parameter typed `void const *` (header, definition, four callers;
-// the local a pointer, so no conversion is pushed) 2; the nested tests as early returns of the false result 402; the time
-// assigned inside the first call's animation argument (its store after the 0.0f push in source order) 2, so the store's
-// position in the call does not set it either; the step tests nested 2; inverse and relative at the flag block's scope 2.
-// Diagnostic: the speed block's two calls given a constant render model (fewer uses of the local) 98, fstp unmoved.
-// Also r205: the animation state as a reference (member calls through it), the model or the definition as a const
-// reference, the flag block reading the animation id and time through a const channel reference, the frame position
-// as a `real const &`, 2 each (same code).
-// M3 lane 4 r207 (fast): the two flag-block sample calls through a file-local forceinline pair helper 11 (the fstp unmoved);
-// `start` scoped to the flag block with the second block sampling into its own `end` 13; the animation and the time
-// declared at function scope and assigned in the block 2; the state declared first in the function 2; the node test's
-// arms swapped (`node == NONE` first) 74. Diagnostics: with the orientation block removed the state takes EBX (no reload)
-// and the fstp follows `push edi` as in retail, while dropping only its second half keeps the reload and our order; the
-// state renamed to sort first or last 2. In every build the fstp is the eighth instruction after the flag branch;
-// retail's is ninth, as if the state's reload were not in the block when it was scheduled.
-// M3 lane 1 r117 (fast): the render model typed dword 2; the first sample call's render model through a `long const &`
-// 2; that call through an `s_animation_state *const &` to the state 2; the time assigned through a `real &` 2; the
-// first call's output through a matrix pointer local 2.
-// M3 lane 13 r108 (fast): the definition's model tag index in a local used at its test and lookup 317 (as round 174's
-// render-model index local); the step read from the frame globals at each of its three uses (no local) 185; the else
-// arm's inverse and relative declared the other way round 2; the orientation declared before the two quaternion
-// pointers 2; the speed as `(real)(sqrt(d) / step)` 2.
-// M3 lane 10 r120 (fast; control 2): compile-only probes of the flag block (the first call's arguments varied, 14 forms)
-// put the time's fstp after exactly five non-x87 instructions of its basic block every time (eighth with the fld and
-// the fmul), wherever the fld and the fmul land; retail's block has six before it, so retail's render-model load
-// `mov edx, [esp + 0x18]` was not in that block when it was scheduled: a block boundary after the load that emits no
-// code, as 0x1253d0's. Diagnostic (reverted at once): `if (render_model == 0) return false;` at the top of the flag block
-// 379, and the block after that test then has retail's order (the fstp after the animation push). Trials: the two
-// flag-block samples through a plain `inline` pair helper taking the block's locals 380 (called, not inlined); a plain
-// `inline` helper taking the channel and returning the animation and the time through references 372 (called); the two
-// reads under a dominated `if (device)` guard with a block-local copy of the render model 2 (same code); the first
-// sample's seconds as `DEVICE_PIN(0.0f, 0.0f, time)` 365 (1654 bytes, not folded); the two sample calls in a bare scope
-// 2 (same code). Compile-only: the processor-tuning and debug-information options leave the block's schedule alone, and
-// the time assigned inside any of the first call's arguments compiles to the same block.
-// M3 lane 11 r120 (a one-file LTCG harness that reproduces the swap; control 131 positional, first difference the fstp):
-// the first block's animation, time and two samples in a file-local forceinline helper taking the state, the channel and
-// the render model and returning the time (the render model a helper parameter) 319 (prologue reordered), the fstp still
-// after `push 0`; everything inside the 0xbf5a0 test as a forceinline body taking (index, name, seconds, device, render
-// model) 328, fstp unmoved; the three tag lookups through the shared TAG_GET macro 131 (same code). Diagnostic only (the
-// harness links the callee's old object, so its convention moved): the render model as a one-member aggregate argument.
-// Compile-only (no /GL) hoists the render model's load into EDI above the flag branch, so there the block starts at the fld.
-// M3 lane 5 r205 (fast): the render model through a file-local forceinline accessor taking the model 2; `__assume(render_model
-// != 0)` at the top of the flag block 2 (no block boundary, unlike the real test); the render model zero-initialised at
-// function scope and assigned at its lookup 2; had_animation set at the end of the flag block 270 (fstp unmoved); a const
-// channel reference with the time read before the animation 2. Diagnostic (reverted at once): any real branch between the
-// two flag-block sample calls (an integer parameter test) moves the time to SSE (`movss; mulss`, its store after all four
-// pushes), so retail's x87 time needs both calls in one block.
-// M3 lane 4 r225 (fast; control 2). Compile-only study of the schedule (small functions with `fld; fmul; fstp` ahead of a
-// call's loads and pushes): the fstp lands at a fixed slot counted from the start of its scheduling region, index 7 (the
-// eighth instruction) when the fld is the region's first or second instruction, else six after the fld. A call starts a
-// region as its index 0; a label or the fall-through of a conditional jump starts one with nothing counted; lea, register
-// moves, pushes, movsx loads and stack loads count one each (imul three); the prologue's frame push is not counted and a
-// string copy is no region start. Ours follows it (mov edx 0, fld 1, fstp 7); retail's fstp at index 8 fits only a block
-// that starts at the fld, so retail's render-model load was outside the scheduled block (round 120's reading). Trials:
-// the animation id through an inline getter returning it by value 2 (same code); a named copy of the render model with
-// `__assume(copy != 0)` at the block top 2 (same code). Diagnostics (reverted at once): the matrix copy moved into the
-// flag block 379 (x87 instructions cross the copy, fstp again at index 7); a second way into the flag block that holds
-// the render model in a register (`!render_model ||` ahead of the flag test) 421 (no load in the block, fstp at index 7
-// behind `push edi`); the samplers' unused third parameter as a one-member aggregate with a converting constructor 2
-// (same code: promoted to a long).
-// M3 lane 15 r115 (fast; control 2). A scan of every x87 load / multiply-or-add / store chain in the retail image (193
-// chains): all the others that open a block follow the slot rule above, and this flag block is the only one with a stack
-// load first, the fld second and the store nine slots in, so the cause is local to this block. Trials: the sampling
-// method's matrix parameter declared first (definition, declaration and its three other callers; a diagnostic for the
-// declared order, reverted at once) 2 here with 0x16c110 121 and 0x16cfa0 136 lost, so the matrix is declared last;
-// the channel through a file-local inline accessor with a switch on the channel index, at each read 2, named once 2;
-// the animation state fetched again for the first sample 346 (1635 bytes). Diagnostics (reverted at once):
-// had_animation's initialiser moved after the matrix copy 10, the speed's 32, both 32, the flag block unchanged each
-// time: one or two more instructions ahead of the flag branch do not move the store, so the scheduler carries nothing
-// across the branch. Compile-only replica of the block (a matrix copy ahead of it, both locals spilled; 40 forms: a
-// block-local copy of the render model, a const reference, forceinline pair helpers, a one-member aggregate render
-// model with and without a constructor, one-pass loops, the copy written in both arms, switch accessors): the store
-// stays at the eighth slot in every one.
-// M3 lane 15 r118 (fast; control 2): the two quaternion pointers declared a first 12; the current matrix and its inverse
-// declared at the top of the orientation block 2; the state fetched ahead of the 0xbf5a0 test 12; the state read through
-// the inline accessor at every use (no local) 366 (1644 bytes); had_animation set right after the second sample 31.
-// Diagnostics (reverted at once): the orientation block's object as the device local 383 (the state then takes EBX, no
-// reload, and the fstp follows `push edi` at the same eighth slot); its first or second half removed 204/225 (our order);
-// one fabs test in place of nine 477 (our order), so the temporaries of the compare chain do not set the slot.
-// M3 lane 2 r119 (fast; control 2): a redundant `had_animation = false;` at the top of the flag block 2 (same code);
-// had_animation left uninitialised and cleared in an else arm of the flag block 170; the time computed ahead of the
-// flag test 71 (1636 B, not sunk into the block); the animation id read ahead of the flag test (the speed block
-// assigning the same local) 13: its load and spill then sit above the branch and the block's fstp follows `push edi` as
-// retail, so with `mov edi` out of the block the store reaches retail's slot; the animation read through a const
-// reference at both sample calls 2 (same code).
-// M3 lane 12 r161 (fast; control 2): the flag block's body in a one-pass do/while (diagnostic, a loop boundary ahead of
-// the fld) 301 (homes move); the flag test as a while with a closing break (diagnostic) 2 (same code); had_animation
-// and speed declared ahead of the state lookup 2; the flags read into a named word for the test 2 (both the same code);
-// `&& render_model` on the 0xbf5a0 test (diagnostic, a real test) 393 (1650 bytes).
-// M3 lane 2 r132 (h2m fast; control 2): had_animation initialised from the flag test and tested for the block (two
-// uses, no store inside) 396 (1635 B); the same declared right after the matrix copy 351 (1630 B: the flag is then
-// read as a dword `shr eax, 3; and al, 1` and the fstp stays after `push 0`); the first call's render model under a
-// real `!= NONE` test (diagnostic) 351 (1638 B); the first call reading the render model from the model tag again 398
-// (1655 B); the node lookup first in the flag block 369 (1652 B). Restored.
-// M3 lane 1 r147 (fast; control 2): the tick length read at the top of the flag block 350 (1635 bytes); the matrix copy
-// written in the flag block and again in an else arm (no hoist back above the branch) 303; a named copy of the time for
-// the second sample 2; a named copy of the animation for the first sample 2; the state as a const pointer 2 (all three
-// the same code: the copies are coalesced before scheduling).
-// BirchWoodGod (11-21, fast; control 2): a _ReadWriteBarrier at the top of the flag block 7 (the fld then opens the
-// block, but the fstp moves ahead of `push 0`); after the animation id 12; after the time 9; between the two samples 2
-// (same code); a block-local copy of the render model ahead of a barrier 7. None kept.
-// M3 lane 3 r295 (h2m fast; control 2): `long node;` declared at the top of the flag block and assigned at the lookup 2
-// (same code); a redundant `speed = 0.0f;` at the top of the flag block 342 (1636 B, the store is emitted); a redundant
-// `result = false;` there 2 (same code); speed declared at function scope beside the result 48; had_animation declared
-// there 92.
-// M3 lane 13 r141 (h2m fast; control 2): had_animation set right after the first sample call 34; the node index
-// declared at the top of the 0xbf5a0 block 2; the render model renamed to sort before the other locals (symbol
-// order) 2; the animation renamed to sort after the time 2; had_animation renamed to sort first 2 (the 2s the same
-// code: local names do not move the fstp).
-// M3 lane 2 r136 (h2m fast with 0x107cc0; control 2): the render model's test and the 0xbf5a0 call as one `&&` with the
-// lookup in a comma expression (diagnostic) 2; the three matrices declared in one statement 2; the two flag-block samples
-// in the other order (the timed one first) 16; the object matrix built into `adjusted` and copied to `original` 5;
-// `original` and `adjusted` declared at function scope 7. Compile-only replica of the flag block (rm and the state
-// spilled, the animation a field load; it reproduces our order exactly): 16 spellings of the time, the animation read,
-// the flag test and the render model (a copy, a temp written at each use, a block-scoped call) keep the store at slot 7;
-// only reading the animation ahead of the branch moves it, as round 119 found. Restored.
-// M3 lane 13 r144 (h2m fast; control 2): the time and both samples through a file-local forceinline pair helper 2;
-// the flag test negated with an empty first arm and the block in the else arm 2; the first sample's zero time named
-// `real const start_time` 2; the animation and the time `const` 2 (the four the same code); the first sample reading
-// the id through a `c_animation_channel const &` to channel 0, 328. Reading: retail's fstp is where a scheduling region
-// opening at the fld would put it, so its render-model reload acts as if it lay outside the block (an edge reload).
+// The time is the frame position converted to seconds with an explicit (real) cast, as 0x10fa80 writes its frame
+// conversions; retail stores it after the animation id's push, which the plain product does not give.
 // @retail 0x107ed0
 bool __stdcall function_107ed0(long device_index, long name, real seconds)
 {
@@ -2167,7 +2094,7 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 						{
 							transform4x3f sampled;
 							c_type_709360 animation = device->channels[0].animation_id;
-							real time = device->channels[0].frame_position * (1.0f / 30.0f);
+							real time = (real)(device->channels[0].frame_position * (1.0f / 30.0f));
 							state->animation_matrix_get(animation, 0.0f, render_model, &start);
 							state->animation_matrix_get(animation, time, render_model, &sampled);
 							long node = state->node_find(0xd000533);
@@ -2226,15 +2153,15 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 									real_quaternion_transform *a = (real_quaternion_transform *)((byte *)object + object->orientation_a_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 									transform4x3f current;
 									transform4x3f current_inverse;
 									function_1420f0(&current, &device->field_xcc658c, &device->forward, &device->up);
 									function_141590(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 								}
 							}
 						}
@@ -2281,8 +2208,8 @@ PRIVATE inline long device_motion_sign(real value)
 }
 
 // @retail 0x107cc0
-bool function_107cc0(long device_index, s_device_motion *motion, c_animation_channel *channel,
-	s_animation_state *state, real position, real *out_position)
+bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+	c_animation_channel *channel, real position, real *out_position)
 {
 	s_device *device = DEVICE_GET(device_index);
 	bool result = false;
@@ -2331,8 +2258,8 @@ bool function_107cc0(long device_index, s_device_motion *motion, c_animation_cha
 	return result;
 }
 
-bool function_107cc0(long device_index, s_device_motion *motion, c_animation_channel *channel,
-	s_animation_state *state, real position, real *out_position);
+bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+	c_animation_channel *channel, real position, real *out_position);
 bool function_11eed0(real *position, real *velocity, real target, real time_step, real speed,
 	real acceleration, bool wrap, real lower, real upper);
 void __stdcall function_bd020(long object_index);
@@ -2835,18 +2762,23 @@ bool function_0b6760(s_index_pair const *pair);
 // MiniMax C (11-20): no new form, no lower score (61): the channel-1 call loads the device index into eax, retail into ecx.
 // M3 review (11-20, lane 14 r134): a MATCH was found and is held for the user's ruling: it needs `inline` on 0xb6760's
 // definition (called from five other files), a bool in the matched 0x1cd070 that keeps one 0xb6760 call out of line, the
-// position test in a bool here, the unit byte tested `<= 0`, and 0x107cc0's state ahead of its channel. Body is main's.
+// position test in a bool here, the unit byte tested `<= 0`, and 0x107cc0's state ahead of its channel. (Superseded by
+// the match below, as are the BLOCKED-BY 0xb6760 lines above.)
 // MiniMax B (11-20): no new form, no lower score (61): the entry registers are still one rotation off from retail's and the body is sixteen bytes short of retail's 1495; what is left sits at the two channel-1 0xb6760 calls, whose convention is fixed in another file.
 // MiniMax R (11-20): score 61 (was 61): no new form; the prologue still clears the result flag before the definition
 // pointer where retail stores the definition first, and the two channel-1 0xb6760 calls still load the device index into
 // eax where retail loads it into ecx (the callee's link-time convention is fixed in another file, so the body stays
 // BLOCKED-BY 0xb6760).
+// MATCH (11-27, #1605; reduced image, then the full image), the form of the M3 review of lane 14 r134 above: 0x107cc0 takes the animation state ahead
+// of its channel (definition, declaration and both calls; 0x107cc0 still matches), the position-group test named
+// `moving`, the result declared after the definition, acceleration and speed as running sums and the unit byte tested
+// `<= 0`, with `inline` on 0xb6760's definition (see 0x166d75). Without the `inline` this body is 2.
 // @retail 0x106790
 bool __stdcall function_106790(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
-	bool result = false;
 	byte const *saved_definition = g_4e3b44[device->definition_index & 0xffff].bytes;
+	bool result = false;
 	s_animation_state *state = NULL;
 	if (device_has_animation_state(device_index))
 		state = device_get_animation_state(device);
@@ -2858,7 +2790,7 @@ bool __stdcall function_106790(long device_index)
 			real previous = device->power;
 			real position;
 			bool finished = function_107cc0(device_index, &device->motion_14c,
-				&device->channels[0], state, previous, &position);
+				state, &device->channels[0], previous, &position);
 			device->power = position;
 			device->power_velocity = (position - previous) / device_tick_length();
 			if (finished)
@@ -2880,11 +2812,10 @@ bool __stdcall function_106790(long device_index)
 		{
 			if (state && device_channel_valid(&device->channels[0]))
 				device->channels[0].set_frame_ratio(device->power);
-			real position_acceleration = *(real const *)(saved_definition + 0xcc) * device->position;
-			real remaining_acceleration = *(real const *)(saved_definition + 0xd4) * (1.0f - device->position);
-			real acceleration = position_acceleration + remaining_acceleration;
-			real speed = *(real const *)(saved_definition + 0xc8) * device->position +
-				*(real const *)(saved_definition + 0xd0) * (1.0f - device->position);
+			real acceleration = *(real const *)(saved_definition + 0xcc) * device->position;
+			acceleration += *(real const *)(saved_definition + 0xd4) * (1.0f - device->position);
+			real speed = *(real const *)(saved_definition + 0xc8) * device->position;
+			speed += *(real const *)(saved_definition + 0xd0) * (1.0f - device->position);
 			bool increasing = device->power_velocity > 0.0f;
 			device->flags = acceleration > 0.0f && speed > 0.0f ?
 				device->flags | 0x100 : device->flags & ~0x100;
@@ -2925,7 +2856,7 @@ bool __stdcall function_106790(long device_index)
 		if (!(device->flags & 0x40))
 		{
 			bool finished = function_107cc0(device_index, &device->motion_16c,
-				&device->channels[1], state, 0.0f, NULL);
+				state, &device->channels[1], 0.0f, NULL);
 			if (finished)
 				device->flags |= 0x40;
 			else
@@ -2937,7 +2868,8 @@ bool __stdcall function_106790(long device_index)
 	else if (!(device->flags & 8) && device->position_group_index != NONE)
 	{
 		s_device_group *group = DEVICE_GROUP_GET(device->position_group_index);
-		if (group->value != device->position || device->position_velocity != 0.0f)
+		bool moving = group->value != device->position || device->position_velocity != 0.0f;
+		if (moving)
 		{
 			if (state && function_0b6760((s_index_pair const *)&device->channels[1]))
 				device->channels[1].set_frame_ratio(device->position);
@@ -2961,7 +2893,7 @@ bool __stdcall function_106790(long device_index)
 			function_bd020(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);
 		}
-		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) == 0)
+		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) <= 0)
 			device->flags &= ~0x80;
 		return true;
 	}

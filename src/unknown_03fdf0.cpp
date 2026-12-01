@@ -1,4 +1,5 @@
 #include "render_source_storage.h"
+#include "timed_effect.h"
 // @flags /O2 /arch:SSE /Gr
 #include "material_records_storage.h"
 /* UNKNOWN_03FDF0.CPP: cached light geometry and material pass dispatch */
@@ -130,7 +131,7 @@ extern long g_467130, g_4858b4;
 extern void *g_467134;
 extern s_record_sources *g_467138;
 extern byte g_485a75, g_485a76, g_4858bc;
-extern long g_485898, g_4858b8;
+extern long g_4858b8;
 extern real g_485adc, g_485ae0;
 extern vector3f g_485950;
 extern bool g_4ba022;
@@ -847,7 +848,8 @@ bool function_404b0(long mode)
                 parent = *(long *)(*(byte **)(g_4e0300->data + (parent & 0xffff) * 12 + 8) + 0x14);
         }
         function_402b0(cache_index, mode);
-        function_4a1e0((s_view_source *)&shape, (s_view_camera *)(light + 0x84), light_index,
+        /* the frame first, the shape second (retail: eax and ecx) */
+        function_4a1e0((s_view_source *)(light + 0x84), (s_view_camera *)&shape, light_index,
             (s_view_flags *)definition, 1024.0f, false, 1.0f);
         g_4ba018 = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;

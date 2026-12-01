@@ -74,7 +74,7 @@ real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, poin
 long function_2197f0(real gain);
 long __stdcall function_18ae50(long a, long b, real const *values);
 typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_portal_path_compare compare, void const *context);
+#include "array_sort.h"
 extern real g_44a0b4;
 
 static inline void portal_path_set_bit(dword *bits, long index)
@@ -311,6 +311,44 @@ __forceinline long portal_path_gain(real distance, real range)
 // and assigned there 250 (the read must span the compare for the cluster pointer to win its register).
 // On main: kept, the fill and output tests through bit_vector_test 287 (same code; the walk's test through it 309 stays
 // written out, as round 204 found). Still BLOCKED-BY 0x14b240's write summary while 0x18ae80 rises on it.
+// M3 lane 12 r185 (h2m fast with 0x18dc90, 0x14b240, 0x222150 and 0x18ae80; control 287; body unchanged; everything
+// here is on lane 5 r240's rebuilt lead: 0x14b240's offset through a reference-bound local, 0x222150 without its
+// volatile reads, both twins rewritten; this body 8 there, the twin 4). On that lead with the nearest test written
+// plainly (`nearest_distance >= distance && cluster->sound_index != NONE`, the index read again for the store, which is
+// retail's read after the compare) 250 (the twin 21): the listing then differs only by the cluster pointer in EBX and
+// the widened portal index in EBP. Measured cause: the allocator colours the higher-ranked of the two first and that
+// one takes EBP (EBX is avoided, being the only register left for the byte mask of the portal flag test); the portal
+// index ranks 136 (the twin 134) and the cluster pointer 126 (124). With the cluster pointer's rank one step above the
+// portal index's (a forced compile, not source) both twins match byte for byte, the four output stores included, so
+// that one rank is all that is left. The rank is a per-block sum: the cluster pointer gains 12 for every value
+// referenced in the entry block (the eight integer parameters, the cluster pointer, NONE, 1 and 0x1f: twelve), the
+// portal index 12 for every value in the walk's first block (twelve). Forms on that base (this body / the twin): the
+// cluster table named once at the top 250 / 21 (it folds, ranks unchanged); the seed and found bits through the
+// existing bit_vector_set 250 / 21; the set-bit helper without its pointer local 250 / 25; `long portal_index` 327 /
+// 325; the cluster lookup ahead of the bitmap clear 372 / 368; the side bit as `(encoded & 0x8000) != 0` 250 / 21; the
+// nearest distance declared ahead of the cluster pointer 250 / 21 (same ranks each). The bitmap cleared by two
+// assignments (or an initializer, or one chained assignment) in place of memset 377 / 376: the zero constant is then a
+// thirteenth value in the entry block, the cluster pointer ranks 138 (136) and takes EBP with the portal index in EBX
+// as retail, but the zero keeps EDI from the entry to the output loop's set-up (two bitmap stores and the output
+// counter's store against two set-ups: worth one), where retail has a scratch zero for the two bitmap stores only. On
+// that: one counter for all three loops 377 / 376; the output loop reusing the fill loop's counter 377 / 376; the limit
+// declared ahead of the output loop 382 / 379. Leads: build/r185/held-0x18d730-natural-nearest.patch and
+// build/r185/lead-0x18d730-two-assignment-clear.patch. Still BLOCKED-BY 0x14b240's write summary while 0x18ae80 rises
+// on it (837 on main; its two callees have to be listed for a fast screen and it still builds short there).
+// M3 lane 15 r145 (H2M_FAST with 0x18dc90, 0x14b240, 0x249d60 and 0x18ae50; control 287, twin 295 unchanged): the other
+// cluster's index as `short` 287; the side as `portal->clusters[encoded < 0]` 359 (1368 B); the portal index as
+// `(short)encoded & 0x7fff` 287; the seed distance stored as integer zero 287; the seed bit through the existing
+// bit_vector_set 287 (the same code each but the side form). Still BLOCKED-BY 0x14b240's write summary.
+// M3 lane 16 r194 (h2m fast with 0x18dc90 (295 throughout), 0x14b240, 0x249d60, 0x18ae50; control 287): the count reset
+// ahead of the sort 325 (1383 B); the destination cluster read through `bsp->clusters[other_index]` at each use (no
+// pointer) 368 (1383 B); a short walk counter 318; the output loop's break as its own `else if (count)` arm 287 (same
+// code); the index output stored after the gain 288. The only known source of 0x14b240's write summary is a reference or
+// pointer to one of its whole locals (lane 13 r110), a form this round's rules revert even with a match, so the summary
+// blocker stands. Body unchanged.
+// M3 lane 2 r158 (fast screens with 0x18dc90, 0x14b240, 0x249d60 and 0x18ae50; control 287, twin 295 throughout): the output
+// limit as `count > 64 ? 64 : count` 287; the distance as the travel plus the disk distance added in a second statement
+// 287; the seed's sound index named once for the four seed stores 360; the fill loop's reset ahead of its order store
+// 290; both range tests written with the limit on the right 287. Still BLOCKED-BY 0x14b240's write summary.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -373,8 +411,8 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 			distances[i] = FLT_MAX;
 	}
 	{
-		real scratch;
-		sort_4byte(&scratch, order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
+		c_array_sorter sorter;
+		sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
 	}
 	if (count)
 		*count = 0;
@@ -409,7 +447,7 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 	}
 }
 
-// score 295 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): Frame 0x42c versus 0x428. The starting cluster is in EBX and both
+// score 280 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): Frame 0x42c versus 0x428. The starting cluster is in EBX and both
 // BSP table bases stay live through the walk. (Earlier header: 305, was 315.)
 // The 0x42c frame, starting cluster in EBX and cached BSP table bases still differ.
 // Earlier comparisons were 315 and 354. Advancing the required index at the row latch brought the
@@ -731,6 +769,76 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // Forms on main's body: the start cluster read through `bsp->clusters[cluster_index]` at each use (no cluster
 // local) 329 (1378 B); both bit sets through the shared bit_vector_set 295 (same code); the distance written
 // `travel + function_14b240(...)` 295 (same code). Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 5 r242 (H2M_FAST with 0x18d730, 0x14b240, 0x222150, 0x221da0, 0x249d60, 0x18ae80 and 0x18ae50; control 295;
+// body unchanged). HELD lead re-measured on today's tree (lane 7's build/r215 patch, one hunk of the twin re-applied by
+// hand): 4 at 1363 B, 0x18d730 250 at retail's 1364 B, 0x14b240, 0x222150, 0x221da0 and 0x249d60 MATCH, 0x18ae80
+// 837 -> 913. With the nearest test reading the cluster's index after the compare (21) the allocator ranks the widened
+// portal index 134 and the cluster pointer 124: the index is coloured first and takes EBP (EBX is penalised for every
+// value of the walk) and the cluster gets what is left. A compile with only that ranking forced to 135 or to 141 MATCHES
+// (not source); forced to the very top it does not (58). The 11 can come from one more value referenced in the entry
+// block (+12), one fewer in the walk's first block (+14), or one more in each of the environment-compare and NONE-test
+// blocks (+12). The entry block's count is 12: the cluster, the two arguments it reads, NONE, the six other integer
+// arguments, and the two bit constants (31 and 1) of the seed's bit set, which count there because the seed block
+// follows it (without the seed's bit set the count is 10). Forms on the 21 lead: `long portal_index` 325 (the mask and
+// the widening become one value, which takes EDI); the bit vector cleared by two plain stores, an initialiser list, a
+// chained assignment, one memset per word or one 64-bit store 376 each (the zero is then a counted value in the entry
+// block: the cluster ranks 136 and takes EBP, the index EBX, the other cluster ESI and the portal EDI as retail, but
+// the zero stays in EDI through the seed block and the walk's preheader where retail uses immediates); the same code
+// as the lead (21, ranks unchanged): `(short)NONE` in the three NONE tests, the nearest test nested, `-1L` for the
+// seed's NONE, a const cluster pointer, the flag test as `== 0`, a table local or a two-step pointer for the cluster,
+// the walk's `i` at function scope, the seed's bit set written out, through the shared bit_vector_set, with `1u` or as
+// `/ 32` and `% 32`, and a by-pointer inline accessor for the cluster's index at the seed test, the nearest test or
+// the environment compare (its pointer argument is folded away before the ranking; at both sides of the compare 25);
+// the environment compare cluster first 22; `limit` declared ahead of the output loop 228; the sort scratch at
+// function scope 64 (frame 0x42c). A permuter run on the 21 form (120 tries) best 21. Also on the 21 form: the seed
+// test through a named `short` or `long` copy of the cluster's index, or a named bool, 21 (folded before the ranking);
+// the walk counter or the path list through a reference-bound local 25. The other way round works too: a compile with
+// only the widened index forced down to 123 or 115 MATCHES (not source); its count is 144 from the walk's first block
+// (12 values referenced there, three of them the constants 0x7fff, 1 and 0x28), 8 from the nearest store and 28 from
+// the deep stores. Diagnostics (cuts, restored at once): without the 0x249d60 call the cluster ranks 128 and takes EBP;
+// without the 0x14b240 call 118 and EBP; without the sort call 106 and EBX. The 21 form's full diff is
+// build/r242/held-0x18dc90.patch. Still BLOCKED-BY 0x14b240's write summary for anything short of a match.
+// The 0x428 frame, starting-cluster register and in-loop BSP table loads are still open.
+// Select the distance bound, select the comparison, split first and repeat admissions,
+// or continue on rejection: 295/356/357/295. The same with call-scoped sort scratch
+// 280/352/353/280. NOT kept: the 280 forms recover the frame through the scratch scope
+// but still cache both BSP bases and keep the starting cluster in EBX.
+// M3 lane 16 r186 (H2M_FAST with 0x18d730, 0x14b240, 0x222150; body unchanged, 295). The frame's two extra words are the
+// two table bases this build keeps across the 0x14b240 call; retail reloads them because it takes that call as one
+// that may write memory (lane 13 r110). Re-measured on main's bodies: 0x14b240's in-plane subtraction through a
+// reference-bound local (the known may-write form; 0x14b240 and 0x222150 still match) 372 here at 1346 bytes and 370 in
+// the twin at 1353, with 0x18ae80 913, so main's two bodies are tuned to the no-write reading and only the full rewrite
+// (lane 15 r126's lead patch, 4 here and 8 in the twin) gains from it. Natural spellings of 0x14b240 tried for the
+// may-write reading, each still a byte match of 0x14b240 and each leaving this function at 295 and the twin at 287 (the
+// call still counts as writing nothing): the subtraction through vector3d_from_points3d on the two locals; the
+// projection through vector3f_scale and the subtraction through the points helper; the points helper taking
+// vector3f_scale's returned pointer as its first point; the subtraction reading through a named copy of that returned
+// pointer. A store has to go through a pointer or reference variable for the call to count as a writer; reads through
+// one do not. Still BLOCKED-BY 0x14b240's reading, whose fix raises 0x18ae80 (837) until that body is rewritten too.
+// M3 lane 15 r146 (H2M_FAST with 0x18d730 (287) and 0x14b240 (MATCH); control 295). Lane 5 r242's held 21 form re-measured
+// 21 (0x18d730 250, 0x222150 MATCH). Its colouring: the widened portal index ranks 134 and the cluster 124, and every walk
+// value scores EBX worse than EBP, so whichever of the two is coloured first takes EBP. Forms on main: the nearest test
+// through a short copy of the cluster's index declared ahead of it 295, the seed stores in the order clusters, portals,
+// distances 295 (same code each), the valid clear and the cluster pointer in the lead's order 296, the path list formed
+// ahead of the seed test 358; on the held form the path list ahead of the seed test 363. Still BLOCKED-BY 0x14b240's
+// write summary (its may-write form raises 0x18ae80, another lane's file).
+// M3 lane 13 r164 (H2M_FAST with 0x18d730 and the callees; control 295): lane 5 r242's held 21 form re-applied, 21 (0x18ae80
+// 913). The allocator's ranking there: the widened index 134 (walk head +144 at weight 2 with 12 values referenced, stores
+// +36, -46 where it is live but unread), the cluster 124 (entry block +144 with 12 values, seed +32, -84 live in the walk).
+// On that form: the side bit as `(encoded >> 15) & 1` 22, `(word)encoded >> 15` 247, `(encoded & 0x8000) != 0` 21,
+// `(encoded & 0x8000) >> 15` 22; the cluster pointer ahead of the bit-vector clear 21. Still BLOCKED-BY 0x14b240's write
+// summary.
+// M3 lane 15 r154 (H2M_FAST with 0x18d730, 0x14b240, 0x222150, 0x221da0 and 0x249d60, the last four MATCH; control 295):
+// lane 5 r242's held 21 form re-applied, 21 (0x18d730 250); with lane 7's early short read of the start cluster's index
+// 4: the cluster then ranks 146 over the widened index's 132, because the read references the cluster in the block of
+// the distance compare (where it is otherwise live and unread), and that same read is what lands above the compare. On
+// the 21 form: the index bound by `short const &` or `short &` ahead of the test 23 each, read through a `short const *`
+// 23 (folded each time, ranks unchanged); a short copy declared inside a nested distance test 21, a long copy there 302;
+// on the 4 form the copy `short const` 4 (same code), `long` 64. Body unchanged.
+// M3 lane 4 r276: 295 -> 280 from the sort call alone. The sort is now a member of the sorter object of
+// include/array_sort.h (no scratch argument); the object takes no frame word, so the frame is retail's 0x428 (the
+// call-scoped scratch forms above measured the same 280). The starting cluster in EBX and the cached table bases
+// are still open.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -792,8 +900,8 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 		if (!bit_vector_test(valid, i))
 			distances[i] = FLT_MAX;
 	}
-	real scratch;
-	sort_4byte(&scratch, order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
+	c_array_sorter sorter;
+	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
 	if (count)
 		*count = 0;
 	long limit = bsp->environment_count < 2 ? bsp->environment_count : 2;

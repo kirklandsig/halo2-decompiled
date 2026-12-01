@@ -521,6 +521,30 @@ void function_2232a0(void)
 // image, its 6th try reproduced with `--tries 6`): best 31 only by passing the players count where the stub takes the view
 // count (wrong values to an unmatched callee, not applied); the rest of that variant (the layout as one ternary, a named
 // terminal record pointer) 47. Still BLOCKED-BY 0x2b5d0.
+// M3 lane 6 r239 (fast with 0x223240/0x2232a0/0x223080; control 47, aligned 20): a `records` base pointer for the loop
+// record, the terminal record and the stub's views 50 (aligned 31), declared at the terminal call 50; the layout as one
+// nested conditional 47 (same code); the view count and a named terminal pointer declared at the terminal call 40 (the moved
+// declaration's 40; the pointer adds nothing); the counter stepped before the loop call 57. Still BLOCKED-BY 0x2b5d0.
+// Roasted-Codes (#1519 comment, 2026-11-26; fast reduced-image scores): the terminal initializer's arguments through
+// one-use `const &` locals: the mode 374 (374 B, a second out-of-line call, the expansion is lost); the null source 306
+// (442 B); the two sentinels through one reference with the mode literal 47 (575 B, same tail).
+// M3 lane 8 r242 (fast screen with 0x223240/0x2232a0, MATCH each run; control 47). A forced-ranking search over 20 single
+// allocator decisions leaves 47 everywhere but register picks for the terminal record pointer (35 to 78), so the early
+// base add is the pointer's shape, not a pick. Forms: the view loop bounded by `view_count - 1` 132 (578 B); the terminal
+// record as `g_47f0f8 + 1 + local_2` 183 (583 B); view_count declared after the source pointer 47 (same code); the stub's
+// player count written `view_count - 1` 157 (588 B). Still BLOCKED-BY 0x2b5d0.
+// M3 lane 15 r152 (h2m fast with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image as before; control 47): the
+// terminal record as `g_47f0f8 + view_count` 47; one record type for both files (0x223080's record grown to the full
+// 0x118 bytes and taken by 0x223080, no casts at the three calls) 47 (same code); that with the view count declared at
+// the terminal call 40 (the listed moved declaration's 40, nothing more); that with the record as `g_47f0f8 + view_count`
+// 47; that with `1 + local_2` 47. Diagnostics: 1 to 7 unused locals 47 each (inert); a forced-ranking search over 12
+// decisions: best 35 by giving the terminal record pointer EDX, but with a larger instruction distance (17 against 11),
+// so not a lead. The tail still needs 0x2b5d0's register convention (count in EAX): BLOCKED-BY 0x2b5d0, whose activation
+// is still blocked by the unmatched 0x36b50, 0x37260, 0x28580, 0x2d140, 0x3c650, 0x3ca90 and 0x143600. Body unchanged.
+// M3 lane 4 r268 (fast with 0x223240 and 0x2232a0, MATCH each run): `long const view_count` 47 (same code); the view
+// loop as a for loop with its counter 161; the terminal record indexed `local_2 + 1` with the count kept 183 (583 B); the
+// terminal record as `&g_47f0f8[1] + local_2` 183 (583 B); the source pointer declared without its first clear 47 (same
+// code). Still BLOCKED-BY 0x2b5d0 (stub; its disabled body needs unmatched callees). Body unchanged.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

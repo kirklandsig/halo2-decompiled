@@ -1101,6 +1101,183 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // a flag cleared in the flagged arm and tested after it, 0xbb780 on the field or on the local, 75 / 75 at 160 B (the
 // flag test is threaded before the lookups are merged). Reading: retail's reload needs a path with a pointer store to
 // reach the object read while the lookups are merged and to be gone afterwards; no form here does both.
+// M3 lane 6 r238 (H2M_FAST with 0xa5b10, 0xbb780, 0x108e10 and 0xa5a00, matched throughout; control 8). Reading: the
+// EBP window is the pass after allocation loading the header test's memory operand into the first dead register; retail
+// keeps the table pointer in EDX across both lookups and loads the data pointer twice, so the first data load's reach
+// ended between the header test and the object read (as a store through a pointer ends it) while the entity's stored
+// index was still forwarded from EAX. Field-read form (call result stored into the field, every later read through it,
+// store and attach through 0xbb780) re-measured 67; on it the write-only barrier ahead of the 0xbb780 call 67 (same code),
+// the read-only barrier 57 (179 B); a self-copy of the entity's first field there 67 (removed before the loads are
+// merged); that field read into a named local, stored back and passed to 0xbb780 39 at 176 B (first +0x3a: retail's
+// head; the store is removed and both indexes are recomputed from EAX, but the data pointer stays in EBP across both
+// lookups); a self-assignment of the address-taken value local 67; the identifier in a named local 67. On this body: the
+// write-only barrier in place of the second store 71 with the word read, 77 (160 B) with the plain index; the second
+// store written as a read of the field stored back 8 with the word read (same code), 42 with the plain index; the first
+// field stored back in place of the second store 77 (160 B, plain or field index), 50 with the word read. Body unchanged.
+// M3 lane 7 r225 (H2M_FAST; control 8; R = retail's shape, no second store, plain index, 77 at 160 B): R with the header
+// test on `entity->object_index` 77; R with the object read as `OBJECT_HEADER(object_index)->object` 77; R with the
+// result declared after the creation call 80 (158 B); `value != 0` 8 (same code); the second store moved after the
+// object read 69. Diagnostic: the back end's allocator search on R (20 forced decisions) finds nothing near a match
+// (best 51): the difference is made before allocation (the two lookups merged), so the allocator readings do not reach
+// it. Body unchanged.
+// M3 lane 13 r155 (H2M_FAST with 0xa5b10 and 0xbb780, matched throughout; control 8; R = retail's shape with 0xbb780
+// given the local, re-measured 77 at 160 B; F = the field-read form, re-measured 67 at 176 B). Reading of F against
+// retail: both recompute the index, but F shares one data pointer (EDX) and caches `f` in EBP, where retail keeps the
+// table pointer in EDX, loads the data pointer twice and reads `f` from the stack at both calls. Forced allocator
+// decisions (diagnostic) do not give that: with the shared header address or the shared data pointer left without a
+// register (R 65, F 79) the value gets a stack home and is not loaded again from the table, so retail's second data
+// load is a real second load, made because the first was no longer valid when the lookups were merged. New forms: the
+// header test through a local copy of the table pointer (`s_record_pool *headers = g_4e0300;`) declared in the NONE
+// block, on F 67 (same code), on R 77 (same code); that local declared at the function's top, ahead of the creation
+// call, on F 53 at 183 B (the table pointer is loaded before the call and kept in EBP across it); diagnostics, removed
+// at once: the header flags read through a volatile byte view on F 67, on R 77 (same code each: a volatile read does not
+// end the data pointer's reach); the header test through a reference bound to the table global on F 67 (same code).
+// The retest form (flagged arm storing NONE, then `if (entity->object_index != NONE)`) re-measured 67 at 176 B with
+// its re-read and compare. Body unchanged.
+// M3 lane 16 r189 (H2M_FAST with 0xbb780 and 0xa7870, MATCH throughout; control 8; R = retail's shape, no second store,
+// re-measured 77 at 160 B): the second store kept with the object read through the re-read field 42 (the index is
+// shared); the flagged arm clearing both the field and the local with the valid block under a retest of the local 75
+// (160 B); the valid block under `if (result)` with the result set in the header test's clear arm 72 (176 B); R through
+// 0xbb780 with that function's own body given a local copy of its index, of the table pointer, or of the object pointer
+// (its bytes unchanged) 77 / 77 / 77: the copies fold before the two lookups are merged. Body unchanged.
+// M3 lane 3 r309 (H2M_FAST with 0xbb780 and 0x108e10, MATCH throughout; control 8). A store through a pointer local
+// ends cached field reads, so placed between the two lookups: the field-read form with the read index stored back
+// through a `long *` to the field and 0xbb780 given the local 45 (179 B); the creation result stored through a `long *`
+// to the field (the flagged arm's NONE the same way) with the object read on the field 68; the field bound by `long &`
+// and used as the index everywhere 82 (157 B). Join markers: retail's shape with `do {} while (false);` ahead of the
+// object read 77 (160 B); the field-read form with 0xbb780 and that marker 67 (same code as without it). Body unchanged.
+// M3 lane 4 r262 (H2M_FAST with 0xbb780, MATCH throughout; control 8). Tracer reading of retail's plain shape (R, no
+// second store, plain index, re-measured 77 at 160 B): the header address is one shared value kept in ECX across the
+// header test and the object read, and `f` (two uses) takes EBP for the whole body; retail keeps only the table global
+// (EDX) across the test, gives the data pointer EBP inside the test block alone and loads it again for the object read.
+// Forms, with a file-local inline taking the pool pointer and the index (`&((s_object_header *)pool->data)[index &
+// 0xffff]`, as matched 0x151ea0's getter does): R with the header test through it 77, the object read through it 77,
+// both 77 (160 B each: same code as R); this body with the object read through it in place of the word read 42, with the
+// header test through it as well 42 (the scaled index is shared again). Body unchanged.
+// M3 lane 5 r249 (H2M_FAST; control 8). The base type's own field store (`c_object_type_definition::v21`, matched,
+// another file, the same `if (index != NONE) field_d4 = field0` that retail runs here) called directly in place of the
+// second store and the hand store 77 (160 B: inlined and merged with the header lookup); with the second store kept
+// ahead of it 42 (the data pointer is reloaded, but the scaled index is shared); the second store kept and 0xbb780 given
+// the re-read field 42; the header test on the re-read field with that call 77; that call, then the second store 72.
+// Reading: retail keeps the table global in EDX but reloads the data field and recomputes the index from EAX, so at the
+// merge the object read uses a value the header test does not share; no form here does that.
+// M3 lane 15 r151 (H2M_FAST with 0xbb780, MATCH throughout; control 8; R = retail's shape, no second store): one
+// `valid` bool (`object_index != NONE && !(flags & 0x10)`) with the valid block under `if (valid)` and the clear in
+// `else if (object_index != NONE)` 77 (160 B: the test is threaded before the lookups are merged); R with the owner
+// value read into a local ahead of the store 77; this body with the object read and the attach both through the
+// entity's re-read field 46; R with the flag test inverted (clear arm first) and 0xbb780 given the local and the
+// entity's first field 75; R with only the object read through the entity's re-read field 77 (the re-read is
+// forwarded before the merge when no store lies between). Body unchanged.
+// M3 lane 5 r254 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, control 8; R re-measured 77, F with the
+// store and attach through 0xbb780 re-measured 67). Retail scan: this is the only function in the image that tests the
+// header flag and then reloads the table data. Forms: a by-value copy of the entity between the two lookups with its
+// fields given to 0xbb780, on F, on the local form, or with the store and attach written out, 114 each (frame +0x18:
+// the copy is kept and the data pointer stays shared, so a store to a local that never escapes does not end its
+// reach); `result` raised through a file-local inline taking `bool &` ahead of the object read, on R 72, on F 61; the
+// second store through a file-local inline taking `long &` with the plain index 42, the second store kept with the
+// store and attach through 0xbb780 on the re-read field 42 (the listed plain-index code); a file-local attach inline
+// whose parameters are `dword const &` (converted temporaries) for the value, the index or both, on F 67 each and on R
+// 77 each (the temporaries fold before the lookups are merged). Diagnostic, a lead: the out value stored again from
+// `d` between the two lookups, on R 63, on F 53: on F the data pointer is then reloaded through the kept table pointer
+// and the index masked again from EAX, as retail does, with no field store; what is left is the emitted store of the
+// out value itself and `d` cached in EBP for it. So the reach is ended by a store to memory that has really escaped
+// (the out value's address goes to the first virtual call; its home is the incoming slot of `d`, and the entry's `mov
+// [esp + 0x1c], eax` is `value = d` written over `d` itself); retail has such a store between the lookups before code
+// generation and none in its bytes.
+// M3 lane 14 r165 (fast screen with 0xbb780, MATCH throughout; control 8): the creation result as `long const` 8 (same
+// code); as `dword` 8 (same code), that without the word cast 42 (shared again: the type does not split the two
+// index expressions); the out value passed as `&d` with no `value` local 70 (the entry's self-store goes, first +0x1);
+// `result = true` as the valid block's first statement 76 (182 B); the header test on `entity->object_index` 8 (same
+// code), that with the object read on the plain index 42 (the field read is forwarded before the lookups are merged).
+// Body unchanged.
+// M3 lane 11 r178 (fast screen with 0xbb780 and 0x108e10, MATCH throughout; control 8): the object read indexed
+// `(dword)object_index % 0x10000` 42 (folded to the mask before the lookups are merged), that without the second store
+// 77 (160 B); the header flag test positive with the clearing arm first 33; `char result` 23 (180 B); the header test
+// through a named header pointer 8 (same code). On retail's plain shape (77) the whole header address is one shared
+// value (`lea ecx, [ecx + edx*4]`, then `[ecx + 2]` and `[ecx + 8]`) and f takes EBP for the body. Body unchanged.
+// M3 lane 8 r250 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, re-measured 77 at 160 B). On R, through the existing getters of the slot handler header
+// (included ahead of this function): the header test through `object_header_get` 77, that with the object read through
+// `object_get` 77; the store and attach through 0xbb780 with the header test through `object_header_get` 77; the
+// creation result stored by a chained assignment (`long object_index = entity->object_index = v29(...)`) 77 (all the
+// same code as R: the getters' pool lookups merge like the macro's). Body unchanged.
+// M3 lane 2 r165 (h2m fast with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index). On R: the object read's pool data read through a dword view of the field 77 (the load
+// type does not split the two lookups); the object read's index taken from a 16-bit bit-field overlaying a copy of
+// the index 77 (folds to the mask); the clear as `if (index != NONE && flagged) entity->object_index = index = NONE;` and
+// the attach block under a separate `if (index != NONE)` 75 (160 B: threaded first, then merged); that with the flagged
+// arm returning false 75. LEAD (diagnostic shape, not retail's flow): the clear arm storing only the entity's field and
+// the attach block under `if (entity->object_index != NONE)` 53 (177 B): the object read is then retail's exactly (pool
+// data reloaded through the kept table pointer, index masked again from EAX) because its block is a join with a store
+// on one incoming edge, but the re-test stays (`cmp [edi + 8], -1`) and f takes EBP. So retail's object read sat in a
+// block that the optimiser saw as a join when it merged expressions, and a later pass removed the other edge.
+// M3 lane 2 r166 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the clear as
+// `entity->object_index = object_index = NONE;` 8 (same code); the header test indexed through `(word)object_index` as
+// well 48 (the scaled index is shared again); retail's shape (no second store, plain index) with the entity store moved
+// into both arms of the NONE test 68 (179 B: the stores are not hoisted and the lookups merge); the flag test as
+// `(... & 0x10) == 0` 8; the creation result by a chained declaration on this body 8 (both the same code). Body
+// unchanged.
+// M3 lane 1 r184 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the creation result stored
+// straight into the entity and read back into the local 8; the NONE test on the entity's field, the rest on the local 8;
+// `result` declared ahead of `value` 8 (the three the same code); the object read indexed by `entity->object_index`
+// after the second store (no word cast) 42; the second store moved ahead of the header test 70. Body unchanged.
+// M3 lane 11 r184 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, re-measured 77 at 160 B): R with `__assume(object_index != NONE)` at the top of the unflagged arm 77, at
+// the top of the NONE block 77; this body with it in the unflagged arm 8; R with the header test through a
+// const-qualified header view of the pool data 77 (all the same code: the assumption adds no block boundary ahead of
+// the merge). Body unchanged.
+// M3 lane 2 r169 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). A file-local
+// inline holding the header flag test and the clearing store, returning whether the object can be used (early returns
+// or one result variable, `inline` or `__forceinline`): with every read through the entity's field 82 (157 B) each, with
+// the local index 75 (160 B) each; that inline also holding the NONE test 75 (160 B) (all threaded before the lookups
+// are merged, as the flag forms were); a void inline that only clears the field of a flagged object, with the valid
+// block under a retest of the field 35 (176 B: the reload and `cmp ecx, -1` stay, the object read is retail's). The
+// local cleared in the flagged arm and ONE field store at the join, ahead of a retest of the local (`if (flagged)
+// object_index = NONE; entity->object_index = object_index; if (object_index != NONE) { ... }`, the creation result
+// stored first as now) 38 at 176 B: everything from the object read to the end is retail's (data pointer reloaded
+// through the kept table pointer, index masked again from EAX, e and f read from the stack, no EBP home), and what
+// differs is the join itself, which is not threaded (`je; or eax, -1; cmp eax, -1; mov [edi + 8], eax; je`, where
+// retail jumps straight to the clearing block); that with the object read through `(word)` 68, through the field 38;
+// the same join with the retest on the field 38; without the first store (one store at the join only) 68 (f takes
+// EBP); the flagged arm clearing local and field, the other arm storing the local, then the retest of the local 42;
+// the flagged arm storing NONE and reading the local back from the field ahead of the retest 75 (160 B, threaded
+// early); the join store as a conditional expression (`flagged ? NONE : object_index`) with a retest of the field
+// 45; a named `deleted` bool, the clear under it and the valid block under `!deleted` 72; the flag test positive
+// with the clearing arm first and no second store, re-measured 75 (160 B: a store in the sibling arm written first
+// does not end the data pointer's reach). Reading: a store at a join gives retail's object read without any second
+// store on the valid path, but this build threads a retest only when the join holds nothing else (and then merges
+// the lookups), so the form that joins, stores and is then threaded was not found.
+// M3 lane 15 r165 (h2m fast with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8; R = retail's shape,
+// no second store, plain index, re-measured 77 at 160 B). A block operation that leaves no store behind as the thing
+// that ends the data pointer's reach (diagnostics, on R, ahead of the object read): a zero-length memset of the entity
+// 52 (180 B); a zero-length memcpy of the entity onto itself 39 at 176 B (the data pointer is reloaded through the kept
+// table pointer, but the scaled index stays shared and the copy leaves `xor ecx, ecx` and an EDI set-up behind); an
+// empty-record assignment through the entity pointer 77 (removed before the lookups are merged); the zero-length copy
+// with the object read on the entity's field 53 (183 B), with the attach argument on the field as well 52 (180 B: the
+// index is then really re-read from the field where retail copies it from EAX, so retail's second lookup is on the
+// local). Retests an early pass cannot fold (the flagged arm clearing the field and the local in one `index != NONE &&
+// flagged` test, the valid block under the retest): `index + 1 != 0` 63 (177 B), `(index ^ NONE) != 0` 67 (178 B),
+// `~index` 67 (178 B), `index > NONE` 45 (181 B), `(dword)index < 0xffffffff` 45 (181 B); each retest stays in the code,
+// none is folded after the lookups are merged. Body unchanged.
+// M3 lane 5 r266 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout unless noted; control 8; R =
+// retail's shape, no second store, plain index, re-measured 77 at 160 B; F = the field-read form with the store and
+// attach through 0xbb780, re-measured 67 at 176 B; S = F with the entity's first field read into a local, stored back
+// and passed to 0xbb780, re-measured 39). The link store as a 4-byte record assignment on R (the object's field and
+// the entity's first field viewed as a one-long record) 77 (R's code: a record copy of one long is no barrier between
+// the lookups); the header test through a by-value one-pointer view of the table's data on F 67, through a by-value
+// one-pointer view of the table pointer on F 67, the data view on S 39 (each the base form's code: on the field-read
+// forms the by-value copy is merged, where on R it gave the reload, lane 10 r121's 42). 0xbb780 reading its own index
+// parameter once through its address: R 77, F 67, and 0xbb780 itself 14 (47 B: the index leaves EAX for the stack).
+// 0xbb780 reading its own value parameter once through its address (0xbb780 MATCH): R 77; F 39, S's code exactly
+// without the stored-back field (retail's head to +0x3a, both indexes masked again from EAX, but the data pointer
+// held in EBP across both lookups and the entity's first field read ahead of the object lookup, where retail reloads
+// the data through the kept table pointer and reads the field after it); both parameters so 39 (0xbb780 14). On that
+// value-address form, the seven mixes of the local and the entity's field for the NONE test, the header test and
+// 0xbb780's index: 77 (160 B) for every mix that reads the local anywhere, 39 with the field at all three. The object
+// read's mask taken on a widened index (`(dword)((__int64)object_index & 0xffff)`, meant to keep the two index
+// expressions apart without the movzx): signed 42 with the second store and 77 (160 B) without, unsigned 42 and 77 (the
+// wide mask folds to the plain one and is shared); a 64-bit `% 0x10000` with the store 90 (195 B, real code); the index
+// through a short widened again with the store 8 (same code). Body and 0xbb780 unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
@@ -1187,8 +1364,7 @@ void c_turret_entity_definition::v26(long index, long b, s_entity_state *state)
 // @retail 0xa3a00
 long c_object_type_definition::v27(long a, long b, long c, long d)
 {
-	c_object_type_definition const *volatile saved_definition = this;
-	return function_a5e70(a, b & 0x3ff, d);
+	return function_a5e70(a, b & 0x3ff, d, this);
 }
 
 // @retail 0xa09b0
@@ -1354,10 +1530,8 @@ void c_device_type::v10(s_creation_request *request, long parameter, long size, 
 // @retail 0xa02e0
 long c_item_type::v27(long a, long b, long c, long d)
 {
- // Preserve the local definition pointer stored in the retail stack frame.
- c_object_type_definition *volatile definition = this;
  byte *object = (byte *)OBJECT(a);
- long result = function_a5e70(a, b & 0x3ff, d);
+ long result = function_a5e70(a, b & 0x3ff, d, this);
  if (b & 0x400)
  {
   bool flag = (object[0xc1] & 1) != 0;
@@ -1373,9 +1547,7 @@ long c_item_type::v27(long a, long b, long c, long d)
 // @retail 0xa0be0
 long c_projectile_type::v27(long a, long b, long c, long d)
 {
- // Preserve the local definition pointer stored in the retail stack frame.
- c_object_type_definition *volatile definition = this;
- long result = function_a5e70(a, b & 0x3ff, d);
+ long result = function_a5e70(a, b & 0x3ff, d, this);
  if (b & 0x400)
  {
   byte *object = (byte *)OBJECT(a);
@@ -1405,266 +1577,25 @@ bool c_projectile_type::v8(long a, long b)
  return result;
 }
 
-// score 5 (was 5): retail masks the 16-bit group index with and eax, 0xffff,
-// ours truncates it with movzx eax, ax. Writing (index & 0xffff) gives the and
-// but swaps the object (esi) and flags (edi) registers (12). Tried with the
-// mask: flags declared first / long / b used directly (12), early returns
-// (47), real pointer into the group (15), a 12 byte group struct indexed (12),
-// one (flags & 0x800) && group != NONE test (24, 12), unsigned index (12),
-// 0x9d450's object address form (12); (dword)(word)index is unchanged (5).
-// Dropping the volatile this copy loses retail's push ecx/[esp] store (55).
-// With the mask, any extra use of object (an added read at the end) gives it
-// esi again, so the swap is a use-count tie that the separate word read of
-// (word)index breaks. Also tried with the mask: bit tests as (flags >> 10) & 1
-// (12), result declared first (12), the compares' operands swapped (17), a
-// group_index local (12); the base class v27 call without the copy (52).
-// Round 34 (LTCG harness, base 1 = 5): with the mask, the volatile copy, object and flags in the five
-// other declaration orders 12/51/12/51/51; a plain long or dword index 12/12; the index field read at
-// each use 12 (also with b direct 12); the group value through an inline value getter, read twice,
-// 14 (b direct 14); a `real const &` for the two power reads 12 (b direct 12); permuter (600 s, 53
-// tries) none better.
-// Round 49 (one-link LTCG screen, exact at 5; with the mask 12 unless noted): 1-8 unused locals before the
-// copy, the flags or the call 12 each (no numbering tie); every narrow read (`*(word *)`, `(short)` or
-// `(word)` with or without `& 0xffff`, `(long)(word)`) compiles to movzx (5), every full-width mask to the
-// swap: re-read through a dword or long pointer, `(dword)index`, a 12-byte group struct, a typed state
-// pointer for d (word form 5), dead object loads or copies 12; object looked up again for the index/store
-// 56/55; the base class v27 called inline 51 (as the listed base-class call). Fast: the result bit set
-// before the store (mask) 14; the call's mask from b only (mask) 12; a typed state view for d with the word
-// read 5, with the mask 12; the index's low word read from the object 5; the power value in a local (mask)
-// 17. Re-measured: an index local (mask) 12; the 0x800 and NONE tests combined (mask) 12; a value pointer
-// into the group (mask) 15.
-// Round 32 (lane 17, fast): the masked group address written at both uses 15; with the mask, the index read
-// into a value local right after the call 49 (188 bytes), a const object pointer 12, `b` passed to the call and
-// the flags local declared after it 12, the 0x400 test and compare as nested ifs 12.
-// Round 94, all with the full-width mask: a handle pointer 12; a reference test with a direct index
-// read 12; a direct test with a reference index 12; a const object pointer 12; an un-named group
-// entry 15; const flags 12; a mutable handle reference 12; the entry predeclared in the flag scope
-// or the function scope 12/12. Original narrow-read body restored.
-// Round 88 (one-link LTCG screen, exact at 5), all with the full-width mask: `do {} while (false);` at each of 20 statement
-// boundaries 12 (47, 188 bytes, at the two after the 0x800 store); the power copied as long, both stores or the first only,
-// 12/12; the index by value 12; the power through a const pointer 12; a group index local before the entry 12; the NONE
-// test as `index + 1 != 0` 12; `b` throughout with no flags local 12.
-// Round 215 (lane 3, fast), full-width mask unless noted: the mask alone 12; a dword bitfield's low word 12; a 12-byte group array indexed
-// `[index & 0xffff]` 12; a by-value one-long handle with inline accessors 12; a group local masked after the test 12; `(dword)(index << 16) >> 16` 12;
-// the object through a typed view 12; a word bitfield's low word 5 (movzx, no mask).
-// Round 78 (m3 lane 1, fast; control 5), all with the full-width mask unless noted: a dword result 12; a groups
-// pool local 12; the entry as `&data[(index & 0xffff) * 12]` 12; a const entry pointer 12; the multiply as
-// `12 * (index & 0xffff)` 12; a dword result with the word read 5. Re-measured: const flags 12 (round 94); a const
-// value local for the two group reads 24.
-// Round 95 (m3 lane 16, fast), all with the full-width mask: the swap is a use-count tie (diagnostic: without
-// the 0x400 test the object takes esi, 40); flags read once through the parameter's address 12; the call's mask
-// read through the parameter's address with flags copied after or before the call 12/12 (the loads merge before
-// allocation); an object header local 12; object and flags declared, then assigned 12. Retail's code in this file
-// never zero-extends with a reg-reg movzx, only `and r, 0xffff`.
-// Round 158 (fast), all with the full-width mask: the object local named `device` 12; the mask on a second read of
-// the field through an indexed long view 12; the field read directly at the NONE test and the mask 12 (re-measured);
-// the group index read into a local at entry 50; flags declared before the lookup with the call's mask from `b` 12;
-// the object through the existing inline object_get 12.
-// Round 165 (m3 lane 5, fast, 0xa5e70 kept): both value checks through one shared inline (value, source, bit) update
-// helper returning the bit or 0, with `result |=` at each, 56 (190 bytes) with the word read and 58 (192) with the mask (the
-// zero arm is not threaded); the 0xa5e70 call through an inline (object index, flags, update) forwarding helper with the mask
-// 12, passing the masked flags 12, with the word read 5. The tie is not moved by the call's argument webs.
-// Round 189 (m3 lane 4, fast, 0xa5e70 and the sibling v27s kept): the volatile definition copy declared after object
-// and flags (mask) 51; `(word)(index & 0xffff)` 5 (same code as the word read: the narrowing conversion gives object
-// ESI); the call's mask as `(word)(flags & 0x3ff)` with the index masked 12; `(dword)index % 0x10000` 12; the group
-// value through the existing cross-file inline device_group_get at the compare and the store (mask) 15.
-// Round 98 (m3 lane 10, fast with 0xa5e70 and the sibling v27s, which all stay matched; control 5), full-width mask unless noted:
-// the base class's v27 called inline with the flags local / with `b` direct 51/51, with the word read 52 (the base is inlined,
-// but its definition copy lands in an incoming argument slot, so the frame has no `push ecx`); eight renamings of the object
-// local, the flags local and the `b` parameter (early and late names, the parameter itself named flags) 12 each: names do not
-// order the two registers; the group value's whole address expression written at both uses 15 (word read 8: the shared address
-// then includes the +4); 0xa5e70's flags parameter declared dword, word or short (definition and header; 0xa5e70 and its other
-// callers still match) 12 each; the call's mask from a narrow read of the flags, `(word)flags`, `(word)b`, `(short)b` or a
-// word read through the parameter's address, 12 each. Diagnostics (not kept): with the mask the flags take ESI at three uses
-// each (12) and at four each (37); the object takes it with the 0x400 test removed (40); with the word read the object takes
-// ESI even with one of its 0x140 reads removed (6), so the word read does not act through a use-count tie alone.
-// Round 119 (m3 lane 9, fast with 0xa5e70, matched each time), with the full-width mask unless noted: the call's mask
-// from the flags local and both tests from `b` 12; only the 0x800 test from `b` 12; the group value pointer (or NULL)
-// from a forceinline taking the object 36 (189 bytes); the index reference bound at the function's top, before the
-// call, 12, with the word read 5. In the mask listings the group data reuses ESI after the flags (retail: after the
-// object). Diagnostic, compile-only: /G5, /G6, /G7 and /GB all keep `movzx eax, ax` for the word read.
-// Round 246 (m3 lane 3, fast; the mask alone re-measured 12), all with the full-width mask: the entry assigned to the
-// object local (diagnostic) 12; the group row as a `long *` indexed `(index & 0xffff) * 3` with the value at [1] 12; the
-// group data base in a local 12; `real &` references for both state fields 12; the volatile definition copy between the
-// object and the flags 51. The entry always takes ESI; the mask hands it the flags' ESI, the word read the object's.
-// Round 123 (m3 lane 16, fast; the mask re-measured 12), all with the full-width mask: the volatile copy typed with the
-// device type 12; the 0x800 block as guard returns 47 (188 bytes); a pointer to the state's power field 12; the object
-// looked up after the a5e70 call 18 (retail's homes: object ESI, flags EDI, the mask kept; only the head moves after the
-// call, so the object loses the tie only while its range spans the call); permuter (1800 s, 167 tries) none below 12.
-// Round 124 (m3 lane 16, fast; control 5), all with the full-width mask: 0xa3fd0's idiom (a `long group` value local, the
-// masked address written at the compare and at the store) 15; that local with the group value read once into a named local
-// used twice 24; flags declared before the object 12; the 0x400 test and compare nested 12; a `long group` local with an
-// entry pointer 12.
-// Round 174 (m3 lane 8, fast with 0xa5e70; control 5), all with the full-width mask: the object through an offset local
-// `(a & 0xffff) * 12` as matched 0xa1f70 and 0x9d450 read theirs 12; a `long` flags local 12; the group value as a
-// const reference to the masked entry's +4 15; a `byte *` state local for the four accesses 12; both copies written as
-// dword moves 12. Matched 0xa02e0 gets flags ESI and object EDI from the same head, as the mask form does here.
-// M3 lane 12 r134 (fast; word read 5, mask 12), all with the full-width mask unless noted: flags as a `long &` bound to
-// `b` 12; the object read through an OBJECT_HEADER pointer 12; the call's mask from `b` with the tests through a
-// `dword const &` to `b` 12; the index as a `dword const &` 12. Diagnostics: the index as a value local with the word
-// read 10 (`movzx eax, si`: the object keeps ESI there too, the index takes ESI after it); the object looked up with
-// `(word)a` and the group index masked 49 (`movzx ecx, ax` shifts the head 5 bytes, but the object takes ESI and the flags
-// EDI as retail); the object looked up with `(dword)a % 0x10000` 12, the index masked with `0xffffL` 12. So ours swaps
-// the pair exactly when both lookups zero-extend with `and r, 0xffff`; retail has both and keeps the object in ESI.
-// M3 lane 13 r106 (fast; word read 5, mask 12), all with the full-width mask unless noted: `__assume(object != 0)` after the
-// lookup 12 (word read 5); the object bound to a `byte *&` 12; flags bound to a `dword &` of a copy of `b` 12; the masked
-// index as a `long const &` 12; the 0x800 test as `(flags >> 11) & 1` 12 (word read 5), as a `(bool)` of it 26 (187 bytes);
-// `result |= 1 << 11` 12; `result |= flags & 0x800` 25 (both arms 50); a dword result 12; the 0x800 test held in a named
-// bool 26 (187 bytes). Diagnostics (semantics changed, not kept): the 0x800 arm's `result |=` constant changed to 0x801 or
-// 0x1800, the 0x800 test changed to 0xc00, the group mask or the object mask changed to 0xfffe: 1 each (retail's object
-// ESI and flags EDI; only the changed constant differs); the 0x400 arm's constant changed 13, the 0x800 arm setting 0x400
-// 1, the 0x400 arm setting 0x800 13. So the flags win ESI only while the 0x800 arm tests and sets the same constant and
-// both lookups mask with the same 0xffff; the shift and bool spellings fold to that constant before allocation.
-// Also (fast, mask): the update flags as a local overlay (a dword and a 10/1/1/20 bitfield view), tested through
-// the bits, 12 (word read 5); the result as that overlay, its bits set through the fields 12, only the 0x800 bit
-// through its field 12 (the bitfield forms lower to the same test/or constants before allocation).
-// M3 lane 10 r119 (fast with 0xa5e70, matched each time; mask control 12), all with the full-width mask: the body moved
-// to the end of the file 12 (source position does not order the pair); the entry address written multiply-first 12; the
-// state's two fields as `((real *)d)[0x24]`/`[0x25]` 12; the object's fields as `((real *)object)[0x50]` and
-// `((long const *)object)[0x4f]` 12; the 0x800 test as `(flags & 0x800) == 0x800` 12. Word-read body kept (5).
-// M3 lane 16 r136 (fast with 0xa5e70/0xa02e0/0xa0be0, matched each time; mask control 12), a 60-form combination screen with
-// the full-width mask over field pointers declared next to their bases: the group index as a const reference in the block,
-// a `long const *` declared after the object, a value local or read in place at both uses; the object's power through a
-// `real const *` declared after the object; the state's power through a `real *` declared after the flags; the state's
-// group power through a pointer declared after the flags or inside the 0x800 block; a `real const *` to the group's power
-// in place of the entry pointer; `b` throughout or the flags local. Every form without the state-power and group-power
-// pointers 12 (same code); the group-power pointer 15; the state-power pointer 16; both 19. The object/flags pair never moved.
-// M3 lane 11 r121 (fast; word read 5, mask 12), all with the full-width mask: 0 to 8 initialised dead locals after the object
-// 12 each (diagnostic: no referenced-local count shift); one or two dead locals initialised with 0x800, 0xffff, 0x400 or
-// `b + i` 12 each (dead constants do not join the pair); flags dword/long x result long/dword x index reference long/dword,
-// all eight 12; the group entry through a `(index & 0xffff) * 12` offset local 12, with the object through 0xa1f70's offset
-// local as well 12, the object offset local alone 12.
-// M3 lane 13 r113 (fast with 0xa5e70, matched each time; mask control 12: the group data then reuses ESI after the flags,
-// retail after the object), all with the full-width mask: a `long` group offset local `(index & 0xffff) * 12` added to
-// the data at both reads 31 (189 bytes), the same offset local feeding the entry pointer 12; the object through the
-// matched 0xa1f70 offset form with that group offset 12, on it the call's mask from `b` and the flags local declared
-// after the call 12; the 0x400 arm's result bit set before its store 14. Word-read body kept (5).
-// M3 lane 11 r128 (fast with 0xa5e70, matched each time; word read 5, mask control 12), all with the full-width mask: the
-// definition copy without `volatile`, as a one-member aggregate (initialised, member-assigned, or declared after the flags),
-// a one-element array, or a plain local whose address goes to an unused pointer, 53 each (the dead store is removed: no
-// `push ecx`); the base v27 called inline passing `c`, passing the unmasked flags, or a constant size 51 each (its copy
-// takes the incoming slot of `a`; flags ESI, object EDI); the call's result through a `long &` to a named local 12, read
-// through a `long const &` into the result 12, the result declared first and assigned at the call 12, the call's mask in
-// a named local 12, the state through a `byte *` local passed to the call 12. Diagnostics (semantics changed, not kept):
-// the object mask 0xfffe together with the 0x800 arm setting 0x801, 2 (object ESI: breaking both constant pairs does not
-// swap back, so it is no parity effect); the call's mask changed to 0xffff (three uses of that constant) 13, still swapped.
-// M3 lane 6 r202 (fast with 0xa5e70, matched each time; word read 5, mask 12): with the full-width mask, 1 to 32 dead
-// initialised longs ahead of the object (K = 1-6, 8, 10, 12, 14, 16, 20, 24, 28, 32) 12 each, so the pair is no symbol-count
-// tie; a 12-byte group element typed (identifier, flags, value, desired value) through a pointer indexed `[index & 0xffff]` 12,
-// indexed `[(word)index]` 5 (movzx); that typed pointer with the 0x800 test and the NONE test combined 12; the a5e70 call ahead
-// of the object lookup with the typed pointer 18. Word-read body kept (5).
-// M3 lane 6 r213 (fast with 0xa5e70, matched each time; word read 5): with the full-width mask, the group mask written
-// `0xffffu` 12, the group stride written `12u` 12, the 0x800 arm's bit written `0x800u` 12 (suffixes fold: the constant pairs
-// stay shared); the result started at 0 and accumulated (`result |= function_a5e70(...)`) with the mask 12, with the word read
-// 5 (same code).
-// M3 lane 7 r198 (fast with 0xa5e70, matched each time; control 5): the group index masked with an unsigned literal
-// `0xffffu` 12 (the same swap as the mask); `(long)(unsigned short)index` 5 (movzx); with the word read, the object's
-// power through a `real const &` 5, the 0x400 test and compare as nested ifs 5, a `long` flags local 5 (all the same
-// code as the word-read body). All restored.
-// M3 lane 11 r134 (fast with 0xa5e70, 0xa02e0 and 0xa0be0, matched each time; word read 5, mask control 12), all with the
-// full-width mask: the 0x400 arm's bit set as `result |= flags & 0x400` 46; the entry as `&data[(index & 0xffff) * 12]` 12;
-// a `real *` to the state's 0x90 field for the 0x400 test and store 12; the NONE test written `NONE != index` 12; the
-// flags local typed `word` (`(word)b`) 12. Word-read body kept (5).
-// M3 lane 4 r237 (fast with 0xa5e70, MATCH each time; control 5), with the full-width mask: the group field read in place at the
-// NONE test and inside the masked address at the compare and the store 15; the masked entry address (used twice) computed
-// before the NONE test 24 (187 B, first +0x70: the head then has retail's object ESI and flags EDI with the mask, but the entry
-// is formed ahead of the compare); a two-use `long group = index & 0xffff` before the NONE test with the address written at
-// both uses 25 (188 B, the head flipped the same way), the same local inside the NONE block 15; a one-use masked index, group
-// data base or scaled offset before the test 12 each (forwarded to the use); the entry declared outside and assigned in the
-// NONE block 12; the call's mask from `b` with the object looked up after the call 18. Diagnostic (semantics changed,
-// reverted): the call's mask 0x3fe 13, still swapped. Reading: only a two-use group computation anchored ahead of the NONE
-// compare gives retail's head pair with the mask.
-// M3 lane 4 r241 (H2M_FAST; control 5): both real checks through one forceinline bool helper (stored, value) used in each
-// test, with the mask 15, with the word read 8; 0xa5e70 given the base slot's unused third parameter (a state size) with
-// every caller (0xa3a00, 0xa02e0, 0xa0be0, 0x9d450, all still MATCH) passing its own `c`: word read 5, mask 12 (the unread
-// argument adds no use that moves the pair); with the mask, the group index masked through a forceinline absolute-index
-// helper 12, the index read by value and masked in place inside the NONE block 12, the entry started at the group data and
-// stepped by `+= (index & 0xffff) * 12` 12. All reverted.
-// M3 lane 7 r201 (fast with 0xa5e70, 0xa02e0, 0xa0be0, 0xa3a00 and 0x9d450, matched each time; word read 5, mask control
-// 12): 0xa5e70 given a fourth, unused parameter taking the definition by const reference, every v27 passing `this`, and no
-// definition copy here, 55 (the unused argument and its temporary are both removed: no `push ecx`, so the dead store
-// is not a dropped by-reference argument); the definition copy as a plain local with an unreachable call taking its
-// address (diagnostic) 7 with the word read, 14 with the mask (the store stays but lands one instruction early, flags
-// still ESI with the mask). Diagnostics with the mask (unreachable address-takers, reverted): `b` kept in its stack home
-// with the flags a real copy made after the object 12 (same code: the flags still take ESI, so it is not the parameter
-// against a local), `a` in its home 12, `d` in its home 60 (196 bytes). Reading: matched 0xa02e0 (one object read, two
-// flag uses) gives the flags ESI, so ESI goes to the heavier of the two; here both have three uses and retail gives the
-// tie to the object, ours to the flags. With the mask, the definition copy's pointee typed const (as the file's other
-// copies are), typed as the const device type, or as `void const` 12 each (same code).
-// M3 lane 4 r239 (fast with 0xa5e70, 0xa02e0 and 0xa0be0, MATCH each time; control 5, mask control 12), all with the full-width
-// mask: the two device bits gathered in a second local and or-ed into the result at the return 59 (193 B); the NONE test
-// inverted with the group work in the else arm 12; the object's power read as `((real *)object)[0x50]` at both uses 12; the two
-// device bits tested on `flags >> 10` 48; the group index bound as `dword const &` and compared with `(dword)NONE` 12; the
-// unused `c` evaluated in the call's last argument 12; a by-value copy of the index inside the NONE block for the mask 12 (the
-// 12s are the mask's own code). Diagnostic (reverted): `result += 0x800` 13, still swapped, so the 0x800 pair is keyed by the
-// constant's value and not by the operation. r237's entry address ahead of the NONE test re-measured 24 (187 B): the head pair
-// is retail's there, with the index in ESI and the entry in EDI.
-// M3 lane 15 r128 (H2M_FAST with 0xa5e70, MATCH each time; word read 5, mask 12): the group index as `((dword)index << 16)
-// >> 16` 12 (folds to the mask); as `(dword)(word)index & 0xffff` 5 (same code as the word read: the movzx stays, the mask
-// is dropped); with the mask, the 0x400 compare written object-first 13, both compares written value-first 16, the object
-// pointer typed `byte const *` 12 (same code). Word-read body kept (5).
-// M3 lane 14 r141 (H2M_FAST with 0xa5e70, MATCH each time; mask control 12), all with the full-width mask: the object
-// bound through a `byte *const &` used for the 0x800 arm's index read 12; the group pool pointer read into a local at the
-// top, ahead of the call, 49 (188 B); the index as a const value local 12; the object pointer itself const 12; the entry's
-// value read as `((real *)entry)[1]` at the compare and the store 12. Word-read body kept (5).
-// M3 lane 8 r222 (H2M_FAST; word read 5, mask 12), all with the full-width mask unless noted: redundant paren pairs (1, 2
-// or 3) around the call's mask, the 0x400 store's source or the entry expression 12 each (no phase: integer picks); both
-// value compares as `!(x == y)`, each alone or both 12 each (word read 5); the bit tests as `(flags & bit) != 0`, each or
-// both 12; the result bits as `result = result | bit`, each or both 12; a second object local for the 0x800 arm's index
-// read 12 (word read 5); the 0x400 test from `b` with the other uses on the flags 12 (word read 5). Word-read body kept (5).
-// M3 lane 4 r246 (H2M_FAST with 0xa5e70 and 0xa02e0, MATCH each time; control 5), all with the full-width mask: the entry as a
-// `real *` stepped by `(index & 0xffff) * 3` and read at `[1]` 12; the byte offset written `* 3 * 4` 12; the value read as
-// `((real *)data)[(index & 0xffff) * 3 + 1]` at both uses 15; the definition copy declared after the object and the flags
-// 51 (first difference +0x0), last after flags and object 51; the flags local declared ahead of the object 12. The head
-// pair stays swapped (flags ESI, object EDI) whatever the constant 12 is spelled as. Word-read body kept (5).
-// M3 lane 7 r216 (H2M_FAST with 0xa5e70, MATCH each time; control 5, mask 12), all with the full-width mask unless
-// noted: one, two or three redundant paren pairs around the call's mask or around the masked group index 12 each
-// (integer homes ignore them); the object bound to a `byte *const &` read at the 0x400 store 12; the result through a
-// `long &` for both `|=` 12; the index masked as `index & ~0xffff0000`, `index & (word)NONE` or `index ^ (index &
-// 0xffff0000)` 12 each (all fold to the one constant); `index - (index & 0xffff0000)` 27 (191 B, not folded); the 0x800
-// test held in a bool named ahead of the call 55 (192 B). Word-read body kept (5).
-// M3 lane 12 r175 (H2M_FAST; word read 5, mask control 12), all with the full-width mask: both result bits set through a
-// file-local by-address bit setter (dword result) 12; the 0x800 test as `(flags >> 8) & 8` 12, on a `(word)flags` view 12;
-// the group mask taken on an unsigned 64-bit value 12; the object looked up through a `long const &` to `a` 12 (every
-// spelling folds to the same 0x800 and 0xffff constants before allocation). Word-read body kept (5).
-// M3 lane 5 r236 (H2M_FAST; word read 5, mask control 12), all with the full-width mask: the entry chosen as
-// `index != NONE ? <masked entry> : NULL` and tested `if (entry && ...)` 37 (190 B: the NULL test is not threaded into
-// the NONE test), that with the value compare nested under `if (entry)` 37, the entry started NULL and set under the NONE
-// test 37; the flags local as `(dword)b` 12; a value `long index` with a `byte const *` entry 12. Word-read body kept (5).
-// M3 lane 7 r217 (H2M_FAST; word read 5, mask 12), all with the full-width mask: both device-bit tests from `b` with the
-// flags local only for the call's mask 12; the flags local ahead of the object with the call's mask from `b` 12; the entry
-// pointer declared with the index reference and assigned in the NONE block 12; `NONE != index` with a const entry pointer
-// 12; the 0x800 arm's result bit set ahead of its store 14. Diagnostics (semantics changed, reverted): `| 0x3ff` or
-// `| 0xffff` on the call's result 48 (192 B), `& NONE` 12.
-// M3 lane 7 r219 (H2M_FAST; word read 5, mask control 12), all with the full-width mask: the object pointer and the
-// flags both const 12; the result declared bare and assigned from the call 12; the call's mask as `flags % 0x400` 12; both
-// device-bit tests written constant-first 12 (all the mask's code; the flags keep ESI). Word-read body kept (5).
-// M3 lane 7 r222 (H2M_FAST with 0xa5e70, 0xa3a00, 0xa02e0 and 0xa0be0, MATCH each time; word read 5, mask control 12):
-// with the full-width mask, k integer immediate stores to a scratch array at the top for k = 0..33, k integer copies for
-// k = 1..32 and k real-constant stores for k = 1, 2, 4, 8 (diagnostic; counts like these move 0x254490's reload pair)
-// leave the object in EDI every time, so the pair is no numbering window; the function in a file of its own (same
-// flags) with the base v27 called and inlined at link time, mask form, 51 at 186 B (the inlined base's copy of `this`
-// takes the unused third argument's home, no `push ecx`; flags ESI, object EDI: the same code as the same-file base
-// call above). Word-read body kept (5).
+/* the device type's part of an object update: the base update, then the power value (bit 10) and the
+   value of the power group (bit 11). The base update takes the definition last and never reads it:
+   retail stores `this` to a stack slot of its own ahead of each of its five calls */
 // @retail 0xa3df0
 long c_device_type::v27(long a, long b, long c, long d)
 {
- // Preserve the local definition pointer stored in the retail stack frame.
- c_object_type_definition *volatile definition = this;
  byte *object = (byte *)OBJECT(a);
- dword flags = b;
- long result = function_a5e70(a, flags & 0x3ff, d);
- if ((flags & 0x400) && *(real *)(d + 0x90) != *(real *)(object + 0x140))
+ long result = function_a5e70(a, b & 0x3ff, d, this);
+ if ((b & 0x400) && *(real *)(d + 0x90) != *(real *)(object + 0x140))
  {
   *(real *)(d + 0x90) = *(real *)(object + 0x140);
   result |= 0x400;
  }
- if (flags & 0x800)
+ if (b & 0x800)
  {
-  long const &index = *(long const *)(object + 0x13c);
+  long index = *(long const *)(object + 0x13c);
   if (index != NONE)
   {
-   byte *entry = g_4e0328.groups->data + (word)index * 12;
+   byte *entry = g_4e0328.groups->data + (index & 0xffff) * 12;
    if (*(real *)(d + 0x94) != *(real *)(entry + 4))
    {
     *(real *)(d + 0x94) = *(real *)(entry + 4);

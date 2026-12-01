@@ -385,6 +385,8 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 }
 
 void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_170d70.cpp */
+union vector2f;
+real function_11cc90(vector2f const *a, vector2f const *b); /* src/unknown_11cc90.cpp */
 
 // @retail 0x154d70
 void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
@@ -406,6 +408,24 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 	slot->flags |= 1;
 }
 
+// score 2 (was 13): one product is left: the inlined rotation's projection dot multiplies v.i by axis.i where
+// retail multiplies axis.i by v.i. M3 lane 2 r161 (h2m fast with 0x170d70 and 0x11cc90, plain check agrees): the
+// dot, clamp, clamped arc-cosine and sign test are matched 0x11cc90's body, and with the update test written in the
+// `if` itself (no one-use bool) the link-time inliner expands the existing 0x11cc90 at this site as retail does; with
+// that call the rotation's sine and cosine passed straight to the rotate call and the scaled duration named once for
+// its two stores give 2. Steps: the call with the bool kept 399 (978 B, the call stays out of line); the call with
+// the test in the `if` 16; plus sine and cosine passed straight 10; plus the named duration 2. Ablations: the call and
+// the named duration with the sine and cosine locals kept 16; no call, named duration, sine and cosine passed straight
+// 21; no call, named duration only 23. On the 16 form: the timer read at each use 24, v declared before w 16, the
+// view entry folded into the angles copy 229, the angle declared then assigned 16. On the 10 form: only the cosine
+// named 34, only the sine named 10, both named cosine first 34; non-const casts for the call 10; a forward-vector
+// pointer local 15; the duration scaled from the input bounds 161 (1104 B); named planar pointers for the call's
+// arguments 397 (the call is then not expanded); a named time-globals pointer 86 (1104 B); a pointer to the slot's
+// vector for the cross, normalize, rotate and scale 50. On the 2 form: the duration product written the other way
+// round 2, the timer stored before the duration 2; dead-local scans (1-16 at the top or just ahead of the rotate
+// call) 4-23, none at 0, so the last product is no symbol-count state.
+// Also on the 2 form: a forward-vector pointer local for the stores, the cross and the rotate call 48 (1106 B); a
+// pointer to the slot's vector for the rotate and scale calls 19.
 // MiniMax C (11-16): no new form, no lower score (13): all thirteen differences are the j and k rows of the inlined
 // rotation, whose term order is the shared rotate_vector_170d70 helper's own text in src/unknown_170d70.cpp, a file
 // this lane may not edit.
@@ -442,7 +462,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // projection * axis before vector * cosine (rotate_slot_vector); a same-behaviour twin picked for this caller, not kept
 // (twin ruling); build/held/lane8-r134-154df0-twin.patch. Kept only through the shared helper (one text for every caller).
 // MiniMax G (11-12): no new form, no lower score (13): the j and k rows of the inlined rotation still differ and follow the shared rotate_vector_170d70 text in src/unknown_170d70.cpp, which this lane may not edit; a copy of that helper written for this caller is a same-behaviour twin and was not kept.
-// score 13 (was 13): only the j and k rows of the inlined rotation differ: retail adds
+// Earlier note at 13 (was 13): only the j and k rows of the inlined rotation differ: retail adds
 // projection * axis + vector * cosine (u.j loaded before the u.i store), ours the other way round
 // (the i row agrees).
 // Tried: norm scalar 67; nested norm tests 64; early 2D cross 207; direction copy loop 271;
@@ -585,11 +605,11 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // MiniMax I (11-15): no new form, no lower score (13): all thirteen differences are still the j and k rows of the inlined
 // rotation, whose helper (rotate_vector_170d70) is defined in src/unknown_170d70.cpp and not in this lane's file; no
 // spelling of the call made from here produces retail's operand order for those two rows.
-// score 13 (was 13): unchanged this round: only the j and k rows of the inlined rotation still differ, and the
+// Earlier note at 13 (was 13): unchanged this round: only the j and k rows of the inlined rotation still differ, and the
 // rotate helper's own text decides the order of the two products; that helper is in src/unknown_170d70.cpp, which
 // this lane may not edit.
 // MiniMax E (11-17): no new form, no lower score (13): all thirteen differences are still the j and k rows of the inlined rotation, and the rotation helper (0x170d70) is defined in src/unknown_170d70.cpp, which this lane may not edit.
-// score 13 (was 13): unchanged this round: the inlined rotate helper computes the `projection * axis` term after the
+// Earlier note at 13 (was 13): unchanged this round: the inlined rotate helper computes the `projection * axis` term after the
 // `v * cosine` term in the j and k rows; the helper's text is in src/unknown_170d70.cpp.
 // MiniMax S (11-15): no new form, no lower score (13): only the j and k rows of the inlined rotation differ, where the
 // helper adds the projection term after the cosine term and retail adds it before; the helper's own text fixes that order
@@ -607,13 +627,30 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // random * range + lower 13 (lerp form 171); `volatile real scale` 17 (retail loads the scale at 0x155204 after the
 // k store at 0x1551fb, ours hoists it once xmm0 is free). No outside piece changed; the operand order follows
 // register state, not any text.
+// M3 lane 12 r197 (fast screen with 0x170d70 in the image, MATCH each run; control 13; body unchanged). Row reading: retail
+// builds all three rotation rows as axis * projection + v * cosine; this body does so for i only (j and k cosine first).
+// The order is a symbol-numbering state: unused-local diagnostics just ahead of the rotate call (16 or 24 of them) give
+// 8 with i and j in retail's order and only k left; ahead of the sine/cosine they act like ones at the top (period 8,
+// products only). Forms: `sinf` for the rotation's sine 21, `cosf` for its cosine 21, both 33 (re-measured); the sine
+// and cosine declared bare at five earlier points with their assignments in place 13 each (same code); the update
+// condition tested directly 57 (1105 B; k row then retail's); the view entry folded into the angles copy 228. Lead:
+// the dot, clamp, clamped arc-cosine and sign test are the body of matched 0x11cc90 (called with w, v), which retail
+// expands here; a call to it stays out of line (399, 978 B), also with `inline` on its definition (a held form;
+// measured, reverted); a same-file forceinline copy of that body (diagnostic, a twin) gives all three rows in retail's
+// order at most symbol counts but moves the dot/cross products (39-45, exit one byte early).
+// M3 lane 5 r258 (fast screen with 0x170d70 and 0x11cc90, both MATCH each run; control 2): the timer read at each use 10;
+// the view angles passed straight to the direction call 266 (1082 B), with the timer read at each use 265; the forward
+// vector through the existing vector3f_assign 8 (k row and the dot's i term off); a grid of the timer read at each use,
+// vector3f_assign, the duration unnamed and cross3f for cross3f_staged (all 15 combinations) 8-44, none below 2; dead
+// locals 1-16 ahead of the condition on the vector3f_assign form 4-23 (no 0); the shared rotation's projection as
+// dot3f(v, axis) or dot3f(axis, v) 6/4 here but 0x29b2e0 130 -> 214 (so the helper text stays); a forced-ranking
+// search (16 colouring, pick, priority, cut and flag decisions) has no match, so the last product is code generation.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
 	real timer = (real)slot->timer80;
 
-	bool update = bounds->duration > timer || priority > slot->priority9c || (priority >= slot->priority9c && bounds->duration > g_510c54->rate * timer);
-	if (update)
+	if (bounds->duration > timer || priority > slot->priority9c || (priority >= slot->priority9c && bounds->duration > g_510c54->rate * timer))
 	{
 		vector3f w;
 		vector3f v;
@@ -631,25 +668,13 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 
 		if (fabs(length_sq3f(&v) - 1.0f) < 0.0001f && fabs(length_sq3f(&w) - 1.0f) < 0.0001f)
 		{
-			real dot = v.i * w.i + w.j * v.j;
-			real angle;
-			real cross;
-
-			if (-1.0f > dot)
-				dot = -1.0f;
-			else if (dot > 1.0f)
-				dot = 1.0f;
-			angle = (real)acos((-1.0f > dot) ? -1.0f : ((dot > 1.0f) ? 1.0f : dot));
-			cross = v.j * w.i - v.i * w.j;
-			if (0.0f > cross)
-			{
-				angle = 0.0f - angle;
-			}
+			real angle = function_11cc90((vector2f const *)&w, (vector2f const *)&v);
 
 			slot->bounds = *bounds;
 			slot->priority9c = priority;
-			slot->bounds.duration = (real)g_510c54->field_2_3 * slot->bounds.duration;
-			slot->timer80 = (short)slot->bounds.duration;
+			real duration = (real)g_510c54->field_2_3 * slot->bounds.duration;
+			slot->bounds.duration = duration;
+			slot->timer80 = (short)duration;
 			slot->forward.i = (real)cos(angle);
 			slot->forward.j = (real)sin(angle);
 			slot->forward.k = 0.0f;
@@ -659,10 +684,7 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 			cross3f_staged(&slot->forward, g_4687b0, &slot->vector);
 			function_30bf0(&slot->vector);
 
-			real s = (real)sin(rotation);
-			real c = (real)cos(rotation);
-
-			rotate_vector_170d70(&slot->vector, &slot->forward, s, c);
+			rotate_vector_170d70(&slot->vector, &slot->forward, (real)sin(rotation), (real)cos(rotation));
 			vector3f_scale(&slot->vector, scale, &slot->vector);
 			slot->flags |= 2;
 		}
@@ -1026,13 +1048,6 @@ static inline void point_set_1546f0(point3f *point, real x, real y, real z)
 	point->x = x;
 }
 
-static inline void cross_product3d_1546f0(vector3f const *a, vector3f const *b, vector3f *result)
-{
-	result->i = a->j * b->k - a->k * b->j;
-	result->j = a->k * b->i - a->i * b->k;
-	result->k = a->i * b->j - a->j * b->i;
-}
-
 /* the rotation by the angle about the unit axis, with no translation */
 static __forceinline void rotation_from_axis_1546f0(transform4x3f *matrix, vector3f const *axis, real angle)
 {
@@ -1048,19 +1063,14 @@ static __forceinline void rotation_from_axis_1546f0(transform4x3f *matrix, vecto
     sine_axis.k = axis->k * s;
     matrix->scale = 1.0f;
     matrix->forward.i = (1.0f - squares.i) * c + squares.i;
-    real t = 1.0f - c;
-    real tij = (t * axis->j) * axis->i;
-    matrix->left.i = tij - sine_axis.k;
-    matrix->forward.j = tij + sine_axis.k;
+    matrix->left.i = (1.0f - c) * axis->j * axis->i - sine_axis.k;
+    matrix->forward.j = (1.0f - c) * axis->j * axis->i + sine_axis.k;
     matrix->left.j = (1.0f - squares.j) * c + squares.j;
-    real tk = t * axis->k;
-    real tki = tk * axis->i;
-    matrix->up.i = tki + sine_axis.j;
-    matrix->forward.k = tki - sine_axis.j;
+    matrix->up.i = (1.0f - c) * axis->k * axis->i + sine_axis.j;
+    matrix->forward.k = (1.0f - c) * axis->k * axis->i - sine_axis.j;
     matrix->up.k = (1.0f - squares.k) * c + squares.k;
-    real tkj = tk * axis->j;
-    matrix->up.j = tkj - sine_axis.i;
-    matrix->left.k = tkj + sine_axis.i;
+    matrix->up.j = (1.0f - c) * axis->k * axis->j - sine_axis.i;
+    matrix->left.k = (1.0f - c) * axis->k * axis->j + sine_axis.i;
     matrix->position.z = 0.0f;
     matrix->position.y = 0.0f;
     matrix->position.x = 0.0f;
@@ -1088,14 +1098,6 @@ struct s_flag_word_bits
 	word bit15 : 1;
 };
 
-// score 244 (was 484) in a full build with stand-in SDK headers: the speed flags are loaded once and tested with &
-// 1 / & 2 (retail 0x15470e), the slot flags as & 2 / & 4, the clamp is if / else-if assignments, the three random
-// draws are inlined calls in the arguments of 0x141ce0 and of the point setter (retail stores the seed three times
-// at 0x1547cc-0x154806 and reads the first two values back from memory), and the rotation helper writes its nine
-// elements straight into the transform. The frame is now retail's 0x98. Left: the transform at [esp+0x28] against
-// retail's 0x1c, the z/y conversions of the position triple, `xor eax, eax` before both 0x17ca10 curve loads.
-// Before:
-// score 484 (was 521): flags 5 and others read through a word bitfield view give retail's load-and-shift; the rest still differs.
 // @retail 0x1546f0
 void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
 {
@@ -1123,9 +1125,11 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
         function_141ce0((random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[0] * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[1] * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[2] * amount, &transform);
-        point_set_1546f0(&transform.position, (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
+        point3f pos_offset;
+        point_set_1546f0(&pos_offset, (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.x * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.z * amount);
+        real_point3d_set(&transform.position, pos_offset.x, pos_offset.y, pos_offset.z);
         function_142a60(matrix, &transform, matrix);
     }
     else
@@ -1133,21 +1137,24 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
         s_speed_slot *slot = &speed->slots[local_index];
         if (slot->timer80 > 0 || (slot->flags & 2))
         {
+            s_speed_bounds *bounds = &slot->bounds;
             real amount;
             if (slot->flags & 2)
                 amount = 1.0f;
             else
             {
-                real duration = slot->bounds.duration;
-                real elapsed = (duration - (real)slot->timer80) / duration;
+                real duration = bounds->duration;
+                real age = duration - (real)slot->timer80;
                 real priority = slot->priority9c;
-                amount = function_17ca10(1.0f - elapsed, *(short *)&slot->bounds.unknown04[0]) * priority;
+                word curve_type = *(word *)&bounds->unknown04[0];
+                real curve_val = function_17ca10(1.0f - age / duration, (short)curve_type);
+                amount = curve_val * priority;
             }
             transform4x3f transform;
             vector3f axis;
-            cross_product3d_1546f0(g_4687b0, &slot->forward, &axis);
-            rotation_from_axis_1546f0(&transform, &axis, amount * slot->bounds.unknown04[1]);
-            real distance = slot->bounds.unknown04[2] * amount;
+            cross3f(g_4687b0, &slot->forward, &axis);
+            rotation_from_axis_1546f0(&transform, &axis, amount * bounds->unknown04[1]);
+            real distance = bounds->unknown04[2] * amount;
             vector3f offset;
             offset.i = slot->forward.i * distance;
             offset.j = slot->forward.j * distance;
@@ -1167,24 +1174,29 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
             else
             {
                 real duration = slot->values50.value[0];
-                real elapsed = (duration - (real)slot->timer82 * time->rate) / duration;
+                real age = duration - (real)slot->timer82 * time->rate;
                 real priority = slot->priority98;
-                amount = function_17ca10(1.0f - elapsed, *(short *)&slot->values50.value[1]) * priority;
+                word curve_type = *(word *)&slot->values50.value[1];
+                real curve_val = function_17ca10(1.0f - age / duration, (short)curve_type);
+                amount = curve_val * priority;
             }
             real elapsed = (slot->values50.value[0] - (real)slot->timer82 * time->rate) / slot->values50.value[5];
             real curve = function_17c900(*(short *)&slot->values50.value[4], elapsed);
             real scale = (slot->values50.value[6] * curve + (1.0f - slot->values50.value[6])) * amount;
-            real distance = slot->values50.value[2] * scale;
-            distance = distance > 0.0f ? distance : 0.0f;
-            real angle = slot->values50.value[3] * scale;
-            angle = angle > 0.0f ? angle : 0.0f;
+            real raw_distance = slot->values50.value[2] * scale;
+            real distance = raw_distance > 0.0f ? raw_distance : 0.0f;
+            real raw_angle = slot->values50.value[3] * scale;
+            real angle = raw_angle > 0.0f ? raw_angle : 0.0f;
             if (slot->timer7c > 0)
             {
                 real fade = (real)slot->timer7c * time->rate * 2.0f;
                 distance += slot->values6c[2] * fade;
                 angle += slot->values6c[3] * fade;
-                g_502120->entries[local_index].value80 = slot->values6c[0];
-                g_502120->entries[local_index].value84 = slot->values6c[1];
+                real value80 = slot->values6c[0];
+                real value84 = slot->values6c[1];
+                s_speed_table_entry *entry = &g_502120->entries[local_index];
+                entry->value80 = value80;
+                entry->value84 = value84;
             }
             function_1544e0(&transform, distance, angle);
             function_142a60(matrix, &transform, matrix);
