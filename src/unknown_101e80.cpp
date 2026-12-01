@@ -372,6 +372,29 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // other object's link through a named pointer for its two tests 31; the 0x40-flag arm setting the output before
 // clearing the result 67 (703 B); the link-count test written `>= 2` 63 (711 B) (the 31s the same code). A
 // forced-ranking search over 24 single decisions again found nothing below 31. Body unchanged.
+// M3 lane 12 r208 (fast screen with this file's six other markers, all MATCH; control 31). Allocator reading: when
+// registers are chosen our entry block already has retail's three steps (the sign-extended index times 0xec, `+=` the
+// tag's link pointer as a memory operand, a copy into the tag link); the fold comes afterwards, once the sum and the
+// tag link share ECX. The sum is the entry block's first choice and avoids EAX only while it overlaps `result` (each
+// value live together with `result` scores 1 against EAX). Matched 0x1023d0 and 0x102540 show retail's
+// `add eax, [tag + 0x2d4]; mov reg, eax` where the index already owns a register. LEAD, match-only, held as a patch:
+// a link pointer local declared right after `object` (the 0x34 product then gets the copy and the 0xec product is
+// made in place, as retail) with `result` declared after the tag link: 211 as source (714 B: the sum takes EAX, but
+// the tag link follows it and the index then arrives in DX); with two forced decisions (the tag link to ECX, index x
+// 12 to ESI) it is 2 at 707 B, the two child lookups' operand order. The two ties: the tag link sees EAX and ECX with
+// a rating of 0 each (+1 from `result`, -1 from the copy out of the sum); index x 12 and the link offset tie at priority 76
+// and the index is coloured first. Forms: `blocked` set through a pointer or a reference to it 31, 31; the link local
+// after `object`, `tag` or `result` 87 each (707 B); the tag lookup inside the tag link's expression 31 (87 with the
+// link local), the tag assigned inside it (diagnostic) 31/87; the tag link named and read through a const reference,
+// the reference bound to the expression, or the address as a long read through a const reference 31/87 each. On the
+// link-local form: a long index at the top 245 (740 B); `tag->links + link_index` and `object->links + link_index`
+// 87; `result` and `blocked` declared first 187 (704 B); a bare tag link assigned after the tag, const pointers, a
+// header local, the rate read through the object 87 each; `result` cleared ahead of the not-blocked test 213 (716
+// B), `blocked` ahead of the flag test 218 (721 B). On the lead: `blocked` ahead of the tag link 210; the tag link as
+// a second named local, through a const reference, as a long sum or as `+= link_index` 211 each; the body as a
+// `__forceinline` worker taking the two element pointers, three argument orders 211, 179 (708 B), 209; a long index
+// for the two element pointers 252 (743 B); a `ready` flag copied into `result` after the not-blocked test 201 (718
+// B); without the link local 31, 33, 33.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

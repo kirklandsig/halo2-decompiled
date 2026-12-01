@@ -844,6 +844,11 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // include/array_sort.h (no scratch argument); the object takes no frame word, so the frame is retail's 0x428 (the
 // call-scoped scratch forms above measured the same 280). The starting cluster in EBX and the cached table bases
 // are still open.
+// The 0x428 frame agrees. Field pointers for the starting environment, destination, or both
+// give 354/344/317. Traversal-only starting field alone or with the destination 280/344.
+// Post-distance destination pointer alone or with the starting field 320/363. Both field
+// references 317. Both fields recover the initial EBP cluster but grow to 1378 bytes.
+// Selecting the two physical cluster slots by sign with a conditional or two arms 353/352.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

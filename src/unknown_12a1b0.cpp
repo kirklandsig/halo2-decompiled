@@ -3306,6 +3306,10 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // source pointer loaded straight into ESI where retail loads it into EDX and copies it to ESI for the aggregate copy
 // (retail's pool base takes ESI); the gains clear's `lea`; two swapped float cells (+0x54, +0x60); then the track loop's
 // roles as listed. Body unchanged.
+// DL281: The early flags load into BL and the later track-register allocation remain. Existing tag references,
+// explicit valid-offset scope, positive replacement admission, nested crossfade, grouped fade eligibility,
+// missing-end continue and paired timed/ordinary end arms each 597. End-mode-first dispatch 643.
+// Optional definition for both listener bounds 716, selected together with the lookup key 769.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

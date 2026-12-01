@@ -1125,6 +1125,22 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // displacement rows ahead of the alignment dot 741, the helper displacement with all three factors first 698; the
 // helper displacement on main re-measured 665. Lead: on the second-clamp form one more reference of b, or one fewer
 // of d, in the block of the alignment dot and the displacement rows (their ranks are 30 minus 7 and 30 minus 4).
+// M3 lane 11 r188 (fast screen with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH in every trial; control 567 at 2877 B,
+// aligned 268 with registers, stack offsets and jump targets masked; body unchanged). GA r16's structural lead rebuilt
+// on this body (three-call step helper with the factor first, two-call ramp helper, the limit read at each use, the
+// delta, impulse, target and both refreshes through the existing vector helpers, the zero-tick sample as a selected
+// pointer): 644 (2858 B, first +0x28, masked 172, the caller kept), its minimal form 622 (masked 178), its early-return
+// helper form 720 (masked 148). New on the 644 form: the three tick scalings given the member's address for both
+// arguments, `vector3f_scale(&out->position, ticks, &out->position)` (lane 15 r143's form, measured there on main)
+// 709 (2875 B, masked 139); the ramp helper's remainder without its two named halves 643 (2860 B, masked 160); both
+// 708 (2876 B, masked 137); `s->distance = len3;` 682 (masked 208); len3 as one conditional 644 (same code); w as
+// dot3f(&s->direction, q) 715 (2865 B, masked 159), with the scalings and the remainder form 717 (2886 B, masked 135);
+// the step helper's factor chosen by an `if` 645 (masked 177); the early-return helper form with the member-address
+// scalings 717 (2877 B, masked 134, the lowest masked count so far; held as a patch), with the w dot3f as well 721
+// (masked 136). Left on the 134 form: the step keeps a copy of the 0.001 register where retail's step takes that
+// register itself and compares with the memory constant afterwards; retail forms both ramp halves before the two
+// subtractions; the impulse factor's products take the rate and the axis loads first; a function-wide XMM zero where
+// retail builds each zero in place. The positional count rises on every one of these, so none is kept.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

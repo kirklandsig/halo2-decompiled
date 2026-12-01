@@ -1135,6 +1135,8 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // bound by reference: the prop index read through a `long const &` at every use 404; the next link through a `long &`
 // 404; the sample and update flags through `bool &` 404; the update flag alone 404; all four with the sampled-one flag
 // 404 (the same code each: the references fold before allocation).
+// The actor still arrives on the stack with a 0xa4 frame. The selected node as input to the update predicate 406/415/413/455, or its index
+// as input to the updater 414/435/429/423 (boolean sample result, accepted context, accepted motion, then clearing the request on failure).
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
