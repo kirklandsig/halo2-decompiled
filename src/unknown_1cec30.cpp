@@ -565,7 +565,7 @@ void function_1d56f0(s_havok_component *component);
 long __stdcall function_1d5940(s_havok_component *component, bool a, bool b, bool c);
 void function_1d6b80(s_havok_component *component);
 void function_1d6ca0(s_havok_component *component);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 
 // @retail 0x1cf120
 void function_1cf120(long component_index)

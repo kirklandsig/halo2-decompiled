@@ -1055,7 +1055,7 @@ void __stdcall function_bbfc0(real a, real b, real c, real d, real e)
     state->unknown6c = NONE;
 }
 
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disabled);
 // @retail 0xb77d0
 void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
