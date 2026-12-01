@@ -1161,6 +1161,16 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // address tests in the other order 23; the opening compared with `== 0` / `== NULL` 22 (same code); the summary fetched
 // ahead of the variant 52 (both callers lost, 69/94); the machine mask as `~(-1 << member_count)` 110. Re-measured:
 // `!(flag && &first && &second)` 22. All restored.
+// M3 lane 13 r176 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read on the 36 form: the session 99 (pair arm block +16, two session uses among four candidates)
+// against the player index 90 (latch +48 among six candidates: the index, the two walked pointers and three constants);
+// only the latch separates them inside the loop, and outside it every session use is in retail's code. Forms: the
+// player loop through a file-local present-player getter (pointer or NULL from the mask) on the `for` copy 98 (483 B:
+// the mask read folds and a NULL test of the pointer stays), on the pair 105; the mask test first with that getter
+// inside it for the pointer 100 (477 B), on the pair 108; that getter at the test and again at the call with no local
+// 98, on the pair 105; the two loops through the existing membership getter 0x5a680 (`membership->member_count`,
+// `->members`, `->player_mask`, `->players`) on the 8 form 8, on the 36 form 36 (same code each: the getter is inlined
+// and its pointer propagated back), without the reference-bound mask 100 / 108. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

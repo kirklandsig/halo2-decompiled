@@ -3364,6 +3364,14 @@ struct s_1cf531
 // `__m128 &splat = factor` 5 (905 B: only the final load differs, a separate `movaps` after the fmul where retail folds
 // the operand), with the splat first 6 (round 257's form re-measured); in place with the final reading local_13
 // through an `__m128 const &` 23 (908 B), with a named splat first 23, last 19 (908 B). Body unchanged.
+// M3 lane 13 r176 (fast screen with 0x1d0770 and 0x1d8ec0, both MATCH; control 2): local_13 corrected in place and
+// scaled through a file-local inline taking the factor by value, the factor read by a load from its own address, splat
+// first 28 (910 B), vector first 25 (910 B); read by a set-scalar, splat first 23 (908 B), vector first 19 (908 B:
+// retail's code up to the last product, where ours loads local_13 and multiplies into it); the load-from-address forms
+// with the factor named ahead of the inline call 28 / 25. 0x1d8ec0 taking the impulse by value (so local_13 is never
+// address-taken) does not compile: an aligned type cannot be a by-value parameter (error C2719), so the vector reaches
+// it by reference in retail too. Reading: the factor's x87 store is emitted where the factor is first needed, so with
+// the splat as the product's first operand the local_13 load is evaluated ahead of that store and is never folded.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {

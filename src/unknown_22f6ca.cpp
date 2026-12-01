@@ -435,6 +435,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // reset as `i = 0;` ahead of `for (; ...)` 23 (all five the same code). A forced-ranking search (40 builds: pane, model
 // and text ranks and picks, cuts, flags) found nothing below 23: the swapped resets are peephole forms, not colouring.
 // Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): an empty `do {} while (false);`
+// join marker after each of the body's 35 statements and closing braces, one at a time, 23 each (same code); the marker
+// as an else arm of the model's null test 23, of the model's flag test 23, of the text test 23 (same code), of the pane
+// test 30; the text and model elements through a file-local inline element accessor (a template, by index) 32 (413 B: it
+// stays out of line under /O1). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

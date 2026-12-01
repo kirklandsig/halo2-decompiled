@@ -897,6 +897,14 @@ struct s_227af0
 // bounds arm 4 (same code); one function-scope component for the shape and bounds arms 422 (1692 B); the second
 // cross's axis as `&g_4687a8[0]` 4 and the third cross's forward as `&forward[0]` 4 (the same code each); the
 // threshold compared as a double literal 343 (1714 B). Body unchanged.
+// M3 lane 6 r264 (h2m fast with 0x227810 MATCH each run; control 4). Levels per product from the operand-rank view (a
+// product loads its higher level first): the normal's i, j, k reads sit at 2, 0, 2 in all three crosses; the axis
+// reads i, j, k at 0, 6, 0 in the first cross, 1, 2, 0 in the second and 7, 4, 0 in the third. Retail's second cross
+// needs its axis i read at 0 (under the normal's j), and its third needs the normal's i read above forward's j while
+// forward's j stays at or above the normal's k, so the normal's i and k reads cannot share a level there (for example
+// 2, 0, 0 with forward's j at 1): three levels to move, not one. Forms: the `normal` declaration between the two zero
+// stores 4 (same code), ahead of them with the stores exchanged 6, between the exchanged stores 6, ahead of the stores
+// chained width-first 6, ahead of them chained length-first 4 (same code). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

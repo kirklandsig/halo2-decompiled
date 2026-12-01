@@ -319,6 +319,13 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // products written `scale * (coordinate * boost)` 2 (same code). Diagnostics (dead probe locals at the function top,
 // restored at once): 1-5 of them 2 each, 6-7 3, 8-9 4, 10-16 537 (1996 B): the symbol count moves other things in
 // steps of two but never the entry pair (first difference +0xc in every one).
+// M3 lane 8 r257 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25, the fabs-at-each-use
+// form re-measured 2: only the two entry loads). Forms: each stick's angle, boost and two clamped products in one
+// file-local helper taking the raw pair's address and the axes (the scale literal inside it, the angle returned),
+// called for both sticks, as a forceinline on the at-each-use form 537 (1996 B: 1.0 still first, the scale and -1.0
+// then both held in registers), on the kept body 538, as a plain `inline` 797 (1772 B: called, not expanded); the
+// first stick's raw coordinates read once into named `short` locals for atan2 and the products 604 (1948 B) on
+// either body (the conversions are then shared and the products move ahead of the trig). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

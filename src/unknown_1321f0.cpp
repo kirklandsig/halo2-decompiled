@@ -1110,6 +1110,15 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // body `long entry = NONE;` moved to the top of the instance-loop body 91; the duplicate search's test written
 // `!found && k < list->count` 84 (first +0xf). Re-measured: entry declared ahead of the three call bools 11. Body
 // unchanged.
+// M3 lane 7 r248 (fast screen with 0x163c80, 0x163d20 and 0x133050, MATCH throughout; control 11, the late store plus the
+// named index rebuilt 70). Ledger re-taken on the late store: the zero-extended index 216 (loop head 4 units at w4 n8, call
+// block 2 at n7, search body 2 at w8 n6, less 12/4/8/32/8) against the centre 204 (call block 4 units at n7, plane test 6
+// at n5, less 8 and 20); the centre is ranked in the first cost pass and the index in the third, and every block's
+// candidates are retail's own registers and constants (the index stays in EDX from the loop head into the search in
+// retail, so its piece there is a scratch one and the centre was coloured first). Forms: the instance site through the
+// list's add() member with the named index 15 (first +0x144: only the cluster plane test's products flip, the rest the
+// named-index code), that on the late store 75; the search through the list's find() with the named index 123, on the
+// late store 114, with add() as well 114 (first +0x11 each).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
