@@ -2266,6 +2266,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // code each); the flags passed as a bare `0` through the converting constructor at the call itself 133 (the argument is
 // then built in its stack slot: a slot push, the slot's address in EDX and a store through it; the handle goes to EDX
 // and the close's copy is lost).
+// M3 lane 11 r186 (fast screen with 0x213800, 0x2138f0, 0x213760 and 0x2149c0, all MATCH; control 33): lane 9 r132's 5 form
+// rebuilt 5; on it the write count declared at the resized block's top 5 and the count compared as `0x800 ==
+// bytes_written` 5 (same code each). Allocator reading on the 5 form: the flags zero is a two-reference candidate alone in
+// the write block (priority 40) and takes EAX with no register scores; no other candidate is live in EAX there. On main:
+// the stored checksum through a reference-bound local alone 31 (two under the bar, match-only); the header read as `else
+// if (cache_file_header_read(index))` with `valid = true` alone 103 (932 B); the empty header declared at the top of the
+// size-mismatch block 33 (same code); the count zeroed at its declaration with no else arm 85 (as listed). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

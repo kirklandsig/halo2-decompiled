@@ -828,6 +828,13 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // the rigid body (or with retail's three registers picked) gives their registers but moves the incoming index from ECX
 // to EDX, where retail's index arrives in ECX and is copied to ESI (a parameter the first pass holds in a callee-saved
 // register). Body unchanged.
+// M3 lane 4 r279 (fast screen, caller 0x1d5bf0 in brackets; control 96 [0]). The one-read form (object index, absolute
+// index, rigid body, header array, byte type; case 0 through havok_object_get and the word-bit view) rebuilt 28 [0];
+// allocator ranks on it: absolute index 110, rigid body 94 (its entry-block cost 8 against 4 for the object index and
+// the table, each times 11 candidates), object index 73, table 53. On it: the rigid-body array as a named local, then
+// indexed, 96 [0]; both flag selections as ternaries 71 (260 B) [0]; case 0 through the header array at the object
+// index local 101 [0]; `result` declared ahead of the type 28 [0] (same code); the kind-7 route as one ternary return
+// 94 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

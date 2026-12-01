@@ -1002,6 +1002,19 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // the test negated 47; update's zero test written `!value` 47; update defined ahead of erase (erase declared first)
 // 47; the index local `long const` 47; the flag read once through a const pointer to the parameter 47. The product
 // is still shared.
+// M3 lane 5 r264 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the update written out
+// here with the dead copy stored after the lookup 49 (product shared); the index local's address taken and read through
+// a pointer for both lookups, no volatile, 59 (176 B: the address folds at once, the store goes, the product stays
+// shared); no dead copy at all 59 (176 B, product shared, so the volatile copy does not decide the CSE); the keep arm
+// tested `!actor->value084` 47 (same code); the erase step given the update's actor pointer 175 (67 B, the update stops
+// inlining; 0x274f30 373). Reading: retail's 0x274f30 reloads g_4f55f0 at each lookup and shares the product, while
+// here g_4f55f0 is hoisted into EDI for the loop and the product is recomputed from the shared mask; retail's
+// 0x12ce00 shows the same missed CSE (the block index masked twice) in a loop whose pool globals are hoisted. Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x274f30 and 0x2a55a0; control 47): the erase helper's swarm handle named
+// once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
+// helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
+// 47s the same code). Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {

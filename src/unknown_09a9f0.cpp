@@ -1226,6 +1226,27 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // the top of the NONE block 77; this body with it in the unflagged arm 8; R with the header test through a
 // const-qualified header view of the pool data 77 (all the same code: the assumption adds no block boundary ahead of
 // the merge). Body unchanged.
+// M3 lane 2 r169 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). A file-local
+// inline holding the header flag test and the clearing store, returning whether the object can be used (early returns
+// or one result variable, `inline` or `__forceinline`): with every read through the entity's field 82 (157 B) each, with
+// the local index 75 (160 B) each; that inline also holding the NONE test 75 (160 B) (all threaded before the lookups
+// are merged, as the flag forms were); a void inline that only clears the field of a flagged object, with the valid
+// block under a retest of the field 35 (176 B: the reload and `cmp ecx, -1` stay, the object read is retail's). The
+// local cleared in the flagged arm and ONE field store at the join, ahead of a retest of the local (`if (flagged)
+// object_index = NONE; entity->object_index = object_index; if (object_index != NONE) { ... }`, the creation result
+// stored first as now) 38 at 176 B: everything from the object read to the end is retail's (data pointer reloaded
+// through the kept table pointer, index masked again from EAX, e and f read from the stack, no EBP home), and what
+// differs is the join itself, which is not threaded (`je; or eax, -1; cmp eax, -1; mov [edi + 8], eax; je`, where
+// retail jumps straight to the clearing block); that with the object read through `(word)` 68, through the field 38;
+// the same join with the retest on the field 38; without the first store (one store at the join only) 68 (f takes
+// EBP); the flagged arm clearing local and field, the other arm storing the local, then the retest of the local 42;
+// the flagged arm storing NONE and reading the local back from the field ahead of the retest 75 (160 B, threaded
+// early); the join store as a conditional expression (`flagged ? NONE : object_index`) with a retest of the field
+// 45; a named `deleted` bool, the clear under it and the valid block under `!deleted` 72; the flag test positive
+// with the clearing arm first and no second store, re-measured 75 (160 B: a store in the sibling arm written first
+// does not end the data pointer's reach). Reading: a store at a join gives retail's object read without any second
+// store on the valid path, but this build threads a retest only when the join holds nothing else (and then merges
+// the lookups), so the form that joins, stores and is then threaded was not found.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

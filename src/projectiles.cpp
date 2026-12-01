@@ -1332,6 +1332,32 @@ real function_30bf0(vector3f *v);
 // named pointer to the gravity globals (at the product or first of all) 216, with the clamp 215 (same code: the
 // pointer stays a scratch temporary). A forced-ranking search on the 202 form (60 decisions): the search's best 202,
 // so more than three decisions remain.
+// M3 lane 12 r206 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
+// registers masked). Reading: retail holds the physics-globals pointer in EDX through the entry block as a value the
+// allocator colours in its first pass, so the forced speed and time scale pointers find no register at entry and
+// are loaded at their tests (EAX), the result flag takes BL, and the forced arm can be the plain fall-through arm
+// with the parameter still on the stack; here that pointer is a scratch temporary coloured last, so the forced
+// pointer takes EDX from entry. Diagnostic: two real reads through a named pointer in the entry block give retail's
+// EDX and the late loads (262 at 990 B with its extra add, every caller kept; with the plain forced arm first 256 at
+// 988 B, 34 masked, every caller kept, where the same arm without it loses all six). What makes the pointer such a
+// value: a named pointer with two uses even when the two reads fold into one (a dead second read is dropped first and
+// changes nothing, 202/216 on the forms below; the getter called twice leaves it a temporary). Forms (parts: C = the
+// `if (0.0f > gravity) gravity = 0.0f;` statement, D = `(2.0f * a)` at both divisions, P = path distance after the
+// vertical speed, F = the forced arm first and plain): the max written out with the global read twice 217 (callers
+// lost: the scale moves to an XMM argument), + D P 208 (callers lost); with the getter twice 256 (985 B), + D P 257;
+// the max through a named pointer 265 (995 B: the pointer in EDX but the floor is not threaded), + D P 265; as
+// `x < 0 ? 0 : x` + D P 265, as `x > 0 ? x : 0` + D P 265; as an if/else statement 274 (997 B, callers lost), + D P 276,
+// ahead of the delta.k line + D P 265; named pointer with the first test on the product again 256 (985 B), + D P 256;
+// C tested on the product again + D P 254 (987 B), without D P 256 (990 B); C with the gate on the product + D P 252
+// (983 B), with both + D P 254 (988 B); the getter with C tested on the product + D P 256, in the gate + D P 252; the
+// first test as an outer `if` with the gravity inside + D P 239 (callers lost), with the gravity ahead + D P 256, as
+// an early return of the linear call + D P 252 (975 B, callers lost); member accessors on a derived view + C D P F
+// 231 each (callers lost); a reference to the pointed-to object + C D P F 231 (callers lost). LEAD 194 at 983 B, every
+// caller kept (held as a patch; match-only parts: a named pointer read through a const reference, C, D and F):
+// 88 rows off with stack offsets masked, 37 with registers masked; with P as well 196 (33 masked); without F 204 (985
+// B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
+// F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
+// discriminant base), delta.j's register and the time clamp's memory form.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -2857,6 +2883,13 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // probe vector, 27 (statement order only); the one-pass probe loop as a plain block 332 (2129 B: retail keeps the
 // loop); its counter as `long` 290; the damage target as an if/else 29 and the probe through vector3f_scale 29 (same
 // code each). Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 14 r174 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters give 12, 0xf8eb0 1017 at 4683 B).
+// Rank reading on the 2 form (the three store orders, the centre scaled through vector3f_scale, the add's inputs as
+// (child, centre)): the add operands sort by symbol number, x centre 0x22c over child 0x22b (retail's), y child 0x231
+// over centre 0x230 (retail loads the centre first), z child 0x235 over centre 0x234 (retail's). On that 2 form: the
+// centre declared bare in the outer block and assigned 2; the centre and the child both typed vector3f with no casts 2;
+// the child position declared beside the centre ahead of the loop 2; the parent index and prior position through the
+// projectile's typed fields 2; the definition's +0xe4/+0xe6 words as typed fields 2 (0xf8eb0 1017 throughout).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -3120,7 +3153,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 void __stdcall function_1ca9f0(long object_index, long unknown);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
 bool function_b9d20(long object_index);
@@ -3613,7 +3646,7 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 
 real function_11ce20(vector3f const *a, vector3f const *b);
 real function_1201a0(vector3f *v, vector3f const *fallback);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 struct s_globals_element;
 s_globals_element *function_188690(c_type_47f957 index);
 void function_184060(long unknown3c, long unknown59, s_type_1e6529 *data, long unknown50);
@@ -4042,7 +4075,7 @@ no_effects:
 	}
 
 	if (response->angular_noise > 0.0f)
-		random_vector_in_cone(&g_4e7408->unknown0, velocity, velocity, 0.0f, response->angular_noise);
+		random_vector_in_cone(&g_4e7408->unknown0, velocity, 0.0f, response->angular_noise, velocity);
 	if (response->velocity_noise != 0.0f)
 	{
 		real length = function_30bf0(velocity);

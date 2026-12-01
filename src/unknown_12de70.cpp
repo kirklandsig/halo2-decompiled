@@ -901,6 +901,10 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the block local kept for the test with the record read for the release MATCH (same code); the record read named in a
 // group local inside the arm MATCH (same code); the record read at both the test and the release 30 (267 B, two loads);
 // the record read at the test with a plain read for the release 38 (268 B).
+// M3 lane 16 r207 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the tail's pointer formed offset
+// first (`pointer_offset + (byte *)block`) 27, as `&((byte *)block)[pointer_offset]` 27 (same code each); the loop's
+// release address named at the top of the loop body ahead of the count's store 90 (271 B: the address is held across
+// the busy calls); re-measured: a group local inside the tail's arm 27, a physical block local inside the release arm 27.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

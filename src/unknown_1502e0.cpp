@@ -1403,6 +1403,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // load merged late into `movzx edx, di` where retail has `mov edx, edi; and edx, 0xffff`; 0x151aa0 64, 0x152bf0 41); the
 // player getter indexing by `(word)player_index` 16 (140 B); the player declared bare and assigned after the result 27
 // (137 B); the reload as `(&tail_player_get(player_index)->unit_index)[0]` 5 (same code).
+// M3 lane 16 r207 (fast screen with 0x152bf0, MATCH; control 5): the lookup's index read through a 32-bit bit-field
+// view of the field 17 (merged early: the plain-read code); the hand set by an if/else on `primary`, with the plain
+// lookup 17 and with the getter reload 5 (same code each); on the getter-reload form the hand typed `byte` 42 (141 B),
+// `short` 35 (139 B), `dword const` 5 (same code). No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1867,6 +1871,12 @@ void function_150820(dword *bits, bool local_only)
 // (folded: the same ledger). Forms: the weapon read written at both uses with no weapon local 43; the three admission
 // tests as nested ifs 43; the result declared ahead of the player 43; an early return on a missing unit 80 (199 B); the
 // modes array declared with the hand 43 (the 43s are all the same code).
+// M3 lane 14 r174 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x14f820 and the callees; control 43). Ledger: the
+// hand 46 (its definition block +36 at nine candidates) over the player 27 (entry +32, the two late reads +12, less 17
+// across the four blocks between), so the hand takes ESI. The cd4e0 arm as an else block holding `if (...) result =
+// true;` 47; the hand computed right after the player, ahead of the result, 62 (202 B); the slot and weapon index
+// declared bare at the block top 43; the unit held as the generic object with the casts at its two reads 43; the hand
+// declared with the result and assigned in the block 43.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {
