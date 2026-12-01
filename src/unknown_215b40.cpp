@@ -182,7 +182,6 @@ word *function_215b50(long file_index, word *name)
 struct s_player_profile;
 void function_1a0750(s_player_profile *profile);
 const word *saved_game_storage_get_default_profile_name(long language);
-long g_55c280;
 
 // @retail 0x216760
 void function_216760(void)
@@ -228,8 +227,7 @@ void __stdcall function_217080(s_game_variant const *variant)
 	}
 }
 
-typedef bool (__stdcall *t_location_compare)(long, long, void const *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_location_compare compare, void const *context);
+#include "array_sort.h"
 bool function_1249f0(long memory_unit, char *drive_letter);
 
 // @retail 0x2163d0
@@ -441,7 +439,8 @@ void __stdcall function_215900(long controller, long type, word *capacity, long 
 						(1 << 21) | ((generation & 0x1ff) << 22);
 				}
 			}
-			sort_4byte(&cached_count, indices, count, function_2163d0, NULL);
+			c_array_sorter sorter;
+			sorter.sort_4byte(indices, count, function_2163d0, NULL);
 		}
 	}
 	else
@@ -635,7 +634,6 @@ void function_212f40(long preset, s_game_variant *variant)
 
 #include <xtl.h>
 
-extern bool g_55c14c;
 void function_125d60(void);
 void function_120d50(bool volatile *done, bool idle);
 
@@ -719,7 +717,6 @@ void __stdcall function_215e60(long file_index)
 
 #include "files.h"
 
-extern long g_55c154;
 long function_217590(long memory_unit);
 bool function_216d70(const char *directory, char *path, long type);
 s_type_acf665 *file_ref_create(s_type_acf665 *file, bool replace, const char *name);

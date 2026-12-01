@@ -41,7 +41,7 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
 void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
@@ -72,7 +72,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // of the registers retail uses because 0x1ec690 is still a stub in the file this lane may not edit, and the arms and
 // the rate load are unchanged.
 // MiniMax G (11-20): no new form, no lower score (319): the aligned 0x94 frame still agrees and the first argument still arrives in eax as retail has it, but the output and the input take the other two of the registers retail uses because 0x1ec690 is still a stub; the rest of the body is unchanged.
-// score 319 (was 319): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
+// score 319 (was 319; r239 unchanged): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
 // still a stub, takes its input in EDI in retail) and never gives the state a register; it lays the non-compound and
 // capsule arms after the epilogue, calls 0x1c4a80 where ours expands it, loads the rate once and tests the 0x20 flag by
 // shift. Round 191's line at the end of this note has the latest forms.
@@ -435,6 +435,79 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // the contact call and the object-index read 319 (same code); diagnostics on the 0x1ec690 stub (its only live caller is
 // this function): parameters as (state, output, input) 318, that `__stdcall` 316 (the EBX/EDI trade stays). Still
 // BLOCKED-BY 0x1ec690 and 0xb7430.
+// M3 lane 16 r180 (H2M_FAST; control 319, aligned 320, register-masked 247; still BLOCKED-BY 0x1ec690): the 0x20-flag block
+// behind an early `return` when the flag is clear 319 (same code); the countdown test as `if (state[1])` 320; the object
+// index read ahead of the flag test 319 (masked 251); the capsule chain reading the shape from the input at each use 342
+// (1200 B); the case-6 countdown declared ahead of the tick value 319 (same code). Re-measured: the compound test as an
+// if/else setting the match flag, compound arm first, 388 (1212 B, aligned 268, masked 135). Body unchanged.
+// M3 lane 5 r239 (H2M_FAST with 0xb77d0, 0x1c4b00, 0x1c4a80, 0x1ed340 and 0x2901e0; control 319, all MATCH). Reading:
+// retail calls the capsule's base destructor 0xdc370 out of line in both capsule arms (`lea ecx, [esp + 0x30]; call`),
+// as 0xa9f70 does; ours expands it in the forced-inline capsule helper. Diagnostic, restored at once: 0xdc370 (a
+// contributor's) compiled without link-time code generation beside the capsule constructor 0x2de0a0 303 at retail's
+// 1164 B (0xa9f70 172 -> 188, then calling 0xdc370 through ECX as retail does), so retail's 0xdc370 sits outside it (a
+// placement and flags lead for its owner); with the 0x1ec690 stub `__stdcall` as well 301; with the 0x1ec690 draft
+// enabled 334 (its usual losses). The capsule arm written at its only call site with the one-caller helper dropped 307
+// at retail's 1164 B (each arm then calls the capsule destructor, retail's shape), but the plain check loses matched
+// 0xb77d0 (49), 0x1c4b00 (133), 0x1ed340 (45) and 0x2901e0 (29): 0x1c4b00's linear argument leaves EBX because the
+// flag block then gives the velocity ESI (the same four the 0x1ec690 draft loses). On that form: the flag set after a
+// block holding the capsule 319 (1148 B); the object index read from the parameter 307 (same code); the arm reading
+// the shape from the input 312 (1172 B), every shape test reading it 344 (1192 B); the capsule placement-constructed
+// and never destroyed (diagnostic) 325 with the same four losses; with the 0xdc370 diagnostic 307 (losses unchanged).
+// Body unchanged; BLOCKED-BY 0x1ec690 and 0xdc370's placement.
+// M3 lane 8 r235 (H2M_FAST with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0 and 0x1c4a80, all MATCH; control 319). Why the
+// 0x1ec690 draft loses four matches (diagnostics on the draft, restored): with it on, this body's tail holds the object
+// index in EBX and the velocity address in ESI at the 0xb7740 / 0x1c4b00 calls (main and retail the other way), and
+// 0x1c4b00's linear register argument follows that caller. The draft without its sphere-selection block keeps all four
+// (this body 348: move pointer in retail's EBX, but the input in EAX and the state still in ESI); the block reduced to
+// a loop computing the clamped radius from a hoisted margin still loses them, the loop with only the subtraction or only
+// the clamp keeps them, an empty real body keeps them (305 at 1164 B). Forms: the component through the pool data bound
+// to a const reference (data loaded before the mask, as retail) 318; on it the input's shape field bound to a
+// `c_z_shape_view *const &` 326 (1188 B), the body's current shape so bound 319, both 331 (1192 B), the tail's object
+// index read through the physics parameter 318, the countdown byte bound to a `byte &` 318.
+// M3 lane 1 r167 (h2m fast with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0 and 0x1c4a80, all MATCH; control 319, aligned
+// 214/202, registers masked 131/119). Retail's case 3 pushes only the output and the state and passes the input in
+// EDI, so the input's EDI and the output's EBX follow that callee's register argument, which the stub cannot give
+// (still BLOCKED-BY 0x1ec690). Forms: the three byte views declared `*const` 319 (same code); the mode switch's
+// default as `break` 343 (1180 B, a range check returns); the tail's object index read at the top 369 (1180 B); the
+// shape match as a bool set by a second test 331 (1184 B); the input's flags word through a named pointer 319 (same
+// code). Body unchanged.
+// M3 lane 11 r168 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0 and 0x1c4a80, all MATCH each run; control
+// 319 at 1176 B, aligned 321; body unchanged). Reading: the allocator ranks the move pointer first (175 against the
+// input's 93) and it takes EDI because EBX carries a large penalty over its range; retail's case-3 callee takes the
+// input in EDI, which is what would turn that choice, so still BLOCKED-BY 0x1ec690. Diagnostic (a forced register
+// choice, not source): the move pointer alone moved to EBX gives 296 with the first difference at +0x8f, so 296 of
+// the count is layout, the expanded 0x1c4a80 and capsule destructor and the hand-written 0xb77d0 / 0xb7430 bodies.
+// Forms: the velocity as a pointer local set at the top and used for the two calls, the test and the products 319
+// (same code: this build already reloads that address from its slot into EBX for 0x1c4b00, as retail does); with a
+// null pointer local for the angular argument (diagnostic) 319 (same code); the pointer local with the rate named
+// once and the products as rate * i, j * rate, k * rate 320; the j and k components read into named locals ahead of
+// the products 319 (same code); the pointer local, the named rate and the object index read again for the position
+// move 325 (1180 B); the named rate and the second index read alone 325.
+// M3 lane 1 r174 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0 and 0x1c4a80, all MATCH each run; control 319
+// at 1176 B). Retail reads the shape pointer from the input again in each out-of-line type arm and keeps the state in no
+// register (loaded into EAX at the switch and in case 6); still BLOCKED-BY 0x1ec690 (input in EDI). Forms: the velocity
+// reference bound ahead of the first store 331; the countdown as `if (state[1]) state[1]--;` 320; the +0x64 vector
+// copied from the velocity just cleared 345 (1168 B); the mode payload `state + 0x10` named once for the five calls 317
+// (retail's 1164 B, but the add is hoisted ahead of the jump table where retail adds in each case); the velocity
+// reference bound only in the flag block 325 (1180 B). Body unchanged.
+// M3 lane 3 r317 (H2M_FAST with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0 and 0x1c4a80, all MATCH; control 319 at 1176 B).
+// Forms: the mode read into a byte local for the switch 319, the shape local declared `*const` 319, the shape match
+// tested directly with no bool 319, the countdown as `state[1] = state[1] - 1` 319 (the same code each); the capsule
+// helper as plain `static inline` 530 (968 B: it then stays out of line and the entry changes). Still BLOCKED-BY
+// 0x1ec690 (its stub's convention) and the placement of 0xdc370. Body unchanged.
+// M3 lane 8 r246 (fast screen with 0x1ec690, 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0xfa100, 0x1c4a80 and 0xb7740).
+// Earlier rounds measured the 0x1ec690 draft only against this body; this round tried caller forms on top of it. With
+// the draft on and its stub removed: this body 349 (the move pointer in retail's EBX; the input in EAX up to the mode
+// calls and EDI after them, the state in ESI, where retail holds the input in EDI from the entry and the state in no
+// saved register) with 0xb77d0 49, 0x1c4b00 133, 0x1ed340 45 and 0x2901e0 29 no longer matching. A 32-point grid on
+// it (the velocity as a pointer local with a reference bound in the flag block; the object index read again for the
+// position move; the rate named with the products as rate * i, j * rate, k * rate; the shape match as an if/else on
+// the compound result; the 0x20 flag in shift form): 349 to 384, and the same four stay unmatched at the same counts
+// in all 32, so those losses come from the draft's own body (round 235 traced them to its sphere-selection block),
+// not from this caller's tail. Retail's tail, for the round that has the callee: the flag is tested in shift form,
+// the velocity address is reloaded from its slot into EBX and tested against NULL, the rate is loaded once, the
+// object index is read from the state a second time for the position move, and the flag block sits straight after
+// the shape match with the other shape arms out of line. Body unchanged; BLOCKED-BY 0x1ec690.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

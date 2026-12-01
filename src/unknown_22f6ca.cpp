@@ -313,6 +313,133 @@ void function_22fba9(c_class_1473c9 *screen)
 // (`if (!pane) return;`, and as `pane == NULL`) 23/23; the screen parameter declared `*const` 23; the model's animation
 // type named inside its animating block 23; the model's `(short)i` named at the top of its `if (model)` block 23 (all five
 // the same code: the swapped text/model zero stores and the model loop's EAX copy of the screen stay).
+// M3 lane 6 r226 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text loop as a guarded do loop
+// 23, the text and model loops both so 23; new trivial inline count accessors in the model loop's test, the text loop's
+// test, both 23/23/23 (all five the same code).
+// M3 lane 7 r213 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca, all MATCH; control 23; screened on a multi-object
+// LTCG harness that reproduces this function exactly): 200 combinations of the counter scheme, early return, the
+// `(short)` cast and nested or split guards in every loop give three codes only: main's; `long i = 0;` above the pane
+// lookup (text reset retail's `and`, the zero rises above the call, the model loop keeps `and` and the screen copy) 25;
+// a bare counter with `for (i = 0;` everywhere (every reset a `mov` from EBX). Forms: `long i;` in the pane block with
+// `for (i = 0;` in every loop 66; `long i = 0;` in the pane block after the animating test 66; the model loop as `if
+// (!model) continue;` 23; the model declared apart from its assignment 23; the model call or the type read through an
+// explicit cast to the base type, both, or a qualified member: same code on the harness (the `mov eax, esi` copy stays).
+// M3 lane 2 r137 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): on `long i = 0;` above the pane
+// lookup (25): the model call and read through a base-typed local in the loop body 25; the model's null test as `if
+// (!model) continue;` 25; the text tests nested 25; those two together 25; the base-typed local with the nested text
+// tests 25 (all the 25 form's code). Retail has `and [frame slot], reg` in only four functions; in the matched ones it is
+// a constant zero stored after a memset or compare left a zero register, so retail's text reset is a folded constant
+// and its model reset a copy of the counter's register.
+// M3 lane 14 r144 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca, all MATCH; control 23): the shared counter declared and
+// zeroed at the pane block's top, ahead of the animating call 66; the model loop's test as `pane->model_count > i` 23 (same
+// code); the text loop's test so 25, both 25; `long i = 0;` above the pane lookup with the model test swapped 25 (first
+// +0xb). The matched sibling 0x22facd keeps a `mov ecx, esi` copy in its model loop, so the direct `[esi + 0x34]` read is
+// particular to this loop.
+// M3 lane 1 r157 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca, all MATCH each time; control 23). The screen's
+// animation type read through a file-local inline accessor returning it as a one-long aggregate by value (the form that
+// matched 0x151b80; such a copy is not merged with a plain read): in the model loop only 23, in the text loop only 23, in
+// all five loops 23, in the text and model loops 23 (all four the same code as main); in the first four loops with the
+// model loop plain 26 (417 B: the model takes ESI and the screen is reloaded from its home, as in the bitmap loop); in
+// the bitmap loop only 160 (429 B, the shared zero moves to ESI); in the block-24 loop only 37 (415 B); in the block-18
+// loop only 26 (417 B, the 26 code); in the first three loops 26. On `long i = 0;` above the pane lookup (25): plain 25
+// re-measured, the accessor in the model loop 25, in the text loop 25 (same code each). The model loop's EAX copy and
+// its `and` reset stay in every form whose model loop keeps the model in EDI.
+// M3 lane 13 r145 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): one, two or three redundant
+// parenthesis pairs around the model call's definition argument 23/23/23, around the text call's 23/23/23 (no phase
+// effect on this integer code); 0x22fa5b returning the concrete model type, the model local typed so, 23; the text
+// helper's index typed `short` with `(short)i` at the call 23 (same code); the pane declared in the `if` condition with
+// `long i = 0;` above it 25 (the 25 form's code), with `long i = 0;` at the block's top 66. Diagnostic: the text loop
+// without its flag test 46 (411 B; its reset stays `mov`, so the flag test does not set it).
+// M3 lane 12 r179 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text loop's counter read through a
+// `long &index = i;` bound in its body 23; the text and model loops both so 23 (both the same code); `long i = 0;` above
+// the pane lookup with the text loop through that reference 25 (the 25 form's code); the block-18 inner counter declared
+// `long j = 0;` 23 (same code); the pane test as an early `if (!pane) return;` with `long i = 0;` declared after it 66 (every
+// reset then a `mov` from the one zero register).
+// M3 lane 13 r150 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the model count read once into a
+// `long` local for the model loop's test 156 (424 B), the text count so 62 (421 B), both 163 (429 B); the model array bound
+// to a `s_model_block *const &` ahead of its loop 23, the text array so 23 (both the same code). All callees are matched.
+// M3 lane 15 r140 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text loop's NULL test as
+// `if (!text) continue;` then the animation test 23; its animation test outside the NULL test 26; the model loop's start
+// and store in one `model && animating` arm with an `else if (model)` store 23; `s_screen_pane *const pane` 23; explicit
+// `!= NULL` / `!= false` tests in the text and model loops 23 (the 23s the same code). Reading: matched /O1 0x2b3e4d's
+// `and [slot], eax` is a plain `field = 0;` store to a memory local after a `repe cmpsd` left EAX zero, so retail's text
+// reset is a constant-zero store given the zero register late, its model reset a store of the counter's zero register.
+// M3 lane 6 r246 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator reading: every loop's
+// offset reset, counter zero, null test and flag test refers to one function-wide zero constant. In the last pass the
+// bitmap, block-24, block-18 and text resets are register pieces of it (`mov [slot], reg`) and the model reset is its
+// last use, a scratch zero (`and [slot], 0`, given EBX afterwards); retail has the text reset as the last use and the
+// model reset as a piece. A forced-ranking search: the text reset forced to last use 22 (text `and`); the zero's range
+// cut at the text loop's guard compare in its first split walk 21 (both resets retail's; only the model loop's EAX copy
+// of the screen is left). That walk visits blocks breadth first with one shrinking set of free registers, and EBX is
+// still free at the text guard in ours, so retail uses EBX up somewhere earlier in that walk. Forms, with that walk
+// read: the text loop under `if (pane->text_count > 0)` 58 (418 B), the block-18 element read at each use 61 (417 B),
+// `long i = 0;` above the pane lookup 25 (all three leave EBX free at the text guard); the text test written
+// `pane->text_count > i` 25; diagnostic, a trailing loop over the list count after the model loop 53 (431 B, the
+// model reset still the last use); a redundant `if (0 < pane->block_18_count)` around the block-18 loop 25, `if (0 <
+// pane->block_24_count)` around the block-24 loop 25 (the walk unchanged: EBX still free at the text guard).
+// Roasted-Codes (#1508 comment, 2026-11-26; fast reduced-image scores): `long i = 0;` above the pane lookup plus the model
+// loop as a guarded do/while over an explicit zero-initialised byte offset 24 (416 B); both resets are retail's (text `and`,
+// model `mov`) and the earlier loops keep retail's registers; left are the `xor ebx, ebx` ahead of the pane call and the
+// model loop's `mov eax, esi`. Without the byte offset 25 (model reset back to `and`); with the zero after the lookup 69 (418 B).
+// M3 lane 7 r232 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator reading: in the model loop
+// the screen parameter is one function-wide value with no register (its loop uses are the call's ESI load and the push
+// base); the push's base is a scratch copy of ESI, where retail's push reads ESI itself. Forms: `bool const animating` 23;
+// the model definition as `pane->models + i` 23; the text definition as `pane->texts + i` 23; the model loop's flag test
+// as `animating == true` 24; the model's type read as `(*screen).animation.type` 23; the type named right after the
+// model call (re-measured) 23.
+// M3 lane 12 r194 (h2m fast with 0x22fa5b/0x22facd/0x22f9bf/0x22fa7d, all MATCH; control 23): the model helper's parent
+// parameter typed as the screen (its only callers pass screens; 0x22fa5b and 0x22facd stay matched) 23; the text local
+// typed as its helper's own return type 23; the block-24 and block-18 locals typed as their helpers' return types 23;
+// one widget local declared at the pane block's top and reused by all five loops 23; the block-18 inner counter declared
+// at the pane block's top 23 (all five the same code).
+// M3 lane 15 r155 (h2m fast with the file's 10 matched functions; control 23): a forced-ranking search (priority, pick,
+// cut and flag decisions, 120 of them) finds no match; the best is a forced split of the zero constant ahead of one use,
+// 21. Tried: both definitions as pointer plus index 23 (same code); the screen's animation type read once into a named
+// local for all five starts 134 (410 B); `long i = 0;` above the pane lookup with pointer-plus-index definitions 25; the
+// block-18 element as `pane->blocks_18 + i` 23 (same code); every later loop's reset as `i = 0;` ahead of `for (;`,
+// all four together, 23 (same code).
+// M3 lane 15 r156 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator reading: the model
+// loop's screen pieces are never coloured, so the push base is a scratch copy of the call's ESI argument. Forms: `long i =
+// 0;` above the pane lookup with the model's value0a store ahead of its start 13 (414 B); the store ahead with the model
+// test written `pane->model_count > i` 13; the model loop on its own counter with the store ahead 11 (414 B: the store then
+// sits before the start where retail stores after the call, so this family cannot match); `bool animating;` declared
+// bare at function scope and assigned in the pane block 23 (same code); that with `long i = 0;` and the flag above the
+// pane lookup 25. Body unchanged.
+// M3 lane 4 r272 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Reading: the model loop's push base is
+// a memory operand given the first dead register on a per-block cursor walked backward (EAX, the model being in EDI), and
+// the later forwarding makes it the `mov eax, esi` copy; the text loop's push finds EAX live and takes ECX in both builds.
+// Forms: the block-18 element pointer declared once ahead of its loop 23; the block-18 inner counter zeroed at its
+// declaration 23 (both the same code); the flag as `function_22f0ff(...) != false` 141 (419 B).
+// M3 lane 2 r164 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator view: every block weighs
+// 1 here, and the screen's model-loop pieces stay uncoloured (weighted cost <= 0); matched 0x22facd keeps the copy (`mov
+// ecx, esi`) in its model loop, where the model stays in EAX. Forms: the text loop's null test as `if (!text) continue;`
+// 23; the model loop's as `if (!model) continue;` 23; that with `long i = 0;` above the pane lookup 25; both loops with
+// `continue` 23; the text and model loops each on their own for-scoped counter, both at once, 23 (the 23s the same code).
+// All restored.
+// M3 lane 14 r169 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text count read once into a
+// `long text_count` ahead of its loop 62 (421 B); the model count so 156 (424 B); both 163 (429 B); on `long i = 0;` above
+// the pane lookup (25) the model count local 42 (422 B), both count locals 71 (427 B). All restored.
+// M3 lane 15 r161 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): redundant count guards (no code of
+// their own) around the model loop 70 (419 B), around the bitmap loop 23 (same code), around both 70 (419 B), around the
+// block-18 inner loop 91 (421 B); the model guard with `long i = 0;` above the pane lookup 25 (the 25 form's code). A
+// forced-ranking search of 40 decisions found nothing below 23. Restored.
+// M3 lane 12 r204 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the bitmap loop's null test as
+// `if (!bitmap) continue;` 23; the block-24 loop's so 23; the block-18 inner loop's so 23; all three together 23; the
+// block-18 element bound as an `s_widget_block_18 &` passed by address 23 (all five the same code). All restored.
+// M3 lane 8 r254 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the flag as `byte` 23 (same code), as
+// `long` 140 (419 B); the counter's `long i = 0;` moved into the pane block after the flag 66, ahead of the flag 66; the
+// byte flag with the model loop's test written `animating == true` 24. Body unchanged.
+// M3 lane 1 r187 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text result declared in its
+// `if` condition with the flag test nested 23; that with the model result declared in its condition too 23; an explicit
+// `return;` closing the body 23; the model's start reading `(*screen).animation.type` 23; the block-18 loop's counter
+// reset as `i = 0;` ahead of `for (; ...)` 23 (all five the same code). A forced-ranking search (40 builds: pane, model
+// and text ranks and picks, cuts, flags) found nothing below 23: the swapped resets are peephole forms, not colouring.
+// Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): an empty `do {} while (false);`
+// join marker after each of the body's 35 statements and closing braces, one at a time, 23 each (same code); the marker
+// as an else arm of the model's null test 23, of the model's flag test 23, of the text test 23 (same code), of the pane
+// test 30; the text and model elements through a file-local inline element accessor (a template, by index) 32 (413 B: it
+// stays out of line under /O1). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

@@ -441,6 +441,115 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // change it) 409 (1370 B); `bool local_2 = false;` declared ahead of the search 399 (1372 B); the pacing test as
 // `!(local_17 > 0.0f && 1.0f / local_22 > local_17)` 356 (same count); local_5's NONE declared beside local_18 403
 // (1376 B). Re-measured: the snapshot and reset through the 64-bit view 429 (1330 B). Body unchanged.
+// M3 lane 4 r253 (h2m fast with 0x75910, 0x76520, 0x765c0 and 0x77940, all MATCH each run; control 356 at 1374 B;
+// aligned = difflib count of unmatched instructions with addresses, registers and stack offsets masked [mnemonic only],
+// control 98 [57]): snapshot and reset through the 64-bit view with the zero-rate exit as `return local_2;` 393 (1354 B)
+// [99, 49]; the has-host result started false and set in the call's arm (retail stores the zero at entry and the 1 in the
+// arm, match-only flag form) 402 (1376 B) [101, 58]; the three together 355 (1372 B, frame 0x30 for retail's 0x34) [82,
+// 46]; on that, the second threshold as `if (local_6 < 48) goto done;` 401 (1373 B) [86, 51], the first as `if (!(local_23
+// >= local_13)) goto done;` 360 (1369 B) [80, 46]. Reading: retail's done block (`mov al, [esp + 0x48]` and the first
+// epilogue) sits after the capacity arm with the zero-rate test falling into it, so the zero-rate exit is a goto there,
+// and retail's local_2 is never stored by the first threshold (setge/test straight into the jump). Body unchanged.
+// M3 lane 5 r240 (H2M_FAST with 0x75910, 0x76520, 0x765c0 and 0x77940, all MATCH each run; control 356): the window
+// query's result read through a `bool const &` at both tests 409 (1378 B); the channel pointer declared `const` 356 (same
+// code); the send test written `!local_8 && (callback || window)` 419 (1356 B); the connection pointer bound by a const
+// reference 409 (1378 B). Diagnostic, reverted at once: the owner query's result cast to a byte at its test 355 (only
+// the `test al, al` row: retail truncates the 32-bit result there). Body unchanged.
+// M3 lane 6 r239 (fast with 0x75910/0x76520/0x765c0/0x77940, all MATCH; control 356, aligned 195): the payload floor nested
+// under one sign test with local_16 beside local_7 405 (1369 B), with the zero-rate exit as `return local_2;` 404 (1355 B),
+// with both 405; lane 4 r253's three pieces re-measured 356 (1372 B), with the nested floor 350 at 1369 B (aligned 177:
+// `this` EDI, zero EBX and the index EBP as retail, frame 0x30 for 0x34; a lead, it needs the match-only flag form), with
+// local_16 moved too 368; that 350 form with every channel field read through `channels[local_0]` 417 (1381 B). Body unchanged.
+// Counter record or separate words 411/411, explicit signed-high and unsigned-low comparison 415/415,
+// arithmetic composition 436, elapsed low shared with reset 410, with record 411, with explicit comparison
+// 415. Explicit comparison with early budget sentinels, output flag, both, or both plus host flag
+// 444/399/439/434. NOT kept: the 0x34 frame and retail length return on the split-comparison forms, but the
+// best at that extent is 399 and the NONE and zero homes still differ.
+// M3 lane 14 r152 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940 and, where said, 0x89030, all MATCH each run; control 356;
+// aligned = rows of a sequence alignment with stack offsets masked, control 203; a per-register comparison of retail's
+// value ranges with ours: 34 of 118 placed differently). Lane 6 r239's lead rebuilt on today's body (the has-host flag
+// started false and set in the call's arm, snapshot and reset through the 64-bit view, the zero-rate exit as `return
+// local_2;`, the payload floor nested under one sign test) 349 at 1369 B, aligned 142, 24 of 125 ranges placed
+// differently (`this` EDI, zero EBX and the index EBP as retail; left: EAX/ECX swapped from +0x1e, NONE not held in
+// ESI, two EBP ranges, every stack cell 4 lower with the frame at 0x30). On that lead: the two NONE locals ahead of the
+// search 335 (1370 B, aligned 141); those and local_7 ahead 355 (1369 B, aligned 147); every channel field through
+// `channels[local_0]` with no pointer local 417 (1381 B), with the NONE locals ahead 433, with local_7 too 423. New
+// evidence for the two budget picks (retail tests BL twice in a row, `test bl, bl` ahead of each pick, where ours
+// folds the two picks into one test): with the second pick's condition read from the channel's field instead of
+// local_15 (`local_5 = local_4->field_48c ? ... : ...`, 0x89030 in the image: the getter is known not to write, so the
+// re-read shares BL) the pick rows are retail's row for row; on the lead 354 (1378 B, aligned 140), on the 335 form
+// 414 (1380 B, aligned 140), on this body 438 (1388 B, aligned 191, either pick; the listed flag-at-each-pick count).
+// A lead only: a second read of a field a local already holds is match-only. Read from the same alignment: retail's
+// first threshold is `setge; test; je` with no store of the result and its second a plain `jl`; the reliable-bytes
+// payload is formed early (`lea ebp, [ecx - 0x2d]`) with `false` stored in each failing arm; the channel's first
+// flag is read from memory again at both later uses, as here. Body unchanged.
+// In round 641, the frame and search register assignments stayed off retail. Const lookup channel 356; skip inactive
+// channels 356; pointer walk and index on hit 460; short search ordinal 436; nested lookup tests 356; shared clock
+// helper 356; observer and lookup names 356; budget and send-result names 356. The body and lookup were restored.
+// M3 lane 2 r148 (screens with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000 in the image, all MATCH each
+// run; control 356 at 1374 B, aligned 195, 98 with registers and offsets masked; body unchanged). New reading: retail's whole
+// entry (NONE in ESI, zero in EBX, `this` in EDI, the index in EBP, the result's `xor al, al`, the two NONE stores from ESI and
+// then the channel base into ESI) comes out when the channel pointer is declared after the two NONE locals on the has-host flag
+// form (the base is then formed after NONE's last store, so both take ESI). Parts: F = has-host flag started false and set in
+// the call's arm (match-only), V = snapshot and reset through the 64-bit view, R = zero-rate exit as `return local_2;`, N =
+// payload floor under one sign test, P = the pointer after the NONE locals (a declaration move, match-only). FVN 424 (1340 B),
+// FV 420 (1344 B), FN 394 (1370 B), VN 433 (1326 B), FVNP 402 (1338 B, aligned 163 [70]: the first 37 rows are retail's but for
+// the 0x30 frame and the 0xa8 in the base), FVRNP 347 (1369 B), FP 404 (1376 B), P alone 406 (1371 B). On FVN every field through
+// an element view with no pointer local 405 (1353 B, aligned 116 [48]: frame 0x34, but NONE/index in EBP/ESI and the base formed
+// at the first field read). On FVNP that view plus a pointer to the 64-bit counter declared after the NONE locals and used at its
+// sites 389 (1344 B, aligned 149 [42]: every row up to the has-host call is retail's, `lea esi, [eax + edi]` included, with the
+// frame at 0x30 because the has-host flag takes CL and its byte is reused for local_14, where retail reads it from memory at
+// each use). On that form: the pacing test as `!(local_17 > 0 && 1 / local_22 > local_17)` 389 (aligned 145); the
+// reliable-bytes failure as nested tests with `local_2 = false` in each failing arm 394 (1341 B); the second pick's flag read
+// from the field 389 (same code); the first threshold as `if (local_23 < local_13) goto done;` (or a named bool, same code)
+// with the second as `if (local_6 < 48) goto done;`, the pacing test and the nested failure arms 336 (1343 B, aligned 137
+// [45]; LEAD, build/r148/lead-0x75fc0-336.patch, not kept: F and P are match-only); on the lead the second threshold with an
+// explicit `local_2 = false;` 352 (1341 B), the first threshold kept as now with that 383 (1346 B), the named bool alone 399
+// (1336 B), the snapshot as a copy into the existing counter view 336 (same code), the reset as the composition 380 (1354 B).
+// Diagnostics only (the second threshold without a store while the first still assigns local_2 returns another value): 374 and,
+// with the pacing test and failure arms, 368, both at 1369 B. The lead without F: with P 432 (1329 B), without P 433; with F
+// and no P 367 (1345 B); with F, P and no view 417 (1369 B); with R 379 (1355 B). Left on the lead: the counter's low word is
+// kept in EBP from the snapshot to the elapsed count (retail reads the global again there and gives EBP to local_18), the
+// has-host flag in CL, retail's `setge; test` at the first threshold, its two unmerged `false` stores and the zero-rate test
+// placed ahead of the shared exit; 26 bytes short. The channel's first flag read from its field at every use, measured with the
+// three getters in the image, 429 (1388 B: each use still reloads). Diagnostics, restored at once: `inline` on the three getters'
+// definitions expands all three here (494, 1442 B); an undefined call after the window getter 486 (on the lead 384) spills the
+// float registers retail keeps across that call, so retail has the getters' register and memory summaries as this build does.
+// M3 lane GA r8 (fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run; control
+// 356 at 1374 B, aligned 192, register-and-offset-masked 123; body unchanged). New structural reading: retail's entire
+// second half (from `if (local_14)` through the three tail epilogues) comes out verbatim from zero-goto structured C++:
+// `bool can_send = true;` with `if (local_17 > 0.0f) { ... can_send = local_23 >= local_13; } else if (local_17 == 0.0f)
+// can_send = false;`, `if (can_send && local_18 >= 0) { ... if (local_6 < 48) can_send = false; }`, `if (can_send)` around
+// the counter update and reliable-bytes check (with `long payload = local_29 - 45;` and two `local_2 = false;` failure
+// arms), `if (local_2)` around the packet/tail work, nested `local_6 >= 0` payload floor, `*(__int64 *)&g_4e6398`
+// snapshot/reset, `!(local_17 > 0.0f && 1.0f / local_22 > local_17)` pacing test, and every channel field indexed through
+// `channels[local_0]` (no pointer local): 367 at retail's exact 1369 B, aligned 114, masked 51 (100% clean, no match-only
+// forms; recovers both `test bl, bl` budget picks, `setge; test; je` with no result store, the out-of-line `ucomiss`
+// falling into the shared exit, `lea ebp, [ecx - 0x2d]` with two unmerged false stores, and all three epilogues). Trials
+// on that zero-goto shape: original counter composition with `local_4` pointer 400 (1389 B, masked 84), nested `if (can_send)`
+// 400; 64-bit snapshot reused in elapsed/reset 442 (1331 B, frame 0x34); `*(__int64 *)` view with `local_4` pointer 440
+// (nested 440, union copy 440, 64-bit subtract 440); reusing `local_2` instead of `can_send` 395 (1369 B, frame 0x34);
+// indexed fields with original pacing 367 (1369 B, masked 53), with `local_16 = false` beside `local_7` 421 (1342 B, frame
+// 0x34), plus NONE locals before search 378 (1369 B, masked 47); tail `return local_2; / return false;` 437 (with early
+// `local_16` 440); `local_3` fetched after the NONE/zero locals 367 (masked 51); counter pointer after NONE 430 (1336 B,
+// frame 0x34, +0x7). Match-only diagnostics (`F` = has-host flag started false and set in arm): indexed + `F` 384 (1373 B,
+// aligned 104, masked 43); + `F` + `local_3` after NONE 361 (1371 B, aligned 104, masked 39); + `F` + NONE before search
+// 412 (1373 B, frame 0x34, `local_3` spilled); + `F` + tail returns 418; + `F` + `local_4` after NONE 404 (1369 B, frame
+// 0x34, aligned 101); + `F` + counter pointer after NONE 405 (nested reused snap 406; with NONE before search 415, +0x9
+// matching `sub esp, 0x34; push ebx; push ebp; push esi; or esi, -1`). Left on the 367/361 zero-goto forms: `local_3` takes
+// EBP instead of spilling to `[esp+0x1c]` (forcing `local_18` to `[esp+0x20]` and frame 0x38, and delaying `this + index *
+// 0x528` until `field_48c` instead of right after the NONE stores), plus 0x75910's `long` return. Body unchanged.
+// M3 lane 5 r251 (fast with 0x75910, 0x76520, 0x765c0 and 0x77940, all MATCH each run; control 356 at 1374 B, aligned 245).
+// Reading: the allocator leaves local_18 uncoloured (its weighted cost falls to zero or below over the blocks it spans from
+// its early NONE), where retail gives it EBP. Shorter ranges for it: its NONE moved to just ahead of the `if (local_14)`
+// block 417 (1369 B, first +0x5: frame 0x34 as retail); with local_5's NONE moved there too 417 (1356 B); local_18 set
+// NONE in an else arm of that block 412 (1369 B, frame 0x34, aligned 245 -> 183, register-masked 233 -> 155; `this`
+// then in EBP for retail's EDI); that with 0x75910 returning bool 412; that with local_5's NONE in the same else 414.
+// M3 lane 2 r158 (fast screens with 0x75910, 0x76520, 0x765c0 and 0x77940, all MATCH each run; control 356): the out-parameter
+// local of 0x76520 declared first in the body 356 (same code); the channel search as a plain `static inline` in the sibling
+// file's spelling (result, channel_index, channel) 356 (same code); 0x75910 returning bool (`return owner && owner->active;`,
+// still matching) re-measured 355; on that, the window-size flag test as `TEST_FIELD_BIT((flags >> 3) & 1)` 432 (1387 B).
+// Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,

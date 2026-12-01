@@ -374,6 +374,8 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 	return result;
 }
 
+// score 286 (was 286; m3 lane 11 r152 unchanged, its line just above the marker): frame 0xe8 versus retail 0xe4, the folded entry depth read, and the link/special flag
+// homes remain; retail spills both flags to one byte slot (+0xf), so its source sets them by tests (match-only here).
 // MiniMax B (11-20): no new form, no lower score (286): the link count's increment split out of the copy's index
 // (`memcpy(&links[link_count], ...)` then `link_count++`) measures 298, so the post-increment form is the better one;
 // retail still counts the links in a dword (`inc dword ptr [esp + 0x1c]`) but compares it as a word (`cmp dx, word ptr
@@ -395,8 +397,6 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // `previous` pointer, set to NULL here and left alone there; dropping that initializer gives retail's frame but the body grows
 // by two bytes and the score rises to 357), the node depth is still read at one address here and through a lea there, and the
 // prologue's saves and stores are in another order; the permuter (27 tries in 313 s, annealing) found no variant under 286.
-// score 286 (was 286): frame 0xe8 versus retail 0xe4, the folded entry depth read, and the link/special flag
-// homes remain; retail spills both flags to one byte slot (+0xf), so its source sets them by tests (match-only here).
 // M3 lane 8 r159 (fast with 0x270930, which stays matched): lane 11 r71's flag form rebuilt on the current file 2 again
 // (1388 bytes, masked 0, re-measured; only `mov edx, [esp + 0x10]` / `mov ebp, [esp + 0x104]` swapped at the scan's back
 // edge). On that 2, looking for retail's extra loop block that is gone after allocation: the projection clamp with the
@@ -1037,6 +1037,111 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // guard block folds before allocation); the truncation test written in both distance arms 488 (1489 B, the tails are not
 // cross-jumped and the state leaves EBX); the truncation storing `complete` before `count` 4 (the two stores swap, the pair
 // stays); the previous point chosen by an if/else statement in place of the ternary 2 (same code). Body unchanged.
+// M3 lane 16 r173 (H2M_FAST with 0x270930, MATCH each run; control 286): the r154 two-flag lead re-applied to today's
+// file 2 again (the same back-edge pair). On it: `special ||` tested first in the type chain 341 (1372 B); the special
+// test as a one-case `switch (node->target.type)` 79; the scan's count read through `short const &` 2; the scan's steps
+// read through `s_path_step_view *const &` 2 (same code each); the truncation as `count = ++j;` 35 (1392 B). Body unchanged.
+// Short output ordinal and indexed fill with split negative/range/sentinel guards 391/391/391;
+// short capped fill bound with the same guards 396/396/396. Separate seed node 390,
+// shared edge-table receiver 391. NOT kept: frame 0xe4 returns but the state is stacked
+// and the matched caller changes. The opening extra cursor and flag homes remain.
+// M3 lane 11 r152 (H2M_FAST with 0x270930, MATCH each run): the two-flag lead rebuilt on today's body 2 again (the same
+// scan-latch pair). On it: one file-local inline range predicate shared by the link test and the scan's edge test,
+// expression return 2, `if` with `return true; return false;` 2 (same code each: no vanishing block); the link test
+// through an inline edge getter returning the edge or NULL 314 (1389 B); the previous point as a default then
+// `if (j > 0)` 280 (1396 B, 0x270930 260); `*const steps` in the definition 2 (same code). Body unchanged.
+// M3 lane 2 r141 (H2M_FAST with 0x270930, MATCH each run; control 286): `previous` dropped, the predecessor read through
+// `lookup->nodes[previous_index]` 287 (1393 B, but frame 0xe4 as retail: first difference +0x19); the truncation test
+// as `j < count - 1 && distance > 1600` 287; the edge-index test with `!= 0xffff` first 286; the special test written
+// into the type chain (no named bool) 330. Round 110's saved two-flag lead re-applied to today's file 2 (the latch's
+// steps/j reload pair only); on it the truncation's two stores swapped 4. Retail's link test stores the edge bit to the
+// +0xf byte that the surface flag reuses (two block-scoped bools sharing a slot). Body unchanged.
+// M3 lane 6 r237 (H2M_FAST with 0x270930 and 0x270750, MATCH each run; control 286, aligned/masked 179/57): lane 16's
+// saved two-flag lead applied to today's file 2 again at 1388 B (the scan latch's steps/j reloads swapped). Tested on it
+// as a whole-function allocation phase (redundant parentheses and new used locals shift such phases elsewhere): the
+// margin initializer in one to three redundant pairs 2/2/2, the radius leaf in one to three pairs and both operands in
+// one 2/2/2/2, `count = (j) + 1` with one to three pairs 2/2/2, the projection clamp's `length - margin` named and used
+// twice 2, the length test's `margin * 2.0f` named 2, both 2, both plus `short last = count - 1` for the truncation test
+// 26 (first difference +0x2c2). The pair is not a parenthesis or symbol-count phase. Body unchanged.
+// M3 lane 3 r305 (H2M_FAST with 0x270930 and 0x270750, MATCH each run; control 286). The saved two-flag lead re-applied
+// to today's file is 2 again. Reading of the pair: both loads are reloads at the head of the scan latch (the step array
+// parameter into EBP and the index into EDX, both live in registers across the latch), they form a block of their own
+// ahead of the count load, and with equal scheduling priority they keep the order the reloads were emitted in, the
+// array's first; a forced change of either load's height or ready cycle in that block gives a full match, a forced
+// change of either value's colouring priority does not. On the lead: the fill count as an `if` clamp in place of MIN 176
+// (1391 B); `distance` declared after the origin pointer 2; the origin pointer hoisted ahead of the scan loop 396 (1422 B);
+// one `v` shared by both distance arms 2; the edge pointer formed ahead of the previous point 25; `++j` 2; `j` declared
+// ahead of the loop, after or before the margin 2/2; the truncation's two stores swapped 4; a data pointer for the four
+// pathfinding casts inside the scan loop 397 (1416 B), ahead of it 336 (1410 B); the current step through an element
+// pointer 2; the edge index through a pointer to its slot 2; the truncation test with the index compare first 16; the
+// clamp's `length - margin` as a named const used twice 27. Body unchanged.
+// M3 lane 13 r154 (H2M_FAST with 0x270930 and 0x270750, MATCH each run; control 286). Lane 16 r154's saved two-flag lead
+// applied to today's file 2 again (the scan latch's steps/j reload pair). On it, an empty `do {} while (false);` (the
+// compiled-out-statement join marker that matched 0xbe240) at five joins: ahead of the traversal latch statements, at
+// the end of the scan body, after the truncation test inside the edge block, ahead of the depth test and ahead of the
+// distance block: 2 each (same code: the empty block folds away). Forced decisions on the lead: only a height change
+// of the j reload in the latch's reload region (2 -> 3) gives the full match; ready-cycle changes of the count load and
+// cuts of node_index's range leave 2. That region holds only the reloads (no use of j), so retail's j reload sits in
+// the region of the latch's increment and compare. Body unchanged.
+// M3 lane 15 r145 (H2M_FAST with 0x270930 and 0x270750, MATCH each run unless said; control 286). The saved two-flag
+// lead applied to today's file is 2 again at 1388 B. Measured cause of the latch pair: both reloads belong to split
+// pieces and come out in ascending piece number. Piece numbers are taken from the numbers freed earlier and, when
+// those run out, from fresh higher ones. On the lead exactly ten pieces are made ahead of the index's (three for the
+// constant NONE, one for zero, the stack parameters link_count_out, complete_out and steps, then complete, link_count
+// and count) and exactly ten numbers are free (four constants with no register use: the fill loop's step, 6, 5 and
+// 0xffff; and six float values dropped at the start of the float pass because they live across a call: the margin, the
+// two float constants used in the scan loop and the edge offset's three forwarded components). So the step array's
+// piece is numbered below the index's. Diagnostics (wrong code, reverted): one more float value live across a call
+// frees an eleventh number and the latch reloads come out in retail's order; a new integer constant outside the loops
+// changes nothing. So retail has one more discarded float value or loop constant, or one piece fewer ahead of the
+// index. On the lead: one counter for the fill loop and the scan loop 2; the index declared at the top, after
+// link_count, or ahead of count 2 / 2 / 2; count declared at the top 349; the step-point copies or the fallback point
+// copies as memcpy 2 each; the usable bit as `(flags & 0x80) != 0` 2, without the dword cast 14; `count = (short)(j +
+// 1)` 2; `!count` with a cast store 2; `edge_index != (word)NONE` 2; `j + 1 < count` 5; `j >= 1 ? ...` 15; `long
+// link_count` 356 (1404 B); a `long` fill counter 40; `long initialize_count` 263; the fill loop through a walking
+// step pointer 382 (1405 B), through a per-step pointer local 2; `previous == NULL` for the first-step test 329
+// (0x270930 317); a block-local copy of the margin 2; the edge-margin clamp in a force-inlined helper taking the
+// margin by value 119 (1391 B, still six float values); the margin computed inside the scan loop 333; an ignored
+// pointer result from a force-inlined point copy 2. The distance through the existing 0x210a30 as a call 556 (1183 B);
+// diagnostics, restored at once: `inline` on 0x210a30's definition 428 (1307 B, 0x1f45c0 250), also on 0x210850's 539
+// with seven callers differing; file-local force-inlined copies of both expanded at the test 8 (the pair unchanged).
+// BLOCKED-BY 0x210a30 / 0x210850 (retail expands them here only). Body unchanged.
+// M3 lane 16 r194 (h2m fast with 0x270930, 0x26f3f0 and 0x2104b0, all MATCH; lane 15 r123's two-flag form, held as a
+// patch, re-applied: 2 at 1388 B). Cause of the last pair, read from the allocator and the scheduler: the latch's join
+// block holds only the reloads of the steps piece (EBP) and of j's piece (EDX); both get the same scheduling priority, so
+// they stay in the order the allocator inserted them, which is ascending piece number. Both pieces come from the split
+// pass that follows `state` taking EBX; ten numbers are free at that point (four early temporaries the optimizer removed,
+// six float values spilled across the length call), and eleven pieces are made: steps' piece takes a recycled number and
+// j's, the eleventh, a fresh higher one. Diagnostic, reverted at once: `complete` declared volatile (it is never in a
+// register anyway) MATCHES byte for byte, because one piece fewer leaves j a recycled number below steps'; `special`
+// volatile 249 instead. A forced-ranking search agrees (raising j's reload or lowering steps' matches). Forms on that
+// base, all 2 with the pair unchanged unless given: `complete` cleared through an inline helper taking its address;
+// `*(byte *)&complete = false`; the final read through a cast of its address; memcpy for the final store; the edge
+// test as a `continue`; `++j`; the truncation test nested; `real const margin`; the clamp as one conditional; the link
+// count's increment inside the copy 304; the count declared ahead of the fill loop 348; `complete` declared before the
+// walk 337, after the link count 2; a `long` fill counter 40; a separate walk index for the node parameter 370 (frame
+// 0xe8); a step pointer for the special arm 263, for the depth row 299, for the type-2 arm 230, in the fill loop 2;
+// `MIN(maximum_steps, ...)` 4; `(short)` casts on the count stores 2 each, on the fill bound and the returns 2;
+// explicit NULL tests at the end 2; the previous point by if/else 2; a pointer-sum link destination 2; a function-scope
+// data pointer 2; a result copy of the count 2; `lookup` written out at each use 2; the link and depth limits compared
+// with the parameter first 4 each. A 600 s permuter run (60 tries) found nothing below 2. Next: a legal form that keeps
+// `complete` out of the register candidates (retail's address-taken flags, see `special`), or one more removed
+// temporary ahead of that split. Body unchanged.
+// M3 lane 2 r158 (fast screens with 0x270930, 0x210a30 and 0x2104b0; body unchanged). Lane 11 r71's flag form rebuilt on
+// today's file is 2 again (held as a patch). A forced-ranking search on it finds only scheduler-height changes in the
+// latch's reload block: the two reloads tie and are emitted in split-piece order, the steps piece numbered 47 and the
+// scan index's 83. The integer split pass takes its numbers from a free stack (8, 7, 6, 4, then the six float values
+// split before it, 49 down to 29) and the index is the first piece past its end; a throwaway branch on a new constant
+// at the traversal loop's end (diagnostic, wrong code) adds one dead value, the index takes 30 and the pair comes out in
+// retail's order. So retail has one more dead value ahead of that pass, or one piece fewer, with no code of its own.
+// Forms on the 2 (2 each unless said): `2.0f * margin`; the latch storing `previous` first 4; `real distance` declared
+// at the scan body's top; the count and complete updates swapped 4; `1.2f * radius`; the 0xffff test on `(word)` 13;
+// 0x210a30's own sum orders in both arms 8, in the second only 2; the three projection rows in place of
+// vector3f_add_scaled; the upper clamp named once; `1600.0f < distance`; one shared difference vector; the magnitude
+// call ahead of the offset 214; dot3f(&v, &v) for both distances; `margin * 2.0f` named before the loop 89; the vertex
+// tests as `(dword)x != 0xffffffff` or plain `x != NONE`; the 0xffff test as `(word)NONE` or `0xffffu`. Diagnostic,
+// restored: 0x210a30 and 0x210850 made inline with the lead calling 0x210a30 426 (0x210850 stays a call; without an
+// inline-depth region around 0x210a30 539 and 0x210a30 itself 120).
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

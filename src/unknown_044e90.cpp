@@ -11,7 +11,7 @@ struct s_visibility_bound_record
     byte transform_index;
     byte padding[3];
 };
-// score 430 (was 430): r275 and lane 11 r145 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
+// score 430 (was 430): r239, r275 and lane 11 r145 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
 // MiniMax E (11-20): no new form, no lower score (430): the frame 0x74a4 agrees with retail's, but the head still differs - retail forms the entry address with a lea into EBX from the scaled index and keeps the tag table in ESI from there to the bottom arm, while this build reads the tag through a displacement from the scaled index and hoists the table into ECX at the top, with the entry spilled at [esp+0x48] against retail's [esp+0x30]; making the header's geometry lookup take the caller's entry pointer leaves 0x458d0 and 0x45a80 matched but gives 449 here, so the lookup stays index-based.
 // MiniMax E (11-16): no new form tried this round, no lower score (443): the frame still agrees with retail's, and the first
 // difference is still at +0x10, where retail forms the entry address with a lea into ebx from a sign-extended index before the
@@ -646,6 +646,77 @@ struct s_visibility_bound_record
 // `parts` first 449 (1760 B); the geometry lookup ahead of the entry pointer 430 (same code); the bottom arm's node transforms
 // named once from the tag 436 (1749 B); the visibility word as a `dword *` formed once per part for the test and the set 430
 // (same code).
+// M3 lane 16 r180 (H2M_FAST with 0x458d0, MATCH each run; control 430): the plane copy written i, k, j 427 (re-measured,
+// lane 1 r141's form); the plane local declared ahead of the plane loop and assigned in it 430 (same code); the frustum index
+// as `short` 440 (1760 B); the view counter as `short` 455 (1760 B); the copy through a `plane3f &` to the element 430 (same
+// code); the transform reading the frustum plane straight into the local with the copy in an else arm 440 (1760 B, aligned
+// 339). Body unchanged.
+// M3 lane 5 r239 (H2M_FAST with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH; control 430): the shared geometry
+// lookup reading the tag table into a local ahead of its tag test (retail's hoisted ESI load) 430 (same code: the load
+// still sinks into the arm; header restored); the four index pointers set second, first, third, fourth 430 (same code);
+// each list set up whole in that order 457 (1760 B); the plane copy as a `for` with `++j, ++source` 2599 (3481 B: a
+// constant-count `for` is unrolled, the do-while is what keeps retail's loop), as a `for` over `source[j]` 2599.
+// M3 lane 8 r233 (h2m fast with 0x458d0, 0x45a80 and 0x142570, all MATCH; control 430). Allocator reading: the
+// transform and frustum values take ECX/EDX/ESI over the plane loop and the part index EBX, so the entry (retail EBX)
+// and the tag table (retail ESI from the tag test to the bottom arm) never get callee-saved homes here. Forms: the view
+// ranges computed inside the count test 451; the geometry looked up ahead of the entry pointer 430 (same code); the
+// visible-mask pointer read before the node loop 397 (1778 B, the listed match-only lead); the containment flag
+// declared ahead of the part bit 430 (same code); the planes and plane query declared ahead of the list set-up 430
+// (same code). Body unchanged.
+// Tag snapshot 430, shared structure-section load 452, single geometry result 443, with the tag snapshot 443,
+// instance-first section 452, single result and section join 452, structure flag snapshot 456, and flag
+// snapshot with section join 452. NOT kept: the shared section and flag forms lose both matched helper users,
+// and the remaining forms tie or raise the score.
+// M3 lane 14 r152 (h2m fast with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430, sequence-aligned
+// 267 rows; a per-register comparison of retail's value ranges with ours: 49 of 128 placed differently). Allocator
+// reading of the bottom arm: the geometry pointer's whole range (head, part loop, live through the node loop) ranks 53
+// and the node loop's output-base difference 54, so that difference takes EDI, the countdown EBX, and the geometry is
+// cut into two scratch pieces; retail has the order the other way (geometry EDI through the node loop, the base
+// difference EBX, the node countdown in memory), and once the geometry holds EDI the entry can only take EBX. Two
+// more points on the geometry (one more reference in the head or the part loop, or one candidate fewer in the node
+// loop's blocks) is the whole gap. Re-measured against that: the query data as `if (!parts) ... else ...` with the
+// +0x2c field read in each arm 456 (1763 B, listed): the two extra geometry reads do give retail's roles (geometry
+// EDI with its home at +0x20, 18 of the callee-saved ranges then agree), but the entry is formed in a scratch register,
+// the table is loaded inside the tag arm and the parts test is threaded into the arms. Lane 11 r133's lead rebuilt on
+// today's body 396 at 1742 B (aligned 154; 24 of 135 ranges placed differently: ECX/EDX swapped from +0xe3, the part
+// loop's counter and bit, one EDI range, 19 stack cells); with 0x458d0's and 0x45a80's index parameter as `long`
+// (`(short)index` in their bodies, 0x45560 passing its long index; all three stay matched) the lead is 412 at 1756 B,
+// aligned 139, and the two call arms are then retail's row for row; the same parameter change on this body 458 (1776
+// B, aligned 254, re-measured), on the two-arm query form 484. Left on that best form, by group: the early zero
+// (retail tests the count and the active flag with `test` and makes its zero in EDI after the plane array's address);
+// the query data stored once after the arms (retail stores it in each arm); the list set-up's store order; the
+// frustum address in one `lea` (retail two); the plane copy's j/k registers; the capacity loads ahead of the releases
+// (retail second, first, third); the part loop's counter and bit (retail ESI/EBX); the scale products (0x142570's
+// body, BLOCKED-BY 0x142570's /Ob1 file); the homes. Body unchanged.
+// Fallback through the existing object lookup 430, header lookup 430, node base helper 430, object-plus-node 430,
+// header-plus-node 430. Each single helper with one view state read through the parts test 434. Entry/table
+// allocation and the geometry home through node composition are unchanged.
+// Scalar-input shared rotation with coordinate stores/vector add/in-place input/independent rotation 430/426/457/426;
+// axes rotation with the same four consumers 430/426/514/430.
+// NOT kept: the 426 forms gain four at 1745 bytes and leave entry/table allocation unresolved.
+// M3 lane 12 r187 (H2M_FAST with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0 and 0x142570, all MATCH; control 430
+// at 1751 B, aligned unmatched rows [exact, stack masked, registers masked] 215/184/73; body unchanged). The query data
+// as `if (!parts) ... else ...` with the +0x2c field read in each arm, through a named base or written out, 456
+// (1763 B) [217/191/74] each (re-measured for its aligned count); the view counter declared ahead of its loop 430
+// (same code), declared after the four count stores (retail zeroes it with them from one register) 430 [216/185/73];
+// both with the two-arm query 453 (1760 B); the tag table read into a local at the top (ahead of or after the entry
+// pointer) and used in the bottom arm 430 (same code: the copy is folded and the load stays in the lookup's arm), with
+// the two-arm query 456. Reading: retail holds three values in saved registers from the head, the entry (EBX), the
+// tag table (ESI, loaded once ahead of the tag test and read again in the bottom arm) and the geometry (EDI), and keeps
+// the view state pointer in EDX for its two reads; this build gives ESI to the view state pointer and EBX to the
+// views, so the table is a scratch piece that ends in the lookup and the entry is spilled. Diagnostic (a file-local
+// copy of the lookup taking the entry pointer, removed): alone 449 (1760 B) [244/208/75]; with the two-arm query
+// 481 (1777 B) [213/184/71], and then the entry is in EBX from the first instruction with the tag read through it and
+// the geometry in EDI, as retail; the table is still loaded inside the tag arm.
+// M3 lane 16 r194 (h2m fast with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH; control 430 at 1751 B): the frustum
+// transform read once ahead of the view loop 483 (1780 B, first difference +0x7); the plane taken through 0x1428b0 from
+// the source into the copy, with a plain copy in the else arm, 440 (1760 B); the plane stored as an aggregate assignment
+// and its distance negated after 431 (1767 B); the four counts cleared by four statements 430 (same code); the
+// containment flag declared ahead of the part loop and cleared in it 430 (same code). Body unchanged.
+// M3 lane 2 r158 (fast screens with 0x458d0 and 0x45a80, both MATCH; control 430): the geometry looked up ahead of the entry
+// pointer 430; the views pointer read first 458; the view-range pointer formed inside the geometry test 451; the parts test
+// as `count * 2` 430; the bottom arm's object index read ahead of the tag 430; the entry index widened once into a long
+// for the entry pointer 430. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

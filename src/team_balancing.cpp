@@ -1071,6 +1071,41 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // the scan and copy in a forced-inline helper returning the next party 34 (same code); the clamp in a named local 34
 // (same code); the copy loop reading through the stepped party-list pointer 82 (172 B); the fill through a slot pointer
 // from the copy's end (`*slot++ = next_party`) 35. Still BLOCKED-BY 0x7e210.
+// M3 lane 16 r176 (H2M_FAST with 0x91e30 MATCH and 0x7e210 871 each run; control 34): the copy loop under a redundant
+// `if (0 < player_count)` 34; the fill under `if (player_count < total)` 34; both guards 34 (the real build, not a first
+// pass; same code each); the fill value through a no-op conversion, `(dword)`, `(int)` and `(unsigned int)` 34 each (same
+// code: only a conversion that emits an instruction moves the load after the count and destination). Still BLOCKED-BY 0x7e210.
+// M3 lane 1 r159 (H2M_FAST with 0x91e30 MATCH; control 34): the largest party tracked from NONE with the fill `largest +
+// 1` 82 (173 B); the fill continuing the copy loop's index (`for (; i < total; i++)`) 70 (next_party then held in a register
+// with cmovle); the parameters in retail's call-setup order (extra_count, party_indices, player_count; definition, the
+// caller's declaration and its call) re-measured 35, on it the fill counted by extra_count (`parties[player_count + i]`)
+// 62, and the total as `extra_count + player_count` with the entry named once and copied first 76. The player count still
+// arrives in EDX: the fill value is still loaded ahead of the count and destination. Body unchanged.
+// M3 lane 8 r242 (fast screen with 0x91e30 MATCH; control 34). Allocator reading: the player count is coloured second and
+// sees EAX with a conflict score of 1 (EDX 0), and the only fixed EAX use in its range is the fill's value, so the
+// conflict is the whole fill operation, not the order of its operands in the code. Forms: the fill through a pointer
+// stepped from the first extra slot to the end 63 (199 B, no rep stosd); the entry named once for the test, the maximum
+// and the copy 74; the fill bound written `player_count + extra_count` 34 (same code); the fill counted by the extra
+// count into `parties[i + player_count]` 62. Body unchanged.
+// M3 lane 16 r195 (H2M fast with 0x91e30 MATCH; control 34). Allocator reading: the player count (priority 63) takes EDX
+// because EAX carries a conflict score of 1 from the fill block's plain load of next_party into EAX (in code-generation
+// order the fill computes its count and destination first and loads the value last; the scheduler hoists the load only
+// because EAX is free), so the arrival register follows this body's own allocation, not the caller's setup. A forced
+// pick of the player count into EAX gives 3 (a forced-ranking search): one pick plus two operand orders. With
+// `(short)next_party` (diagnostic, restored) the load becomes a sign-extending move, the score goes and the player count
+// takes EAX (7: total's lea and the clamp's `and` operands left). Forms: the fill value through a `long const &` 34; the
+// fill on its own counter 34; the fill as a `while` storing `parties[i++]` 34 (same code each); total written out at
+// each use 74; the copy written in both arms of the maximum test 51 (next_party becomes a register candidate). Body
+// unchanged.
+// M3 lane 6 r251 (H2M_FAST with 0x91e30 MATCH; control 34). Allocator reading: the player count is coloured second
+// and sees EAX at score 1 (EDX 0) because next_party (pass-1 priority 42, cost 12) is still pending with the fill's EAX
+// preference (the fill stores next_party itself); a forced-ranking search: next_party's first-pass cost set to 0 gives
+// 3 (the player count takes EAX; the total's `lea` and the clamp's `and` operands left), player-count priority moves
+// leave 34. Diagnostics, reverted: `(short)` on the fill value drops that point; next_party's address in a volatile
+// pointer keeps it a first-pass candidate. Forms: the fill through a pointer to the first extra slot counted by the
+// extra count 67 (191 B); a `slots` pointer for the copy, the fill and the call 34 (same code); the fill bound `total >
+// i` 35; `total` and `open_slots` const 34; the maximum test as `!(next_party > party_indices[i] + 1)` 34 (same code).
+// Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

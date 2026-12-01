@@ -87,20 +87,9 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// score 276 (was 301): retail's cost vector (prop position - target point) has the same NONE / not-NONE split as the
-// other two target reads, now written that way. Retail's direction normalize sums k, j, i (normalize3d's dot3f(v, v)),
-// not normalize_inline's j + (i + k). What still differs: retail rounds the cost vector's squared length to a float
-// (SSE sum, movss [esp+0x38], fld) before the double sqrt at 0x1c0e85-0x1c0e97; ours sums it on the x87 stack without
-// that rounding, so the stack frame is 8 bytes larger (0xe8 vs 0xe0) and every local offset moves.
-// Tried: a float local for the squared length 276; the sum spelled k, j, i or accumulated with += 276/278; one `length_squared`
-// local shared with the first range test 276; float dx/dy/dz locals 281; the first test's sum spelled k, j, i 298; the root and
-// add in a forceinline helper taking the squared length 276; sqrtf for the root 276; a helper returning (real)(k*k + j*j + i*i) 276.
-// With normalize_inline instead of normalize3d (cost vector split only): 296 (301 before the split). Retail's walk found no other
-// logic difference (fields, conditions, calls, stores and loop shapes all agree).
-// score 13 in a full build with stand-in SDK headers (was 276): the squared range is computed inside each arm of the
-// output_index split (retail 0x1c0e68..0x1c0e8b) instead of once after the join, which keeps it an SSE sum and gives
-// retail's frame size. Left: stack cells only, every instruction agrees (retail orders three equal 4-byte cells
-// zone_index, actor, buffer; ours buffer, zone_index, actor; zone_set and distance are exchanged).
+// Matched with the path source and settings as two locals (one s_path_query object gives 13, stack cells only: the
+// extra frame object changes the order the back end sorts cells of equal density into). The squared range is computed
+// inside each arm of the output_index split.
 // @retail 0x1c0b80
 bool function_1c0b80(long actor_index, long const *excluded, short excluded_count,
 	s_actor_point_target *target, long *unknown, long *reference)
@@ -117,16 +106,17 @@ bool function_1c0b80(long actor_index, long const *excluded, short excluded_coun
 		{
 			s_firing_zone_set *zone_set = scenario->zone_sets;
 			real best_cost = 3.4028235e38f;
-			s_path_query query;
+			s_path_source source;
+			s_path_settings settings;
 			byte *buffer;
 			short zone_index;
 
-			function_1f90f0(actor_index, &query.source);
-			query.source.unknown45 = true;
-			query.source.unknown48 = g_46fbdc;
-			function_1f9240(actor_index, &query.settings);
+			function_1f90f0(actor_index, &source);
+			source.unknown45 = true;
+			source.unknown48 = g_46fbdc;
+			function_1f9240(actor_index, &settings);
 			buffer = ai_scratch_buffer_get();
-			function_271300((s_type_f17a25 *)buffer, NULL, &query.settings, &query.source, 0);
+			function_271300((s_type_f17a25 *)buffer, NULL, &settings, &source, 0);
 			function_2715a0(buffer);
 			for (zone_index = 0; zone_index < zone_set->zone_count; zone_index++)
 			{

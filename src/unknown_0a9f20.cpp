@@ -58,6 +58,18 @@ public:
 
 extern real g_47f05c;
 
+// Roasted-Codes (draft #1589, released 2026-11-27; body unchanged, 172 at 743 of 738 B, first difference +60): a
+// short-circuit `!near && header-type-mask` test that picks 2 only when both allow it gave 164 (738 B, first difference
+// still +60), and explicit `real` casts on the products give retail's rounding at the same score, but this body still
+// shares one distance sum where retail computes two. Testing the hit inside the capsule's scope, before its cleanup,
+// gave 205 (693 B): it drops the selection spill and merges the returns, but the result test then follows the
+// destruction, against retail's order. Retail saves the hit to a stack byte, passes the capsule in ECX and calls the
+// matched base destructor 0xdc370; this image calls a generated cleanup with the object in ESI and the hit in BL.
+// Moving the inlining boundary of that cleanup is untested.
+// Roasted-Codes (claimed again 2026-11-28, returned the same day; no new compile): reversing the near distance's
+// component order (z, y, x to x, y, z) changes the float result, so it was set aside before compiling: summed in single
+// precision, the squared components of the delta (1, 1, 4096) give 16777216 one way and 16777218 the other, which flips
+// the `sum > 4096*4096` test.
 // @retail 0xa9f70
 long __stdcall function_a9f70(long object_index, long mode, point3f const *position)
 {

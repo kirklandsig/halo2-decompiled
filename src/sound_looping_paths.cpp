@@ -92,6 +92,8 @@ struct s_loop_path_override
 	real gain;
 };
 
+long looping_sound_new_attached(long tag_index, long object_index, short marker_index, long value);
+
 PRIVATE inline real loop_path_pin(real value, real lower, real upper)
 {
 	return lower > value ? lower : (value > upper ? upper : value);
@@ -134,20 +136,7 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	long index = NONE;
 	if (tag != NONE)
 	{
-		index = record_pool_allocate(pool);
-		if (index != NONE)
-		{
-			s_loop_path_datum *sound = loop_path_get(pool, index);
-			sound->tag = tag;
-			sound->state = 3;
-			sound->flags = 0;
-			sound->flags |= 0x100;
-			sound->field_6 = NONE;
-			sound->type = 0;
-			sound->decibels = 0;
-			sound->source = (char)0xff;
-			sound->cluster = NONE;
-		}
+		index = looping_sound_new_attached(tag, NONE, NONE, 0);
 		if (index != NONE)
 		{
 			loop_path_get(pool, index)->flags |= 1;
@@ -157,9 +146,11 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// score 846 (was 846): The 0x4e0 frame and 3327-byte extent agree. The entry zero uses EBP instead of ESI,
+// score 837 (was 846): The entry zero uses EBP instead of ESI,
 // and the target count, primary source and query arrays receive different homes. The retail query keeps its
 // full-width count through the walk and reloads a sound entry before testing its tag.
+// M3 lane GB r3 (fast with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90; control 837, 3327/3327 B, +0x2, all 8 companions MATCH; 43 trials, body unchanged): on main's 837 base: consistent 2-caller loop_path_fade_time (0x18bb80 idiom) + fade data_iterator_next_inlined 940 (3274 B, al 612, mask 499; keeping fade loop 936; direct g_4e0348 both loops 885; definition ptr both loops 940), + single-ptr loop_path_start 963 (alone 867), + 0x2195f0 linear shape 924 (alone 857 at 3327 B; scaled-only 851), all three 914 (mask 374), + approach_126660 961, + word* flags 961, + direct g_4ed28c 938, + reused iterator 937, + override order & scale local 961 (3242 B, mask 324); s_levels 3-real copy 923; s_decibels override += 838; flag_bits if-form 837 (same code), bitfield assigns 855. On counted-list + const-ref lead (+0x27, frame 0x4e0, 851 at 3302 B, al 332, mask 156): consistent 2-caller loop_path_fade_time 854 (al 326, mask 142: matches both fade-time address forms); separate fade iterator 833 (3327 B); s_levels copy 888; s_decibels 851; direct g_4ed28c 851; bg predicate / word_flags_set 851; no query flags local 855; !(fabs(-range) < 0.0001f) + distance local 856 (mask 139: removes fxch); existing slot pre-inc 835 (3327 B); flag_bits if-form 831 (3327 B, al 338, mask 151); flag_bits assigns 852 (al 300, mask 132: drops mov ebp, 0x200 hoist, moves pool out of EDX to EBP, puts NONE in EBX across target loop and hoists g_4e0348 into EBX for fade scan, matching 52 consecutive target-allocation/start instructions).
+// M3 lane GB r12 (26 fast trials with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90, 0x11c1b0; control 837 at 3327/3327 B, +0x2, all 9 matched peers MATCH; body unchanged): on main's 837 base: 2-caller loop_path_fade_time (ternary/if) + fade data_iterator_next_inlined 937/940 (3278/3274 B, mk 416/419; reused iterator 940), single-ptr detail tail alone 837 (same code), + single-ptr loop_path_start 867 (3299 B), 0x2197f0 linear/log helper shape 863 (3327 B, al 681, frame 0x4d4), + fade helper/iter 924 (mk 385), `(long)source != NONE` in both scans 837 (same code), query tag/flags/scale locals + combined flags 4|2 repair 876 (3304 B), combined clean main 921 (3329 B, mk 379), tag read before sound ptr 937 (3292 B), bsp->sounds fade time in build loop 933 (3285 B), all four main tweaks 964 (3269 B). On clean count-first stacks (`{ long count; T items[N]; }` for targets[3]/choices[2]/existing[64], frame 0x4e0, no const-ref pin): base 935 (3239 B, +0x27, al 448, mk 159), flags before duplicate check 926 (al 441), hoisted bsp->sounds 975 (3221 B), tag read before sound ptr (`bsp->sounds[index].tag` then `sound = &bsp->sounds[index]`) 849 (3239 B, +0x27, al 404, mk 143: matches prologue and first 86 insns through query/dup loop, but -88 B short of retail without the 14 g_44a0b4 reloads); on it, bsp->sounds fade + fade abs-index + outside=portal=inside + !audible + single-ptr start 903 (3209 B, al 843, mk 287; approach_126660 903, mk 279; PIN_126660 903; byte flags 912; fade data_iterator_next_inlined 892, mk 181; g_4e0348 fade time 869, al 511).
 // MiniMax E (11-19): score 846 (was 846): no new form, no lower score. Read from the listing again: retail zeroes
 // ESI at the entry and keeps the primary at frame+0x18 while our body zeroes EBP and keeps the primary at frame+0x24,
 // retail's four query arrays start at frame+0xdc with the gains first and ours start at frame+0xe0 with the clusters
@@ -844,9 +835,307 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // then the two choices; the count incremented first and the choice addressed through it) 975 (3268 B, first difference
 // +0x2); the query loop ending on `choice_count < 2` 846 (same code); the target count incremented after the target's
 // stores 923 (3305 B).
+// Long accepted count with short/word ordinals at selection or repair, short query bound
+// 937/937/939/946, full query bound 967/967/952/952.
+// NOT kept: all recover the ESI zero but shorten the body and leave the target and buffer homes displaced.
 // Choice cap at scan-body entry with short/short, short/long, long/short and long/long query/choice counts
 // 846/964/919/965. Cap after choice publication in the same width order 950/965/965/995. Widening the accepted
 // count restores the ESI zero but shortens the body and leaves the array homes displaced.
+// M3 lane 2 r135 (H2M_FAST with 0x18bb80, 0x188f90 and 0x18a5a0, all MATCH; control 846): the muted flag as `!g_509420`
+// 846 (same code); the choice distance as one conditional expression 852; the query loop's tests as `choice_count != 2 &&
+// i < query_count` 934 (3305 B); the override's suppression gain computed once ahead of its loop 959 (3380 B: retail
+// evaluates it per target); the fade scan's flag test as `!(sound->flags & 0x200)` 845 (under the bar, not kept); on that,
+// the fade scan as a head-tested for loop 899 (3369 B), the fade's flag set through the scanned datum 854 (3308 B: retail
+// looks the datum up again), the duplicate test as `if (equal) duplicate = true;` 908, the query loop's continues as nested
+// ifs 924 (3304 B), `clusters[0] == cluster` 845 (same code). Reading: retail forms the choice address from the incremented
+// count in ESI (`lea esi, [esi + esi*4]; lea esi, [esp + esi*8 + 0x10]`), spills the count to +0x34 and reloads it after
+// the store block, so its count is never strength-reduced. Body unchanged.
+// M3 lane 3 r294 (h2m fast with 0x18bb80, 0x188f90 and 0x18a5a0, all MATCH; control 846): long counts with the query count
+// read directly, the choice count incremented right after the duplicate test and every choice store addressed
+// `choices[choice_count - 1]` 898 (3283 B: the entry zero is then ESI as retail and three query arrays take retail's
+// homes, gains 4 bytes off, but the choice address is strength-reduced into a pointer stepped by 0x28 where retail
+// recomputes it from the incremented count); that with one named `choice` pointer 960 (3267 B); with retail's store
+// order (tag, source, decibels, cluster) and the three 1.0f defaults as statements 898 (same code); with a short
+// choice count 930 (3304 B). The silence floor g_44a0b4 declared const where it is defined and in both files that read
+// it 846 (same code here), but matched 0x2197b0 falls to 15 and 0x18d730/0x18dc90 rise, so not kept.
+// M3 lane 6 r230 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, all MATCH; control 846; difflib-aligned / register- and
+// offset-masked 998 / 470): the existing-sound scan as a NONE-start while over data_next_absolute_index_inlined 893
+// (3268 B, 977 / 453); through the existing data_iterator_next_inlined (iterator from NONE, the list storing the
+// iterator's datum index) 860 (3296 B, 1022 / 415): the scan is then retail's exactly (`or esi, -1; mov ebp, 0xfdff;
+// inc esi; js`, one bit-search expansion with the index advanced in place, the 0x200 clear as a word AND from the
+// hoisted mask), retail evidence for the iterator, but the pool stays in EDX (retail EDI) and the score rises; that
+// with long query and choice counts 993 (3225 B, 1082 / 394); with the targets and the existing list as count-first
+// records (diagnostic: retail's homes put each count right ahead of its array) 905 (the frame differs); with `used` and
+// the existing count declared ahead of the list 860 (same code). Body unchanged.
+// M3 lane 11 r153 (H2M_FAST with 0x18bb80, 0x188f90 and 0x18a5a0, all MATCH; control 846, aligned 1004): lane 11 r133's
+// lead re-measured 879 at 3291 B (aligned 305, registers and offsets masked 152). On main's body: the decibel pin helper as
+// one conditional expression 905 (3337 B); `used` declared ahead of the existing count 846 (same code); the fade scan's
+// near-zero test with its arms swapped under `>=` 838 (an arm swap, match-only; retail places both arms after the listener
+// tail's `ret` and jumps back to the scan head, the record-pool iterator layout); the target level named ahead of the
+// current level in the target loop 857 (3332 B); the first scan's datum index formed ahead of its type and source tests 846
+// (same code). Body unchanged.
+// M3 lane 14 r146 (H2M_FAST with 0x18bb80, 0x188f90 and 0x18a5a0, all MATCH; control 846, aligned 1004, masked 473): the
+// target loop's search ending on `index == NONE` in its condition (no break) 857 (3338 B); the existing list appended as a
+// store then `existing_count++` 846 (same code); the gain sum written portal first 846 (same code); the override loop
+// through a named target pointer 850; the listener slot through a `long *` used for its three accesses 846 (same code).
+// M3 lane 16 r179 (H2M_FAST with 0x18bb80, MATCH; control 846): the repair loop's first-choice flags read through the
+// sounds table at both tests (no sound pointer) 873; the repair loop's matched sound as a named element pointer with a
+// `continue` on NONE 948 (3289 B); the query loop's tag read once into a named local 846 (same code); the choice
+// distance defaulted to zero in a local and stored once 924 (3304 B); the target's fade-time definition through a named
+// element pointer 885. Body unchanged.
+// M3 review of lane 2 r142: the 820 form below moves the definitions initialiser into the fade body, a placement kept
+// only with a match, so the fade scan stays main's; kept: the first scan through the iterator and the new start (837).
+// M3 lane 2 r142 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730 and
+// 0x18dc90 in the image, all but the last two MATCH each time: without the file that defines g_44a0b4 in the image the
+// screen builds this function differently). Kept, 846 -> 820 (3327 B, frame 0x4dc): both pool scans through the existing
+// data_iterator_next_inlined (retail's layout: one bit search per scan, the scan bodies out of line, the fade body after
+// the listener tail's `ret`, the datum index formed ahead of the type test), the fade scan's definitions read in its body
+// (retail hoists only the g_4e0348 load and reads the +0xd8 field after the scan's tests), and loop_path_start allocating
+// through the existing looping_sound_new_attached (inlined: retail's `mov word [ecx+4], dx; or byte [ecx+5], 1` start
+// sequence at both sites). Each was listed above as a rise on its own (860, 909); measured again on main's body: the
+// first scan alone 837 with the new start (863 with the helpers below), the fade scan alone 839 (848 with the new start).
+// The fade scan's definitions spelled other ways on the kept form: read at each use with no local 808 (3310 B, not kept:
+// the build loop still reads them through its own local, a mix), through a local ahead of the scan as main had it 861,
+// one iterator for both scans 821. On the 808 spelling: the blend's square named 807; the fade's two pins through the
+// existing approach_126660 820; the used bit through the existing bit_vector_set 898; the choice scale read once into a
+// local 897; the build loop's definitions read at each use 885 (3298 B); the target loop's pins through approach_126660
+// 850 to 855.
+// Lead, not kept (build/r142/lead-18ae80.patch, 830 at retail's 3327 B and 0x4e0 frame; difflib-aligned 292 unmatched
+// against 640 for main's body and 648 for the kept one, 107 with registers and offsets masked against 282 and 214): the
+// form that reproduces retail's frame and statement shape. Its parts, each read off retail: (1) the choices, the targets
+// and the existing list as count-first records (count, then the items; retail's homes F+0x24/F+0x28, F+0x78/F+0x7c and
+// F+0xdc/F+0xe0, the existing record laid over the gains array), the count incremented first and the item addressed
+// `items[count - 1]` for choices and targets (`inc esi; mov [count], esi; lea esi, [esi + esi*4]; lea esi, [esp + esi*8
+// + 0x10]`: a count in memory is not strength-reduced), `items[count++]` for the existing list; (2) the query count read
+// from its home at every use (no short copy) and set to the choice count ahead of the build loop (`mov [esp + 0x10], esi`,
+// re-read at that loop's latch); (3) the matched sound's two overrides under `flags & 4 || flags & 2` with one pointer to
+// the other sound (listed above, 906 alone); (4) loop_path_linear and loop_path_decibels in the shape of the matched
+// 0x2195f0 and 0x2197f0 (a long-to-long pin with one result, so the pinned bits stay in a register and share the
+// argument's home); (5) the silence floor's address taken (a const reference in the pin helper: retail reloads g_44a0b4
+// after every call and store through a datum pointer, 14 loads; the reference gives them, 3240 -> 3312 B; 0x2197b0,
+// 0x18d730 and 0x18dc90 unchanged; no code in retail takes the address, so the real taker is not found); (6) the target
+// loop's and the fade's pins through approach_126660 and the used bit through bit_vector_set (retail's `0.0f - step` and
+// the `lea` to the used word); (7) the range test as `fabs(-range) >= 0.0001f` with the division arm first; (8) the
+// targets' count set ahead of `primary`. Steps on the way (fast, lead forms cumulative): records for choices and targets
+// 927 (3277 B, frame 0x4e8), plus the existing record 902, plus the first scan's iterator 998 (3207 B), plus (3) 1000,
+// plus the new start 953, or the helpers of (4) 985, both 960 (frame 0x4e0), plus (7), (8), the fade scan's iterator and
+// the audible and muted flags as conditional expressions 931 (3240 B), plus (5) 853 (3312 B), plus (6) 842 (3327 B), the
+// flags and the choice scale read into locals 830. On it: the flags through the existing word_flags_set 858 (3307 B);
+// the fraction computed in place from a distance local 847 (3339 B); a tag local in the query loop 842 (same code).
+// Left on the lead: the query loop's roles (retail: sound EBP, tag ECX, index i EDI; ours sound EAX, tag EDI, i EBP; a
+// use of the sound after the distance call does not give them), the pool in EDX where retail has EDI and keeps NONE in
+// EBX through the target loop, the `movsx` source test of the first scan, the fade-time address formed for its second read.
+// M3 lane 2 r144 (H2M_FAST with the same eleven functions in the image; control 837). Retail's read-only data holds 0.0
+// at 0x44a0b0, with no reference at all, and the -64.0 at 0x44a0b4 that 34 instructions in seven source files load: one
+// extern object of two reals, not a literal and not a lone scalar. Written that way (a two-real table at 0x44a0b0 in
+// place of g_44a0b4, its second element read at the five uses) this function reloads the floor after every call and
+// every store through a datum pointer with no address taken anywhere: 907 at 3396 B on main's body (the 14 reads; 0x2197b0,
+// 0x2195f0, 0x2197f0, 0x219650 still MATCH, 0x18d730 287 and 0x18dc90 295 unchanged), the same code as the pin helper
+// taking its bounds by const reference 907 (3396 B). The floor defined `const` in another source (scalar or table) 837
+// with 0x2197b0 lost (15) and 0x18d730/0x18dc90 at 400/398: the link folds the value across files, so retail's object
+// is not const-qualified in any form this compiler sees. Lane 2 r142's lead rebuilt on current main (the first scan and
+// the new start are already here): 830 with its const reference (aligned 292, masked 107), 832 with the table in its
+// place (aligned 294, masked 108), so the lead no longer needs an address-taking form; build/r144/lead-18ae80-table.patch
+// holds it. On that table lead: the duplicate scan as an early-exit loop over a named tag 930 (3291 B); the sounds
+// array named ahead of the sound pointer 830 (aligned 292); the choice's source stored ahead of its tag 831; the
+// duplicate scan stepping a named choice pointer 830 (aligned 291, masked 105). The query loop's roles (retail: i EDI,
+// sound EBP formed by `lea` ahead of the tag read, tag ECX, scan counter and flags EAX; ours i EBP, tag EDI, sound EAX
+// formed after the tag read, counter and flags ECX) are unchanged in all four. Diagnostic sweep of the local count (1
+// to 8 unused initialised longs at the top): main's body 837 each, the table lead 830 each (aligned 292), the same code
+// for every count, so none of these roles or homes is a symbol-count tie.
+// Round 114: Frame 0x4dc versus 0x4e0, with the entry zero and query homes still displaced. Reusing the query count
+// for conversion 837, incrementing the short choice count before its stores 915, and a duplicate break at the scan
+// head 837. Primary tag held for repair 838, promoted source 837 with or without a named type byte, named fade
+// records in both loops 888, and explicit range branch 837.
+// The query/count homes and entry zero still differ. Const dword query 911, capacity break 837, dword query
+// with tag snapshot 911, duplicate pointer walk 928, direct query bound and completed choice snapshot 931,
+// dword query and duplicate ordinal 968, dword query and choice reference 927, dword construction and capacity
+// break 936.
+// M3 lane 11 r164 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650,
+// 0x18d730 and 0x18dc90; control 837). Reading of the frame: it is over 0x80 bytes, so its cells are sorted by
+// reference density (densest lowest), and a separate 4-byte count cell always sorts below every array. Retail has each
+// count right below its own array (the choices' count at frame+0x24 under the choices, the targets' at +0x78 under the
+// targets, the existing list's at +0xdc in front of its 64 entries), and its frame is 4 bytes larger than ours because
+// the existing list with its count is 0x104 bytes in the cell it shares with the gains array (ours 0x100). So retail's
+// lists were count-first records (lane 2 r142's lead), not a spelling of these locals. Tried on main's body: the out
+// count read at each use with no short query copy 911; the choice written through `s_loop_path_choice *choice =
+// &choices[choice_count++];` 952 (3273 B); the four choice stores in retail's store order (tag, source, decibels,
+// cluster) 837 and the three 1.0f defaults as three statements 837 (both the same code); the primary set inside the
+// build loop as `if (i == 0 && inside) primary = choice->source;` 949 (3305 B).
+// First choice reference 900; repair scan table 916; table through first
+// choice lookup and tag scan 844; that table with a first-choice reference
+// 903; guarded neighbor level read 925, also with a separate scan table 925;
+// table and full-width repair bound 849; first tag compared first 844.
+// NOT kept: the 0x4dc frame and EBP entry zero persist.
+// Duplicate membership as bool/byte/long OR 954/954/948. Matching-choice tally 948. Full-width
+// query and choice counts with bool OR or tally 1033/980. Retained candidate tag with bool OR
+// or tally 954/948. NOT kept: the duplicate reductions shorten the body and raise the score.
+// Existing approach helper for target decibels 857, target gain 859, fading decibels 840, fading gain 840,
+// both target updates 857, both fade updates 839, both stored gains 864, or all four updates 857.
+// NOT kept: the 0x4dc frame and displaced query homes persist, and every form raises the score.
+// Active-index count-first record, increment then index or capture append slot: 877/900.
+// With full-width query and choice counts: 937/934. Overlaid on the query gain buffer:
+// 877/900 with short counts and 937/934 with full-width counts.
+// NOT kept: the records recover the 0x4e0 frame, but the entry zero and target home still differ.
+// M3 lane GA r1 (fast with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730 and 0x18dc90;
+// control 837, aligned 1015, masked 417; 0x18bb80 MATCH throughout; all restored): on main's 837 base, reading g_4ed28c directly
+// (no pool local) 843; + CF decibel helpers and fade_time pointer 874 (aligned 693); real scale = g_4670fc in flags & 8 904;
+// + long source + def pointer in second scan 912; single sound pointer in loop_path_start 867 (3299 B). On the count-first
+// records lead (0x4e0 frame, ESI zero): base 914 (3253 B, aligned 432, masked 177); direct g_4ed28c 914; nested query ifs 914;
+// fade_time pointer + def pointer + first-scan source local 926 (aligned 427, masked 172); used[2] before existing 926;
+// bitfield union on flags 920 (aligned 408, pool moves to EDI); real scale = g_4670fc in flags & 8 918 (aligned 419, masked 166:
+// matches retail's movaps xmm0, xmm7 scaling schedule); flags local + long source in second scan 918 (aligned 395, masked 147:
+// second scan matches movsx + cmp -1); flags local before duplicate scan 910 (aligned 386, masked 147: query loop index i and
+// duplicate scan pointer now take retail's EDI and spill at [esp+0x14]); build def pointer + word mask clear 919 (masked 142);
+// adding a g_4686c4 writer (0x11c1b0) to --fast stops BL hoisting and puts NONE in EBX alongside pool in EDI (matches loop_path_start's
+// bx stores); diagnostic with g_44a0b4 floor reloads via const-ref pin on flags-before-dup + 2nd-scan source: 818 at retail's 3327 B
+// (aligned 273, masked 141; saved in build/ga1/18ae80_t20_cf_reloads_flagsdup_2ndsrc.log), and + single sound pointer in loop_path_start
+// 856 (3290 B, aligned 260, masked 135: matches both loop_path_start flag/gain stores). Left on that lead: g_44a0b4's 14 reloads
+// (extern two-real object in another file), query sound EBP / tag ECX swap, and first-scan movsx + word mask 0xfdff.
+// Override attenuation as field or linear factor before the indexed walk 881/838,
+// under the positive extent 875/887, with a live-count cursor 892/893, or with a
+// fixed populated range 890/850. NOT kept: all raise the score and retain the
+// 0x4dc frame; the existing-count, target-count and query-buffer homes still differ.
+// The 0x4dc frame, EBP entry zero and target and query homes persist. Attenuation and flag snapshots
+// keep retail length but raise the score. The conversion count and target cursor forms shorten the body.
+// pre-walk attenuation 839; pre-walk attenuation with long query count 911; post-selection flags
+// snapshot 838; shared flags and pre-walk attenuation 838; converted count published once 953; target
+// end pointer 949; primary from both cluster outcomes 932; completed target append and primary result
+// 930.
+// M3 lane 2 r149 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730,
+// 0x18dc90; control 837, aligned 646, registers and frame masked 259). Existing-helper composites on main's body (the
+// helper header included): the target loop's two pins through approach_126660 with the used bit through bit_vector_set
+// 909 (masked 256); plus the audible and muted updates through word_flags_set 914 (masked 257); plus the fade's two pins
+// through approach_126660 914; the fade's pins with both flag setters 867 (3301 B); the used bit with the audible setter
+// alone 926 (3304 B); that with the fade's pins 925 (3305 B); the audible setter alone 863 (3304 B, masked 253). The
+// setters give retail's two byte operations but shorten the body (retail's word read for the audible flag stays).
+// Active-list append cursor with a computed count 889/912, indexed end
+// 845/912, cursor search 858/926, or counted append and cursor search
+// 817/926 (short/full-width query). NOT kept: indexed forms reach 0x4e0 but
+// regress. The 817 form loses gain-buffer reuse (frame 0x5dc) and shortens.
+// Separate started/matched/both handles 839/860/851; continue on failed start/missing
+// handle 837/837; separate match/start arms 861, with failed-start continue 838;
+// separate started handle with continue 821. NOT kept: the 821 form removes retail's
+// post-allocation handle test and leaves the 0x4dc frame. Its parts alone tie or regress.
+// The 0x4dc frame and query-array homes still differ. Counted member append for choices, targets and
+// existing indices individually 944/976/936, pairs 933/930/995, all 921, and all with a dword query count
+// 930. NOT kept: the forms with an existing-index member append lose gain-buffer reuse and enlarge the
+// frame to 0x5e0–0x5e8.
+// Shared gain buffer reused as a count-prefixed active list, store/increment first, for short/short
+// query and choice 876/877, short/long 936/946, full/short 899/901, full/long 937/937. NOT kept:
+// the 0x4e0 frame returns, but the count and query homes differ and all scores rise.
+// Query-only array scope, shared query ordinal, direct provider count, or both:
+// 837/840/911/911. Early choice count or enclosing choice storage in that scope:
+// 837/837. Early long choice count alone or with direct count/shared ordinal:
+// 938/948. NOT kept: the 0x4dc frame persists and long choice counts shorten the body.
+// Lane AO r3 (fast with 0x18bb80 and ten callees, control 837 at 3327 B): the targets array declared after the two
+// counts 837, the primary declared ahead of the target count 837, the choices declared ahead of the query arrays 837,
+// the query count declared ahead of the arrays 837 (same code each: declaration order moves no home); the duplicate scan
+// as a plain loop with `break` 966 (3272 B); the fraction as an if/else 837 (same code); each target filled as
+// `targets[target_count].field` with the count stepped last 940 (3289 B); the muted flag as `!g_509420` 837. Reading:
+// retail walks the query with the long count read from its home, keeps the choice count in ESI with a copy at frame
+// +0x24, and spills the loop index at frame +0x4 where ours puts the short query count. Body unchanged.
+// Exact-end bounds for query, duplicate, repair, conversion, both target walks, active lookup,
+// both query walks, or all choice and target walks: 837/905/837/837/837/837/837/905.
+// The 0x4dc frame and count homes persist. Retail uses a relational duplicate bound.
+// M3 lane 13 r158 (h2m fast with 0x18bb80, 0x188f90 and 0x18a5a0, all MATCH; control 837 at 3327 B; frame 0x4dc against
+// retail's 0x4e0 on today's main): the fade time named once for its test and divisor 845; the sound-definition list read
+// ahead of `inside` 924 (3289 B), at the block top 921; both counts long re-measured 1018 (3214 B: an opcode-aligned
+// read puts retail's extra code in the second scan's inside/portal selections, the PIN clamps and the primary's detail
+// lookup, not only the choice addressing); the scanned sound's tag named once for its test, the duplicate scan and the
+// store 838; the range test as `fabs(range)` (no negation) 865.
+// Active list with a terminal NONE slot, final or rolling marker for index/index, index/cursor,
+// cursor/index and cursor/cursor append/search: 851/863/845/876/855/855/848/862. NOT kept: cursor append and indexed
+// lookup restore the 0x4e0 frame but shorten the body. The other forms enlarge the frame, and
+// all depart from retail's counted walk. The entry zero and count/query homes still differ.
+// M3 lane 14 r157 (fast screens with 0x18bb80 and nine other callees, the eight matched ones MATCH; control 837). Frame
+// reading from the back end's packer: our target count shares a 4-byte cell with two temporaries (11 references) and
+// sorts low (+0x14), where retail's +0x78 cell, right below the targets, holds the target count alone (seven references
+// at +0x88 in the listing), which only a count-first record (lane 2 r142's lead) places there. Forms on main's body: the
+// detail tag as one conditional expression 837 (same code); the inside test written `clusters[0] == cluster` 837 (same
+// code); the audible flag through an if/else 895 (3305 B); the portal distance as one conditional expression 838; the
+// blend's square named once for both terms 838. Body unchanged.
+// M3 lane 7 r231 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730 and
+// 0x18dc90; control 837, 0x18bb80 MATCH each run): the three choice levels as `flags & 1 ? field : 1.0f` assignments 922
+// (3289 B); the decibel pin as an if / else if / else chain 837 (same code); `0.0f - target->step` as both target pins'
+// lower bound 837 (same code); the decibel pin as a single-exit result on today's base 869 (3297 B); a `char` choice count
+// 903. Body unchanged.
+// M3 lane 5 r250 (fast with 0x18bb80 and nine callees; control 837, frame 0x4dc): reading of the allocator's costs: every
+// use of the short choice count is a widening load worth nothing to a register, so it never gets one (retail keeps a
+// full-word count in ESI, stores it at each increment and reloads it after calls, as a memory member does). Tried: full-
+// width query and choice counts with the out count read directly 951; count-first lists (count, then elements) for the
+// choices, targets and existing indices with `list.count++` then `&list.elements[list.count - 1]` 977 at retail's 3327
+// B (ESI entry zero, retail's first-loop count and index homes, instruction distance 998 against 1151, frame 0x4e8);
+// that with retail's store order (tag, source, decibels, cluster) and the three 1.0f defaults as statements 977
+// (distance 989); plus a scale local in the flags & 8 arm 969 (976); the linear conversion reusing its value parameter
+// for the pinned bits 837 on main's body (same code) and 969 on the lists. The lists' frame is 8 bytes over retail's:
+// in the target loop retail's conversions share two slots (value and bits in one slot per conversion), ours keep three
+// separate address-taken temporaries alive across the loop.
+// GA25 (56 fast trials with 0x18bb80/0x188f90/0x18a5a0/0x16b840/0x2195f0/0x2197f0/0x2197b0/0x219650/0x18d730/0x18dc90,
+// all 8 matched peers MATCH throughout; control 837 at 3327/3327 B, +0x2, al=1015, mk=416; body unchanged):
+// On main's 837 base: !target->audible first 837 (same code), + override decibels before gain 893 (3292 B, mk=404),
+// + 0x2195f0/0x2197f0 helpers 873 (al=691), + distance/!(fabs(-range)<0.0001f)/portal 905, + combined flags 4|2 repair 908
+// (mk=388), data_find_index fade scan 844, inline g_4e0348 fade_time both loops 936 (3280 B), retail build target order 897,
+// word_flags_set on audible+muted 860 (3308 B), + early muted + slot pre-inc 840 (3327 B).
+// On count-first POD lists lead (frame 0x4e0, +0x27; diagnostic const-ref pin for g_44a0b4 reloads, NOT kept): !audible 818
+// (3327 B, al=272, mk=140); + distance/portal/target build order 811 (3336 B, mk=130); + tag read before sound ptr 760
+// (3336 B, al=252, mk=119); + 2-caller loop_path_fade_time 765 (3327 B, al=235, mk=107); + single-ptr loop_path_start 788
+// (3304 B, al=229, mk=107; no approach_126660 789; clean without const-ref 861, 3232 B, mk=118); + word_flags_set on
+// audible/muted + early choice->muted + slot=existing.count++ 799 (3290 B, al=211, mk=91; bitfield+val-approach 756 at 3327 B,
+// al=290, mk=106); + shared post-if clamp `real fraction = choice->distance; if (!(fabs(-range)<0.0001f)) fraction /= range;
+// else fraction = fraction < 0.0f ? 0.0f : 1.0f; fraction = PIN_126660(fraction, 0.0f, 1.0f);` -> 785 (3290/3327 B, al=180,
+// mk=79: drops xorps xmm3 hoisting, restores 1.0f=xmm5 / 3.0f=xmm4 / 2.0f=xmm3 across the full body, matches lines 2-145,
+// 240-320, 660-700 and 720-777 verbatim; loop_path_pin same 785; both PIN_126660 772 at 3303 B, al=185, mk=83; direct used
+// OR / pool local / existing-first / nested f1 / while override / 0x11c1b0 all 785, al=180, mk=79; c_static_stack methods
+// or ctor disable existing/gains stack overlay -> 1044-1229 at 3426-3465 B). Remaining 37 B on the 785 lead: targets.count
+// hoisted into EBX across override/first scan (blocking mov ebp, 0xfdff, or ebx, -1 and existing.count reload), first-scan
+// movsx source, and addss operand order in approach.
+// M3 lane 3 r318 (fast screens with 0x18bb80 and nine callees, the eight matched ones MATCH; control 837; body
+// unchanged). Retail's override loop reloads the target count after each decibel store through the target pointer,
+// and the target loop reloads the existing count for every target, which reads as each count kept in one object
+// with its elements. Measured on main's body: the existing indices as a count-first record alone 876 (frame 0x4e0 and
+// 3327 B as retail's, and the four query arrays then take retail's homes exactly: gains +0xec, indices +0x1f0,
+// portals +0x2f0, clusters +0x3f0; difflib-aligned 983 against 1015, masked 594 against 631); the targets alone 933
+// (3301 B); the choices alone 1016 (3412 B); existing and targets 928 (frame 0x4e4); existing and choices 1024; all
+// three 995 (frame 0x4e8, 3400 B); the existing record with both counts long and the query count read directly 937
+// (3285 B). The floor's fourteen reloads still need its declaration changed in a file another lane holds this round.
+// M3 lane 11 r177 (H2M_FAST with 0x18bb80 and nine callees, the eight matched ones MATCH; control 837, difflib-aligned
+// 1015): the query count dropped and `count` read at each use 911 (aligned 1019); a long choice count alone 938 (3269 B,
+// aligned 1011); both 951 (as listed); one `choice` pointer to `choices[choice_count]` for the first loop's stores 912
+// (3292 B, aligned 994); that pointer formed as `&choices[choice_count++]` 952 (3273 B, aligned 1150). Retail's data
+// holds no pointer to the floor global (its 34 references in retail are all code), so its reloads are not from an
+// address table. Body unchanged.
+// M3 lane 7 r239 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730
+// and 0x18dc90, the eight matched ones MATCH each run; control 837). GA25's count-first lead regenerated on today's main
+// 785 (3290 B, aligned 180): its const-reference pin replaced by the two-real floor table 785 (same code); the lead with
+// every match-only form taken out (the long-taking decibel twin, the doubled count clear, the muted store moved, the
+// `||` guard, the query count reused as the choice bound, the target store order, the one-use source and slot) 865
+// (3272 B); that keeping the long-taking decibel helper (the shape of 0x2195f0's file) 839 (3272 B); that with the query
+// count reused as the choice bound 803 (3288 B); that with a scalar long choice count and a plain choice array 907 (3351
+// B). Single removals on the 785 lead: the twin 822, the doubled clear 785, the muted order 788, the guard 798, the count
+// reuse 819, either target store order 785, the one-use source and slot 787. Reading: retail copies the choice count into
+// the dead query-count cell (+0x10) at the head of the choice-to-target loop and reads the bound there; with the count in
+// a record the stores through the choice pointer keep that load in the loop. Body unchanged.
+// M3 lane 15 r159 (reduced-image screens with 0x18bb80 and nine callees, the eight matched ones MATCH; control 837,
+// aligned 1151): the inside flag computed right after the query, ahead of the choice loop 915 (aligned 1108); the
+// muted flag as `!g_509420` 837 (same code); the target's audible flag cleared and then set under the test 915
+// (aligned 1153); the repair scan's sound pointer taken at the match inside the loop 838 (aligned 1095); the primary
+// source decided ahead of the target loop 906 (aligned 1172). Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x18bb80 and ten callees, the nine matched ones MATCH each run; control 837 at 3327 B,
+// frame 0x4dc against retail's 0x4e0; A = difflib-aligned unmatched lines with addresses masked / stack offsets masked
+// too, 1015/594 for the control). The existing-list scan's NONE guard as its own `continue` 837 (same code); the existing
+// index stored and the count incremented in two statements 837 (same code); the choice bound as `choice_count < 2` 837
+// (A 1016/595); the fade scan's datum index written at its one use 845 (A 1024/609); the fade scan's in-use test as a
+// plain mask `!(sound->flags & 0x200)` 857 (3309 B, A 1000/591); the override's suppression gain computed once ahead of
+// its loop 959 (3384 B: retail computes it inside the loop). Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0 and
+// 0x219650, all MATCH each run; control 837, difflib-aligned 646, 443 with stack offsets masked, 262 with registers
+// masked too). Reading: retail's 34 code references to 0x44a0b4 include 0x2195f0's own `< -64.0f` compare, so the
+// floor is the shared -64.0f constant (the literal form was measured before, 866, same code). Forms: a long choice
+// count incremented first with every store through `&choices[choice_count - 1]` 977 (3260 B, aligned 690); the
+// repair scan's two flag tests under one `& 6` gate with the other sound named 925 (3304 B, aligned 640), the gate as
+// `flags & 4 || flags & 2` 908 (3304 B); the planar fraction as a value divided in place with one shared pin 913
+// (3327 B); the flags-8 scale named once for the three products 904 (3327 B, aligned 645). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -958,13 +1247,16 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 	long existing[64];
 	long existing_count = 0;
 	dword used[2] = { 0, 0 };
-	for (long i = data_next_absolute_index_inlined(pool, 0); i != NONE; i = data_next_absolute_index_inlined(pool, i + 1))
+	s_record_pool_iterator iterator;
+	s_loop_path_datum *existing_sound;
+	iterator.data = pool;
+	iterator.index = NONE;
+	while ((existing_sound = (s_loop_path_datum *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_loop_path_datum *sound = (s_loop_path_datum *)(pool->data + pool->size * i);
-		if (sound->type == 0 && sound->source != NONE)
+		if (existing_sound->type == 0 && existing_sound->source != NONE)
 		{
-			sound->flags &= ~0x200;
-			existing[existing_count++] = (sound->salt << 16) | i;
+			existing_sound->flags &= ~0x200;
+			existing[existing_count++] = iterator.datum_index;
 		}
 	}
 	for (long i = 0; i < target_count; i++)

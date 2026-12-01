@@ -40,6 +40,13 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
 // score 286 (was 286): r130, r275 and r164 unchanged. The early object/settings spills and subsequent magnitude, saved direction and planar homes still differ.
+// M3 lane 13 r148 (plain checks; the fast screen builds 0x29b2e0 at 1309 bytes here): local_20 built from local_4 ahead of
+// the 0x29b2e0 call with no local_27 copy 378 (1816 bytes); each local_5 component computed and clamped in one PIN 338;
+// local_6 copied from local_5 (the 0x4687a4 vector read once) 286 (same code); the 0x30bf0 fallback copying +0x290 directly
+// 286 (same code); *arg_5 written from the +0x66c copy 320. Frame reading (one-object LTCG kit with the callees' objects
+// and the ballast reproduces this build's homes exactly): homes follow compiled reference counts, local_4 18 against
+// local_5 15, and the shared local_12/local_27 slot 10 against local_6 7; retail has local_5 below local_4 and local_6
+// below that shared slot, and keeps local_27.i in ESI across the 0x29b2e0 call where this build stores all three.
 // MiniMax E (11-20): no new form, no lower score (286): the frame's homes are still permuted - this build keeps the
 // 1e5450 result at [esp+0x14] and the magnitude at [esp+0x10] where retail has them the other way round, the object
 // view at [esp+0x24] where retail has [esp+0x1c], and the two copied vectors the other way round too (ours copies the
@@ -616,6 +623,93 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // first and third through it 286; local_1, local_2 and local_9 renamed object, settings, magnitude 286 (names do not move
 // these homes); local_4 read straight from the actor field with local_3 declared after it 286; local_15 as the planar idiom
 // `*(vector2f const *)local_3` 286 (all the same code). Still BLOCKED-BY 0x2b400.
+// M3 lane 16 r173 (plain checks; control 286, aligned 234, register-masked 191): one redundant pair around the turn dot's
+// first product, `(local_13.i * local_15.i) + ...`, 286 (both dot products' operand orders flip, and one history-blend
+// product with them; aligned 238); `local_22.j = local_22.k = local_30 * 0.0f;` 308 (retail's 1863 B, aligned 240); one
+// pair around the first blend row's first product 286 (aligned 233, masked 186); the speed floor as `local_18 =
+// local_18 > local_17 ? local_18 : local_17;` 286 (same code); the dot and blend pairs together 286 (aligned 234, masked
+// 188). Site 1 still BLOCKED-BY 0x2b400 (its noinline declaration sits in machine 1's file). Body unchanged.
+// M3 lane 8 r232 (plain checks, control 286 at 1865 B, aligned 234, register/offset-masked 73; the reduced image still builds
+// 0x29b2e0 at 1309 B and this function at 343, so frame layouts were read from a full link and scores from plain checks;
+// body unchanged). Slot order, lowest first, with the reference counts that order them (4-byte cells first, then 8, then
+// 12; most references lowest): ours has the magnitude (5), local_2 (4), local_17 with local_20 (2, then 8 bytes), local_1
+// (2), local_15, local_13 with the by-value magnitude argument, local_4 (19), local_5 (15), local_27 with local_12 (9),
+// local_6 (7), local_7 with local_22; retail has local_2, the magnitude, local_1, the two planar pairs, the argument copy,
+// local_5, local_4, local_6, the local_12 cell, local_7. So retail counts local_2 at or above the magnitude, local_1 above
+// local_17 (whose cell is not a 4-byte slot of its own there), local_5 at or above local_4 and local_6 above local_27.
+// Forms: the magnitude helper returning `fabs(m) < 0.0001f ? 0.0f : m` puts local_2 lowest and the magnitude (4) above
+// it, as retail, but the root then goes through arg_8's home and is reloaded, 393 (1877 B, masked 78); the helper with
+// two returns 393 (the same code). Layout only (no count taken, the homes did not move): local_6 copied from local_5,
+// `*arg_5` stored ahead of `*arg_3`, local_5 declared ahead of local_4. Site 1 still BLOCKED-BY 0x2b400.
+// M3 lane 16 r185 (plain checks, about 100 s each; control 286 at 1865 B, aligned 234, register/offset-masked 73).
+// Reading: retail holds the history weight (field_64) in a register for the three history products and reads it from
+// memory again for `1.0f - weight`, with 1.0 in a register of its own; ours reads the field at each product. The head
+// differs only in stack homes (the object and settings pointers and the three vector copies sit in other cells), and
+// site 1's planar step has the zero path ahead of the scaling path where retail's falls into the scaling. Forms on the
+// history blend: the weight in a named local read at all four uses 320 (1866 B, aligned 262, masked 75); the local
+// read by the three products only, the complement reading the field (a mix, for the reading only) 321 (1867 B, aligned
+// 236, masked 71); each product written weight first 286 (same code); each row's history product ahead of the sum
+// product 286 (same code); the complement written out in each row with no local 286 (aligned 233, masked 71: same
+// length, two rows move). Site 1 still BLOCKED-BY 0x2b400. Body unchanged.
+// In round 641, the object/settings spills and working-vector order stayed at the opening 0x64 frame. Shared squared
+// length in the magnitude 286; aggregate correction 286, aggregate direction sum 286, both 286; shared in-place sum
+// in the correction 286; scale-first planar helper at the second site 286, second and third 286, first and second 286.
+// The body was restored. Site 1 still has the other planar normalization path.
+// M3 lane 2 r148 (screens with 0x29b2e0, 0x2922b0, 0x1f9760, 0x1f9e70, 0x1f5f30, 0x30bf0, 0x1e5450, 0x26c180, 0xb9dd0, 0x2b400,
+// 0x11ce20, 0x1caa40, 0x26be90, 0x26bfa0, 0xb8d30, 0xb9ef0, 0x170d70 and 0x11cc90 in the image: with the last two listed the
+// reduced image builds 0x29b2e0 at 1707 B and this body at 286, 1865 B, first difference +0x42, as the full build does;
+// aligned 184, 41 with registers and offsets masked; body unchanged). Two readings of retail not in the notes above. (1) The
+// correction vector is built in the output vector: its first component is stored to the output's own cell after the speed
+// clamp, the x87 square-root term is added to that cell in place, and the two zero products stay in registers. (2) The speed
+// scale field is read ahead of the third planar step and held across the 0x1f9e70 call. Retail's cells, counted by
+// reference: settings 6, magnitude 4, object 2; the two planar vectors 13 each; then a 12-byte cell shared by the entry
+// magnitude's copy and the third planar vector; output 19, working direction 18, constant copy 7, saved direction 4,
+// position 3; the 0x2922b0 minimum sits in the second argument's home and its limit in the eighth's. Forms: the correction
+// written into local_5's members with no local_22 286 (aligned 185: its first component is still read from local_30's
+// home); with the difference taken from that member 286 (same code); the scale field written ahead of the call in the
+// product 286 (same code as now); the first component as `local_30 * 1.0f` 286 (same code); the correction as
+// vector3f_scale of a constant `{ 1, 0, 0 }` into local_22 326 (1843 B, re-measured), into local_5 with the sums and the
+// x87 term on local_5 318 (1843 B, aligned 159 [45]: local_4 and local_5 take retail's cells and the store, `fadd` and
+// `fstp` rows on the output's first cell are retail's), on that the sums in place 318 (same code), the sum's operands
+// exchanged 313 (1845 B, aligned 155 [39]), the sum through vector3f_add 331, the weight named for the three history
+// products 318 (1844 B). Diagnostic, not keepable as written (a same-file copy of the matched planar normalize of
+// src/unknown_0a76b0.cpp, which keeps its length in one local): site 1 through it 306 (1863 B, first difference +0x54,
+// aligned 156 [36], re-measured); with the third site through it, the third planar vector as the planar idiom on local_27
+// and the scale field read into a local ahead of the third step 302 (1868 B, +0xbb, aligned 117 [21]); those with the
+// constant-axis correction into local_5 308 (1846 B, +0x15b, aligned 90 [25]: every stack cell of the function is then
+// retail's); with the sum's operands exchanged 307 (aligned 85 [20]); with the weight named after the complement 306
+// (1849 B, aligned 85 [18]; LEAD, build/r148/lead-0x29ab90-306.patch). Without the early scale read the same forms give
+// 326 (1834 B, +0x54) and without the constant-axis correction 309 (1856 B), so no subset of keepable parts lowers the
+// count. On the lead: one, two or three redundant pairs in the turn dot 306 or 307 (aligned 84 or 85), the dot's products
+// exchanged 306, the first two planar vectors as the planar idiom 306 (same code each), the history term through
+// vector3f_scale 299 (1850 B, aligned 105). Left on the lead (14 bytes short): site 1's second scale row (retail loads the
+// component and multiplies by the scale, as the lead's third site already does), the turn dot's operand order, the
+// settings pointer reloaded after the 0x1f9e70 call (the lead keeps it in ESI), and the blend, where retail holds the
+// weight in XMM6 for the three history products and reads the field again for the complement. Site 1 still BLOCKED-BY
+// 0x2b400.
+// M3 lane 5 r246 (H2M_FAST with lane 2 r148's 18-callee set: 286 at 1865 B as the full build). Frame packing (a diagnostic
+// print of the back end's slot assignment: size ascending, then references, ties to the first to reach the count): our
+// 4-byte cells are the magnitude helper's root (5 references) and the settings pointer (5, tied, the root first), then
+// local_17 with local_20 in a new 8-byte cell and the object view; retail's order (settings 6, magnitude 4, object 2,
+// local_17 in an argument home) needs one more settings reference and one fewer root reference. A forced-ranking search
+// (14 single decisions) found none below 286. Site 1 is retail's inlined 0x2b400 body, but retail calls 0x2b400 out of
+// line from 37 other functions (many matched), so its existing noinline declaration stays. Forms: site 1, sites 1-2 and
+// all three planar steps through the existing planar_normalize (include/vector2f_normalize.h) 286 each (same code);
+// local_17 declared ahead of local_16 286, at function scope 286. Body unchanged.
+// M3 lane 1 r174 (fast screen with lane 2 r148's 18-callee set; control 286 at 1865 B). The frame packer's order (4-byte
+// cells, then 8, then 12; most references lowest, ties to the first to reach the count) reproduces our homes; retail's
+// need more references on local_5 than local_4 and on local_6 than the local_27 cell. Forms: the desired-velocity sum
+// accumulated in local_6 in place (no local_31) 286 (same code); local_22 as an initialised declaration 286 (same code);
+// the history pointer named at the top and used for the entry copy as well 303; the squared-speed floor as a ternary
+// 286 (same code); the turn-dot floor as `local_21 > 0.0f ? local_21 : 0.0f` 283 (retail's 1863 B; only XMM numbers
+// move, the clamp keeps its compare-and-copy shape). Site 1 still BLOCKED-BY 0x2b400. Body unchanged.
+// M3 lane 3 r317 (H2M_FAST with lane 2 r148's 18-callee set; control 286 at 1865 B; a smaller set builds 0x29b2e0 at
+// 1309 B and this body at 343, so its results were dropped). Forms: the speed vector by an initialiser list 286 and the
+// lower floor as a ternary 286 (the same code each); the sign as a real (`-1.0f : 1.0f`) 325 (1871 B); the ceiling
+// test as `if (local_18 <= local_17)` 298 at retail's 1863 B; the result flag cleared after the cap 284 (a reorder by
+// score, not kept); the turn-dot ternary (listed, 283 at 1863 B) with the `<=` test 307, the `<=` test with the late
+// flag 299, all three 308. Site 1 is still 0x2b400's body, which main keeps out of line: BLOCKED-BY 0x2b400.
+// Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

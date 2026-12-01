@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "physical_memory.h"
+#include "normalize3d.h"
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -107,10 +108,13 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
     arg_1->z = local_4 + arg_0->position.z;
 }
 
+// score 91 (was 91; 93 earlier): r176 baseline 91 (fast and full); the 0x17cfa0 call setup now agrees with retail. Left: the entry
+// guard's registers, the count loop's movsx (retail tests the word and zero-extends), the count-sum/vertex-index slot pair
+// and the inlined point transform's x/y row product forms (24 lines over the four copies).
 // MiniMax C (11-19): no new form, no lower score (93): the entry guard's registers, the count loop's extension and the
 // 0x17cfa0 call setup all still differ, and the callee that decides the last one lives in another file; the body stands.
 // MiniMax E (11-20): no new form, no lower score (93): the entry guard's registers, the count loop's extension and the 0x17cfa0 call setup still differ, and the callee that decides the last one is in another file and does not match yet: BLOCKED-BY 0x17cfa0.
-// score 93 (was 93): BLOCKED-BY 0x17cfa0 (contributor, unmatched: ours passes the NONE first index in ECX and the
+// Earlier first line: score 93 (was 93): BLOCKED-BY 0x17cfa0 (contributor, unmatched: ours passes the NONE first index in ECX and the
 // Round 127 (m3 lane 10, fast): dead initialised locals at the top for K = 8/10/12 216/216/261 and K = 14..32 (even)
 // 93 each, the transform rows never flip (diagnostic, removed); the count sum as a `short` without its two casts 93
 // (same code); with the short count-loop index as well 102 (aligned 36 against 38); the luminance in red, green, blue
@@ -381,6 +385,97 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // named local 297 (2661 B); the two `+=` of the left terms written `local_4 = local_4 + ...` 93 (same code). Retail's rows
 // keep every product in its spelled operand order and statement order; ours evaluates the x row's left product ahead of
 // its up product and commutes three products, at every symbol count tried. Still BLOCKED-BY 0x17cfa0 for the call setup.
+// m3 lane 4 r248 (h2m fast with 0x180b60, 0x17cfa0, 0x13d370, 0x439d0; control 91, aligned 55): the luminance terms red,
+// green, blue 91 (same code); red, blue, green re-measured 89 (gain under 3, not kept); the three centre sums spelled
+// lower field first 91 (same code); the vertex counter declared in its `for` after the luminance store 142, with the
+// red, blue, green terms 140. Diagnostic: the clamp helper's two input pointers without `volatile` 694 (2551 B), so
+// those reads are what give retail's per-test re-reads. Still BLOCKED-BY 0x17cfa0 for the call setup.
+// M3 lane 12 r176 (h2m fast, control 91, 63 non-address lines): the short count-loop index again 102 (entry and count
+// loop exact, the three centre sums and two call setups turn); that with a short count sum 102 (same code); the scale
+// steps as `x = scale * x` 91 (same code); the transform rows as one expression each 314 (2647 B); one named sum per row
+// 167 (rows unchanged, the rest moves). The rows never flip. Body unchanged.
+// M3 lane 6 r231 (h2m fast, control 91; 0x17cfa0 and 0x180b60 MATCH): kept, the 1/256 scale through the existing
+// vector3f_scale (same code). The three centre ranges typed as the existing real_bounds (hi + lo) 91 on the long index and
+// 102 on the short index (same code each); the colour/vector overlay split into a colour and a separate vector 267 (2668 B:
+// retail shares one slot); vector3f_scale on the short index 102 (same code); the luminance written constant-first in the
+// green, blue, red order 91 and red, green, blue 91 (same code each), blue, green, red 92.
+// M3 lane 6 r233 (h2m fast with 0x180b60 and 0x17cfa0, both MATCH; control 91): the vertex loop's input element pointer
+// `*const` 91; the output pointer `*const` 91; the stored flag as a `(bool)` cast of the masked byte 91; the colour record
+// declared at the top of the block 91 (same code each); the fourth strip index as `local_13 + (wrap ? 0 : local_16 + 2)`
+// 417. Still BLOCKED-BY 0x17cfa0 for the call setup.
+// M3 lane 12 r181 (h2m fast, control 91): the transform helper's rows as src/unknown_11c380.cpp spells its matched
+// inline transform (x row left, forward, up term by term; y and z rows one expression each) 282 (2666 B); as
+// src/unknown_1eff40.cpp spells it (three named x-row terms) 284 (2664 B); this x row with one-expression y and z rows
+// in up, left, forward order 280 and in forward, up, left order 280 (2666 B each); this x row with the y and z rows term
+// by term in up, left, forward order 140 (2683 B). The count sum and the vertex counter renamed to sort either way
+// round 91/91/91 (same code: the slot pair ignores names).
+// M3 lane 7 r224 (fast screen with 0x180b60 MATCH each run; control 91, aligned 61, register-masked 26). The transform
+// rows do flip: a redundant parenthesis pair shifts the operand order of every product written after it by one step,
+// each row is right at one step of four, and the pairs in the caller count ahead of all four inlined copies. One pair
+// on a single helper product 289-295 (2659-2667 B); one, two, three pairs in the vertex loop's three distance terms
+// 289/282/288 (the x row is retail's with three); three there plus one on the x row's forward product, or on the x
+// row's stored sum, 75 at 2683 B (x and z rows exact in all four copies); plus both 287 (y row exact, z row off); plus
+// the y row's left product, the y row's stored sum and the z row's forward product (eight pairs: 3 ahead, 2 between
+// x and y, 3 between y and z) 52 at 2683 B, all four copies byte for byte; a doubled or tripled pair in one place
+// counts the same (52). On the 52 form: luminance spelled red, blue, green 50; the vertex loop under its own test
+// (lane 8 r195's form) 50; both 48 (aligned 28, masked 10); the short count-loop index 63 (first difference +0x9f:
+// entry and count loop exact, the three centre sums turn, the 0x13d370 and 0x17cfa0 setups rotate), with the other
+// two 59 (aligned 43, masked 14). On that 59 form: pairs round the centre sums in eleven placements 59 (the sums
+// never turn; such a pair counts like a caller pair, and four or five ahead of the helper 301-306); the sums spelled
+// lower field first 59 (same code), as three assignments then three adds 617, assign-add per component 306. Without
+// pairs on the short index: one to seven unused locals (diagnostic) 173-221, sums unturned (their operands keep one
+// rank pair at every symbol count, another with the long index); a named strip-count local for the guard and count
+// loop 173, also for the strip loop 656, read just before the count loop 173; the same three on the 48 form
+// 137/653/137. None kept: the pairs and the loop test are match-only forms. Left on the 48 form: the entry guard
+// (retail loads the strip record into EAX ahead of the saves), the count loop's 16-bit test, the count-sum and
+// vertex-counter slot pair, and the 0x13d370 argument's register; the short index gives the first two.
+// M3 lane 7 r225 (H2M_FAST, on the 48 form): the count sum renamed (two names either side of the vertex counter's in
+// sort order) 48 / 48; both renamed to role names 48 (names do not order this pair). Frame reading (diagnostic): the
+// frame is over 0x80 bytes, so slots sort by reference density; the count sum shares the densest slot with the strip
+// loop's short counter (11 references) and the vertex counter shares the next with a distance term (7), so the
+// vertex counter needs the denser slot for retail's pair. On the short-index form (59) the three centre sums are the
+// only change in the first 0x60 bytes; its call setups rotate as recorded above.
+// M3 lane 7 r226 (fast screen with 0x180b60 MATCH each run; control 91, aligned 61). The slot pair is a shared variable:
+// with the vertex loop's short counter reused as the strip loops' running base (no separate base local) the count sum
+// and the strip length share [esp+0x14] and the counter/base take [esp+0x10], as retail; alone 281 (2667 B, the
+// transform rows move one step), with the short count index 292, with the luminance red, blue, green 279, both 290,
+// with the luminance and the vertex loop under its own test 276. Row model (read from the compiler's operand ranks):
+// every matrix element load carries a count mod 4 taken where it is written, a product puts the vector component
+// first only when its element's count is 0, a parenthesis pair adds one to everything written after it, the shared
+// counter/base adds one, and the count loop's short index shared with the strip loop's index (or with the vertex
+// counter) adds two; retail's rows are x (3, 0, 2), y (2, 3, 1), z (1, 3, 1) in written order. So the eight pairs of
+// round 224 become seven on the shared counter/base (two in the distance terms, the five in the helper): long count
+// index 40 (aligned 20: left are the entry guard, the count loop, the count's scratch register and the loop pad),
+// short index 51 (aligned 35); with the short index declared once and shared with the strip loop the two caller pairs
+// go as well (five helper pairs only) 51, shared with the vertex counter instead 51, declared once but not shared 98
+// (51 with the two caller pairs). Left on the 51 forms: the three centre sums (lower field first), the scratch
+// registers of the 0x13d370 and 0x17cfa0 setups and of the vertex loop, and the pad. The sums: each field load takes
+// its count at the range test, the high field 2 and the low field 1 on the long index but 3 on the short one, and the
+// sum loads the higher count first; a pair round the first test's difference turns the second sum only, round all
+// three the second only; unchanged by the count sum declared ahead of the vector, the tests as `0.5f >= hi - lo` or
+// `!(hi - lo > 0.5f)`, a short count sum, the definition pointer declared after the vector, the vector cleared by
+// three assignments, one to four unused locals, a third use of either field. Helper forms on the shared-index form:
+// one accumulator per row 293/166/290/282 for zero to three caller pairs; the rows as one expression each in forward,
+// left, up order cannot fit at any step (its second and third elements share a count); two of the distance terms
+// declared first and assigned in the loop 87 (same code as without). No single forced register or reload decision
+// brings the call setups' scratch registers to retail's (100 tried). None kept: every form here needs the pairs
+// (match-only) to score. Patches in m3-lane7 build/r226/lead-180d80-*.patch.
+// M3 lane 5 r245 (h2m fast with 0x180b60, MATCH each run; control 91, sequence-aligned 61 rows exact, 27 with registers
+// and stack offsets masked; body unchanged): the per-vertex maximum as one conditional assignment 112; the vertex
+// record element through a pointer used for its stores and the distance terms 588 (2690 B); the time stamp stored
+// ahead of the point copy 111; the definition's type word read once into a named short for both tests 166; the vertex
+// loop's counter declared in the `for` after the luminance store 142 (masked aligned unchanged at 27).
+// M3 lane 3 r315 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91): the centre vector cleared by one chained
+// assignment 93; the three range tests spelled `0.5f >= hi - lo` 91; the squared distance summed x, y, z 91; the luminance
+// default declared after the colour/vector record 91; the count sum declared ahead of the centre vector 91 (same code
+// each but the first). The transform rows are the shape of 0x142570, which retail expands here four times; its file is
+// another lane's this round. Body unchanged.
+// M3 lane 13 r165 (h2m fast; control 91, aligned 106 unpaired). The transform helper in 0x142570's own text (its
+// parameter-address read for the scale test, `scale * x` products, one expression per row): in place 296 (2655 B,
+// aligned 264), without the parameter-address read 314 (2647 B, aligned 198), with a separate output parameter (point
+// passed twice) 210 (2668 B, aligned 205); the rows stay ours in every form. The count loop's index as a `word` 529 (first
+// difference +0x3c: the prologue becomes retail's, the rows and slots move), a `short` index against a `(word)` count 529
+// (same code). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
@@ -398,9 +493,7 @@ long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1
             local_3.j = arg_0->field_98 + arg_0->field_94;
             local_3.k = arg_0->field_a0 + arg_0->field_9c;
             function_30bf0(&local_3);
-            local_3.i *= 0.00390625f;
-            local_3.j *= 0.00390625f;
-            local_3.k *= 0.00390625f;
+            vector3f_scale(&local_3, 0.00390625f, &local_3);
         }
         for (long local_5 = 0; local_5 < arg_5->field_5802; local_5++)
             local_4 += (arg_5->field_5002[local_5] - 1) / 2;

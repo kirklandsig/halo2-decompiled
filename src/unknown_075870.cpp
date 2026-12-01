@@ -1422,16 +1422,8 @@ void function_797b0(s_network_observer *observer, long index, bool received)
 	}
 }
 
-// score 19 (was 19): the only differences are in the last block (everything before it, the loops, the division, the
-// scaling loop and the memset tail, is instruction for instruction retail). Retail reads the refresh rate
-// (movsx [0x485ac0]) into edx BEFORE `inc ecx` / `imul ecx, eax` and keeps burst in ecx with the minimum in eax; ours
-// reads it after the clamp and keeps burst in eax, so the flag byte registers (al/dl) and the burst register swap.
-// Tried: frame rate before the burst (31), between the minimum load and the clamp (23), before the clamp's compare
-// (25), as the call's argument (19), `limited` first (71), burst factors swapped (19), `samples` local (19),
-// `quotient` local (19), min-clamp spelled with ?: (19/25), reversed clamp `if (burst > m) m = burst` (18, cmov flips),
-// refresh read into a short local (25).
-// Permuter (25 min on r660): nothing below 19.
-// Score 18 (was 19) with stand-in SDK headers: the burst local starts at the configured minimum and is raised to the burst.
+// The tail is the burst limit of 0x79850 again: the per-interval quotient read through a reference-bound local,
+// and the larger of the product and the configured minimum held in its own local until the store.
 // @retail 0x78e60
 void function_78e60(s_network_observer *observer, long index)
 {
@@ -1517,9 +1509,11 @@ void function_78e60(s_network_observer *observer, long index)
 	channel->smoothed_interval = 0;
 	real rate = network_observer_rate_for_size(observer, budget, channel->has_callback, channel->callback_inactive);
 	long intervals = real_truncate(minimum_delay * rate * 0.001f) + 1;
-	long burst = (intervals + 1) * (minimum_delay * budget / (intervals * 8000));
-	long clamped_burst = *(long *)((byte *)observer->configuration + 0xe0);
-	if (clamped_burst < burst) clamped_burst = burst;
+	long quotient = minimum_delay * budget / (intervals * 8000);
+	long const &kept = quotient;
+	long burst = (intervals + 1) * kept;
+	long minimum_burst = *(long *)((byte *)observer->configuration + 0xe0);
+	long clamped_burst = burst > minimum_burst ? burst : minimum_burst;
 	real frame_rate = network_frame_rate();
 	bool limited = function_78190(frame_rate, rate, observer, channel->wanted, channel->has_callback, channel->callback_inactive);
 	channel->budget = budget;
@@ -2087,8 +2081,7 @@ void function_7a4a0(s_network_observer *observer)
 }
 
 
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 
 // @retail 0x78a90
 bool __stdcall function_78a90(long first, long second, const void *context)
@@ -2233,8 +2226,8 @@ void function_78ac0(s_network_observer *observer)
 			limit = *(long *)((byte *)observer->configuration + 0x1c0);
 		*(long *)((byte *)observer + 0x4f44) = limit;
 		{
-			long maximum;
-			sort_4byte(&maximum, indices, count, function_78a90, values);
+			c_array_sorter sorter;
+			sorter.sort_4byte(indices, count, function_78a90, values);
 		}
 		for (long i = 0; i < count; i++) function_7a330(observer, indices[i]);
 		function_79260(observer);
@@ -2327,42 +2320,8 @@ static __forceinline long function_779f4(s_network_statistics *arg_0)
     return observer_round(local_0);
 }
 
-// score 2 (was 2; the text up to the round 135 paragraph describes the older 205 layout): no behaviour difference found. Still differs: (1) the stack
-// slots of rate/j and count/float temp are swapped (retail rate+j at esp+0xc,
-// count at esp+0x10; moving rate's or count's declaration did not change it);
-// (2) retail rereads the refresh word g_485ac0 (movsx) in each of the three
-// inlined frame-rate reads (0x77ccc, 0x77d59, 0x77de5) but keeps the configuration
-// pointer in ecx across them; ours keeps the word in a register (bx) and reloads
-// [edi+0x10] after each _ReadWriteBarrier, which shifts the registers of the whole
-// budget block; (3) flag4f18 test uses bl (ours) vs al (retail). Tried: dropping
-// both barriers (343), network_frame_rate under optimize("g", off) (225, x87 code),
-// min/max written as if/ternary forms (206), ternary vs sum order for
-// value4e28/rate (205-224).
-// Permuter (25 min on r663): nothing below 89.
-// Round 135 (m3 lane 9, plain with 0x78090, 0x78190 and 0x75da0; --fast gives 205 here, it builds this one differently):
-// retail inlines the matched 0x78090 twice (large set, limit clear then set) and 0x78190's test once: the existing
-// network_observer_rate_for_size and network_observer_rate_below called here stay out of line under LTCG (442, 1349
-// bytes). On the private copy: its `#pragma optimize("g", off)` and both barriers dropped, the limited flag through the
-// existing function_78190 92 (the second copy then multiplies frame rate by the table entry, one byte short); its limit
-// test written as 0x78090's (`real maximum = frame_rate * 0.5f; if (result > maximum) result = maximum;`) 2. Left: the
-// flag4f18 test loads into BL where retail uses AL: ours reads the 0x140 value before the flag, retail after the flag
-// test but ahead of the branch. Tried on 2: the sum as one expression `value140 + (flag ? value4e28 : rate)` 93 and
-// with the ternary first 93 (the flag gets AL, but the 0x140 load sinks to the join); if/else with the whole sum in
-// each arm 245; `budget = rate; if (flag) budget = value4e28; budget += value140;` 251; the flag read first into a
-// bool 2 (same code). The same pragma dropped from function_779f1 and function_779f4 as well: 2 (same code).
-// Direct enable-field reads 142 in a reduced image (unchanged control 272).
-// Branch additions 211; chosen base before adjustment 212; increment and base locals 146; inverted selector 142;
-// default prior budget 285; clear-flag base with adjustment 212; shared configuration view 211.
-// NOT kept: the reduced variants do not recover the full-image frame slots and flag register.
-// Round 140 (m3 lane 9, plain with 0x78090, 0x78190, 0x75da0): retail's 0x140 load between `test al, al` and `je` reads
-// as a head merge, both arms of a two-arm sum starting with `mov eax, [ecx+0x140]` (the 4e28 arm then loads EDX and
-// falls into the shared add). The two-arm forms give the flag AL, but the 4e28 arm always loads 4e28 into EAX and 0x140
-// into EDX, so nothing merges: `flag ? 4e28 + c140 : rate + c140` 245, c140 written first in both arms 245, if/else
-// arms each `budget = c140; budget += x;` 245, a `long const *` to the 0x140 field used in both arms 246; the ternary
-// alone then `budget += c140` 251. Compile-only (the stream matches the real build here): the arm's operand order
-// follows the base, not the spelling (observer fields and globals load before configuration fields; two configuration
-// fields, a diagnostic, give retail's exact merged shape); a pointer or reference to 4e28, a `this` member body, a
-// configuration local and an earlier mention of c140 all leave it.
+// Matched: the raised budget is summed through a reference in each arm of the flag test, so the flag is tested
+// before the 0x140 word loads (retail's head-merged load and AL flag); written as one `+=` the flag took BL.
 // @retail 0x779f0
 void network_observer_update_channel_budgets(s_network_observer *observer)
 {
@@ -2423,8 +2382,19 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			else if (observer->value4f10 >= *(long *)((byte *)observer->configuration + 0x12c))
 			{
 				if (rate > observer->value4e20) observer->value4e20 = rate;
-				long budget = *(long *)((byte *)observer->configuration + 0x140);
-				budget += observer->flag4f18 ? observer->value4e28 : rate;
+				/* the sum is formed through a reference in each arm: both arms start from the 0x140 word */
+				long budget;
+				long &sum = budget;
+				if (observer->flag4f18)
+				{
+					sum = *(long *)((byte *)observer->configuration + 0x140);
+					sum += observer->value4e28;
+				}
+				else
+				{
+					sum = *(long *)((byte *)observer->configuration + 0x140);
+					sum += rate;
+				}
 				if (budget > observer->value4e28 && budget + *(long *)((byte *)observer->configuration + 0x13c) < observer->value4e24)
 				{
 					observer->value4e28 = budget;

@@ -109,7 +109,7 @@ PRIVATE __forceinline void function_294b56(vector3f *arg_0, vector3f *arg_1,
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
 // score 252 (was 252): three slot pairs swapped against retail (walk position/offset, record spill/centroid sum, object
-// spill/nearest distance), see below.
+// spill/nearest distance), see below; m3 lane 16 r179 unchanged (its lines just above the marker).
 // MiniMax C (11-11): no new form, no lower score; the fast check scores this function 280 at 3717 bytes, where the
 // note's 252 is the full build's count, and retail's dead store of zero to the speed vector's i is still missing, so
 // the walk head keeps its pad and every later slot stays off; the three-member local struct lead (274 on the fast
@@ -363,6 +363,108 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // gives every tie group from last-use order except the five 4-reference cells, whose base order here is record, nearest,
 // count, object, sum (record, object, count, nearest, sum with three strengths named); retail's layout needs sum, object,
 // count, nearest, record. What orders register spill homes against address-taken locals in that base list is not found.
+// M3 lane 2 r135 (a one-object frame screen, lane 4 r239's kit, printing each home by name; identical code is scored by
+// identity): the 3.0 guard moved inside the clamp helper 0x294b56 with the callers' guards dropped 252 (identical code:
+// the jumps thread); the flock-flag test as `(flags & 0x10) == 0` 252 (identical code); the speed vector and the steering
+// direction as one two-member local aggregate, +2 instructions (the direction then lives in memory, frame 0xdc kept);
+// 0x2949aa taking the wander state member instead of the record, +5 instructions; 0x2949aa taking the steering vector by
+// value, +9 instructions. Slot map read off the listing: retail and this build agree at every frame offset except the three
+// pairs (retail's walk position, not the offset, shares the post-walk vector's slot); on the three-strengths form the
+// four-reference group reads object, count, nearest, record, sum (retail object, count, nearest, sum, record), and lane 4's
+// tie model reaches retail's group from no input order with that home set. Body unchanged.
+// M3 lane 8 r223 (h2m fast, control 280 at 3717 B; the plain build stays 252): the neighbour count as `long` 526 (3716 B);
+// compare sides swapped at the nearest-distance test (`local_26 < local_10`) 280, at the cone test (cosine on the left)
+// 638 (3716 B), at the radius test (`local_26 < radius && 0.0f < local_26`) 280, at the separation test (squared
+// distance on the left) 280 (same code where 280). Body unchanged.
+// M3 lane 12 r176 (plain with 0x293b30, 0x293d30, 0x294050 and 0x295600, all MATCH; control 252, aligned 90, masked 32;
+// operand-side sites read from both listings: the field_70 product, the k/j/i preload before 0x295600, the xmm0/xmm3 reload
+// after 0xb75a0, the second dot of both 0x2949aa copies, the scaled centre's y/z and the nearest fallback's i row): the
+// helper's second dot as `dot3f(arg_1, &previous)` 455 (3712 B, aligned 84, masked 26: the first copy's dot becomes retail's
+// `mulss xmm3, [ebx + 0x28]`, the second copy's stays a fresh load); on it the add-scaled helper's i row as `v * s`, its j
+// and k rows as `s * v`, and the first dot swapped as well, 462 fast each (same code). Diagnostic (removed): 1-7 initialised
+// dead locals on the swapped form move the first copy, the second copy (right at 5 and 6) and the field_70 product (right
+// at 5) but never the preload, the reload, the centre or the fallback row. Body unchanged.
+// M3 lane 6 r231 (plain with 0x293b30, MATCH each time; control 252): the nearest-distance arm first under the negated
+// radius test 252 (identical code); the walk's member pointer declared in the `while` condition 252 (identical code); the
+// separation total accumulated before its scaled offset is added 655 (3719 B); the two k clears as one chained assignment
+// 254; 0x2949aa reading through a pointer to the member's wander state 583 (3734 B). Body unchanged.
+// M3 lane 16 r179 (plain with 0x293b30, 0x293d30, 0x294050 and 0x295600, all MATCH; the fast image builds this body at 280,
+// so fast only screened): the walk radius read into a named local at its five uses, fast 780 (3744 B); the centroid
+// block's inner and outer limits named, fast 543 (3719 B); the walk's separation limit named, fast 685 (3708 B); the
+// object's forward through a named pointer at its three reads, fast 630 (3709 B). Lead (statement order, match-only):
+// the request's second vector assigned before its forward, plain 248 (fast 276): the tail stores then follow retail's
+// order. Body unchanged.
+// M3 lane 6 r235 (plain with 0x293b30, 0x293d30, 0x294050 and 0x295600, all MATCH; control 252, aligned 90, masked 25;
+// the fast image builds this body at 280): one, two and three redundant pairs around the half radius product 252 each,
+// one pair around the centroid block's strength product 252 (same code each: these pairs move no operand side here);
+// lane 12 r176's `dot3f(arg_1, &previous)` with one pair 455 (3712 B, the pair inert); the speed vector declared without
+// its `*g_4687a4` initialiser 797 (3683 B: the copy is not dead code here) and as `{ 0.0f, 0.0f, 0.0f }` with the three
+// zero stores dropped 797 (3683 B). Body unchanged.
+// M3 lane 2 r143 (h2m fast with 0x293b30, 0x293d30, 0x294050 and 0x295600; this body builds at 280 there, 252 plain,
+// so equal scores were compared listing by listing): the final nearest test as `local_10 < 3.402823466e38f` 280 (same
+// code); the count incremented ahead of the three centroid sums 281; the sums written `local_9.x = local_24.x +
+// local_9.x` 280 (same code); the nearest arm storing the point before the distance 283; the centroid test as `local_15
+// != 0` 280 (`je` for `jle`, otherwise the same code). Body unchanged.
+// M3 lane 12 r183 (h2m fast listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function:
+// with the last two the reduced image builds it at 252 like the full build; control 252; body unchanged). Frame reading:
+// the five density-1000 slots are created count, nearest, object (+ centroid distance), record (+ `3 - total`), centroid
+// sum, and the back end's unstable density sort leaves them nearest, count, object, record, sum (retail object, count,
+// nearest, sum, record); with this slot set no creation order that keeps the packing order gives retail's, so retail's
+// slot set differs. The walk's position and offset tie at 10 references and the one whose tenth reference comes first
+// shares the post-walk vector's slot (ours the offset, last read by the separation term; retail the position). Forms: the
+// centroid sum and count ahead of the separation block 770 (3771 B); between the alignment and separation terms 770; the
+// nearest arm first under the negated radius test 252 (same code), with the sum ahead of the separation block 770; the
+// nearest point copied by components 275 (3727 B).
+// M3 lane 2 r146 (h2m fast listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function, all
+// MATCH each run; control 252, aligned 62, 14 with registers and stack offsets masked; body unchanged): the final speed
+// floor as a select that stores on both paths 252 (same code); the wander strength cap as a select 252 (same code); the
+// speed vector's three zero stores through the existing vector3f_assign 449 (3712 B, aligned 58, masked 12: retail's dead
+// store goes); the centroid's reciprocal written inside the scale call 455 (3712 B, aligned 59); the centroid offset in a
+// vector of its own instead of the shared steering vector 745 (3736 B); the walk's self test as an early `continue` 704
+// (first +0x72, aligned 53); the target block's default radius as a select 273.
+// M3 lane 3 r311 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; control 252; body unchanged). Frame reading: every frame offset carries the same instruction references in
+// retail and here (the five four-reference cells 4 each, the speed vector 11, the lone walk vector 10, the rest equal
+// line for line), and a model of the back end's density sort (an unstable quicksort, middle pivot) over the slots in
+// creation order reproduces this build's whole layout; with these counts no creation order that follows the packing rule
+// (size, then references, ties by the one that reached its count first) gives retail's layout, so retail's counts or
+// counting order at packing time differ. Model leads: the object spill reaching its second reference before the walk's
+// neighbour-pointer spill (both 2) gives retail's object, count, nearest order; the speed vector at 10 references (or the
+// lone walk vector at 11, created ahead of it) gives retail's sum, record order; both together with the object-index temp
+// ahead of the path maximum give retail's layout. Forms: both steering-helper dots tested as `0.0f > dot` 252 (same
+// code); the clamp helper's test as `3.0f < total + strength` 252 (same code); the half radius as `0.5f * radius` 252
+// (same code); the count raised ahead of the three sums 253; the nearest arm with the point copied first and its test as
+// `local_26 < local_10` 255.
+// M3 lane 7 r233 (fast screen listing the same six with this function; control 252): the centroid sum through the existing
+// vector3f_add 533 (3725 B), with its operands the other way 533; the nearest arm's point copy ahead of the distance
+// 255; the two k zeros as one chained assignment 254; the speed vector's i store after the k zeros 260. Body unchanged.
+// M3 lane 1 r175 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function, all
+// MATCH; control 252; body unchanged): the walk's facing dot as `dot3f(&local_2->forward, &local_25)` 252 (same code); the
+// separation test as `local_26 > 0.0f && local_1->field_34 > local_26` 256; the self test on the iterator's object 252 (same
+// code); the count raised ahead of the three sums re-measured 253; the nearest point declared ahead of the nearest distance
+// 252 (same code).
+// M3 lane 16 r201 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; control 252; body unchanged): the wander (0x295600) output in its own vector 746 (3736 B); the avoidance
+// (0x293d30) output in its own vector 744 (3736 B); the path (0x294050) output in its own vector 743 (3736 B); the waypoint
+// index read once into a `long` local used three times 456 (3711 B); the walk's cone test as an early `continue` 704 (first
+// +0x72); the request's +0xc member typed as a vector (no cast at the copy) 252 (same code). Frame model (the back end's
+// density quicksort re-run over this build's packing list): retail's layout needs the walk position packed ahead of the
+// offset and the speed vector one reference lower, and even then the object spill and the nearest distance stay swapped;
+// no change of one to three objects' counts by up to two references reaches retail's layout, so retail's set of homes differs.
+// M3 lane 7 r244 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; control 252, aligned 90, 34 with stack offsets masked; body unchanged). Reading of the scaled centre: retail
+// loads the centroid sum's y and z into two registers at the head of the innermost block, ahead of the remaining-strength
+// subtraction, and multiplies them in place by the reciprocal, where ours copies the reciprocal and folds each component
+// from memory. Forms: the sum copied into the point at the head of that block and scaled in place 775 (3765 B, masked
+// 45); copied just ahead of the scale and scaled in place 775 (3765 B, masked 46); the reciprocal named ahead of the
+// remaining strength 281 (3721 B, masked 45); the whole scale ahead of the remaining strength 285 (3721 B, masked 45); the
+// sum scaled in place with no point of its own 455 (3712 B, aligned 84, masked 28: retail's y and z loads come back but
+// the dead zero store to the speed vector's i goes again, as round 141 found).
+// M3 lane 8 r256 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130 with this function,
+// all MATCH; fast control 280 at 3717 B). Records holding the speed vector, as the round-64 lead asks: with the steering
+// vector (the request's first two members, either order) 761 (3741 B); with the speed value and the 0x294050 minimum
+// (20 bytes, vector first or second) 597 each. The orientation request declared at the top of the function 252 fast at
+// 3716 B, plain 252 (the same code as the full build's main). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

@@ -57,7 +57,14 @@ struct s_object_view
 	dword : 17;
 	byte unknown08[0x14 - 8];
 	long parent_index;
-	byte unknown18[0xa0 - 0x18];
+	byte unknown18[0x30 - 0x18];
+	point3f bounds_center;
+	real bounds_radius;
+	point3f world_bounding_sphere_center;
+	real world_bounding_sphere_radius;
+	point3f dynamic_light_sphere_center;
+	real dynamic_light_sphere_radius;
+	byte unknown60[0xa0 - 0x60];
 	real scale;
 	byte unknown0a4[0xaa - 0xa4];
 	byte type;
@@ -728,30 +735,32 @@ static __forceinline transform4x3f const *object_node_matrix_bdef0(byte const *o
     return (transform4x3f const *)(object + *(short const *)(object + 0x116));
 }
 
-// Unmatched. The component lookup is written as the argument of the physics query and
-// the node matrix comes through a small helper on the fresh object lookup: the lookup
-// is then index-first between the pushes, and the scale is reloaded for each product,
-// as in retail. Left: the secondary sphere's sum order and which callee-saved register
-// holds the definition.
+// Matched (M3 lane 8 r253, plain check). Three things together: (1) a named pointer to the bounds radius, declared
+// ahead of the physics test and used for the physics call and the transform's store: as one more value defined at
+// entry it lifts the index-times-12 web past the definition in the allocator's ranking (107 against 104 where it
+// was 99 against 102), so the web takes EBP and the definition EBX as in retail, and it is still formed only at the
+// call; (2) the component index and the secondary radius read from their fields at each use, which gives retail's
+// re-read of the radius in the product; (3) in the secondary arm the pointers declared secondary centre, offset,
+// primary centre, the order in which the x row loads the primary centre first like the y and z rows.
 // @retail 0xbdef0
 bool __stdcall function_bdef0(long object_index)
 {
-    byte *object = (byte *)OBJECT_GET(object_index);
-    byte const *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
-    long component_index = *(long *)(object + 0xb4);
-    bool active = (bool)((*(dword *)(object + 4) >> 8) & 1);
+    s_object_view *object = OBJECT_GET(object_index);
+    s_object_definition const *definition = TAG_DATA(s_object_definition const, object->definition_index);
+    bool active = (bool)((*(dword *)((byte *)object + 4) >> 8) & 1);
+    real *bounds_radius = &object->bounds_radius;
     bool from_physics = false;
-    if (component_index != NONE && ((1 << object[0xaa]) & 0x800) && TEST_FIELD_BIT(((s_object_view *)object)->physics_active))
+    if (object->havok_component_index != NONE && ((1 << object->type) & 0x800) && TEST_FIELD_BIT(object->physics_active))
     {
-        from_physics = function_1d44f0(havok_component_get(component_index), (point3f *)(object + 0x30), (real *)(object + 0x3c));
+        from_physics = function_1d44f0(havok_component_get(object->havok_component_index), &object->bounds_center, bounds_radius);
     }
     if (!from_physics)
     {
         transform4x3f const *matrix = object_node_matrix_bdef0((byte const *)OBJECT_GET(object_index));
         point3f center;
-        real_point3d_set(&center, *(real const *)(definition + 8),
-            *(real const *)(definition + 0xc), *(real const *)(definition + 0x10));
-        point3f *output_center = (point3f *)(object + 0x30);
+        real_point3d_set(&center, definition->bounding_offset.x,
+            definition->bounding_offset.y, definition->bounding_offset.z);
+        point3f *output_center = &object->bounds_center;
         if (matrix->scale != 1.0f)
         {
             center.x *= matrix->scale;
@@ -764,52 +773,56 @@ bool __stdcall function_bdef0(long object_index)
             matrix->forward.j * center.x + matrix->position.y;
         output_center->z = matrix->up.k * center.z + matrix->left.k * center.y +
             matrix->forward.k * center.x + matrix->position.z;
-        *(real *)(object + 0x3c) = *(real *)(object + 0xa0) * *(real const *)(definition + 4);
+        *bounds_radius = object->scale * definition->cull_radius;
     }
-    point3f *primary_center = (point3f *)(object + 0x30);
-    point3f *secondary_center = (point3f *)(object + 0x50);
-    real secondary_radius = *(real const *)(definition + 0x20);
-    if (secondary_radius > 0.0f)
+    if (definition->dynamic_light_sphere_radius > 0.0f)
     {
-        secondary_center->x = primary_center->x + *(real const *)(definition + 0x24);
-        secondary_center->y = primary_center->y + *(real const *)(definition + 0x28);
-        secondary_center->z = primary_center->z + *(real const *)(definition + 0x2c);
-        *(real *)(object + 0x5c) = *(real *)(object + 0xa0) * secondary_radius;
+        point3f *secondary_center = &object->dynamic_light_sphere_center;
+        point3f const *offset = &definition->dynamic_light_sphere_offset;
+        point3f *primary_center = &object->bounds_center;
+        secondary_center->x = primary_center->x + offset->x;
+        secondary_center->y = primary_center->y + offset->y;
+        secondary_center->z = primary_center->z + offset->z;
+        object->dynamic_light_sphere_radius = object->scale * definition->dynamic_light_sphere_radius;
     }
     else
     {
-        *secondary_center = *primary_center;
-        *(real *)(object + 0x5c) = *(real *)(object + 0x3c);
+        object->dynamic_light_sphere_center = object->bounds_center;
+        object->dynamic_light_sphere_radius = object->bounds_radius;
     }
     point3f center;
     real radius;
-    if ((bool)(((dword)*(word const *)(definition + 2) >> 12) & 1))
+    if ((bool)(((dword)definition->flags >> 12) & 1))
     {
-        center = *(point3f *)(object + 0x50);
-        radius = *(real *)(object + 0x5c);
+        center = object->dynamic_light_sphere_center;
+        radius = object->dynamic_light_sphere_radius;
     }
     else
     {
-        center = *(point3f *)(object + 0x30);
-        radius = *(real *)(object + 0x3c);
+        center = object->bounds_center;
+        radius = object->bounds_radius;
     }
+    bool moved = true;
     if (active)
     {
         vector3f delta;
-        delta.i = center.x - *(real *)(object + 0x40);
-        delta.j = center.y - *(real *)(object + 0x44);
-        delta.k = center.z - *(real *)(object + 0x48);
-        if (delta.k * delta.k + delta.i * delta.i + delta.j * delta.j > 0.1f * 0.1f ||
-            *(real *)(object + 0x4c) != radius)
-            function_b87b0(object_index);
-        else
-            return false;
+        delta.i = center.x - object->world_bounding_sphere_center.x;
+        delta.j = center.y - object->world_bounding_sphere_center.y;
+        delta.k = center.z - object->world_bounding_sphere_center.z;
+        moved = ((delta.k * delta.k + delta.i * delta.i) + delta.j * delta.j > 0.1f * 0.1f ||
+            object->world_bounding_sphere_radius != radius);
     }
-    *(point3f *)(object + 0x40) = center;
-    *(real *)(object + 0x4c) = radius;
-    if (active)
-        function_b8600(object_index, 0);
-    return true;
+    if (moved)
+    {
+        if (active)
+            function_b87b0(object_index);
+        object->world_bounding_sphere_center = center;
+        object->world_bounding_sphere_radius = radius;
+        if (active)
+            function_b8600(object_index, 0);
+        return true;
+    }
+    return false;
 }
 
 

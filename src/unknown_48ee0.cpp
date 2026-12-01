@@ -490,6 +490,71 @@ extern real g_4c9798[36];
 // 180 (re-measured); the forward vector at matrix+0x28 named once for the first block's seven reads 321 (1479 B, the entry
 // changes at +0x2); the render flags word read once into a `dword` for the two limits 180 (1491 B); the upper clamp as a
 // conditional expression in the else arm 174 (same code). Still BLOCKED-BY 0x48e70.
+// M3 lane 1 r159 (H2M_FAST with 0x48e70 and 0x1cf50, both MATCH; control 174): the mode test as a mask (`!(g_4c1a80 &
+// 0x400)`) 299 (1485 B); the offset test as `== 1` 336 (1491 B); the mode's else arm as one boolean assignment 174 (same
+// code); `maximum` converted ahead of the height limit 253 (1484 B); the size's first term named for the product 174 (same
+// code). Still BLOCKED-BY 0x48e70 (its file is on this round's avoid list). Body unchanged.
+// M3 lane 11 r163 (H2M_FAST with 0x48e70 and 0x1cf50, both MATCH; control 174; body unchanged; still BLOCKED-BY 0x48e70,
+// whose file is on this round's avoid list). Lane 16 r157's diagnostic base rebuilt (the two rounding calls to an
+// undefined stand-in, the long height limit, the raw size with one nested conditional clamp, the border product in
+// parentheses, the second plane's normal copied straight in with its dot on the plane) 100 at 1481 B, aligned 9: the
+// flags word in EDX for retail's EAX and the distance and extent homes exchanged. Reading of the flags register: the
+// flags word and the tag word are scratch temporaries, handed out by a cursor that rotates EAX, ECX, EDX; the tag word
+// takes EAX and leaves the cursor on ECX, which the state pointer holds, so the flags word gets EDX. Retail's EAX needs
+// one more integer scratch temporary between the two (or the tag word coloured as a variable). On that base: the offset
+// read through a pointer local 100 (same code); through a file-local inline accessor returning a reference 100 (same
+// code); the inverse through a file-local inline function taking the distance by reference 100 (same code): pointer
+// temporaries fold away before the scratch registers are handed out. The tag test as a one-case switch 315 (1479 B,
+// first +0x3), as `== 1` 315 (the state then arrives in EAX, as listed above). The extent renamed `breadth` or
+// `a_extent`, the distance renamed `range` or `z_distance` 100 each (same code: the two homes do not follow the names).
+// M3 lane 12 r185 (h2m fast with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 174; body unchanged; still BLOCKED-BY
+// 0x48e70, whose file is on this round's avoid list). Aimed at the flags word's register (EDX for retail's EAX), each
+// the same code, 174: the flags global read into a named dword ahead of the mode chain; the shifted flags named; the
+// negated bit named as a bool ahead of the chain; the bit test written `!= 0` without the bool cast; the tag word read
+// into a named long ahead of its test; the same as a short. Reading of the scratch registers (handed out in code order
+// from a cursor that steps EAX, ECX, EDX and skips a busy one): the tag word takes EAX and leaves the cursor on ECX,
+// the state pointer holds ECX, so the flags word gets EDX and the cursor returns to EAX for the size-limit bits, which
+// already sit where retail has them. Retail has the tag word, the flags word and the first size-limit bit all in EAX,
+// which needs the cursor back on EAX twice: one more integer temporary ahead of the flags word and one more ahead of
+// the size-limit bits, or neither the tag word nor the flags word taken from the cursor. Named locals fold away before
+// the scratch registers are handed out, so none of the six forms adds one.
+// Stage both rounding operands before either call, width-first or height-first,
+// with direct alignment, separate height alignment, delayed width alignment, or
+// both delayed, 174 each. NOT kept: the EDX load and size/aspect homes agree with
+// the opening body.
+// Initial direction captured once 378 or per row 399; whole scaled/negated/both row values 185/183/190;
+// scale/negate/both helper results before publication 323/321/323. The row values retain the 0x28 frame. The EDX
+// flag load and held rounding reloads remain.
+// M3 lane 12 r187 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 174, aligned unmatched rows [exact,
+// stack masked, registers masked] 70/55/36; body unchanged; still BLOCKED-BY 0x48e70, whose file is on this round's
+// avoid list). Same code, 174 each: the aspect's root, the cone's tangent, the size's root, all three, the border's
+// width and the maximum written without their `(real)` casts; the extent's sum with the cone term first. Reading of the
+// flags register: the tag word's temporary takes EAX from the scratch cycle and leaves its cursor on ECX, which the
+// state holds, so the flags word gets EDX; retail's flags word in EAX means its tag word did not come from that cycle,
+// as a switch selector does not. The tag test as a one-case switch (on the short, or on a `(long)` cast of it) 336
+// (1491 B) [73/58/37]: the flags word is then in EAX as retail's, but the tag is coloured ECX and the state EDI (it
+// arrives in EAX), where retail has the state in ECX and the tag in EDI from the entry. Next, once 0x48e70 is
+// `inline`: the switch with a form that ranks the tag above the state for the saved register.
+// M3 lane 16 r189 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 174; 0x48e70's file is open this round,
+// but `inline` on its definition stays held). The allocator reading of the scratch cycle: the tag word's temporary takes
+// EAX and leaves the cursor on ECX (the state), so the flags word takes EDX. Forms: one direction reference declared after
+// the inverse for every direction read 326 (1483 B, first +0x2); the mode started at 0 with the else arm dropped 180; the
+// mode test as `!(bool)((flags >> 10) & 1)` 302 (1489 B); the mode's tag test as `!*(short const *)(tag + 0x14)` 174
+// (same code); the border as one conditional initialiser at its use 320 (1479 B, first +0x2). Still BLOCKED-BY 0x48e70.
+// M3 lane 5 r252 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 174; still BLOCKED-BY 0x48e70, whose
+// file is on this round's avoid list): the inverse preset to the negative limit and set under `distance != 0.0f` 315
+// (1484 B, first +0x38); the aspect's root taken just ahead of the two rounding calls 328 (1479 B, first +0x2); the two
+// constant stores after the size block's if/else instead of in each arm 254 (1443 B); the first plane's dot taken on
+// `normal` as the second plane's is 213 (1479 B, later blocks shifted); the origin reference declared ahead of the
+// direction reference 174 (same code). Reading: retail calls 0x48e70 from four sites only (here twice and 0x184440
+// twice, no address taken) and reloads the size and the aspect after each call, while this build keeps both in XMM
+// registers across the calls because the link sees 0x48e70's integer-only body; retail's link did not, as if 0x48e70
+// were built outside the link-time code generation (a lead for 0x48e70's own file). Body unchanged.
+// M3 lane 14 r163 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 174): 0x48e70's marker given the
+// standard word (it matches either way) 174, 0x184440 965 (same code: an escaped address leaves the callers' register
+// assumption as it was); 0x48e70's file without /arch:SSE (diagnostic) 174; the rounded width and height aligned in a
+// second statement each 174; the size clamp as one conditional expression 174; the inverse as an if/else 174 (all the
+// same code); the small-target test named once for its three sites 333 (1489 B). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

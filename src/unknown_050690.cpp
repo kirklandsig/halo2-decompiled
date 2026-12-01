@@ -595,6 +595,164 @@ void __stdcall function_508d0(void *payload_data)
 // 0x1420f0 call where this build re-reads them at each use; retail's only caller has no source, so the calling
 // convention cannot be coordinated from here.
 // MiniMax H (11-20): no new form, no lower score (626); this build still stacks the mode argument where retail takes it in CL and returns ret 0x1c against retail's ret 0x18, and the frame is 0x1468 against retail's 0x1474 (BLOCKED-BY 0x508d0).
+// M3 lane 2 r147 (H2M_FAST with 0x508d0 listed, the full-build proxy; control 626): 0x508d0 is no longer a stub but a
+// contributor's unmatched body (frame 0x19b0 against retail's 0x19a4), so the block now sits in its code. The flag as a
+// byte parameter with the caller passing the raw type byte (retail 0x5123d; needs the contributor's call line) 626; the
+// function without `__stdcall` 626 (same code); the byte flag as the last parameter 625; diagnostics: the noise array
+// without its alignment 713 (2488 B), the level counter not volatile 652. The flag stays a stack load in every form.
+// Body unchanged.
+// M3 lane 5 r245 (h2m fast with 0x508d0 and 0x13bb90 listed, the full-build proxy; control 626). The frame and the
+// flag are not blocked by 0x508d0. Causes found, each read off retail's bytes:
+// (1) Frame: the named double for the weight makes this function's callers keep 8-byte stack parity, so it does not
+// realign and the align declaration only forces an EBP frame. With `real weight = (real)pow(...)` and no align
+// declaration it realigns as retail does (`and esp, -8`) and the weight loop is retail's x87 code: 698 (2477 B,
+// frame 0x148c); the real weight with the align declaration kept 624; no align declaration alone 713.
+// (2) Phase factors: retail multiplies by 1.0 held in xmm3, by 0.0 from memory and subtracts `square * 1.0`, which
+// literals never give (three literal spellings fold to the same code); a local 3x3 coefficient table gives retail's
+// block and its frame size 0x1474 (as three statements or as a loop over the table).
+// (3) The curve evaluations are retail's out-of-line 0x13bb90 expanded in place: calling that existing function at
+// the three sites (LTCG expands it) gives retail's re-derived curve addresses, where the private inline keeps one
+// pointer. (4) The random draws are the existing 0x259d0 range draw with -1 and 1 (retail's `fmul; fadd st, st;
+// fsub 1.0`). (5) Retail divides the stride by two twice (0x51997, 0x51a73) and keeps four separate cursors in the
+// midpoint loop: `stride / 2` written at each use gives both, a named half-stride local gives neither.
+// (6) The three interpolation points are one `real window[2][3]` (retail's homes are x[3] at +0x50 and y[3] at
+// +0x5c, the right point's two cells never written), copied member by member. (7) The right index is a conditional
+// `MIN(i + stride / 2, count - 1)` (retail's `cmp; cmovg` on the sum) and the index test a clamp compared with the
+// index (`PIN(index, 0, count - 1) != index`). (8) The seed offset is `level * 3` (retail starts its counter after
+// the zero-trip test). (9) The final loop names the horizontal sum beside the vertical one and takes its three
+// position steps through the existing vector3f_add_scaled. (10) The flag travels in CL once the definition pointer
+// is coloured ahead of it at the entry (EAX cannot carry an argument past the stack probe): that follows from the
+// forms above, no convention change is needed. Whole-array memset fills, straight stores to the noise cells and a
+// plain (not volatile) level counter complete it.
+// LEAD, not kept: all of the above 321 at retail's 2384 B with the window's right point set ahead of the loop and
+// the weights declared end, middle, start (first difference +0x77), or 328 with the left point set ahead of the
+// loop and the weights declared middle, end, start (retail's sum order and inner loop, first difference +0x34);
+// build/r245/lead-0x516d0-321.patch and -328.patch in the m3-lane5 worktree. Not kept because form (5) needs a byte
+// match under the review rules and the same body with a named half-stride local scores 639 (667 with form 9), above
+// main. Left on the 328 form: the 1.0 constant is coloured after the right point (rank 288 against 304; retail
+// colours it first, so it takes xmm3 and the right point xmm4/xmm5), the level seed's sum is built in EDX where
+// retail builds it in EAX and forms EDX with `lea`, an EAX/EDX exchange in the interpolation set-up, and five
+// integer homes in another order.
+// Scores on the way (each added to the one before unless said): memset fills, FLOOR(e - 2, 0), straight stores,
+// the range draw and the PIN test on the realigned body 636; the coefficient table 662; a plain level counter 665;
+// per-axis loops over a two-member view of the noise cell (seeded fills / midpoint / interpolation / all) 580 / 659
+// / 665 / 594 (the seeded fills leave retail's code); `i = stride / 2` with the half local kept in the body 667;
+// `stride / 2` in the midpoint loop only 641; no half local 702; the inverse stride ahead of the midpoint loop 701;
+// member-by-member pair copies 624; the three curve evaluations through 0x13bb90 635; the MIN right index 439; the
+// seed offset as `level * 3` 355 (four operand orders of the seed sum the same code); a window carried in three pair
+// locals with the left taken at the loop top 378; the 2x3 window 361; blend spellings (weights array, per-axis
+// loop, parentheses, term orders) 361 to 411; the named horizontal sum with the scaled-add helper 402; weights
+// declared end, middle, start 321; the left point set ahead of the loop 411, with the other five weight orders 328
+// / 328 / 394 / 394 / 358; five spellings of the bias remap 319 to 330 (no structural change). Entry forms on the
+// way: a second early use of the flag (diagnostic) 561 with the flag in DL; the exponent read first and clamped
+// under the test 633; `short exponent` read first 628 (flag in CL); a pointer or reference to the exponent field,
+// a one-caller exponent inline, a switch on the flag and the flag typed byte or long 602 to 624 (stack flag).
+// On the 328 form: a separately carried previous point feeding the left cells 359 (the frame grows), as an aggregate
+// copy 278 at 2384 B but further from retail's rows; the range test as an if block 328 (same code); the fraction and
+// its complement ahead of the range test 424; no named complement 327; the middle weight's product in three other
+// orders 328 / 332 / 328.
+// M3 lane 11 r168 (fast screen with 0x508d0 and 0x13bb90 listed, the full-build proxy; control 626; body unchanged).
+// LEAD, not kept (it stands on lane 5 r245's match-only pieces plus those below): 62 at retail's 2384 B, first
+// difference +0x77, 48 aligned rows left (held as a patch); with the seed
+// sum written out at each seeding 39 aligned rows left (score 555 by a one-instruction shift,
+// also held as a patch). Rules found, each measured:
+// (a) The operands of a commutative float product and the terms of a float sum are ordered by the age of their
+// symbols, the younger first. Age is the first assignment: the five inner-loop locals declared together ahead of
+// their assignments in 13 orders compile the same (328 each). Compiler temporaries are younger than every named local.
+// (b) The window's cells are such symbols. Retail's `end * right + middle * centre + start * left` needs the cells
+// first assigned left, centre, right, and its loop-top stores of the left cell from the carried registers need the
+// copy `left = right` at the top of the loop with the right cell set ahead of it. Both hold when the whole window is
+// filled from the first point ahead of the loop: six statements in either order 71, a chain `[0][2] = [0][1] = [0][0]
+// = noise[0].x` 71, three copies 71, an aggregate initialiser 68 (2385 B); only the left and right cells 344; without
+// the fill 342 (sums centre, left, right and the left x cell in XMM6).
+// (c) The complement `1 - fraction` takes the 1.0 constant's register (retail XMM3, subtracted in place, then copied
+// to XMM2 for the start weight) only when it conflicts with the start weight, i.e. the weights are computed start,
+// middle, end; the constant then follows it and the carried point takes XMM4/XMM5 (the entry's `movss xmm3`).
+// (d) Retail's middle product copies the fraction and multiplies by the complement (`movaps xmm1, xmm0; mulss xmm1,
+// xmm3; mulss xmm1, [2.0]`), so the complement is a named local assigned before the fraction's first assignment:
+// `real remaining = 1.0f - (real)j * inverse_stride; real fraction = (real)j * inverse_stride;`.
+// (e) The bias remap's products and the forward-vector rows match when both remap coefficients are written out in one
+// expression (the quadratic one twice). (f) The seed sum written out at each of the three seedings gives retail's
+// `mov eax, [words]; ...; lea edx, [eax + ecx]; mov eax, edx`.
+// Left on the 62 form: the right-index cursor is coloured EDX where retail has EAX (so retail's `mov eax, [cursor];
+// lea edx, [ebx - 1]; cmp eax, edx; cmovg eax, edx` comes out as `lea eax, [ebx - 1]; cmp edx, eax; cmovle eax,
+// edx` and four 4-byte homes sit in another order: retail cursor +0x10, y pointer +0x20, level count +0x38, x pointer
+// +0x40); the `count - 1` value at the clamp is coloured ahead of the cursor and takes EAX first (one forced register
+// choice there gives 53); both squares of a named value are `movaps b, a; mulss b, a` where retail has `movaps b, a;
+// mulss b, b` (phase and complement; reached only with the phase field read twice, which costs a pointer home, frame
+// 0x147c); the seed offset is a memory operand of the add where retail loads it into ECX; one left-vector product pair
+// (it follows the count of locals: three to seven unused longs fix it at 2385 B).
+// Forms, score (aligned rows where given). On lane 5's 321 lead (right ahead, top copy; weights end, middle, start):
+// main's weight order 402; the interpolated pair in a local then assigned 509; the complement written out 403 / 322;
+// the right index as an `if` 623 (the flag leaves CL), `MIN(count - 1, i + stride / 2)` 319; with that, the written-out
+// complement in weight orders m,e,s / e,m,s / s,m,e / s,e,m / e,s,m / m,s,e 403 / 322 / 390 / 345 / 345 / 403 (619 to
+// 630 with the `if`); a forced-inline square helper by value 319 (same code in eight weight forms 319 to 405), by
+// const reference or pointer the same code; the level seed without the parameter and the parameter added at each
+// seeding (three spellings) 563; `draw->phases[level]` squared directly 606 / 607, `square = phase; square *= square`
+// 319 (same code), a second read of the field in the square (five spellings) 606 / 607; a separately carried
+// previous point feeding the left cells (pair, pair by member, two reals; two weight orders; named or written-out
+// complement) 278 to 450, all with a larger frame; one to eight unused longs 320 / 412 / 320 / 320 / 320 / 319 / 320 /
+// 319 (only the final loop's rows move). On lane 5's 328 lead (left ahead, bottom copy; weights m,e,s): the
+// interpolated pair in a local 479; the complement written out 327; weight orders s,m,e / s,e,m / e,s,m / e,m,s / m,s,e
+// named 358 / 394 / 394 / 411 / 328 and written out 331 / 375 / 375 / 409 / 327; the middle product spelled five ways
+// 328 x4 and 331; the weights in a local three-element array, three orders, named or written-out complement, both sum
+// orders 359 / 332 / 330 / 328 / 413 / 411 (the same code as the named locals); one to three unused reals in the inner
+// block 330 / 290 / 329; start, middle, end with the middle weight as `2.0f * fraction * (1.0f - fraction)` 331,
+// `fraction * 2.0f * (1.0f - fraction)` 331, `fraction * ((1.0f - fraction) * 2.0f)` 297, `(fraction + fraction) *
+// (1.0f - fraction)` 289 (retail's inner-loop registers, the product as fraction * 2 * complement), `(1.0f - fraction)
+// * (fraction * 2.0f)` 289; with a named complement `(fraction + fraction) * remaining` 350, `middle += middle` 362,
+// three statements 358, end ahead of middle 306, the factor 2 applied after end 340, `2.0f * fraction - 2.0f *
+// fraction * fraction` 410, `1.0f - start - fraction * fraction` 427; the complement ahead of the fraction (rule d)
+// 348 (aligned 71), with every use written out 347, through an assignment inside the subtraction 348, the fraction as
+// `1.0f - remaining` 439, both written out everywhere (five spellings) 331 to 497, the start weight squaring the
+// written-out complement beside the named one 332 x3 / 426; a per-axis blend through a small inline taking the three
+// control values (five bodies, two call spellings) 1744 to 2184 at 3361 to 3721 B. On the top copy with rule (d): 342
+// (aligned 71); with the window fill (rule b) 71 (aligned 54); the bias remap as an if/else reading the sum in both
+// arms 291, reading the sum in the remap 239, the two coefficients declared ahead or exchanged 71 / 71, one expression
+// 62 (aligned 48); the seed sum written out 554 / 555 (eight spellings), with a named `level * 3` 555, with a counter
+// stepped by the loop 592, the word named 69, the named seed built in two statements 62; lane 5's `MIN(i + stride / 2,
+// count - 1)` again 64 (retail's compare once the cursor is in EAX); the inner index spelled six ways 62 each (same
+// code); the right index assigned and then clamped, or with an `if`, 590; a named `count - 1` 73; the index test as
+// `index < 0 || index > count - 1` 541, `>= count` 677; the stride from `4 << exponent` 578, the reciprocal from it
+// 586; one to seven unused longs on the 64 form 73 / 66 / 63 x5 (2385 B). The level seed through a second named
+// local (the word plus the offset, then the parameter) 71, the same in two statements 71, the state holding the word
+// sum first 62 / 62 (same code), the parameter first 62 (same code), the state built first and the seed copied from it
+// 76 (the sum then in EAX with both operands loaded, but no `lea`), a chained assignment 76. The 64 form with one
+// match-only piece put back to its plain form: a named half-stride 699 (2271 B), no window fill 344, the fraction
+// ahead of the complement 388, named remap coefficients 73; with all four 663 (2311 B), so nothing of the lead stands
+// without them.
+// M3 lane 8 r242 (fast screen with 0x508d0 and 0x13bb90 listed; lane 11's 62 lead re-applied, 62, held as a patch). The
+// four integer homes that differ are equal-density 4-byte slots whose order is the back end's sort tie order: the
+// lead joins the y pointer to the cursor's slot and the x pointer to another and leaves the level count alone, where
+// retail's layout needs the cursor, y pointer, level count and x pointer in each other's places. On the 62 lead: the
+// phase bound by const reference (the square reads the field twice) 605 (2400 B); the weights in order middle, end,
+// start 381 or end, middle, start 400 (2368 B); the level count written into the loop test 579 (2385 B); the level
+// count declared ahead of the count 63 (two entry stores swap). Body unchanged.
+// M3 lane 1 r174 (fast screen with 0x508d0 and 0x13bb90 listed; main 626, unchanged). LEAD, not kept (lane 11's 62
+// lead plus two more statement/operand orders picked by score), held as a patch: 47 at retail's 2384 B, first
+// difference +0x77. On the 62 lead: the right index computed at the top of the interpolation loop, ahead of the
+// window shift, 49 (the cursor and the y pointer then take retail's homes: the frame packer joins each strength-reduced
+// temporary to a slot in the order it reaches its reference count, so the cursor now joins the first loop's slot and
+// the y pointer the second); the right index after the shift and before the centre 49; with `MIN(i + stride / 2,
+// count - 1)` 47 (retail's `cmp eax, edx; cmovg`); `MIN(stride / 2 + i, count - 1)` 47 (same code); the centre ahead
+// of the right index (three orders) 64 / 64 / 47; level count renamed (three names) 62 each (same code); the seed sum
+// written out at each seeding 557 (2385 B: the level offset folds into a memory operand); the start weight as
+// `(1.0f - fraction) * (1.0f - fraction)` 374; the square from the phase field read twice 604 (2400 B). Left on 47:
+// the level count and the x pointer in each other's 4-byte homes (+0x38/+0x40: on the packer's quicksort this needs
+// the level count's slot created ahead of the x pointer's, i.e. another reference count), the level seed's sum and the
+// two squares (`mulss b, a` for retail's `mulss b, b`) at the level-loop entry and in the weights, the cursor and index
+// loads in the other order, and the final loop's left-vector product pair.
+// M3 lane 15 r153 (H2M_FAST with 0x508d0 and 0x13bb90; control 626). On main: the weight as `real weight =
+// (real)pow(...)` (float products and sums, as the lead has them) 624 (2368 B); that with no align(8) on the noise array
+// 698 (2477 B: the prologue then realigns as retail's, the flag still a stack load); align(8) dropped alone 713 (no
+// frame pointer); memset fills 631; a plain level counter 652; align dropped with memset 707; those three 722; the
+// realigning weight form with memset 667. On lane 1 r174's 47 lead (held as a patch, re-measured 47 at 2384 B, aligned
+// 122 / 16 / 14): `square = phase; square *= phase;` 50; the square written out in the three factors 49 (2385 B: the
+// left-vector product pair moves to the other pair); the start weight as `(1.0f - fraction) * remaining` or
+// `remaining * (1.0f - fraction)` 383 / 383; the lead with main's double weight loses its frame pointer (619), with
+// align(8) back keeps the frame but not the realignment (601), with the volatile counter 396 (frame 0x146c), with
+// main's random draws in the first seeding 283. A forced-ranking search over 106 single decisions on the lead found
+// none below 47. Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,

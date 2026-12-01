@@ -3,6 +3,7 @@
    qsort), with specialised versions for 4-byte and 2-byte elements */
 
 #include "unknown_11c920.h"
+#include "array_sort.h"
 
 typedef bool (__stdcall *t_compare_function)(const void *, const void *, const void *);
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
@@ -221,12 +222,9 @@ long function_13ddd0(const void *key, const void *base, long count, long element
     return -1;
 }
 
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-typedef bool (__stdcall *t_sort_2byte_compare_function)(word, word, const void *);
-
 /* sort_4byte's selection sort of the small partitions */
 // @retail 0x13e0e0
-PRIVATE void shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_function compare, const void *context)
+void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_function compare, const void *context)
 {
 	while (hi > lo)
 	{
@@ -249,10 +247,8 @@ PRIVATE void shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_function c
 
 /* sorts an array of 4-byte values */
 // @retail 0x13de30
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context)
+void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context)
 {
-	void **unused_reference = &unused;
-
 	long *lo_stack[k_sort_stack_size];
 	long *hi_stack[k_sort_stack_size];
 	long stack_index;
@@ -350,7 +346,7 @@ void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_
 
 /* sort_2byte's selection sort of the small partitions */
 // @retail 0x13e140
-PRIVATE void shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function compare, const void *context)
+void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function compare, const void *context)
 {
 	while (hi > lo)
 	{
@@ -371,13 +367,11 @@ PRIVATE void shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function c
 	}
 }
 
-/* sorts an array of 2-byte values; the scratch comes first, as in sort_4byte (retail's caller 0x1e370 sets it up
-   before the count) */
+/* sorts an array of 2-byte values; the sorter object comes first, as in sort_4byte (retail's caller 0x1e370 sets it
+   up before the count) */
 // @retail 0x13df80
-void sort_2byte(void *unused, word *elements, unsigned long count, t_sort_2byte_compare_function compare, const void *context)
+void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byte_compare_function compare, const void *context)
 {
-	void **unused_reference = &unused;
-
 	word *lo_stack[k_sort_stack_size];
 	word *hi_stack[k_sort_stack_size];
 	long stack_index;

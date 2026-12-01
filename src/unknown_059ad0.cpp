@@ -4244,7 +4244,7 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 /* retail calls 0x5f6a0, 0x58d20, 0x58d90 and 0x75870 here instead of
    inlining them; only the time read for the peer's reply time is inline */
 #pragma inline_depth(0)
-// score 295 (was 295; r126, r286, r275 and r234 unchanged, 305 -> 295 in r208): frame 0xd8 and the length agree; what is left
+// score 295 (was 295; r239, r126, r286, r275 and r234 unchanged, 305 -> 295 in r208): frame 0xd8 and the length agree; what is left
 // is in the paragraph below (the two stacked score lines merged in r286).
 // earlier header line (merged in r126): 295 (was 295): Frame and length agree. Rejection branches still lead to separate exits,
 // and acknowledgement is laid out early. Rounds 275 and 234 kept the round 208 score.
@@ -4697,6 +4697,107 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // written `goto accepted;` 100 (homes back, but the test folds into the final return); the channel-7 jump alone 94 (same
 // code); the kept arms `return true;` 103 (1270 B), as two tests each `return true;` 131 (1269 B), as `if (same || better)
 // return result = true;` ahead of the plain store 237 (frame 0xe0).
+// M3 lane 16 r180 (H2M_FAST with 0x5e3f0, MATCH each run; main 295, aligned 149). Lane 1 r144's 44 lead rebuilt from its
+// L9 body, 44 (aligned 21). On it: the result as the element of a one-element array bound by reference 44 (same code:
+// scalar-replaced); diagnostic, reverted at once: the result's address held in a volatile pointer local 359 (every exit
+// then reads the result byte back as retail does, but the homes rotate (result +9) and the kept arms and the accept block
+// are unchanged, so an escaped result is not what retail has). On main's body: the result declared ahead of the state
+// read 295 (same code); the identity compare moved down to the timeout test 384 (1231 B); the timed-out arm with one
+// identity copy and `*reason = identity_equal ? 4 : 6` 323 (1229 B, as lane 3 r242 found); the acknowledgement block
+// through a named member-state pointer 309 (1246 B). Body unchanged.
+// M3 lane 5 r239 (H2M_FAST with 0x5e3f0, MATCH each run; main 295; lane 1 r144's 44 lead rebuilt from its diff, 44). On the
+// 44 lead: the kept arms `result = true; if (same || better) return true;` 44 (same code). On main: the kept arms `return
+// true;` 307 (1273 B); the state-8 exit `return true;` 339 (1266 B); the refused block written at its test, no label, 295
+// (same code); every exit through `done:` 313 (1280 B), with the post-disconnect `if (result) goto done; return result;`
+// 328 (1286 B). Reading: retail's final return is a join that holds the result in AL (the state-8 edge stores 1 and
+// reloads it, the kept arms and the post-disconnect true edge arrive with AL set, the reason exits reload the byte).
+// Body unchanged.
+// M3 lane 8 r233 (h2m fast with 0x5e3f0, MATCH each run; main 295). Both builds keep the result byte in its home from
+// entry; ours rematerialises the false at the reason exits where retail reads the home back, the behaviour of a local
+// whose constant is not propagated. On main: the result cleared by `memset(&result, 0, sizeof(result))` 321 (+0x1b,
+// scalar-replaced); the acknowledgement block moved after the final `done:` return 295 (same code); the sibling
+// 0x5e3f0's `long owner = session->value10;` ahead of the timeout call 360, with its `__assume(host_state != NULL)`
+// 360; the session state read at each test with no state local 299 (+0x16). Diagnostic (compiler setting, reverted):
+// global optimisation off around the body 809 (1643 B), so retail's reloads are not a whole-function setting. Body
+// unchanged.
+// M3 lane 1 r165 (fast screen with 0x5e3f0, MATCH each run; main 295; lane 1 r144's 44 lead rebuilt from its diff, 44; the
+// single-return form under it rebuilt from the lead, 96). Aligned against retail (jump targets masked) the 96 form
+// differs in two places only: the kept arms (retail `mov cl, [same]; test cl, cl; mov al, 1; mov [result], al; jne <bare
+// epilogue>`, then `better` in CL the same way: the result is a register value there, stored to its home through AL;
+// ours tests in AL and stores an immediate) and the two instructions after the disconnect (retail `test al, al; jne <bare
+// epilogue>` on the reloaded result, then an epilogue of its own with no reload and no `xor al, al`). That epilogue sits
+// inside the received block, ahead of the reason-9 arm. No forced allocator decision on the result (its cost, rank,
+// register or any of its 41 range cuts, 53 tried) changes the 44 lead, so both are shapes of the code, not picks. New
+// on the 96 form: the acknowledgement nested as `if (!result) if (acknowledge)` 96 (same code, as the `&&` form); after
+// the disconnect `if (!result) return result;` 48 (aligned 26: retail's test and `jne` appear and the failed edge gets
+// its own epilogue in retail's place, but with an `xor al, al`, the result byte moves to +9 and the kept arms are
+// unchanged), `if (!result) return false;` 48 and `if (result) goto received_done; return result;` 48 (same code each),
+// that test placed after the `received_done` label so the kept arms reach it 48 (same code: the kept edges are threaded
+// past it), `if (result) return result;` 119 (the two returns merge and the homes rotate), also behind the label 119;
+// `return result != false;` with the kept arms `return true;` 104; the received block with no goto (a refused flag, the
+// accepted and refused arms as if/else, the disconnect under `!same && !better`) 219 (1230 B: the refused arm moves to
+// the end), that with the disconnect under `!result || (!same && !better)` 219, either with the `!result &&` tail 219
+// (same code each). Re-measured: the kept arms `return true;` or `return result;` on the 96 form 100 (a `mov al, 1`
+// return block of their own: the constant is not held in AL across the tests). Body unchanged.
+// Initial refusal code before the active gate, conditional/explicit 383/383; after state-nine bypass 386/386;
+// active range first 393/376; admitted range through state nine 394/381.
+// NOT kept: the common refusal shortens the body and does not recover both reason-2 edges or the acceptance reload.
+// M3 lane 2 r148 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH each run; main 295,
+// aligned 90, 75 with registers and offsets masked; lane 1 r144's 44 lead rebuilt from lane 1 r165's copy, 44, aligned 18
+// [14]; body unchanged). Reading of retail's exits: the function has one return of the result byte; the state-8 arm's
+// `result = true` is followed by a copy of it (store, reload, epilogue at +0x98), the channel-7 arm and the acknowledgement's
+// not-state-7 edge are merged into that same store, and the kept arms and the post-disconnect true edge enter the same
+// copy behind its reload with the result already in AL (the kept arms load 1 into AL, store the byte from AL and test
+// same and better through CL). So every accepting exit ends in the block that follows the state-8 test, and the result is
+// a register value from its store to those two exits. On the 44 lead: the state-8 arm `goto accept;` 337 (+0x2a: the byte
+// homes rotate, aligned 38), the channel-7 arm `goto accept;` 49, both 339 (1247 B). The 96 form rebuilt from the lead (no
+// accept block, the acknowledgement ending in `result = true;`, the kept arms and the post-disconnect test jumping to a
+// label on the final return) 96, aligned 14 [10]: only the kept arms (an immediate store, tests through AL, the jump to
+// the reload) and retail's `test al, al; jne` after the disconnect differ. On that 96 form: the result stored ahead of the
+// update arms 280 (1208 B, first difference +0x8); the post-disconnect test as `if (!result) goto received_done; goto
+// done;` 96, no test after the disconnect 96 and the kept arms as two tests 96 (the same code each). Forced decisions on
+// the result's 20 range cuts on the 96 form (a diagnostic, not source): none changes the code, as lane 1 r165 found on
+// the 44 lead; the result is
+// never a register candidate in this build (its cost is below zero in every pass), so the kept arms need a form that gives
+// the result a use at each of the two exits, not a pick.
+// M3 lane GA r8 (fast with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH each run; control 295, body
+// unchanged). On main's 295 body: all stored map fields through `map` 311 (1240 B, aligned 137), that with kept arms returning
+// `result` directly 310 (1245 B), `memcpy` ahead of `remote`/`local` 303 (+0x22), zero-goto `valid_version` bool inside the
+// received block 315 (1264 B, aligned 221), single-return `goto done` without `acknowledge`/`proceed` flags 367 (with named
+// `owner` 360, 1264 B). On r208's 96 single-return lead (exact 96 rebuilt with `owner` inside the timeout arm, aligned 17 [13];
+// 129 with `owner` hoisted before `function_058d20`): `bool disconnect` with `if (false) { refused: ... }` 129 (same code as
+// 129 base), `do { ... } while (false)` with `break` on kept and `if (result) break;` 129 (same code), `switch (result)` after
+// disconnect 149 (1275 B), all true paths returning directly with `if (result) return result; return result;` 344 (1215 B),
+// state-8 and kept returning directly 327/337, `if (result) goto done; else return result;` after disconnect 80 (r208's 48 form
+// with hoisted `owner`); on the exact 96 lead, end-of-function result tests after `if (acknowledge)`: `if (result) return result;
+// return result;` 364 (1242 B), `if (!result) return result; return result;` 356 (1247 B), `if (result) return true; return
+// result;` 377 (1225 B), `if (result) goto ok; return result; ok: return result;` 364 (1242 B). Body unchanged at 295.
+// M3 lane 8 r242 (fast screen with 0x5e3f0, MATCH each run; main 295; lane 1 r144's 44 lead rebuilt, 44). On the 44 lead:
+// the accept block as `return result = true;` 44 (same code); the kept arms as `if (same || better) return result =
+// true;` ahead of the plain store 244 (1248 B); the kept test inverted, `if (!same && !better) goto disconnected;` with
+// the arm falling to the accept jump, 44 (same code); the acknowledgement ending `result = true;` into the final return
+// with the accept block `return true;` 56 (+0x26); after the disconnect `if (!result) return result; goto accept;` 44
+// (same code). Retail's kept arms still need the result stored from AL with the return value already in AL. Body
+// unchanged.
+// M3 lane 16 r195 (H2M fast with 0x5e3f0, MATCH each run; main 295; round 208's 96 form and lane 1 r144's 44 form
+// rebuilt, 96 and 44). Reading of the 96 form: ours keeps two copies of the `result = true` store-and-reload exit (one at
+// the state-8 position, one at the end shared by the channel-7, acknowledgement and kept edges) where retail keeps only
+// the state-8 copy and every other accepting edge jumps into it, the kept arms past its reload with AL already 1; the
+// result byte is never a register candidate on that form (priority -58, its tail piece -7). On main: the peer reply time
+// through the file's existing time helper 309 (1240 B: the inline-depth region keeps it a call); diagnostic, restored at
+// once: the body outside the file's inline-depth region 419 (1309 B). On the 96 form: an `exit:` label after the state-8
+// arm's `result = true` (its own `return result;`), reached by the kept arms and by `if (result)` after the disconnect,
+// 345 (1244 B: that return folds to `mov al, 1`); the kept arms `return true;` with `if (result) return true;` after the
+// disconnect 56 (result byte +9, better +0xb); the range test as two arms (`state <= 2`, `state > 8`) 368 (1276 B); the
+// reason-1 test as two arms (`!state`, `state == 10`) 357, on the 44 form 355. Body unchanged.
+// M3 lane 6 r251 (H2M_FAST with 0x5e3f0, MATCH each run; main 295; lane 1 r144's 44 lead rebuilt from lane 1 r165's
+// copy, 44). Reading: retail's kept arms load 1 into AL once for both the result store and the return value and jump
+// into the state-8 block's epilogue past its store and reload; ours stores an immediate and returns through its own
+// `mov al, 1` block. On the 44 lead: the kept arms `if (same) return true; if (better) return true;` 44, `if (same ||
+// better) return true;` 44, `if (same) return result; if (better) return result;` 44 (same code each); the kept arms
+// jumping to the received block's end (falling to the final return as the state-8 arm does) 99, with the test after
+// the disconnect dropped 105 (1248 B). On main: the state-8 arm with its sender test inverted 295 (same code). Body
+// unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

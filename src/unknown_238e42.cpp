@@ -1418,6 +1418,72 @@ bool __stdcall function_2399da(long controller_index)
 // ahead of the rank 90 (same code: names do not break this tie either); the task index initialised to NONE at its
 // declaration 90 (same code); the rank-3 test as `rank != 3` with the set-rank arm first 92; the identity as a
 // non-const pointer 90 (same code); may_change as `(flags & 0x800) != 0` 90 (same code). Identity ECX/rank EAX remain.
+// M3 lane 6 r229 (single-address H2M_FAST, control 90): the selected identity bound to a const reference for its test and
+// the removal call 90; the requested rank bound to a `long const &` 90; both 90; a second named identity pointer for the
+// removal call 90; the rank read once through its parameter's address into a local 90; every rank use through a
+// parameter-address pointer 90 (all the same code). Identity ECX / rank EAX remain.
+// M3 lane 2 r141 (H2M_FAST with 0xac050, 0xac360, 0x2399da, all MATCH; control 90): a second identity pointer local
+// for the test and the removal call 90; the permission test held in a named bool 90; the removal call taking the
+// identity from the selection getter again 147 (465 B); one `1 << controller_index` mask local for the six dialogs 176
+// (418 B); the member's rank in a plain long local for the permission test 90. Re-measured: `long const rank` 90; the
+// identity test inverted 90; the identity declared first 90. Identity ECX / rank EAX remain.
+// M3 lane 6 r237 (H2M_FAST with 0xac050, 0xac360 and 0x2399da, all MATCH; control 90, aligned 12, register-masked 2):
+// the removal test held in a bool computed ahead of the permission test 106 (439 B; the identity then takes EDX, the
+// id test's temporary EAX); the requested rank copied into a local at the top of the function, before any call 90; the
+// task-index test and the 0x1487c3 call written in each dispatch arm 90 (the tails are cross-jumped back into one);
+// `register` on the identity local 90 (same code each); re-measured `xuid->qwUserID != 0` 90. Identity ECX / rank EAX
+// remain.
+// M3 lane 6 r239 (fast with 0xac050/0xac360/0x2399da/0x23955e/0x2b278e/0x239a3d, all MATCH; control 90, aligned 14): the
+// allocator ranks the requested rank (15) above the identity's reload piece (6: four blocks where it is live and unused
+// between the identity test and the removal), so the rank takes EAX first; forcing the rank to ECX, or splitting the
+// identity's range before the removal use, gives a byte match (diagnostics only). Forms: the member identity copy after the
+// name copy 119 (431 B); explicit `!= NULL` / `!= 0` in the identity test 90 (same code); the permission compare as
+// `2 <= own_rank && member_rank < own_rank` 91; `NONE == rank` 90 (same code). Body unchanged.
+// M3 lane 7 r226 (h2m fast with 0xac050/0xac360/0x2399da, all MATCH; control 90). Ledger (diagnostic): the rank is
+// coloured in the second colouring pass (15: the NONE, over-rank and rank-3 tests at 2 each, the store 9) and takes
+// EAX with no score against it; the identity's whole range (12) has a cost below 1 there and is not coloured, and
+// its reload piece from the test to the removal call exists only in the third pass (6), so it takes ECX. Retail needs
+// EAX blocked or scored for the rank in pass 2, or the identity as a candidate of its own by then. Forms: the
+// permission test as `may_change || own_rank > member_rank && own_rank >= 2` 92, with `may_change` tested last 95,
+// with the `&&` pair in parentheses 90 (same code); the id test `!= 0ULL` 90 (same code); the copy block as an early
+// refusal `if (!have_member && !may_change)` then `if (!have_member)` copy 114 (433 B). Re-measured `NONE == rank` 90.
+// M3 lane 16 r187 (h2m fast with 0xac050, 0xac360, 0x2399da, 0x23955e, 0x2b278e and 0x239a3d, all MATCH each run;
+// control 90, aligned 15; body unchanged). Sequence read from the allocator: may_change takes EBX first and that costs
+// the identity its last whole-range register, but the walk that cuts it reaches the join (the 0x18ffc3 call and the
+// identity test) from the have_member path with ESI and EDI still free, so the only cut is at the end of the copy arm
+// and the identity stays one call-spanning piece. In the second pass the rank (15) is coloured ahead of the zero (14)
+// and the controller index (11) and takes EAX with nothing against it; only when the controller index then takes EDI
+// is the identity cut before its test, and its test-to-removal piece (6) finds EAX gone. Retail needs that piece to
+// exist before the rank is coloured (the rank then avoids EAX because the piece asks for it). Diagnostic (wrong code,
+// removed): the identity copy written in the have_member arm too, so ESI and EDI are taken on every path into the
+// join, gives retail's registers and retail's late member store (rank ECX, `mov [ebp - 0x20], ecx` after the pushes;
+// 119 at 437 B from the extra copy). The rank would also be coloured after the controller index at a priority of 10
+// or less (store 3 x 3 candidates in its block, each test 1 x 2). Forms for the copy block, none of which moves the
+// walk (the join is always reached first over the direct have_member edge) and all of which move the 0x6e dialog
+// out of retail's place at the end: nested with the refusal first 114 (433 B); nested with the copy first, with or
+// without the empty have_member arm, 92 (430 B); an early refusal on `!have_member && !may_change` 114; the rest of
+// the function under `have_member || may_change` with the 0x6e dialog as its else arm 114 (433 B), the test as
+// `!(!have_member && !may_change)` 114; the copy under `!have_member && may_change` with the refusal as the next arm
+// 92 (430 B); the refusal arm ahead of the copy arm in the chain 114 (433 B); may_change tested first 122 (438 B).
+// Identity ECX / rank EAX remain in every one.
+// Guarded 64-bit selected ID 106; selected-record reference with one missing-selection tail 90;
+// removal-target pointer 105; assignable rank with a refusal sentinel 108 or a rank cap 103;
+// request action before validity 121; authorized action before dispatch 92; early confirmation
+// predicate 130. The removal-target and rank-cap forms put rank in ECX and identity in EDX.
+// All eight forms restored; identity ECX/rank EAX and the extra removal move remain.
+// M3 lane 16 r194 (h2m fast with 0xac050, 0xac360 and 0x2399da, all MATCH; control 90). Allocator reading re-taken: the
+// rank (15) and the controller index (11) are coloured in the second pass, the identity's test-to-removal piece (6) only
+// in the third, so the rank takes EAX with no score against it. Forms: the over-rank refusal folded into the permission
+// test (`&& (rank == NONE || rank <= own_rank)`, one shared 0x5d refusal) 121 (435 B); have_member and may_change declared
+// at their assignments 90; the dispatch as a chain with no early returns and the task index preset to NONE 90; the
+// membership record declared in the block around its call 90; the selected-team record in a block around its call 90
+// (the same code each). Identity ECX / rank EAX remain.
+// M3 lane 2 r158 (fast screens with 0xac050, 0xac360 and 0x2399da, all MATCH; control 90). Allocator reading: the rank (15: the
+// store block counts 9) is coloured in the second pass with no register preference and takes EAX; the identity's piece from
+// the test to the removal (6) exists only in the third, so a forced-ranking search finds the rank's pick moved to ECX as the
+// one decision that gives the byte match. Forms: the rank dispatch as one flat chain (NONE, over-rank refusal, rank 3, set)
+// 90; the rank stored and passed through a pointer to the member record 90; the identity test as an early-return guard with
+// its 0x5c dialog 90; the permission refusal as the first arm 90; the own rank declared with the function's locals 90.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {
