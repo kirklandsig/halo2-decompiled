@@ -3265,6 +3265,17 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // with no pointer local 797 (2647 B, masked 221); the seed pointer as a ternary 613 (2504 B, the listed if/else's
 // code); the old-end lookup made inside the fade arm, ahead of its start call, 631 (2518 B, masked 172: retail makes it
 // ahead of the looping-bit test). Body unchanged.
+// M3 lane 7 r247 (H2M_FAST with the eleven callees of r162's list; control 597 at 2518 B, aligned 336). Retail's entry
+// re-read: the result's `state == 2` comes first, the definition test second, and the alternate flag is formed between
+// that test and the availability test from the flags byte in memory, masked with a 1 held in EBX. `alternate` declared
+// inside the definition guard (the listed 615 form, 2500 B, aligned 322) is that entry through the lookup call; on it the
+// gains clear as four zero stores or as a counted zeroing loop 643 (2518 B, aligned 350; the four stores on main's body
+// re-measured 705), `alternate` declared at the top and assigned in the guard 615 (same code), `bool alternate = flags & 1;`
+// 615 (same code); `alternate` declared inside the availability test 596 (2518 B, aligned 336: the flags byte back in BL,
+// first difference +0x1c). Left on the 615 form, in order: the creation call's `cmp eax, -1` two instructions late; the
+// source pointer loaded straight into ESI where retail loads it into EDX and copies it to ESI for the aggregate copy
+// (retail's pool base takes ESI); the gains clear's `lea`; two swapped float cells (+0x54, +0x60); then the track loop's
+// roles as listed. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -1881,6 +1881,13 @@ PRIVATE inline long score_string_list_1608e0()
 // halving written `/ 2.0f` 684 (same code); that with the height plain 738 (2840 B); the halving written first,
 // `0.5f * ((real)row_number / (real)total_rows)`, 679 (2879 B: true divisions at all four fades with no fold, retail's
 // header fade sequence; frame still 0x798). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: the allocator colours
+// x (140) before the local player (63) and only EBX is left for x, so x takes EBX and the player EDI where retail has
+// the player in EBX and x in EDI; retail also reads the screen's left edge twice (in the width's 16-bit subtraction
+// and again in x's add) where this build loads it once into a register. Forms: the local player declared just ahead of
+// the scroll test 709; the width as a `long` 679 (same code); the screen height computed between the width and x 680
+// (retail's load order for the width, the two rectangle dwords and x, but the left edge still loaded once, into EBP);
+// on that, x written left edge first 680, and the width written inside x's expression 680. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

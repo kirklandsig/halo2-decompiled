@@ -1103,6 +1103,13 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // a centre pointer named for the plane test only 108, both 108 (one more named value flips the first plane test's
 // products each time); a redundant `if (0 < list->count)` round the duplicate search 78 (1362 B), round the instance
 // loop 75, both 82; the list's count named for the search 110. Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x163c80 and 0x163d20, MATCH; control 11; the late store rebuilt 70): on the late store
+// a `point3f *center` local declared beside the three call bools for both calls 70 (the centre then takes EBX, the
+// index EDI, and the first plane test's products flip); `long entry;` declared at the top of the instance-loop body
+// with the NONE stored at the top of the visible block 70, declared at the top of the not-stamped branch 70; on this
+// body `long entry = NONE;` moved to the top of the instance-loop body 91; the duplicate search's test written
+// `!found && k < list->count` 84 (first +0xf). Re-measured: entry declared ahead of the three call bools 11. Body
+// unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
