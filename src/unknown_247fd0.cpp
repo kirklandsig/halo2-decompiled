@@ -1209,6 +1209,10 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // 344; the pointer with the byte read as now 334 (same code); the datum bound to a const reference 334 (same code);
 // the 0xe004/4 update as one expression 334 (same code); the gate tested straight through the bit field with no
 // volatile flag 394 (first +0x2). Body unchanged.
+// Keeping the initial effect pointer for presence with a fresh velocity lookup 445; an optional slot 427;
+// deriving missing properties from the receiver change 353; rotating the offset into a separate vector 352;
+// rotating from a copy of local velocity 384; publishing collision direction before computing the surface offset 353;
+// computing contact position separately 383; nesting the two positive reciprocal tests for child duration 342.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)
