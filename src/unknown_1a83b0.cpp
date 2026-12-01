@@ -45,8 +45,11 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 	bool segment = false;
 	bool point;
 	bool within;
+	bool away = false;
 
-	if (function_1a8fa1(&target->velocity) > 0.1f)
+	real speed = function_1a8fa1(&target->velocity);
+
+	if (speed > 0.1f)
 	{
 		vector3f direction;
 		direction.i = actor->unknown370.x - actor->position.x;
@@ -55,12 +58,16 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 		function_30bf0(&direction);
 		if (target->velocity.k * direction.k + target->velocity.j * direction.j + target->velocity.i * direction.i > 0.1f)
 		{
-			point = false;
-			within = false;
-			segment = false;
-			goto done;
+			away = true;
 		}
 	}
+	if (away)
+	{
+		point = false;
+		within = false;
+		segment = false;
+	}
+	else
 	{
 		point3f *start = &actor->unknown370;
 		point3f end;
@@ -97,7 +104,6 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 			segment = false;
 		}
 	}
-done:
 	if (near_point)
 		*near_point = point;
 	if (near_actor)
