@@ -2580,6 +2580,9 @@ struct s_actor_looking_structure_view
 // forward first 142 (928 B). Reading of retail's nine rotation products: the candidate's k leads the axis j, the axis j
 // leads the candidate's i and j, and every candidate member leads the axis i and k, so no single rank shared by the three
 // candidate members gives them.
+// Shared i-k-j dot for ranking 146, for ranking and acceptance 145. One blocked-ray query at
+// both traces 33, with the i-k-j score 146. Bounded weighted dot 146, weight from the trace
+// record 117. Index-returning eight-bearing scan 141, with the shared i-k-j product 147.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

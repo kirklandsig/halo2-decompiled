@@ -925,6 +925,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // taking the cache block, for the arm and the tail, with the argument read from the field 27 (same code); the release
 // base named as a dword sum in the arm with the call on the field 27. No callee under this function is built outside
 // link-time code generation except library code. Still BLOCKED-BY 0x223e00.
+// Cleanup via the geometry section offset 27, via one geometry block 51. Whole cache entry
+// at release 115, also 115 with the typed offset. One entry for test and release 113. Entry
+// returned by value for release 115, for test and release 139. Typed section-clear operation
+// 51, with returned release entry 115. Linked group/base output query 41 with either offset
+// spelling. Wait returning the block for cleanup 51. The whole-entry copy allocates stack space.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

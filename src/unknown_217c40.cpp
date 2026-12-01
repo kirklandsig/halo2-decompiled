@@ -333,6 +333,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // forceinline unit helper returning `raw * scale` with the products as `boost * unit(raw)`; the boosted product stored
 // into the axis and then scaled and clamped from the axis; the boosted product rounded to real ahead of the scale; a
 // forceinline scaled-clamp helper with the scale as a defaulted second parameter. Still BLOCKED-BY the link's inputs.
+// Signed snap windows for first/second/both sticks 512/479/546, center-minus-angle 546,
+// shared window predicate 546, weights alongside signed tests 486. Weight-output queries
+// using absolute/signed tests 458/485. Existing gamepad-state getter 578, with per-use
+// absolutes 578, with native stick and trigger fields 578. Two-axis conversion loop 577,
+// also 577 with per-use absolutes. The getter stays a call and the loop grows the frame to 0x50.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
