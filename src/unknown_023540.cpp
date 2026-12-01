@@ -4026,575 +4026,21 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 }
 #pragma inline_depth(255)
 
-// score 9 (was 9): retail length (19 before round 134); the blend sites now call 0x222d0 as retail. Left: the input
-// word's shift, folded into EBX before the clear where retail copies EBX to EAX and shifts it
-// after the clear; the two gain sites, where ours loads the 1.0f constant before the reload; the two small
-// selectors (retail loads small into CL first and computes input before the alpha selector) and the
-// constant/inverse-span reloads after mode zero and one's depth-bias write (retail reloads the span
-// first). Modes one to three's quantizer inputs now take clip's home as retail (round 132 below).
-// MiniMax G (11-06): no new form, no lower score; tried the input word as a multiply, the span
-// scaled first, the input named after the clear and the shift written at both stores.
-// Round 137: one function-scope value for every quantizer, with the quantizer a macro, puts modes
-// one to three's inputs in clip's home as retail 19 (a block-scope value 31; the inline helper with a
-// by-value parameter keeps a separate symbol per expansion); whole/alpha/fraction/input 18 (aligned 20).
-// NOT kept: the macro and the shared function-scope value shape lifetimes, and the order was picked by score
-// from 24; body restored at 31. In that build 0x41640 (0350e0.cpp, score 4) matched with no edit to
-// its file (a link-time side effect): a lead for 0x41640's own source.
-// On it, aligned counts in brackets: whole/fraction/input/alpha 939 [15] (one instruction short, no
-// `mov al, cl`), with small declared after the switch 31 [6]: only the false store (after the switch,
-// retail before it) and the reload pairs differ; alpha/whole/fraction/input 19 [18]; the other 20 orders
-// 23..970; a second input selector 225 [30]; a bool copy of small 939 [15]; negated selectors 939 [15];
-// bool/byte/char/long/short small 939/939/939/508/506; small at each earlier declaration position 938..998;
-// reversed loop comparisons 19/19; exponent loop at the mode chain 19; named span 19; maximum at the switch
-// 22; inverse distance first 26; no result variable 1105; result declared at the first failure 1131.
-// Earlier 226 (was 949): length and prologue agree; mode zero and one still inline the
-// blending helper's ZENABLE write (VC's inline budget: retail inlines only the first seven
-// state writes, ours one more cheap one), the small selector is loaded after the fraction move,
-// and the quantizer temporaries of modes one to three take shift's home where retail takes clip's.
-// Earlier: frame 0x2c agrees; small permission now has retail byte tests,
-// but mode-bound/save roles, state expansion and scalar homes differ.
-// Earlier: Frame 0x2c agrees; capability/save roles and state expansion remain.
-// frame 0x2c agrees; saved registers, mode flags and state-call expansion differ.
-// Short capability flags 1195; short rescale state 1204; color homes renamed 978;
-// eligibility-first bound 1212; earlier input selectors 979; blending helper depth one 1393.
-// frame 0x2c agrees; saved registers, mode flags and state expansion differ.
-// Inner depth pairs removed 1212; direct texture API 983; dispatch defaults 1224;
-// normalization after dispatch 984; four-use alpha snapshot 971.
-// Byte capabilities 1086; rescale-state name 978; case three first 978;
-// short exponent 1084; later integer decomposition 977; exponent for-loop 1273.
-// Frame 0x2c agrees; capability/save and state expansion remain. Span power 1080 (retail length); integer range samples 971; quantizer result 1201; shift result 1197; slope/cutoff homes 971 (fast).
-// Frame 0x2c agrees; capability/save and state expansion remain. Initial state helper 1179; normalized bounds 985; split zero defaults 942 discarded; dispatch lifetimes 971; branched depth result 971; shared cutoff default 1055 (fast).
-// Frame 0x2c agrees; capability/save and state expansion remain. Shared mode-
-// two/three tail 1153; redundant case defaults removed 1193; common exponent outputs 1365; second
-// packed color shared 1101; byte fraction 971 (fast).
-// Frame 0x2c agrees; capability/save roles, state expansion and
-// color/quantizer homes differ. Word success 1194; unsigned exponent 1197; mode decision chain
-// 1084; word color input 971; word alpha input 1181 at retail length.
-// Capability declaration/name order 971/971; late rescaling flag 971; native color aggregates 971;
-// conditional-update shared clamp 1207 (fast). Original body and shared clamp retained.
-// round 106: Frame 0x2c agrees; capability/save and state expansion remain. Packed range clamp 1199; early exponent lifetime 1201; shared gain divisor 1194; late input selectors 1204; late clipped width 970 (one-point gain rejected).
-// Negative permission at use 1187 (retail length); small permission at use 1192; both at use 1190;
-// native permission bit mask 1183; shared clamp early returns 971.
-// Mode cases 1/0/2/3, 2/0/1/3 and 0/2/1/3 971 each; 0/1/3/2 and
-// 2/3/0/1 973 each; function-scope color inputs 971; shared upper/lower
-// quantizer scope 971; native long success 1194.
-// Mode assignment orders MNS/SMN/SNM/NMS/NSM 973/971/971/973/973; NSM in cases
-// 0/1, 2/3, 0/2 971/973/971 (fast; M=maximum, S=allow_small, N=allow_negative).
-// Round 364: input byte/alpha byte/both 1185/934/980; signed input/alpha/both
-// 1185/934/980; short-input with byte-alpha 935; unsigned-input with byte-alpha 934.
-// Byte alpha selector alone kept plain at 934; its only values remain 4 and 24.
-// Round 366: blend/depth/both indexed state tables 1395/1417/1484; shared sampler 1223; sampler with blend/depth/both tables 1413/1410/1550; all with Boolean capabilities 1448. All restored.
-// Test-defined rescale state, canonical permission-width pairs and negative-
-// permission failure-first combinations 1216, 1205, 1208, 933, 1186, 1184, 1180, 1183 fast.
-// Round 159: Upper/lower/both byte channels 1119/1202/1178; upper/lower/both word channels
-// 1161/1202/1231; rounded result read once 1375; read once with byte channels 1325. All restored.
-// Round 232: native mode-one/two/three input layouts, all seven subsets 934;
-// complete premultiplied-color production with all layouts 935. All restored.
-// Round 164: bounded byte exponent alone/with reused threshold predicates 1182/1165;
-// signed byte 1013/1207; word 1200/1246; reused thresholds alone 1204; shared shifted
-// color-input word 934. All restored; original values, calls and directives retained.
-// Round 166: negative permission as bool 853 (plain), both permissions remain 0/1;
-// original long small-permission retained. Other values, operations and calls unchanged.
-// Round 166: Permissions small/negative: bool/bool and signed/signed 1088; short/byte 854;
-// byte/short 931; short/bool 854; bool/short 931; signed/byte and byte/signed 1088. Direct first-
-// alpha fields: long/long 942; bool/bool and signed/signed 1093; short/bool and short/byte 859;
-// long/bool 858. Carrier ablations: short/long 936; long/bool 853 plain, kept; word/bool,
-// word/byte and short/signed 854. On the recovered long/bool graph, redundant case 1/2/3/all false
-// stores removed 1167/855/1186/1195; shared mode tail alone/with case-one cleanup 1186/1190;
-// complete case results 1219; maximum result 1210. Restore all other carriers, memory
-// observations, cases and result lifetimes. Frame 0x2c agrees; mode bound ESI/EDI, full-width
-// small-permission test and state expansion remain.
-// Round 282: complete encoded output words, ternary/descending/result/ascending forms,
-// each with original/complete first-output word [1128,1131,1128,1131,1121,1121,1129,1130].
-// Original output helpers and complete body restored; capability/save roles remain.
-// Round 393: complementary small/negative/return-state subsets
-// 932/858/933/934/1212/935/1213; all with Boolean small-denial 1210. Original carriers restored.
-// Round 261: shared quantizer byte/word/dword results 985/1007/853; quantizer/output/both
-// formal orders 853 each; byte/word results with both orders 985/1007. Original helpers restored.
-// Round 187: Integral slope cap long/short/word/dword 1141/1161/1161/1082; each with inverse-span entry workspace 1141/1161/1161/1082. All restored; frame/save and state expansion remain.
-// Upper-default shared clamp, branch/entry result with original/Boolean permission and
-// sampled/live alpha: 1118/1120/1101/1103/1105/1109/1085/1089. Retail length in all forms; original helper/body restored.
-// Aligned (difflib) leads, all longer than retail: the eleven stage states through sampler_state_write
-// (retail's per-state dirty-flag ors; it never calls 0x224f0 here) 1143 (aligned 218 -> 202); with a
-// bool small permission 1121 (192); with mode one's eight clamps as FILTER_PIN over fields read at
-// each use (0x25e50's form) 1174 (173: mode one then matches but for registers); with the offset and
-// gain clamps as FILTER_PIN too 1171 (102); a long alpha selector instead 1154 (204). Left: our link
-// inlines 0x222d0 at mode zero's eight blending states and the final depth state (retail calls all 36
-// out of line), and the offset clamp branches where retail stores 1.0 and conditionally overwrites it.
-// Round 224: existing blending helper inline/ordinary declarations with bool/byte/
-// short/long additive input 1457/1457/1453/1453/1457/1457/1453/1453. Actual-mode helper
-// long/short/byte/dword under force-inline 853 each, under inline 1446/1455/1534/1446.
-// Original helper contract, all call inputs and complete body restored.
-// Round 444: small/negative permission pairs byte/bool, signed-char/bool, bool/byte
-// 1083 each; bool/word, byte/word, signed-char/word 1187; dword/bool and dword/byte
-// 1109. Byte small permission alone kept after full plain confirmation (4832/4828 bytes).
-// Round 234: Packed fraction byte/word, RGB byte/word/dword, alpha word/dword and combined native
-// channels on the long/bool capability graph: 903/852/1112/853/853/1101/1107/1111. All restored;
-// capability/save roles and state expansion remain.
-// Round 449: cutoff floor before state setup, fixed-only/full decomposition,
-// with ordinary/scoped normalization reciprocal: 1197/1197/1127/1127; each
-// with exponent computed before setup 1121/1121/1151/1151. Original scalar
-// lifetimes restored; mode-bound register and state expansion remain.
-// Round 451: Byte/signed-byte success crossed with bool/byte/signed-byte/word/long rescale storage:
-// 1194/1194/1194/1194/1202/1202/1187/1187. Original status carriers restored.
-// Round 468: Late descriptor arms 1023/2013/3012/0213/0312/1230/2301/3210
-// 972/1112/1106/1085/1081/1117/1086/1119. Order 1023 kept plain at 4848/4828 bytes;
-// order 0312 reaches retail length but gains only two. Initial capability switch unchanged.
-// Round 474: Complete encoded mode-three pair 949 (plain, 4828/4828 bytes);
-// mode-zero RGB 972; pair/RGB 949; final word 1100; pair/final 1074;
-// RGB/final 1100; all 1074; all/full alpha 1083; first/second word alone
-// 954/967. Pair kept; mode-bound/save roles and state expansion remain.
-// Round 217: Complete span/scaled-endpoint/center-term expression boundaries, seven subsets,
-// then all with immutable normalization reciprocal: 1083/1083/1083/1083/1083/1083/1083/1083. Original arithmetic-expression spellings restored.
-// Selector 3 and full-word alpha, exact-only sampler/upper-default/live-field subsets: 1085/1092/997/1102/1122/1147/1124/1170. No nonmatching selector-3 form retained.
-// Clean upper-default clamp with original/full-word alpha: 1099/1100.
-// All clean forms restored too; no eligible gain.
-// Round 43 (aligned difflib counts in brackets): retail tests the modes 0, 1, 2, 3: that chain 1094 [286];
-// with the stage states through sampler_state_write 1070 [274], plus a long alpha selector 1069 [224]
-// (byte selector 1078 on the final form); every render state through function_0222d0 without the
-// inline_depth pairs 1120 [224], with 0x224f0 stage states 1160/1148; the seven skip-state states through
-// function_0222d0 with the existing pairs 1122 [203]; floors through 0x2b460 1120 (same code); mode one's
-// clamps as FILTER_PIN over fields read at each use 1079 [188], offset/gain clamps too 1080 [108]; mode
-// three's selected inputs through PS_COMBINERINPUTS 1108 [51]; the blend-mode setter 0x142f0(10) in the
-// skip-state block 1219; skip-state ZBIAS through function_0222d0 571 [48]; RGB input 7 through
-// PS_COMBINERINPUTS 1094 [46]; the offset clamped as 0x2a2f0 clamps its alpha (zero, else one then the
-// value unless above one) 329 [45], as if plus ternary 1094; the blending helper's ZBIAS through
-// function_0222d0 328 [42]; `fraction = whole = 255` 326 [40]; extra_texture declared at function or chain
-// scope 326/326; a plain-inline stage-state helper 1374; a plain or non-inline blending helper 1556/1556;
-// function_14f60(0, 3) as retail passes it (EDI still holds the bound 3, as in 0x25e50 and 0x26e50) 935
-// [27] (prologue and registers now agree); the four selector/split declarations in all 24 orders
-// 226..980 (alpha before input 227 [41], kept); floors through 0x2b460 again 227/228.
-// Round 133: the blending helper under a file-scope inline_depth(0) pair 250 (4812 bytes: ZBIAS
-// called too); with its ZBIAS write moved to the four callers 31 (4828, kept); the redundant pair
-// around DEPTHCLIPCONTROL removed 31 (kept). On that: the quantizer input by reference 31, a
-// function-scope input shared by all quantizers 31, both 31 (the slot stays shift's); fixed/
-// whole/fraction/alpha/input orders fwria 939, fiwra 965, fwira 976, fiawr 35, faiwr 950,
-// iafwr 43, aifwr 959, frwia 771, frwai 452, fawri 31; alpha selector at its use 947; both
-// selectors at their uses 975.
-// Round 336: paired-selector branch/default forms 952/952/952/952/948/959/959/948;
-// clip/shift admission, width lifetime and negative-arm subsets 39/37/45/1092/1092/1097/1097,
-// nested rescale admission 1146; gain-span/all-quantizer producer boundaries and both,
-// then with the fixed sample, 31/31/31/31. Original complete body and helpers restored;
-// selector scheduling, reciprocal reload order and shift/clip quantizer homes remain.
-// Round 267: shared selector decision long/byte/short/dword before floor 250/31/964/250;
-// at selector production 243/31/957/243. Original body restored; selector order,
-// span/constant reload pairs and shift/clip quantizer homes remain.
-// Round 315: Shared quantizer complete result, lower-default, conditional and upper-default
-// graphs on the recovered state-call graph 31/787/31/690; each with paired native input
-// expression names 31/787/31/690. Original helper/body restored; selector scheduling,
-// post-bias reload order and quantizer shift/clip homes remain.
-// Round 462: opacity-selector/lower-adjustment/quantizer-sample lexical homes, all seven
-// nonempty subsets 31 each; all with color-selector declaration first 939. Original names,
-// selector producers and shared quantizer restored; reload pairs and shift/clip homes remain.
-// Uniform parallel scale/gain product operand directions, seven subsets and all with the
-// cutoff product reversed, 31/31/31/31/31/31/31/31; original product inputs restored.
-// J242: Native truth-valued parameter carriers: clip/shift/center/skip-state byte singly,
-// clip+shift, with center, with all four, and signed clip+shift: 31 each at 4828/4828. NOT kept:
-// all neutral and equivalent input-type selection requires byte equality. Original complete body,
-// four bool inputs, every helper and call tuple restored; selector register production, post-bias
-// reciprocal/constant load order and six shift-versus-clip quantizer homes remain.
-// DH318: Existing quantizer direct-floor/rounded lower tests separated, nested/logical forms, bool/byte
-// flag and mutable/const sample: 31/31/31/31/31/31/31/31. Selector, reload-pair and six sample-home
-// differences remain. All restored.
-// Round 38 (lane 17): retail keeps the quantizer's temporary at [esp+0x58] apart from the clamped gain
-// product's at 0x54; ours shares 0x54. Renames for the slot order: the quantizer's input `amount` 31
-// (plain), the quantized locals `upper_byte`/`lower_byte` 31, `raw_offset` 31, `span_gain` 31 (fast,
-// slots unchanged); the input selector `4 + small` 961 (fast); permuter (41 variants) best 31.
-// Y557: Recyclable shift/clip/center parameter-symbol role names in
-// seven subsets, then all with the skip-state role name: 31 each at 4828 bytes.
-// Original parameter symbols restored; selector scheduling, post-bias reload
-// order and six quantizer inputs in shift rather than clip home remain.
-// Round 50 (m3 lane 2, fast; not kept, body restored at 31): round 137's shared function-scope value repeated without its macro: assigned before each call of the
-// by-value or by-reference helper 19/19 (the helper's parameter does not keep modes one to three in shift's home once its argument is that value); per-expansion block-scope
-// values by reference 31. On that base: the four selector/split orders, all 24, wari 18, wria 939 (aligned 15), awri 19, iwar 23, iawr 23, others 231..976; input or alpha typed dword,
-// short, byte, char on wria 939/939, 934/477, 945/960, 945/960, on wrai alpha 19/958/957/957; small typed byte/char/long on wria 939/939/496, on wrai 19/19/1179; a named bool or byte selector
-// copy at three positions 939/939/939 (forward-substituted), alpha first 19/19; selector and split force-inline helpers, flag parameter first or second, or selectors alone, 939 with
-// input first, 19 with alpha first; declarations apart from assignments in whole, input, fraction, alpha order 976 in six declaration orders; gain as one expression, two statements over
-// the ratio, or one expression plus the span 95/19/95, a separate 1.0f start 19; the span named ahead of the gain in both/zero/one modes 837/51/53, the span term first 118; span or
-// shared value declared at the top, before the maximum or after the inverse distance 19; small set after the switch with wria 31 (aligned 6: only that store's place and the two reload
-// pairs differ, the selector block is exact); that store right before the switch, after low or after the inverse distance 998/997/996 (aligned 24), declared after high or the inverse
-// distance 998/996; a false-valued local before the switch copied after it 31 (constant-propagated). Any store before the switch loses retail's `mov cl, [small]`.
-// DH325: Existing quantizer inline/natural expansion, immutable value/direct
-// input subsets 0-3 in each: 1201 each, 4420/4828 bytes. All restored; native
-// expansion still needs force-inline. Selector/reload/sample homes remain.
-// DH327: Existing quantizer writes native integer outputs, pointer/reference
-// destinations with nested/guard/default/conditional clamp graphs:
-// 31/31/787/31 twice. Original output contract, helper and complete body
-// restored; selector scheduling, post-bias reloads and shift/clip homes remain.
-// N350: Immutable shift/clip/center parameter subsets and all with immutable
-// state flag, eight forms 31 each at 4828 bytes. Original declarations and body restored;
-// selector, reload-pair and six quantizer input-home differences remain.
-// F391: Existing quantizer policy as bool/int template argument, mutable/immutable real
-// input and conditional/separate lower admissions: 1218 each in eight forms, 4404/4828 bytes.
-// NOT kept: specialization outlines both quantizers and moves extent away from retail.
-// Original helper, runtime policy formal, eight calls, repeated conversions and whole body restored;
-// selector scheduling, post-bias reload pairs and six shift-versus-clip input homes remain.
-// N386: Existing quantizer explicit cdecl/stdcall inputs, bool/byte policy and mutable/immutable
-// real samples: eight 31s at 4828 bytes. NOT kept: no byte equality; original helper and body restored.
-// P332: Native quantizer lower/upper/both conversion producers 32/31/32;
-// split lower arms alone/with upper producer 31/31; both with single-exit,
-// positive-default and split/conditional results 30/790/646. NOT kept:
-// one-point lead or regression, no byte match; original helper and body restored.
-// DH358: Existing quantizer double transport with explicit real-rounded callers and a multi-use
-// real sample, long/int/short/word results with mutable/immutable input: 660/660/1001/1001 twice.
-// NOT kept: all regress and lengthen to 4836/4856; original helper and whole body restored.
-// F391: Existing quantizer policy as bool/int template argument, mutable/immutable real
-// input and conditional/separate lower admissions: 1218 each in eight forms, 4404/4828 bytes.
-// NOT kept: specialization outlines both quantizers and moves extent away from retail.
-// Original helper, runtime policy formal, eight calls, repeated conversions and whole body restored;
-// selector scheduling, post-bias reload pairs and six shift-versus-clip input homes remain.
-// Round 214 (m3 lane 3, fast; masked aligned in brackets, base 9), nothing kept: the span ratio named after the mode-zero texture block 357 [17] at 4832;
-// the texture block's skip test merged as `extra_texture && !skip_state` 31 [9]; an empty compiled-out else on the skip test, mode zero or both 31/31;
-// gain from a separate 1.0f start 31; the span ratio named ahead of the gain 63 [16]; a named span copy 31. Selector forms: input first 939 [6] (one
-// instruction short, no `mov al, cl`), with a named copy of small the same; whole, input, fraction, alpha 976 [8] at 4840; `4 + small` 952 [11];
-// input ahead of `fixed` 974 [10]. All 24 orders of whole, fraction, alpha and input on this body: wari 30 (one point, picked by score), wrai and awri 31,
-// iwar and iawr 35, the rest 243..976. `mov cl, [small]` first needs alpha or input first, and then the whole/fraction moves come after both selectors.
-// Round 132 (m3 lane 7): the quantizer helper's by-value parameter is a symbol per expansion and
-// takes shift's dead home in modes one to three; as an expression macro (PIN-style, the input a CSE
-// temp, no local) every input takes clip's home as retail: 31 -> 19 plain, kept. On it: span/byte pair
-// through one inline helper at all four modes 31 (before the macro, same code); inverse span declared
-// at the top 31; exponent guard `1.0f < inverse_span` 31; small declared first, after allow_negative,
-// after maximum 19/281/282, each with input before alpha 939/995/996; low and high divided by the
-// distance 19 (same code); the inverse span renamed 19 (same code).
-// Round 134 (m3 lane 7, fast; kept step plain over all 57 functions of the file): input before alpha alone 939 (aligned
-// 7); with the shifted input named after the first constant store and used by both stores 9 (selector block retail's;
-// left: the shl's place and two reload pairs); named before the clear 928; at each of the 7 positions after the clear 9;
-// copy then <<=, long type, closed scope 9; arms' names swapped 11; the name in one store only 939. Split as whole- or
-// fraction-first 226/225; (byte)fixed 937; % 256 960; fraction before whole 767; (small ? 1 : 0) + 4 939; if-assigned
-// input 934; fixed through 0x2b460 939/19. The reload pairs follow the end of the skip-state arm (a real if with a
-// body last in that arm flips that pair; empty else, do/while(false), inverted arm 9).
-// Round 93 (m3 lane 16, fast): the two input words through the SDK's PS_COMBINERINPUTS(input, ...) with no shifted
-// local 939 (first difference +0x5b), plus the alpha word the same way 939; the shifted local const 9; `input` as
-// dword 9; `alpha_input` as dword 9. Retail shifts a copy of input in EAX after the clear; ours shifts EBX in place
-// and the scheduler lifts that shift above the clear.
-// Round 59 (m3 lane 2, fast): retail reloads the pair after modes zero and one's ZBIAS write in descending register
-// order (xmm5, xmm3 span, xmm2 1.0f). No shifted local with `((dword)input << 24)` at both stores 939 (aligned 15);
-// dword input with the shift at both stores 939; the shifted word from the selector itself, no input local 976 (4840
-// bytes); mode one's colours declared separately 9; mode zero's extra-texture test at its two uses 905 (4816 bytes);
-// the whole/fraction clamp as two statements, whole first 9 (same code), fraction first 11.
-// Round 83 (m3 lane 10, fast; plain over the file agrees): the exponent search as a plain `while` loop in place of the
-// hand-inverted `if` + do/while 9 (same code, kept); the two floor results divided by 65536 9 (same code); the blending
-// states and the zero depth bias through one forced-inline pass-state helper at all four sites 9 (same code); the offset
-// clamp through FILTER_PIN 1072; both selectors from one if/else on small 952. The reloads after the depth-bias call stay
-// constant first: in 0x2548f0's file, moving that function above 0x254490 (whose reload order is swapped the other way)
-// changed neither, so the order does not follow source order within the file.
-// Round 171 (m3 lane 6, fast; all restored at 9): 1-8 initialised unused locals at the top, 1-5 before the
-// inverse span or before the input word (diagnostic) 9 each, so neither the reload pairs nor the shift follow
-// symbol numbering; the input word without the cast 9, as a long 9, from a dword input 9, `(dword)(input << 24)` 9;
-// no shifted local 939 (aligned 15: the shift is then retail's, `mov eax, ebx; shl eax, 0x18` after the clear, but
-// small is reloaded into AL after fraction's move to EBP) and on that base the other 23 whole/fraction/input/alpha
-// declaration orders, best wafi 18 (alpha computed in EBX), wfai 19, awfi 19, the rest 23..976; mode zero's
-// depth-bias write as the matched siblings write it (global store, then D3DDevice_SetRenderState) 9, in the
-// skip-state arm 9, both 9.
-// Permuter (600 s, 46 tries on the reduced image): best 9.
-// Round 96 (m3 lane 10; fast, and a compile-only /FAs harness of the file, which reproduces the reload pairs but
-// not the shift): one function-scope gain and one function-scope upper/lower pair shared by the modes 9; the two
-// colours declared at function scope 9; exponent declared at function scope 9; the inverse span declared at function
-// scope 9 (round 132's form, re-measured); `gain = gain / (...)` 9; `exponent <= 3 ? 0 : 0x20` 9; `1L << exponent` 9;
-// `exponent < 1 ? 1.0f : 2.0f` 178. Harness only (both pairs still constant first): the shift selector macro instead
-// of the force-inline helper, `offset * gain`, `256.0f * inverse_span`, `0.5f * inverse_span`, `(real)1 /`, the
-// selected gain alone shared. FILTER_PIN as a
-// force-inline function flips both pairs to span first, but only because mode one's colour clamps then read each
-// field once (other code); on the two gain clamps alone the pairs stay constant first in other registers.
-// Round 176 (m3 lane 6, fast; all restored at 9): on the no-shifted-local form (939: shift retail's, but small loaded once
-// into AL after fraction's move where retail loads CL first and copies it) `input` renamed 939 (names do not move it); the
-// two selectors ahead of `fixed` 31 (computed before the floor call); mode one's colour inputs through the matched sibling
-// 0x25e50's colour/scale references 11 (first.red's product operands swap; shift and pairs unchanged); the shifted word
-// declared before the clear and assigned after it 9; the alpha word through its own shifted local too 9; all four shifted
-// words (fraction, input, whole, alpha) named in parallel ahead of the first store 9.
-// M3 lane 3 r243 (fast, base 9; the stage stores follow source order, so the shift's place is the scheduler's): the
-// span clamp's `inverse_span = maximum;` ahead of the width 11 (the store then precedes the divide); the width taken
-// after the small exit from the clamped span 15, from maximum 15; the width written out at its two uses 41; offset's
-// zero declared at the negative-low test 1163; `small = true;` ahead of the two scalings 12 (the flag store moves
-// first); the exponent search as `for (exponent = 0; ...; exponent++);` 883 (4928 B, re-measured; the while form
-// stays). Body unchanged.
-// Round 201 (m3 lane 4, fast): `whole = fraction = 255` 11; the packed bytes shifted without the `(dword)` casts 9; the
-// shifted input word renamed to sort ahead of `input` 9; the two ORs written constant first 9 (same code each); on the
-// no-shifted-local form (939) one, two and three dead locals at the top 939/939/939 (the selector block does not follow
-// symbol count). Retail copies both register values before destroying them (`mov eax, ebx; shl`, `mov al, cl; neg`); our
-// forms give one or the other. The one-file LTCG harness of this file builds 4628 B (not usable). Mode zero's extra
-// texture test as `(long)configuration == NONE` 9 (same code).
-// m3 lane 14 r99 (fast, control 9; left: only the input word's shl hoisted above the clear in EBX and the two reload pairs):
-// the RGB word through the shifted local with the alpha word shifted in place 939 (CSE'd: the no-local code); the power of
-// two named for its two uses in modes zero and one 832 (4840 B); both selectors `long const` 9 (same code); const selectors
-// with no shifted local 939; the selectors from one if/else on small with no shifted local 952. Re-measured: no shifted
-// local 939 (shift retail's, but small loads into AL after fraction's move to EBP where retail loads CL first).
-// Round 111 (m3 lane 10, fast, control 9): the byte clamp ahead of the two selectors 975 (4840 bytes). On the no-shifted-local
-// form (re-measured 939: shift retail's, small loaded into AL after fraction's move, no copy) with alpha before input (re-measured
-// 19: small AL copied to CL for the neg, alpha in ECX, where retail loads small into CL first and copies it to AL): both selectors
-// ahead of `fixed` 959; small typed byte 19; both selectors typed dword 19; the byte clamp between the alpha and input selectors
-// 973 (4832 bytes).
-// Round 189 (m3 lane 5, fast, base 9: the input word's shl in EBX ahead of the clear and the two reload pairs after modes
-// zero and one's depth-bias write, ours 1.0f first, retail the span first; site one's pair before the clear is span first in
-// both): `long input = small + 4;` 961 (the input then lives in ESI and small is reloaded); the definition cleared before
-// `fixed` 954 (4844 bytes); a named attenuation before each gain 9 (same code); the alpha input word as the stored RGB word
-// `| 0x8000` with no shifted local 948; `small` initialised from its condition 1182 (4840 bytes). All restored.
-// Round 93 (m3 lane 2, fast, base 9): the offset clamp as one nested ternary 1072 (the listed pin form); `allow_small`
-// typed bool 9 (same code); each mode's gain as one expression 85 (the span/power quotient is evaluated first and
-// every gain register moves; the pairs stay constant first); both selectors defaulted then set under one `if (small)`
-// 948. Diagnostic: mode zero's blending and depth-bias writes without the skip test 894 (4816 bytes): the reloads
-// right after the call are still 1.0f first, so the join is not what orders them.
-// Round 180 (m3 lane 8, fast, base 9; all restored): the switch's default case setting maximum and both permissions with no
-// initialisers 1207 (4856 B); `register` on the shifted input word 9 (same code); mode zero's extra-texture test declared ahead
-// of the mode chain 761; both selectors typed byte with the shifted local kept 861 (4848 B), typed short 480 (4816 B).
-// M3 lane 3 r265 (fast, base 9): the alpha word as the stored RGB word `| 0x8000` with the shifted local kept 948; the
-// clear right after `fixed` 955 (4844 B); the clear ahead of the two selectors 969 (4844 B); the fraction word stored
-// after the RGB input word 14; mode zero's pin as `offset * gain` 9 (same code). Body unchanged.
-// M3 lane 8 r188 (fast, at 9): the exponent loop testing `(real)(1 << exponent) < inverse_span` 9 (same code); the loop
-// as `for (exponent = 0; ...; exponent++) ;` 883 (4928 B); the shifted input as `long input_bits = input << 24` 9 (same
-// code); `input` as `dword` 9 (same code); the input selector computed after the clear, next to its shift 976 (4840 B).
-// Left as before: retail copies the input to EAX and shifts it after the clear (ours shifts EBX in place before it),
-// and at both gain sites retail reloads the spilled inverse span into XMM3 before the 1.0f constant into XMM2. A
-// compile-only build of this file alone does not reproduce the shift (it lands after the clear there).
-// M3 lane 5 r207 (fast, base 9): the pinned gain product named in both gain sites (`real scaled_offset = gain * offset;`)
-// 80 (registers renamed through modes zero and one, the reloads still 1.0f first); `long const fixed` 9 (same code); the RGB
-// input word named from the shifted local 9 (same code); the exponent search as a do/while from -1 947; permuter (600 s,
-// 55 tries) best 9. Diagnostics: mode zero's pin dropped, or its span quotient dropped: the reloads after the depth-bias
-// write stay 1.0f first, so the pair order does not follow the number of 1.0f or span uses after the call.
-// M3 lane 10 r130 (fast, control 9): 9-40 dead initialised locals after `small` 9 each (aligned 6; rounds 171 and 201
-// covered 1-8); the depth-bias write in its own skip test after the blending block at modes zero and one 9 (the tests thread
-// into one, same code); `input` typed byte with the shifted local 945 (4844 bytes), typed short 934; `low /= g_48565c;
-// high /= g_48565c;` in place of the explicit reciprocal 9 (same code: the compiler forms the reciprocal, pairs unchanged).
-// On the no-shifted-local form (939, shift retail's): 0-40 dead initialised locals after `small` 939 each (aligned 15).
-// M3 lane 14 r123 (fast, control 9; all restored): no shifted input local with the alpha word through its own shifted local
-// 939; the shifted input word declared bare at the top and assigned where it is 9 (same code); the span named ahead of the
-// reciprocal 9 (same code); `maximum` declared after the distance scaling 12 (its store moves); `offset` declared after
-// `maximum` 10: mode one's join reloads then run 1.0f, zero, span (base zero, 1.0f, span), so the order of the zero and 1.0f
-// reloads follows the order of offset's and maximum's declarations; `inverse_span` declared bare between them 9 and as
-// `real inverse_span = 1.0f;` there 9 (same code each: the span never moves ahead of the constant). Diagnostic: every 1.0f
-// literal ahead of the floor of `fixed` changed to another constant 1167 (4864 B), the reloads still constant first.
-// M3 lane 8 r205 (fast, base 9): the post-clamp span as a `real const` copy used by every later read 9 (same count; mode
-// one's reload group becomes 1.0f, span, zero, retail's exact reverse), defined at the exponent loop instead 9; that copy with
-// `real offset = 0.0f;` declared after `maximum` 5 (B: both reload groups retail's, span first; only the input word's
-// `shl ebx` hoisted above the clear left; a copy local plus a moved declaration, so kept only with a match). On B: the 24
-// whole/fraction/input/alpha orders with the shifted local, best wfia (B's own) 5, the rest 19..976; with no shifted local,
-// best wafi 14, wfai 15, awfi 15, wfia 941; the shifted local declared bare at the top, right after the clear, typed long,
-// in a block, as `input_bits = input; input_bits <<= 24;`, as `input * 0x1000000`, ahead of the fraction constant, or with
-// the alpha word named too, 5 each (same code); ahead of the clear 930, right after the selectors 940; the RGB word named
-// with the alpha word as `rgb | 0x8000` 925; both words named 941; `long exponent = 0;` at the top 1172, ahead of the clear
-// 230 (4832 B), ahead of `fixed` 255; `small` declared at each other opening position 267..269 (996..998 with no shifted
-// local). Diagnostics, restored: an extra span use at the end 77 (the span moves to XMM5, the reloads stay 1.0f first);
-// `real inverse_span = 0.0f;` between offset and maximum 9; maximum with no initialiser 454 (the reloads stay 1.0f first).
-// M3 lane 16 r156 (fast, control 9): the two packed fraction/whole constants through the SDK's colour-packing macro 9
-// (same code); no shifted input local with small read through a `bool const &` for both selectors 939; no shifted local
-// with the alpha selector written at its store (`(small ? 4 : 24) << 24`) 947 (4840 B); no shifted local, alpha selector
-// first as `alpha_input = 24; if (small) alpha_input = 4;` 949 (a branch); a non-shared constant initialiser for the
-// span declared after `offset` 9 (diagnostic, dead store; the reload pairs stay constant first). Re-measured: no shifted
-// local with the alpha selector before input 19 (small in AL copied to CL, alpha in ECX; retail small in CL, alpha in
-// EAX) and with the alpha selector before whole 19 (small in CL as retail, but alpha computed in EDX before the whole
-// split, where retail computes it in EAX after fraction's move to EBP).
-// M3 lane 16 r163 (fast, control 9): the two stage-one input words through the file's combiner-inputs macro 939 (the
-// no-local code); the shifted word bound to a `dword const &` 9 (same code); on r205's B form (re-measured 5): the shifted
-// local at the RGB word only, the alpha word written out, 941 (the shift then lands after the clear as retail, but small
-// loads into AL: whenever the shifted word is not the input's own register, small takes AL); with no shifted local, one
-// `bool const` copy of small for both selectors 941, the input selector as `input = 4; if (small) input = 5;` 936 (a
-// branch); re-measured with no shifted local: whole/alpha/fraction/input 14 (small in CL, but alpha computed in EBX
-// before the fraction), whole/fraction/alpha/input 15 (small in AL, copied to CL for the neg).
-// M3 lane 6 r215 (fast, on lane 8 r205's base B re-measured 5: the span copy after the clamp plus `offset` declared after
-// `maximum`; only the shifted input word left, coalesced with `input` in EBX and hoisted above the clear): the shifted
-// local `dword const` 5; `input` typed `dword` with a `long` shifted local 5 (both the same code); the alpha input word
-// stored ahead of the RGB word 7; the shifted local used by the RGB word with the alpha word shifting `input` again 941,
-// the reverse 941, and no shifted local with small read through a `bool const` copy for both selectors 941 (the shift is
-// then retail's `mov eax, ebx; shl eax` but small loads into AL after fraction's move with no copy); with no shifted local
-// `small` typed byte 941, typed long 494. Reading: the two
-// copy choices move together; whenever the shift is its own value (not coalesced with `input`), small's load coalesces
-// with the alpha selector's register, and retail has neither coalesced. Diagnostic: B without the shifted local in the
-// whole, alpha, fraction, input order 14 (small in CL as retail, alpha computed ahead of input).
-// M3 lane 14 r139 (H2M_FAST, control 9; r205's base B re-measured 5, no shifted local 939, B with no shifted local 941,
-// its whole/alpha/fraction/input order 14 and whole/input/fraction/alpha 976). New forms: `input` reused as the exponent
-// counter (`input = 0;` and the loop on it) 9, on B 5 (same code each: the two values stay separate); the three 16.16
-// conversions through one shared inline function 9, with no shifted local 939 (same code); a second stage-one selector
-// of the same value for the alpha word (`long input_alpha = small ? 5 : 4;`, three positions) 225/225, on B 223 (the
-// two selectors are not merged and every home moves); the stage-one words through a force-inline packing function, two
-// words or all three, on B 941 (the no-shifted-local code); on B with no shifted local the alpha selector as
-// `!small ? 24 : 4` 941 and `small == false ? 24 : 4` 941 (same code); the four selector locals declared bare in the
-// whole/fraction/input/alpha order and assigned in another order (no shifted local, on B): wfia 941, wifa 976 (4840 B),
-// iwfa 965, wiaf 963 (the callee-saved homes follow the order of first assignment, not of declaration); the shifted
-// local for the RGB word with the alpha word shifting `input` again, on B, re-measured 941.
-// Diagnostics, reverted at once: on B a store of `input` to a spare field after the stage-one words makes the selector
-// block and the shift retail's row for row (936 at 4840 B, only the extra store and what it shifts); the same store with
-// no shifted local gives the same retail rows (936); the store placed ahead of the shift 960 (input's home moves); a
-// store of `input` that a later store overwrites is removed before allocation (941, 939 on main's body: no effect).
-// Reading: retail's `input` is still live after the stage-one words when registers are chosen, so the shift copies it to
-// EAX and small's load keeps CL with an AL copy; both remaining differences come from that one fact, with or without
-// the shifted local. Left to find: the later use of `input` that leaves no instruction (a dead store does not count).
-// A second evaluation that might merge only at code generation: with no shifted local on B, one of the two words
-// shifting by `* 0x1000000` 223 / 223 (the two products are never merged: two shifts, and the homes move); the alpha
-// word packed by nested 8-bit shifts 941 (folded to the same shift: the no-shifted-local code).
-// More diagnostics on B with no shifted local (a store to a spare field after the stage-one words, removed at once): of
-// `small` 942 at 4840 B with the selector block retail's (small in CL, copied to AL); of alpha_input 244, of whole 247
-// (4832 B), of fraction 972, of a third `input << 24` 964, of `input == 5` 948: only a later use of `small` or of
-// `input` itself keeps small's load out of AL. One stage-one word shifting `input` as a signed long, either or both,
-// 941 (same code, merged); the alpha word shifting `(byte)input` 35 (two shifts, `movzx eax, bl`: a positional
-// coincidence, the selector block is still the AL form).
-// M3 lane 13 r134 (fast, control 9; aligned = lines differing after alignment, this body 6): on the no-shifted-local
-// form (re-measured 939, aligned 15: retail's shift, the small flag loaded into AL after fraction's move with no copy)
-// the two stage-one words through a forced-inline four-argument packing function 939 (same code); the input selector
-// ahead of fraction 976 (4840 B), ahead of whole 965 (4832 B); a second `small ? 5 : 4` selector variable for the
-// stage-one alpha word 225, the selector written inside that word 225 (the same code as that); both selectors as
-// defaults set under one `if (small)` 948, under two ifs 962, the alpha selector alone if-assigned 949, the input
-// selector alone 934 (branches each); the definition written through a local pointer to it 939 (same code); the
-// exponent search with a float power local 939, as a `for` 1048 (4924 B), as the guarded do/while 939, as `while
-// (true)` with a break 939; the exponent search reusing the input selector's variable 939, and on this body 9 (same
-// code each: the two values are split again). With the shifted local: one shifted local per stage-one word 939; the
-// RGB word named and the alpha word as that local `| 0x8000` 923; the alpha word as the stored RGB word `| 0x8000`
-// 948, the chained store then `|= 0x8000` 948. Diagnostics (an added store each, restored): this body plus one later
-// store of `input` 936, or the no-local form plus a store of `input` after the stage-one words 936 or ahead of them
-// 939, give retail's selector block and shift exactly (aligned 6: the store, one pad and the two reload pairs); so
-// does the no-local form with one, two or three loads of a stack parameter stored in the stage block (945, 959, 952),
-// one in the selector block 961, one at the stage block's end 939, or a later read of `small` there 942. A store of
-// alpha_input or whole ahead of the stage-one words 246, 247, of alpha_input, fraction, whole or fixed after them 958,
-// 950, 973, 946, of a constant (three values) 973, 270, 972, a store of `input` ahead of the clear 939 (removed by the
-// compiler), or the parameter load placed after the exponent loop 974, at the head of mode one 958 or two 962, at the
-// function's top 1198 or end 945, 946: the flag stays in AL. Reading: on the no-local form only the flag's register is
-// left (plus the reload pairs lane 8 r205's base fixes), and retail's block needs one more integer load, or a second
-// use of the input selector, between the fixed-point conversion and the exponent loop's entry test; no statement that
-// folds away was found.
-// M3 lane 15 r130 (H2M_FAST, control 9; lane 8 r205's B re-measured 5): both selectors `long const` 9, on B 5 (same
-// code); a true `__assume` on the input selector's range (`input == 4 || input == 5`, `input >= 4`, `input <= 5`) after
-// the stage-one words, ahead of the exponent loop or right after the selectors 9 each, on B 5 each (18 runs: the assume
-// does not keep `input` live past the shift); the selector read through a reference (a `long const &` used by the shifted
-// local, by both words with no shifted local, or a `long &` it is assigned through) 9 / 939 / 9, on B 5 / 941 / 5;
-// `exponent` declared bare at the top or after the selectors and set to 0 at the loop 9 / 9, on B 5 / 5; the stage-one
-// constant and input words stored right after the clear 149, on B 146. Body unchanged.
-// M3 lane 3 r306 (H2M_FAST, control 9; "rank" = the register allocator's colouring priority from a back-end trace): on
-// lane 8 r205's base B with no shifted local (re-measured 941) the whole body is retail's but for one ranking: the input
-// selector ranks 45 (one use each in its two blocks) and allow_negative 47, so allow_negative colours first and takes the
-// small flag's last free register; with input first, small is split as retail's (CL, copied to AL). Forced, as a
-// diagnostic (not source): input at 48 or allow_negative at 44 on that form is a byte match, reload pairs included. Two
-// points are needed: one candidate fewer in the entry block (14 there, allow_negative's +28) or one more in the
-// fixed-point or stage-one block that reads the input selector. The plain-return form (no result variable, `return
-// true;` / `return false;` at the failure label) removes the entry candidate and gives retail's selector block, but the
-// failure exit is then laid out inside mode zero 818 (also with no base B changes 818). New on the no-shifted-local
-// base B: the distance scaling as `low /= g_48565c; high /= g_48565c;` 941 (same code); `bool result = false;` declared
-// at the first failure test 1131; small as `bool small = high * 256.0f <= 1.0f && allow_small;` after the switch 1182
-// (4840 B: retail stores the false flag at the entry); case 0 as `allow_negative = allow_small = true;` 941 (same code).
-// On base B (re-measured 5) forced scheduler heights and ready times in the shift's region (98 of 1978) and picks,
-// ranks, cuts and flags (40) leave the shift (5).
-// M3 lane 13 r155 (H2M_FAST; fast, plain over the file's 57 functions and a full build agree on the kept form; "aligned"
-// = rows differing after alignment). Review: the 4 form is NOT kept (the shifted local written out at both stores is a computed value at each use instead
-// of a two-use local, kept only with a match); the structure is kept with the local (9, same code as the old body). The
-// 4 form, 9 -> 4: no result variable and no failure label; the valid-range test encloses
-// the body (`if (high > low) { ... return true; } return false;`, the three inner failures `return false;`), and the
-// stage-one input shift written at both stores with no shifted local. Why: the allocator ranked allow_negative 47 over the
-// input selector 45; the entry block counted 14 integer values (seven parameters, the constants 0, 1 and 3, the three
-// flags and the result's `false`), and without the result it counts 13, which makes it a tie that the later-created
-// selector wins; the small flag then keeps CL with an AL copy and the shift is retail's `mov eax, ebx; shl eax`. The same
-// structure with the shifted local kept 9 (same code as the old body, shift in EBX). Steps to it, each without the
-// shifted local unless given: the old body 939 (aligned 15); no result with `return true; failure: return false;` 818
-// (aligned 14: selector block retail's, the failure exit laid out in mode zero's first gap); that with `bool result;` set
-// at both exits 818 (same code); `return false;` at every failure site of the flat body 1105 (4812 B, aligned 36); the
-// result initialised at the first failure test 1131 (aligned 28, three variants: it becomes a real AL value); the kept
-// structure with `goto failure` at the three inner sites and a label 4 (same code as the kept form). On the kept form the
-// two reload pairs follow the numbers given to the pieces of the span and of the 1.0f constant when both are split at the
-// depth-bias call (span piece 115, constant piece 96; lane 8 r205's span copy plus `offset` after `maximum` 113 against
-// 114, still constant first, 4). No pair change (4 unless given): the six head declarations in seven other orders 5, 11,
-// 7, 6, 4, 11, 4; `inverse_span` declared bare first or last among them; `width`, `exponent`, `depth`, `extra_texture`,
-// the five fixed-point locals, one shared `gain`, one shared upper/lower pair or the two colours declared bare at the
-// top (nine forms); the span named ahead of the reciprocal (three bases 4, 5, 4); the centre named in the center arm;
-// `-(inverse_span * low)`; the distance scaling by division; `256.0f * high`; `inverse_span = maximum` ahead of the width 6;
-// the offset clamped in place 12; a named 65536 constant; `inverse_span`, `width` or a shared `gain` initialised at the
-// head (dead initialisers, seven forms 4 or 5); `maximum`, `inverse_span` or the span copy renamed to sort first or last
-// (six forms: names do not enter the numbering); a second variable for the clamped span 35, assigned in an else arm 1118
-// (4812 B). On lane 8's base with the result: the three assignments of each switch case in the orders small/maximum/
-// negative and small/negative/maximum 941 (same code), the three orders with negative ahead of small 1141 (4840 B).
-// Permuter (600 s, 55 tries on the kept form): best 4. Also on the kept form: the scaled low bound in a local of
-// its own instead of the parameter 4 (same code: it takes the parameter's home), the high bound so 1116 (4832 B), both
-// 1130 (4832 B); every combination of five forms (`offset` after `maximum`, lane 8's span copy, one shared `gain`, one
-// shared upper/lower pair, the low-bound local; 31 builds) 4 or 5, aligned 4 each: only the first two change anything
-// and neither order of the pair's two pieces changes.
-// M3 lane 3 r308 (H2M_FAST; on the 4 form, re-measured 4). The reload pairs are a scheduler tie that follows piece
-// numbers: the float split pass takes its values in number order, the span ahead of the 1.0f constant (a higher
-// number), and hands out free numbers 116, 115, 107, 72, 78, 97, 94, 96, 85, 86, so the span's long piece is 115 and
-// the constant's 96 and the constant is reloaded first. On the 4 form: the exponent loop's test written
-// `(real)(1 << exponent) < inverse_span` 4 (same code); the offset clamp as an if/else 1072; `maximum` bare with a
-// `default: maximum = 1.0f;` case 1174 (4856 B); a named `real power = (real)(1 << exponent);` for the seven later uses
-// 885; the small-span exit ahead of the width and the clamp 10.
-// M3 lane GA r5 (38 fast trials on r155's 4 form and r205's B+4 form; control 9 at 4828/4828 B, +0x42e; body restored):
-// filter_output_shift/first_shift as macros 4 (B: 4; with offset after maximum 5), plain inline 1068 (4620 B); FILTER_PIN
-// as inline / __forceinline 735 / 735 (4788 B; B: 735); FILTER_QUANTIZED_BYTE(false) via inline helper 831 (B: 829); second
-// mode dispatch as switch(mode) 885; shared __forceinline gain helper 4 (B: 4); typed mode 1/2/3 config structs 4 (B: 5,
-// cfg1 alone moves 1.0f ahead of 0.0f at mode 1's reload group); two 0-arg blending helpers 4 (B: 4); gain via scale_a/scale_b
-// locals 80 (B: 80); two-use scaled_high local 4 (B: 4); mode-1 4-use alpha local 696 (B: 696); offset after inverse_distance
-// 11 (B: 10), after switch 44, inside if(high>low) 103, after inverse_span 103; span_scale at mode 0 4 (with scaled_high 4);
-// PS_COMBINERINPUTS on stage 1/2 4; B + mid / span / inv_65536 4 each. None flips the float-split 1.0f/span reload tie.
-// M3 lane 16 r198 (H2M_FAST, on r155's 4 form, control 4): the split pass splits the span before the 1.0f constant (its
-// candidate number is lower), so the span's long piece takes the second free number (115) and the constant's the eighth
-// (96); retail's order needs the constant split first or its pieces past the free list (three more pieces ahead of it).
-// Forms: the small test as `allow_small && high * 256.0f <= 1.0f` 1184 (4856 B); the fixed-point rounding divided by
-// 65536.0f 4 (same code); the width written at its two uses 36; the exponent search as a `for` with an empty body 878
-// (4928 B); the offset clamp's upper bound as a ternary 1072. Body unchanged (9).
-// M3 lane 4 r270 (fast, control 9; lane 13 r155's 4 form re-measured 4): on the 4 form, mode zero's extra-texture
-// test written at its three uses 900 (4816 B); the depth product as `low * g_48565c` 4; mode one's second colour packed
-// once into a named word for its two stores 463 (4812 B: retail packs it twice); diagnostic, one, two, three or five dead
-// `long` locals or one or three dead `real` locals at the head 4 each (they are dropped before numbering, so the reload
-// pair does not follow the local count). On this body: the depth product reversed 9 (same code); the width computed
-// from the clamped span after `inverse_span = maximum;` 11. Body unchanged.
-// M3 lane 13 r168 (h2m fast, control 9): the allocator already gives the shifted local EAX and the selector EBX
-// (ranks 150 and 105); the code differs only because the shift is applied to EBX in place before the copy (and is
-// then scheduled above the clear), where retail copies first. Forms: the shifted local declared right after the
-// selector 937; the selector folded into the shifted local, `(dword)(small ? 5 : 4) << 24`, 976 (4840 B); both as
-// `dword` 9 (same code); the shifted local as a copy then `<<= 24` 9 (same code: folded); the selector as `4 +
-// small` 961. The reload pairs are placed in ascending piece order (the constant's piece first). Body unchanged.
-// M3 lane 4 r273 (h2m fast; control 9): the stage-one input words built with the SDK's combiner-input macro this body
-// already uses for stages 4, 5 and 7 (no shifted local) 4, with stage two's alpha word so too 4 (the shift then
-// matches, but it is the shift written at both uses: not kept); on that 4 form the alpha selector inside the macro
-// 947 (4840 B), both selectors inside the macros 975 (4840 B), the whole/fraction clamp as two statements 4. Reading:
-// the float split pass splits the span (defined at the reciprocal) ahead of the 1.0f constant and hands out free
-// numbers 116, 115, 107, 72, 78, 97, 94, 96, 85, 86, so the span's long piece is 115 and the constant's 96; the span's
-// first piece would need the fourth free number or later. Body unchanged.
-// M3 lane 8 r251 (fast screen; control 9; lane 13 r155's 4 form re-measured 4): the stage-one constant word stored
-// after the two input words 279, on the 4 form 274 (the word clamp then follows the clear); the alpha selector declared
-// ahead of the input selector 24, on the 4 form 19; the word clamp ahead of both selectors 975 (4840 B); on the 4 form
-// a named copy of the span for the exponent search 4 (same code). Body unchanged.
-// M3 lane 8 r252 (fast; control 9): the word clamp as a braced block of two stores 9; `bool const extra_texture` 9;
-// mode zero's state block as `if (skip_state) ; else` 9; both selectors and the shifted word typed `dword` together 9
-// (all the same code); both selectors typed `short` 937 (+0x5b). Body unchanged.
-// M3 lane 2 r167 (fast; control 9): `small` typed `byte` 9, `allow_negative` typed `byte` 9, `allow_small` typed
-// `bool` 9, the shifted stage-one word `dword const` 9 (the same code each); both selectors declared right after the
-// clear 975 (4840 B). A forced-ranking search on this body (30 builds near the shift) finds nothing below 9.
-// M3 lane 15 r162 (h2m fast; control 9): the range test as `low < high` 9 and the small-scale depth as `depth /=
-// 256.0f` 9 (the same code each); the alpha selector declared ahead of the input selector 24 (as lane 8 r251); high
-// scaled by the inverse distance before low 18; the offset clamp without its zero store (the initialiser's zero kept)
-// 1072; high's fixed-point floor ahead of low's 1144 (4840 B). Body unchanged.
-// M3 lane 14 r173 (h2m fast; control 9; lane 4 r273's macro form re-measured 4, only the two reload pairs left).
-// Reading of the float split on the macro form: the values split at calls are taken in number order, low (one
-// piece), the span (two), maximum (one), then the constants 0.0f and 1.0f (three each), and the pieces take the
-// numbers of the five floor-call temporaries and of mode one's five field reads, the three highest first; the span's
-// long piece therefore always gets a higher number than the 1.0f constant's and is reloaded after it. With lane 8
-// r205's span copy the fifth and sixth numbers handed out are high as well, and with `offset` after `maximum` the
-// 1.0f constant takes the fifth, one under the span's (113 against 114). On the earlier result-variable body the
-// same two forms numbered maximum and low ahead of the span, which put the span one place later (114 against 115,
-// retail's order). So the macro form with those two forms needs maximum numbered ahead of the span, or one more
-// split piece ahead of the 1.0f constant; the numbers of the float values reshuffle only when a float value changes
-// between a named local and a compiler temporary (the distance scaling by division moved the span first). Forms on
-// the macro form: the low, high and fixed floors through the existing 0x2b460 wrapper 4 (same code, same numbers);
-// the quantizer's direct floor through it 766 (4816 B), all five 766, on this body 771; the distance scaling as
-// `low /= g_48565c; high /= g_48565c;` 4; the skip-state block's blend disable through the blend-mode setter
-// 0x142f0(10) 1209 (4880 B: the prologue changes). With the span copy and `offset` after `maximum` (4): the copy
-// defined ahead of the state block, ahead of `fixed` or at the exponent search 4 each (5 each without the moved
-// `offset`); the distance scaling by division 4; `width`, `exponent`, `fixed`, `depth` or `extra_texture` declared
-// bare at the top 4 each; one function-scope `gain` 4; mode one's colours declared apart or second first 4; the
-// scaled high bound named for its two uses 4; the centre named in the center arm 4; the division, scaled-high,
-// centre and shared-gain forms in all eleven combinations of two or more 4 each; the range test held in a named bool
-// 4, on the plain macro form 4. Of these only the division and the scaled-high name change the float numbering at
-// all (the named centre, the shared gain and the named test leave every number as it was; with the scaled high bound
-// named the pair is 115 against 114, one short again). Body unchanged.
-// M3 lane 1 r187 (h2m fast; control 9; lane 13 r155's 4 form re-measured 4, the forms below on it): mode one's colour
-// reads through `color3f` casts 4 (same code); the distance scaling after the mode switch 44; the small block scaling
-// high ahead of low 6; `inverse_span = maximum;` after the center/shift/clip chain 281; mode one's three colour
-// products with the alpha factor first 4 (same code). Reading: after the depth-bias call the two reloads are one
-// scheduler tie (height 2 each, ties kept in code-generation order, the 1.0f constant's reload created first); a
-// forced-ranking search (30 builds) lifting the span reload's height by one fixes one of the two pairs. Body unchanged.
+/* programs the combiner stages that turn the depth interval [low, high] into a ramp for the given mode; false when
+   the interval is empty or cannot be represented */
+// The match depends on these forms: `result` declared after the mode switch, `offset` declared after `maximum`, the
+// clamped reciprocal read through `slope` from the clamp on, the stage-one input words written with the SDK's
+// combiner-input macro (no shared shifted local), and the three inner failures leaving through one label to the
+// function's only return.
 // @retail 0x3a5c0
 bool __stdcall function_3a5c0(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)
 {
-    real offset = 0.0f;
     bool small = false;
     byte allow_small = false;
     bool allow_negative = false;
     real maximum = 1.0f;
+    real offset = 0.0f;
     real inverse_distance = 1.0f / g_48565c;
     low *= inverse_distance;
     high *= inverse_distance;
@@ -4605,6 +4051,7 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     case 2: maximum = 128.0f; allow_small = true; allow_negative = false; break;
     case 3: maximum = 128.0f; allow_small = false; allow_negative = false; break;
     }
+    bool result = false;
     if (high * 256.0f <= 1.0f && allow_small)
     {
         low *= 256.0f;
@@ -4620,16 +4067,17 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     {
         real width = 1.0f / maximum;
         inverse_span = maximum;
-        if (small) return false;
+        if (small) goto failure;
         if (center) low = (low + high) * 0.5f - width * 0.5f;
         else if (shift) low = high - width;
-        else if (!clip) return false;
+        else if (!clip) goto failure;
     }
+    real const slope = inverse_span;
     if (low < 0.0f)
     {
         if (allow_negative)
         {
-            real unclamped_offset = 0.0f - inverse_span * low;
+            real unclamped_offset = 0.0f - slope * low;
             if (unclamped_offset < 0.0f) offset = 0.0f;
             else
             {
@@ -4637,7 +4085,7 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
                 if (!(unclamped_offset > 1.0f)) offset = unclamped_offset;
             }
         }
-        else if (!shift || !clip) return false;
+        else if (!shift || !clip) goto failure;
         low = 0.0f;
     }
     if (!skip_state)
@@ -4684,10 +4132,9 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     g_484f68.PSRGBInputs[0] = 0x8010802;
     g_484f68.PSRGBOutputs[0] = 0x3045;
     g_484f68.PSConstant0[1] = (dword)fraction << 24;
-    dword input_bits = (dword)input << 24;
-    g_484f68.PSRGBInputs[1] = input_bits | 0x201140;
+    g_484f68.PSRGBInputs[1] = PS_COMBINERINPUTS(input, 0x20, 0x11, 0x40);
     g_484f68.PSRGBOutputs[1] = 0xc00;
-    g_484f68.PSAlphaInputs[1] = input_bits | 0x209140;
+    g_484f68.PSAlphaInputs[1] = PS_COMBINERINPUTS(input, 0x20, 0x91, 0x40);
     g_484f68.PSAlphaOutputs[1] = 0xc00;
     g_484f68.PSConstant0[2] = (dword)whole << 24;
     g_484f68.PSRGBInputs[2] = 0x2020;
@@ -4700,7 +4147,7 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     g_484f68.PSAlphaInputs[3] = 0xdd202df1;
     g_484f68.PSAlphaOutputs[3] = 0xd00;
     long exponent = 0;
-    while (inverse_span > (real)(1 << exponent))
+    while (slope > (real)(1 << exponent))
         exponent++;
     if (mode == 0)
     {
@@ -4727,15 +4174,15 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
         g_484f68.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
         real gain = 1.0f / (exponent > 8 ? 4.0f : exponent > 7 ? 2.0f : 1.0f);
         gain /= exponent > 0 ? 2.0f : 1.0f;
-        gain /= inverse_span / (real)(1 << exponent);
+        gain /= slope / (real)(1 << exponent);
         g_484f68.PSConstant1[6] = function_131fc0(FILTER_PIN(gain * offset));
         g_484f68.PSConstant0[6] = 0x7f000000;
         g_484f68.PSRGBInputs[6] = 0x1d201220;
         g_484f68.PSRGBOutputs[6] = filter_output_shift(exponent, 7);
         g_484f68.PSAlphaInputs[6] = 0x18201120;
         g_484f68.PSAlphaOutputs[6] = 0xc00;
-        long upper = FILTER_QUANTIZED_BYTE(inverse_span * 256.0f / (real)(1 << exponent), true);
-        long lower = FILTER_QUANTIZED_BYTE(inverse_span * 0.5f, true);
+        long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), true);
+        long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, true);
         g_484f68.PSConstant1[7] = ((dword)upper << 24) | lower;
         g_484f68.PSRGBInputs[7] = PS_COMBINERINPUTS(0, 0, small ? 0x20 : 0, 0x20);
         g_484f68.PSRGBOutputs[7] = 0x4500;
@@ -4767,13 +4214,13 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
         g_484f68.PSAlphaOutputs[4] = filter_output_shift(exponent, 1);
         real gain = 1.0f / (exponent > 5 ? 4.0f : exponent > 4 ? 2.0f : 1.0f);
         gain /= exponent > 0 ? 2.0f : 1.0f;
-        gain /= inverse_span / (real)(1 << exponent);
+        gain /= slope / (real)(1 << exponent);
         g_484f68.PSConstant1[5] = function_131fc0(FILTER_PIN(gain * offset));
         g_484f68.PSAlphaInputs[5] = 0x1d201220;
         g_484f68.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
         g_484f68.PSConstant0[6] = pack_color4f(&first);
-        long upper = FILTER_QUANTIZED_BYTE(inverse_span * 256.0f / (real)(1 << exponent), false);
-        long lower = FILTER_QUANTIZED_BYTE(inverse_span * 0.5f, false);
+        long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), false);
+        long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, false);
         g_484f68.PSConstant1[6] = ((dword)upper << 24) | lower;
         g_484f68.PSRGBInputs[6] = 0x1341134;
         g_484f68.PSRGBOutputs[6] = 0x45;
@@ -4805,8 +4252,8 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
         g_484f68.PSRGBOutputs[5] = 0xd00;
         g_484f68.PSAlphaInputs[5] = 0xd200d00 | (exponent > 6 ? 0x20 : 0);
         g_484f68.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
-        long upper = FILTER_QUANTIZED_BYTE(inverse_span * 256.0f / (real)(1 << exponent), false);
-        long lower = FILTER_QUANTIZED_BYTE(inverse_span * 0.5f, false);
+        long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), false);
+        long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, false);
         g_484f68.PSConstant1[6] = ((dword)upper << 24) | lower;
         g_484f68.PSAlphaInputs[6] = 0x1d120c02;
         g_484f68.PSAlphaOutputs[6] = filter_output_first_shift(exponent);
@@ -4849,8 +4296,8 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
         g_484f68.PSRGBOutputs[5] = 0x1045;
         g_484f68.PSAlphaInputs[5] = 0x1d201d00 | (exponent > 6 ? 0x20 : 0);
         g_484f68.PSAlphaOutputs[5] = filter_output_shift(exponent, 4);
-        long upper = FILTER_QUANTIZED_BYTE(inverse_span * 256.0f / (real)(1 << exponent), false);
-        long lower = FILTER_QUANTIZED_BYTE(inverse_span * 0.5f, false);
+        long upper = FILTER_QUANTIZED_BYTE(slope * 256.0f / (real)(1 << exponent), false);
+        long lower = FILTER_QUANTIZED_BYTE(slope * 0.5f, false);
         g_484f68.PSConstant1[6] = ((dword)upper << 24) | lower;
         g_484f68.PSRGBInputs[6] = 0x4250000;
         g_484f68.PSRGBOutputs[6] = 0xd0;
@@ -4874,9 +4321,10 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
         }
         *depth_out = depth;
     }
-    return true;
+    result = true;
     }
-    return false;
+failure:
+    return result;
 }
 
 dword g_4b8424;
