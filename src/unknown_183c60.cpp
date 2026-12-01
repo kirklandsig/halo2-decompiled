@@ -102,6 +102,28 @@ s_node *s_node::function_965e0() const
 	return next;
 }
 
+/* the inverse of the owner's scale, or zero for a zero scale.
+   Standard convention (see docs/DECOMPILING.md):
+   1. Retail keeps it thiscall with the result on the x87 stack (0x183de6). With
+      the marker this body matches byte for byte; without it LTCG takes this in
+      eax and returns the result in xmm0 (20 differences, and 0x277a00 is lost).
+   2. No data or code in retail holds its address. Its callers (0x1cf520 and
+      0x277a00) are LTCG code; both pass this in ecx and take st(0).
+   3. Tried: an if with a result local, or two returns, instead of the ternary,
+      without the marker 20 each; /GL- on the file (src/unknown_183da0.cpp,
+      where it was before) gives these bytes too, but then 0x1cf520 has to take
+      the call as writing the impulse it corrects, and never folds its reload
+      (0x1cf890) as retail does. inline keeps it out of line and leaves 0x1cf520
+      without its register use: retail stores the impulse before the call
+      (0x1cf86a) where a plain definition keeps it in xmm2 (30). */
+// @retail 0x183dc0 standard
+inline real s_scale_owner::get_inverse_scale() const
+{
+	real scale = definition->scale;
+
+	return (scale != 0.0f) ? 1.0f / scale : 0.0f;
+}
+
 // @retail 0x183df0
 real s_scale_holder::get_inverse_scale() const
 {

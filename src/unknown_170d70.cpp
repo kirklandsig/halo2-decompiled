@@ -463,6 +463,114 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // basis tail, and the adjacent addresses keep its first difference at +0x34b.
 // Named deadline with exchanged multiplication reads in k, i, j, ki, kj, ij or kij scores 94 each.
 // Staging the kij dot after both length tests scores 92. All reach +0x34b at 1396 bytes.
+// M3 lane 16 r188 (H2M_FAST with 0x16fe90, MATCH; control 64). Frame reading: the group counter and the time step's
+// compiler pointer both pack with four references, and the counter's references come first at the loop's head and at
+// its latch, so it takes the lower cell. The orthogonality dot (retail: k term, then forward.i * up.i, then up.j *
+// forward.j; ours k, j, then up.i * forward.i): the i term in parentheses 151 (1384 B), the j term in parentheses 151
+// (1384 B), the k term in parentheses 64 (same code); `up->k * forward->k + up->i * forward->i + forward->j * up->j` 64,
+// the j term written ahead of the i term 64 (same code each: the terms sort by rank). Body unchanged.
+// Shared unit-length predicate on the indexed traversal 64. Named deadline with shared forward,
+// up or both unit tests 94 each. With both tests plus ordered basis dot 70, staged left cross
+// 94, both alternate normalizations 92, or ordered dot and staged cross 70.
+// NOT kept: the indexed form ties and the independently walked forms raise the score.
+// M3 lane 14 r156 (h2m fast with 0x16fe90 and 0x170d70, MATCH; control 64): the last group's call arm first on
+// `group >= 5` 216 (1395 B); the time step as `t = times[group]` then `t -= step` 134 (1403 B); the time table in a
+// `real const *` local ahead of the loop 103 (1395 B, first +0x18); the values array and its cursor declared after the
+// coefficient cursors 67; the copy loop's index declared ahead of its loop 64 (same code). Body unchanged.
+// M3 lane 16 r192 (H2M_FAST with 0x16fe90 and 0x170d70; control 64, aligned 65, masked 48): the powers as `t * t2`,
+// `t * t3`, `t * t4` 64; forward and up as `&state->current[10]` / `[13]` 64, forward only 64; the side vector declared
+// at the function top 64 (same code each); the count table read at each advance (no count local) 127 (1403 B).
+// Diagnostic grids (not source): on the explicit time cursor body (125 at 1413 B, aligned 35, loop exact), 0..7 unused
+// locals x the dot's terms parenthesised (none, k, i, j): the parentheses never change the aligned rows, best 91 (1399
+// B) at six locals; 0..7 unused locals x 0..3 no-op `(real)(x * 1.f)` on the forward length: best aligned 29 (masked 32,
+// 124 at 1401 B) at 0/2/7 locals with one no-op, retail length only at six locals with two (81, aligned 55); main's body
+// with the same two levers: best aligned 44 (masked 32, 86 at 1388 B) at six locals. With six locals the orthogonality
+// dot reuses up.k's register as retail does, but its other two terms stay exchanged, and no cell gives retail's cross
+// section schedule or first normalize. Body unchanged.
+// M3 lane 11 r172 (reduced image with 0x16fe90 and 0x170d70, control 64). Frame reading: the frame is under 0x80 bytes, so
+// the slots keep packing order (size, then references, then whichever reached its count first); the group counter and
+// the compiler's time-step pointer both have four references and the counter reaches its fourth first (its latch update
+// precedes the pointer's), so it takes the lower cell; retail packs the pointer first. The explicit read-only time cursor
+// stepped last re-measured 125 (1413 B; the loop exact, aligned 35, all left in the tail); 1..8 unused locals between the
+// loop and the tail on it 121/121/123/125/127/91/92/125 (the same period-8 states as at the function top). Retail's
+// tail loads every product operand in this source's spelling order; only the numbering that picks the loaded operand
+// differs. The corrected up computed k, j, i and stored j, k, i 119 (1388 B), with up.i stored directly 120; on the
+// explicit cursor 128 and 118 (1413 B, aligned 40 and 32).
+// M3 lane 14 r162 (fast with 0x16fe90 and 0x170d70, MATCH; control 64, aligned 65). Retail inlines the existing
+// orthonormal-pair check 0xa74c0 here: `if (!function_a74c0(forward, up))` is inlined by our link too, but 0xa0200
+// stays a call (its separate noinline declaration on main) and the dot keeps our k, j, i order: 182 (1352 B); with the
+// explicit read-only time cursor stepped last 140 (1374 B; the cursor alone re-measured 125 at 1413 B). The
+// orthogonality term through dot3f(forward, up) or dot3f(up, forward) 64 (same code); the forward and up pointers
+// declared at the function's top 112 (1396 B, aligned 48: the dot's i term gets retail's operand order, but the j
+// term still comes before it).
+// M3 lane 7 r239 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH; control 64): both unit-length tests through the
+// existing inline 0xa0190 64, that with the orthogonality dot as `dot3f(forward, up)` 64 (same code each); the explicit
+// read-only time cursor stepped last re-measured 125 (1413 B, loop exact), with the 0xa0190 tests and dot3f 125, with the
+// 0xa0190 tests alone 125. A forced-ranking search moves nothing at +0x5a (best 64): the counter and the compiler's time
+// pointer are packed by their first references in the loop's preheader (the counter's zero first), not by colouring.
+// Body unchanged.
+// M3 lane 4 r275 (reduced-image screens with 0x16fe90 and 0x170d70, MATCH each run; control 64; body unchanged). The
+// matched sibling 0x16ff10 walks an explicit `real *time = state->times;`, so the explicit read-only cursor stepped last
+// (125 at 1413 B, loop exact) is taken as this loop's form and the tail was searched on it. Operand-rank reading: with
+// the two pointer locals the tail's reads all hang off named symbols 26 and 27 and `left`'s third component falls off
+// the 32 named numbers; retail's dot order (k, i, j) cannot come from one flattened three-term sum (its j product
+// always outranks its i product), it needs the grouping `(k + i) + j`; each grouping pair around a float expression
+// moves the level of every later +4/+8 read one step (four steps = none); a vector passed to a helper as an expression
+// gets a symbol of its own per call (numbered after every named local, so unused locals move them all together), while
+// calls sharing one pointer local share its reads' levels.
+// LEAD 6 at retail's 1395 B (first +0x34b; held as a patch; match-only: a one-caller grouped dot helper, grouping pairs
+// that only set the level, the vectors written out at most uses): the explicit cursor; `forward` as a pointer local
+// used by the two crosses and the forward normalize only; the two length tests, the dot and every `up` use taking
+// `(vector3f *)(state->current + 10)` / `+ 13` directly; both crosses through cross3f_staged; the dot through a helper
+// returning `(a->k * b->k + a->i * b->i) + a->j * b->j` called (up, forward); the three tested values each in one more
+// grouping pair (or `t2`, `t3`, `t4` written `(t * t)`, `(t2 * t)`, `(t3 * t)`: the same 6). Three operand pairs are
+// left: the dot's i product (retail loads forward.i first: the dot's `up` argument has to sit on a symbol number that
+// is 0 mod 8, two more than it has), the first cross's `up.k * forward.j` (the two reads get their levels in that
+// order, 4 then 6; retail needs up.k at or above forward.j) and its `forward.k * up.i` (that cross's `up` argument on a
+// number 0 mod 8, four more than it has), while the up normalize's argument has to stay on 0 or 1 mod 8 (it has 1):
+// the symbol counts between the helper calls have to change, not the total.
+// Forms on the explicit cursor (1395 B unless given; "direct" = the vectors written out at each helper call). With
+// pointer locals at every use: written-out or 0xa0190 tests with written-out, cross3f, staged or mixed crosses 124-131.
+// All direct: written-out tests with staged crosses 57 (1400 B); 0xa0190 tests + dot3f(up, forward) + cross3f then
+// staged 55 (1400 B); dot3f(forward, up) 64; both crosses cross3f 115-126; both crosses as written-out rows 118-126;
+// a nested one-caller axes helper (0xa0190 twice + dot3f) 102-131; `if (!function_a74c0(...))` 154 (1365 B: 0xa0200
+// stays a call; with its noinline declaration dropped, a diagnostic, 0xa74c0 is lost at 57 and this function calls
+// it, 643); check form x dot argument order x cross pair x 0..7 unused locals, 288 cells, 55-126; the grouped dot
+// 103-115, with three compensating grouping pairs 53. On the 6 form: a two-argument compare for the dot test (the
+// difference named as 0xa0200 names it, or passed on to the near-zero test) 11, with 0..7 unused locals 11-34; the
+// 0xa0190 length tests 6 (same code); cross3f or a canonical unstaged first cross 11; crosses whose rows run j, k, i
+// 25-124; dot3f-style argument order (forward, up) 16; the level at 0, 1, 2 steps 105 / 113 / 109; 2 unused locals 9
+// (the dot's pair fixed, the up normalize's lost); an `up` pointer local for any subset of the `up` uses 6-122 (6 only
+// where it serves the up length test, the second cross's result or both); `forward` also used by the dot with the
+// level at 2 steps 8 (the first cross's `up.k * forward.j` then ties and comes out as retail's, but the forward
+// normalize's x87 sum order is lost); `forward` declared at the top after `constant` or after `state` with one shared
+// loop index (so `up` lands on named number 24) and `up` a local for the first cross and its normalize 10 / 8; both
+// pointers local for the dot and the repair on numbers 24 and 28 24-26; `forward` local or direct at each of the dot,
+// the first cross, the second cross and the forward normalize x 0..7 unused locals x the level at 2 or 3 steps, 256
+// cells, 6 (the lead alone) to 118. On main's loop: one shared loop index 112 (1396 B); the dot written `- 0.0f`
+// (dot3f either way or written out) 64 (same code).
+// M3 lane 7 r247 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH unless noted; control 64). The CC0 Halo CE text of this
+// routine was read for structure: an explicit time cursor declared after the coefficient pointers and stepped last, two
+// loop shorts declared once at function scope, and a tail that calls the orthonormal-pair check, two cross products and
+// two normalizes on the two member addresses with no pointer locals. Retail's own 0xa74c0 expands only the first
+// unit-length test and calls 0xa0190 and 0xa0200 for the rest, while this function has all three tests expanded:
+// BLOCKED-BY 0xa0200's inlining for the plain `if (!function_a74c0(...))` spelling (0xa0200 carries main's separate
+// noinline declaration, which 0xa74c0's own match needs). Forms on the explicit cursor (125 at 1413 B): a forceinline
+// pair check (0xa0190 twice and a two-argument near-equal compare of dot3f(forward, up) with 0.0f), cross3f twice and
+// normalize twice on the member addresses 122 (1403 B), with dot3f(up, forward) 122, the second cross staged 115 (1399 B),
+// both staged 115, the first staged 123, the dot through the one-argument near-zero helper 122, the three tests written in
+// the `if` 126 (1402 B) or 118 with dot3f(up, forward); the same pair check as a plain `inline` stays a call (639-646,
+// 0x16fe90 15). The two loop shorts at function scope: on main's body 112 (1396 B), on the cursor 127, on lane 4 r275's
+// lead (rebuilt 6 on today's tree) 15; the scratch array and its cursor declared ahead of the current-channel pointer: on
+// the lead 8 (the prologue's lea order moves), with the shared shorts 17, on main's body 66; the cursor with that order,
+// 0xa0190 twice, the near-zero helper on dot3f and cross3f twice 128, with the shared shorts 126. Diagnostic sweeps of 0..7
+// unused locals after the cursor over the pair-check forms (plain or staged crosses, either dot order, written or
+// helper-wrapped tests) 85-129, and over a squared length grouped `(i + j) + k` or `i + (j + k)` in the two tests 68-139
+// (68 at retail's 1395 B, three locals with dot3f(up, forward)). Rank reading of the lead's three residual pairs (both
+// reassociation passes): the first pass ranks an offset read by its pointer's symbol number and the offset, the last pass
+// by a level, and a product ranks (high level + 2 x low level) mod 8; the j and k reads of one vector sit 8 numbers apart
+// in a flat three-term squared length or dot, so the k and j products of a flat dot always tie and its terms can never
+// come out k, i, j: only a grouped dot reaches retail's order. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -918,7 +1026,7 @@ struct s_16e150_bits;
 bool function_163db0(s_camera_163db0 const *camera, box2f const *rectangle, long identifier, s_frustum_1648d0 *result);
 void function_16de20(short index, s_16e150_bits const *table, dword *output);
 bool __stdcall function_134950(long a, long b, void const *context);
-void sort_4byte(void *unused, long *elements, unsigned long count, bool (__stdcall *compare)(long, long, void const *), void const *context);
+#include "array_sort.h"
 
 // score 9 (was 11): the only differences are the register order of the loop bound reload (ours ecx then eax,
 // retail eax then ecx) and the call to sort_4byte, where retail sets the register argument (`lea ecx,[ebx+0x1770]`)
@@ -970,7 +1078,8 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 				}
 			}
 		}
-		sort_4byte(&camera, collection->order, collection->cluster_count, function_134950, collection);
+		c_array_sorter sorter;
+		sorter.sort_4byte(collection->order, collection->cluster_count, function_134950, collection);
 	}
 }
 
@@ -1234,6 +1343,87 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // Direct pool index 106, array base 105, const entry reads with indexed store 106, and bind after admission 106.
 // With a separate camera displacement those forms score 17/11/17/17. NOT kept: the one-use displacement
 // requires an exact match. The camera base still loads late, and the key is pushed before the address add.
+// M3 lane 3 r308 (H2M_FAST with 0x1730a0, MATCH throughout). The table load waits for the count store because the
+// scratch cycle gives it EDX, the register of the `volume_index + 1` value the store reads; retail's table is in ECX
+// and rises to the block top, and its key then takes EDX. 60 forced allocator decisions leave 105. On the offset lead
+// (re-measured 11): the volume address ahead of the count store 84; `camera_offset + cameras` 11; `NONE != portal_index`
+// 11. Diagnostic: a second use of the table (a probe store) 91 at 438 B, the table still a plain load.
+// M3 lane 8 r238 (H2M_FAST with 0x1730a0, MATCH each run; control 105). The allocator's view: on this body the key and
+// the camera product are one candidate (the key is pushed before the multiply, so the product reuses its register); once
+// the camera address or offset is computed first the key is its own candidate and takes ECX as the first free register,
+// which leaves the camera table a late EDX temporary (retail: key EDX, table ECX from the block top). The projection
+// result in a named bool 105; the camera table copied into a local at the loop body's top 105 (folds); the count store
+// as `(short)(volume_index + 1)` 105; the capacity test as `!(volume_index < 512)` 105; camera and rectangle pointers
+// both named after the volume address 22.
+// M3 lane 16 r192 (H2M_FAST with 0x1730a0; control 105, only 14 aligned rows, 10 masked: the call setup, the plane
+// lookup's schedule and a 2-byte filler, `lea ecx, [ecx]` against retail's `mov edi, edi`): the offset written
+// `0x1bc * entry->key` 105, parenthesised 105, the capacity test on the field ahead of the index local 105, the plane
+// lookup as `[portal_index * 9 + 1]` of a long array 105 (same code each); the plane store as one ternary 115 (425 B).
+// On the offset lead (re-measured 11) a forced-ranking search (40 builds) moves only the key to EDX (13): the camera
+// table is a scratch temporary, not a ranked candidate (its parameter has one reference). Body unchanged.
+// Roasted-Codes #1542 (released 2026-11-26; fast reduced-image scores with 0x1730a0 and 0x163db0, MATCH at every run,
+// control 105, 434 B unless stated). On the camera-address local (the 22 lead), the rectangle pointer assigned through a
+// non-const reference to a pointer local, the call taking the reference: 83, and from the key load to the call the code is
+// retail's (key EDX, table ECX, the add ahead of the key push, then lea ecx,[esi+0xc]); left: collection and entry_index
+// exchange EDI and EDX from the function top, and the table still loads after the count store (not keepable as written).
+// The same local with the rectangle bound as a const reference to the member, or the key copied into a local after the
+// camera address: 22; the volume pointer assigned inside the call's last argument: 13. The five pointer parameters as
+// references 105; __stdcall with a const cameras pointer, non-const lists and unsigned scalars, on the offset lead, 11;
+// function_163db0 declared with the rectangle after the identifier (0x163db0, 0x1733e0 and 0x441b0 stay matched) 105,
+// and 13 on the offset lead. The portal index test as a switch on NONE: 117 (423 B).
+// M3 lane 11 r172 (reduced image with 0x1730a0 and 0x163db0, both MATCH each run; control 105, the one-use offset local
+// re-measured 11): the entry bound by reference (`s_pool_entry &entry = pool->entries[entry_index];`) 105, with the offset
+// local 11; on that, the volume address ahead of the count store as the matched 0x1733e0 writes it 84; that order alone
+// on this body 115. A forced-ranking search on the offset lead (30 decisions) gives at best 13 (the key in EDX): the
+// table load placed at the top of the admitted block is a scheduling choice, not an allocator decision.
+// M3 lane 4 r268 (fast with 0x1730a0 and 0x163db0, both MATCH each run): the scratch rotation probed with trivial
+// forced-inline accessors (no code of their own): the camera record as an accessor of (table, key) 105, the count store
+// through a setter 105, the key read through an accessor for the product 105 and for both uses 105 (all the same code);
+// the plane lookup spelled index first 105, through a portal byte pointer 105 (same code). Body unchanged.
+// M3 lane 11 r177 (H2M_FAST with 0x1730a0 and 0x163db0, both MATCH each run; control 105): the key bound by `long const &`
+// for both uses 105; the camera address as `&cameras[entry->key * 0x1bc]` 105 (same code each); the camera address
+// local re-measured 22; on it the address in two steps (`camera = cameras; camera += entry->key * 0x1bc;`) 22, and with
+// the second step through a `byte const *&` 22. Allocator reading on the 22 lead: the key is a ranked candidate
+// (priority 84) coloured while ECX is still free, and the camera table is a one-reference scratch temporary given its
+// register only afterwards (EDX); retail's table in ECX ahead of the key needs the table ranked above 84.
+// M3 lane 15 r159 (reduced-image screens with 0x1730a0 and 0x163db0, both MATCH each run; control 105, the one-use
+// offset local re-measured 11). Reading on the 11 form: the key read twice is a ranked candidate (84) coloured into
+// ECX, the first free register, and the camera table is a one-reference scratch temporary that then takes EDX and
+// cannot rise above the count store; retail has them the other way round with the table loaded at the block top.
+// On the 11 form: a table pointer local at the block top with the offset added to it after the count store 22; a
+// table local at the block top beside the offset local 11 (folds); the offset local ahead of the count store 13; the
+// volume address ahead of the count store 84, with the count store after the offset local 85; the camera as
+// `&cameras[camera_offset]` 11; an unsigned offset 11; the offset as `0x1bc * entry->key` added table-last 11 (same
+// code each). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0x1730a0 and 0x163db0, both MATCH each run unless said; control 105, the one-use offset
+// local re-measured 11). Scheduler reading on the 11 form: the camera table load waits on the volume-count store (the
+// scheduler treats the parameter's read as a memory access the store may alias, ready only after it), so it cannot rise
+// to the admitted block's top where retail loads it into ECX ahead of the key; the key (a ranked candidate, 84) then
+// takes ECX. Forms: the table pointer copied at the block top and the offset added after the count store re-measured
+// 22; on the 11 form a function-scope copy of the table 11 (folds); the table parameter declared `byte const *const`
+// 11 (same code); diagnostic (a behaviour change, reverted at once): an early return on a null table at the top, 156
+// (461 B; 0x1730a0 49), the table load still after the store. Correction from the scheduler view: the load waits on
+// a register, not on memory: the table temporary is given the register the count value or the key held just before
+// (EDX), so it cannot rise above that use. A forced-ranking search: on the 11 form the key in EDX gives 13 (the table
+// then reuses EDX after the key push); on the 22 form (camera pointer computed before the call) the key in EDX gives
+// 13 with the whole call setup retail's (table loaded into ECX at the block top, the add ahead of the key push), and
+// the plane lookup's operand order and an alignment filler as the only rows left. So the open need is the key in EDX
+// on a form that computes the camera address ahead of the arguments. Forms: a rectangle pointer local before the call
+// on the 11 form 11 (folds), with a camera pointer local 22, on the 22 form 22; a camera pointer local computed after
+// the volume pointer 22, between the count store and the volume pointer 13, with the key named for both uses 105; the
+// offset local and a camera pointer local after the volume pointer 22; the offset local between the count store and
+// the volume pointer 13. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with 0x1730a0 and 0x163db0, both MATCH each run; control 105). LEAD (a one-use pointer
+// local, match-only): the camera pointer computed at the top of the admitted block, ahead of the count store, 13 (434 B,
+// first +0x5e): the plane lookup and everything after the call are then retail's; left: the camera product formed at
+// the block top from a first key read (the key is read again for the push after the store), where retail loads only
+// the table there and reads the key once after the store into EDX, and the distance copy in EAX for ECX. Also: the
+// volume pointer and then the camera pointer at the block top 81; the camera pointer started from the table at the
+// block top with the offset added after the volume pointer 22 (the copy folds); the count store as
+// `++collection->volume_count;` 105 and as `+= 1` 105 (same code each); diagnostic, the camera as the key's element of
+// an array of 0x1bc-byte rows 105 (same code). Allocator reading of the 11 form re-measured (11): the key (read twice,
+// one candidate, priority 84) takes ECX as the first free register; the table is a scratch temporary, so retail's
+// table in ECX at the block top needs the table to be a ranked candidate above 84.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
@@ -1647,6 +1837,81 @@ static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, 
 // Transform row accumulators 390; partial sums 346; terms formed one row at a time 356; all terms before output 453; partial and final terms before output 395.
 // Bounded alignment 337; separate reciprocal arms 352; named squared deviation 337. Reduced control 337.
 // NOT kept: the tied forms leave the opening unity register and two squares spilled. The staged row terms increase the frame.
+// M3 lane 3 r308 (H2M_FAST with 0x1726d0 and 0x170fd0, MATCH throughout; control 337, aligned 250): 50 forced XMM
+// rankings and picks give 333 at best. The file's generic builder at both calls 360 (1455 B), the generic transform at
+// the four calls 368 (1441 B), both 359 (1473 B); this builder's rows in retail's order (diagonal, complement, each
+// pair's product beside its rows) 357 (1448 B), with the sine products named right after the sine 337 (frame 0x54).
+// M3 lane 8 r238 (H2M_FAST with 0x1726d0 and 0x170fd0, MATCH each run; reduced control 337): the builder's sine and
+// cosine as `sinf`/`cosf` 339 (1450 B); the two scale angles as `atanf(tanf(half) * scale)` 380 (1429 B); the matrix
+// declared after the second angle 337 (same code); the transform's in-place copy taken from `*out` 351; the builder's
+// three sine products named after the complement products 339 (1466 B).
+// The fixed-axis unity register and two square spills still differ. Existing general builder for the fixed axis 386;
+// general forward/up/both transforms on the fixed axis 385/364/379, or general builder and both transforms 356;
+// general forward/up/both transforms on the moving axis 360/346/348. NOT kept: every form shortens the rotation and regresses.
+// M3 lane 14 r157 (fast screens with 0x1726d0, 0x170fd0, 0x172c70, 0x173910, 0x171d00 and 0x1701f0, all MATCH; reduced
+// control 337, plain 334, difflib-aligned 378 plain). Forms: the closing dot through dot3f 342 (1453 B); the matrix as
+// the existing matrix3x3 (forward, left, up) with the existing function_2477b1 transform 367 (1441 B), with
+// vector3f_rotate_into_axes 377 (1426 B); the matrix as matrix3x3 with this file's transform and sums unchanged 337 fast,
+// 334 plain (aligned 357 against 378: every matrix element then sits at retail's offset, tij - s * k at +0xc, but the
+// code is otherwise the same; held as a patch); on it tij formed first 348
+// (1455 B), with the shared (1 - c) * k named 357 (1431 B); tij first on main's matrix 348. Body unchanged.
+// M3 lane 12 r192 (H2M_FAST with 0x1726d0 and 0x170fd0, MATCH each run; control 337): the limit written as two
+// literals (no `limit` local) 338 (1456 B); the deviation as `sqrt(dot3f(&difference, &difference))` of a difference
+// vector stored k, j, i 361 (1438 B); the clamp as a ternary 337 (same code); the deviation's squares accumulated into
+// a double local 341 (1448 B); the scaled original through vector3f_scale before the differences 354 (1448 B). The
+// allocator's first-rotation block has about forty XMM candidates in one ranking (a tracer run), not a single tie.
+// M3 lane 11 r173 (H2M_FAST with 0x171830/0x1726d0/0x170fd0/0x172c70/0x173910/0x171d00/0x1701f0, all MATCH but 0x171830;
+// reduced control 337 with a builds-differently caveat, so the best forms were re-measured plain; plain control 334).
+// Forms: the forward copy taken right before the first rotation (after both angles) 336 fast, 333 plain; the ratio
+// computed and stored ahead of the forward copy 336 fast, 333 plain; both together 336 fast; the copy declared const 337
+// (same code); the deviation terms written `dz * (double)dz` 337 fast, 334 plain (same code). Re-measured listed forms:
+// the ratio stored after the vertical field 337, the shared tangent named 385 (1428 B), the second axis declared beside
+// the matrix 337, the squares accumulated into a double 341 (1448 B). Retail's tail squares each difference as
+// `fld [d]; fmul [d]` right after storing it; ours loads all three and squares register copies.
+// M3 lane 13 r166 (reduced-image screens, control 337): the rotation matrix declared ahead of the forward copy 337 (same
+// code); the builder's (1 - c) * k shared by its two products, tik and tjk written at each use, 356 (aligned distance
+// 377 -> 323, unity then in XMM2); the clamp as `dot <= limit` 337; the forward copy taken after the vertical field of
+// view 337 (same code); the transform's sums unparenthesised 368. Body unchanged.
+// M3 lane 15 r159 (reduced-image screens with 0x1726d0 and 0x170fd0, both MATCH each run; control 337, aligned
+// distance 377). Operand-order reading of the first rotation: retail multiplies the complement first and reads the
+// axis from memory at each use ((1 - c) * i * j; (1 - c) * k shared by the two k products), ours loads the axis
+// components into registers ahead of the tangent, which leaves no register for two squares (they spill and their
+// diagonals fall back to the x87 stack). A named complement never sorts ahead of a read through the axis pointer.
+// Forms: the builder's three products ungrouped 374 (aligned 346); the transform's sums ungrouped 368 (372); both 361
+// at 1451 B (aligned 320; the written order of the sums' terms then changes nothing); the complement written at each
+// use, `(1.f - c) * axis->k * axis->j`, with ungrouped sums 335 (aligned 387: the complement then sorts first, but
+// the j and k reads rank equal and the first pair comes out (1 - c), j, i against retail's (1 - c), i, j), with
+// grouped sums 364 (354); every element as one expression with no pair locals 367 (347), with grouped sums 385 (359);
+// the six orders of the three square declarations with the complement unnamed or named and the sums ungrouped or
+// grouped 335-380 (24 builds; best aligned 320, the named ungrouped form). Body unchanged.
+// M3 lane 7 r247 (reduced-image screens with 0x1726d0 and 0x170fd0, both MATCH each run; control 337 reduced, 334 plain;
+// difflib-aligned 372 reduced, 378 plain). Reading: retail's builder runs in the statement order of the matched 0x1544e0
+// builder (squares and the three sine products ahead of the first matrix store, then forward.i, the complement,
+// `(t * i) * j`, left.i and forward.j, left.j, the shared `t * k`, ...); every axis read that follows a matrix store stays a
+// memory operand, which leaves XMM0/XMM2/XMM7 to the squares and XMM5 to unity. LEAD (held as a patch; the plain count
+// rises): the builder rewritten that way on matrix3x3 (sine and cosine first, scalar squares, a sine-axis vector, named
+// `t`, shared `t * k`) with this file's transform on forward/left/up: 299 reduced at 1483 B and frame 0x4c (the first
+// rotation is retail's instruction for instruction but for four schedule swaps), 367 plain at 1487 B (aligned 242 against
+// 378). On it: the squares ahead of sine and cosine 344 (1453 B, frame 0x50); the squares as a vector 333 (1481 B, frame
+// 0x54), both 347 (1464 B); squares, sine, the sine-axis vector, then cosine 379, with vector squares 358; the transform's
+// sums flat 325 (1500 B); three named sine products for the vector 336 (1444 B), with flat sums 299 (1485 B); the builder
+// taking sine and cosine from the caller 295 (1472 B), with flat sums 326. What the lead lacks: one 4-byte cell (retail
+// keeps the second rotation's squares in the 12-byte cell the copies share and its sine products in three low cells).
+// The reduced/plain disagreement is one placement: the aggregate copies take EDI in a late pass (the first dead register);
+// a small reduced image saves it where retail does (`push edi` ahead of the second transform's copy, `pop edi` ahead of the
+// deviation tail) and the full image saves it in the entry block. Cause: the `double` projected half-angle local. In a
+// reduced image that holds the game's main call closure (0x1c3770, 0x1d1b60, 0xdb760, 0xdb5c0, 0xd6800 or 0xd8a40 listed
+// with this function) the code is the full link's (334, no builds-differently caveat), and there the doubling written in
+// one expression with no double local puts the save back at retail's place: 346 at 1448 B (plain-confirmed 346, aligned 327
+// against 378), `2.0 *` written first 346 (same code), the arctangent rounded into a real local and doubled 348 (1437 B),
+// `(real)atan2(...) * 2.0f` 371 (1430 B). So the listed "projected half-angle before doubling ... 334 plain" is that
+// save's positional effect, not structure; retail has no entry-block save. The lead's forms without the double local, in
+// the large image: the lead itself 353 (1476 B, aligned 366), squares first 352 (1472 B), vector squares 361, both 363,
+// squares, sine, vector, cosine 373, `(t * j) * i` 360, flat sums 348 (1484 B), named sine products 348 (1472 B), both 343
+// (1469 B), sine and cosine from the caller 351, with flat sums 351, the real-local doubling on the lead 363; the lead
+// with the double local there 367 (the plain number). Adding the callers' callers (0x3f660, 0x16f280) or the file's other
+// 32 functions to the small image, or moving this definition next to 0x170fd0 in the file (a plain check), moves nothing.
+// Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
@@ -1835,188 +2100,13 @@ struct s_point_pool_173520
 	point2f points[5120];
 };
 
-// score 37 (was 37): The 0x610 frame agrees. Pool commit and state testing follow point publication, and the clipped stride and final recount still differ (r237: a 2 lead, below).
-// Earlier at 37 (was 45). the view-bounds copy in the inside arm is written to result->bounds directly, so the memcpy
-// The reservation publishes the pointer before the pool count and state test. The stride spill,
-// cap reload, corner loads, and recount registers still differ.
-// The 0x610 frame agrees. The visited-branch span first differs at +0x36. Retail commits the
-// used count and tests polygon state before publishing the point pointer. It then spills the scaled step before
-// loading the clipped-vertex cursor. The trials test the native pool members and the order in which the two
-// projection cursors are produced and consumed. Four forms change the remaining stride or recount on the
-// earlier match-only foundation.
-// Earlier at 37 (was 45): the view-bounds copy in the inside arm is written to result->bounds directly, so the memcpy
-// destination load moves up into that copy as in retail. Still differs: result->points is stored before the pool
-// count (retail stores the count, tests the state, then publishes the pointer), the x87 clamp keeps a copy of the
-// distance where retail reloads it, the corners read result->bounds off EBP where retail reads them off the bounds
-// pointer, the loop preheader spills step*8 after the clipped pointer's lea, and the recount colours points/count
-// ECX/ESI where retail has ESI/ECX.
-// Earlier at 96 (was 123): the pool count and state test precede pointer publication in retail. The stride spill, x87 clamp reload and bounds expansion still differ.
-// Earlier: logic walked block by block against retail 0x173520-0x17387e: pool/visited bit tests, the 1429d0 and
-// 11fc80 argument lists, the 173890 call (cache as context, count as state), FLT_MAX (0x44aed4), the g_4687dc bounds
-// copy, pool count update, the index/step setup, the 1/z projection loop with its min/max tests and the distance
-// minimum, the state 3 inside clamp (0.015625 as a double) and the memcpy of the view's points, the four 1/256 inflate
-// steps and the corner order, the view[0x84] cull and the pool recount agree; no behaviour difference found. What
-// still differs: retail stores pool->count and tests result->state before it stores result->points, the count and
-// field_0 (ours stores points first); `mov [esp+0x1c], ecx` (step * 8) comes after the `lea edx` in ours; the clamp
-// (retail: fld const, fld distance, compare, pop both, reload the winner; ours keeps a copy: one extra fld), which
-// shifts everything after it by one line; the inflate (retail adds/subs the constant in xmm0 one box field at a time,
-// ours interleaves them) and the register of the final count recompute. Tried: `++pointer` before `index += step`
-// (123 -> 96, kept); every order of the four stores points/pool count/count/field_0 (124-131); points through a
-// local pointer after the pool count store (128); `distance <= c ? distance : c` (124), `c < distance` (same code),
-// if-statement clamp (111), float constant (114), (double) cast on the false arm (96); `index = step + index` (123).
-// Permuter (25 min on r622): best 58, from temporaries plus a memcpy size read through a char (a behaviour change);
-// not kept.
-// Round 575: pool publication and state-test scheduling still differ. NOT kept: state predicate before
-// metadata 101; shared reverse predicate 121; forward source index 988; signed byte direction 98;
-// double clamp result 96; direct bounds member 161; typed inside view 117; point-value corners 212.
-// The pool increment and state-test schedule, stride reload, x87 clamp, and bounds expansion still differ.
-// NOT kept: capturing the state moves the projection branches. The explicit float clamp grows the body.
-// Tried state snapshot after reservation 172, returned byte for traversal 180, scoped bounds alias 96, named point stride 96,
-// signed remaining-count loop 934, explicit float clamp outcomes 117, explicit minimum selection 96, library box copy 96,
-// explicit double clamp outcomes 96, direct cache pool members 188.
-// Tried clipped vertex reference 96; shared depth 109; whole projected point 184; destination element reference
-// 96; distance published after advance 96; late distance with destination reference 96; late distance with whole
-// projected point 184; early signed distance 125.
-// NOT kept: The references and delayed publication fold to the opening code. Whole-point assignment grows the
-// frame, and the depth forms raise the score.
-// Tried negated ordered clamp 96, named clamp test 96, float clamp snapshot 83, clipped pointer range 197,
-// start from direction 119, clip-local buffer 96, population-local buffers 96, count-first recount 96,
-// traversal scoped to the positive count 111. NOT kept: the float snapshot grows to 882 bytes and spills.
-// Cache entry by index 296, cache entry reference 96, point arena bound at population entry 96,
-// reservation from the advanced count 115, pool commit before the state predicate 101, countdown
-// scoped to positive counts 96, named first slot in the recount 96, bounds pointer 96.
-// The advanced-count form reaches retail length but changes the reservation arithmetic and raises the score.
-// State field reference 99; typed source cluster pair, flags, or both 96 each;
-// shared ordered inside cap or per-vertex minimum 96 each; clipped-count for loop 96;
-// clipped-count while loop 932. NOT kept: the while loop unrolls, and the other forms
-// leave the pool commit, stride spill and x87 cap sequence unresolved.
-// Visited-word reference 245, array base 96, explicit bit read/update 96, visited coordinates
-// before entry lookup 147, arena reference 115, real cap result 117, named expanded edges 96,
-// edge values shared with corners 103. NOT kept: the word reference shrinks the frame and the
-// other forms leave or worsen the reservation, cap reload and edge-store gaps.
-// Actual pool subobject 96; pool object reference 96; retained count field 96; shared visited-bit
-// accessors 96; projected point setter 96; corner setter 109; nested cull guard 96; named capacity 96.
-// The pool and cull forms keep the opening code. The corner setter grows to 878 bytes. The pool
-// commit/state order, stride spill and x87 compare-and-reload still differ.
-// Round 639 forms: native count field 96, direct increment after pointer publication 177, source flags
-// before bounds 120, clipped count with classification 117, source and clip metadata before reservation
-// 120, bounds before source metadata 130, stride in loop update 96, explicit direction assignment 96.
-// NOT kept: the best forms tie and the pool publication, stride spill and x87 clamp remain.
-// Capacity rejection inside the miss path 233, last reservable index 232, count from the
-// reserved pointer 200, reserved pointer through all point writes and recount 196, default
-// forward index 172, nonnegative count 184, guarded postdecrement 96, ascending counter with
-// separate source cursor 968. NOT kept: the postdecrement ties, the ascending counter unrolls,
-// and the reservation forms do not recover retail's count and state-test order.
-// At 45 in a full build with stand-in SDK headers (from 96): the four corners read result->bounds by name instead
-// of through the `bounds` reference the inflate writes through, so the inflated bounds are copied back out of memory
-// as retail does (0x173796 on).
-// M3 lane 3 r286 (single-address fast, control 45): the corners through `bounds` 96 (the inflate interleaves and x0 is
-// forwarded); the inflate through result->bounds with the corners through `bounds` 49, both through result->bounds 96;
-// the corners through a second `box2f const &` to result->bounds 36 (corner block exact), through a pointer to `bounds`
-// 96; the inside arm's bounds copy as `result->bounds = ...` 37 (kept, plain 37). Lead, match-only (each step a steering
-// form): the second reference plus the direct copy 28; plus the reservation as 0x172840's `point2f *allocated =
-// &pool->points[pool->count]; pool->count += 64; result->points = allocated;` 24 (store and state-test order exact; the
-// count stored first with `used` kept 41, `allocated` after the count update with `used` 33); plus the clamp's compare
-// read through `real const &distance = result->distance` 9 at 865 B (x87 block exact; the arm through it instead 9).
-// On the 24 lead the clamp as `<`, as `0.015625 > d ? d : 0.015625`, as `<=`, through an inline double minimum: 24 each.
-// On the 9 lead (left: step*8 spilled after the clipped pointer's lea, recount ECX/ESI): the recount as
-// `&result->points[result->count] - pool->points` 15 (867 B), count first 9, count in a long or short local 9, the
-// difference named 9, through a forceinline (pool, points, count) helper 9, points or count through a forceinline
-// accessor 9 each, the count stored first then `+=` the difference 36 (retail's ESI/ECX, one extra store); remaining
-// declared before the pointer 9, the pointer declared first 9, in the for-init 9; `index += step` first 121; step
-// declared first 187; an ascending `i` loop over `&clipped[i]` 990 (unrolls); a guarded do-while 72; permuter 102
-// tries in 900 s, best 9.
-// Arena count and first point 33, published point field 47, separate old and new counts 42.
-// With reserved points, expanded bounds reference and cap reference, positive latch 932,
-// end-bounded source cursor 196, step before index 166, explicit per-point minimum 12,
-// shared cull view 9. NOT kept: 33 gains four. The 9 and 12 forms use one-use bindings
-// and still exchange recount registers and the stride spill with the clipped cursor load.
-// Pool count committed from the saved arena index 42; native count commit with staged slot 60;
-// cap comparison field reference alone 22. With staged reservation and cap and corner references:
-// scoped clipped cursor 9; named offset from two endpoint locals 9; shared arena base 56;
-// state byte scoped to the active arm 9; separate published count and point-offset locals 9.
-// NOT kept: the reference and staged slot forms require an exact match. The nine-point
-// forms retain the late stride spill and reverse the recount registers.
-// Native pool reservation and recount 189; byte stride before/within the count guard 158/173; source advance at
-// the last depth read 127. With the separate bounds and distance bindings and staged reservation: byte stride
-// 156, depth-read advance 125, native arena recount 190, destination stride in the loop update 9. NOT kept: the
-// 9 form still reverses the stride spill and cursor load, and exchanges the recount registers. The bindings
-// require an exact match.
-// On the staged reservation with corner and cap bindings: shared forward winding 167;
-// cursor advance at vertex binding 183; cursor and step names 9; index, step and countdown names 9;
-// complete recount as long or pointer difference 9/9; count-first end index 9; vertex binding and
-// native recount 183. NOT kept: the 9-point forms still spill the stride after loading the cursor,
-// exchange the recount registers and require an exact match for the reservation and bindings.
-// M3 lane 13 r139 (fast; control 37): the second-reference, staged-reservation and cap-reference lead rebuilt 9 (865 B);
-// on it the cull test through a named view pointer 9, the recount's points in a named pointer 9, the recount count-first
-// with a long cast 9, the recount through a const pointer to the result 9 (all the same code); dead initialised locals 1..7
-// 9 each (diagnostic: the stride store order and the recount registers do not follow the phase).
-// M3 lane 3 r290 (H2M_FAST, control 37; round 286's 9 lead rebuilt, 9 at 865 B). On the lead: the recount through a
-// `point2f const *points` local 9, count first 9, `&pool->points[0]` 9; the guard on `count` with `remaining` scoped to the
-// for 9; the step as `state != 1 ? 1 : -1` 9; `for (remaining = count; remaining > 0; --remaining)` 932 (unrolls);
-// `while (remaining-- > 0)` 9; the inverse computed ahead of the destination point 9; the vertex through a per-iteration
-// `point3f const *vertex` 9. Reading: retail 0x172840 gives the same recount's points the first free scratch register,
-// so here (EAX pool, EDX cache) retail's points take ESI and the count ECX; ours the reverse. Also on the lead: the
-// recount as `(points + count) - pool->points` 15 (867 B) and as `count + points - pool->points` 15 (867 B): the count is
-// then loaded first into ECX and the points take ESI as retail, but the shift folds into `shl ecx, 3; lea`; as `count -
-// (pool->points - points)` 35 (867 B); through the cache's own count and points fields 190 (857 B; no shared base);
-// `long used = count; used += points - pool->points;` 9, `long used = count + (...)` 9, `(long)count + (...)` 9 (all
-// propagated to the lead's code); `(void)result->count;` ahead of it 9; the recount in a forceinline (pool, polygon)
-// helper 9; the cull test through a `byte const *view` local 9.
-// Reserved points used for corners 139, inside copy 69, or both 110; cache array publication
-// 186. With staged reservation and cap/corner bindings: reserved-pointer recount 45, native
-// arena origin 190, signed byte-offset recount 9, and advance destination index at the depth
-// minimum 18. NOT kept: the 9 and 18 forms require exact equality on the staged shapes.
-// The scaled stride spill and the recount registers still differ.
-// M3 lane 12 r172 (H2M_FAST, control 37; round 286's 9 lead rebuilt, 9 at 865 B). On the lead: the recount through a
-// forced-inline trim helper with (pool, count, points), (count, points, pool) or (pool, points, count) parameters 9 each
-// (the helper folds to the same tree); the clipped count itself as the down-counter 9; `inside` at function scope 9; the
-// cursor declared ahead of the index and step 9; the pool view at the block top 9; an ascending vertex index with a
-// per-iteration vertex pointer 990 (1471 B, unrolled).
-// signed word clip result 226; unsigned word clip result 226; published count for countdown 166; signed
-// word countdown 41; unsigned word countdown 41; typed inside copy extent 115; typed inside view with a
-// shared extent 134; published countdown and count-first recount 166.
-// NOT kept: The two 16-bit countdowns give 41 at 864 bytes. The published-count forms reach retail
-// length and advance the first difference to +0x105 but shift the loop's working registers and score
-// 166. The typed inside copy forms shorten the body and raise the score. The pointer still publishes
-// ahead of the arena commit and state test in the opening source.
-// Staged reservation and cap with a positive-count scope 24, zero-default index 167, forward-default stride 162,
-// and paired reverse selection 167. Signed-short clip count 226 or staged 224. Shared viewport count 115. Unused
-// reservation trim 190. NOT kept: the 24 form needs an exact match for its reservation and cap binding. The
-// pool/state order, stride spill and recount remain.
-// M3 lane 5 r237 (H2M_FAST, control 37; round 286's 9 lead rebuilt, 9 at 865 B). Lead 2 (match-only, 865 B): on the 9
-// lead the recount's count read through `long const &used = result->count;` with `pool->count = (result->points -
-// pool->points) + used;` 2 (recount exact: points ESI, count ECX); `long used = result->count; long &total = used; total
-// += ...; pool->count = total;` 2; `total = difference; total += count` through the reference 10; a `short const &` 9.
-// Left on the 2 lead: only `mov [esp + 0x1c], ecx` (step * 8) after the clipped cursor's lea where retail stores it
-// first. On the 2 lead: step as `long const &` to its selection 2, the index start through a `long const &` 2, `long
-// const &stride = step` in the update 2, the cursor start through a `point3f const *const &` 152, the countdown from a
-// `long const &` to the clip count 2, `remaining` declared ahead of index and step 2, `&result->points[index]` 2, index
-// and step in one if/else on the state 166; the guarded loop as `do { ... } while (--remaining)` 65 (869 B), as a do-while
-// with `--remaining` in the body 65 (869 B), as `while (remaining != 0)` 2; permuter 74 tries in 600 s, best 2.
-// M3 lane 15 r138 (H2M_FAST; round 237's 2 lead rebuilt, 2 at 865 B; left: the stride spill `mov [esp + 0x1c], ecx`
-// after the cursor's `lea edx, [esp + 0x328]` in the loop preheader, where retail stores it first). On the 2 lead: the
-// cursor declared ahead of index and step 2; the cursor declared right after the clip call 2; `&clipped[0]` 2;
-// `remaining` ahead of the cursor 2; the inverse computed ahead of the destination point 2; the guard on `count` with
-// `remaining` kept 2; `index += step` ahead of `++cursor` 121 (863 B); permuter (seed 13821, anneal, 600 s) 69 tries,
-// best 2.
-// Round 114: The typed pool used for capacity and reservation 37, pool count increment before the point expression 42.
-// With the staged reservation, separate bound and cap reads, and the long count reference: signed winding arithmetic
-// 158, forward defaults 167, step after point selection 40, cursor in the loop increment 121, short step 166, and
-// unsigned destination index 2. NOT kept: the 2 form still spills the stride after loading the cursor and binds the
-// published count through a temporary. On the opening body, closest-distance result 40, projected scalars reused
-// for the bounds 194, and one viewport receiver after projection 128.
-// With the staged reservation, cap and corner bindings and widened recount: stride-selected start 166,
-// indexed clipped source 119, source end pointer 220, count-derived destination 176, negated forward
-// step 27, source cursor in loop header 121, source advance at the depth read 125, shared reverse
-// predicate with count plus step 188. NOT kept: the 27 form is 868 bytes, farther from retail's 865,
-// and the reservation and reference bindings require exact equality.
-// Reservation from a named end: prior start index, inline start index, pointer subtraction, or early end pointer, 48 each.
-// The same four with corner and clamp references score 25 at 865 bytes. NOT kept: they require the reference forms, and the address and state test still follow the count commit.
-// On the staged reservation and widened recount, int stride 2, int index and stride 2, enum stride 2,
-// reverse-default stride 161, winding setup under the positive count 17, signed or unsigned destination
-// endpoint 201 each, and endpoint from the signed stride 197. NOT kept: the 2 forms still load the clipped
-// cursor before spilling the stride and require the staged reservation and reference bindings for an exact match.
+// Matches (m3 lane 14 r154, on rounds 286 and 237's lead). Each part is needed; the count beside it is this body
+// without it: the clipped vertices indexed by an ascending index beside the down-counter (with a walking source
+// pointer its address is set up ahead of the destination stride's spill, 2); the reservation staged through
+// `allocated` (retail commits the pool count and tests the state before it publishes the pointer; 4); the cap's
+// compare read through a reference to the distance (retail reloads the winner; 15); the corners read through a
+// second reference to the bounds (retail copies the inflated bounds back out of memory; 9); the recount's count
+// widened through `long const &` (retail's points in ESI and count in ECX; 156).
 // @retail 0x173520
 s_projected_polygon_173520 *function_173520(long polygon_index, s_polygon_cache_173520 *cache)
 {
@@ -2040,24 +2130,25 @@ s_projected_polygon_173520 *function_173520(long polygon_index, s_polygon_cache_
 			box2f &bounds = result->bounds;
 			bounds = *g_4687dc;
 			s_point_pool_173520 *pool = (s_point_pool_173520 *)&cache->point_count;
-			long used = pool->count;
-			result->points = pool->points + used;
-			pool->count = used + 64;
+			point2f *allocated = &pool->points[pool->count];
+			pool->count += 64;
+			result->points = allocated;
 			result->count = (short)count;
 			result->field_0 = *(long const *)((byte const *)polygon + 0x18);
 			if (result->state)
 			{
 				long index = result->state == 1 ? count - 1 : 0;
 				long step = result->state == 1 ? -1 : 1;
-				point3f const *local_cb4759 = clipped;
+				long vertex_index = 0;
 				long remaining = count;
 				if (remaining > 0)
 				for (; remaining != 0; --remaining)
 				{
+					point3f const *vertex = &clipped[vertex_index];
 					point2f *point = result->points + index;
-					real inverse = -1.0f / local_cb4759->z;
-					point->x = local_cb4759->x * inverse;
-					point->y = local_cb4759->y * inverse;
+					real inverse = -1.0f / vertex->z;
+					point->x = vertex->x * inverse;
+					point->y = vertex->y * inverse;
 					if (bounds.x0 > point->x)
 						bounds.x0 = point->x;
 					if (point->x > bounds.x1)
@@ -2066,16 +2157,17 @@ s_projected_polygon_173520 *function_173520(long polygon_index, s_polygon_cache_
 						bounds.y0 = point->y;
 					if (point->y > bounds.y1)
 						bounds.y1 = point->y;
-					real distance = 0.0f - local_cb4759->z;
+					real distance = 0.0f - vertex->z;
 					result->distance = result->distance > distance ? distance : result->distance;
-					++local_cb4759;
+					++vertex_index;
 					index += step;
 				}
 				if (result->state == 3)
 				{
 					if (inside)
 					{
-						result->distance = (real)(result->distance > 0.015625 ? 0.015625 : result->distance);
+						real const &distance = result->distance;
+						result->distance = (real)(distance > 0.015625 ? 0.015625 : result->distance);
 						result->bounds = *(box2f *)(cache->view + 0xa0);
 						result->count = *(short *)(cache->view + 0x198);
 						memcpy(result->points, cache->view + 0x19c, *(long *)(cache->view + 0x198) * sizeof(point2f));
@@ -2086,21 +2178,23 @@ s_projected_polygon_173520 *function_173520(long polygon_index, s_polygon_cache_
 						bounds.x1 += 0.00390625f;
 						bounds.y0 -= 0.00390625f;
 						bounds.y1 += 0.00390625f;
+						box2f const &inflated = result->bounds;
 						point2f *corners = result->points;
-						corners[0].x = result->bounds.x0;
-						corners[0].y = result->bounds.y0;
-						corners[1].x = result->bounds.x1;
-						corners[1].y = result->bounds.y0;
-						corners[2].x = result->bounds.x1;
-						corners[2].y = result->bounds.y1;
-						corners[3].x = result->bounds.x0;
-						corners[3].y = result->bounds.y1;
+						corners[0].x = inflated.x0;
+						corners[0].y = inflated.y0;
+						corners[1].x = inflated.x1;
+						corners[1].y = inflated.y0;
+						corners[2].x = inflated.x1;
+						corners[2].y = inflated.y1;
+						corners[3].x = inflated.x0;
+						corners[3].y = inflated.y1;
 						result->count = 4;
 					}
 				}
 				if (cache->view[0x84] && result->distance > *(real *)(cache->view + 0x88))
 					result->state = 0;
-				pool->count = (result->points - pool->points) + result->count;
+				long const &used = result->count;
+				pool->count = (result->points - pool->points) + used;
 			}
 			cache->visited[word_index] |= bit;
 		}
@@ -2137,6 +2231,10 @@ struct s_pool_view_172840
 
 #define POINT_STORAGE_172840(pool) (&((s_pool_view_172840 *)(pool))->storage)
 
+// Matches (m3 lane 14 r154, on round 160's store-order lead): the new entry's key, link, portal and cluster are
+// stored in the record's field order (retail loads the key ahead of the link; in the order link, key, cluster,
+// portal: 55 at 870 B), and the recount's count is widened through `long const &` as in 0x173520 (retail's points in
+// EDX and count in ECX; read directly: 17, with the stores, the copy's set-up and the recount pair out of order).
 // score 55 (was 134): The 0x30 frame and flag homes agree. The link and key scratch registers, signed cluster publication and sentinel encoding still differ.
 // Earlier at 55 (was 134).
 // Earlier at 134 (was 134). The result and capacity byte homes, signed cluster spill and sentinel publication still differ.
@@ -2286,12 +2384,6 @@ struct s_pool_view_172840
 // 134 each. With independent failure stores and signed cluster publication: 55 each.
 // NOT kept: The 55 forms restore the flag and traversal homes but grow to 870 bytes,
 // publish the key late and retain the five-byte sentinel load.
-// With signed list publication: native short cluster store 152, queue failure or
-// success return 241 each, queue result AND 250, pool then grouped projection/queue
-// result 78, geometry chain then queue 72, positive capacity return 255, and
-// direct pool-derived result 261.
-// NOT kept: the 72 form recovers the flag homes, but shares a geometry false
-// store that retail emits twice. The 78 form groups projection with queue handling.
 // M3 lane 13 r131 (fast, then plain with the file's 33 functions; base 134): KEPT the three failure tests as independent
 // `if`s (retail's tail is three separate test/store sequences: pool, projection, queue) with the other cluster chosen by
 // one ternary into a `long` (retail widens it once, spills the dword and reloads it for the list call): 55 (870 B); every
@@ -2465,10 +2557,10 @@ bool __stdcall function_172840(long key, s_pool *pool, s_short_list_table *lists
 					(s_polygon_clip_173380 *)&entry->rect, (s_polygon_clip_173380 *)&next->rect))
 				{
 					long other_cluster = polygon->field_6 == (short)cluster_index ? polygon->field_8 : polygon->field_6;
-					next->next = (short)index;
 					next->key = key;
-					next->value08 = (short)other_cluster;
+					next->next = (short)index;
 					next->unknown06 = (short)portal_index;
+					next->value08 = (short)other_cluster;
 					next->unknown28 = NONE;
 					next->unknown0a = NONE;
 					next->rect = *(s_rect4 *)g_4687dc;
@@ -2476,7 +2568,8 @@ bool __stdcall function_172840(long key, s_pool *pool, s_short_list_table *lists
 					dword *portal_bits = (dword *)next->unknown2c;
 					memcpy(portal_bits, entry->unknown2c, sizeof(next->unknown2c));
 					portal_bits[word_index] |= bit;
-					storage->used = ((point2f *)next->data - storage->points) + next->count;
+					long const &count = next->count;
+					storage->used = ((point2f *)next->data - storage->points) + count;
 					function_11f5f0((box2f *)&next->rect, (point2f *)next->data, next->count);
 					function_173b00(lists, (short)other_cluster, (short)new_index);
 					if ((queue->index + 1) % 256 != queue->unknown00)
@@ -2551,8 +2644,8 @@ void __stdcall function_173130(long camera_count, byte *cameras, long cluster_in
 		}
 	}
 	{
-		long scratch;
-		sort_4byte(&scratch, collection->order, collection->cluster_count, function_134950, collection);
+		c_array_sorter sorter;
+		sorter.sort_4byte(collection->order, collection->cluster_count, function_134950, collection);
 	}
 }
 
@@ -2609,223 +2702,18 @@ struct s_camera_reference_171830
 	byte field_14[4];
 };
 
-// score 155 (was 155): The 0xb8 frame and incoming axes agree. The plane-lookup branch span, zero placement and center SSE schedule still differ.
-// Earlier (270, was 284): The 0xbc frame and point in EBX differ from the 0xb8 frame and stack-passed point in
-// retail. The center trace stays matched.
-// The 0xb8 frame and entry convention agree. First +0x3c is the branch span
-// to the zero load. The build clears XMM3 before the side branch; retail uses XMM1 at the plane test and lookup exits.
-// Earlier 270: the 0xbc frame and point in EBX differed from retail. The center trace stayed matched.
-// Earlier score 270 (was 284): the winning displacement spills before the side offsets are stored
-// and reloads for refinement. The frame and point convention still differ.
-// Earlier logic walk against retail: cluster/reference lookup, plane test (< 0), centre point, four
-// samples (sign, offsets[sample & 1], 0x808c0f/0x808c0d), ten bisection steps (|found - upper_fraction| < 0.1),
-// the final blend and *distance *= fraction all agree; no behaviour difference found. The remaining diff is the
-// calling convention: retail takes up in eax and forward in ecx with point, distance and offset on the stack
-// (ret 0xc; the prologue copies [esp+0xc4] into ebp); ours passes up in eax and point in ebx and leaves forward
-// on the stack. The declared order of the five parameters changes nothing (6 orders tried, same score), and the
-// old `(void)&point` lines were dead code (removed, same bytes). The 0x171d00 call is also set up differently
-// until that function takes narrow in dl and end in esi.
-// c2B: no body trigger found for the convention. Retail keeps position on the stack and copies it into ebp
-// in the prologue (long-lived: loops and calls), and keeps forward and up, which die before the sample
-// loop, in registers; ours keeps position in ebx and copies forward into ebp. The chain through 0x171d00
-// matters (its convention changes this function's score: `long narrow` there gives 288), so this function
-// is probably not fixable before 0x171d00 matches. 0x171d00 now matches (#987), which took this from 266 to 284.
-// Permuter (25 min on r622): 26 below its own baseline, only with a float term truncated through an int and a
-// volatile pointer (a behaviour change); not kept.
-// Joint endpoint and direction 301. Shared preferred-side comparison 300. Boolean direction 281.
-// Signed endpoint branch 324. Explicit lower-fraction fallback 284. Sample material after target 284.
-// Refinement material after direction 286. Both material initializations at trace inputs 286.
-// The joint endpoint, shared comparison and signed-endpoint forms recover the 0xb8 frame, but leave the
-// point in EBX and shorten the body to 1197, 1204 and 1181 bytes. NOT kept: the Boolean direction gains
-// three points and grows to 1224 bytes. All four reduced controls retain their opening scores.
-// The 0xbc frame and point register still differ. Sample/retained-ray names 284; separately
-// declared short while ordinal 284; sampled hit fraction read once 284; shared refinement
-// point difference 286; signed cluster ordinal retained 284; shared rear-displacement scale
-// 284; combined reference admission 284; no-displacement early exit 311; signed winning
-// side 282. NOT kept: signed winning side gains two and shortens to 1213 bytes.
-// Shared plane distance 284; clear-side-first separate success arms 252; plane-first split 284;
-// plane-first helper 284; shared scale for up, side or both 284/284/283; shared sample endpoint
-// setter 284; signed reference 281; named plane distance 285. NOT kept: the 252 form puts the
-// clear-side store before the plane arm, away from retail's branch order. The frame and point
-// convention remain different; the 281 form also moves away from retail length.
-// The 0xbc frame and point in EBX remain. Location, rear-depth, offset preparation and
-// location-plus-depth scopes 284/284/284/284. In-place side-cross offset 284, with
-// location scope 284, with depth scope 284, and with both scopes 284.
-// Fraction guard for the retained pointer 300, copied displacement 298, long/short/Boolean axis 291/302/292,
-// winning sample and derived sign 296, indexed refinement 318, shared sampling and result fraction 292. NOT kept:
-// all regress. The Boolean axis recovers frame 0xb8, but the point stays in EBX.
-// Indexed refinement passes the point in EDI and lowers the caller to 298, with the larger 0xc0 frame in this
-// function.
-// Separate sign and axis loops 278, fixed four-sample latch test 281, shared segment query for samples 283,
-// refinement 285 or both 270, input-point copy into center 289, best fraction at sample entry 286.
-// NOT kept: the shared segment queries shorten to 1214 bytes with the same larger frame.
-// The separate sign and axis loops recover frame 0xb8 but pass the point in EDI and grow to 1222 bytes.
-// Kept winning displacement and sign declared at the center trace return. The displacement lives in
-// a stack slot as in retail, four bytes above its retail home.
-// Rear displacements in scalars 270, signed vector 307 or product vector 278. Staged center coordinates 270.
-// Center fraction at the trace 269 or at depth setup 270. Toggled axis 295 or cyclic axis 300.
-// NOT kept: the center and sample forms do not recover the point's stack ingress at retail length.
-// Const point parameter reference 270, const basis parameter references 270, plane entry reference 270,
-// sign before trace material 276, sign by sample-pair boundary 295, Boolean sign bit 304,
-// conditional ray masks 302, distinct names for center and winning fractions 270.
-// NOT kept: the pair boundary restores the frame at 1211 bytes. Conditional masks shorten
-// the resolver to 1200 bytes and leave the point ingress unresolved.
-// Point still arrives in EBX, where retail saves the sample ordinal. Post-tested samples 273;
-// ascending refinement pass 270; displacement bounds 283; fraction bounds 275; nested sample
-// admission 270; cluster record reference 270; unsigned short sample 270; narrow-by-default 296;
-// separate plane result and clear-side assignment 298; indexed basis scales 363. NOT kept: fraction
-// bounds recover the 0xb8 frame at 1215 bytes, with the point still in EBX. The original 1219-byte
-// body is restored.
-// Shared direction workspace 275, with shared collision output 275. Scaled-add helper for sample,
-// refinement or both 270/270/270. Miss-first midpoint selection 291; endpoint decision after the
-// hit test 270; midpoint point setter 270. NOT kept: sharing the direction recovers the frame at
-// 1215 bytes with the point still in EBX. The other forms tie or regress.
-// One collision result for sampling and refinement 270, Shared collision result declared at center trace return
-// 270, Shared collision result declared in the entry phase 270, One direction workspace for both collision loops
-// 275, Shared result and direction across the two loops 275, Unsigned ray masks in both phases 270, Shared
-// collision result with unsigned ray masks 270, Both shared workspaces with unsigned ray masks 275. NOT kept: A
-// shared direction workspace recovers frame 0xb8 but leaves the point in EBX, shortens the body to 1215 bytes and
-// raises the score to 275. Shared collision storage with separate directions and unsigned masks tie at 270. Both
-// checked controls retain their opening scores.
-// Long sample ordinal 296. Unsigned word sample ordinal 270. Byte sample ordinal 287. Independent long
-// displacement ordinal 269. Independent word displacement ordinal 270. Sample sign and axis from quotient and
-// remainder 298. Unsigned sample with second-pair comparison 295. Short refinement budget 270. NOT kept: The
-// long displacement ordinal gains one at retail length. The long and byte sample counts, quotient and
-// remainder, and pair comparison recover the 0xb8 frame while preserving the EBX point ingress and moving
-// away from retail length.
-// File-local resolver 270, byte ray mode 306, separate ordinal/axis and ray mode names 270, center and
-// winning sample names 270, near/far bracket names 270, split plane sides with zero on the left 270,
-// short sample polarity 301, side cross before the center query 309. The 0xbc frame and point in EBX
-// remain.
-// Word axis index at selection 270; wrapping displacement cursor 288; integral sample sign 268;
-// separate refinement outcomes 291; named fraction difference 270; winning fraction at center trace
-// return 270; post-tested refinement count 273; clear the narrow-ray mask bit 270.
-// NOT kept: integral sign gains two at retail length. The point still occupies EBX and the
-// 0xbc frame still has the sample spill.
-// complete midpoint fraction and guarded update 320; midpoint fraction field and guarded update 310;
-// midpoint fraction field and latch 310; explicit midpoint hit and miss endpoints 289; sample offset by
-// reference 270; separate sample acceptance guards 270; one unsigned sample bit view 270; weighted final
-// contributions 270.
-// NOT kept: midpoint forms shrink the frame to 0xb0 and raise the score. Three pass the point in EDI and
-// the fourth retains EBX. The sample and blend forms tie. Retail still passes the point on the stack and
-// reserves 0xb8.
-// Shared inline zone test 267, with the location scoped 267. Typed cluster and zone tables with
-// unsigned snapshot 270, signed snapshot 270 or global bases at use 270. Signed cluster field at each
-// test 261. Winning fraction declared beside center fraction 270, refinement fraction read at each use
-// 284.
-// NOT kept: repeated zone reads shorten to 1215 bytes and keep the 0xbc frame and EBX point. Retail
-// loads the cluster byte once. The shared zone test gains three and shortens to 1213 bytes.
-// The point still arrives in EBX and the sample ordinal spills in the 0xbc frame.
-// Sample and midpoint ray declaration order 270/270, sample endpoint scope 270,
-// midpoint collision workspace first 270, point query home name 270, sample and
-// midpoint ray home names 270/270, midpoint hit fraction home name 270.
-// Stand-in image 270 -> 155 (dist 46): offsets[0] is copied before the cross product (this gives retail's register
-// convention: forward ECX, up EAX, point on the stack), the cluster is a pointer whose reference byte is re-read,
-// the blend is chosen in each arm, loop 2 builds its target point first, and the centre goes through a negated
-// scaled forward vector. Left: the float zero's load placement and the depth * forward->i operand order.
-// Reference byte captured once, with the flagged comparison assigned, separate
-// success stores, a conditional result, or an index result refined on the flagged arm:
-// unsigned 294/112/294/316, signed 296/292/296/322. Separate success stores
-// with direct reference reads and named plane offset 152, zero on the left 152, and
-// direct plane test in that split 155. NOT kept: the 112 form retains frame 0xb8
-// but adds three bytes, changes the lookup registers and still clears zero before
-// the plane expression. The agreeing 1219-byte entry is restored.
-// Shared scale and in-place or separate negation 158/158; rear-vector setter 155;
-// center-point setter 155; shared negation with center setter 158; paired setters 155;
-// zero-initialized rear vector 155; scaled-vector setter with shared negation 158.
-// M3 lane 13 r139 (fast with 0x170fd0, MATCH each run; control 155, plain 155): dead initialised locals 1..7 at the top
-// 155/155/155/256/177/155/155 (diagnostic: only the sample loop's sites move); the side vector through cross3f(up, forward),
-// cross_product_170c00(up, forward) or cross3f_staged 155 each (same code); every cross or depth product written the other
-// way round 155 (same code); the plane test through the existing plane_distance_to_point 281 (1235 B, plain 281): its three
-// products then load as retail (k*z, j*y, x loaded and multiplied by plane i) but the first sample loop gains a jump and
-// padding; that with separate success stores 283, with retail's arm order (flagged arm first, `else narrow = true`) 281;
-// dead locals 1..7 on the helper form at the top, before the depth or before the side vector 280 to 285 (the centre and
-// cross sites never move); the side vector right after the 0x171d00 call 254, before the up copy 262.
-// Packed low bits 155, packed unsigned flag 155, both packed fields 155, packed signed
-// flag 155, signed reference byte 263, split signed result stores 263, unsigned reference
-// threshold 264, and constrained comparison assignment 291. NOT kept: packed views
-// leave the early zero unchanged, while signed and split forms lengthen the plane path.
-// Center fused coordinate loop 371, separate rear and center loops 391, indexed rear alone 391, indexed center
-// alone 386, indexed scale with shared negation 391, indexed update of copied center 384, copied forward with
-// loop and negation 399, explicit plane admission plus fused loop 390. NOT kept: each grows beyond 1219 bytes
-// and raises the score. Plane-exit zero and center scheduling remain.
-// Plane products accumulated, subtotal named, indexed accumulation, or all
-// products named with the plane arm first 281/287/281/284 or the unconditional
-// arm first 283/287/283/282. NOT kept: all keep the lookup branch difference
-// and grow the body. The zero and center SSE schedule remain displaced.
-// M3 lane 3 r299 (H2M_FAST with 0x170fd0 and 0x171d00, both MATCH unless noted; control 155). Counts in brackets are
-// difflib-aligned differing rows (build/r299/adiff.py; the positional 155 is mostly a one-row shift): control [36] = plane
-// block 7 (zero loaded ahead of the flag branch, one shared flag store, the i product's sides), centre 18, cross product 10
-// (five of its six products load the other operand), tail 1. KEPT (same code, 155): the refinement loop calls the existing
-// 0x171d00 in place of its body written out (LTCG inlines it there); the sample loop through the same call 263 [60] and
-// both loops 263 [57], because the refinement loop's target products then change sides, so the sample loop stays written out.
-// LEAD, not kept (a one-use local; build/r299/lead-0x171830-named-distance.patch): the flagged arm first with the distance
-// named, `if (reference & 0x80) { real plane_distance = plane_distance_to_point(&entry->plane, point); if (plane_distance <
-// 0.0f) narrow = true; } else narrow = true;` 117 at 1222 B [25 with the kept call, 28 without]: the plane block (zero made
-// after the products in XMM1, two flag stores) and all six cross products are then retail's; left are the centre's i product
-// (retail copies the depth and multiplies by forward->i in memory, ours loads forward->i) and the refinement loop's target
-// (retail i and j loaded, k multiplied in place with the midpoint in XMM0; ours j through a copy and the midpoint in XMM3).
-// Other plane forms: the existing plane-distance helper in the `||` test 281 [36] (the i product right, a jump and padding
-// ahead of the sample loop); the nested arms with the helper call in the test 281 [36]; not-flagged arm first 282/283
-// [40/37]; a bool-returning forced-inline wrapper around the helper, the hand-written dot or with (point, plane) parameters
-// 152 at 1222 B [45-47] (cross products right, zero still ahead of the branch, refinement target changed); the same wrapper
-// taking the distance 152 [45]; a named bool 152 [45]; an identity wrapper on the distance 281 [36]; the whole cluster test
-// as a bool-returning inline (one result, early returns, or returned expression) 281/301/289/289 [36-38]; the flag assigned
-// from the bool expression 284 [36]; with the distance named: hand-written dot 152 [47], not-flagged arm first 288 [58],
-// flag assigned from the compare 275 [30], assignment inside the `||` test 274 [31]. On the lead: 1-8 dead longs or floats
-// at the top, after the cross product or in the refinement block 117-127 [28-36] (period 8, never the centre or the target);
-// the 19 other parameter orders 117-119 [28-30] and 1-12 unread leading parameters 117-126 [28-36]; the centre as the
-// existing scale and negate helpers 267 [56], unary minus 261 [43], products or sums written the other way round 117 [28]
-// (same code), the centre through the existing vector sum 124 [34], the depth unnamed 119 [34], scale helper then subtract
-// 266 [51], `point->x + (0.0f - back.i)` forms 92-93 at 1219 B [38-41] (the plane block and cross product then go back to the
-// control's), negate then scaled sum 275 [62]; the 35 other orders of the rear-vector and centre rows 119-269 [30-61]; the
-// rear vector and centre as aggregate initialisers or through the existing setters 117/124 [25-28]; the cross product
-// through cross3f and either loop's target through vector3f_add_scaled, in all combinations with the calls, 117-120
-// [25-31]; the refinement products' eight written operand orders 117 [28] (same code); one-use probes between the cross
-// product and the refinement target (the sum, the sign, the distance, the axis index, the side scale through the helper)
-// 117-121 [28-32]. On the control: 1-16 dead locals at the top 155 except 4 and 12 (256) and 5 (177), ahead of the cross
-// product or the flag 155/257; the 19 other parameter orders 155-157 [34-40] (forward must stay ahead of up; with up first
-// the caller is 2); the scale-and-negate centre 158 [40]. Diagnostics (reverted): with the plane test removed or cut to one
-// product the cross products take retail's sides but the point then arrives in EBX; 0-7 unread parameters ahead of forward
-// and 0-3 behind it [33-58].
-// M3 lane 8 r225 (h2m fast, control 155): every product of the side cross loads the forward field first where
-// retail follows the written order, and the center block keeps depth live one product longer. The nine parameter
-// interleavings retail's call allows (ECX forward before EAX up; point, distance, offset on the stack) 155 each;
-// forward, up, point or distance renamed 155 each; the narrow test as a flagged arm then `else narrow = true`
-// 155 (zero on the left 155), as `if (!flag) ... else if (plane)` 282, as one assigned disjunction 283; the j
-// product written forward first, the z sum back first, both 155, the back stores i, k, j 157; the side written
-// straight into the second offset and scaled in place 155; both offsets through vector3f_scale 263, with the
-// side through cross3f 263.
-// M3 lane 7 r220 (H2M_FAST with 0x170fd0 and 0x171d00, MATCH at every run; control 155; counts in brackets are
-// difflib-aligned differing rows, control [36]). Reading: retail's centre is three products first (depth copied times
-// forward->i from memory, forward->j loaded times depth, depth in place times forward->k), then the three subtractions
-// from zero, then the sums, which looked like vector-wide steps. Sweep of five plane forms by six centre forms by two side
-// forms (60 builds). Centre forms: the existing scale, negate and sum helpers; scale and negate helpers with the sums
-// written out; products, then `0.0f -` each, then the sums as three groups of statements; scale helper then written
-// negations; scale into one vector and negate into a second: one code for all five. Side vector through cross3f(up,
-// forward): same code as written out, at every form. Control plane test: centre written out 155 [36], the five grouped
-// centres 158 [40]. Flagged arm first with the plane-distance helper in the test and `else narrow = true`: 281 at
-// 1235 B [36], grouped centres 282 [44], [42]. Flagged arm first with the dot written out: the control's code (155 [36],
-// 158 [40]). The named-distance lead: 117 at 1222 B [25], grouped centres 267 [55], [53]. The distance named with the dot
-// written out: 152 at 1222 B [44], grouped centres 286 at 1238 B [59]. On the lead [25] the centre's i product and the
-// refinement target are what is left (ours stores the midpoint after the k product and copies it for the j row; retail
-// stores it ahead of the k product and multiplies in place). Stand-alone compiles: one product of two field loads comes
-// out in one operand order whichever way it is written (the load with a field offset first, then the first-declared
-// pointer's), and a three-term dot always sums k, j, i; two stand-alone side vectors that differ only in the order of the
-// two pointer parameters come out with five of the six products the other way round, so the order here is set by the
-// function around the products, not by their spelling.
-// On the split plane path with the named distance: aggregate midpoint target 117, in-place center copy
-// 348, staged scale 118, point setter 119, paired refinement branches 117, miss-first endpoint 165,
-// initialized miss fraction 165, copied scale input 170. NOT kept: the 117 forms are three bytes longer
-// than retail and still differ in the center transport. The center-copy form also changes the caller.
-// Selected record before validity 275, selector resolved before record lookup 293, valid record carried into projection 112, carried plane pointer 276.
-// The combined or separate sign and plane tests give the same result for each form. NOT kept: the 112 forms grow to 1222 bytes, exchange lookup scratch registers and still clear zero ahead of the plane expression.
-// Full-ray result, as bool or byte: clear on the combined or split narrow paths 286/286, assign
-// from the plane test 291, and clear on valid reference then restore after exclusion 281.
-// NOT kept: every form grows to 1238 bytes and moves the first difference ahead of the lookup span.
+/* Keeps the follow camera clear of geometry: traces from the point back along forward, samples four offsets beside
+   the centre, bisects towards the clear side and scales *distance by the clear fraction.
+   The parameter order is the one this body needs. Retail forms the depth sum once, unnamed, and multiplies it by
+   forward->i from memory with the depth on the left (0x171906), by forward->j with the load on the left and by
+   forward->k in place; the compiler orders a product's sides by rank, and a read through a parameter ranks by the
+   parameter's place in the list, so the depth comes first in the i row only with forward declared after distance.
+   The call in 0x170fd0 keeps retail's set-up (forward in ECX, up in EAX; point, distance and offset pushed).
+   The grouped call result and the grouped products below are part of the match: the compiler numbers each grouped
+   float expression, and the classes of the forward and up reads (which side of each product loads first) follow
+   that count. */
 // @retail 0x171830
-void function_171830(point3f const *point, vector3f const *forward,
-	vector3f const *up, real *distance, real offset)
+void function_171830(point3f const *point, real *distance, vector3f const *forward, vector3f const *up, real offset)
 {
 	real center_fraction = 1.0f;
 	s_location location;
@@ -2842,8 +2730,13 @@ void function_171830(point3f const *point, vector3f const *forward,
 				&(*(s_camera_reference_171830 **)(geometry + 0x68))[cluster->reference & 0x7f];
 			if (entry->index != NONE)
 			{
-				if (!(cluster->reference & 0x80) ||
-					entry->plane.k * point->z + entry->plane.j * point->y + point->x * entry->plane.i - entry->plane.d < 0.0f)
+				if (cluster->reference & 0x80)
+				{
+					real plane_distance = (plane_distance_to_point(&entry->plane, point));
+					if (plane_distance < 0.0f)
+						narrow = true;
+				}
+				else
 					narrow = true;
 			}
 		}
@@ -2854,11 +2747,10 @@ void function_171830(point3f const *point, vector3f const *forward,
 	   With forward and up the other way round the ray went straight down from
 	   a vehicle's camera marker into the vehicle, and the follow camera was
 	   pulled in to the hood */
-	real depth = *distance + offset;
 	vector3f back;
-	back.i = 0.0f - depth * forward->i;
-	back.j = 0.0f - depth * forward->j;
-	back.k = 0.0f - depth * forward->k;
+	back.i = 0.0f - ((*distance + offset) * forward->i);
+	back.j = 0.0f - ((*distance + offset) * forward->j);
+	back.k = 0.0f - ((*distance + offset) * forward->k);
 	point3f center;
 	center.x = point->x + back.i;
 	center.y = point->y + back.j;
@@ -2913,9 +2805,9 @@ void function_171830(point3f const *point, vector3f const *forward,
 		{
 			real middle = (upper + lower) * 0.5f;
 			point3f target;
-			target.x = best_offset->i * middle + center.x;
-			target.y = best_offset->j * middle + center.y;
-			target.z = best_offset->k * middle + center.z;
+			target.x = (best_offset->i * middle) + center.x;
+			target.y = (best_offset->j * middle) + center.y;
+			target.z = (best_offset->k * middle) + center.z;
 			real found_fraction;
 			bool hit = function_171d00(point, &target, &found_fraction, narrow);
 			if (hit)
@@ -3047,7 +2939,7 @@ void __stdcall function_170fd0(long user_index)
 		vector3f_add(view_motion, translation, &state->view.unknown14);
 	}
 	if (!(state->flags & 0x10) && distance != 0.0f)
-		function_171830(&position, view_forward, view_up, &distance, 0.02f);
+		function_171830(&position, &distance, view_forward, view_up, 0.02f);
 	state->view.position.x = position.x - state->view.forward.i * distance;
 	state->view.position.y = position.y - state->view.forward.j * distance;
 	state->view.position.z = position.z - state->view.forward.k * distance;

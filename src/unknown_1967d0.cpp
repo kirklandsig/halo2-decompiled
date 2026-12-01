@@ -504,13 +504,14 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 	}
 }
 
+/* applies an update to a record. The three 16-element loops are flat like 0x198540's, and every loop declares its
+   own index in its header: the loop optimiser orders the terms of its strength-reduced address sums by the
+   numbers of its temporaries, which follow the count of symbols made ahead of them, and retail's three sums
+   (the first group loop's `[eax + edi]` and the entries block's `add edx, eax; lea eax, [edx + ecx + 0xc6c]`)
+   come out only with this count */
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {
-	long i;
-	long j;
-	long k;
-
 	record->flag1 = update->flag0;
 	if (record->flag1)
 		record->value4 = update->value4;
@@ -518,40 +519,34 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 	if (record->flag0)
 		record->valuec = update->valuec;
 
-	for (i = 0; i < 4; i++)
+	for (long i = 0; i < 16; i++)
 	{
-		for (j = 0; j < 4; j++)
+		s_device_update *device = &update->devices[0][i];
+		if (device->changed)
 		{
-			s_device_update *device = &update->devices[i][j];
-			if (device->changed)
-			{
-				s_input_device_view *d = &record->devices[i][j];
-				d->active = device->view.active;
-				d->button = device->view.button;
-				if (device->full)
-					*d = device->view;
-			}
+			s_input_device_view *d = &record->devices[0][i];
+			d->active = device->view.active;
+			d->button = device->view.button;
+			if (device->full)
+				*d = device->view;
 		}
 	}
 
-	for (i = 0; i < 4; i++)
+	for (long i = 0; i < 16; i++)
 	{
-		for (j = 0; j < 4; j++)
+		s_entry_update *entry = &update->entries[0][i];
+		if (entry->changed)
 		{
-			s_entry_update *entry = &update->entries[i][j];
-			if (entry->changed)
-			{
-				s_input_entry *e = &record->entries[i][j];
-				e->active = entry->entry.active;
-				e->unknown01 = entry->entry.unknown01;
-				e->value = entry->entry.value;
-				if (entry->full)
-					*e = entry->entry;
-			}
+			s_input_entry *e = &record->entries[0][i];
+			e->active = entry->entry.active;
+			e->unknown01 = entry->entry.unknown01;
+			e->value = entry->entry.value;
+			if (entry->full)
+				*e = entry->entry;
 		}
 	}
 
-	for (i = 0; i < 16; i++)
+	for (long i = 0; i < 16; i++)
 	{
 		s_counter_group_update *group = &update->groups[i];
 
@@ -559,28 +554,28 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 			counters_apply_1988e0(record->groups[i], 45, group->first);
 		if (group->flag1)
 			counters_apply_1988e0(&record->groups[i][45], 32, group->second);
-		for (j = 0; j < 45; j++)
+		for (long j = 0; j < 45; j++)
 		{
 			if (group->entries[j].flag)
 				counters_apply_1988e0(&record->groups[i][78 + j * 8], 7, group->entries[j].counters);
 		}
 	}
 
-	for (i = 0; i < 16; i++)
+	for (long i = 0; i < 16; i++)
 	{
-		for (j = 0; j < 16; j++)
+		for (long j = 0; j < 16; j++)
 		{
 			s_pair_update *pair = &update->pairs[i][j];
 
 			if (pair->flag)
 			{
-				for (k = 0; k < 2; k++)
+				for (long k = 0; k < 2; k++)
 					counters_apply_1988e0(record->pairs[i][j], 2, pair->counters);
 			}
 		}
 	}
 
-	for (i = 0; i < 16; i++)
+	for (long i = 0; i < 16; i++)
 	{
 		s_counters_update *group = &update->counters[i];
 
@@ -588,15 +583,12 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 			counters_apply_1988e0(record->counters[i], 45, group->counters);
 	}
 
-	for (i = 0; i < 4; i++)
+	for (long i = 0; i < 16; i++)
 	{
-		for (j = 0; j < 4; j++)
-		{
-			s_address_update *address = &update->addresses[i][j];
-			s_input_address *d = &record->addresses[i][j];
-			if (address->flag)
-				*d = address->address;
-		}
+		s_address_update *address = &update->addresses[0][i];
+		s_input_address *d = &record->addresses[0][i];
+		if (address->flag)
+			*d = address->address;
 	}
 }
 
@@ -619,8 +611,7 @@ bool __stdcall function_199060(long a, long b, const void *context)
 }
 
 /* the sort routines (src/unknown_13dcd0.cpp); the third parameter is never read */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 
 /* lists the active devices and the active entries, each sorted */
 // @retail 0x1990b0
@@ -637,9 +628,9 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 				devices[(*device_count)++] = i;
 		}
 		{
-			long temporary;
+			c_array_sorter sorter;
 
-			sort_4byte(&temporary, devices, *device_count, function_199010, 0);
+			sorter.sort_4byte(devices, *device_count, function_199010, 0);
 		}
 
 		*entry_count = 0;
@@ -649,9 +640,9 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 				entries[(*entry_count)++] = i;
 		}
 		{
-			long temporary;
+			c_array_sorter sorter;
 
-			sort_4byte(&temporary, entries, *entry_count, function_199060, 0);
+			sorter.sort_4byte(entries, *entry_count, function_199060, 0);
 		}
 	}
 	else
@@ -835,9 +826,7 @@ void function_199310(byte *results)
 byte g_510cb2;
 long g_510de0;
 long g_510de4;
-extern long g_510518;
-extern bool g_51051c;
-extern bool g_51051d;
+#include "online_round_state.h"
 
 long __stdcall function_73b10(long a, long b);
 void function_73ca0(byte *results);
@@ -1098,10 +1087,114 @@ static inline long team_score_195ed0(long team)
 // char with named presence 299. NOT kept: the copy still follows the flag read.
 // Combined sentinel and inactive-team decision with char, short or long
 // 274/295/329. NOT kept: all grow the player loop and retain the early flag read.
+// M3 lane 4 r260 (h2m fast with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH unless noted; control 100,
+// aligned 45; body unchanged). Retail's rank loop, read row by row: the first score read expands 0x1587f0 with the team
+// test and the statistics getter inside it; the second expands it again and repeats the team's range and mask tests
+// (only the engine pointer, the running flag and the mask word are reused); the third is `call 0x1587f0`; the entry test
+// is `cmp word ptr [count], bp` with the zeroed counter. Diagnostic (a build setting, reverted): the callee file of
+// 0x161e60 and 0x162030 without /Ob1 and the clamp over the real 0x1587f0 442 (1301 B), and 0x1587f0 37, 0x159460 198,
+// 0x15b3a0 143, 0x15c550 155, 0x64d70 220: the link then expands the two everywhere, so retail's are not plain
+// expandable functions. The third read follows the site's estimated frequency: with one more enclosing test around
+// the rank loop it becomes retail's `call 0x1587f0` (the clamp's tests through the file's copies and its value through
+// the real function, in `if (0 < ranking.team_count)`: 173 at 1197 B on main, 149 on lane 12's results view; the
+// counter zeroed ahead of the guard 150; the guard as `rank < count` 144, aligned 39; the clamp over the real function
+// in the guard 177 / 154; the file's copies in the guard 161 / 148), but the second read's team test then becomes a
+// call as well, where retail expands it. Without the guard both expand (the mixed clamp 191 at 1237 B, 167 on the
+// view). A guard with a do-while inside (`if (0 < count) do ... while (++rank < count)`) keeps the plain loop's level:
+// the third read expands again (160, and 132 at 1210 B with the file's copies). Diagnostic guards that halve less
+// (`a || b`, `!(a && b && c)` of folding tests) leave the third read expanded (184, 194). So retail's sites need the
+// third read below the real function's level while the second read's nested team test stays above its own, a window
+// between the plain loop and one full extra test that none of these forms hits. Lane 12's results view re-measured 76
+// (aligned 37).
 // Separate score-table and mode admission 163, admitted score returned directly 170,
 // native short score field 100, native mask and bit locals 100. Nested connectivity
 // guards 165, initial machine-admission result 141, shared local-address marker 136,
 // connectivity assigned by guard arm 141. The teams flag still leads the player copy.
+// Read the source team inside mode guard, after address publication, after copy or before copy:
+// 295/297/297/150 with either memcpy or typed assignment. NOT kept: all regress.
+// The teams flag still leads the copy and the final score query still expands.
+// M3 lane GB round 5 (fast with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310 all MATCH; control 100, al=71, mask=49):
+// nested outer guards 100, with native value arm 191; nested if inside team_is_active_195ed0 100, 3-level nested if 151 (1210 B);
+// team range before function_x340af0 102; function_x340af0 before statborg 169 (1221 B); inner-flipped <= 0x7fff PIN
+// inline/mixed/native 100/191/192; if/else-if/else stores with native else 192; nested >=0/<=0x7fff with native innermost 211;
+// statborg local with native value arm 191; team_count != 0 guard inline/mixed 161 (1210 B)/173 (1197 B). Diagnostics (reverted):
+// dropping /Ob1 on this TU (native/current) 192/100 (same code), #pragma inline_depth(1) 100. Body unchanged.
+// Configuration receiver from the existing entry's active member 100, word-sized team rank
+// with/without signed count sample 160/160, one-based comparison 187. Inclusive negative/upper/
+// both score boundaries 101/100/101, both with the native query on admission 191.
+// NOT kept: the ties leave the flag read early and the other forms grow the body or raise the score.
+// M3 lane 11 r169 (h2m fast with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100). The team
+// test's mask written bit first, the mask word or the bit in a named local, the clamped score in a named local stored
+// after, the team rank in a named local: 100 each (same code). Diagnostics (byte offsets off the results block, not
+// keepable): the flag read as the block's byte +0x12b in both loops 100 (the same code as main: the player loop still
+// reads it ahead of the copy); in the player loop only 333 (the player loop unchanged, the first loop then carries the
+// flag in BL from ahead of the loop to a store after it). So the first loop reloads the flag only while its references
+// form one web with the player loop's; retail's player-loop read after the copy needs the record stores to reach the
+// flag, which splits that web unless the first loop's own team-entry stores reach it too (r125's 328 form).
+// Signed-byte team/player/both rank ordinals 181/165/196, with matching signed
+// count snapshots 181/165/196. Separate unsigned bytes 198, shared signed byte 196.
+// NOT kept: narrow team ordinals compare to an immediate and add a byte spill
+// where retail uses BP. The early teams load and final score call still differ.
+// Address reset before copy 150; counter before copy, between copy and address,
+// or before teams update 378/376/376; address reset after teams update with
+// either counter order 276/276; counter-address-copy or address-counter-copy
+// 329/329. NOT kept: early counters cache the teams byte, and the address-first
+// form hits retail length while reading the teams byte before the copy.
+// M3 lane 12 r193 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH; control 100): the score helper
+// taking a `short` team 171 (1225 B); the score sampled once into a named local ahead of the rank store, re-measured
+// 210 (1161 B); the teams flag with internal linkage 100 (same code: the copy still does not reach it); the team test's
+// bool as a `? true : false` of the masked bit 100 (same code); the score helper's failure value set in an else arm
+// 170 (1225 B). Body unchanged.
+// M3 lane 2 r157 (h2m fast with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100): the score
+// helper with an early return of the score and NONE last 170 (1225 B); the team loop's test written `ranking.team_count
+// > rank` 100 (same code: the entry test still folds to `movsx; test`); in the player loop the copied team read ahead of
+// the flag test 281; re-measured the address index stored ahead of the copy 150 (1210 B); the player loop's team entry
+// written through the table at each use (no entry pointer) 246 (1243 B). Body unchanged.
+// M3 lane 11 r176 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100): the
+// rank loop's team entry bound by reference 100, the clamped score cast to `word` 100 and the player loop's flag test
+// as `!= 0` 100 (same code each); the copied team index as a `char` 299; the rank loop's team as a `short` 227
+// (1259 B). Body unchanged.
+// GB35 (10 valid fast trials + 1 pragma diag with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310 all MATCH; control
+// 100 at 1211/1210 B, +0xc; body unchanged): `((team_mask >> team) & 1) != 0` 160; flat `team_is_active` inside
+// `team_score_195ed0` 228 (1145 B, all 3 inline); nested `if (sb)` in `team_score_195ed0` 100; `game_engine_get_statborg`
+// in `team_score_195ed0` 223 (1257 B); separate `entry->value` stores (inline / native 3rd) 128 (1221 B)/192 (1237 B);
+// early-return `team_is_active_195ed0` 100; hoisted `records = input_device(0)` base 181; `team_rank` before `entry` +
+// `(short)` PIN bounds 100; explicit `bool active` inside `team_score_195ed0` 322 (1051 B, all 3 outline); diag
+// `#pragma auto_inline(off)` around `0x195ed0` with native 3rd arm 191 (1237 B: LTCG still auto-inlines 0x1587f0).
+// M3 lane 13 r172 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH each run; control 100,
+// aligned 67, with registers and stack offsets masked 45; body unchanged). Reading of the rank loop: between the first
+// two score reads retail shares only loads (the mask word, the running byte, the statistics pointer) and computes again
+// whatever depends on the team (`lea eax, [ecx + ecx*8]` with a scaled index in each read, the range tests, `shl; test;
+// setne`), where ours keeps team * 18 and the team test's bool in registers. That split appears as soon as each expansion
+// gets its own copy of the team, which a converting argument gives: the rank loop's team as a `short` local 227 (1259 B,
+// masked 50: both reads are then retail's shape, but the team sits in ESI because our third read still expands and calls
+// 0x161e60); both helpers taking a `short` 166 (1193 B, masked 37); the team test alone taking a `short` 180 (1225 B);
+// the argument written `ranking.teams[rank]` 216 (1257 B: the same split, the team loaded again in the second read). The
+// entry test `cmp word ptr [count], bp` comes from a test of the zeroed counter ahead of the loop: `rank = 0; if (rank <
+// ranking.team_count) for (; ...)` 165 (1197 B, masked 37; it repeats the loop's own test, so match-only), and that guard
+// also turns the third read into a call (of the file's copy, which takes the team in EBX and so is not folded into
+// 0x1587f0) while the second read's team test becomes a call too. On the guard: the `short` team 154 (1210 B, masked 39),
+// with the score helper taking a `short` 216 (1157 B), with the team test taking a `short` 167 (1195 B, masked 36), with
+// both 212 (1161 B); the third read through the real 0x1587f0 with the `short` team 180 (1193 B, masked 40), with the
+// `long` team and an early-exit score helper 168 (1195 B, masked 38). The score helper as `if (!a || !b || !c) return
+// NONE;` on the guard and the `short` team 174 (1226 B: the third read expands again and the second read's team test
+// stays a call), its condition as `!(!a || !b || !c)` 154 (same code as the `&&` chain); the score helper reading its
+// value through a file-local copy of the statistics getter 100, on the guards 161 / 165 (same code each). Guards: `if
+// (ranking.team_count > 0)` around the loop 161 (1210 B, re-measured), with a do-while inside 156 (re-measured).
+// Team-test spellings: `return (a && b && c) ? bit : false;` 83 (1210 B, first difference +0xa5) and `return !(a && b
+// && c) ? false : bit;` 83 (same code): NOT kept, a length coincidence (the mask test becomes `and; neg; sbb; neg` where
+// retail has `test; setne`, the second read loses its team test, and the masked count rises 45 -> 47); the bit as `? :`
+// of an int 151, the shifted mask in the ternary 182 (1189 B), the ternary into a named bool 100, if / else assignment
+// 100, `if (!(a && b && c)) return false; return bit;` 100, the range test as a file-local inline 100 (same code each),
+// `result = running; if (result) result = range && bit;` 151 (1210 B). On the ternary: the `short` team 242 (1269 B), the
+// guard 157, both 156, the score helper taking a `short` 183. The team entry written through the table at each use,
+// re-measured 105. Left: the third read's expansion (ours expands 0x1587f0's copy wherever the second read's team test
+// still expands) and the flag read ahead of the copy.
+// M3 lane 16 r208 (fast screen with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH; control 100): a `team_count >
+// 0` guard around the rank loop with the team test helper `__forceinline` (so the guard cannot outline the second
+// read's team test) 308 (1065 B: the score reads are then calls); the record pointer formed ahead of the machine-player
+// lookup 100; `rank` declared ahead of the ranking aggregate 100; the player-rank loop's record named 100 (the 100s
+// the same code); the first loop setting the teams flag ahead of the team entry's flag 107. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

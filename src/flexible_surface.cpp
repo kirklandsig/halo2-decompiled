@@ -982,6 +982,117 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // time scaled after draw 120/127/193/135.
 // NOT kept: 122 and 120 both move the single-use interval read ahead of
 // the seed update. The 120 form also leaves the 0x1c frame.
+// The random sample and sine still share a word in the 0x1c frame. Limit the rotated global
+// into the spent axis or separate result, with vector/field publication 197/193 and 197/198.
+// Rotate a snapshot, then limit into the global, in place, or into the spent axis with vector/field
+// publication 168/199/202/215. NOT kept: the direct-global output ties the opening extent and
+// raises the score. Other destinations add copies, and none recovers the 0x20 frame.
+// The 0x1c frame still shares the random sample and sine word. Bounded sample as unsigned short/signed long,
+// converted at fraction/after oscillation/inside angle 199/199 at each point; drawn before the clock product
+// 213/213. NOT kept: both widths remove the retail unsigned correction, keep the short frame and raise the score.
+// The random sample and sine share a slot in the 0x1c frame. Capture rotation axis i/j/k
+// individually 152/152/152, i+j/i+k/j+k 151/152/151, all in i/j/k or j/k/i order 151/151.
+// NOT kept: all reach 880 bytes but leave the small frame, increase the score and
+// disturb shared rotation users.
+// Unsigned sample converted after direction setup, before axis, or after axis
+// 204/201/206, with the oscillation delayed too 206/171/181. Normalized draw
+// kept across setup or axis 206/202. NOT kept: all regress, integer forms
+// shrink the frame to 0x18 and alter the caller. Sample and sine still share a home.
+// On the rounded-real angle carried as double, shared integer draw 135, unsigned/signed
+// draw converted after oscillation 135/194, unsigned conversion in the angle 135. With a
+// named wave cosine product, product and rounded sine, sum and envelope, or two separate
+// cosines 161 each. NOT kept: all raise the score despite restoring the 0x20 frame.
+// M3 lane 12 r190 (h2m fast with 0x118140 and 0x117c80; control 130). Reading: the wave tail is retail's but for cell
+// offsets, so the frame difference comes from the rotation: retail loads the global's j and k early, keeps them in
+// XMM5/XMM4 through rows j and k and spills cross j and cross k (+0x18/+0x10), where the shared helper's body here
+// re-reads j from the global for row j and spills one cross term, one cell fewer. A forced-ranking search over the
+// XMM priorities moves the count by 2 at most, so the helper's shape, not a ranking, is the cause. Forms: sine and
+// cosine named just before the rotation call 152; a `vector3f *direction = &g_55ecd4` local for the rotation and the
+// limit call 130 (same code); the sine named ahead of the axis draw 154; the axis copy `const` 130 (same code); the
+// cosine named before the call 155. Body unchanged.
+// M3 GB r17 (fast with 0x118140, 0x117c80, 0x2551f0, 0x1ff360, 0x1161f0, 0x1e5bb0, 0x26d570; control 130; 23 real trials):
+// in shared `include/axis_rotation.h`, `vector_j`+`vector_k` locals with `j+k+i` dot + `cross_j,k,i` or inline `cross_i` or
+// staged cross order recover retail's `0x20` frame, `[esp+0x18]` sample slot, and all 53 wave-tail insns (`+0x2a`, `883/880 B`,
+// 148-150; `0x1161f0` 144 -> 113 at `1369 B`), but break matched `0x2551f0` (63-70); 3 scalars (`vi`/`vj`/`vk` in ijk/jki/kij)
+// hit `880/880 B` (`163-164`) but break `0x2551f0` (113-116) and `0x1ff360` (148); `0x11d180`-style / `j+k+i` plain ptr 147
+// (`884 B`, breaks `0x2551f0` 122); `vector3f input = *vector` 161-184; `dot3f`+`cross3f` 157 (`880 B`, breaks both);
+// keeping `vector_k` with `projection*axis` first or `cross_j,k,i` ties 130 (all peers intact). In `0x117dd0` alone:
+// `s_random_globals *random = g_4e7408` before/after `definition` 130, `axis` at function top 130, `oscillation` ahead of
+// `fraction` 199 (`880 B`, folds 1/65535*0.15), `double oscillation` 131, reversed cmp 175. Body unchanged.
+// M3 lane 2 r154 (fast with 0x2551f0, 0x1ff360, 0x1e5bb0, 0x1161f0, 0x26d570 and 0x118140; control 130): in the shared
+// rotation helper, cross i written inside the i row 130 (same code here; 0x1e5bb0 112); that with both table draws through
+// random_unit_vector 130 (889 B); cross k named ahead of cross j with cross i in the row 158 (880 B; 0x2551f0 15 and
+// 0x1ff360 60, lost); cross i in the row with only the axis draw through random_unit_vector 154 (880 B). In this function:
+// the tick count read into a `short` local, then the draw, then the time product 123 (889 B: ESI loads between the pushes
+// as retail, but the seed read moves ahead of the clock loads and the time stays on the x87 stack (`fst`) where retail
+// stores and reloads it; a one-use local and a moved statement, so a lead only); the `short` local alone 130 (same code).
+// Body unchanged.
+// M3 lane 4 r266 (H2M_FAST with 0x118140 and 0x117c80, MATCH; control 130). Dead initialised longs at the top (diagnostic)
+// K = 1..8, 12, 16: 130/152/154/154/154/154/138/138/136/136 (880 B for K = 2..6, 882 B from 7), the frame 0x1c at every K,
+// so the missing cell is not a symbol-count state. In the shared rotation helper (with 0x2551f0, 0x1ff360, 0x1161f0,
+// 0x26d570), the vector's j read into a local beside k, with or without the dot and cross written j, k, i: this function
+// 150 (883 B) with retail's 0x20 frame (first difference moves to +0x2a: the global's j and k then stay in registers and
+// two cross terms spill), but matched 0x2551f0 63 and 0x1ff360 93, so not kept. Here: the rotation through a
+// file-local copy with separate input and result parameters, called with the global for both (diagnostic: a second
+// spelling of the shared helper) 154 (880 B, frame 0x1c); the four globals only this function uses (g_55e710, g_55e714,
+// g_55ecd0, g_55ecd4) declared `static`, all four or the direction alone, 162 each (880 B, frame 0x1c: the limit call's
+// constant push is hoisted into the rotation). Body unchanged.
+// M3 lane 5 r253 (fast screen with 0x2551f0, 0x1ff360, 0x26d570, 0x1161f0, 0x1e5bb0 and 0x118140; control 130). The
+// dot product's order is the reassociation sort: each product ranks by its higher leaf plus twice its lower leaf, and
+// here they sort j, i, k where retail has k, j, i (0x2551f0's retail k, i, j comes from the same helper text). A
+// forced-ranking search over the allocator and the entry block's scheduling (32 decisions) moves nothing. In the shared
+// rotation helper: a j local beside the k local 148 (0x2551f0 59, 0x1ff360 90, 0x26d570 39); the cross terms ahead of
+// the projection 155 (0x2551f0 78, 0x26d570 200); the cross terms computed j, k, i 130 and the j and k rows as
+// `sine * cross` 130 (same code everywhere); an i local beside the k local 150 (all three matched callers lost).
+// Body and helper unchanged.
+// M3 lane 8 r248 (fast screen with 0x118140 and 0x117c80, MATCH each run; control 130; body unchanged). Frame reading: the
+// missing cell is the slot retail opens for its second spilled cross term in the rotation; the random sample and the
+// tail's stored temporaries then join that newer slot (+0x18) instead of sharing the sine's (+0x14), so the frame follows
+// the shared rotation helper's spills. Head forms: the rate cast `(real)field_2_3` 130 (same code); the rate read into a
+// `short` local ahead of the draw, the time product after it 123 (ESI and the seed update as retail, but the rate is
+// loaded as a word and widened later, and the time stays on the x87 stack with `fst`); the tick count read into a `long`
+// ahead of the draw 204 (894 B); both read ahead 172 (885 B); the tick count converted to a real ahead of the draw with
+// the rate as `short` 201, as `long` 173; the rate alone as `long` ahead of the draw 197.
+// M3 lane GB r33 (10 fast trials with 0x118140, 0x117c80, 0x2551f0, 0x1ff360, 0x26d570, 0x1462e0 all MATCH unless noted;
+// control 130 at 889/880 B; body and helper unchanged): both table draws through existing `random_unit_vector` (0x1462e0)
+// 125 (888 B, under keep bar; al=102, mk=69); on `random_unit_vector`: `g_55ecd0` clamp as ternary `PIN` 125, `double wave`
+// 125 (al=103), `random_next` fraction 125 (alone without `random_unit_vector` 154 at 880 B), `real strength` + `vector3f_scale`
+// 125, combined `* 0.01f * 0.3f` gain 142 (883 B), `short ticks = g_510c54->field_2_3;` ahead of draw 119 (887 B, al=92,
+// mk=62; `mov esi, [g_4e7408]` between pushes, frame still 0x1c; not kept: one-use local and moved statement); in shared
+// `include/axis_rotation.h` on `random_unit_vector`: `axis->*` first in rows 125 (all matched peers intact), k/j/i dot +
+// cross_k,j,i order 158 (880 B; breaks matched 0x2551f0 15, 0x1ff360 60, 0x26d570 23).
+// M3 lane 2 r163 (H2M fast with 0x118140 and 0x1462e0, MATCH unless noted; control 130). The reassociation ranks of the
+// rotation's dot read: the global's i and j leaves weigh 0x540/0x500 and the named k copy 0x280, the axis copy's j, k, i
+// 0x320/0x3a0/0x3c0, so the products sort i, j, k where retail sums (k + j) + i. Both table draws through the existing
+// random_unit_vector re-measured 125 (888 B); on it: the time product written rate first 125 and with the rate cast to
+// real 125 (same code); the frame count stored as a plain read 214 (894 B, matched 0x118140 53: the address-of read stays);
+// only the axis draw through random_unit_vector 154 (880 B); only the first draw through it 154 (880 B). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x118140 and 0x1462e0, MATCH each run; control 130, aligned 93, registers
+// and slots masked 69). Retail's dot is (k + j) + i with the global's j and k loaded early and i late, the order the
+// product ranks give when j is a named copy like k. Measured in the shared rotation helper (every user listed, body
+// here unchanged, header restored): a `vector_j` copy declared ahead of `vector_k` and used in every row 150 (883 B,
+// frame 0x20 as retail, first difference +0x2a, aligned 100, masked 56), but matched 0x1ff360 93, 0x2551f0 63 and
+// 0x26d570 36, with 0x1e5bb0 111 -> 118 and 0x1161f0 95 unchanged; `vector_k` declared first, then `vector_j`, 148
+// (883 B, frame 0x20, aligned 76, masked 52), matched 0x1ff360 90, 0x2551f0 59, 0x26d570 39, 0x1e5bb0 111; only
+// `vector_j` named (k read from the vector) 157 (880 B, retail's length, frame 0x1c), matched 0x1ff360 96, 0x2551f0
+// 116, 0x26d570 20. LEAD, held: the named j copy gives this function retail's frame and fewer aligned rows, but as the
+// shared helper it loses three matched users, and a second spelling of the helper for this site is a twin form. On
+// this body: the axis declared at the top of the function 130 (same code); the refresh test written `g_55e710 <
+// (long)g_4ba034` 130. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x118140, 0x117c80 and 0x1462e0, MATCH each run; control 130, aligned 65). Rank reading
+// of the rotation's dot: the global's i and j fields rank 0x10540 and 0x10500, the axis copy's i, j, k 0x103c0, 0x10320
+// and 0x103a0, the helper's k copy 0x10280, so the products sort i, j, k; no numbering of the global's fields can put the
+// k product first while the helper keeps only the k copy. Forms: both table draws through random_unit_vector re-measured
+// 125 (888 B, aligned 64; a forced-ranking search over 30 single decisions on it finds 123 at best, every result keeping
+// the 4-byte frame gap); on it: one seed pointer for the three draws 149; the rate converted with an explicit cast 125
+// (same code); the gust and the direction as one two-member record global 125 (same code); the rotation's axis taken
+// from the draw's returned pointer 125 (same code). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x118140, 0x117c80 and 0x1462e0, all MATCH; control 130). Forms: the rotation's sine
+// and cosine as sinf/cosf 132; both table draws through random_unit_vector re-measured 125 (888 B); on it: the fraction
+// drawn ahead of the time product 198 (885 B), the sine and cosine named ahead of the axis draw 152 (880 B), the
+// magnitude test written `fabs(...) >= 0.0001f` 174 (890 B), the angle written oscillation first 125 (same code). A
+// forced-ranking search over 40 spill, pick and priority decisions gives 128 at best, every result keeping the 4-byte
+// frame gap. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
@@ -1075,11 +1186,10 @@ void __stdcall function_118430(long index)
 }
 
 #include "flexible_surface_calls.h"
+#include "shader_cache.h"
 extern s_record_pool *g_509434;
 long __stdcall function_3ddd0(long);
 void function_1cf50();
-void function_1ccb0(long);
-void function_1cd90();
 byte *g_485a80;
 // Render-state storage read by the two external state helpers.
 // Attribute pairs terminated by 255, as consumed by the retail state helper.
@@ -1098,188 +1208,17 @@ public:
 static inline byte *surface_tag(long index) { return g_4e3b44[index & 0xffff].bytes; }
 static inline byte *surface_pointer(byte *base, long offset) { return *(byte **)(base + offset); }
 
-// score 322 (was 322): frame 0x2c, the attribute scans, the side loop and the outer vertex calls are retail's; left are
-// 0x1ccb0/0x1cd90 called where retail inlines them (BLOCKED-BY 0x1ccb0: its /Ob1 file), 0x4b2d0's convention (retail
-// tag EDX, first ECX, second EAX, third/fourth on the stack) and the stack homes of the scan results and the sign.
-// M3 lane 2 r107 (fast with 0x117060 and 0x117100, both MATCH; fast = plain 322): with registers and numbers masked
-// 243 of 274 lines still differ, nearly all after the 0x1ccb0/0x1cd90 point: retail inlines those two (0x1c6b0 then
-// 0x1c710 twice) and calls the vertex-data setters out of line (0x3fb2d0, 0x3faae0), where ours calls the two helpers
-// and expands the setters inline, so the inlining budget, not a local form, decides the body. Lead only (a flag
-// question, not a source form): retail calls 0x1ccb0 from 0x47930, 0x52040 and 0x23ea80 but expands it here and in
-// 0x19f680. Body under `if (function_117100(index))` 322 (same code); the lighting expression passed straight to
-// 0x1bd50 (no local) 322 (same code); the material index as `= tag_index; if (== NONE) ...` 383; the cull state set
-// before the sign is formed 332 (1302 B); the definition looked up just before the side loop 416 (1315 B).
-// MiniMax I (11-17): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 where this build calls them out of line (both sit in src/unknown_01cf50.cpp, not this lane's file) and passes 0x4b2d0's variant, group and tag in EAX, ECX and EDX against this build's three stack arguments, so the scans' stack homes, the side loop and the outer vertex calls still differ; the first difference is at +0x13, where the jump into the first call's failure path lands at a different offset.
-// MiniMax I (11-16): no new form, no lower score (322): the first difference is the first call's argument setup - retail loads
-// the field into ESI, pushes it and keeps the header pointer in a stack slot, this build loads it into ECX and
-// pushes that.
-// MiniMax E (11-15): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 where this build calls
-// them, both in src/unknown_01cf50.cpp, and passes 0x4b2d0's variant, group and tag in EAX, ECX and EDX against
-// our three stack arguments, so the frame, the attribute scans, the side loop and the outer vertex calls stand.
-// MiniMax C (11-15): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 where this build calls them out of line (both sit in src/unknown_01cf50.cpp, which is not this lane's file) and passes 0x4b2d0's tag, group and variant in EDX/ECX/EAX against this build's three stack arguments; the lighting pointer nulled before the lookup measures 315, seven points and under the keep bar, and 0x4b2d0's convention follows from its own body, whose second argument this round still could not move from eax into ecx.
-// MiniMax S (11-14): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 where ours calls them
-// (both sit in src/unknown_01cf50.cpp, which is not this lane's file) and passes 0x4b2d0's tag, group and variant in
-// EDX/ECX/EAX against our three stack arguments (fixed by the header), so the frame, the attribute scans, the side
-// loop and the outer vertex calls stand as they are.
-// MiniMax C (11-01): no new form, no lower score.
-// MiniMax S (11-15): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 where this build calls them (both sit in src/unknown_01cf50.cpp, not this lane's file) and passes 0x4b2d0's variant, group and tag in EAX, ECX and EDX against our three stack arguments, so the frame, the attribute scans, the side loop and the outer vertex calls stand.
-// MiniMax E (11-16): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 and passes the first argument to 0x4b2d0 in ECX; both callees sit outside this lane's files.
-// MiniMax B (11-18): no new form, no lower score (322): retail still inlines 0x1ccb0 and 0x1cd90 where this build calls them (both sit in src/unknown_01cf50.cpp, not this lane's file) and still passes 0x4b2d0's variant, group and tag in EAX, ECX and EDX against our three stack arguments, so the frame, the attribute scans, the side loop and the outer vertex calls stand.
-// MiniMax G (11-18): no new form, no lower score (322): retail inlines 0x1ccb0 and 0x1cd90 where this build calls them out of line and
-// passes 0x4b2d0's variant, group and tag in EAX, ECX and EDX against this build's three stack arguments; both callees sit in files this
-// lane may not edit, so the frame 0x2c, the attribute scans, the side loop and the outer vertex calls stand as they are.
-// Earlier: frame 0x44 versus 0x2c; attribute scans and D3D call expansion differ.
-// Integer orientation 529; null-first lighting 522; per-scan results 530; real type
-// cursors 574; existing format/state helpers 473 (kept, full); cursors/orientation
-// 573; helpers/orientation 471 (two-point addition dropped); all three 516.
-// Round 209: Fresh type-field reads/cursors 498/497; with per-scan results 482/498; existing oriented
-// tangent setter 473, tangent and normal setters 472 (one-point lead dropped); both setters with fresh
-// cursors/results 497/482. All restored; frame 0x44/0x2c, descriptor scans and outer D3D expansion remain.
-// Round 280: paired first-match scans normal/tangent and binormal/uv 514;
-// normal/binormal and tangent/uv 514; normal/uv and tangent/binormal 504;
-// triple normal/tangent/binormal 481, normal/tangent/uv 495, normal/binormal/uv 495;
-// all four 491; triple tangent/binormal/uv 487. All original scans restored.
-// Round 238: application inline/force-inline 485/485; format inline/force-inline 526/526;
-// both helpers inline or force-inline, all four combinations 528. Application-inline forms also
-// lose the 0x22a664 reduced control; all original helper declarations and calls restored.
-// Native attribute descriptor with uniform type/count observations and complete
-// result-role identities: 473/498/473/498/473/498/473/498. All original fields and scans restored.
-// Round 163: shared independent-search ordinal, original/per-search defaults
-// 473/475; with uniform descriptor-base observations 498/482; native exit-owned
-// results 510/510, with descriptor observations 533/533. All original searches
-// and APIs restored; 0x44/0x2c frame and outer vertex API expansion remain.
-// Round 264: existing 4f/2f API ordinary-inline-noinline declaration pairs, all
-// eight non-original combinations 473 each. Original declarations and body restored;
-// frame 0x44/0x2c and selective outer vertex API expansion remain.
-// Round 401: paired lookup parameter orders: five leading tag/group/variant permutations 473 each;
-// trailing context/pass swap 517; context/pass then tag/group/variant 471, pass/context then
-// tag/variant/group 471. Two-point gains rejected; every definition, declaration, caller and
-// original body restored.
-// Round 39: independent search orders T/N/B/U, N/B/T/U, N/T/U/B, B/T/N/U,
-// U/N/T/B, T/B/U/N, B/U/N/T, U/B/T/N all 473. Original search order and APIs restored.
-// Round 425: signed orientation loop 468; C++ APIs 473; unsigned attributes 510; loop/APIs 468,
-// loop/unsigned 505, APIs/unsigned 510, all 505, short orientation 539. Late sign on the signed loop
-// 453 (kept); shared vector scales alone/with late sign 468/453; opposite winding 482, late 483,
-// scales 480, both/named cull 481/481. Late sign on the original side loop 485, integer producer 469.
-// Both orientation passes and all call argument roles are preserved; other forms restored.
-// Round 429: Positive admission/entry result declarations/lexical result homes and their four
-// combinations 453 each; all with native record/cull names 453. Original body restored.
-// DL201: pointer-distance first matches, cached/direct type observations and shared/phased defaults
-// 500 each. Standard searches give 390/388/374/372 and frame 0x2c, but outline one new
-// search provider with only this caller: rejected. Literal values, readonly iterators and
-// force-inline declarations before/after the include 372 each; no inline recovery.
-// Original searches, signed orientation, APIs and helper graph restored.
-// Round 240: complete oriented/binormal/position API inputs and their pairs/all
-// 462/434/441/448/450/422/436; all with readonly vertex/rest receivers 436.
-// Keep only binormal and position values, each consumed through all three components: 422 plain,
-// 1452/1361 bytes. Original APIs, both orientation passes, fields and arithmetic preserved.
-// DL210: independent normal/tangent/texture API inputs, masks 1,2,4,5,6,7; texture with native oriented scales, masks 5,7;
-// scores 432/424/422/432/424/436/422/422. Original source forms restored.
-// Round 244: retained binormal/position readonly values, complete aggregate
-// initializers and lexical role names, seven subsets 422/453/453/422/422/453/453;
-// entry uninitialized value workspaces 422. Original carriers and body restored.
-// Round 254: Own-result scan ordinals on retained complete API inputs, cached/live count,
-// compound/break search and original/entry declarations 549/480/549/480/549/480/549/480. All restored.
-// Round 37 (lane 13, one-file LTCG harness with the D3D members, equal to the full build; harness counts): retail
-// inlines 0x1ccb0(59) and 0x1cd90 here (and in 0x19f680), but they sit in the /Ob1 src/unknown_01cf50.cpp, so ours
-// calls them and LTCG inlines the two outer SetVertexData4f calls instead (retail calls 0x3fb2d0): BLOCKED-BY 0x1ccb0.
-// Lighting pointer NULL first and set under the test 320 (base 324); each scan with its own NONE default and the
-// types read per scan 322 (aligned 258 -> 225, 1467 bytes: retail's pointer-walking scans), also with the count read
-// per scan 322; a counted side loop with `side == 0 ? 1 : -1` signs, two spellings 331 (1465); lighting and loop
-// 327; all three 320 (1481). All restored.
-// Round 39 (lane 13, harness, base 324 / aligned 258): binormal straight from *g_4687a8 326 (1469), position from the
-// vertex 324 (1464), both 326 (1481), short strip index 324 (same code); rest pointer first 324 (aligned 215, --fast
-// 422), with per-scan types 322 (aligned 182, 1467), with lighting NULL-first 320 (--fast 418), all three 318 (--fast
-// 429). All restored; BLOCKED-BY 0x1ccb0 remains.
-// Round 41 (lane 13, --fast): also BLOCKED-BY 0x4b2d0: retail passes variant/group/tag in EAX/ECX/EDX with two stack
-// arguments, ours three on the stack (0x4b2d0 sits in the same contributor file). Retail's 0..1 side loop (`side == 0 ?
-// D3DCULL_CCW : D3DCULL_CW`, sign `(real)(side == 0 ? 1 : -1)`), sign before or after the cull call 441/441 (1465 bytes);
-// lighting pointer NULL before the lookup and set under `lighting_index != NONE` 415 (retail's `xor edi, edi` before the
-// call; a gain of 7, under the keep bar), with the side loop 434, with the types read per scan 432 (1470), with the rest
-// pointer first 415, all three 435; each scan's NONE default declared just before it 424, with NULL-first lighting 480,
-// plus per-scan types 496. All restored.
-// Round 131 (m3 lane 8): the four scans through the shared vertex_input_index (include/vertex_inputs.h, also used by
-// 0x224db0) give retail's frame 0x2c, and LTCG then keeps both outer SetVertexData4f calls out of line as retail: 366
-// with a walked types pointer, 348 reading the element in the loop (kept); retail's 0..1 side loop 335 (kept; 441 on the
-// old body); the rest-vertex pointer before the vertex pointer 336 (kept: 412 without it on the final body); position
-// and binormal passed by field, no copies, 322 (kept). Not kept: lighting NULL before the lookup 315 (a gain of 7), after
-// it 318; `inline` on the 0x1ccb0 and 0x1cd90 definitions 476 (old body; 0x22a664 lost), 500 with the side loop;
-// `inline` on 0x1ccb0 alone 243 at 1339 bytes, but 0x47930 244 -> 341 and 0x19f680 316 -> 448; member-form strip calls
-// 422 (same code); the search with early returns 332. 0x19f680 has the same scan, for a later round.
-// M341: Actual typed descriptor on retained binormal/position graph, uniform type/count
-// observations and per-scan defaults, masks 0..7: 422/439/422/439/424/433/423/433. Original
-// descriptor/searches restored; frame, application convention and outer API expansion remain.
-// M3 lane 12 r123 (fast with 0x117060): the lighting pointer NULL before the lookup re-measured 315 (a gain of 7); on it the
-// definition read after the lighting setup 334, the material index by if/else 315 (same code), the strip loop's vertex
-// and rest pointers replaced by indexed reads 402 (1328 B), the body under `if (function_117100(index))` 315 (same code).
-// 0x4b2d0, 0x1ccb0 and 0x1cd90 are this machine's; retail's 0x4b2d0 takes `first` in ECX (ours on the stack: its body puts
-// it in EBP), which also decides which dead parameter homes the four scans reuse here.
-// b7B (11-17) walk against retail, fast build on r829: statement by statement, no behaviour difference found, source
-// unchanged (322). Checked against retail: the record and definition lookups (0x116b17-0x116b4b: record = pool + (index
-// & 0xffff) * 0x1258, definition from record+4, object index from record+8 into 0x3ddd0 at 0x116b55, lighting = cache +
-// 0x44 at 0x116b70); 0x4b2d0's roles (0x116b9c-0x116ba4: edx tag, ecx group, eax variant, stack the byte at context+4
-// then pass; the second parameter is never read); the material, group, variant and shader chain with their 0x1ff masks
-// and 10-byte stride (0x116bc4-0x116c4d); the vtable call at slot 10 (0x116bf6); the four scans in retail's order,
-// normal 4, tangent 5, binormal 6, uv 3 (0x116c76, 0x116ca0, 0x116cc5, 0x116ce8); the cull restore and mode per side,
-// 0x901 for side 0 and 0x900 for side 1 (0x116d61-0x116d75, 0x117042); the sign as +1/-1 (0x116d67-0x116d6b)
-// multiplying tangent (0x116d8a) and normal (0x116e86-0x116e8e) but not binormal (0x116dc7-0x116ddb); the 1.0f w
-// component (0x45dbc0 = 0x3f800000); the 2f uv from rest +0xc/+0x10 (0x116efd-0x116f5e), position from vertex +0/+4/+8
-// with header 0x101a00 (0x116fc7); the strip count re-read each pass (0x116fd7); Begin 6 / End with the 0x1000 test
-// (0x116e04, 0x117003-0x11702a). Every float is a dword movss store (no x87 rounding point), and each product is
-// independent (no sum order). Not kept, all fast on r829 and without a behaviour fix: the object index in a local
-// (retail keeps it in ESI, 0x116b4b-0x116b4e) 316, the lighting pointer NULL-first 315, both 303 (also 303 as a static
-// inline helper taking the object index and returning the pointer, 316 with an early-return helper); left are the same
-// retail inlines of 0x1ccb0/0x1cd90 (0x116d0b-0x116d3a), 0x4b2d0's register convention, and the stack homes of the
-// scans.
-// P599: Frame 0x2c agrees. The record/object-index setup, lighting result, and format-helper expansions still differ.
-// typed field conditional 322.
-// typed field initialized before lookup 315.
-// typed field assigned in both arms 322.
-// typed field passed directly 322.
-// typed field inside setup scope 322.
-// typed entry inside present arm 315.
-// select entry then field 404.
-// apply lighting in both lookup arms 322.
-// NOT kept: Both null-first typed forms gained seven points, below the eight-point minimum. The original cache expression and body are restored.
-// Record reference 322, object index before the definition lookup 300, with null-first lighting 296,
-// embedded vertex base at the record, after lighting, or after Begin 316 each, strip element
-// references 322, direct material arm first 322. NOT kept: the 300/296 forms use a one-use
-// object-index local. Retail reads the definition first. Other forms gain fewer than eight or tie.
-// The record spill, material-call convention and state expansion remain.
-// Existing virtual reference method, material traversal scoped to its output, and immutable named
-// vertex-input results, separately and together, 322 each. Typed index pointer through the existing
-// virtual method and the direct-material arm 322. The record spill, four search-result homes,
-// material-call convention and two draw-state expansions remain.
-// N421 previews: same tag-table pointer for the material kind and its direct reference 322; carry the tag
-// table into the groups lookup and refresh after the virtual call 381; variant table indexed by its actual
-// word elements 322; packed group and variant words masked at the next lookup 322; material reference
-// carried as a pointer to its tag index 322; explicit pass entry displacement 322; one tag-table
-// observation for the shader and attribute lookups 322; tag table shared by all lookups after the material
-// reference 322.
-// NOT kept: the standalone material-table refresh increases the score at the original frame size. The
-// complete chain and other lookup forms tie the reduced control at 322. Opening body restored.
-// M3 lane 11 r124 (fast with 0x117060; control 322 positional, but a sequence-aligned diff leaves 58 instructions and 22 with
-// registers and stack slots masked: the count is mostly the shift from the nine instructions of 0x1ccb0/0x1cd90 that retail
-// expands). Left after alignment: the object index in ESI ahead of the lookup, the 0x4b2d0 argument setup (BLOCKED-BY 0x4b2d0's
-// convention: the EBX/EBP exchange of variant and pass, the three scan homes and the vertex call's three spill slots follow from
-// it, since they reuse the parameter homes that call leaves dead) and the two expansions (BLOCKED-BY 0x1ccb0). The lighting pointer
-// NULL first and set under the test, the idiom of matched 0x3d430, 0x3dc90, 0x4c640 and the cached-level helper, re-measured 315
-// (aligned 53, masked 18; seven points, under the bar); the same at 1-7 unused locals (no phase effect on this integer code); with
-// the object index in a local, as matched 0x1171a0 and 0x117a80 write theirs, 303 (aligned 42, masked 14; a one-use local, so
-// match-only); the material index as a default overridden under `== NONE` 376, as an if/else with the tag arm first 318.
-// Body unchanged.
-// With the material call's two stack arguments, full baseline 280. Lighting byte pointer
-// from the cache offset or typed cache member, respectively: ternary 280/280, NULL before
-// lookup 273/273, success arm first 280/280, absent arm first 280/280. NOT kept: seven-point
-// gain is below the threshold. Record spill and draw-state expansion still differ. Body restored.
 // @retail 0x116b00
 void __stdcall function_116b00(long tag_index, long unused, long group, long variant, long pass, long index, void *context)
 {
 	if (!function_117100(index)) return;
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	long lighting_index = function_3ddd0(record->object_index);
-	void *lighting = lighting_index == NONE ? NULL : g_509434->data + (lighting_index & 0xffff)*0x100 + 0x44;
+	long object_index = record->object_index;
+	void *lighting = NULL;
+	long lighting_index = function_3ddd0(object_index);
+	if (lighting_index != NONE)
+		lighting = g_509434->data + (lighting_index & 0xffff)*0x100 + 0x44;
 	function_1bd50(lighting);
 	function_1cdd0(0, 0);
 	function_4b2d0(tag_index, group, ((byte *)context)[4], variant, pass);
@@ -1306,8 +1245,8 @@ void __stdcall function_116b00(long tag_index, long unused, long group, long var
 	long uv = vertex_input_index(attributes, 3);
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
-	function_1ccb0(59);
-	function_1cd90();
+	select_immediate_descriptor(59);
+	function_1c710(g_51f0f0);
 	function_1cf50();
 	for (long side = 0; side < 2; ++side)
 	{
@@ -1318,7 +1257,7 @@ void __stdcall function_116b00(long tag_index, long unused, long group, long var
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
 		for (long i = 0; i < definition->strip_index_count; ++i)
 		{
-			long vertex_index = definition->strip_indices[i];
+			short vertex_index = definition->strip_indices[i];
 			s_surface_rest_vertex *rest = &definition->vertices[vertex_index];
 			s_surface_vertex *vertex = &record->vertices[vertex_index];
 			if (normal != NONE) D3DDevice_SetVertexData4f(normal, vertex->normal.i*sign, vertex->normal.j*sign, vertex->normal.k*sign, 1.0f);

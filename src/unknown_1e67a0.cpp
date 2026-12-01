@@ -57,7 +57,7 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
 void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
@@ -1416,6 +1416,24 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // Positive/complementary combined turn admission before sampling 336/336, before velocity
 // publication 208/208, before the angle gate 204/204, and before the forward copy 193/193.
 // The rotation multiplicands, side products and final direction copies still differ.
+// M3 lane 5 r245 (h2m fast with 0x1e5af0 and 0x1eb640, both MATCH; control 111 at 1393 B, sequence-aligned 73 rows
+// exact, 57 with registers masked; body unchanged): the velocity scale from the speed parameter instead of the stored
+// field 365 (1369 B); the rotation axis copied by value into a local 248 (1422 B); the six flag bits built in a local
+// word and stored once 397 (1326 B); `angle` declared ahead of `movement` 111 (same code); the rotation angle computed
+// ahead of the forward copy 122.
+// M3 lane 7 r234 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). Operand-rank
+// reading of the rotation: the axis' j and k loads rank above the copy's j and k (retail's sides need them between the
+// copy's j/k and its i); the rank follows the pointer the loads go through, not declarations (the movement, angle and
+// cross declarations moved: same ranks). Forms: no `component` local (the flag test reads the component's word
+// directly) 401 (1419 B); a `vector3f *velocity` pointer for the three velocity rows 151 (1382 B); the rotation's axis
+// as `&((s_physics_initial_state *)output)->up` 109 (1382 B: the axis loads rank higher still, the four products
+// unchanged; a second spelling of the state pointer, under the bar); the rotation in place on the state's forward with
+// a `previous` copy for the turn block (no final store) 222 (1389 B); initial_cross's rows in k, i, j order 115.
+// M3 lane 13 r165 (h2m fast with 0x1e5af0 MATCH; control 111 at 1393 B). The shared rotation helper taking its axis
+// and vector parameters into locals first (as unknown_18c250.cpp's rotation does), axis first 140 at retail's 1382 B
+// (aligned worse) with 0x1ff360, 0x2551f0 and 0x26d570 lost, vector first 183 (1369 B) with the same three lost; the
+// turn test as `turning && c` 113; the two cross vectors declared ahead of the alignment dot 111 and the alignment test
+// as `0.5f < alignment` 111 (same code each). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
@@ -1497,7 +1515,7 @@ struct s_shape_state;
 struct s_shape_carrier_contact;
 struct s_direction_rotation_input;
 void function_1f1460(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
-void function_1faa20(vector3f *up, byte const *state, vector3f *forward, long *ticks);
+void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* parameter order from retail's call setups, which load the register
@@ -1509,7 +1527,7 @@ void function_1e5af0(void *physics, vector3f const *forward, vector3f const *up,
  switch (*(byte *)physics)
  {
  case 1: function_1f1460((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
- case 2: function_1faa20((vector3f *)up, (byte *)output, (vector3f *)forward, (long *)((byte *)physics + 0x10)); break;
+ case 2: function_1faa20((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
  case 3: function_1ecf50((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
  case 4: break;
  case 5: break;
