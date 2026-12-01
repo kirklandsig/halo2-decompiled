@@ -1232,6 +1232,10 @@ real g_55e618;
 // the velocity copy ahead of the normal pointer 102 (same code); the rows through a `real const &` bound to the dot 102
 // (same code); 6/12/18/24/30 dead initialised longs right before the dot 102 each; the dot accumulated in three
 // statements (`dot = v.i * n.i; dot += n.k * v.k; dot += n.j * v.j;`) 103. Body unchanged.
+// The scaled difference of velocity and perpendicular as the tangential response, with the normal scaled separately:
+// tangent before/normal after placement, both after, both before, tangent after/normal before gave 190/188/211/238.
+// The i/k/j dot gave 191/188/210/237. Both after match the length but shrink the frame to 0x118. Both before match
+// the 0x124 frame and the sweep/collision homes (+0x44/+0xb0) but leave the body twelve bytes long.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)

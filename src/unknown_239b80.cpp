@@ -1831,6 +1831,9 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // crossing gives. Forms on the lead: the y output written first 47; the denominator written `dx * n.i + dy * n.j` 42,
 // `dy * n.j + dx * n.i` 42; the outputs as `fraction * dx + x` 42 and `x + dx * fraction` 42 (same code each). Body
 // unchanged.
+// Scaling the crossing edge in place or into a separate displacement gave 235/235, with the shared planar dot 186/186.
+// Copy before count with a test-assigned fraction restored the ECX count load. The same four forms gave 202/202/192/192.
+// Zero occupied XMM4 with the scalar denominator and XMM3 with the shared dot, against retail's XMM2.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
