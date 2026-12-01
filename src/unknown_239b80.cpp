@@ -1173,6 +1173,10 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // index selecting the winner with a fixed incoming point 191; updating the outgoing heading when a candidate wins
 // 228; tracking the minimum by point address 213; maintaining both angular tie bounds 253; holding the initial
 // point for both geometric closure checks 258. Body unchanged.
+// The published vertex as anchor 144; selecting the next index in current from that anchor 266.
+// Departure at emission 245, initial coincident prefix length 250, first outside vertex 279.
+// Closure length computed on exit 216, inclusive emitted length 282, extending a seeded open
+// prefix 228. The coincident prefix reaches 0x14 and 784 bytes but changes the matched caller.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

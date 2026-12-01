@@ -1090,6 +1090,10 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // taking the pass range, indexing both tables from element zero, or using the block helper for material record one
 // 117 each. Accumulating both invalidation masks 118; installing both bindings before clearing their bits 144;
 // dispatching on a nullable interface through the inline lookup 166 or through the existing function 195.
+// Calling the shared format-directory or complete material-record lookup 135/160, retaining the
+// returned record's program field address 171. Geometry admitting the material/declaration 126/129.
+// The final walk using both cache bindings 113 (NOT kept: gain of four and length 548 vs 544).
+// Evaluating properties with the requested owners 138, using resolved owners for evaluation and walk 135.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
