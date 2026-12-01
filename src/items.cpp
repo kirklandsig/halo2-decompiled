@@ -1088,6 +1088,18 @@ struct s_item_collision_bsp
 // rotation (matrix_transform.h included) 193 (retail's plane j, k, i load order, other colours); the instance d as one
 // expression 203; the instance d started from the scale term 195; the no-instance arm copying the normal as a vector
 // member and then d 293 (1390 B); function_2477b1 with spin.k scaled in each arm 200 (1358 B).
+// M3 lane 16 r209 (fast screen with 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0; body unchanged; "lead" = spin k scaled in
+// each arm with the draw's fraction named, 235 at 1364 B, aligned 58). 0..31 unused locals (diagnostic) 190 at every count, the
+// leads 197 and 235 at 0, 9, 18 and 27: no symbol-count state here. Operand ranks on the lead: a product puts the symbol
+// that appears later in the function first, and the offset appears after the normal's components, so ours multiplies
+// offset x normal where retail scales the normal in place. Diagnostic (a reused name, not kept): the offset held in the
+// plane's distance member, which appears before them, gives retail's three contact products and tail: 233 at 1358 B
+// (aligned 53), the same in two statements, on function_2477b1 236, on main's spin form 233, with single-expression rows
+// 234. The matched 0x168b40's normal (x, y, z locals, each row up, left, forward in one expression) on the lead with the
+// spin axis through cross3f 237; with the reused distance 235 (staged cross 235, the distance through a local 238, in one
+// expression 237, the rows without the locals 235); the distance through a local alone 242. Left on the reuse form: the
+// plane's j in XMM2 (retail copies it to XMM5 and reuses XMM2 for the j row's forward term), the marker's coordinate
+// registers, and one operand side each in two spin cross rows and the first angular sum.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1585,6 +1597,16 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // test 130; one named marker-position pointer for both defaults 130; the facing vector copied into a local for the
 // dot 219 (886 B, the copy goes through memory); the old vector copied into a local 214 (883 B); the forward pointer
 // declared ahead of the old pointer 130 (same code).
+// M3 lane 16 r209 (screens of this address alone agree with those with the peers; body unchanged). Parameters (object index,
+// facing, origin, position) with every call: a separate alignment dot 175, that with the scalar axis scaled j, i, k 170,
+// i, j, k 173, the dot in two steps with the scalar axis 170, `1 + dot` with the scalar axis 155, the dot k, i, j with it
+// 155, a named frame pointer with it 173. 0..31 unused locals (diagnostic; earlier scans stopped at 7): main 130 but 172
+// at 15, 137 at 16 and 17, 141 at 18 and 19, 144 at 20 and 143 at 21 and 22; the scalar axis 159 but 160 at 18..20, 162 at
+// 21 and 22, 164 at 23 and 168 at 24 and 25; the same on that parameter order 155, 157, 159, 164, 168; the separate dot
+// with it 170 up to 21 and 172 from 22. Inside those windows the products reorder but never to retail's j, i, k dot, and
+// no aligned count falls below the zero state's.
+// Eight parameter orders (both calls changed with each) on the scalar axis: facing first 159, every other 155; at 23 and 24
+// unused locals 164 to 179 each, none with retail's dot.
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {
@@ -2280,6 +2302,15 @@ struct s_item_flags_view_10b850
 // with a local globals pointer 795 (still one load); the orientation helper called from 0x10ca80's clear path (its
 // hand-written expansion) 162 there, 166 under a fresh lookup, so that function keeps its own form; `settled` and
 // the collision record ahead of the carrier call on the entry form 837, with `settled` right after the tick length 836.
+// M3 lane 16 r209 (screens of this address alone; control 813; body unchanged). 0..31 unused locals (diagnostic): 813 at 0
+// and 1, 814 at 29 to 31, 822 at 28, 828 at 27, 833 at 25, 838 at 23 and 24, 840 at 26, 878 to 902 at 2 to 22: the body
+// already sits in its best symbol-count state. Lane 1 r186's held lead rebuilt without its two new inline helpers (the flag
+// tests as main writes them, bit 29 set in place): 859 (4097 B); with `surface` cleared after the impact call as main 855
+// (4096 B); with main's settle test 881; both 892; those and main's bounce count 908, and main's correction too 877; main's
+// bounce count alone 859; the collision record declared at its use 858, `settled` then at main's place too 859; the record,
+// `settled` and `surface` at main's places 855, with main's settle test 892, that with main's bounce count 908, with main's
+// correction 886, without the unreachable default 892. On main's body: the bounce count stored once 893, the correction as
+// an if/else 867, both 867, the gravity flag tested directly and the update flag declared where it is set 813.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

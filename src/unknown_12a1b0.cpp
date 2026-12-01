@@ -516,6 +516,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // with `inline` on 0x16bc00 as well 161 (281 B); so retail's expansion of the next-datum function is not what keeps
 // 0x11bed0 a call. The walk with each sound through datum_get_inlined 191 (300 B); the `for` with datum_get_inlined 100
 // (194 B). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
+// Advancing before the location query scored 94 with an absolute slot and 152 with a salted
+// datum. Checking each occupied slot or skipping free slots scored 202 each. Both retain
+// the location call at 93 bytes. Skipping gaps at the latch scored 93, scanning a cached
+// or live bitmap word 125 or 107, and walking occupied runs 129. Testing the adjacent slot
+// before scanning past a gap scored 90 with an absolute slot and 173 with a salted datum.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3305,6 +3310,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // explicit valid-offset scope, positive replacement admission, nested crossfade, grouped fade eligibility,
 // missing-end continue and paired timed/ordinary end arms each 597. End-mode-first dispatch 643.
 // Optional definition for both listener bounds 716, selected together with the lookup key 769.
+// Retail reselects the successor table on both edges of the phase walk. Selecting it
+// once at walk entry, after track-mode selection, or on entry to active processing
+// scored 653/661/683. Indexing the selected table at both reads 608. For-loop step
+// with the two indexed reads 597, with one table 653. Guard-scoped alternate with
+// one table or two table selections 680/670. Both moved the first difference to +0x1c.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
