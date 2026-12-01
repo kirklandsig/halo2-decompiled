@@ -1138,6 +1138,18 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // mask lives in memory: 156 (455 B) with the one-expression store, 180 with the in-place OR; the mask is then loaded
 // from its slot at each use (a dword load at the OR) but present keeps EDI and stays the OR's destination, so a
 // memory-resident mask is not what gives retail's operand order either. Body unchanged.
+// M3 lane 8 r257 (reduced-image screen with 0xb58c0/0x196780, both MATCH each run; control 23). Operand-rank view of
+// the change block's OR on a plain present, last sort: the two operands are plain symbols, the saved mask with its own
+// number (4, or 5 with present defined first) and a 16-bit copy of present numbered where the OR statement stands (15,
+// or 14), after the loop's locals; a higher number sorts first and becomes the destination, so the mask would need a
+// number above the copy's although it is read at entry. Every way of reaching present's low word makes that same late
+// copy, and every way of reaching the mask folds back to the entry symbol. Forms, all with a plain present, 63 at 384
+// B each (present takes EDI over the whole function and `or edi, <mask>` is formed in it): present defined first with
+// the store as `old_team_mask | *(word *)&present_teams`; that with present at its usual place; present first with
+// `old_team_mask |= *(word *)&present_teams;` then stored; present as a two-view record (`all` / `low`) defined
+// first, the OR on `low`, one statement or in place; the mask read through a file-local inline getter of the field
+// pointer, with present first or at its usual place; the store inside a file-local inline helper taking (field, mask,
+// teams) or (teams, mask, field). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6357,6 +6369,28 @@ void __stdcall function_d6bc0(long object_index);
 // use); the release as a flag (`release = false` beside the `= 1` store, 0x15aad0 under `if (release)`, no
 // `continue`). Diagnostic (a volatile local, restored at once): the object pointer volatile 218 (911 B) on the
 // field-test form and 276 (918 B) on the 7 form, so the object is an ordinary candidate in retail. Body unchanged.
+// M3 lane 8 r257 (reduced-image screen with and without 0x15c150, the same scores; base 29; flag recipe rebuilt 7 at
+// 869 B, its field-test form 172 at 858 B; the true-default flag spelling 21 / 173). A forced-ranking search on the
+// field-test form: ONE forced decision is a byte MATCH, `entries` ranked below zero in the pass that colours it (8 ->
+// -7 or lower; 8 -> 1 is still 172, and no change of its rank in the earlier passes moves anything). So the flag
+// recipe with the field test is retail's shape and the whole gap is those 8 points. Ledger of that pass, block by
+// block (each use costs 2 x 2 x the block's candidate count, coloured candidates and other candidates' reload points
+// included): the loop-top index read 24 (entries, index, counter, object, the zero and NONE constants), the reset
+// counter's `= 0` arm 16, its `value04 = 1` store 16 (entries, counter and the reload points of the object and the
+// zero constant, whose pieces start at the zero test's join), the zero test 16 (entries, counter, the timer address,
+// zero), the index test 12 (entries, counter, NONE), the tail's index read 12, the 0xd6bc0 argument 8, the 0x15aad0
+// call 28 (entries, counter and five reload points: scenario, the rate, the short counter, a constant piece and the
+// game-time globals pointer, whose pieces end at that call), and -124 over the 37 blocks it only crosses (the
+// schedule switch 8 blocks, the delay call 8, the two modifier switches 15 blocks before they are merged, the
+// countdown 10, the release tests 12, nine edge blocks 26). The timer address has -6 there (+84 over five blocks,
+// -90 over 31). Two fewer candidates in a block that reads `entries`, or four more in blocks it only crosses, is the
+// match. Forms on the field-test form: an entry pointer declared ahead of the zero test for that test and the index
+// test (the delay store on the field) 212 (862 B), the same as a const reference 212; the pointer declared inside
+// the zero test's block for the index test only 172, `(&entries[i])->index` 172 (same code); the two modifier
+// switches as one file-local two-call inline helper taking (delay, modifier) by value, with `break`s or with a
+// return per case, 163 / 163 (862 B: `add eax, eax` for the doubling), taking the delay by pointer or by reference
+// 170 / 170 (873 B, the delay then lives in memory), the pointer helper as a forceinline 172 (same code), the pointer
+// helper with the local index test 121 (884 B). Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {
