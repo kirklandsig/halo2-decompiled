@@ -1131,6 +1131,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // with the existing 0x26be00/0x26be30 walk 441 (the walk alone re-measured 443). Diagnostics (volatile locals, restored
 // at once): the three flags volatile 428 (1628 B); the flags, the next link and the index volatile 443 (1624 B, frame
 // 0xa0): the actor index is still loaded from its stack home, so 0x1e34e0 stays 25 in each.
+// M3 lane 7 r248 (fast screen with 0x1e34e0, 25 each time, 0x263210, 0x264330 and 0x265680, MATCH; control 404): loop values
+// bound by reference: the prop index read through a `long const &` at every use 404; the next link through a `long &`
+// 404; the sample and update flags through `bool &` 404; the update flag alone 404; all four with the sampled-one flag
+// 404 (the same code each: the references fold before allocation).
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
