@@ -1196,6 +1196,16 @@ static inline bool teams_enabled_19e1c0()
 // the pointer 140 (same code); with the score-to-win name 138. The engine through the existing game_engine_get() 69
 // (same code: the engine globals' load stays shared by the side-switch and last arms, where retail loads it in each,
 // in EAX and EDX, which is one scratch-rotation step the later arms need).
+// M3 lane 1 r188 (fast screen with 0x19e0f0, 0x19ea60, 0x19eae0, 0x1608e0 and 0x232d77; control 219, 0x1608e0 679, the
+// other four MATCH throughout). Other ways to pass the name buffer, each changed at the definitions, the declarations
+// and the six calls, all the same code (the address is still copied back from ESI after the four name calls): both
+// fills taking the buffer as a reference to a 0x100-word array 219, only the player fill 219, only the team fill 219;
+// as a pointer to that array (`&text` at the calls) 219; the buffer as the first parameter 219; as an untyped pointer
+// 219. So only the member form (the held lead above) stops the read-back. The last two arms: retail loads the
+// multiplayer globals in each arm where ours loads them once ahead of the token test; the globals' address taken in
+// code (diagnostic) 219; the side-switch arm reading them through a named pointer local 280 at retail's 1443 B (each
+// arm then has its own load, but the first three arms' tails merge another way: 43 rows apart once aligned, against
+// 28). Body unchanged.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
