@@ -3515,6 +3515,15 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // id itself 64-bit 55 (99 B; 0x2c9a58 8). Diagnostic (equal arms, the held form's shape on another test): the two
 // definitions selected by the list's pool pointer 4 at 81 B (retail's head, but the pool is then loaded into ECX ahead
 // of the branch and kept for the iterator's store). All restored.
+// Matching notes (full image): the baseline loop agrees from the guard's branch onward,
+// including its three call targets. An optional-by-value getter scored 7 at 80 B, but
+// introduced an out-of-line call in place of retail's global load. A predicate storing
+// the saved ID reached the retail length (81 B, score 26) by spilling the ID and growing
+// the frame from 16 to 20 B. Neither reproduces the entry; both were reverted.
+// Reduced check: splitting the saved ID into unsigned 16-bit halves and testing
+// either half against 0xffff scored 59/103 B. Keeping the whole-word guard and
+// comparing the candidate's low and high halves separately scored 70/113 B and
+// regressed 0x2c9a58. No half-word representation is assumed in the retained source.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
