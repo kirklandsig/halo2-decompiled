@@ -1413,6 +1413,17 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // the volume pointer 22, between the count store and the volume pointer 13, with the key named for both uses 105; the
 // offset local and a camera pointer local after the volume pointer 22; the offset local between the count store and
 // the volume pointer 13. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with 0x1730a0 and 0x163db0, both MATCH each run; control 105). LEAD (a one-use pointer
+// local, match-only): the camera pointer computed at the top of the admitted block, ahead of the count store, 13 (434 B,
+// first +0x5e): the plane lookup and everything after the call are then retail's; left: the camera product formed at
+// the block top from a first key read (the key is read again for the push after the store), where retail loads only
+// the table there and reads the key once after the store into EDX, and the distance copy in EAX for ECX. Also: the
+// volume pointer and then the camera pointer at the block top 81; the camera pointer started from the table at the
+// block top with the offset added after the volume pointer 22 (the copy folds); the count store as
+// `++collection->volume_count;` 105 and as `+= 1` 105 (same code each); diagnostic, the camera as the key's element of
+// an array of 0x1bc-byte rows 105 (same code). Allocator reading of the 11 form re-measured (11): the key (read twice,
+// one candidate, priority 84) takes ECX as the first free register; the table is a scratch temporary, so retail's
+// table in ECX at the block top needs the table to be a ranked candidate above 84.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

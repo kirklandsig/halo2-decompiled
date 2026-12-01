@@ -957,7 +957,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 void __stdcall function_b9b90(long object_index, bool disable);
 void function_b7360(long object_index);
 bool function_e4680(long arg_159e6d);
@@ -4795,6 +4795,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // image (0xdd360 and 0xe1c40 MATCH in each): `special` as a bool from the comparison 645 (2735 B, frame 0x7c), as a
 // byte 645 (same code), as a bool started false and set under the test 595 (2739 B), the state's name read into a
 // local for both tests with the bool 614 (2746 B), `changed` initialised from the mode test 658 (2681 B). Body unchanged.
+// M3 lane 14 r174 (plain checks with 0xdd360 and 0xe1c40, MATCH throughout; the reduced image with 0x11dbb0, 0x107ed0 and
+// 0x27a100 now reads 601 at 2731 B, not this build's 569). `special` typed bool from the comparison 601 (2718 B): all
+// three byte homes become retail's (changed +0x11, special +0x12, wall +0x13; first difference +0xb0) but the store is
+// a `sete` where retail stores 0 ahead of the first name test and 1 behind a `jne`; that with the mode-2 arm's rate
+// written in the call 601; with the four wall crosses through cross3f 611 (2695 B); the bool started false and set
+// under the test 568 (2726 B, homes back to +0x12); the pitch rows on the field with no heading pointer 583 (2734 B).
+// Jump targets put our extra bytes in small pieces: -2 by +0x28b, +4 by +0x321, +10 by +0x3e4, +4 by +0x7e6, +10 at
+// the end; in the 0x390 block retail reads the current weapon after the 0xe5d50 call as a 16-bit value.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -6146,528 +6154,29 @@ void __stdcall function_e40d0(long arg_159e6d, long *names)
 
 void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/unknown_1eb8a0.cpp */
 
+/* the length of one game tick in seconds */
+PRIVATE inline real biped_tick_length()
+{
+	return g_510c54->rate;
+}
+
+/* sets the up vector square to the facing and the given side; when it
+   vanishes the biped takes the default facing and up */
+PRIVATE inline void biped_set_up_from_side(s_biped *biped, vector3f const *side)
+{
+	cross3f_staged(side, &biped->forward, &biped->up);
+	if (function_30bf0(&biped->up) == 0.0f)
+	{
+		biped->forward = *g_4687a8;
+		biped->up = *g_4687b0;
+	}
+}
+
 /* turns a tumbling biped by its angular velocity over a tick, keeping its
    facing and up square */
-// MiniMax E (11-20): no new form, no lower score (79): the first difference is still at +0x107, inside the inlined rotation helper rotate_direction, whose body lives in src/unknown_1eb8a0.cpp and may neither be edited nor written out by hand here; retail multiplies the axis by the forward x in two of the three cross terms where the helper multiplies the forward by the axis, and axis_rotation.h measures 134.
-// MiniMax A (11-20): no new form, no lower score (79): the first difference is still at +0x107, inside the inlined rotation helper rotate_direction, whose body lives in src/unknown_1eb8a0.cpp and may not be edited here; retail multiplies the axis by the forward x in two of the three cross terms where the helper multiplies the forward by the axis, and the existing axis_rotation.h helper measures 124 for the first rotation and 89 for the second (both worse).
-// score 79 (was 79): Frame 0x24 agrees. The first rotation spills its cosine complement too early and the final cross reloads forward j.
-// MiniMax G (11-20): no new form, no lower score (79): the permuter and the diff both put the first difference at +0x107, inside the
-// inlined rotation helper whose body lives in src/unknown_1eb8a0.cpp and is not this lane's file; the body is seven bytes longer than retail's.
-// MiniMax A (11-18): no new form, no lower score (79): the frame is 0x20 against retail's 0x24 and this build pushes ebx before it masks the character index where retail masks it first; the first rotation spill and the final cross reload still differ.
-// Earlier: The 0x24 frame agrees. The first rotation spills the cosine complement and reads forward x
-// before the axis copy; the final cross has the same memory-operand difference for forward y.
-// MiniMax I (11-16): no new form, no lower score (79): the first difference is at +0x107, inside the inlined rotation helper,
-// whose file this lane may not edit; retail keeps the first product alive in xmm1 across the block where
-// this build spills it to [esp+0x10].
-// MiniMax E (11-15): no new form, no lower score (79): the first difference is still inside the shared rotation helper,
-// whose body lives in src/unknown_1eb8a0.cpp and is not this lane's file, and the operand orders the earlier rounds
-// measured still sit at or above the body, so the body stands.
-// MiniMax I (11-14): no new form, no lower score (79): the first difference is still inside the shared rotation helper, whose own file this lane may not edit, and the operand orders measured in the earlier rounds all sit at or above the body.
-// MiniMax S (11-15): no new form, no lower score (79): the first difference is still inside the shared rotation helper, whose body lives in src/unknown_1eb8a0.cpp and is not this lane's file, and the operand orders the earlier rounds measured still sit at or above the body, so the body stands.
-// MiniMax E (11-16): no new form, no lower score (79): the first rotation and the staged cross product load their operands in another order (retail copies the axis first).
-// MiniMax C (11-17): no new form, no lower score (79, was 79): the frame agrees (0x24) and the first difference is still at +0x107, inside the shared rotation helper (rotate_direction), whose own file this lane may not edit; retail keeps the first product in xmm1 alive across the block where this build spills it to [esp+0x10] and reloads it later, and the body is seven bytes longer than retail's.
-// Earlier: The first expanded rotation spills its cosine complement early, and the final cross reloads forward j.
-// Earlier score 79 (was 79): The first expanded rotation spills its cosine complement early, and the final cross reloads forward j.
-// Earlier: first rotation and staged cross product operands (load-first where retail copies the axis
-// register), 894 against 887 bytes. Round 112 (m3 lane 12) note at the end.
-// MiniMax G (11-13): no new form, no lower score (79): the diff re-read this round finds the same first difference, inside the shared rotation helper whose own file this lane may not edit, and the operand orders listed above still measure at or above the body, so the body stands.
-// MiniMax B (11-13): no new form, no lower score (79): the frame agrees (0x24) and the first difference is at +0x107, where retail sums the cross product's terms in the register before the multiply while this build spills the factor first; the body is seven bytes longer than retail's.
-// MiniMax H (11-12): no new form, no lower score (79): the angle multiplied the other way round measures 79, the sine and the cosine taken the other way round measure 111 and the second rotation taking the up field measures 143, so the body stands.
-// MiniMax G (11-12): no new form, no lower score (79): nothing new this round; the first rotation and the staged cross product
-// operands (load-first where retail copies the axis) still differ.
-// MiniMax G (11-12): no new form, no lower score (79): the first rotation and the staged cross product operands
-// (load-first where retail copies the axis) still differ.
-// MiniMax D (11-11): no new form, no lower score (79); the first difference is still at +0x107, inside the
-// inlined rotation helper, whose body lives in another file and is not this lane's to change, so the bytes
-// from there on cannot be moved from here. What is left in this file is the first rotation's cross terms,
-// which read the forward x before the axis copy where retail copies the axis register first, and the
-// normalization's SIMD numbering; both are the operand-order forms the earlier rounds already measured.
-// MiniMax E (11-11): no new form, no lower score (79); the difference is inside the shared rotation helper
-// rotate_direction, which is defined in src/unknown_1eb8a0.cpp, a file this lane may not edit.
-// MiniMax S (11-10): no new form, no lower score (79); the reduced build of this function is not the
-// full build (in the narrow three-source image it is 483 bytes against retail's 887 and two calls
-// reach what the image leaves out, in the wide image it is 894 bytes), so the fast check cannot be
-// used as the signal here and the body stays as it is: the shared rotation helper's bytes, the
-// normalization SIMD numbering and the first rotation's cross terms still read the forward x
-// load-first where retail multiplies by it in memory.
-// MiniMax B (11-07): 63 (892 bytes), not kept: the first rotation and the normalize call take &biped->forward
-// while the forward local declared above them serves the later uses; with the local in all of them 79 (main),
-// with the field in all of them 154, with the local declared at its first use (the first cross) 77 at 887 bytes.
-// A spelling and declaration point picked by score are kept only with a byte match. Left at 63: the first
-// rotation's dot sum order (ours k, j, i against retail's i, k, j).
-// MiniMax C (11-05): no new form, no lower score: the normalization SIMD numbering and the trigonometric
-// and rotation homes remain.
-// MiniMax A (11-03): no new form, no lower score: the normalization SIMD numbering and the trigonometric
-// and basis homes remain.
-// MiniMax C (11-07): round 53: no new form, no lower score; the shared rotation helper's bytes are the difference.
-// Earlier 79 (was 79): frame 0x24 and the register homes agree, 894 bytes against 887, first +0x107. Left: the first rotation's cross terms read the
-// forward x load-first where retail multiplies by it in memory, and the final cross reads forward y load-first where retail has it
-// in memory (one extra load, the seven bytes). Earlier: 145: frame 0x24 and retail length agreed; first +0x4f was normalization SIMD numbering,
-// followed by rotation/basis carriers and trigonometric homes. Earlier frame 0x30 had cross spills.
-// Earlier, at 184 (from 184): frame 0x24 and entry saves agreed; axis copy/norm order, early normalization loads.
-// Direct rotation output 235; scalar cross terms 246; all shared cross producers 184 (plain);
-// shared normalizer 240 (restored grouping); explicit rotation output 251; weighted producers 265;
-// scaled-first normalization 234; native axis value 288; vector identities 235;
-// opposite cross/subtraction 235 (restored); on shared crosses: norm squares 210,
-// scaled-first 184, shared normalization scale 213, all three 208, sine first 220, complement 209.
-// Round 408: plain component-index normalization, complete vector role identities, both, native CRT
-// axis copy, copy/loop, copy/identities, all three 184/184/184/184/184/184/184; existing complete
-// vector assignment producer 210. First copy/norm scheduling and early SSE carriers remain; all restored.
-// Round 96: retail inverts the near-zero test (constant-first fcompi, `ja` to the zero arm, normalize as
-// the fall-through): `!(0.0001f > fabs)`/`!(fabs < 0.0001f)` give that layout 184/184, `fabs >= 0.0001f`
-// 204. Every reassociated sum runs in reverse of retail (function-global order): the length written i, j, k
-// gives retail's k, j, i x87 order 181 (j, k, i 187); the rotate helper's dot reversed 210 (214 alone);
-// sqrtf/fabsf/cosf+sinf 185/185/184, with the i, j, k length 182 (sqrtf) and 180 (cosf+sinf, 887 bytes).
-// Logic walk (2026-10-31), no behaviour difference: against retail 0xe3910-0xe3c86 the offsets (forward 0x70,
-// up 0x7c, angular velocity 0x94, game_time_globals rate +4), the constants (1.0, 1e-4, 0.0 at 0x45dbc0/dc/d8),
-// the near-zero test (0xe3986 `ja` to speed = 0 with the axis left unnormalized, 0xe39b6), cos/sin/(1 - cos)
-// homes, both Rodrigues rotations (0xe3a00-0xe3abe forward; 0xe3ade-0xe3bb2 up, signs and terms), the two
-// 0x30bf0 calls (eax = forward at 0xe3ac3, eax = up at 0xe3c44), up = forward x (up x forward) at
-// 0xe3bb6-0xe3c3f and the reset of both vectors only when the length == 0.0 (0xe3c49-0xe3c7e) all agree. Dot sum
-// order is i,k,j (forward) then k,j,i (up) in retail; any of i,k,j / k,i,j / k,j,i gives the same 184 and
-// i,j,k / j,i,k / j,k,i the same 220, also with a separate helper copy for the up rotation.
-// Round 48, kept: the existing normalize3d (include/normalize3d.h) in place of its body written out by hand gives
-// retail's k, j, i squares, constant-first compare and scaled-first layout (184 -> 176), with the one-use speed local
-// folded into the angle 171 at retail's 887 bytes (plain). Tried: speed declared before the angle 176; angle, cosine
-// and sine initialised at their declarations 171 (same code); in the rotate helper the cross computed before the dot
-// 180 (frame 0x24 as retail, carriers move), scalar cross terms 194, dot written k, j, i or i, j, k 171. Compile-only:
-// all 720 orders of the six locals keep frame 0x30.
-// Round 39 (fast): retail's rotation is v * cos + axis * dot(1 - cos) - (v x axis) * sin with the cross terms as
-// scalars (no cross vector in its 0x24 frame) and keeps the rotated up in registers for the two crosses. In the
-// helper: 0x146320's rotate shape (projection written k, j, i, cross j/k locals, cross i inline) 162 (frame 0x24, the
-// first rotation nearly retail's; aligned 163 -> 157; not kept: cross3f's body as scalars); 0x170d70's shape (cross i
-// local first, projection, cross j/k) 211 (919 bytes), projection first 211; cross3f(v, axis) subtracted 171 (same
-// code), computed before the dot 180 (frame 0x24), dot-first products 171. In the body: up and side declared at the
-// copy 171; up copied before the first rotation 229 (874 bytes). Lead: the rotate helper with scalar cross terms
-// is shared by 0x146320, 0x170d70 and 0x50650's files (each has its own copy, all held this round); one shared
-// header helper would let this body use it.
-// Round 289: staged rotation/side/up cross subsets 1/2/4/3/5/6/7 give 171/171/180/171/180/180/180;
-// all staged plus a native input snapshot 215. Original helper/body restored; frame and SIMD carriers remain.
-// Round 312: indexed rotation publication 179; complete dot products 167 (four-point lead, restored);
-// both 145 plain, retained; indexed axis/cosine/both weighted vectors 150/207/198;
-// indexed parallel component terms 145; cross-first named-dot indexed form 175.
-// Existing twice-used helper only; original arithmetic association and in-place input safety preserved.
-// Round 315: Complete sine-weighted cross on the retained indexed-dot graph, with no/cosine/axis/both
-// weighted companions 149/206/175/210; complete vector-sum publication with input/output
-// and native sum receivers 238/219/222/220. Original helper/body restored; normalization SIMD
-// ranks, trigonometric homes and rotation/basis carriers remain.
-// M306: Native scalar component accumulation at four prefix/publication boundaries, with all factors first/last: 173/173/170/170/173/173/170/170. All restored.
-// M306: Existing rotation helper force-inline on the original retained expression 145; restored.
-// Round 361: Existing rotation input/result by value, crossed with native axis
-// value, staged cross and shared dot: 329/402/329/412/318/490/319/463. Original
-// in-place helper and full body restored; normalization SIMD ranks and trig/rotation
-// homes remain. Alternate dot grouping was exact-only and is restored.
-// Round 470: Repeated forward-field receiver at first rotation/before normalization,
-// each with no/forward/up/both fallback vector setters: 191/186/185/193/220/221/220/228. All restored;
-// normalization SIMD ranks and trig/rotation/basis homes remain.
-// Round 325: Actual sine/cosine/axis const-reference formals in the twice-used rotation,
-// nonempty subsets then all with vector reference: 145/145/145/145/145/145/145/145. Original helper and body
-// restored; normalization SIMD numbering and coefficient/rotation homes remain.
-// P268: Native angle/sine/cosine lexical home subsets 1/2/4/3/5/6/7, then all with
-// complete private projection/cross scalar identities: 145 each. Original helper/body restored;
-// normalized-axis SIMD ranks, trigonometric homes and rotation/basis carriers remain.
-// N321: Complete in-place vector accumulation through existing scale/add producers, with
-// no/cosine/projection/sine/pair/all workspaces, all regress and grow the body. Original private
-// helper and target body restored; normalized-axis SIMD and trig/rotation homes remain. Scores
-// 183/197/263/200/217/201/285/218.
-// Original executable source restored.
-// Round 371: Rounded sine/cosine wider storage and named cosine-complement,
-// subsets 1/2/4/3/5/6/7: 182/231/175/276/192/240/286; all with angle
-// producer declaration 286. Original real coefficients, helper and body restored.
-// Round 373: Native int/unsigned-int/dword/short/word/char/byte publication ordinals
-// and plain output cursor: 145/145/145/145/145/145/145/175. Original loop/helper/body restored; normalized
-// axis SIMD ranks and coefficient/rotation homes remain.
-// N327: Complete native up-field rotation/reconstruction ownership, ordinary/staged side/up cross subsets
-// and producer/entry side declarations: 170/170/171/171/170/170/171/171 at 887 bytes. All shrink the
-// frame to 0x18 versus retail 0x24 and regress. Original native up snapshot, rotation helper and whole
-// body restored; normalization SIMD/trig/rotation homes remain.
-// Lane 1 round 62: retail's rotation written as dot (1 - cos), scalar cross j and k locals before the in-place rows,
-// cross i inside its row, against this body's aligned 102 mnemonics / 166 full: dot written i, k, j 162 (33/152, first
-// difference +0xc6: the normalization colours become retail's), through dot3f 159 (59/86, 899 bytes), named projection
-// and dot locals 166 (46/110), rows cosine-first 162; dot orders ijk/jik/jki 177 (34/100), ikj/kij/kji 162, axis-first
-// 177/162; three named projections k, i, j 170, k, j, i 170, i, j, k 168; one named projection and cross k ahead 184.
-// Lead: retail's first rotation evaluates v.k * axis.k and v.j * axis.i ahead of the cosine; none of these gives it.
-// All raise the positional score, so this body stays.
-// J244: Existing staged rotation/side/up crosses on retained indexed publication,
-// seven subsets then all with shared dot: 175/145/143/174/175/143/175/143.
-// NOT kept: two-point lead below threshold; rotation-stage extents 879/887.
-// Original helper/body and arithmetic restored; normalization SIMD and trig/basis homes remain.
-// Y551: Actual axis assignment/component initializer/shared setter/library copy
-// on the indexed-dot graph 145/224/211/145; with a separate magnitude result
-// 137/224/228/137. NOT kept: 137 uses a one-use call-result local without a
-// match. Original body/helper restored; normalization SIMD and coefficient homes remain.
-// M342: Existing in-place rotation returns its output pointer, ignored/forward/up/both
-// consumer handoffs with ordinary/forced inline: 145/145/145/145/145/145/145/145. NOT kept: no exact
-// output-handoff graph. Original helper and complete body restored; normalization SIMD/trig homes remain.
-// AC508: Reversed rotation cross with sine subtraction on retained indexed-dot graph,
-// ordinary/staged producers, shared dot, cross-first capture and complete parallel parts:
-// 179/156/182/158/168/168/178/179. NOT kept: no exact sign/scheduling match; original helper/body
-// restored. Normalization SIMD ranks and trigonometric/basis homes remain.
-// Y559: Full unrounded CRT cosine/sine/both double results, original then
-// producer declarations; float trig pair with original/producer declarations:
-// 223/182/276/223/182/276/191/191. NOT kept: no byte match; normalization SIMD,
-// native cosine/sine and rotation/basis homes remain.
-// M342: Existing in-place rotation returns its output pointer, ignored/forward/up/both
-// consumer handoffs with ordinary/forced inline: 145/145/145/145/145/145/145/145. NOT kept: no exact
-// output-handoff graph. Original helper and complete body restored; normalization SIMD/trig homes remain.
-// F359: Complete projection reductions in four source phases, original/early cross capture:
-// 181/175/188/169/190/179/192/177. NOT kept: no exact projection-phase repair.
-// Original complete body and helpers restored.
-// P320: Complete projection declaration orders ikj/jik/jki/kij/kji 145 each;
-// P320: immutable ijk/kij and early dot storage on the indexed graph 145/145/145.
-// P320: NOT kept: no exact producer/home repair. Original helper and complete body
-// P320: restored; normalization SIMD ranks, trig homes and rotation/basis carriers remain.
-// M362: Existing rotation owns cosine/sine/both from real then double angle formals,
-// 227/200/227/237/190/236; both float trig producers in that graph 228/235.
-// NOT kept: native once-computed coefficients and frame are lost; no exact match.
-// Original helper contract, coefficient lifetimes and complete body restored.
-// M364: Complete parallel projection scalar input captures, axis/vector/both in both
-// declaration priorities, mutable then const: 175/190/177/177/175/190/177/177. NOT kept: one-
-// use captures do not match; normalization SIMD ranks and trig/basis homes remain.
-// M372: Row-local cosine/projection/cross product parts inside the existing
-// publication loop, seven subsets then complete immutable parts:
-// 179/176/196/154/181/170/190/190. NOT kept: all regress; original twice-used helper
-// and body restored; normalization SIMD and trigonometric/basis homes remain.
-// Round 588: Angle/rotation/basis last-use scopes, seven subsets, then all with double angle:
-// 145/145/145/145/145/145/145/151. NOT kept: no exact scope/domain repair; original
-// complete body restored. Normalization SIMD ranks and coefficient/basis homes remain.
-// F386: Existing vector/axis projection component-array observations, three subsets
-// ordinary/forced inline, then complete readonly projections ordinary/forced: 145 each.
-// NOT kept: no gain; original helper/body restored, normalization SIMD/trig homes remain.
-// P340: Tick-rate scalar ownership at the normalization product, mutable/immutable real rate and
-// magnitude carriers at two producer boundaries: 210/210/210/210/157/157/157/157. NOT kept: unmatched
-// one-use carrier graph; original product, coefficients, helper and complete body restored. Native 0x24
-// frame, normalization SIMD and trig/basis homes remain.
-// J256: Twice-used cosine complement at cosine/sine boundaries, mutable/immutable and ordinary/forced rotation:
-// 163/163/163/163/163/163/163/163. NOT kept: all eight common-factor forms regress from 145 to 163; the added inline formal and hoisted factor miss required byte equality
-// Original executable source restored; native frame and allocation gaps remain.
-// Round 214 (m3 lane 3), kept: the existing rotate_direction in place of the private indexed helper, side = forward x up through
-// cross3f and up = side x forward through cross3f_staged (retail's signs and its k, j, i products with i, j, k stores), a named
-// `forward` at every use: 145 -> 79. Steps (masked aligned counts in brackets, base 61): shared scalar helper with the staged cross 154 [19]
-// at 879 bytes, with `forward` on the rotation and the normalize only 72 [17] at 887, at every use 79 [13] at 894. NOT kept: the first rotation
-// on the field and `forward` for the rest 63 [11] at 892, for the crosses only 60 [15] at 887 (a mix of the field and the pointer).
-// Tried on the helper: its dot and cross statements in every order 74+; accumulated dot in six orders 60+ [10 at best]; named dot terms 74+;
-// separate read paths for dot, cross and rows 60+. On the body: an up field pointer before or after the first rotation, seven use patterns,
-// 172+/72+; the pointer at the top of the body 130 [20]; a copy-taking rotation helper 139+; both crosses plain 203 [39], with a local
-// result or into the up copy 242 [50]; side through scalars 143 [28]. Diagnostics, not kept: identity pointer chains in the body and helper:
-// one dead up pointer plus one helper alias has all after the first call exact (57 at 887) with the first rotation 13 off; two dead pointers
-// have the first rotation 3 off and the rest 12 off; chains saturate at four. The operand state of the two blocks has to change separately.
-// Round 70 (m3 lane 14, fast with 0x1ecf50/0x1e5bb0/0x30bf0; 0x1ecf50 must be listed, alone the reduced image gives 621):
-// in the shared rotate helper, the v.i products of cross j and k written axis-first, one or both, 79/79/79 (same code:
-// product operands are canonical; 0x1ecf50 unchanged); the trig values inline in both rotate calls, no sine/cosine
-// locals 250 (929 bytes); cosine declared before sine 79; side through cross3f_staged and up through cross3f 100; up
-// and side declared at their first use 79.
-// Lane 1 round 79 (fast, same companions): `angle = rate * normalize3d(&axis)` 79; sine before cosine 111; axis declared,
-// assigned before the normalize 79; angle/cosine/sine declared at their assignments 79; one up field pointer for the
-// staged cross, the length test and the reset 225 (913 bytes). A CL-only copy with rotate_direction's body pasted in
-// reproduces our listing; 150 random mixes of local declaration orders, forward-pointer placement, trig order, axis
-// assignment, up at its copy and rate-first never went below the base: the operand sides sit in the shared helper.
-// P363: On the shared-rotation/native-prefix graph, up snapshot through memcpy/memmove/setter
-// 79/145/215; both fallback copies through memcpy/memmove/setters 79/73/94;
-// final nonzero-length return 79; both input snapshots through memcpy 79.
-// NOT kept: memmove fallback gains only six; transfer/allocation forms miss equality.
-// Original complete body restored; first rotation i operands and final cross j reload remain.
-// P374: Independent angular memmove/setter/aggregate/memcpy producers on the shared rotation graph,
-// then complete rotation scopes: 204/239/217/79/146/212/225/130. NOT kept: no exact input/lifetime repair;
-// original complete body restored, native frame and first rotation operand gap preserved.
-// P376: Shared-rotation forward value owning rotation/rotation+normalization, aggregate/setter/memcpy/memmove:
-// 246/207/246/245/250/250/250/245. NOT kept: regressions, no native operand/home equality.
-// Original full body restored; first rotation and final-cross memory operands remain.
-// P378: Reconstructed-up output in consumed up/side workspaces, aggregate/setter/memcpy/memmove
-// publication before the field normalizer: 252/154/252/273/255/130/255/273. NOT kept: no exact
-// output-home repair; all extents grow beyond native. Original complete shared-rotation body restored.
-// P381: Complete final normalized/degenerate outcomes in bool/byte/int/long,
-// positive then complementary: 79/79/79/79/79/79/79/79. NOT kept: no native
-// first-rotation/final-cross operand repair; original direct final test and whole body restored.
-// P385: Complete forward/biped member references and readonly pointer identities,
-// then readonly input reference/pointer across both snapshots: 79/79/79/79/79/79/153/153.
-// NOT kept: no exact first-rotation/final-cross operand repair; all aliases restored.
-// T73: Consumed rotated-up/rotation-axis side-cross outputs, ordinary/staged final crosses,
-// then complete final-up publication through either consumed workspace:
-// 92/201/144/79/186/200/254/285. NOT kept: tie/regressions; native first-rotation and final-cross
-// memory operands remain. Original shared rotation, independent outputs and full body restored.
-// P395: Float cosine/sine APIs on the shared-rotation graph 93/93/158; separate
-// normalization result alone/with cosine/with sine/with both 153/158/158/159;
-// both float APIs with forced caller inline declaration 158. NOT kept: all regress;
-// original coefficient producers, rotation declaration and complete body restored.
-// M3 lane 4 r176 (fast with 0x1ecf50/0x30bf0; base 79 at 894). What is left is operand order only: retail copies the axis
-// register and multiplies by forward->i in the first rotation's cross j and k rows, and by forward->j in the staged cross's
-// k and i rows (`movaps reg, reg; mulss reg, [esi + n]`, 7 bytes shorter in all), where ours loads the field first. The
-// first rotation through a private copy of the helper with its cross through cross3f into a local 167 (901 bytes, every
-// product memory-first). Mixes of the field and the pointer, not kept (match-only): the field for the first rotation and
-// the staged cross 60 (887 bytes: the first rotation's cross rows are then retail's, but its dot adds k, j, i with j read
-// early where retail adds i, k, j with k read early, and the staged cross has the copied form on forward->k), that with the
-// reset on the field 60, with the normalize and the reset too 60; the staged cross alone 83 (887), with the reset 83, with
-// the normalize 83; the first cross alone 79 (same code); the normalize alone 79 (same code); the first rotation and the
-// first cross 84 (876), plus the staged cross 89 (874), plus the normalize instead 84 (876); the first rotation and the
-// normalize 63 (892). All restored.
-// M3 lane 5 r167 (fast with 0x1ecf50/0x30bf0; base 79 at 894, masked aligned 13): the angle as `angle =
-// normalize3d(&axis); angle *= g_510c54->rate;` 79 (same code); a named `speed` for the length 153 (877 bytes, the listed
-// speed local re-measured); a const pointer to the angular velocity for the axis copy 208 (880 bytes); that with the forward
-// pointer declared first 178 (897 bytes); a const pointer to the old up for its copy 79 (same code); a pointer to the new up
-// for the length test and the reset 79 (same code); re-measured: one up pointer for the copy, the staged cross, the test and
-// the reset 225 (913 bytes). The
-// lever left is the per-site operand state inside rotate_direction (src/unknown_1eb8a0.cpp), which was on this
-// round's Avoid list, so no helper-side form was tried. All restored.
-// M3 lane 13 r74 (fast with 0x1ecf50/0x30bf0): `angle = normalize3d(&axis); angle *= rate;` 79 (same code); the final
-// test as `!function_30bf0(&biped->up)` 79 (same code); the axis copied componentwise 217 (912 bytes); `forward`
-// through a second biped lookup 79 (same code); the up copy through a second lookup 246 (909 bytes: redone after the
-// first rotation's stores).
-// M3 lane 12 r112 (fast with 0x1ecf50/0x30bf0; masked aligned 13): the forward pointer declared and set right after the biped,
-// ahead of the axis copy, 130 (first difference +0x5a). No other untried body form: the 13 masked lines are the operand form
-// of the forward.i products in the first rotation's cross j and k (retail `movaps reg, axis; mulss reg, [esi]`, ours `movss
-// reg, [esi]; mulss reg, axis`) and of the forward.j products in the staged cross, plus where the (1 - cos) spill is
-// scheduled. They come from inside rotate_direction (src/unknown_1eb8a0.cpp, on this round's Avoid list) and the shared
-// cross3f_staged (include/vector_products.h, used by matched functions), so no helper-side form was tried.
-// M3 lane 12 r115 (fast with 0x1ecf50/0x30bf0), helper side: rotate_direction as 0x2551f0's helper (a named vector_k, the
-// projection in one expression) 134 (895 bytes, 0x1ecf50 lost); as 0x1055b0's spelling (`(1 - cos) * dot3f`, rows
-// axis-first) 144 (905, 0x1ecf50 lost); its dot as dot3f(axis, vector) 79 (same code); with named axis_i/j/k 130 (904,
-// 0x1ecf50 lost; close to M364's captures). Body: a snapshot of forward taken after the normalize and read by the side
-// cross 162 (913), by the final cross 164 (913). Re-measured: up and side declared at their first use (Round 70) with the
-// side through cross3f_staged 79 (same code); the final cross into the up copy, then stored (P378) 252 (937). Compile-only screens (the helper pasted into a copy of this file reproduces this listing): 48 dot/cross statement
-// orders, 250 helper spellings (operand orders, the dot in each order, row term orders, indexed access) and named
-// components in every order never beat this body; 300 caller mixes of the field and the pointer per use, declaration
-// points and an up pointer beat it only with the field in the first rotation (the 63 mix above). A copy of forward read by
-// the side cross gives retail's final-cross operand sides, so retail's final cross reads forward apart from the side cross.
-// M3 lane 13 r85 (fast with 0x1ecf50/0x30bf0, both stay matched): the forward field read at every use, no pointer local, with
-// the present helpers 154 (879 bytes); the pointer declared at the top, among the locals or after them and assigned where it
-// is now 79/79/79 (same code); a `vector3f *const` pointer 79 (same code). Re-measured: axis declared, then assigned before
-// the normalize 79; sine before cosine 111. The five matched functions that inline the same rotation (0x1055b0, 0x177d10,
-// 0x23d260, 0x2551f0, 0x29c860) each spell it privately, so none gives a shared helper form to copy.
-// P438: Existing fallback coordinate ranges through native/forward/backward library
-// copies, excluding native/native: 65/77/69/74/80/77/68/79. NOT kept: the 65/69/68
-// leads add out-of-line copy calls absent in retail; other gains miss the gate.
-// Original complete body and include set restored; first rotation/cross operands remain.
-// MiniMax A (11-13): no new form, no lower score (79): the frame agrees (0x24) and the first difference is at +0x107; the body is
-// seven bytes longer than retail's.
-// M3 lane 5 r179 (fast with 0x1ecf50/0x30bf0/0xe3c90): the axis local renamed (name order as a lever on the cross
-// products' operand order) 79 (same code). No further trial: the caller-side forms are exhausted (lane 12 r112/r115,
-// lane 1 r79, lane 13 r85) and rotate_direction's file was on this round's Avoid list again. Body unchanged.
-// P475: Original axis/up snapshot ranges through native/forward/backward transfers,
-// excluding native/native: 204/204/218/248/248/218/248/248. NOT kept: no exact
-// first-rotation/final-cross operand repair; original snapshots and full body restored.
-// MiniMax H (11-14): no new form, no lower score (79): the frame agrees (0x24) and the first difference is still at +0x107, inside the shared rotation helper, whose own file is not this lane's.
-// M3 lane 3 r245 (fast with 0x1ecf50/0x30bf0): dead-local phase scan (diagnostic, n unused locals after `axis`, n = 0..10):
-// 79/153/77/85/136/136/136/130/130/153/85. Per block: the first rotation's products are retail's at n = 2 (887 bytes, its dot then
-// summed in the other order), the second rotation's at n = 0 and 3, and the two crosses differ at every n, so no symbol count
-// alone reaches the bar. Forms: the normalize length named 153 (the n = 1 code); length and rate named 162 (857 B); `side`
-// scoped around the crosses 79 (same code); rotate_direction's dot folded into its projection 144 (905 B; matched 0x1ecf50
-// lost); the crosses as left = up x forward then up = forward x left (cross3f, cross3f_staged) 91, both through cross3f 203.
-// P531: Complete two-vector rotation over a real pointer table, counted/while/body-step/
-// pointer-cursor traversals, up captured before traversal then at its original phase:
-// 338/338/338/354/335/335/335/325. NOT kept: every form regresses and loses native frame/
-// extent; original two calls, scalar/vector storage and complete body restored.
-// MiniMax C (11-15): no new form, no lower score (79): retail keeps the first product in xmm1 alive across the
-// block and computes the next value into xmm2, where this build spills xmm1 to [esp+0x10] and reloads it later;
-// the reduced check has to list 0x1ecf50 and 0x30bf0 as well, or it reports 621 against the 79.
-// P586: Immutable actual angle/cosine/sine producer subsets 1/2/4/3/5/6/7, then
-// complete producers with immutable biped receiver: 79/79/79/79/79/79/79/79.
-// NOT kept: first-rotation spill/operand and final-cross reload gaps remain; original body restored.
-// MiniMax R (11-17): no new form, no lower score (79): the frame is 0x20 against retail's 0x24, and this build pushes ebx before it masks the character index where retail masks it first.
-// Existing vector-axis rotation at forward/up/both 143/143/144; existing scalar-axis
-// rotation 229/229/229; vector forward and scalar up 231, reverse 229. NOT kept:
-// the vector-axis forms add eleven or twelve bytes, and the scalar-axis forms
-// also disturb the normalized-axis setup. The first rotation spill still differs.
-// Component construction for axis/up/fallback 217/216/162. Axis and up 230.
-// Axis with fallback 300. Up with fallback 297. All component constructions 310.
-// Both fallback value records before publication 99.
-// NOT kept: every form regresses and no rotation operand is recovered.
-// Round 418: Default forward/up/both through memcpy 79/79/79, through the shared vector setter 87/83/94, both
-// full copies with a nonzero-length return 79/94. The first rotation and final cross stay unchanged.
-// Round 190 (m3 lane 8, fast with 0x1ecf50/0x30bf0/0xe3c90): both crosses through cross3f_staged 79 (same code); the side
-// cross staged and the final cross through cross3f 100; a pointer to the up field for the final cross and its normalize
-// 225 (913 B); the side cross on the forward field with the pointer elsewhere 79 (same code); the final cross on the
-// forward field with the pointer elsewhere 83 at 887 B (retail's length; the extra 7 bytes are the final cross's
-// load-first products, retail copies the side component and multiplies by forward in memory).
-// Final cross and normalization in up storage, staged/ordinary 264/297; staged in
-// consumed side 267; new up storage staged/ordinary 264/297. Up workspace with
-// success-arm, shared or early publication 264/264/264. NOT kept: all grow
-// and regress, the original field normalizer and rotation schedule stay.
-// Scalar workspace names in angle/sine/cosine, cosine/angle/sine, cosine/sine/angle,
-// sine/angle/cosine and sine/cosine/angle order: 79 each. Axis/rotated-up/side,
-// side/axis/rotated-up and rotated-up/axis/side names: 79 each. NOT kept: all ties.
-// The first cosine-complement spill and the final cross memory operands stay in place.
-// Rotated-up/side/axis lexical order: 79.
-// Biped and forward pointer lexical ranks: biped before angle or after sine 79/79, forward before
-// biped or after sine 79/79, both before cosine or after sine 79/79, and mixed early/late ranks 79/79.
-// NOT kept: all tie. The first rotation spill and the final cross memory operands stay in place.
-// Alternate inline/outlined axis normalization 208/239; inline normalization of both published vectors 445.
-// Immutable normalized axis by copy/component initialization 258/225; typed header reference 153;
-// common header accessor 79; absolute-index word 123. NOT kept: the accessor ties, and the index word
-// reaches 887 bytes with a different frame and a sibling regression. The complement spill and final cross remain.
-// Cosine at forward 201, cosine at up 248, cosine at both 248, sine at forward 175, sine at up 152, sine at both
-// 155, both trig arguments at forward 231, both trig arguments at both 250. NOT kept: Every call-site trigonometric
-// form grows the body and moves the first difference earlier. The lowest of these trials is 152 at 898 bytes.
-// Common object getter 79; copy up before forward normalization 176; both
-// rotations before forward normalization 270; up rotation first 273. Reversed
-// side and final crosses with ordinary/staged final output 98/91. Both rotations
-// before normalization with staged side 270; initialize the up copy before
-// normalization 176. The first complement spill and final forward load remain.
-// M3 lane 13 r130 (fast with 0x1ecf50/0x30bf0, both matched throughout; control 79). Two diagnostic grids, the cross of
-// the two axes earlier rounds scanned one at a time: n = 0..7 dead initialised locals after `axis` x the forward vector
-// spelled as the pointer or as `&biped->forward` at four sites (the first rotation, its normalize, the side cross, the
-// staged cross), 128 states each. With the present rotate_direction no state matches: best 60 at 887 bytes in four
-// states (n = 0 with the field at the first rotation and the staged cross, with or without the normalize; n = 2 with
-// the field at both crosses, with or without the normalize), then 63 (n = 0, the field at the first rotation, with or
-// without the normalize, 892 bytes), 68 (n = 2, the field at the side cross, 890 bytes), 72 (n = 0, the field at both
-// crosses), 77 (n = 2, the pointer everywhere). In the n = 2 state with the field at both crosses the second rotation
-// and the first rotation's cross rows are retail's, and what is left is the first rotation's dot (summed k, j, i with j
-// read early; retail i, k, j with k read early) and the two crosses' operand sides: the dot's term order and the cross
-// rows trade places between states, so no symbol count combined with the pointer/field choice reaches retail. With the
-// header's function_x84d9e8 (axis_rotation.h) for both rotations no state matches either: best 126 (n = 0 with the
-// field at both crosses, 887 bytes; n = 3 with the field at the staged cross, 888 bytes), 134 at n = 0 with the pointer
-// everywhere. Body unchanged. The lever left is the rotation helper's own text (its dot spelling and row order); its
-// file was held by another lane again this round.
-// M3 lane 1 r138 (fast with 0x1ecf50/0x30bf0/0xe3c90, all matched; control 79): the rotation helper's declaration here marked
-// `__forceinline` 79 (same code); both crosses written out component by component (side, then the up field directly) 226
-// (903 B); side through cross3f and the final cross written out into i, j, k locals then stored 240 (915 B); up and side
-// declared in a block opened after the forward normalize 79 (same code); the forward pointer set between the angle and
-// the trig calls 85 (first difference +0xc6). All restored.
-// M3 lane 1 r142 (fast with 0x1ecf50/0x30bf0/0xe3c90, all matched; control 79, aligned 37, 20 with registers masked): the
-// up vector rotated through a by-value inline that returns the rotated vector 211 (952 B); the up copy and its rotation
-// in one inline (copy, then rotate the copy) 153 (901 B); the forward rotated through that by-value inline and stored
-// back 246 (940 B); the trig values as `real const` locals declared at their computation 79 (same code); a pointer to
-// the up field for the copy, the final cross, its normalize and the fallback 242 (910 B). The 20 masked lines are still
-// the product sides in the first rotation's cross (retail copies the axis component and multiplies by the forward
-// component in memory) and in the staged cross; the rotation helper's file was on the Avoid list again.
-// Forward snapshot after up rotation for the side, up or both crosses 126/116/110.
-// After forward normalization for both crosses 147. Staged side cross with the
-// after-rotation or after-normalization snapshot 126/162. Both crosses with the
-// after-rotation snapshot through the setter or memcpy 113/110. The first rotation's
-// cosine-complement spill remains. The setter also shortens the body past retail's length.
-// Length local 79, direct forward field with success exit 154, length bound in
-// the exit test 79, const forward with success exit 79, both crosses staged
-// with success exit 79, ordinary crosses 203, staged crosses with direct
-// forward 154, trig construction with success exit 79. The first rotation
-// still spills the complement before its dot sum finishes.
-// M3 lane 5 r231 (fast with 0x1ecf50/0x30bf0; the rotation helper's file was open this round): rotate_direction's text,
-// screened against its five users (this 79, 0x1ecf50 matched, 0xd0080 58, 0x1e5bb0 114, 0x26d570 26): cross_j's second
-// product axis first, cross_k's first product axis first, both, the dot as dot3f(axis, vector), `(1.0f - cosine) * dot`
-// 79 each, every user unchanged (same code); the dot not named 144 (0x1ecf50 91, 0xd0080 36, 0x1e5bb0 94 at 1382 B,
-// 0x26d570 77); the cross locals declared k, j, i 89 (0x1ecf50 51); the cosine complement named 79 (0x1ecf50 14). The
-// helper's named-local count moves every user, its written operand orders none. Body unchanged.
-// Generic object forward getter as pointer, named receiver with pointer, direct member and
-// member reference 79/153/89/79. With an ordinary final cross 203/197/83/203.
-// NOT kept: the ties leave the early complement spill and the final memory operand unchanged.
-// Alternate shared rotation for forward, up, or both with a uniform forward
-// reference 124/89/134 or direct member access 136/160/140. Alternate forward
-// or up rotation with a staged side cross 124/89. NOT kept: the altered
-// rotation loads regressed. The original complement spill and final cross remain.
-// Rotation axis name, rotated-up and side names, or all three 79 each. Angle limited to the
-// trig producers, with or without the workspace names, 79 each. Rotation scope ending at the
-// up rotation, with workspace names or a nested angle scope, 79 each. The first complement
-// spill and the final forward-j reload remain.
-// M3 lane 14 r145 (control 79; screened on a one-object link of this file with the rotation helper's and the normalize's code linked in,
-// 0 rows off the full build, and a reader that scores each product's operand sides and each sum's order against retail). By operand
-// role this body is exactly four products from retail: forward.i * axis.k and forward.i * axis.j in the first rotation (retail axis
-// first) and the two forward.j products of the final cross (retail side first). HELD lead (build/r145/held-e3910-shared-helper.patch;
-// it needs the rotation helper's file, held by another lane this round): the rotation with separate input and result vectors (vector,
-// axis, sine, cosine, result), called with the same vector for both, and the forward field at every use (no pointer local): 12 at 887 B
-// (fast and H2M_FAST, first difference +0xc6); the second rotation and both crosses are then retail's, left are the first rotation's
-// dot, summed (k + j) + i for retail's (i + k) + j, and its j store ahead of the k row. As the shared helper's signature it costs matched
-// 0x1ecf50 (102) and moves 0x1e5bb0 114 -> 150 at retail's 1382 B (0xd0080 58 and 0x26d570 26 unchanged); copy-free input/result calls
-// in those two 207 / 220. As a second private copy in this file it is a twin of the shared helper, so not kept. Screen grids (aligned
-// rows, control 37): dead initialised locals at 12 positions x 1..8: only those ahead of the forward pointer's declaration move the
-// first rotation (1: 56; 2: 49, its products then retail's and its dot (k + j) + i; 3: 42; 4..6: 100; 7, 8: 95; over 0..71 the sum order
-// has period 8 and the products are retail's at 2, 34, 42 and 66, never both), those after it 37 (1..3) or 95 (4..8); ahead 0..16 x after
-// 0..8 37 at best. The field at every use x 0..11: 35 at best. Shared or header rotation for each call x the pointer introduced at six
-// places x crosses plain or staged x 0..7 (768 states): 21 at best (the listed 60 mix). Reference or pointer bindings of forward, the axis
-// and the new up x 0..7 (288): 35. Diagnostic copies of the helper (screen only): its dot in six term orders x three projection forms x
-// 0..7 (288) 37 (the order is canonical at every phase); named copies of the vector's components per use group (1000) 37; extra locals
-// inside either rotation instance x 0..7 (432) 35 (the final cross never takes retail's sides without the result parameter). On the
-// input/result form: parameter orders x which reads go through the result x 0..7 (472) 8 (the lead, 12 in the fast check); dot,
-// complement and cross spellings x statement order x 0..7 (640) 8, a vector-local or in-row cross 142+; the helper returning its result
-// pointer, consumed by the normalize or the side cross (288) 8; input and result spelled as the field or a pointer local in each
-// combination x 0..7 (232) 15.
-// M3 lane 4 r252 (H2M_FAST with 0x1ecf50 MATCH; control 79; the rotation helper's file was held by another lane, so
-// body-only forms): the forward field at every use, no pointer local, 154 (879 B); the sine taken before the cosine
-// 111; the angle as rate * length 79 and declared at its assignment 79 (same code each); the forward pointer declared
-// first, ahead of the axis copy, 130; the final test written `0.0f == length` 79 (893 B). Body unchanged.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): both rotate_direction calls through include/axis_rotation.h's helper 134 (895 B). Restored.
-// M3 lane 4 r254 (H2M_FAST with 0x1ecf50 MATCH; control 79; the rotation helper's file was on the avoid list again, so
-// body-only forms): `up` declared at its copy 79 and `side` declared ahead of `up` 79 (same code); the side cross
-// reading `&biped->forward` 79, the first normalize reading it 79; the staged cross reading it (a field/pointer mix,
-// match-only) 83 at 887 B, retail's length. Body unchanged.
-// M3 lane 7 r222 (H2M_FAST with 0x1ecf50, 0x30bf0 and 0xe3c90 MATCH, 0xd0080 58, 0x1e5bb0 111, 0x26d570 26 throughout;
-// control 79, aligned 49, 20 with XMM numbers and stack offsets masked). Diagnostics on where the helpers are expanded
-// (copies in a third file, inlined at link time like rotate_direction; none kept): both crosses, the side cross alone
-// or the staged cross alone through such copies of cross3f / cross3f_staged 79 each (the same code: a header inline
-// and a link-time inline of a body that uses its parameters directly do not differ); the rotation through such a copy
-// of rotate_direction 79 (same code); that copy with a local copy of its axis argument 120 at retail's 887 B (aligned
-// 119, masked 45: the frame address of the axis is then folded late, which moves the first rotation's operand sides
-// but not onto retail's), with a local copy of its vector argument 79 (same code), with both 130 (904 B). Body unchanged.
-// M3 lane 4 r258 (H2M_FAST with 0x1ecf50/0x30bf0 MATCH; control 79): the forward pointer set between the cosine and the
-// sine 85; set between the axis copy and the angle 130; the fallback reset of forward through the field 79 (same code); the
-// angle as `angle = rate; angle *= normalize3d(&axis);` 220 (906 B); the final cross into the rotated up copy, then stored
-// to the field 285 (959 B). Reading: the product sides follow the operands' ranks. The forward's zero-offset load ranks by the
-// forward pointer's symbol number mod 8, its +4/+8 loads and the normalized axis j/k keep fixed bands, so the first rotation
-// needs forward i below axis j and k (cross rows) while its dot term stays above the k term (dot i, k, j): no symbol count
-// gives both (with two names ahead of the pointer the cross rows are retail's and the dot turns k, j, i). The lever stays
-// the rotation helper's own text, whose file was on the Avoid list again.
-// The first rotation still spills the cosine complement early and the final cross reloads forward j.
-// Existing early-cross rotation on forward, up, or both 143/143/144; paired with the other shared rotation
-// 143/188; forward field throughout with one or both early-cross rotations 154/154; both with staged side
-// cross 79. NOT kept: the best ties at 894 bytes and leaves the first difference at +0x107.
-// Matrix basis with field forward and direct/staged-side output 90/90,
-// staged up publication 253, early forward publication 313. Complete matrix
-// with ordinary/staged side, early input copies, or ordinary final cross
-// 333/333/342/333. The 0x3c frames and earlier differences lose retail's
-// 0x24 prefix. The complement spill and final forward load still differ.
-// Float CRT cosine or sine alone 93/93, with sine produced first 125/125, with a double angle 97/97.
-// Both float entries with sine first 175, or with a shared rounded angle 159. NOT kept: every form raises
-// the score and the paired forms shorten past retail. The first rotation still spills the cosine complement early.
-// M3 lane 13 r156 (H2M_FAST with 0x1ecf50, 0x30bf0 and 0xe3c90 MATCH; control 79; without the rotation helper's file in
-// the image this body builds 483 B, 621): the forward pointer as `vector3f *const` 79; angle, cosine and sine declared
-// at their assignments 79; the fallback up reset through a cast of the field 79; the final test as `!function_30bf0(...)`
-// 79; the axis declared bare and copied just ahead of the angle 79 (same code each). The rotation helper's file was on
-// the Avoid list again, so the held separate input/result lead stays unmeasured. Body unchanged.
-// Grouped cosine/sine initializer, assignments at the producers, or entry declaration 87 each.
-// Sine/cosine initializer 122, assignments at the producers or entry declaration 83 each.
-// Grouped cosine/sine or sine/cosine with the forward field throughout 116/112.
-// NOT kept: both assignment forms reach 887 bytes and delay the complement spill, but move
-// the cosine home and the first dot load at +0xc6. Every form raises the score.
-// The first rotation still spills the cosine complement early, and the final cross reloads forward j.
-// Rotated forward snapshot published before normalization, after it, after up rotation, or after
-// both crosses: 246/250/252/243 with either side-cross helper. NOT kept: all lengthen the body and
-// keeping the snapshot through both rotations grows the frame to 0x30.
-// Named spin with forward field throughout 79 at 877 bytes and first +0x218. Immutable trig
-// with direct forward 154; scoped up/side 79; named final length with direct forward 89;
-// both staged crosses with direct forward 154; default vector setter with direct forward 153;
-// named spin and fixed forward/up pointers 230; full-record default moves with direct forward 165.
-// On the named-spin forward-field form, staged side 79, ordinary final cross 82, initialize
-// the rotated up at its producer 79, one up-field pointer 97, and header rotation on up 89.
-// NOT kept: the longer matching prefix still scores 79 and shortens past retail to 877 bytes.
-// The second rotation product schedule and final cross memory operands remain.
-// M3 lane 16 r197 (H2M_FAST with 0x1ecf50/0x1e5bb0/0x30bf0, the two matched ones MATCH throughout; plain checks agree).
-// Reading of the operand order: a commutative product's operands are sorted by rank; a component read through a pointer
-// ranks by that pointer's symbol number mod 8, the caller's locals are numbered by first reference (arg 1, biped 2,
-// axis 3, angle 4, cosine 5, sine 6, the forward pointer 7) and the inlined helpers' symbols come after all of them;
-// retail's first rotation needs forward.i ranked between axis.i and axis.j (residue 1). LEAD 15 at 887 B (first +0x2ee,
-// match-only: a one-use local): the field at every use (no forward pointer) with the angle through a file-local
-// per-tick inline `real rate = g_510c54->rate; return rate * per_second;` (also 527 on 0xe01d0, below); everything but
-// two products of the final staged cross is then retail's (retail reads forward.i ahead of side.j and side.k, ours ranks
-// forward.i with forward.j). Without the local 154, with the result in a local 71, forced inline 15. Forms on the
-// present body: the pointer declared after biped or after axis 130/130; the per-tick inline 79, forced inline 79, with
-// the local 79 (same code each); diagnostics (one-use locals or dead locals, not kept): the tick length and the length
-// named ahead of the angle 208 (the first rotation then exact), dead longs ahead of the pointer best 77. On the 15 lead:
-// any caller local added (an up or forward pointer before the crosses) 29, both 211; the pointer for the rotation or
-// the crosses only 89/91; the second rotation through axis_rotation.h 25, the first 100, both 102; the first cross
-// staged 15 (same code); the last cross plain 69, staged into the up copy then stored 78, plain into the copy 172; up,
-// side, angle or the trig declared at first use, side in a block, cosine declared first, axis assigned after its
-// declaration, the `!` zero test, the inline's product operands swapped 15 each (same code); a file-local copy of the
-// staged cross (diagnostic) with its statements in the six orders 15/15/53/53/15/53 and its product operands in all 16
-// spellings 15 each. Body unchanged.
-// M3 lane 12 r206 (fast screen with 0x1ecf50, 0x30bf0 and 0xe3c90 MATCH, 0x1e5bb0 111 throughout; control 79; the 15
-// lead rebuilt 15 at 887 B, first +0x2ee). Operand ranks of the lead's staged cross: side.i, side.j and side.k rank by
-// their symbols (low, then two late ones), forward.j is a level-0 load, forward.k a level-2 load and forward.i an
-// offset-0 load at phase 0; retail's two differing products (side.j x forward.i, side.k x forward.i) need forward.i
-// above both late symbols, phase 2 or more, while the first rotation reads the same address at phase 0: the cross
-// has to read forward through another pointer symbol than the rotation does, and every form here shares one. On the
-// lead: 1 / 2 / 3 unused initialised locals after the biped 29 / 26 (889 B) / 127 (899 B) (diagnostic); 1-3 pairs of
-// parentheses around the angle in the cosine call 15 each (inert), around the per-tick product 124 (875 B) / 78 (890
-// B) / 80 (diagnostic: the node count moves the first rotation, never the cross alone); a forward pointer declared
-// for the staged cross only 29; an up pointer for the staged cross and its normalize 29; the first cross staged 15
-// (same code); the tick length named in this function in place of the inline 200, with the factors swapped 200.
+// Matched with the facing read from the biped at every use, the tick length through an inline (as devices.cpp has it)
+// and the closing cross and fallback in an inline that takes the biped: its parameters move the facing's i off the j's
+// operand rank in that cross (without it 15, the two products that read the facing's i; with a forward pointer 140).
 // @retail 0xe3910
 void function_e3910(long arg_159e6d)
 {
@@ -6679,21 +6188,15 @@ void function_e3910(long arg_159e6d)
 	vector3f up;
 	vector3f side;
 
-	angle = normalize3d(&axis) * g_510c54->rate;
+	angle = normalize3d(&axis) * biped_tick_length();
 	cosine = (real)cos(angle);
 	sine = (real)sin(angle);
-	vector3f *forward = &biped->forward;
-	rotate_direction(forward, &axis, sine, cosine);
-	function_30bf0(forward);
+	rotate_direction(&biped->forward, &axis, sine, cosine);
+	function_30bf0(&biped->forward);
 	up = biped->up;
 	rotate_direction(&up, &axis, sine, cosine);
-	cross3f(forward, &up, &side);
-	cross3f_staged(&side, forward, &biped->up);
-	if (function_30bf0(&biped->up) == 0.0f)
-	{
-		*forward = *g_4687a8;
-		biped->up = *g_4687b0;
-	}
+	cross3f(&biped->forward, &up, &side);
+	biped_set_up_from_side(biped, &side);
 }
 
 struct s_1fb7e0_data;
@@ -8191,151 +7694,29 @@ bool function_e63b0(vector3f const *aim, bool flag)
 	return result;
 }
 
+/* the direction turned in place into the frame's axes (through a copy), and its
+   yaw and pitch (radians) in that frame */
+static __forceinline void direction_angles_in_frame(matrix3x3 const *frame, vector3f *direction, point3f *angles)
+{
+	vector3f world = *direction;
+	direction->i = dot3f(&world, &frame->forward);
+	direction->j = dot3f(&world, &frame->left);
+	direction->k = dot3f(&world, &frame->up);
+	angles->x = (real)atan2(direction->j, direction->i);
+	angles->y = (real)atan2(direction->k, sqrt(direction->j * direction->j + direction->i * direction->i));
+}
+
 /* measures a target from the biped's grab eye, against a reference
    direction: the yaw and pitch (radians) of the direction to the target, and
    the gap between the two bodies, not less than 0 */
-// score 219 (was 314; earlier 406, 449): The logic matches retail (walked block by block, constants read from the XBE, no behaviour
-// difference found). The reference frame is a matrix3x3 (forward, left, up): retail's frame is 0xc8, the 36 bytes
-// being that 36-byte object at +0x58 (a 12-byte local per axis overlaps the eye's locals and gives 0xa4). Still
-// differs: the other locals' slot order (retail head +0x10, to_head +0x1c, eye +0x28; ours packs the 4-byte
-// definition and distance slot in front) and the operand order of the first ray's start (retail loads back.i, then
-// multiplies by t). Tried, no change: locals at function scope (449), the cross product as an inline helper (452),
-// permuted declaration order (406), t * back.i (406); biped_grab_eye as the helper stays out of line (1214).
-// Round 159 (m3 lane 14, fast = check.py --fast): the eye through the file's biped_eye_point(&eye, index, 0, ...)
-// (0xdef60's body, as 0xde9d0 and 0xdc5c0 call it; it keeps 0xe0dc0 a call without the old inline-depth pragma) in
-// place of its hand-written copy 330 (1550 B); the target's type test read from the header array and its biped
-// through BIPED_GET at each use (no header local, as 0xe0070 tests its root) 314 (1555 B); the distance through
-// normalize3d (same code, 314); normalize_inline 310 (aligned worse). Left: the stack homes (retail eye +0x28, ours
-// +0x20; the eye-raise temporaries), the first ray's start, and the target block: retail loads the target point
-// into EAX/ECX/EDX after each producer (0xdf5f0 and 0xb9dd0 write a temporary at +0x34, the nearest point comes from
-// +0x44) and stores it at the join, ours passes `target` itself; block-local points copied into `target` 288 (1577 B,
-// match-only lead: one-use copies); ours is still 69 bytes short.
-// Round 160 (m3 lane 14, fast and plain): retail keeps two points, the target's (+0x34, written by every producer) and
-// a copy of it whose z alone is clamped (+0x1c; the clamp compares the target's z and the high arm re-reads the copy's
-// z), and turns the normalized direction into the frame's axes in place through a copy (left amount stored back into
-// direction.j at +0x14). Kept: the `aim` copy clamped with nested ifs (`aim.z += target_height` in the high arm, as
-// retail re-reads the copy's z there), the direction through vector3d_from_points3d, the frame block as dot3f of a
-// `world` copy into direction (atan2 on its j/i and k): 219 at retail's 1624 B. Lead (match-only, a one-use copy):
-// the same with `aim.z = PIN(eye.z, target.z, target.z + target_height)` 218; with PIN reading `aim` itself 244, its z
-// from `aim` and its top from the target 242. Without `aim`: the direction helper alone 305; the in-place frame block
-// alone 280 at 1588 B, both 280; aim alone 254. Tried on 218: the frame
-// rows hand-written k, j, i or i, j, k or dot3f(&row, &world) 218 each (same code); frame.left through cross3f 252;
-// normalize_inline 234; the clamp as nested ifs (`aim.z += target_height` in the high arm, as retail re-reads) 219,
-// with `!(target.z > eye.z)` outside 219; the copy written in each producer arm 241 (1645 B), with PIN 240; the copy
-// set by real_point3d_set with the clamped z 268. Leads (match-only): the two bipeds for the contact call named in the
-// else arm (`self`, `other`, used once each) 212 (retail loads both into ESI/EBX before the pushes, and the target
-// index then takes EBP); that with nested ifs 213. Left: retail loads the target point into ECX/EAX/EDX at the end of
-// each producer arm and keeps aim.x/aim.y in registers to the direction (ours copies at the join, those candidates
-// are never coloured), the normalize's per-component store order, the frame block's sum order and the slot order
-// (retail head +0x10, aim/world +0x1c, eye +0x28, target +0x34).
-// M3 lane GA r24 (48 fast trials with 0xdef60, 0xde9d0, 0xe63b0 all MATCH and 0xe5bc0 unchanged at 55; control 219 at
-// 1624/1624 B, +0x54, al=107, mk=53; body unchanged): assigning `aim = target` in each of the two outer arms (`t05`)
-// snaps every stack slot (`head +0x10`, `aim +0x1c`, `eye +0x28`, `target +0x34`, `self_definition +0x40`, `center +0x44`,
-// `height +0x50`, `radius +0x54`, `frame +0x58`, `collision +0x7c`), reproduces the `0x183670` `target.z`-only store, and
-// matches bytes `+0x000..+0x382` verbatim: 201 (`1637/1624 B`, `al=88`; + `+=` `k, j, i` frame dots 196, `al=85`; + `self`/`other`
-// diag `al=71`, `1637 B`), NOT kept because `+13 B` over retail (`aim` is stored inside both arms instead of carried in
-// `ecx`/`eax`/`edx` to the join). Also tried: `aim` declared before `eye` / retail decl order / renamed slots / late `aim` decl /
-// `gt` clamp / `memcpy(&aim, &target)` / in-place matrix3x3 inverse-transform helper / `+=` `k, j, i` frame dots on 219 base
-// (219 each); field-by-field `aim` copy in 2 arms or outer join / brace init / `real_point3d_set` before or after clamp (273/277,
-// `1594 B`, `target.x/y` copy-propagated); `aim` in 3 arms (240, `1645 B`); scoped `target` + `target_z` (224, `1624 B`);
-// flat `if/else if/else` (332); by-value target-point helper (531/547); inline `j *= inv; k *= inv` normalize (237 on 219, 206 on `t05`).
-// M3 lane 11 r174 (h2m fast with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219):
-// retail carries the aim copy in ECX/EAX/EDX from each producer arm to the join (the copy's loads moved into the arms,
-// the stores after the clamp); ours loads and stores at the join. Forms: the target's height and radius zeroed at the
-// top of the else arm 260 (1633 B); `aim = target` in each outer arm re-measured 201 (1637 B: every slot is then
-// retail's, the copy still stored in each arm; moving the copy into the arms is match-only), that with the direction
-// written as three rows (no address of aim) 201; the direction as three rows on the kept body 219 (same code); the
-// copy member by member in all three producer arms 273 (1594 B, merged and propagated); the producer block as a new
-// inline helper returning the point by value 513 (1497 B, 0xe5bc0 lost); `target = nearest_b` member by member 226
-// (1639 B: the target's z load is then moved into the arms, as a float), through real_point3d_set 226, member by member
-// with the per-arm copy 264. Diagnostics: aim as a plain three-float record copied whole 219 / 201 on the per-arm body
-// (the point type with its array overlay is not what keeps the copy in memory); the clamp and direction in a new inline helper taking the
-// point by value 244 (1612 B), reading the target's z through its pointer 219.
-// M3 lane 6 r253 (reduced-image screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH;
-// control 219). Retail's target block read again: every arm ends by loading the point into ECX/EAX/EDX (the found arm
-// from the far nearest point, storing only the target's z), the zeroing follows the two inner arms, and the three
-// stores into the copy stand after the join (z ahead of the clamp, x and y just ahead of their x87 loads). Forms:
-// `aim = target` in all three arms with the zeroing after the inner test re-measured 240 (1645 B: the two inner arms
-// then load per arm and share their stores as retail's do, but the biped arm keeps its own stores and the found arm
-// still stores the whole target); that with the zeroing at the top of the else arm 275 (1657 B), with the found arm
-// copying from the nearest point 275 (1657 B); the copy in the two outer arms with the zeroing at the top 252 (1649
-// B); the zeroing written in each inner arm ahead of its copy 342 (1643 B), after it 343 (1643 B); `target =
-// nearest_b` member by member re-measured 226 (1639 B: only the target's float z moves into the arms), with the join
-// copy member by member as well 265 (1606 B: x and y are then read straight from the target and the copy's x and y are
-// never stored). Diagnostics (casts, not kept): the join copy as three dword moves 214, both copies as dword moves 219
-// (same code as the control: spelling the copies as words does not move their loads into the arms).
-// M3 lane GA r30 (57 fast trials across 8 batches + 2 plain checks of 73 VAs; control 219 at 1624/1624 B, +0x54; body
-// unchanged): EXACT BYTE MATCH (0, 1624/1624 B, 76 verified targets, 0 differ, all 64 file peers and callees intact)
-// held as a patch: three-way clamp (`if (target.z > eye.z) aim = target; else if (eye.z > target.z + target_height)
-// { aim = target; aim.z += target_height; } else { aim = target; aim.z = eye.z; }`; alone 126 at 1625 B, +0x357, snapping
-// every stack slot and register carry) + `s_biped *self`/`other` + existing `cross3f_staged` + private inline
-// `matrix3x3_inverse_transform_vector` (in-place copy + `dot3f`) + existing matched `function_11df30` (or private inline
-// yaw/pitch helper, also 0 MATCH); NOT kept on main because adding +1 or +2 private inline helpers to this TU shifts
-// whole-image LTCG symbol numbering and loses unrelated matched 0x1c4590 (5) and 0x24cf66 (2). Zero-new-symbol variants
-// using existing `vector3f_assign` + `dot3f` + `cross3f_staged` + `function_11df30` on the three-way clamp score 38
-// (1624/1624 B, +0x573; 69 without `self`/`other`; copying `aim = target` into the arms is match-only without a byte
-// match; with main's single `aim = target` 243 at 1616 B); separate basis vectors 192/214, `cross3f` 46, inline copy-dot
-// expressions 77, without copy 239/190, `copy` declared ahead of `frame` or renamed 38.
-// GB r30 (37 valid fast trials with 6/6 peers MATCH; control 219 at 1624/1624 B, +0x54; body unchanged): passing `&direction` only by pointer via `__forceinline` inverse-transform + angles helpers reproduces retail's exact sequential `normalize3d` load-multiply-store block (no `volatile`) on every trial (`t01` 237 / `t02` 238 at 1626 B, `if(in==out)` 237, `frame` helper 240 at 1624 B fixing `fstp [esi+4]` before `pop edi`, `frame.forward` fields 252, `cross3f`/`cross3f_staged` 241, `gt` clamp 238, `inline` `i*i+j*j` 238); adding `dot_kji` (`k += j += i`) + `cross3f_staged` matches all 5 XMM loads (`xmm3/0/4/1/6`), `world` copy, all three `k/j/i` dots, both `atan2`/`sqrt` and epilogue (`228` clean at 1624 B; + `gt` clamp + `self`/`other` `223` at 1624 B also snapping `frame.forward` `edx/ecx` copy; + `frame` helper `238`; clamp+dir helper `226`; `nearest` fn-scope `228`; `hr` in inner arms `333`; `aim.z` then `x,y` `277`; `aim` scalars 3 arms `369`; zero `hr` before `if` `387`; `HEAD` + `cross3f_staged` + `gt` clamp `247`); plain 3-float `aim` without `&aim` `219` (arms `201`), `__forceinline` by-value target producer `258`. Match-only lead (per-arm `aim = target` + pointer-only `direction` + `cross3f_staged` + `dot_kji`): `190`/`196` (`+0x382`, `1628`/`1636 B`, `t14` with `cross3f` in frame helper `187` at `1627 B`, `rawcross` `207`, `dotkji +` `200`, `frame` helper `199`, `peq_ptr` `260`, `aim` 3 arms `238`, `fwd` `vassign`/`memcpy` `266`/`196`, inner-swap `196`) -- NOT kept (one-caller helpers and per-arm `aim` copy require a byte match; only `aim` carry in `ecx/eax/edx` across the clamp remains).
-// M3 lane 15 r157 (fast screen with 0xdf5f0, 0xdef60, 0x1c4590 and 0x24cf66; control 219, both flippers MATCH in the
-// reduced image): round 30's held recipe re-measured on today's tree (the three-way clamp with the copy in each arm,
-// named self/other bipeds, the existing cross3f_staged, a new one-caller inline helper for the in-place dot transform,
-// the existing 0x11df30 for the two angles) MATCHES here in the full check but loses 0x1c4590 (5), 0x24cf66 (2) and
-// 0x54590: HELD as a patch, main's body kept. Forms on main's body: the left axis through the existing cross3f_staged
-// 247 (1611 B), through cross3f 247 (1611 B); the angles through the existing 0x11df30 219 (same code here, but its
-// first reference in this file costs 0x24cf66: a layout flipper); that with cross3f_staged 247; cross3f_staged with
-// the three-way clamp 134 (1615 B, first +0x357; the per-arm copies are match-only).
-// M3 lane 11 r180 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0, 0xb9dd0, 0x11df30 and the flippers;
-// control 219): round 30's held recipe re-measured on today's tree with this round's other changes in place (the
-// three-way clamp with the copy in each arm, the named self/other bipeds, the existing cross3f_staged, the one-caller
-// inline helper for the in-place dot transform, the existing 0x11df30 for the two angles): MATCH at 1624 B in the
-// screen and in a plain check of every function of this file, but the plain check again loses 0x1c4590 (5),
-// 0x24cf66 (2) and 0x54590 (2), the same three as in round 157. Still HELD as a patch; main's body kept.
-// M3 lane 7 r242 (reduced-image screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control
-// 219): the held recipe without 0x11df30 (main's two atan2 lines kept, the one-caller in-place dot helper kept) 113 at
-// 1624 B (first +0x4a0: only the normalize's j and k scale products differ, `inv * j` loaded where retail loads j and
-// multiplies by inv, and its store order); that without the helper (main's copy and three dots, so no new function at
-// all) 117 at 1615 B; that with 0x11df30 for the angles 117 (same code: the angle helper only changes the product order
-// when the dot helper is present); the helper with main's single copy and nested clamp 239 (1615 B); the helper and
-// three-way clamp without the named self/other bipeds 130 (first +0x357). Reading: the match needs both the new helper
-// and the extern reference, so the normalize's operand order follows symbol numbering, and each costs the layout
-// flippers; still HELD.
-// M3 lane 16 r203 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219).
-// Frame reading (packing order: size, then references): every 12-byte home is retail's once the aim copy has at
-// least 12 references (it has 9; the world copy has 12): it is then packed ahead of the world copy, opens its own
-// cell (it interferes with the eye and the direction), and the world copy and the normalize's vector join it
-// instead of the eye's cell, which gives retail's order (head, aim/world, eye, target, then the 4-byte homes, the
-// frame and the collision record). The per-arm copies of the three-way clamp give it those references. Forms on main's
-// body: the clamp's tests reading `aim.z` after the copy 244 (1612 B; the reads fold back to the target, aim stays at
-// 9); the clamp as a named top with a conditional expression 244 (1612 B); `point3f aim = target;` declared at the
-// copy 219; the world copy in a block of its own 219; the world copy declared at its assignment 219 (same code).
-// M3 lane 12 r205 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219,
-// aligned 171, 53 with registers masked). Reading: retail's per-arm loads of the aim copy are the join's `aim = target`
-// made available in each arm (the found arm's values come straight from the far nearest point, so its x and y stores
-// of the target are dropped); here the copy is not split, so the found arm stores the whole target. Forms on the
-// target block: the target's height and radius zeroed at their declarations 393 (1634 B); zeroed by two statements
-// ahead of the type test 263 (1633 B); the found test negated with the origin call first 219 (aligned 176); the far
-// nearest point written straight into `target` (no second point) 276 (1595 B); the two nearest points and the gap
-// declared at function scope 219 (same code); the target's z read once into a named local for the clamp's two tests
-// 219 (same code). The byte match of rounds 30/157/180 stays HELD (it costs 0x1c4590 and 0x24cf66).
-// M3 lane 12 r206 (fast screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219).
-// The held recipe re-measured on today's tree: MATCH in the screen and in a plain check, which again loses 0x1c4590
-// (5), 0x24cf66 (2) and 0x54590 (2): still HELD. Why the recipe needs both of its new parts, from the compiler's operand
-// ranks (a product puts the higher-ranked operand first; a local's rank is its symbol number, a member of a local
-// aggregate is numbered where the body first names it, and the symbols of expanded helpers come after every symbol
-// of this function): (1) the normalize's `scale * j` and `scale * k` come out retail's way (the component loaded,
-// then multiplied by the scale) only while the body never names direction.j or direction.k itself, so the two
-// angle lines have to read the vector through a pointer, which the existing 0x11df30 does; (2) the last product of
-// each dot is retail's only when the copy's own symbol is numbered after the frame's members, which a local of this
-// function never is and the local of an expanded helper is. Forms without a new helper (three-way clamp, named
-// self/other, cross3f_staged in each): main's copy and three dot3f rows 117 (1615 B); the three dots as arguments of
-// one vector3f_assign with no copy 239 (1597 B), with 0x11df30 239 (1593 B); the copy kept with the three dots as
-// arguments of one vector3f_assign 117 (1615 B, same code as the rows), that with 0x11df30 38 (1624 B, first +0x573:
-// only the copy's i products and the registers after them differ), with the copy declared at its assignment or ahead
-// of the frame 38 each (same code), with cross3f 46, with main's written-out cross rows 60 (1630 B); main's rows with
-// 0x11df30 117. The one-caller helper without 0x11df30 113 (1624 B: only the normalize's two products differ);
-// diagnostics on that form (1-3 unused locals at the top, an unused prototype ahead of the function) 113 each, so
-// the normalize does not follow the count of earlier symbols, only whether the members are named in the body.
+// MATCH (was 219): M3 lane 16 r208's form of the recipe M3 lane GA r30 first matched (re-measured by lanes 15, 11
+// and 12). (1) The aim copy is written in each arm of a three-way clamp: the extra references pack it where retail
+// keeps it, so every stack home is retail's. (2) The two bipeds for the contact call are named first (retail loads
+// both ahead of the pushes). (3) The frame's left axis goes through the existing cross3f_staged. (4) One helper turns
+// the direction into the frame in place, through its own copy, and reads both angles through the direction pointer:
+// the body then never names direction.j or direction.k, which leaves the normalize's products and each dot's last
+// product in retail's order. Earlier builds of this form cost the layout-sensitive 0x185be0, 0x1c4590 and 0x24cf66;
+// on r1103 they stay matched. The earlier score notes are in git history.
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {
@@ -8364,7 +7745,9 @@ void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offs
 		point3f nearest_b;
 		real gap;
 
-		if (function_183670(BIPED_GET(arg_159e6d)->havok_component_index, BIPED_GET(target_index)->havok_component_index,
+		s_biped *self = BIPED_GET(arg_159e6d);
+		s_biped *other = BIPED_GET(target_index);
+		if (function_183670(self->havok_component_index, other->havok_component_index,
 			&nearest_a, &nearest_b, &gap))
 		{
 			target = nearest_b;
@@ -8378,13 +7761,19 @@ void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offs
 	}
 	/* the point aimed at: the target's, raised to the eye's height but no
 	   higher than the target's top */
-	aim = target;
-	if (target.z <= eye.z)
+	if (target.z > eye.z)
 	{
-		if (eye.z > target.z + target_height)
-			aim.z += target_height;
-		else
-			aim.z = eye.z;
+		aim = target;
+	}
+	else if (eye.z > target.z + target_height)
+	{
+		aim = target;
+		aim.z += target_height;
+	}
+	else
+	{
+		aim = target;
+		aim.z = eye.z;
 	}
 	vector3d_from_points3d(&eye, &aim, &direction);
 	distance = normalize3d(&direction);
@@ -8397,22 +7786,13 @@ void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offs
 	else
 	{
 		matrix3x3 frame;
-		vector3f world;
 
 		point->z = distance - (target_radius + radius);
 		point->z = point->z < 0.0f ? 0.0f : point->z;
 		frame.forward = *offset;
 		function_11d090(&frame.forward, &frame.up);
-		frame.left.i = frame.up.j * frame.forward.k - frame.up.k * frame.forward.j;
-		frame.left.j = frame.up.k * frame.forward.i - frame.up.i * frame.forward.k;
-		frame.left.k = frame.up.i * frame.forward.j - frame.up.j * frame.forward.i;
-		/* the direction turned into the frame's axes in place, through a copy */
-		world = direction;
-		direction.i = dot3f(&world, &frame.forward);
-		direction.j = dot3f(&world, &frame.left);
-		direction.k = dot3f(&world, &frame.up);
-		point->x = (real)atan2(direction.j, direction.i);
-		point->y = (real)atan2(direction.k, sqrt(direction.j * direction.j + direction.i * direction.i));
+		cross3f_staged(&frame.up, &frame.forward, &frame.left);
+		direction_angles_in_frame(&frame, &direction, point);
 	}
 }
 

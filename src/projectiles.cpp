@@ -2883,6 +2883,13 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // probe vector, 27 (statement order only); the one-pass probe loop as a plain block 332 (2129 B: retail keeps the
 // loop); its counter as `long` 290; the damage target as an if/else 29 and the probe through vector3f_scale 29 (same
 // code each). Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 14 r174 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters give 12, 0xf8eb0 1017 at 4683 B).
+// Rank reading on the 2 form (the three store orders, the centre scaled through vector3f_scale, the add's inputs as
+// (child, centre)): the add operands sort by symbol number, x centre 0x22c over child 0x22b (retail's), y child 0x231
+// over centre 0x230 (retail loads the centre first), z child 0x235 over centre 0x234 (retail's). On that 2 form: the
+// centre declared bare in the outer block and assigned 2; the centre and the child both typed vector3f with no casts 2;
+// the child position declared beside the centre ahead of the loop 2; the parent index and prior position through the
+// projectile's typed fields 2; the definition's +0xe4/+0xe6 words as typed fields 2 (0xf8eb0 1017 throughout).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -3146,7 +3153,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 void __stdcall function_1ca9f0(long object_index, long unknown);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
 bool function_b9d20(long object_index);
@@ -3639,7 +3646,7 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 
 real function_11ce20(vector3f const *a, vector3f const *b);
 real function_1201a0(vector3f *v, vector3f const *fallback);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 struct s_globals_element;
 s_globals_element *function_188690(c_type_47f957 index);
 void function_184060(long unknown3c, long unknown59, s_type_1e6529 *data, long unknown50);
@@ -4068,7 +4075,7 @@ no_effects:
 	}
 
 	if (response->angular_noise > 0.0f)
-		random_vector_in_cone(&g_4e7408->unknown0, velocity, velocity, 0.0f, response->angular_noise);
+		random_vector_in_cone(&g_4e7408->unknown0, velocity, 0.0f, response->angular_noise, velocity);
 	if (response->velocity_noise != 0.0f)
 	{
 		real length = function_30bf0(velocity);
