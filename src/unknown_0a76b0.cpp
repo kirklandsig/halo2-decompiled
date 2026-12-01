@@ -1068,148 +1068,14 @@ PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_action_unit
 }
 
 /* starts throwing a grenade (type 22) */
-// score 19 (was 19): the three unit lookups are data-first (retail index-first) and the success path carries its own
-// exit copy where retail's success falls into the shared exit and the notice block carries the copy.
-// MiniMax H (11-07): no new form, no lower score (19); the three unit lookups still read the
-// table with the other base and index order (`[ecx + edi + 8]` against retail's
-// `[edi + ecx + 8]`), the success block still stores the flag byte and the result in the other
-// order (ours pops edi and esi, then ORs and stores the result, then sets the flag byte; retail
-// sets the flag byte, stores the result and pops last), and the failure branches still reach the
-// exit copy at a different distance (the permuter managed one try in 308.8 s, best 19, baseline 19,
-// no confirming build).
-// MiniMax D (11-06, run 49): no new form, no lower score (19); the three unit lookups still read the table with the other base and index order (`[ecx + edi + 8]` against retail's `[edi + ecx + 8]`) and the tail still stores the flag byte after the OR.
-// MiniMax H (11-04): no new form, no lower score (19); the earlier rounds' forms still leave the
-// three unit lookups data-first and the exit block with its own copy, so the body stands.
-// MiniMax E (11-01): 16 with the unit's ordinal masked once into a local and the table entry read
-// through it as a raw address cast (`*(s_unit_action_unit **)(g_4e0300->data + ordinal * 12 + 8)`) in all
-// three lookups, so they use retail's address operand order, and the result stored before the action's
-// flag store; not kept (an address-cast read stays only with a byte match). The exit block still follows
-// the notice block; retail has it before the notice block, which ends with its own copy of it.
-// Earlier (19, was 272): Frame, setup and width domains agree; success pop/store/result schedule and
-// failure-branch spans remain. The slot index masked once into a local and the macro's lookup
-// written out by hand at its three uses gave 16 (not kept: a hand copy of UNIT_ACTION_UNIT_GET).
-// Hand getter/result-first/both/split/all-ordinal setup 266/272/266/272/266/272/266/265; common
-// exit 185, plus word hand 174, Boolean active field 39, native player selector 22; ordinal 19
-// (three-point form dropped), without final domains 171; one scope/late false 19/22; success before
-// commit 19/22; paired NULL/false setup 16, result after selection 29. Keep real common result,
-// existing word hand getter, Boolean active field and long player value; only constant setup
-// reordered. Every field read, call tuple and success commit is
-// unchanged.
-// Round 21 (lane 13): the first lookup through UNIT_ACTION_HEADER_GET 19; the grenade test as
-// if/else with the player notice in the else 19; the player notice ending in `return result` 45
-// (958 bytes); immediate and animated throws as one if/else chain 19; animate and player-index
-// tests nested 19. A compile-only model keeps the exit block last for every structured, goto and
-// inline-helper shape; retail's failure jumps reach the success path's exit copy instead.
-// Round 50: `animate` declared with the entry locals 50; the channel declared with them 266
-// (958 bytes); the grenade pointer from one ternary 269 (974 bytes); the immediate throw ending in
-// `return result` 43; `result = true` before function_a8c10 21. The three `[edi + ecx + 8]` unit
-// lookups stay data-first in a compile-only screen for every order of the entry declarations, an
-// unused header pointer and a header pointer for the first lookup.
-// Round 144: all three self lookups through the existing header accessor 19 (same code); the shared bit setter 19;
-// an explicit success goto 19; a computed active value with the result before its store 19 (NOT kept: one-use
-// local, no match); direct success return true/result 264/264 (948 B); an addressed result read 19 (same code);
-// a one-iteration do/break scope 646 (1266 B, frame 0x84). Original body restored.
-// Round 359: byte result 152; signed-byte result 152; short result 285; long result 285; read-
-// only request 19; marker field at each use 19; separate object and weapon rejections 19; seat
-// eligibility assigned directly 203. NOT kept: no qualifying byte match or gain; original body
-// restored.
-// Round 78 (m3 lane 11, fast): the entry lookup through a pool copy `objects` declared first 16 (all three self lookups become
-// retail's index-first `[edi + ecx + 8]`; not kept: a 3-point gain with a one-use copy); all three through that copy 19; one
-// copy per lookup 16; the later two through the copy 17; on the 16 form `result = true` before the active-bit store 16, before
-// function_a8c10 18, the notice block ending in `return result` 42 (958 bytes). Left: retail's success path falls into the
-// shared exit and the notice block carries its own copy; ours pops edi/esi inside the success path, which then carries it.
-// Round 75 (m3 lane 14, fast): re-measured: every goto as `return result` 264 (948 bytes, round 144's code: constants folded);
-// the notice block ending in `return false` 45 (958 bytes, round 21's code; the exit then follows the immediate path); round
-// 21's structured forms combined with `immediate || !active` 19. New: the notice in the then-arm with the rest in its else 19;
-// the animated throw before the immediate 115 (968 bytes); the two early rejections as one condition 19; the marker test as two
-// gotos 19; the active test nested under `!immediate` 19. Without the notice block (diagnostic) the exit follows the success
-// path as in retail (851 bytes); a compile-only model keeps it last for every other shape tried.
-// Round 156 (m3 lane 8, fast): the notice block after `return result`, reached and left by gotos, 19 (same code); the
-// notice as a file-local inline helper under `if (animate)` 96 (909 bytes, kept a call), with `animate` as its parameter
-// 101 (905), with a player-index local 93 (911); the same helpers forced inline 74/74/74 (989 bytes, the player-index
-// getter then inlines too); the existing player value getter for the notice 19 (same code); the pool local for the entry
-// lookup 16 (a repeat). Compile-only: retail's layout comes back only when the success path ends with the a8c10 call
-// (the bit set and `result = true` before it) or without the notice block; every other order or shape keeps ours.
-// Round 153 (m3 lane 7, fast): both builds lay the blocks out alike (success path, an exit, the notice block, an exit);
-// retail's ten failure jumps and the notice block's three go to the first exit and the notice block ends in the copy,
-// ours send them to the last one and merge the first into the success path (hence its early pops). `result = true`
-// ahead of the active-bit store 19 (same code); the notice block ending in `return result` 45 (958 bytes, its result
-// folded to `xor al, al`), with the result set first 45; the immediate throw ending in `return result` 43; both ending
-// in `return result` 74 (956 bytes); the exit label in the function's own scope (no inner braces) 19 (same code), with
-// the three later declarations hoisted without initialisers 19 (same code); the active bit and the result set ahead
-// of the 0xa8c10 call 26 (965 bytes: the copy after the call is then left unmerged, but the jumps still go to the
-// last exit); the notice block after `return result`, entered and left by gotos, 19 (same code; re-measured).
-// The grenade condition as `!(grenade && count > 0)` 19 (same code), as `grenade == NULL || count < 1` 48 (965 bytes,
-// `cmp ax, 1`), as two nested tests jumping over the notice block 19 (same code), held in a named bool 176, as an
-// empty then-arm with the notice in the else 19 (same code).
-// Round 118 (m3 lane 9, fast; same-code spellings, not counted as trials): the seat flag and the 0xee8a0 result as two bools 19; the hand
-// weapon read through a fresh UNIT_ACTION_UNIT_GET (0xe8460's spelling) 19; actions through
-// UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index)) (0xe8980's spelling) 19; the busy test with `if (!immediate) goto done;`
-// nested inside it 19; the success code inside a positive `if ((animate && ...) || ...)` 19. Diagnostics: the notice block
-// cut to one unconditional call (295, 885 B), the active and animation tests dropped (245, 892 B), the grenade test as an
-// integer compare (19, same code) and round 156's forced-inline notice helper (74) all keep our block order (the success
-// path carries an exit copy and the notice falls into the last exit), so neither the notice's own tests, the success
-// path's tests, the pointer type nor an inlined helper body sets it. Matched 0xe8460 and 0xe8720 use the `objects` pool
-// local (round 78's 16 form) once beside the macro, so that form is the file's idiom once the exit order is found. No
-// untried code-changing form is left for the exit order (rounds 21, 75, 153 and 156 above). New (counted): the notice as a
-// post-check after `done:` gated by a `no_grenades` flag set in the grenade test 112 (989 B: VC threads the flag, so the
-// grenade test still jumps straight to the notice, the block order stays ours, and 0x14de90 then inlines twice).
-// Round 102 (m3 lane 11, fast): what places the shared exit. With the notice body removed (diagnostic, 329) the exit follows
-// the success path and the immediate throw does not claim it; with the notice jumping to the exit it always follows the
-// notice, also with three more tests in the notice (86) or a store after its call (31), so neither its frequency nor its
-// last block decides it. New forms: the notice after `return result;`, entered by a goto and ending in its own `return
-// result;` 45 (958 B: that return folds to `xor al, al`, and the exit then follows the immediate throw); the immediate throw
-// and that notice both ending in `return result;` 74 (956 B: the exit now follows the success path and all ten failure jumps
-// reach it, as in retail, but both returns fold); that with `result = true` before the active-bit store 42 (960 B: the
-// success tail and exit are then byte-for-byte retail's: `mov eax, [ebx + 4]; or; mov byte [result], 1; mov [ebx + 4], eax`);
-// that with the entry lookup through the file's `objects` pool copy 39 (960 B; every remaining line is the two folded
-// returns, retail reads the result byte there, and the 4-byte shift they cause); the grenade test through a file-local inline
-// predicate 238 (946 B). Diagnostic: the result held with `animate` in one two-byte local aggregate still folds (48). So
-// retail's immediate and notice exits are late copies of the one shared exit, and our build gives that exit to the notice.
-// Re-measured, same code: the whole tail structured with no gotos (19), round 156's notice after the return left by `goto
-// done` (19).
-// Round 247 (m3 lane 3, fast): the notice's tests as early `goto done` exits 19 (same code); the object-type and 0x101440
-// rejections as two ifs 19; `bool result = false;` at its declaration (no later store) 27; `grenade == NULL ||` 19; the
-// grenade's +8 and +0x20 tags named and used twice each 19, the +8 one only 19. Diagnostics (not kept): the notice test as
-// `!grenade` alone keeps the notice in place (244), so the `||` test is what sinks it to the end; a volatile result with
-// the immediate and notice exits as `return result` 19, the notice after `done:` with its own `return result` 19 (volatile)
-// and 45 (plain, folds): identical return blocks are merged before layout and the merged exit always follows the notice,
-// so retail's notice exit is a separate return block whose value is not known there.
-// Round 110 (m3 lane 1, fast): the throw code under a positive grenade test ending `result = true; goto done;` with the
-// notice after it 19 (same code), with the entry lookup through the `objects` pool copy 16; a positive test jumping over
-// the notice to a label 19 (same code); the notice as a forceinline helper taking only the unit index under `if
-// (animate)` 74 (989 B, the player-index getter inlines); the notice after `return result;` entered by a goto with
-// `animate` at function scope 19 (same code). A /GL- compile-only screen of this file reproduces our layout: VC chains
-// the exit after the last placed block that jumps to it. A notice reached by one test stays in place with its own exit
-// copy and the success path falls into the exit (retail's assignment); any `||` (with a call, a field or a constant
-// second operand) makes the notice a join block that is deferred to just before the exit, whatever its source position
-// (after the success code, after the return, in an else, behind a positive test). Dropping the success path's tests
-// does not change it, so it is not a frequency estimate. Retail's notice sits after the exit, which no form here gives.
-// Round 100 (m3 lane 13, fast; round 78's entry pool copy re-measured 16 as the base): the result assigned from the two
-// throw-animation starts (`result = (animate && ...) || ...;`) with the setup under `if (result)` 118 (977 bytes), on the
-// pool copy 115 (the constant store moves ahead of the setup); on the pool copy: the notice's player value read at each use
-// in one combined test (no player_value local) 57 (984 bytes), `result = true` as the success block's first store 58, the
-// notice in the then-arm without its goto and the rest in the else-arm 16. Diagnostic (reverted): an address-taken result
-// with the notice ending in its own `return result;` 257 (969 bytes, the pointer store adds code).
-// M3 lane 12 r134 (fast, base 19): the notice's player value in the matched unit_object_type.cpp idiom (`animate` alone
-// guarding a `player index == NONE ? NONE : table value` ternary) 19 (same code); that with the notice ending in `return
-// result;` 45 (958 B), with the immediate throw ending so too 74 (956 B), both as the listed forms (the returns fold); the
-// grenade count from a ternary on the grenade pointer, tested `<= 0` once, 176; the notice written under `!grenade` and
-// again under the count test (two blocks) 184 (968 B: the copies are not merged).
-// M3 lane 12 r137 (fast): `(void)&result` with the notice after `return result;` entered by a goto and ending in its own
-// `return result;` 45 (958 B: the taken address does not stop the fold to `xor al, al`); the success code first in source
-// order with the immediate throw and the notice after it behind labels 19 (same code: source order does not reach the
-// layout); the count test as `!(count > 0)` 19 (same code); the throw code after the active test in its own braces 19 (same
-// code). Diagnostic (value-wrong, reverted): the result made unknown on the notice path (a `result = true` under an
-// impossible unit test) with the notice ending in `return result;` 261 (974 B): that return still merges with the exit,
-// which still follows the notice, so a separate unfolded return alone does not give retail's layout.
 // @retail 0xe7fb0
 bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 {
 	bool result;
 	{
+		s_record_pool *objects = g_4e0300;
 		s_unit_request_throw_grenade *throw_request = (s_unit_request_throw_grenade *)request;
-		s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
+		s_unit_action_unit *unit = ((s_unit_action_header *)objects->data)[unit_index & 0xffff].unit;
 		s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 		s_unit_action_grenade *grenade = NULL;
 		long weapon_index = unit_action_hand_weapon_get(unit, 0);
@@ -1247,6 +1113,7 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 
 		if (!grenade || function_cdff0(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_grenade_index) <= 0)
 		{
+			/* no grenade to throw: tell the unit's player */
 			if (animate && unit_get_player_index(unit_index) != NONE)
 			{
 				long player_value = *(short *)(g_4e8c24->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c + 0x28);
@@ -1254,61 +1121,64 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 				if (player_value != NONE)
 					function_2007b3(player_value, 0, 1, NONE);
 			}
-			goto done;
 		}
-
-		if (!throw_request->immediate && TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, 0x16)))
-			goto done;
-
-		c_animation_channel *channel = NULL;
-
-		animate = function_ee8a0(unit_index, 0);
-		function_e69c0(unit_index, 0x16);
-		function_e69c0(unit_index, 8);
-		function_e69c0(unit_index, 0x12);
-		function_e69c0(unit_index, 0);
-		function_e69c0(unit_index, 0xa);
-		function_e69c0(unit_index, 0x1b);
-		function_e68c0(0x13, unit_index);
-
-		if (throw_request->immediate)
+		else
 		{
+			if (!throw_request->immediate && TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, 0x16)))
+				goto done;
+
+			c_animation_channel *channel = NULL;
+
+			animate = function_ee8a0(unit_index, 0);
+			function_e69c0(unit_index, 0x16);
+			function_e69c0(unit_index, 8);
+			function_e69c0(unit_index, 0x12);
+			function_e69c0(unit_index, 0);
+			function_e69c0(unit_index, 0xa);
+			function_e69c0(unit_index, 0x1b);
+			function_e68c0(0x13, unit_index);
+
+			if (throw_request->immediate)
+			{
+				actions->grenade_state = 1;
+				actions->grenade_throw_count = 0;
+				actions->grenade_cancelled = false;
+				function_e7730(unit_index);
+				function_e7900(unit_index, false, &throw_request->origin, &throw_request->direction);
+				goto done;
+			}
+
+			if (!(animate && function_113e90(unit_index, 0x1000006c, 0.1335f, &channel, 0)) &&
+				!function_113e90(unit_index, 0xd000021, 0.1335f, &channel, 0))
+			{
+				goto done;
+			}
+
 			actions->grenade_state = 1;
 			actions->grenade_throw_count = 0;
-			actions->grenade_cancelled = false;
-			function_e7730(unit_index);
-			function_e7900(unit_index, false, &throw_request->origin, &throw_request->direction);
-			goto done;
+			actions->grenade_throw_maximum = 0;
+			actions->grenade_cancelled = throw_request->cancel;
+
+			real event_time = channel->get_event_time();
+
+			if (event_time >= 0.0f)
+				actions->grenade_throw_maximum = (char)function_1469f0(event_time);
+			if (unit->parent_object_index == NONE)
+			{
+				function_edff0(unit_index);
+				function_ee7f0(unit_index, 0x1a + (animate != false));
+				function_c86e0(unit_index, 0);
+			}
+			if (*(long *)((byte *)grenade + 8) != NONE)
+				function_176780(unit_index, NULL, 0.0f, *(long *)((byte *)grenade + 8), 0.0f, NULL, NULL);
+			if (*(long *)((byte *)grenade + 0x20) != NONE)
+				function_bbe90(*(long *)((byte *)grenade + 0x20));
+			function_a8c10(unit_index);
+			result = true;
 		}
-
-		if (!(animate && function_113e90(unit_index, 0x1000006c, 0.1335f, &channel, 0)) &&
-			!function_113e90(unit_index, 0xd000021, 0.1335f, &channel, 0))
-		{
-			goto done;
-		}
-
-		actions->grenade_state = 1;
-		actions->grenade_throw_count = 0;
-		actions->grenade_throw_maximum = 0;
-		actions->grenade_cancelled = throw_request->cancel;
-
-		real event_time = channel->get_event_time();
-
-		if (event_time >= 0.0f)
-			actions->grenade_throw_maximum = (char)function_1469f0(event_time);
-		if (unit->parent_object_index == NONE)
-		{
-			function_edff0(unit_index);
-			function_ee7f0(unit_index, 0x1a + (animate != false));
-			function_c86e0(unit_index, 0);
-		}
-		if (*(long *)((byte *)grenade + 8) != NONE)
-			function_176780(unit_index, NULL, 0.0f, *(long *)((byte *)grenade + 8), 0.0f, NULL, NULL);
-		if (*(long *)((byte *)grenade + 0x20) != NONE)
-			function_bbe90(*(long *)((byte *)grenade + 0x20));
-		function_a8c10(unit_index);
-		actions->active[0] |= 0x400000;
-		result = true;
+		/* a started throw marks the grenade action active */
+		if (result)
+			actions->active[0] |= 0x400000;
 	}
 done:
 	return result;
@@ -2409,245 +2279,19 @@ __forceinline char unit_action_round(real value)
 
 /* starts a melee attack: the animation for the attack's mode (or the next
    in a combo), its damage frames, and the lunge */
-// MiniMax I (11-17, run 103): no new form, no lower score (234): retail still keeps the pool global in EBP with the unit
-// index in EDI and compares the sign-extended hand index in sixteen bits against the -1 it holds in EBX, where this
-// build keeps the pool in EDI, the index in EAX and compares the byte against an immediate; a short local for the index
-// scores 297 and the sentinel declared ahead of it 298, so the body stands.
-// score 234 (was 234): MiniMax I (11-16, round 2): no new form, no lower score: the pool global, the type and the
-// NONE carrier still sit in this build's registers against retail's EBP, EBX and EBX, and the 0x212 field is still
-// compared as a byte against retail's sign-extended short; the 105 and 107 forms in the notes below need the four
-// `goto done`s, which the rules drop. Body unchanged.
-// MiniMax I (11-15): no new form, no lower score (234): retail loads the weapon index with a 16-bit sign extension
-// (movsx ax, byte [ecx+0x212]) and compares it in 16 bits against the -1 it keeps in ebx; a short local for the index
-// reproduces that load (297) but the compare folds back to an immediate (298), so the register roles stay wrong.
-// Earlier: 234 (235 before the b5Q walk). Frame 0x14 agrees; pool/index/type/name and completion-byte homes remain.
-// MiniMax E (11-16): no new form, no lower score (234); the prologue still loads the pool into EDI where retail uses
-// EBP and the getter's NONE compare is 8-bit against retail's 16-bit `cmp ax, bx`; the short-slot getter alone measures
-// 297 and the reordered statements 314, so both bodies were reverted.
-// MiniMax I (11-14): no new form, no lower score (234): the melee name's selection declared before the weapon getter
-// 315 and a function-top pool local for both unit lookups 311, while the selection as an if/else instead of a ternary
-// is the same code; the permuter over this function found nothing (2 tries, best 227 against a baseline of 227), so the
-// pool and the index keep their register homes and the completion byte's home stays.
-// MiniMax B (11-13): reading the weapon index as a 16-bit short, so that the compare is retail's 16-bit one (movsx
-// ax, byte / cmp ax, bx against our 8-bit cmp dl, 0xff), scores 297 - the register allocation shifts - so the byte
-// compare stays; the pool header is still in edi where retail keeps it in ebp and the index in eax where retail keeps
-// it in edi.
-// MiniMax H (11-12): no new form, no lower score (234); the tail's register homes and the 0x1b bit test are unchanged.
-// MiniMax I (11-11): no new form, no lower score (234): the pool's and the offset's register homes are still ebp and edi where retail has edi and ebx, the NONE sentinel still rides in ebp where retail keeps it in ebx, and the lunge's divide still comes from memory.
-// MiniMax B (11-11): no new form, no lower score (234); the frame is retail's 0x14 but the pool, index, type and name
-// homes and the completion byte's home still differ, and the total-tick expression is still one product order away
-// from retail's, so the body stays at retail's 1188 bytes.
-// Round 187 reached 110 (frame 0x14 agrees; pool/type/name homes differ) only with a `goto done`
-// single exit and the layout switch: not kept at review (match-only forms); without the gotos 305.
-// Numeric hand 297; Boolean active bit 251; both 302; first result 235; all 302;
-// shared actions receiver 328; single exit with hand/bit 315; per-use speed with hand/bit 302.
-// Entry name default/or hand/or bit/or both 312/314/299/299; with single exit 362;
-// original-graph single exit 241; per-use speed 235; entry name/single exit/per-use speed 362.
-// Round 187: the fallback-name tests as a switch (retail's `sub eax, 0xc000073; je; sub eax, 2; je`
-// and `cmp 0xe000607; je; jle; cmp 0xe00060a; jg` are switch code) 238; with the 0x1b test through
-// unit_action_active 256, + single exit 244, + per-use speed 256/341 (0xea090 broke); a pool local for
-// the 0x1b lookup 312. First-person default first + hand getter + Boolean 0x1b bit + switch 305, + single
-// exit 110 (not kept, see above; the bit through a pool lookup 110, through unit_action_active the convention changes
-// and 0xe9ed0/0xea090 break). Without the default/hand getter/Boolean bit/switch/single exit
-// 317/116/361/252/305; fewer `goto done` (default+else, animation, default, else, default+animation,
-// else+animation) 222/157/198/300/128/300; + per-use speed 357; declaration orders 110 (result before
-// the unit 362); is_biped renamed 110; switch on the field 110. Left: retail rotates pool/index/
-// first-person name through EBP/EDI/EBX (ours EDI/EBX/EBP, then type EBP vs EBX), the is_biped/result
-// stack bytes swap (0x13/0x12), `current` in ESI vs EAX, the frame-count products' order and the
-// lunge-speed division from memory.
-// Round 46 (lane 13): `real seconds = frame_count * 0.033333335f;` then `seconds * (real)field_2_3` 234 (retail's
-// product order; in one expression VC reassociates to field*frames*k); with the lunge speed read at each use too
-// 234 (both blocks are then retail's code, one line off for retail's result byte store); with first_person_name
-// = NONE declared first and the short-slot hand getter 314 (1195 B; the entry is retail's except pool/offset/NONE
-// in EDI/EBX/EBP where retail has EBP/EDI/EBX); with a function-top pool local as well 314; is_biped renamed to
-// sort after result 235 (same code: ours keeps result in a register, retail in the stack byte at 0x12).
-// On the seconds and per-use speed form: the two animation exits merged into one `goto done` 277 (1213 B);
-// TEST_FIELD_BIT on the 0x1b test 249 (1193 B).
-// J224: Complete frame-to-seconds parts 234; native short frame domains 279; both 278.
-// Complete animation/success local role names 235; with seconds/shorts/both 234/279/278;
-// all with success at the final return 278. Sub-eight forms and all other trials restored.
-// DH274: First-person default only in the two unsynchronized arms, separate/chained paired names, name/type first and original/common animation-failure exits: 305/306/305/306/305/306/305/306. All restored; frame 0x14 agrees, pool/index/type/name homes remain.
-// AC468: Object-kind predicate byte/long/direct with Boolean result 235/325/331;
-// with byte result 235/325/331; direct/byte predicate with long result 331/235.
-// Original domains and observations restored; frame 0x14 agrees, pool/type/name and success-byte homes remain.
-// M309: Reused self-object header/table 328/330; with numeric hand helper 325/327;
-// with Boolean active test 297/299; both 295/297. All regress and are restored;
-// pool/index/type/name register ownership and result-byte home remain.
-// M311: Native bounded event type short/word/char/byte, original/numeric actual-case order:
-// 243/243/243/243/270/270/270/270; restored.
-// M313: Uniform per-use unit/actions, each with short-hand helper; both with Boolean active test; original body restored;
-// fast 326/379/549/338/382/552/556/559.
-// Round 537: failure-result lifetime at play/pre-call/post-call/fallback boundaries,
-// bool 235/235/235/235; byte 235/235/235/235. Every original selection, call and
-// complete body restored; pool/type/name ranks and completion-byte home remain.
-// M317: Channel entry lifetime/function-owned animation/conditional animation acquisition subsets
-// 1/2/4/3/5/6/7, all with common missing-animation return: 318/235/235/318/318/235/318/318.
-// Pool/index/type/name and result-byte homes remain. Original executable body restored.
-// N323: Dual-use mode-two selection in bool/byte/short/long, each with original/default-first combo results: 320/337/320/337/322/340/319/337. Original body restored; pool/type/name and completion-byte homes remain.
-// F340: Complete original-width combo arms in orders CADB/DCAB/BDCA/CBDA/DABC/
-// ADBC/BCAD/CDBA (A/B/C/D are the original four nontrivial arms): 235 each.
-// Original complete body restored; pool/type/name and completion-byte homes remain.
-// B386: Paired zero-byte/absent-tick chained stores and existing full-width rounding, subsets 1/2/4/3/5/6/7,
-// then late constant success: 237/237/235/239/237/237/239/239. Original stores, conversion consumers and body
-// restored; pool/type/name and completion-byte homes remain.
-// P287: Animation admission owns return truth and gates common publication; four
-// producers, special success before/after work: 290/307/303/305/290/306/257/239.
-// All restored; pool/index/type/name and completion-byte homes remain; callers stay exact.
-// Y558: Complementary final attack-failure bool/byte/short/long 235/235/235/235;
-// each with the existing signed-short hand accessor 297/297/297/297. NOT kept:
-// negative completion ties and the native-width lookup still regresses. Original
-// getter, completion result, all calls and complete body restored.
-// Lane 17 r39 (fast): the 0xe000607 fallback tested before the three-name/range arm 235 (same code); the range
-// as `>= 0xe000608` 235; name/type/first-person declarations reversed 235, type first 235; is_biped computed
-// before the weapon 307 (1191 bytes). Original body restored.
-// J251: Weapon getter forceinline 235; byte-round inline 267; full-round inline 253;
-// weapon/byte, weapon/full, byte/full and all expansion pairs 267/253/253/253;
-// all with the short-hand consumer 277. NOT kept: rounding contracts regress and
-// lose twelve or sixteen matched users. Original provider declarations and body restored;
-// frame 0x14 and first +9 remain, with pool/type/name ranks and completion-byte home unresolved.
-// AC514: Strength-owned target producers default/explicit arms/conditional/per-use 254/234/278/254;
-// existing shared dot directions 235/235; complete longitudinal-speed/ratio parts 235/235.
-// NOT kept: gain one below gate; all unmatched helper/grouping and receiver forms restored.
-// Pool/index/type/name and completion-byte homes remain.
-// M363: Native single-exit completion char/byte/short/long, then each with the existing
-// signed-short hand accessor:
-// 318/318/324/326/319/319/325/327. NOT kept: no eligible byte match or native-supported closer.
-// Original complete body restored; pool/index/type/name and completion-byte homes remain.
-// M371: Shared mode-one truth bool/byte/short/long at selection 273/273/231/214;
-// at entry 350/350/348/358. NOT kept: four-point short lead below gate; long 214
-// adds cached ECX/sete before the active test where retail compares mode in each
-// selection path. Original full body restored; pool/name/result homes remain.
-// M373: Unit/actions/weapon/selection role names eight 235; whole-function success default,
-// bool/byte at original/entry declarations 286/338/287/336. NOT kept: ties or regressions;
-// original names, false default, exits and full body restored; pool/name/result homes remain.
-// Round 128 (m3 lane 7, fast; none kept, no match): round 187's form with the first lookup through a pool local,
-// the 0x1b test by the field bit and four `goto done` 110 (1188 bytes); the 0x1b test's lookup by the macro 107
-// (1188: the byte flag in dl and the pool callee-saved, but offset ebx and pool edi against retail's edi and ebp);
-// both lookups by the macro 107 (1188); first_person_name after actions, with that test by macro, 107 (1188).
-// first_person_name declared after the weapon (retail's `or reg, -1; cmp ax, reg; mov [esp + 0x18], reg`) 198 (1188),
-// with that test by macro 320 (1192: the weapon takes ebx and first_person_name its own `or`), a local weapon copy
-// in the mode arm 320 (1192) and 198 (1188). One-file LTCG harness: register probes of is_biped, first_person_name or
-// the pool, is_biped through the field bit or written as a test, index references added through lookups for is_biped,
-// the weapon or actions, weapon getter written out, first_person_name at four positions, crossed with pool and
-// macro lookups: none gives the flag in dl with the pool in ebp and NONE in ebx. is_biped/result stay 0x12/0x13
-// against retail's 0x13/0x12 with up to two more result reads (diagnostic).
-// M3 lane 14 r68 (fast, on round 187's single-exit form, 110 at 1188 bytes, register-blind 14; match-only):
-// lunge speed read from the field at both uses (retail divides from memory) 357 (1142: the allocation flips),
-// through a melee-globals pointer read twice 357; first_person_name after actions 110; `real seconds =
-// frame_count * 0.033333335f;` times the field 107 (retail's product order); on 107 the lunge target read at each
-// use 161, read inside the `>= 1.0f` test with the NONE/0xbae20 test nested and target_index in both failure
-// arms 105 (retail's jb before the field load; regblind 10). On the 235 body: seconds + nested lunge read 233.
-// Lane 15 round 61 (fast; plain listing identical): first_person_name = NONE declared first, before the unit, 312
-// (1191 bytes; aligned 142 -> 117, the NONE register and the weapon's NONE default become retail's); is_biped
-// computed after the declarations 235, result declared before the weapon getter 235, the switch on
-// actions->melee_name with no local 235 (same code each); the channel declared with the top locals 301.
-// b5Q walk (11-06, fast): every block checked against retail 0xe9a20-0xe9ec1 (entry/hand getter, the 0x1b bit and the melee_name
-// switch, mode 2 and mode 1 selection, the e9780 fallbacks, the damage/end/total ticks, the lunge arm, the 0x7f/0xff tail):
-// fields, offsets, constants (1.0, 0.0, 0.9, 2.0, 1/30), condition directions, callees and arguments agree. One change to retail's evaluation order:
-// the total ticks are (frame_count * 0.033333335f) rounded to float, then * the field (retail 0xe9d61-0xe9d6d: cvtsi2ss,
-// mulss k, cvtsi2ss field, mulss); the single expression compiled as (field * frames) * k (235 -> 234). Left (no
-// behaviour difference): register homes, the result byte at [esp+0x12] vs duplicated returns, the divide from memory.
-// m3 lane 11 r83 (fast): re-measured round 187's form (first_person_name = NONE first, the short-slot hand getter,
-// TEST_FIELD_BIT on the 0x1b test, the fallback switch, four `goto done`) 107 (1188 B, aligned 68, masked 12) and lane 14
-// r68's nested lunge-target read on it 105 (masked 10); on 105, re-measured: first_person_name after the weapon getter
-// 317, is_biped renamed to sort after result 105; new: result renamed to sort before is_biped 105 (the bytes do not follow
-// names), the existing unit_action_pool_hand_weapon_get(g_4e0300, unit_index, 0) 320 (1193), `current` declared at
-// function scope 105, the weapon getter before the actions lookup 360 (1144); on this body the pool hand getter 306
-// (1202); permuter 600 s, 12 tries, best 105. Left on 105: retail's NONE register is first_person_name's EBX and also
-// serves the hand getter's `cmp ax, bx` and the weapon default store (ours EBP, immediates), type EBX vs EBP,
-// pool/offset EDI/EBX vs EBP/EDI, the result/is_biped bytes, current in EAX vs ESI and the divide from memory.
-// m3 lane 5 r169 (fast): the six `goto play` and the label are gone at the same code (234): mode 1's two by a NONE
-// name default with `name == NONE` tests, the combo cases' four by switching on `active ? melee_name : NONE` with the
-// mode selection inside the NONE/0xe000607-0xe00060a case. Tried: the whole choice without gotos under an
-// `if (name == NONE)` after the switch 264 (1189 B); on the kept body, the default and mode-else exits folded into
-// `if (name != NONE)` round the play block 351 (1228 B); the channel declared with the top locals 300. Retail has one
-// exit reading the result byte, which every goto-free spelling tried here leaves as separate returns.
-// MiniMax R (11-06): no new form, no lower score (235); the frame agrees and the pool, index, type, name and completion-byte homes of the note below are unchanged.
-// M3 lane 14 r83 (fast; same code: `result = true;` after the lunge-speed read, the arms swapped with the lunge arm first,
-// `if (!animation && channel)` then one `if (!animation) return`, `current` as NONE plus an if): the default and mode-else
-// exits as `break` with `if (name == NONE) return result;` after the switch 324 (1224 B: the 0xe9780 fallback block is
-// duplicated), the same without the type initialiser 324; goto-free single exit (`if (name != NONE)` round the play block,
-// a `play` flag cleared when no animation is found, the tail under `if (play)`; a flag form) 329 (1224 B); the 0xe9780
-// fallback as a switch re-measured 237 (1192 B, masked 35 against 51); the lunge target defaulting to target_index with
-// the 0x1c8 read nested in the `>= 1.0f` test 254 (1201 B); the short-slot hand getter with the fallback switch 267 (1191 B).
-// m3 lane 1 r95 (plain; the fast check carries a CAVEAT for callee 0x168470; register-masked aligned counts in brackets,
-// base 48): re-measured the existing short-slot unit_action_hand_weapon_get(unit, 0) alone 297 (1196 B) [46] and the lunge
-// speed read at its compare and at the divide (here through one `byte *` melee-globals local) 234 (1197 B) [47] (the
-// whole tail block, from the speed load to the 0x399 test, is then retail's code but for retail's `mov byte [esp+0x12], 1`
-// result store); new: with that, the 0xe9780 fallback as a switch (retail's sub/je and range-tree code) 237 (1192 B) [34];
-// with both and the short-slot getter 252 (1191 B) [32]; those with first_person_name = NONE declared first 311 (1191 B)
-// [24]: left at that masking are the prologue's pool load (retail loads it before `push esi`), the getter's NONE compare
-// and default store (retail `cmp ax, bx` and a register store from first_person_name's EBX, ours an immediate), the 0x1b
-// bit (retail `shr eax, 0x1b; test al, 1`), and retail's single exit through the result byte at [esp+0x12]; the switch
-// and per-use speed with TEST_FIELD_BIT on the 0x1b test 311 (1188 B, retail's length) [32], that with the short-slot
-// getter 241 (1188 B) [31].
-// m3 lane 4 r191 (plain, with 0xe7900/0xe8420/0xa91c0/0xe9ed0/0xea090; aligned/masked 141/51; retail's prologue pushes EBX
-// before writing it, so no register argument there): the damage/end tick stores as conditional expressions 236 (1194 B);
-// the 0x1b test on the `actions` already fetched 343 (1167 B; 0xe9ed0 MATCH -> 27, 0xea090 MATCH -> 3); the mode selection
-// as `switch (mode)` 244 (1193 B); `target_index != NONE && is_biped` 234 (3 lines differ); `first_person_name != NONE &&
-// weapon_index != NONE` 234 (2 lines differ).
-// P473: Whole mode-dependent selection group interleaved with the four original
-// continuation groups, EABCD/AEBCD/ABECD/ABCED/EDCBA/DECBA/DCEBA/DCBEA:
-// 234/234/234/234/234/234/234/234. NOT kept: no native register/result-home equality; original full body restored.
-// P488: Complete longitudinal inner-product/accumulated-product producers, forward/reverse traversal,
-// default/explicit operators and direct/staged products: 234/309/255/323/272/307/280/315. NOT kept: No native
-// equality; reordered float groups and staged products are exact-only. All original observations, float
-// grouping, helpers, result graph and full body restored.
-// M3 lane 7 r161 (fast with 0xe7900/0xe8420/0xa91c0/0xe9ed0/0xea090/0xe9780/0xe99a0/0xe4050/0xee7f0/0x168470, = full 234):
-// one `goto` to the single exit (the switch's default and mode-else fall out as `name == NONE` under `if (name != NONE)`,
-// the animation failure is the goto) 329 (1224 B), the score and length of lane 14 r83's goto-free single exit (threading
-// copies the 0xe9780 fallback block into the mode-1 path). No unlisted form for the seven causes the masked diff shows.
-// P506: Full-width unsigned current/name/first-person/type domains, subsets 1/2/4/8/3/5/9/15:
-// 315/234/234/234/315/315/315/315. NOT kept: signed entry/dispatch and completion-byte ownership
-// not recovered; original body restored.
-// MiniMax R (11-16): no new form, no lower score (234): the body is the 1197-byte form (the earlier 101 form was a
-// register pooling and was dropped), and the first difference at +0x9 is in the prologue's saved registers, with the
-// name, the type and the current pointer still landing in other registers than retail's.
-// m3 lane 9 r124 (fast with 0xe9ed0/0xea090/0xe9780, all matched throughout; diagnostics, all restored): retail never
-// constant-folds the result, even on the success path (`mov byte [esp+0x12], 1` ... `mov al, [esp+0x12]` after the
-// 0x7f/0xff stores), as if the byte lived in memory; the result declared volatile (forbidden, diagnostic only) gives the one
-// exit and retail's result/is_biped homes (0x12/0x13): 299 alone; with first_person_name = NONE first 300; with the
-// short-slot hand getter too 304; with TEST_FIELD_BIT on the 0x1b test too 250; with the fallback switch too 101 (1188 B,
-// below round 187's goto form, re-measured here 107; the goto form alone 240); the hand getter, bit and switch without
-// first_person_name first 315; type declared ahead of first_person_name on the 101 form 101. Left on 101: pool EDI for EBP,
-// offset EBX for EDI, the NONE carrier EBP for EBX (retail's first_person_name, also the getter's compare register),
-// type EBX for EBP, `current` EAX for ESI.
-// M3 lane 14 r103 (fast with 0xe9ed0/0xea090/0xe9780/0xe99a0; none kept): the whole body as a forceinline helper called
-// from a one-line wrapper (its returns become one exit after inlining) 234 (same code: the result is still folded, retail
-// reads it from its stack byte at the exit); is_biped typed byte 234 (same code); the channel declared with the top locals
-// 300 (re-measured); the weapon through the existing unit_get_current_weapon (short slot, own unit lookup) 297 (1196 B),
-// with first_person_name = NONE declared first 314 (1195 B).
-// M3 lane 14 r105 (fast with 0xe9ed0/0xea090; none kept): a goto-free selection with one goto to the only return (the
-// switch's default and mode-else `break` with the rest under `if (name != NONE)`, the animation failure as `if
-// (!animation && channel) animation = ...; if (!animation) goto done;`) and the 0xe9780 fallback as a switch 326 (1199 B:
-// no threaded copy of the fallback block, and the exit is retail's single one reading the result byte, though result
-// sits at 0x13 and is_biped at 0x12); the same with the old fallback test 329 (1224 B, lane 7 r161's form). On the 326
-// form: first_person_name = NONE first 296 (1184 B), the short-slot hand getter 329, TEST_FIELD_BIT on the 0x1b test 331,
-// the lunge speed read through a melee-globals pointer at both uses 325, all four 310 (1188 B: the 16-bit NONE compare
-// is retail's, but the callee-saved homes rotate: ours NONE/pool/offset/actions in ESI/EDI/EBX/EBP, retail
-// actions/offset/NONE/pool), with is_biped renamed to sort after result 310 (same code), result declared first 313,
-// result before is_biped 310; pairs and triples with first_person_name first 291-317 (with the hand getter 291).
-// Kept: the lunge test's velocity/forward dot as the existing dot3f 234 (identical code, either operand order).
-// M3 lane 13 r105 (fast with 0xe9ed0/0xea090/0xe9780/0xe99a0, matched each time; control 234, register-masked aligned 32):
-// `(void)&result;` after the declaration 234 (same code: the address folds); first_person_name = NONE declared first, the
-// short-slot hand getter, TEST_FIELD_BIT on the 0x1b test, the 0xe9780 fallback as a switch and the lunge speed read at both
-// uses through a melee-globals pointer, together, 305 (1188 B, retail's length; masked aligned 15: left are the entry's pool
-// load into EBP and NONE in EBX (ours EDI/EBP, the getter compares an immediate), and the result byte that retail stores 0/1 and
-// reads at its one exit); that with an unused `bool *success = &result;` 305, with `*success = true;` as the success store 305
-// (both fold); that with the four returns as `goto done` 357 (1142 B).
 // @retail 0xe9a20
 bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byte flags)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
-	long weapon_index = unit_action_weapon_get(unit, false);
+	long weapon_index = unit_action_hand_weapon_get(unit, 0);
 	bool is_biped = (byte)(1 << unit->object_type) & 1;
-	bool result = false;
 	long name = NONE;
 	long type;
 	long first_person_name = NONE;
+	bool result = false;
 
-	long current = UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index)), 0x1b) ? actions->melee_name : NONE;
+	long current = TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index)), 0x1b)) ? actions->melee_name : NONE;
 
 	switch (current)
 	{
@@ -2698,13 +2342,14 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 			{
 				name = 0x130005bc;
 				type = 0x27;
+				first_person_name = name;
 			}
 			else
 			{
 				name = 0xa0005bb;
 				type = 0x25;
+				first_person_name = name;
 			}
-			first_person_name = name;
 		}
 		else if (mode == 1)
 		{
@@ -2732,98 +2377,98 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 				first_person_name = name;
 			}
 		}
-		else
-		{
-			return result;
-		}
 		break;
-	default:
-		return result;
 	}
-
-	c_animation_channel *channel = NULL;
-
-	if (!function_e9780(unit_index, name, false, NULL, &channel))
+	if (name != NONE)
 	{
-		if (name == 0xc000073 || name == 0xc000075 || name == 0xc000077 || name > 0xe000607 && name <= 0xe00060a)
+		c_animation_channel *channel = NULL;
+
+		if (!function_e9780(unit_index, name, false, NULL, &channel))
 		{
-			if (!function_e9780(unit_index, 0xe000607, false, NULL, &channel))
-				function_e9780(unit_index, 0x500000a, false, NULL, &channel);
-		}
-		else if (name == 0xe000607)
-		{
-			function_e9780(unit_index, 0x500000a, false, NULL, &channel);
-		}
-	}
-	function_ee7f0(unit_index, type);
-
-	if (name != 0xa0005bb && name != 0x130005bc)
-	{
-		s_animation const *animation = NULL;
-
-		if (weapon_index != NONE && first_person_name != NONE)
-			animation = first_person_weapon_animation_get(weapon_index, first_person_name, NULL);
-		if (!animation)
-		{
-			if (!channel)
-				return result;
-			animation = channel->function_1c6440();
-			if (!animation)
-				return result;
-		}
-		if (is_biped && target_index != NONE)
-			function_dee60(unit_index, target_index, false);
-
-		long damage_frame = function_1dae20(animation);
-		long end_frame = function_1dae50(animation);
-		long frame_count = animation->frame_count;
-
-		if (damage_frame != NONE)
-			actions->melee_damage_ticks = (char)function_1469f0(damage_frame * 0.033333335f);
-		else
-			actions->melee_damage_ticks = NONE;
-		if (end_frame != NONE)
-			actions->melee_end_ticks = (char)function_1469f0(end_frame * 0.033333335f);
-		else
-			actions->melee_end_ticks = NONE;
-		real seconds = frame_count * 0.033333335f;
-
-		actions->melee_ticks = unit_action_round(seconds * (real)g_510c54->field_2_3);
-	}
-	else
-	{
-		if (is_biped)
-		{
-			long lunge_target_index = *(long *)((byte *)unit + 0x1c8);
-
-			if (!(*(real *)((byte *)unit + 0x1e4) >= 1.0f && lunge_target_index != NONE &&
-				function_bae20(lunge_target_index, 3)))
+			switch (name)
 			{
-				lunge_target_index = target_index;
+			case 0xc000073:
+			case 0xc000075:
+			case 0xc000077:
+			case 0xe000608:
+			case 0xe000609:
+			case 0xe00060a:
+				if (!function_e9780(unit_index, 0xe000607, false, NULL, &channel))
+					function_e9780(unit_index, 0x500000a, false, NULL, &channel);
+				break;
+			case 0xe000607:
+				function_e9780(unit_index, 0x500000a, false, NULL, &channel);
+				break;
 			}
-			if (lunge_target_index != NONE)
-				function_dee60(unit_index, lunge_target_index, true);
 		}
-		actions->melee_damage_ticks = NONE;
-		actions->melee_end_ticks = NONE;
-		actions->melee_ticks = unit_action_round((real)g_510c54->field_2_3 * 2.0f);
+		function_ee7f0(unit_index, type);
+		if (name != 0xa0005bb && name != 0x130005bc)
+		{
+			s_animation const *animation = NULL;
+
+			if (weapon_index != NONE && first_person_name != NONE)
+				animation = first_person_weapon_animation_get(weapon_index, first_person_name, NULL);
+			if (!animation && channel)
+				animation = channel->function_1c6440();
+			if (animation)
+			{
+				if (is_biped && target_index != NONE)
+					function_dee60(unit_index, target_index, false);
+
+				long damage_frame = function_1dae20(animation);
+				long end_frame = function_1dae50(animation);
+				long frame_count = animation->frame_count;
+
+				if (damage_frame != NONE)
+					actions->melee_damage_ticks = (char)function_1469f0(damage_frame * 0.033333335f);
+				else
+					actions->melee_damage_ticks = NONE;
+				if (end_frame != NONE)
+					actions->melee_end_ticks = (char)function_1469f0(end_frame * 0.033333335f);
+				else
+					actions->melee_end_ticks = NONE;
+				real seconds = frame_count * 0.033333335f;
+
+				actions->melee_ticks = unit_action_round(seconds * (real)g_510c54->field_2_3);
+				result = true;
+			}
+		}
+		else
+		{
+			if (is_biped)
+			{
+				long lunge_target_index = NONE;
+
+				if (*(real *)((byte *)unit + 0x1e4) >= 1.0f)
+					lunge_target_index = *(long *)((byte *)unit + 0x1c8);
+				if (lunge_target_index == NONE || !function_bae20(lunge_target_index, 3))
+					lunge_target_index = target_index;
+				if (lunge_target_index != NONE)
+					function_dee60(unit_index, lunge_target_index, true);
+			}
+			actions->melee_damage_ticks = NONE;
+			actions->melee_end_ticks = NONE;
+			actions->melee_ticks = unit_action_round((real)g_510c54->field_2_3 * 2.0f);
+			result = true;
+		}
+		if (result)
+		{
+			actions->active[0] |= 0x8000000;
+			actions->melee_name = name;
+			actions->melee_flags = flags;
+			actions->melee_unknown31 = 0;
+			actions->melee_counter = 0;
+
+			byte *melee_globals = *(byte **)((byte *)g_4e034c + 0x134);
+
+			if (*(real *)(melee_globals + 0x2c) > 0.0f && dot3f(&unit->linear_velocity, &unit->forward) / *(real *)(melee_globals + 0x2c) > 0.9f)
+			{
+				actions->melee_unknown31 = 0x7f;
+			}
+			if (unit->object_type == 0 && *((char *)UNIT_ACTION_UNIT_GET(unit_index) + 0x399) > 0xf)
+				actions->melee_unknown31 = (char)0xff;
+		}
 	}
-
-	actions->active[0] |= 0x8000000;
-	actions->melee_name = name;
-	actions->melee_flags = flags;
-	actions->melee_unknown31 = 0;
-	actions->melee_counter = 0;
-	result = true;
-
-	real lunge_speed = *(real *)(*(byte **)((byte *)g_4e034c + 0x134) + 0x2c);
-
-	if (lunge_speed > 0.0f && dot3f(&unit->linear_velocity, &unit->forward) / lunge_speed > 0.9f)
-	{
-		actions->melee_unknown31 = 0x7f;
-	}
-	if (unit->object_type == 0 && *((char *)UNIT_ACTION_UNIT_GET(unit_index) + 0x399) > 0xf)
-		actions->melee_unknown31 = (char)0xff;
 	return result;
 }
 
@@ -4316,109 +3961,6 @@ extern vector3f *g_4687bc;
 /* a raised weapon's point (type 41 update): when its time is up, it
    shoves the target in front of the unit, with damage and an impact
    effect */
-// score 8 (was 8): 23 before main took 0x188180's material parameter as the 2-byte type by value (the held patch below); 31 before 0x1883e0 matched with c_type_47f957 parameters; 45 before round 220's material local as the global material type (c_type_47f957, constructed from g_54e898
-// as 0x277b80 does) gives retail's word copy, so every branch target now agrees; left are the copy's schedule (retail
-// loads into CX early and stores it just before the 0x0b67a0 call, ours stores at once from DX), the rigid body's
-// data/offset registers in its address add, and the 0x188180 call setup (BLOCKED-BY 0x188180: retail pushes the
-// material as the 2-byte type by value, held behind 0x1883e0's declarations). Round 220 (m3 lane 3, fast): material
-// type 31 (kept); constructed after the component lookup 33; short rigid body index 46 (1099 B); rigid body fields at
-// each use 35; component and index declared first, assigned after the material 31; rigid body through
-// `rigid_bodies.data + index` 31.
-// Earlier: score 45 (was 277): g_54e898 is copied with a dword load (retail `mov cx, word`), the rigid body's
-// data and offset registers swap in its address add, and the 0x188180 call setup differs
-// (BLOCKED-BY 0x188180: ours takes the effect value in ecx and forward in edx; retail passes the point
-// in eax, forward in ecx and pushes the short material slot raw).
-// Round 236: complete initial vector copy with entry damage lifetime and center/shove/impact names, all subsets 277/277/277/277/277/277/277/277.
-// Keep only the whole forward-vector initialization; all workspace and name changes restored.
-// Round 46: result false at entry 310; result per exit 277; result true, cleared on failure 220; material
-// NONE before function_d6660 222; long rigid body index 221; long node index (nested) 202; dot through
-// vector3d_from_points3d + dot3f 203; perpendicular scaled/added in place 227; side cases scaled into a
-// fresh vector 99; add operands swapped 227; dot term orders xzy 97, xyz 94, zyx 99, zxy 97, yxz 99;
-// dot3f either way 100/100; rigid_bodies.data 94; material read before the component 93; rigid body
-// pointer 90; both 89; result declared first 54; unknown14 stored first/second/last 51/51/56;
-// x + (y + z) 54; x + (z + y) 48; with unknown14 second 45; rigid body by pointer arithmetic 45;
-// the material NONE store back after function_d6660 148 (retail stores it first; d6660 then overwrites it).
-// Round 145: material declaration/assignment split, direct initialization and renamed material; rigid-body
-// reference, base then index, const component and first-node dereference all 45; shared array base 58. Original restored.
-// Round 65 (m3 lane 15, fast; base 31): the component index named ahead of the material 31 (same code); the material
-// default-constructed and assigned after the component lookup 33; 0x188180's seventh parameter as the 2-byte material
-// type by value, changed at its definition, five declarations and six calls together 45 (0x188180 77 -> 95: the effect
-// value takes EAX and the point ECX; 0xe4d90 154 -> 168, 0xceee0 94 -> 103, 0x10c880 67 -> 65, 0x247070 29 -> 15; all
-// restored): retail's 0x188180 takes its tag from the stack into EBX for 0x1883e0, so its inputs follow that callee
-// (BLOCKED-BY 0x1883e0, whose declaration in src/impacts.cpp is held); the rigid body through a const reference to the
-// array 31 (same code); the node count and first node read through the array at each use 35.
-// m3 lane 11 r83 (fast): the impulse through vector3f_scale 31 (same code); the material built before the effect-tag
-// test 36 (aligned 17); the definition re-lookup before the havok test 116; the strength as a `long` 49; the strength
-// read before the 0x1eb020 call 98 (1107 B). Re-measured: `&component->rigid_bodies.data[index]` 31, the material
-// copy-initialised from a temporary 31, default-constructed then `m_index = g_54e898` 31, node_count and nodes[0]
-// through `rigid_bodies.data[index]` at each use (0x1d1a20's spelling) 35.
-// m3 lane 5 r169 (plain; base 23: the one extra byte is the movsx of the material for 0x188180's long parameter, the rest
-// is the g_54e898 word in DX stored at once where retail loads CX and stores it just before the 0x0b67a0 call, and the
-// rigid body's data/offset registers): re-measured with 0x1883e0 matched, 0x188180's seventh parameter as c_type_47f957 by
-// value (definition, five declarations, six calls, and s_item_impact's material declared as c_type_47f957 in items.cpp) 8 at
-// 1098 B (0x10c880 69 -> 39, 0x247070 30 -> 6, 0xe4d90 168 -> 163, 0xceee0 90 -> 97 (its own material parameter is
-// c_type_47f957 in retail too), 0x1883e0/0xcf040 still MATCH): HELD (needs lane 16's src/bipeds.cpp and src/unit_object_type.cpp
-// and the reviewer's OK; patch in m3-lane5 build/r169/held-188180.patch). On that patch: material built after the
-// component lookup 10; rigid body as `rigid_bodies.data + index` 8. On main (fast): the rigid body as a const reference to
-// the element 23, the component as `s_havok_component const *` 23, 0x0b67a0 given `&component->identifier` 23, the
-// strength clamp as a ternary 23 (all the same code); the impulse as `-shove.i` (unary minus) 76 (1084 B: the -1.0f
-// multiplies become sign flips). No untried natural form is left for the two register choices.
-// m3 lane 1 r95 (fast; base 23: eleven of the lines are branch offsets one byte off from the material's movsx for
-// 0x188180's `long` parameter, BLOCKED-BY 0x188180 as above; the rest is the material in DX stored at once where retail
-// holds it in CX and stores it before `mov ecx, esi`, and the rigid body's data/offset registers). Kept: the definitions
-// read through the typed object/unit definition fields (same code, 23). Tried: the node index as `char` (the nodes'
-// element type) 106 (1102 B); the material default-constructed with the block's locals and given a constructed value
-// at the effect block 23 (same code); 0x1eb020's out parameter as `c_type_47f957 *` (definition and declaration, the
-// call passing `&material_index`; 0x1eb020 still MATCH) 23 (same code); the material built first in the Havok block
-// 45 (1100 B); the node-count test folded into the index test with the element read at each use 27; re-measured the
-// material built after the component lookup 25 (the global load is not hoisted: retail's early CX load is a material
-// built ahead of the lookup, as here; only its register differs).
-// m3 lane 4 r193 (base 8 at 1098 B, fast and plain: main has 0x188180's material parameter as the 2-byte type now, so the
-// 0x188180 blocker above is gone and two register choices are all that is left: (A) the default material goes through DX
-// and is stored before the pool's data load, retail holds it in CX and stores it just before `mov ecx, esi` (5 lines);
-// (B) ours loads the array into EDX and scales the index in EAX, retail scales into EDX and loads the array into EAX
-// (3 lines)). A whole-file compile-only harness reproduces both sites as the linked build has them (0.8 s a variant).
-// Fast: the default material built after the 0xb67a0 call 48 (1099 B); the node through a forceinline first-node getter
-// holding an element pointer 8 (same code), the same getter indexing the element at each use 12; the effect tag through a
-// forceinline getter 8 (same code); the array pointer in a local used for both reads 32; the index masked to a word at
-// the element 75 (1103 B); the default material through a forceinline getter returning the type 8 (same code); permuter
-// (27 tries) 8. Harness only, all the body's code unless noted: 0 to 33 unused locals; the index, or the component,
-// declared at the top of the function; index + array, byte arithmetic either way round, a named offset; element getters
-// taking (index, component) or (component, index); the default material assigned to a default-built local, built from a
-// short local, or filled through an out-parameter getter; the pool, the masked index or the pool's data named ahead of the
-// material; the definition and the model through forceinline tag getters, the model in a local, the tag assigned inside
-// its test; a short index (word compare, 3 lines off). Diagnostics: the material takes CX when one more scratch value is
-// loaded between the effect tag test and it (an extra copy placed ahead of it), or one fewer before it (no model lookup),
-// and a callee without a register argument moves the pool's data to ECX. So the scratch choice follows the order values
-// are loaded in and 0xb67a0's ECX argument, not the spelling of these statements: the lead is a statement whose value
-// retail loads between the tag test and the material (or one fewer ahead of it) without adding an instruction.
-// MiniMax H (11-04): no new form, no lower score (45); the first difference is the two-byte branch
-// offset at +0x5c, where our block is longer, and the 0x188180 call setup after it is blocked by
-// that callee's parameter order in another file.
-// MiniMax R (11-06): no new form, no lower score (45); the g_54e898 copy is a dword load here and a word load in retail, which also moves the exit block two bytes; retail's 0x1eb020 writes a dword into the material slot and it is read back as a dword, ours takes a short * and reads it back sign-extended, and that width is set in another file.
-// M3 lane 16 r117 (fast with 0xb67a0, 0x188180, 0x1eb020): the model definition in a `byte *` local for the effect tag 8
-// (same code); the havok component index in a two-use local read ahead of the type test 43 (1099 B); the material
-// declared (default-built) at the top of the function and assigned `c_type_47f957(g_54e898)` in place 8 (same code); the
-// component pointer declared ahead of the material and assigned after it 8 (same code); the re-read definition typed as
-// the unit definition, reading `.object.` fields 8 (same code).
-// Round 247 (m3 lane 3, fast; a /GL- compile-only screen of this file reproduces both sites): the component as
-// `(s_havok_component *)g_51e9b8->data + (index & 0xffff)` 8, as byte arithmetic with sizeof 8; the type test on the
-// typed `object.object_type` field 8; `strength` declared before `impulse` 8; the type and component-index tests nested
-// with the index in a two-use local 8 (all the same code). Screen only: the material built after the component lookup
-// (its load then follows the lookup, in AX) or after the 0xb67a0 call (CX, but after the call); same sites for the rigid
-// body as a reference, through a reference to the array, `(short)` on the index test, the damage block's position and
-// origin copies swapped, the strength clamp as a ternary, and the two centre declarations swapped.
-// Round 110 (m3 lane 1, fast; the /GL- screen reproduces both sites): the model tag in a named `byte *model` for the
-// effect tag 8; the element through `&component->rigid_bodies.data[index]` (bypassing the array's operator[]) 8; both 8;
-// the effect tag declared ahead of the definition and assigned from the named model 8, with the element through `.data`
-// 8 (all the same code). Screen only: the effect tag's address taken in a local reference (dropped, same code); the
-// component looked up again for the 0xb67a0 argument (the material stays in DX, the array still loads first).
-// M3 lane 12 r134 (fast, base 8): the rigid body as byte arithmetic with the array first, with the offset first, and as a
-// const reference to the element 8 each (same code); the component index read into a local between the tag test and the
-// material 8 (same code); the global read into a short ahead of the lookup with the material built after it 10 (the load
-// sinks to the store, in AX, as the material built after the lookup, re-measured 10). Ours stores the material at once
-// because it holds it in DX, which the pool's data load needs; retail holds it in CX until `mov ecx, esi`, so the late
-// store follows from the register alone.
 // @retail 0xec4f0
 bool __stdcall function_ec4f0(long unit_index, long type)
 {
@@ -4511,31 +4053,27 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 						if (((1 << *(byte *)local_98b918) & 1) && root->havok_component_index != NONE)
 						{
 							s_object_definition *definition = (s_object_definition *)g_4e3b44[unit->definition_index & 0xffff].bytes;
-							long effect_tag_index = *(long *)(g_4e3b44[definition->model_tag_index & 0xffff].bytes + 0x24);
+							byte *model = g_4e3b44[definition->model_tag_index & 0xffff].bytes;
 
-							if (effect_tag_index != NONE)
+							if (*(long *)(model + 0x24) != NONE)
 							{
-								c_type_47f957 material_index(g_54e898);
 								s_havok_component *component = havok_component_get(root->havok_component_index);
+								c_type_47f957 material_index(g_54e898);
 								long rigid_body_index = function_0b67a0((s_small_index const *)component);
 
 								if (rigid_body_index != NONE)
 								{
-									s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[rigid_body_index];
-
-									if (rigid_body->node_count > 0)
+									if (component->rigid_bodies[rigid_body_index].node_count > 0)
 									{
-										long node_index = rigid_body->nodes[0];
+										long node_index = component->rigid_bodies[rigid_body_index].nodes[0];
 
 										if (node_index != NONE)
 										{
 											vector3f impulse;
 											byte strength;
 
-											impulse.i = shove.i * -1.0f;
-											impulse.j = shove.j * -1.0f;
-											impulse.k = shove.k * -1.0f;
-											function_1eb020(effect_tag_index, node_index, &material_index.m_index);
+											vector3f_scale(&shove, -1.0f, &impulse);
+											function_1eb020(*(long *)(model + 0x24), node_index, &material_index.m_index);
 											strength = target_definition->impact_sound_size;
 											if (strength > definition->impact_sound_size)
 												strength = definition->impact_sound_size;
@@ -4754,7 +4292,7 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 
 /* the pose sat down from finished: the unit leaps to the kept point on a
    ballistic arc */

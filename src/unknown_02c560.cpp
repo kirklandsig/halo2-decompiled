@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "saved_frames_storage.h"
+#include "timed_effect.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
 /* UNKNOWN_02C560.CPP: nested view setup and auxiliary rendering */
@@ -16,13 +17,6 @@ struct s_2f800_source;
 struct s_2f800_size;
 struct s_2f800_view;
 struct s_2f970_view;
-struct s_frame_parameters_12a50
-{
-    long mode;
-    dword identifier;
-    double time;
-    dword unknown10, unknown14;
-};
 
 struct short_rect { short v0, v1, v2, v3; };
 struct short_rect_pair { short_rect a, b; };
@@ -39,7 +33,6 @@ struct s_unknown_485a88
 extern s_unknown_485a88 g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 extern char const *g_4e9bb8;
-bool g_4ba010;
 long g_4ba030;
 long g_46701c = NONE;
 long g_4e9194;
@@ -130,6 +123,8 @@ void __stdcall function_2c790(byte const *source)
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
+// Matched in a full build with stand-in SDK headers (was 3): the source pointer is chosen in an if (!position) / else
+// instead of a default followed by an override.
 // @retail 0x2ca00
 void function_2ca00(point3f const *position, t_aux_view_callback callback, void *context)
 {
@@ -146,8 +141,9 @@ void function_2ca00(point3f const *position, t_aux_view_callback callback, void 
     s_frame_view_2c560 frame;
     memset(&frame, 0, sizeof(frame));
     frame.mode = 0;
-    point3f const *source = g_468718;
-    if (position) source = position;
+    point3f const *source;
+    if (!position) source = g_468718;
+    else source = position;
     frame.position = *source;
     frame.location = 1;
     function_2f800((s_2f800_view *)frame.view, 0, 0, 0);
@@ -205,18 +201,18 @@ void function_2c560(short left, short top, short right, short bottom,
     s_frame_view_2c560 frame;
     *(vector3f *)(frame.view + 0x18) = *forward;
     *(vector3f *)(frame.view + 0xc) = *up;
-    *(short *)(frame.view + 0x30) = top;
-    *(short *)(frame.view + 0x32) = left;
-    *(short *)(frame.view + 0x34) = bottom;
-    *(short *)(frame.view + 0x36) = right;
-    memcpy(frame.view + 0x38, frame.view + 0x30, sizeof(short_rectangle2d));
+    *(point3f *)frame.view = *position;
+    frame.view[0x24] = false;
     /* the two clip distances are reals: read them as such (retail copies them with movss) */
     *(real *)(frame.view + 0x40) = *(real const *)&g_467014;
     *(real *)(frame.view + 0x44) = *(real const *)&g_467018;
     *(real *)(frame.view + 0x28) = angle;
     *(real *)(frame.view + 0x2c) = 1.0f;
-    *(point3f *)frame.view = *position;
-    frame.view[0x24] = false;
+    *(short *)(frame.view + 0x32) = left;
+    *(short *)(frame.view + 0x30) = top;
+    *(short *)(frame.view + 0x36) = right;
+    *(short *)(frame.view + 0x34) = bottom;
+    memcpy(frame.view + 0x38, frame.view + 0x30, sizeof(short_rectangle2d));
     frame.view[0x58] = false; frame.view[0x68] = false;
     *(long *)(frame.unknown26c + 0x24) = 0;
     frame.index = NONE; frame.mode = 0; frame.flag06 = false; frame.location = 0;
@@ -246,6 +242,6 @@ void function_2c560(short left, short top, short right, short bottom,
     g_4ba010 = false;
 }
 
-s_view_context_storage g_view_context_storage;
+s_render_view_storage g_render_view_storage;
 
 s_saved_frames_storage g_saved_frames_storage;

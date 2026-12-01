@@ -1034,6 +1034,69 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // second product's k, j, i schedule with copies of right's registers (retail up.k = r.j*f.i - r.i*f.j, stored after all
 // three), and the else arm's forward.j/k stores through ecx. No form beyond the listed ones; the best match-only
 // recipe is still the else-arm forward pointer, 43 (one-use pointer, not kept).
+// M3 lane 4 r263 (`h2m fast 0x23de50 0x1f0870 0x130f60`, control 45, aligned 26, masked 12): cross3f_staged for the second
+// product re-measured 217 (1270 B, aligned 37); the direction computed straight into the output's forward (no local)
+// 360 (1231 B); the else arm's forward through one pointer for its three stores and the 0x11d090 call 43 (aligned 24,
+// masked 10: the else arm is then retail's; two under the bar); that pointer at function scope for both arms 328; on
+// the 43 form the first product through function_1f087b too 47 (1264 B). A forced-ranking search (14 decisions) finds
+// nothing below 45; left are the first product's right.i/right.j colours and the second product's k, j, i schedule.
+// M3 lane 12 r193 (H2M_FAST with 0x1f0870 and 0x130f60; control 45): the first product from the `direction` local in
+// place of the copied output 43 (1261 B, but the product then reads the stack copy where retail reads the output
+// through ECX, so not closer); with the else arm's forward through one pointer as well 41 (1261 B, the else arm
+// retail's, the camera block as just described; under the bar for a non-match); the else-arm pointer alone
+// re-measured 43; the camera arm's forward through one pointer for the copy and both products 223 (1272 B);
+// previous_up bound by const reference to the player state 277 (1237 B: retail copies it before the length call).
+// Body unchanged.
+// M3 lane 15 r152 (h2m fast with 0x1f0870, 0x130f60 and 0x3c9a0, 0x130f60 and 0x3c9a0 MATCH; control 45). A forced-ranking
+// reading: the first product's three components are colour candidates in one block, ranked right.k 162 > right.i 144 >
+// right.j 108 here (retail's colours need right.j above right.i); with a staged second product all three tie at 108 and
+// the tie order (right.i, j, k) is the reverse of retail's colours. Forms: the second product through the existing
+// contact_cross of src/unknown_1f03e0.cpp 57 (1264 B), both products through it 57; the second product through the
+// existing staged matrix_cross of src/unknown_03bcb0.cpp (k, j, i with retail's operand spelling) 217 (1270 B, the same
+// code as cross3f_staged: operand order follows rank, not spelling), both products through it 221 (1272 B), the first
+// product alone 49 (1264 B). Diagnostic (reverted at once): 1 to 7 unused locals on this body 45/49/49/219/219/49/49
+// (219 at retail's 1261 B with the first product's loads moved), on the staged second product 217..223. Body unchanged.
+// M3 lane 11 r177 (H2M_FAST with 0x1f0870 and 0x130f60; control 45, difflib-aligned 26). Allocator reading: the first
+// product's components rank right.k 162 (11 references) > right.i 144 (9) > right.j 108 (7), so right.i takes XMM1;
+// retail's colours need right.j above right.i, which follows from retail's second product consuming right.j in place
+// (its k, j, i schedule) where ours consumes right.i. Diagnostics (dead initialised longs, restored): on cross3f_staged
+// for the second product K = 0..31 at the function top gives 217/221/223 in a period of 8 (1267-1272 B), never retail's
+// operand orders; on the else arm's forward pointer (re-measured 43) K = 0..15 gives 43/47/219, the 219 at 1261 B but
+// aligned 38 against main's 26, and the same with the anchor just ahead of the first product; the pointer with the
+// staged second product K = 0..7 217..223. Body unchanged.
+// M3 lane GA r36 (`--fast 0x23de50 0x1f0870 0x130f60 0x23dda0 0x23dd30 0x23cea0 0x23e400`, control 45, 1262/1261 B,
+// 355/355i, al=26, mk=12; 34 trials, all peers unchanged): staged second cross i,j,k (a*b-b*a, b*a-b*a, retail sides,
+// return-ptr, j,i,k, out-first params) 45 each; staged k,j,i / i,k,j / partial k,j 217; both staged 49; alias-guarded
+// second/both 358/404; existing fog_direction_from_angles in else arm 47 (1264 B: else arm byte-exact, perturbs second
+// cross), with unstaged k,j,i 220; staged i,j,k store orders ikj 47, jik/jki 57, kij 56, kji 55 (moves right.i to xmm2
+// via up.k reuse); staged k,j,i store ikj/kji 217/216; unstaged second cross ijk/ikj 57, jik 215, jki 219, kij 206,
+// kji 218; local vector temp + aggregate assign ijk/kji 253/260; return-by-value 263; combined ortho_up helper with
+// function_1f087b/cross3f_staged 223/221. Body unchanged.
+// M3 lane 12 r200 (H2M_FAST with 0x1f0870 and 0x130f60; control 45, difflib-aligned 26). A forced-ranking search (40
+// decisions): right.j's candidate lifted above right.i (108 -> 145), or right.i coloured XMM2, gives 38 with the second
+// product's schedule still ours; nothing lower. Forms: `right` and both products in their own block 45 (same code);
+// previous_up as a const copy 45 (same code); `advance` declared just ahead of the player block 343 (1261 B, the
+// prologue and registers move); the two alias pointers declared command first 45 (same code); `right` declared at
+// function scope 45 (same code). Body unchanged.
+// M3 lane 4 r274 (fast screen with 0x1f0870 and 0x130f60; control 45). The else arm's facing built in a local vector and
+// copied once 186 (1290 B), with its k row first 188; re-measured on this base: previous_up taken by memcpy 45, a
+// player-state pointer local for the previous_up copy 45, the else arm's cosine declared at function scope 45 (the
+// same code each). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0x1f0870 and 0x130f60; control 45; without 0x1f0870 in the image function_1f087b is not
+// inlined and the body drops to 1224 B, so that peer is needed). Retail's second product computes up.k first (copies of
+// right.i and right.j for the k row, right.j then consumed in place by the i row), ours up.j first; that decides which
+// of right.i and right.j is consumed in place and so their colours. Forms: the else arm through include/vector_angles.h's
+// direction_from_angles (the file already includes it) 156 (1264 B); the first product from the `direction` local
+// re-measured 43 (it then reads the stack copy where retail reads the output through ECX); both 119 (1261 B); `right`
+// declared between previous_up and direction 45; direction declared ahead of previous_up 45 (same code each). Body
+// unchanged.
+// M3 lane 4 r279 (fast screen with 0x1f0870 and 0x130f60; control 45). The second product through cross3f_staged
+// re-measured 217 (1270 B: retail's k, j, i order, but each product then loads the memory operand and multiplies by
+// the register where retail copies the register, the operand-rank order). Forms: the second product through the
+// header's cross3f 57 (1264 B); one `vector3f const &` to the output's forward read by both products 223 (1272 B); the
+// direction copied to the output first and normalised there 331 (1261 B); the else arm's yaw and pitch read once into
+// named locals 157 (1264 B); the camera arm's default vector through one named pointer for both copies 45 (same code).
+// Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

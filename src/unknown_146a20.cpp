@@ -58,12 +58,12 @@ long g_4798b4;
 bool g_47f05a;
 bool g_47f05b;
 
+// score 34 (was 34): frameless entry agrees; intermediate vtable store and successful-arm backing reload remain.
 // MiniMax I (11-16): no new form, no lower score (34): the abstract allocator's base vtable store retail keeps
 // (mov [eax], 0x453760) is still dropped here, and the pool's placement is still loaded and added where retail
 // reloads the block and forms the address with a lea; the store comes from the shared constructors in
 // include/unknown_146a20.h, which this lane may not edit (BLOCKED-BY that header).
 // MiniMax H (11-14): no new form, no lower score (34): the permuter tried 80 variants of the body and none came below the kept form (30 differing instructions in both).
-// score 34 (was 34): frameless entry agrees; intermediate vtable store and successful-arm backing reload remain.
 // MiniMax R (11-11): no new form, no lower score (34); the abstract allocator's base vtable store
 // (`mov [eax], 0x453760`) is still dropped, because it comes from the shared constructors in
 // include/unknown_146a20.h, which this lane may not edit (BLOCKED-BY), and the pool placement still reloads
@@ -448,7 +448,7 @@ bool g_47f05b;
 // store retail keeps is still dropped as a dead store, and the pool's placement is still loaded and added where
 // retail reloads the block and forms the address with a lea; both follow from the shared constructors in
 // include/unknown_146a20.h, which this lane may not edit, so the body stands.
-// score 34 (was 34): unchanged this round: the abstract allocator's dead vtable store and the reload of the backing
+// A later round, unchanged at 34: the abstract allocator's dead vtable store and the reload of the backing
 // pointer on the successful arm are still missing; the shared constructor bodies they follow are in another file.
 // Another round, unchanged at 34: the abstract allocator's vtable store and the backing pointer's reload
 // on the successful arm are still missing; both come from the shared constructors in include/unknown_146a20.h,
@@ -475,9 +475,31 @@ bool g_47f05b;
 // the zero stores). The barrier in the shared (buffer, size) constructor instead: 0x146a20 MATCH but 0x146b80 21 and
 // 0x146e30 123. Not kept: it is a same-behaviour constructor twin carrying a barrier steer (twin ruling, as lane 4 r166
 // held). No real header form found that drops the barrier. No new doubles.
-// @retail 0x146a20
 // MiniMax E (11-17): no new form, no lower score (34): the 1 in EDX and retail's reload of the block on the constructed arm still never come together (the forms that keep the 1 read the block from a local, the forms that reload it read the global), and the abstract allocator's vtable store retail keeps still comes from the shared constructors in include/unknown_146a20.h, which this lane may not edit (BLOCKED-BY that header).
 // MiniMax C (11-17): no new form, no lower score (34): the abstract allocator's vtable store retail keeps is still dropped as a dead store, and the pool's placement is still loaded and added where retail reloads the block and forms the address with a lea; both follow from the shared constructors in include/unknown_146a20.h, which this lane may not edit, and the permuter's 53 variants in 310 s found nothing below the kept form. BLOCKED-BY that header.
+// M3 lane 5 r250 (fast with 0x146b80/0x22c3e0/0x146e30; header trials restored): a size-only fixed-memory constructor
+// whose buffer is the memory right after the allocator (`this + 1`), without any barrier, with the call site
+// `new (block) c_havok_fixed_memory(0x15000)` 35 (140 B: the base vtable store is still dropped); that with the fixed
+// base `__declspec(novtable)` 35; novtable on the fixed base alone 34 (same code); the size-only form placed through
+// g_479888 35, also with novtable 35. 0x146b80 and 0x22c3e0 stay matched in all. Body unchanged.
+// M3 lane 15 r152 (h2m fast with 0x146b80, 0x22c3e0, 0x146e30 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH
+// throughout; control 34). Retail's layout reads like a fixed buffer that carries its own storage: the allocator's 0x30
+// bytes, its 0x15000-byte buffer right behind it (buffer = this + 0x30), and the pool at the next 16-byte boundary
+// (0x15030 -> 0x15040). Lead: a type derived from c_havok_fixed_memory in this file with a `byte fixed_bytes[0x15000]` member,
+// its constructor passing (fixed_bytes, sizeof(fixed_bytes)), built with `new (block) ...` 35 (140 B): the reload of the block on
+// the constructed arm and the `lea esi, [eax + 0x15040]` join are then exactly retail's, and the only difference left is
+// the abstract allocator's dropped vtable store (6 bytes). On it: a virtual destructor in the derived type 35; the block
+// read from g_479888 directly (no local) 35; the derived type novtable 35; the fixed base novtable in the shared header 35.
+// Not kept (one point above 34 without the store). Body unchanged.
+// M3 lane 15 r154 (H2M_FAST with 0x146b80, 0x22c3e0, 0x146e30 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH
+// throughout; control 34). Retail 0x146b80 builds the same object with the abstract allocator's vtable store dropped and
+// its field stores scheduled (the count first), where 0x146a20 keeps the store and the fields in order. Diagnostic, not
+// a form: a derived type whose constructor body stores the buffer from g_479888 (an address-taken global) keeps the
+// buffer store ahead of that read (33, 149 B), so a read that may alias the object between the two vtable stores is
+// what keeps the first one. Forms: the buffer as `(void *)((dword)block + 0x30)` 34, `&((byte *)block)[0x30]` 34,
+// `block + sizeof(c_havok_fixed_memory_base)` 34 (same code each); the pool address named before its construction 34;
+// the storage-holding derived type with the pool placed through `block` 40 (135 B). Body unchanged.
+// @retail 0x146a20
 void function_146a20(void)
 {
 	void *block = g_479888;
@@ -565,17 +587,8 @@ void function_146b80(void)
 	g_47989c = new ((byte *)g_479888 + 0x105410) c_havok_fixed_memory(buffer, size);
 }
 
-// score 5 (was 5): retail's function_1c4040 takes the active flag in AL and reads
-// it after the other arguments are pushed; here the callee takes it in DL, so the
-// byte is loaded into DL before the other byte is stored. The callee lives in
-// src/unknown_1c25a0.cpp and is far from retail.
-// b14H (11-17) walk against retail, fast build on r847: every instruction matches except the call setup at
-// 0x146c8e..0x146ca8 (statement by statement: the bool `recent` stored at [esp+0x1c] and read back as a dword for the
-// even_if_unknown push at 0x146c96/0x146c9a, push -1, then `mov al, byte ptr [esp + 0x1b]` at 0x146ca1 AFTER the
-// pushes). The values, the push order and the loop and flag logic are retail's; ours reads the active byte into dl
-// before the pushes (3 instructions out of step, 5 differing lines). Retail's callee 0x1c4040 tests al at 0x1c4043
-// and ours tests dl (fast check of 0x1c4040: 8), so the register comes from that body, which sits outside this lane.
-// No change is made to this function.
+// Matches only while function_1c4040 keeps retail's link-time convention (AL for the active flag; see the comment
+// above it in src/unknown_1c25a0.cpp).
 // @retail 0x146bf0
 void function_146bf0(void)
 {

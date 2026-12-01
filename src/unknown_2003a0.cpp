@@ -2719,15 +2719,15 @@ short function_290cd0(short arg_0, long arg_1, long arg_2, short *arg_3, short *
 bool function_290e20(short arg_0, long arg_1, long arg_2);
 bool function_1fb8a0(long arg_0, short arg_1);
 
+// score 50 (was 50): frame 0x1c, the trigger flag, the task pointer test and the actor walk agree. Left: the
+// squad index for the first 0x1fb8a0 call (retail `mov eax, ebp`, ours reloads its home, 2 bytes longer),
+// which shifts the later jump targets and drops the actor loop's alignment nop. Earlier 29 (was 50) with the
+// int/long trigger tail, whose 32-bit index retail does not have (round 169 below; reverted 11-17, short tail back).
 // MiniMax R (11-17): no new form, no lower score (50): both builds take ebp as a general register and put the squad index
 // there from the prologue, and the one difference left is the instruction before the first 0x1fb8a0 call, where retail
 // reads it from ebp and this build reloads its stack home (two bytes longer, which drops the actor loop's alignment nop).
 // Moving 0x202e90 into another translation unit with the same flags, and dropping its __stdcall declaration, leave the
 // reload in place (0x202e90 and 0x203120 still match); a 300 second permutation run over the reduced image found nothing.
-// score 50 (was 50): frame 0x1c, the trigger flag, the task pointer test and the actor walk agree. Left: the
-// squad index for the first 0x1fb8a0 call (retail `mov eax, ebp`, ours reloads its home, 2 bytes longer),
-// which shifts the later jump targets and drops the actor loop's alignment nop. Earlier 29 (was 50) with the
-// int/long trigger tail, whose 32-bit index retail does not have (round 169 below; reverted 11-17, short tail back).
 // MiniMax D (11-16): no lower score (29): retail reloads the squad index from its stack home in the second half's
 // 0x290e20 call (mov edx, [esp+0x30]) and keeps the EBP copy alive up to the first 0x1fb8a0 call, while this build
 // drops the copy there and reloads the home instead; where the copy's live range ends is the whole difference, and
@@ -3048,16 +3048,94 @@ bool function_1fb8a0(long arg_0, short arg_1);
 // After-scan action via trigger list, event encoding, completing condition or actor options
 // 50/80/50/50. Remaining qualifying count, normalized count and short/long
 // pre-decrement tests 90/141/100/137. First follow-up reload stays on tied forms.
+// AC570: Shared pending eligibility with captured or typed definition index,
+// short-circuit/conditional/named/guarded override: 173/181/173/173/173/181/173/173. NOT kept: the
+// EBP copy returns, but the entry's definition read and branch shape drift.
 // Actor walk after the scan using the selected group, definition or entry 50/50/50; with the latch
 // set at the scan exit 60/60/60. Walk gated by the final predicate count 119; with the earlier latch 119.
 // NOT kept: the first event still reloads the squad index; the count forms add a threshold test.
+// m3 lane 5 r196 (fast with 0x202e90, 0x1fb8a0 and 0x290cd0, all matched): the pending and compute exits (delay above
+// zero, no task found, task stored) as breaks out of a `do { } while (false)` with the follow-up called straight after them
+// 135 (567 B): the first follow-up then gets retail's `mov eax, ebp`, but retail's shared task re-test (`cmp ax, 0xffff`)
+// ahead of the second 0x202e90 call is gone. With the re-test kept (`if (local_4 != NONE)` after the breaks): breaks for
+// the delay and stored exits 50, for the stored exit only 50, for the delay exit only 50, for all three 50 (the reload
+// returns in each). So the reload goes with the follow-up's task re-test block, whatever shape the exits take.
+// m3 lane 1 r120 (fast, control 50): the reload has a located cause. Diagnostics, reverted: the lock test's mask written 2
+// gives retail's whole body but that immediate (score 1, 578 B: `mov eax, ebp` and the loop pad); `push 2` for the follow-up
+// flag together with a threshold default of 2 gives the same (2); either one alone, the latch byte as 2 or the trigger sense
+// mask as 2 keep the reload (51/51/51/61). So the lock test's constant 1 is pooled by value with the `push 1` and the
+// threshold's 1 as one register candidate, and the index register's range is cut where that candidate is live from the first
+// arm on. No spelling separates the lock test's 1 (50 each, same code): a one-bit field of a typed entry view with base type
+// dword, byte, word, bool, long, char or short (`== false` / `== 0` too); `1u`; the flags read dword-, word-, long- or
+// char-wide; `!(bool)(flags & 1)`; byte-typed forms `!(byte)(flags & 1)`, `flags & (byte)1`, `!(char)(flags & 1)`; the existing
+// bit_vector_test(flags, 0); an inline `1 << bit` mask or (flags, bit) test helper. 0x202e90's third parameter as `bool` 50
+// (re-measured; with the threshold default 2 as a diagnostic 51, so a bool-typed `push 1` still pools); the threshold local
+// as `long` 52 (578 B). Left: a form in which the lock test's 1 is not the same value as the two later ones when the
+// register candidates are formed, or one more use of 1 at the else-if arm's level (round 169's probe gave `mov eax, ebp`).
+// Also r120: the threshold's if/else with its arms swapped 55, as the negated ternary 55; the latch as `= 1` and the flag as `1` 50/50.
+// Sentinel spellings (they change which constants pool): the pending test as `(short)pending != NONE` 68; the compute arm's task
+// test, the follow-up's task test or the entry word test as `(short)x != NONE` 50 each; the follow-up event test as
+// `(word)local_2 != (word)NONE` 52 (580 B); the trigger event test as `(word)local_13 != (word)NONE` 44 (580 B, the reload
+// stays); the second half's pending test word-wide against `(word)NONE` 52 (580 B); `word local_4 = NONE` or its reset
+// as `NONE` 50/50; the first four together 50, the two event tests 46 (581 B), with the pending test 48, all nine 48 (582 B).
+// Requested-index conditional 50; unlocked or absent-definition conditional 164; lock-owned
+// selection 50; absent-definition conditional 178; permission assigned in requested arm 50;
+// separate unlocked, absent and script permission branches 179; negated locked-definition gate 50;
+// conditional automatic selection 170. NOT kept: the four ties still reload the first event index.
+// M3 lane 16 r141 (fast with 0x202e90, 0x1fb8a0 and 0x290cd0, control 50): 1..8 dead initialised locals at the top 50 each;
+// the compute arm's delay test as `local_3 >= 1` 55 (580 B), the pending delay test as `< 1` 51, both together 50 at 578 B
+// with the reload gone (`mov eax, ebp`): only the two compares then differ (`cmp ..., 1` for retail's zero tests), so two
+// more uses of 1 at the else-if arm's level are enough (lead only); either delay test held in a named bool 50 (folded), both
+// 50; the first arm's lock test through the existing getter 0x203330 180 (594 B), the NONE and lock tests through it 162
+// (580 B), the else-if's NONE test as the getter's result 213 (610 B).
+// M3 lane 2 r102 (fast; control 50): both first-half 0x40 flag tests in the matched callee 0x202e90's shifted form
+// (`((dword)*(short *)(p + 2) >> 6) & 1`) 50 (same code: folded to the mask); one to four dead initialised locals at the
+// else-if arm's top 50 each (diagnostic); a 600 s permuter run reached 39 only by swapping 0x290e20's two arguments
+// with a constant-only local holding 1 for the lock test, threshold and trigger sense (not usable). Body unchanged.
+// m3 lane 5 r202 (fast with 0x202e90, 0x1fb8a0, 0x290cd0 and 0x290e20, all matched; control 50): the trigger threshold as
+// one positive ternary at its declaration 50; the pending word read from the squad at each use (no pending local) 50;
+// the trigger count `short` with the casts dropped from its threshold test 50; the first follow-up's index test and
+// argument without the short casts 50 (all four the same code); the latch store ahead of the trigger-index reads 60;
+// diagnostic, the squad's 0x40 flag read in both first-half tests as a one-bit field of a typed view 50 (same code).
+// M3 lane 15 r102 (fast with 0x202e90, 0x1fb8a0, 0x290cd0, all matched; control 50): the pending delay test as `< 1` 51
+// (a real `cmp 1; jge`, not folded to the zero test); the squad's 0x40 flag in both arms read as 0x202e90 reads it,
+// `((dword)*(short *)(squad + 2) >> 6) & 1`, 50 (same code: the shift folds before the constants pool); the second
+// half's definition pointer NULL at the top and assigned in an `if` 107 (578 B: the NULL test is threaded away, the
+// reload stays); the first arm's unlock test as a forceinline predicate with early `return true` 179 (594 B, the lock
+// byte is loaded and tested in a register); the threshold as `mode == 0 ? 1 : count` 50 (same code). The reload stays.
+// M3 lane 2 r109 (fast with 0x202e90, 0x1fb8a0 and 0x290cd0, all matched; control 50): the threshold started at 1 and
+// overwritten when the list's first word is nonzero 100 (578 B: a store ahead of the test); the compute arm's task and delay
+// tests nested 50 (same code); the squad looked up as `squad_get((word)arg_1)` 104 (578 B, `movzx esi, bp`); the squad's
+// 0x40 flag read once into a bool for both first-half tests 189 (594 B); the threshold declared bare at the top 50 (same
+// code). Diagnostic (value-wrong, reverted): the follow-up returning early when the event is NONE 54 (583 B, reload stays).
+// The first follow-up still reloads the index from its home in each.
+// M3 lane 1 r126 (fast with 0x202e90, 0x1fb8a0, 0x290cd0, 0x290e20, all matched; control 50, aligned one line): the else-if
+// written as `else { if (...) }` 50; the reset index declared before the pending word 50; the delay out-value declared
+// after the two words 50 (all the same code); the compute arm's delay test as `>= 1` 55 (580 B, `cmp cx, 1; jl`, the
+// reload stays); the pending arm's two assignments swapped 50; the lock test as `(flags & 1) != 1` 50 (same code). The
+// first follow-up still reloads the index.
+// M3 lane 11 r122 (fast with 0x202e90, 0x1fb8a0, 0x290cd0, 0x290e20, 0x203bf0, 0x202a00, 0x204d30, 0x1e4570; aligned 2 at
+// 50): 0x202a00's spelling of the same query (one task variable seeded from the pending word and reassigned by the query,
+// gotos past the follow-up for a waiting delay, no task and a stored pending task), short task 160 (565 B), word task
+// 160 (565 B), with the follow-up's task test kept 160 (565 B, the test is threaded away); the current `&&` arms on that
+// one word variable, with a reset or with the gotos, 160/160 (565 B). Each of these gives `mov eax, ebp` (aligned 4:
+// retail's `xor eax, eax` before the pending load, its repeated task test before the follow-up and the loop pad), so the
+// reload goes only with a lost test, as the listed diagnostics found. `__assume(arg_1 != NONE)` at the top (both callers
+// pass a walked squad) 50; `__assume` of the arm's group index at the arm's head 50 (same code each). Looking for a
+// dominating use of the constant 1 (round 169's lead) with compares that might fold to their zero form: the delay test as
+// `< 1` 51 (`cmp ..., 1; jge`), the count test as `!(count < 1)` 55 (580 B), the trigger byte as `!= true` 116 (578 B);
+// none folds, and the reload stays in each.
+// Matched in a full build with stand-in SDK headers (was 50): the first test reads the definition's bit as bit 8 of
+// the word at +0x23 instead of bit 0 of the byte at +0x24. The compiler narrows it to the same `test byte [..+0x24], 1`,
+// but only after register candidates are formed, and that keeps the squad pointer in ebp across the block (retail's
+// `mov eax, ebp`) instead of reloading it.
 // @retail 0x202be0
 void function_202be0(long arg_0, long arg_1)
 {
     byte *local_1 = (byte *)squad_get(arg_1);
     if (arg_0 != NONE && (!(local_1[2] & 0x40) ||
         *(short *)(local_1 + 0x2a) == NONE ||
-        !((*(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(local_1 + 0x2a) * 0x7c)[0x24] & 1)))
+        !(*(word *)((*(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(local_1 + 0x2a) * 0x7c) + 0x23) & 0x100)))
         function_202e90(arg_1, (short)arg_0, false);
     else if ((local_1[2] & 0x40) && *(short *)(local_1 + 0x2a) != NONE)
     {
@@ -3134,69 +3212,62 @@ void function_202be0(long arg_0, long arg_1)
 struct s_1fb7e0_data;
 bool __stdcall function_20ba60(short arg_0, long arg_1, long arg_2, long arg_3, short arg_4, s_1fb7e0_data const *arg_5);
 
-// score 107 (was 126): registers differ: retail keeps the record and its index in EBP/EDI and the
-// inherited and new choices in EBX/ESI, reads the 0x1c choice zero-extended into EAX (xor eax,eax;
-// mov ax), and keeps the next script index in BX on that path where ours stores it. Retail sets the
-// choice passed down back to NONE on every path that finds none, which the `local_11` branch
-// reproduces. Tried: the branch as a force-inlined helper (136), a choice variable with no gotos
-// (116-153), the index as a word local (122).
+/* arm 1 is 0x202e30 inlined (src/unknown_202e30.cpp stays /Ob1 so arm 2 and 0x203120 call it) */
 // @retail 0x202a00
 void __stdcall function_202a00(long arg_0, long arg_1)
 {
-    long *local_0 = &arg_0;
-    long const *local_1 = &arg_1;
-    while (*local_0 != NONE)
+    while (arg_0 != NONE)
     {
         long local_2 = NONE;
-        long local_3 = *local_0 & 0xffff;
-        byte *local_4 = g_51e9dc->data + local_3 * 0x38;
-        if (*local_1 != NONE && (!local_4[0x16] ||
+        byte *local_4 = (byte *)squad_group_get(arg_0);
+        if (arg_1 != NONE && (!local_4[0x16] ||
             *(short *)(local_4 + 0x14) == NONE ||
             !((*(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(local_4 + 0x14) * 0x7c)[0x24] & 1)))
         {
-            *(short *)(local_4 + 0x14) = (short)*local_1;
-            local_4[0x16] = false;
-            *(long *)(local_4 + 0x18) = g_510c54->game_time;
-            *(short *)(local_4 + 0x1c) = NONE;
-            *(short *)(local_4 + 0x1e) = NONE;
-            if ((short)*local_1 != NONE)
-                function_291740((short)*local_1, local_3 | 0x40000000);
-            local_2 = *local_1;
+            byte *group = (byte *)squad_group_get(arg_0);
+            *(short *)(group + 0x14) = (short)arg_1;
+            group[0x16] = false;
+            *(long *)(group + 0x18) = g_510c54->game_time;
+            *(short *)(group + 0x1c) = NONE;
+            *(short *)(group + 0x1e) = NONE;
+            if ((short)arg_1 != NONE)
+                function_291740((short)arg_1, (arg_0 & 0xffff) | 0x40000000);
+            local_2 = arg_1;
         }
         else if (local_4[0x16] && *(short *)(local_4 + 0x14) != NONE)
         {
             short local_5 = NONE;
             short local_6;
-            short local_7 = *(short *)(local_4 + 0x1c);
-            if (local_7 != NONE)
+            word pending = *(word *)(local_4 + 0x1c);
+            word local_7 = (word)NONE;
+            if (pending != (word)NONE)
             {
-                if (*(short *)(local_4 + 0x1e) > 0)
-                    goto local_11;
-                local_5 = *(short *)(local_4 + 0x20);
-            }
-            else
-            {
-                local_7 = function_290cd0(*(short *)(local_4 + 0x14), NONE, *local_0, &local_6, &local_5);
-                if (local_7 == NONE)
-                    goto local_11;
-                if (local_6 > 0)
+                if (*(short *)(local_4 + 0x1e) <= 0)
                 {
-                    *(short *)(local_4 + 0x1e) = local_6;
-                    *(short *)(local_4 + 0x1c) = local_7;
-                    *(short *)(local_4 + 0x20) = local_5;
-                    goto local_11;
+                    local_7 = pending;
+                    local_5 = *(short *)(local_4 + 0x20);
                 }
             }
-            if (local_7 != NONE)
+            else
             {
-                local_2 = local_7;
-                function_202e30(local_7, *local_0, true);
+                local_7 = function_290cd0(*(short *)(local_4 + 0x14), NONE, arg_0, &local_6, &local_5);
+                if (local_7 != (word)NONE && local_6 > 0)
+                {
+                    *(short *)(local_4 + 0x1e) = local_6;
+                    *(word *)(local_4 + 0x1c) = local_7;
+                    *(short *)(local_4 + 0x20) = local_5;
+                    local_7 = (word)NONE;
+                }
+            }
+            if (local_7 != (word)NONE)
+            {
+                local_2 = (short)local_7;
+                function_202e30((short)local_2, arg_0, true);
                 if (local_5 != NONE)
-                    function_20ba60(local_5, NONE, NONE, local_3 | 0x40000000, NONE, NULL);
+                    function_20ba60(local_5, NONE, NONE, (arg_0 & 0xffff) | 0x40000000, NONE, NULL);
             }
             else
             {
-local_11:
                 local_2 = NONE;
             }
         }
@@ -3208,7 +3279,7 @@ local_11:
             function_202be0(local_2, local_8);
             local_8 = *(short *)(local_9 + 0x74);
         }
-        *local_0 = *(long *)(local_4 + 0xc);
+        arg_0 = *(long *)(local_4 + 0xc);
     }
 }
 

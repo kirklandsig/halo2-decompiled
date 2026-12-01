@@ -168,317 +168,11 @@ static inline real interpolate_linear(real a, real b, real t)
 	return (b - a) * t + a;
 }
 
-// score 1 (was 1): only the high-boundary test's miss differs: retail's plain-frame path jumps to the
-// restart test, ours (knowing the flag is clear there from its false start and the back edge) jumps past it.
-// Round 30 (lane 18): the fraction before the key table with the table read at each use 9 -> 1 (kept; the
-// unused key pointers dropped). Before that: an out-parameter restart helper at all three sites 9; restart
-// in the loop condition with a guarded frame store 130 (652 bytes); fraction before the table local 9. On
-// the kept form: restart as if/else 1, as `false` then `if (...) true` 210 (658 bytes), as a ternary 1,
-// through the out-parameter helper 1; `time >= next_time && !restart` with a guarded store 220 (666 bytes).
-// Diagnostic: an unknown starting value (`time == 12345`) stops the thread, so it comes from the false start.
-// The scale on the kept form through the file's interpolate_linear 25 (659 bytes).
-// Earlier: frame, timing and loop registers agree at 657/657 bytes; one boundary
-// exit span and interpolation key-table/current-frame scheduling remain.
-// Earlier at 96: advance direction/frame/flags rotated through EAX/ECX/EDX/EDI; inactive arm exact.
-// Earlier note: Frame 0x10 and timing setup agree; the advance loop is retail's with EAX, ECX and
-// EDX rotated (direction EAX for ECX, frame/flags ECX for EDX, the flag-2 test EDX for EAX), and retail
-// divides the fraction before the key differences. Round 87: fraction before the keys/between keys and
-// delta with every loop-end order 205..207 (next time leaves its stack home for EBX, though the loop
-// registers then rotate to retail's); loop-end orders with the fraction after delta 96/100; no per-pass
-// disposal reset 96; flags word local for the disposal/restart tests 96; direction-first frame sum 96.
-// Earlier at 100 (was 106): frame 0x10 and next-time setup agree; advancing-frame and interpolation registers differ.
-// frame 0x10 agrees; quotient/next-time setup and frame/index registers differ.
-// frame 0x10 and next-time setup agree; advancing-frame and interpolation registers differ.
-// Next time before elapsed with separate assignments on frame 0x10: 100.
-// Earlier at 106 (was 205): frame 0x10 and next-time stack home recovered; timing and frame registers differ.
-// Next time before elapsed 206; fraction after delta 106 kept (plain); on that frame,
-// frame index outer scope 106, wrap case first 106, type-first disposal 272.
-// Fraction just before delta 204; explicit interval divisor 106; duration-first next-time sum 106; outer delta scope 106; direction-first short sum 106; opening 106 restored.
-// Before the later fraction: frame 0xc versus 0x10; next time in EBX instead of its stack home.
-// Entry disposal 205; shared boundaries 251; shared hold cases 238; final branch order 210; interpolation helper 210; native restart 227.
-// Flags snapshot 205; initial frame count 205; unsigned duration 214; key pointers 222; disposal exit 223.
-// Earlier forms at 106 targeted division setup, quotient and frame/index registers.
-// Short interval count 215; stepped next-time accumulator 106; shared high-boundary reversals 193;
-// wide lookahead with short wrapping 248; conditional elapsed clamp 106; opening body restored.
-// Elapsed before division 111; signed int duration/timing names 106/106; long disposal/restart 191/228;
-// quotient assigned inside the next-time sum 100 (an embedded assignment, not kept); converted fraction divisor/negative hold case
-// order 106/106.
-// Earlier at 106: frame 0x10 agrees; division setup, quotient and frame/index registers differ.
-// Active time anchor 106; next-time anchor before/after division 114/114;
-// late const fraction 106; entry time anchor 114; current-frame/direction values 108/106.
-// Current-based short accumulation in advance/lookahead/both 100/100/100;
-// direction-based accumulation 100/100/100; shared/lookahead playback-mode values 100/174.
-// Advancing/lookahead/both index role names 100/100/100; shared native index at active/loop scope
-// 100/100; offset-delta name alone/with phase indices 100/100; scale helper on recovered frame 114.
-// Timestamp before both local updates/between next and elapsed/after swapped updates/before swapped
-// updates/between elapsed and next 96/96/100/96/96. Keep the minimal next/timestamp/elapsed order,
-// plain-confirmed 96 at 657/657; the complete loop-end timing stream now agrees.
-// Disposal result from tests 128; restart result from tests 208; result declaration order/role
-// names 96/96; live key table 96; key records on recovered timing 217; advance/lookahead direction
-// retention 96/96. All forms restored; native direction/frame and lookahead/fraction carriers
-// remain.
-// Indexed/forced/indexed-forced interpolation 244/96/244; point return alone/with loop 96/138;
-// advancing-iteration flags/count/both 214/96/214. Original interpolation helper and body restored;
-// frame/timing agree, direction/frame and lookahead/fraction carriers remain.
-// Existing point interpolation helper: eight point/vector/ratio/output parameter
-// orders all 96; original helper, calls and timing stream restored.
-// Per-iteration current-frame capture on the recovered timing graph, alone/with
-// direction/count/both 98; each with captured flags 214/655 (loses frame 0x10).
-// Original reads, native short results, timing stream and interpolation restored.
-// Round 190 on the recovered graph: native bit-1 reader 127; native bit-0 reader 233; native
-// bits 1/0 237; native bit-3 reader 182; native bits 1/3 186; native bits 0/3 229; all native
-// flag readers 230; all widened macro readers 225.
-// Complete type/disposal/restart end-policy predicate ownership subsets 237/236/227/241/233/239/233;
-// complete graph with native frame-count ownership 233. Original field observations, frame
-// and timing stream restored.
-// Round 9: the fraction before the key reads gives frame 0xc with next time in EBX and the zero
-// constant no longer cached in EBX (retail keeps next time at [ebp-0xc] and `xor ebx, ebx` at the
-// loop head for every `cmp reg, ebx`/`sub reg, ebx`) 207; on it, long next time 207, the loop test
-// as `next_time <= time` 207, elapsed before next time 206, dword frame time 216.
-// Round 79: fraction-first with outer next time 206; active fraction scope 206; outer elapsed 206;
-// outer frame time 206; outer next with active fraction 206; all outer timing 206;
-// sum-only/full per-iteration direction on that graph 206/206. Original 96 body restored.
-// Round 8 (lane 2): the rotation continues after the loop (retail's zero is EAX there, ours EDI),
-// so it is a whole-function allocation shift. Disposal false from its declaration (no pre-loop
-// store) 96; disposal declared before the restart flag 96; frame time, next time, elapsed
-// declared in reverse 96; disposal reset before elapsed 96; `this != get_screen()` 97.
-// Round 233: native full-width signed count/current/both/direction/count-direction/current-
-// direction/all three/all plus duration fields: 96/96/96/96/96/96/96/96. Original shared field
-// declarations and body retained; direction/frame and lookahead/fraction homes remain.
-// Round 11 (lane 2): with the fraction first (retail's after-loop registers and division schedule; in
-// the loop direction ECX and frame EDX as retail, but next time takes EBX, so valuea/mask swap EAX/EDI
-// and no zero register): one-file LTCG screens of all 6 timing declaration orders, 6 initialisation
-// orders, 6 loop-end orders, `next_time <= time`, long next time, the disposal reset dropped/declared
-// first/initialised, long next frame, `elapsed <= 0`, the clamp before the next-frame switch, one key
-// read, an uncast elapsed, a named const fraction, and 150 random combinations of these all keep next
-// time in EBX. Real: fraction first with the clamp before the next-frame switch 213 (659 bytes); with a
-// long next frame 206 (660 bytes); on the plain body, long next frame 211 (660 bytes), the clamp before
-// the next-frame switch 167 (656 bytes), `elapsed <= 0` 151 (658 bytes).
-// Round 105: the post-loop block is rotated the same way (retail zero EAX, next ECX, current EDX,
-// direction EDI). Per-pass direction local 96; current-frame local 98; both 98; direction-first
-// lookahead sum 96; direction-first sums in both places 96 (identical code).
-// Round 17 (m3 lane 2, fast): an animation-state pointer for every member read 96 (identical
-// code); the same pointer only in the active branch 228 (661 bytes); `next_time <= time` 100; the
-// boundary disposal as `if (flag && type == 0) { dispose = true; break; }` 96; the flag-3 test as
-// `== 0` 96; 1-8 unused initialised locals at the top (diagnostic: symbol numbering) 96 each, so
-// the rotation is not a numbering tie.
-// Round 9 (lane 17, fast): the scale blend through the file's existing interpolate_linear 110 (659 bytes; first
-// difference +0x15); the loop as `for (; time >= next_time; next_time += frame_time)` 96 (identical code); that
-// with disposal false from its declaration and direction-first frame sum 96; timing locals initialised at their
-// declarations (frame time, next time, elapsed) with the frame declared before the loop 96; disposal declared
-// before an uninitialised restart flag cleared before the loop 111 (first difference +0xf).
-// Round 62 (lane 12, fast): next time's home flips with each of two changes. Plain body with the expression
-// restart: [ebp-0xc] (96); plain body with `if (type == 0 && (bit 1 || bit 2)) restart = true;` in both
-// boundary blocks: EBX, 226 (645 bytes); the fraction right after the elapsed clamp with the expression
-// restart: EBX, 207; the fraction there with the true-only restart: [ebp-0xc], 197 at 645 bytes, and then the
-// prologue, the timing homes, the zero cached in EBX and the whole loop head are retail's, with only retail's
-// two false stores (`mov byte ptr [ebp-1], 0`) missing. The true-only test is a diagnostic (retail stores both
-// values). On the fraction-first form: restart as an explicit if/else 207 (same as the expression); next time
-// scoped to the `for` 206; no per-pass disposal reset 207.
-// Round 104 (lane 8, fast): fraction-first is aligned 35 (base 97), its loop scratch registers
-// retail's; there next_time renamed (advance_time/step_time) 207/207 (names move no register), and
-// the three timing locals as one local struct (diagnostic) 206 (still scalar-replaced into EBX). On
-// the base: the declared current/following key pointers used for delta/offset/scale 225 (644 bytes),
-// with the fraction before the delta 225; identical switch cases merged in all four switches 209.
-// Lane 18 round 16 (one-link LTCG env with a copy-constructing entry, equal to the full listing; fast): fraction first
-// with both loop restart tests as `if (...) restart = true;` 197 (645 bytes: the loop and after-loop registers become
-// retail's, next time stays at -0xc and EBX holds the zero, only the two `restart = false` stores are missing); that
-// with animation.target read at each use instead of the keys local 197 (env: nothing else differs but those two
-// stores); fraction first with target at each use 207; that with elapsed before next time 206; fraction first with
-// `restart = false;` at the loop top and `if (...) restart = true;` 209 (649 bytes). Env only: any form that stores the
-// false restart (`restart = cond`, if/else, `cond ? true : false`, `type == 0 ? ... : false`, reset-then-if) keeps next
-// time in EBX with fraction first (aligned 30-46); dispose/restart predicates as inline helpers 576-607 bytes; on
-// the plain body, target at each use 96 (same registers) and `if (...) restart = true;` 206.
-// Round 142 (lane 4, fast): fraction first (diagnostic) 207; with no per-pass disposal reset 207; the
-// boundary disposal as `if ((valuee & 2) && type == 0) { dispose = true; break; }` 96 (same code), with
-// fraction first 207, with fraction first and no reset 207, with no reset 96; the key table read before
-// the next-frame switch 145 (656 bytes).
-// Round 16 (m3 lane 17, fast): loop frame assigned after the per-pass disposal reset 96 (same code); long
-// next time 96 (same code); long loop frame 213 (655 bytes); the restart break inside each boundary branch
-// 96 (same code); the loop frame built as `frame = valuea; frame += direction;` 96 (same code).
-// Round 50 (m3 lane 11, fast), all on the fraction-after-clamp form (207; true-only restart there 197 at
-// 645 bytes, aligned 10, only the two false stores missing): restart cleared then set true-only 193 (656
-// bytes); restart as if/else, inverted if/else, nested on the type test, ternary 207 each; restart cleared
-// before a nested type test 210; restart byte/char/long/short 207/207/229/231; dispose byte/char/long/short
-// 207/207/198/200; dispose declared first 207; dispose initialised 207; boundary dispose true-only 207, with
-// the true-only restart 197.
-// Round 42 (lane 14, fast): fraction first (diagnostic base) 207; the fraction written as the
-// interpolation helper's argument and again in the scale (no t local) 153 (660 bytes); diagnostics
-// (a throwaway store before the loop, inside it or at the end) never move the loop's first scratch off
-// EAX, so the rotation is not a temporary count. On fraction first: restart as `if (type == 0) restart =
-// (bit 1 || bit 2); else restart = false;` 207; `restart = false;` then `if (type == 0 && (...)) restart =
-// true;` in both boundary blocks 193 (656 bytes): next time stays at [ebp-0xc] and the loop head is
-// retail's (direction ECX, frame EDX, flags EDX/EAX, zero in EBX), but the false store comes before the
-// test (retail stores it on the false path) and the timing setup computes next time first; on that form
-// the elapsed assignment first / between frame time and next time 198/193. Inline restart and disposal
-// predicates taking (type, flags), restart/disposal/both 255 (614 bytes)/207/255.
-// Round 128 (m3 lane 6, fast; control 96): in the loop retail holds the direction in ECX, the frame and then
-// the flags in EDX and the shared `& 2` bit in EAX (compared again as `cmp ax, bx` for the restart). The `& 2`
-// bit named in both boundary blocks for the disposal and restart tests: `word` 209 (663 bytes, narrowed through
-// DL), `short` 209, `long` 111 (655 bytes; the flags then load into EDX as retail but the bit takes ECX and is
-// compared 32-bit), `dword` 111; the flags as a `long` local in both blocks 208 (651 bytes).
-// Round 131 (m3 lane 6, fast): fraction right after the elapsed clamp re-measured 207 (post-loop registers
-// and order become retail's; next time takes EBX and the per-pass zero goes); the disposal test in the
-// loop condition (`while (!dispose && time >= next_time)`, no per-pass reset) 166 (652 bytes), with the
-// fraction first 212 (645 bytes); the restart predicate of all three sites as a `static inline` helper 294
-// (577 bytes, kept out of line by /O1), as `__forceinline` 96 (same code), with the fraction first 207;
-// the restart and disposal predicates both forceinline 96, with the fraction first 207; a 600 s permuter
-// run (54 tries) none below 96.
-// Round 50 (lane 10, fast): fraction first (t right after the elapsed clamp) with the expression restart 207 and
-// with the true-only restart 197 (645 bytes) again: retail's loop registers need the fraction first, and next time
-// then leaves its stack home for EBX unless one boundary block lacks the restart's `else` (the zero/dispose
-// register loses EBX). On fraction first with the expression restart: the dispose and restart tests as two
-// forced-inline predicate helpers 207 (same code); dispose declared first 207; `restart = false;` then `if (...)
-// restart = true;` in both blocks 193 (656 bytes, retail's allocation, the false store before the test), in one
-// block only 195/163; the if/else with the false arm first 207; restart cleared at the block top 217; a per-pass
-// restart reset with true-only blocks 209; dispose false at its declaration 207; the true-only restart in one block
-// only 189/162 (651 bytes); the restart break inside each block 207; the post-loop dispose test nested 207; the
-// per-pass dispose reset before the frame 207; identical loop-switch cases merged in block 1/block 2/both
-// 239/214/227.
-// Round 40 (lane 13, fast): fraction first + `animation.target` cast at each use + both loop restart tests
-// true-only (diagnostic) 197 at 645 bytes (every register and the [ebp-0xc] next time are retail's; only
-// the two `mov byte ptr [ebp-1], 0` stores are missing); on fraction first + target at each use with the
-// restart expression 207 (next time in EBX, no zero register); with `if (dispose test) { dispose = true;
-// break; } else if (restart test) restart = true; else restart = false;` in both blocks 207; with dispose
-// declared before restart 207; with the loop as `for (; time >= next_time; next_time += frame_time)` 207.
-// Round 119 (lane 8, fast): the screen test folded into `if (dispose && get_screen() == this)` 227 (646
-// bytes); the key table read once 217 (650 bytes); that with the fraction first 217; the two unused key
-// pointers dropped 96 (identical code); dispose false at its declaration with both resets dropped
-// 96 (identical code).
-// Round 494: one native restart mask at all policy sites, with disposal/restart operand
-// priorities and logical/conditional production: 262/273/262/273/262/273/262/273.
-// Mask forms shorten away from retail and regress; all original policy tests and body restored.
-// J228: existing indexed scaled-difference helper with shared scaled-point/scalar interpolation
-// subsets 281/281/283/283; each with fraction first 261/261/263/263. The delta loop stays
-// rolled under size optimization and grows the frame/body. Original helpers and body restored.
-// Round 328: Complete playback case orders 021/120/201/210 across all four
-// switches, then the lookahead pair alone, 96/96/96/96/96/96/96/96. Original
-// case order restored; direction/frame/flags and interpolation carriers remain.
-// Round 333: Uniform at-use fraction with reused key receivers and scalar interpolation subsets
-// 153/223/155/219; immutable-duration counterparts 153/223/155/219. Exact-only forms rejected;
-// frame/timing and original shared fraction restored.
-// Round 232: Active count/mode/flags subsets 96/96/96/214/214/214/214; all with earlier
-// fraction 9. Earlier key acquisition 9; shared current frame and byte-result/lifetime forms
-// 40/40/40/40/40/40/40; minimal flags/fraction 9; entry-wide flags 226; flags captured in
-// both exclusive policy arms 9, plain whole-program confirmed. Keep the uniform branch-local
-// flag observations and earlier fraction; all other declarations and helpers remain original.
-// DH276: complete retention outcome in Boolean/byte/short/native storage
-// 102/102/212/210; each with complementary continuation 224/224/213/211.
-// All restored; frame 0x10 and timing agree, direction/frame/flag and
-// lookahead/fraction ownership remain. Original policy outcomes retained.
-// Round 307: Twice-used current offset as point pointer/reference or key pointer/reference,
-// captured before/after the fraction: 76/76/77/77/17/17/30/30. Original indexed expressions,
-// post-store scale refresh and complete body restored; restart edge and key-address scheduling remain.
-// Round 354: Full-width current/next address indices and later key acquisition subsets
-// 1..7, then readonly keys: 216/12/217/9/82/9/82/82. Original short lookahead, key observations,
-// shared fraction, frame/timing and helper calls restored.
-// Round 83: short current frame for offsets with the table after the fraction 84 (660 bytes);
-// full-width current offset index 9, plus full-width next offset index 9, plus a following-key pointer 9;
-// guarded do loop 9; split restart initialization 9; explicit restart branches 9; nested continuation 9;
-// combined two-point interpolation with staged scalars 26, with copied input records 151 (611 bytes).
-// Original index reads, helper contract and complete body restored; the boundary edge and table schedule remain.
-// AC496: Complete combined restart/disposal action, byte/word/dword/long,
-// conditional producers 310/330/318/318; test-produced results 265/288/267/267.
-// NOT kept: no exact match; original independent outcomes and whole body restored.
-// Single disposal-to-postprocessing exit 1; original guarded interpolation restored.
-// P285: Complete normalized Boolean policy producers, eager outer restart/inner restart/disposal
-// subsets 1..7, then complementary rejection predicates: 213/223/256/252/260/238/247/1.
-// All restored; the high-boundary miss still bypasses the common restart-byte test.
-// Additional loop-only/all-site compound/logical restart accumulation: 184/11/186/16.
-// NOT kept: redundant-state forms do not match; original false start and byte producers restored.
-// Round 99: restart through its own address, a pointer at the loop test, and that pointer at both
-// tests 1/1/1; nested type assignment 92; split bit tests 248; inverted continuation 1; single-exit
-// goto 1; high-boundary/both-advance case orders 1/1; restart in the loop condition 212;
-// disposal-or-restart exit 1; flag store conditioned before the exit 219; high comparison reversed 2.
-// NOT kept: no exact match or eligible gain; original body restored, including all policy outcomes.
-// Round 146 (fast): `do {} while (false);` ahead of the restart test 1; frame copied to `new_frame` at the join 1; frame
-// declared outside the loop 1; `restart && !dispose` 1; guarded `for (;;)` with a bottom break 1. One-file harness (exact at 1):
-// the empty statement after the test/after the store/in an else arm 1/1/1; frame copy in an else arm 241 (629 bytes); restart
-// copied to a named local 1; `!= false`, `!!`, `(long)`, `(byte) != 0` 1 each, `== true` 87 (659 bytes); declarations swapped, late,
-// all at the top, assigned apart, chained either way 1 each; `restart || dispose` either order 1; `restart && time >= next_time` 87
-// (659 bytes); `for (; cond; )`, guarded do, top-test `for (;;)` 1 each; an else arm with `dispose = false` (with/without the loop-top
-// store), `restart = restart`, `frame = frame` or an empty statement 1 each, `restart = false` 153 (663 bytes), `dispose = restart` 87,
-// the frame recomputed 192 (654 bytes). A dispose test at the join ahead of (or after) the restart test, with the arms' break kept 1/1;
-// the arms' break replaced by `if (!dispose) { restart...; switch }` with `if (dispose) break;` at the join, or `dispose || restart`
-// in either order, on one arm or both 1 each: the thread passes both tests.
-// Round 151 (m3 lane 5, fast): restart written through `&restart` in a forceinline helper at all three sites, expression,
-// if/else, plain inline, by reference 1 each (the address folds away); that helper reading its pointer parameter through its
-// address, expression 186 (zero materialised, jump still threaded), if/else 1.
-// Round 93 (m3 lane 16, fast): the break as `restart && type == 0` (diagnostic) 146 (662 bytes), but the plain-frame
-// path then jumps to the restart test as retail: ours threads it because restart is known false on the back edge as
-// well as at entry. Flags read from the field at each use in the loop 207; the update in `if (!restart) { ... } else
-// break;` 1; the equality boundary tested first 234 (676 bytes); dispose false at its declaration with both resets
-// dropped 1; a byte restart 1; a 600 s permuter run (72 tries) none below 1.
-// Round 69 (m3 lane 13, fast): restart uninitialised at the top and cleared in the active block just before the loop
-// 16 (the clear schedules into the timing setup; the plain path still skips the test), cleared first in that block 19;
-// the frame store as an else-if of the restart test 1; the break as `restart != dispose` 1; restart and dispose in one
-// declaration 1; the break as `restart > 0`, `>= 1`, `!(restart <= 0)`, `> false` or `0 < restart` 87 each (659 bytes,
-// `ja` for `jne`): with those the plain-frame path does reach the restart test as retail's does, so our skip comes from
-// the `!= 0` test's implied value on the back edge together with the false start. Diagnostic (reverted at once): a
-// volatile restart 215 (652 bytes).
-// Round 59 (m3 lane 2, fast): code-free boundaries ahead of the threaded test: `__assume(this != NULL)` before the
-// restart test 1, at the loop-body top 1; `__assume(animation.target != NULL)` before the test 89 (659 bytes); an
-// else arm on the plain path holding `__assume(frame >= 0)` 1; the break as `restart != 0` 1; `__assume(!dispose)`
-// before the restart test 1.
-// Round 83 (m3 lane 10, fast): `(void)&restart;` after the declarations 1 (folds away); the outer test inverted with the
-// inactive arm first 1; dispose initialised false at its declaration with the pre-loop reset dropped (per-pass reset kept) 1;
-// both loop switches with an explicit `case 3` and an unreachable `default` 1 (same code each); the end-time store before
-// the next-time step 1; a 600 s permuter run (seed 8383, 65 tries, 812 s full baseline) none below 1.
-// Round 75 (m3 lane 15, fast): the inactive arm reading the flags field at each use 1; the flags local declared after
-// the timing locals 1; the direction flips as `*= -1` 1; the fraction as `elapsed / (real)frame_time` 1 (round 11's uncast
-// elapsed, re-measured on this base); explicit `!= 0` bit tests in the three restart expressions 1 (all the same code); the
-// end-time test as `g_54d5b8 >= animation.end_time` 3 (the compare flips).
-// Round 96 (m3 lane 10, fast): the per-pass disposal reset moved from the loop top to the join just before the
-// restart test 1, to the loop bottom after the timing updates 1; restart uninitialised and cleared with
-// `restart = dispose = false;` before the loop 16 (round 69's form, re-measured); the three timing locals declared at
-// function scope 1; one function-scope flags word shared by both arms 1; dispose false at its declaration with the
-// pre-loop reset dropped and the per-pass reset at the join 1. All restored. Compile-only harness of the file (it
-// reproduces the skip): restart's address passed to an opaque call just before the loop makes the miss land on the
-// restart test with the loop otherwise unchanged; the same call after the loop does not; so the skip comes from the
-// known false start, and retail's source must leave restart's value unknown at the loop entry.
-// Round 97 (m3 lane 1, fast): a named activity bool for the three opening tests with the same if/else 1; that bool
-// with the inactive arm as a second `if (!active)` 1; the flags read into a local at the join ahead of the restart
-// test 1 (the load sinks past the test); the two flags cleared by a chained assignment at the function top, either
-// order 1/1 (all the same code). A stand-alone reduction of the loop (compile-only) shows what stops the thread: a
-// compound exit test, an unknown start value, a store or a volatile load ahead of the test at the join (either
-// stays in the code), or restart's address passed to a real call anywhere in the function together with a call or
-// a store through a loaded pointer inside the loop. Stores through `this`, an address folded away by an inlined
-// helper, an array element or aggregate member for restart, always-false start expressions, and /O2, /Oa, /Ow,
-// /Op, /G7 (one settings diagnostic) do not stop it. Retail shows none of the forms that do, so the cause is open.
-// Round 163 (m3 lane 8, fast): diagnostics, the thread stays with the inactive arm's flags dropped and with the post-loop
-// interpolation dropped, so it is the loop's own. A per-pass `bool` declared in the loop body, set only in the two
-// boundary blocks and tested in place of restart (`restart = it; break;` on true) 154 (659 bytes): the plain-frame path
-// then lands on the test as retail's does, but the flag takes its own slot ([ebp-1], restart [ebp-2]); that flag copied
-// into restart ahead of the test 147 (661 bytes, the copy stays); the flag at function scope, uninitialised, with
-// `restart = true; break;` 142 (659 bytes); restart cleared by a one-byte memset (diagnostic) 223 (a `stosb`); both
-// boundaries grouped under `if (frame < 0 || frame == value8)` with an inner if/else 60 (661 bytes).
-// Also round 163: the boundary restart as `if (type != 0) false; else if (bit 0) true; else bit 1` in both blocks 219 (665 bytes).
-// Round 94 (m3 lane 13, fast): both boundary restarts as `restart = restart || (...)` 11 (each block's true/false stores
-// swap places, the plain-frame miss stays); as `restart |= ...` 184; the flag-8 store tested `!restart && !(flags & 8)`
-// ahead of the restart break 1; only the flag-8 store under `if (!restart) {...} else break;` 1; restart computed as
-// `!dispose && ...` ahead of the dispose break 233 (681 bytes).
-// Round 98 (m3 lane 14, fast): a compiler read/write barrier just ahead of the restart test at the join 209 (655 bytes);
-// `restart = false;` at the loop bottom after the timing updates 139 (661 bytes); the loop as `for (; time >= next_time;
-// next_time += frame_time)` on this body 1 (same code); every animation-state read through one reference to the member 1
-// (same code); a 600 s permuter run (63 tries) none below 1.
-// Round 130 (m3 lane 12, fast): the loop test as `!(time < next_time)` 1 (same code); the flags word read into a
-// per-pass local at the loop-body top (none outside the loop) 200 (656 bytes); both loop disposal tests as
-// `(flags & 2) ? type == 0 : false` 216 (664 bytes); both loop restart tests as `type == 0 ? (bit 0 || bit 1) : false`
-// 1 (same code); diagnostic: the break as `restart & 1` 87 (659 bytes).
-// Round 111 (m3 lane 1, fast): the in-range frame as an empty first arm (`if (frame >= 0 && frame != value8) {} else if
-// (frame < 0) ... else ...`) 60 (661 bytes); the second boundary as `frame >= value8` 1 (`jl` for `jne`, still past the
-// restart test); both boundary restarts as `expr ? true : restart` 197 (645 bytes); restart as the element of a one-element
-// bool array 1 (same code); restart as the member of a one-member local aggregate 1 (same code).
-// Round 102 (m3 lane 13, fast): the in-range frame as an empty middle arm (`else if (frame != value8) {} else`) 1;
-// the loop test as `next_time <= time` with a direction-first frame sum 5; the flag-8 test reading the field 1;
-// `!type` in both loop restart tests 1; the frame count in a named local for both boundary compares 1.
-// Round 116 (m3 lane 1, compile-only screen of the file, which reproduces the skip): the boundary restarts as `type == 0 &&
-// (flags & 3) != 0` 1 (skip); `else restart = false;` after the restart break 1; `&& !restart` added to the loop test 1;
-// restart declared after dispose and cleared by a separate statement 1; `dispose = restart = false;` as the per-pass reset 1;
-// `restart = dispose;` after the restart break 1 (dispose is known false there). Diagnostics (reverted): an unknown value
-// stored to restart on the latch path (after the break), or an unknown start value, each lands the miss on the test, so
-// the skip needs both the known start and the latch's implied false; retail stores the false start at entry, so its latch
-// must not imply false.
+// Each low-boundary mode case tests restart before jumping to the shared frame
+// commit. The high-boundary and ordinary-frame paths share their restart test,
+// preserving retail's in-range jump to that test without a second frame compare.
+// Frame updates precede interpolation; disposal bypasses it, while restart
+// finishes interpolation before the existing final animation dispatch.
 // @retail 0x22e3cd
 void c_class_1a2c81::update(dword time)
 {
@@ -514,17 +208,21 @@ void c_class_1a2c81::update(dword time)
 				{
 				case 0:
 					frame = animation.valuea;
-					break;
+					if (restart) goto finished_advancing;
+					goto commit_frame;
 				case 1:
 					frame = animation.value8 - 1;
-					break;
+					if (restart) goto finished_advancing;
+					goto commit_frame;
 				case 2:
 					frame = animation.valuea;
-					break;
+					if (restart) goto finished_advancing;
+					goto commit_frame;
 				default:
 					animation.direction = -animation.direction;
 					frame = animation.valuea;
-					break;
+					if (restart) goto finished_advancing;
+					goto commit_frame;
 				}
 			}
 			else if (frame == animation.value8)
@@ -557,6 +255,7 @@ void c_class_1a2c81::update(dword time)
 			{
 				break;
 			}
+		commit_frame:
 			if (!(playback_flags & 8))
 			{
 				animation.valuea = frame;
@@ -566,6 +265,7 @@ void c_class_1a2c81::update(dword time)
 			elapsed -= frame_time;
 		}
 
+	finished_advancing:
 		if (!dispose)
 		{
 			short next = animation.valuea + animation.direction;

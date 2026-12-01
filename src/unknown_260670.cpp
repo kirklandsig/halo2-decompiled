@@ -16,7 +16,7 @@ bool function_260160(long actor_index, s_prop_search *search, s_261d20_entry *en
 #include "props.h"
 #include <string.h>
 typedef bool (__stdcall *t_reference_compare)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_reference_compare compare, const void *context);
+#include "array_sort.h"
 bool __stdcall function_2600e0(long a, long b, void *unused);
 void __stdcall function_25f7b0(long actor_index, s_type_967e20 *context, s_type_b36ac5 *position);
 void function_270590(s_path_source *source, s_type_c3b527 const *point, long node_index);
@@ -40,8 +40,34 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 440 (was 528): The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions.
+// score 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
+// M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
+// named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
+// that with the sort scratch in a block of its own 565 (3081 B, frame 0x8a0 as retail, first difference +0x2a); the two
+// flags tested as one negated `||` 440 (same code); the finite flag read again ahead of its set in the loop 544 (frame
+// 0x8a4); the flags declared ahead of the result 440 (same code). Body unchanged.
+// MiniMax E (11-20): no new form, no lower score (440): re-read against retail, the frame stays 0x8a8 against retail's
+// 0x8a0 because the two flags take a dword each here and share one dword in retail (our bytes at 0xb and 0x13 against
+// retail's adjacent pair at 0x6 and 0x7), so every home above them and the sorted array's start move with the frame;
+// the sorted loop still calls 0x2600a0 where retail inlines 0x262a30's owner lookup, and the evaluator loop still tests
+// the running result before the table's proc. The body stands.
+// MiniMax B (11-19): score 440 (tried 416, NOT kept: a 510-entry sort array gives retail's 0x8a0 frame, but callers pass up to
+// 0x200 entries, so it can overflow and only steers the frame): with 510 the first
+// difference moves to +0x3b; the early homes still differ (the reference at 0x18 against retail's 0xc, the two flag bytes
+// eight apart at 0xb and 0x13 against retail's adjacent pair at 0xe and 0xf) and the sorted loop still calls 0x2600a0
+// where retail inlines 0x262a30's owner lookup.
+// MiniMax G (11-18): no new form, no lower score (440): the frame stays 0x8a8 against retail's 0x8a0 and the two
+// flag bytes still take homes eight bytes apart (ours 0xb and 0x13, retail 0x6 and 0x7), so every home above
+// them moves with the frame; the sorted loop still calls 0x2600a0 where retail inlines 0x262a30's owner lookup
+// and the other way round, and the two flags written as bytes still give each its own home (439, one point,
+// below the bar); all restored.
 // Earlier 440 (was 528): earlier 611, 700 (was 700). Enabled from the draft: first difference +0x2a, 3148 bytes against 3077. The draft's two `goto done` as returns 700 (697 with them). Enabling it lets callers keep
+// MiniMax H (11-18): no new form, no lower score (440): the frame stays 0x8a8 against retail's 0x8a0 and the early
+// homes keep their order (ours the reference at 0x18, the flag bytes at 0xb and 0x13, the index offset at 0x20 and
+// the score at 0x24; retail the reference at 0xc, the flag bytes at 0xe and 0xf, the offset at 0x1c and the score at
+// 0x20), so the gap is not one local's size: dropping the one-use distance_squared local changes no home and no
+// frame (the value stays in an xmm register), and the two call sites still differ (retail calls 0x2600a0 in the sorted
+// loop and inlines 0x262a30's owner lookup, this build does the opposite); the body stands.
 // MiniMax I (11-17): no new form, no lower score (440): the frame stays 0x8a8 against retail's 0x8a0 and this build
 // cannot pack the two flag bytes into one home, so every home sits four bytes above retail's (the reference at 0x18 where
 // retail has 0xc) and the tail's length follows from that; the two call sites still differ (retail calls 0x2600a0 in the
@@ -189,6 +215,265 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // Range flags and two call boundaries still differ. Existing request admission, direction/bypass
 // and published evaluator members, seven subsets at 440. All with branch-local sort scratch 440
 // (frame 0x8a4). NOT kept: the frame is four bytes closer, with the same score and extent.
+// M3 lane 15 r97 (fast; 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 matched unless noted; aligned = LCS count in brackets, base
+// 440 [119]): where 0x2600a0 inlines is decided by its size at the inliner. With the first pass written as the call
+// (604 at 3077 B, both sites inline) every form of 0x2600a0 that still matches inlines at both sites: an indexed loop 526, a
+// named mask, a while loop, copied parameters and an inline flag-test helper 604 each (same code); the sorted-loop argument
+// as `&positions[index]` 529, as `&positions[(short)sorted_indices[i]]` 595, the call's result in a named bool 604 (same
+// code). Diagnostics (0x2600a0 then unmatched, removed): one extra byte store in 0x2600a0 inlines both sites, two stores of
+// one value (65 B) give retail's decisions (the NULL-position pass inline, the sorted-loop site a call: 445 at 3049 B), a
+// byte result under the bool return (65 B) the same (656 at 3026 B), one constant store more calls both; a third call site
+// outside the loop and sixteen more all inline (no budget, no loop bonus), so retail's 0x2600a0 weighs about two
+// instructions more at the inliner than ours at the same 60 bytes, and a NULL argument earns the discount. A threshold
+// option on this file's flags (80, 78, 70) changes nothing in the reduced image. The 0x270590 store order (`unknown4c`
+// before the call, as retail) 439. Grid on that store order (A first pass as 0x2600a0, C tail as 0x271300, D sort scratch
+// in its block, B1 the `selected == NONE` test after the if/else, B2 plus `selected = NONE` when the random pick's
+// 0x260160 fails, B3 plus the tail nested under `selected != NONE`): D 439, C 575, CD 577, A 602, AD 600, AC 525, ACD 515
+// [105], B1 547, B1D 568, B1C 567, B1CD 537, AB1 615, AB1D 613, AB1C 537, AB1CD 529 [107], B2 549, B2D 559, B2C 553, B2CD
+// 548, AB2 598, AB2D 579, AB2C 520, AB2CD 494 [103], B3 559, B3D 569, B3C 565, B3CD 560, AB3 635, AB3D 616, AB3C 560,
+// AB3CD 531 [101, frame 0x8a0, 3034 B]. normalize3d for the unknown40 loop on the 440 base 626 (retail's x87 order, the
+// scale products one instruction short). In the frame-0x8a0 forms the lockstep count is lost at two places: the unknown40
+// loop's `inv * i` product is one byte short of retail's `i * inv`, which turns the main loop's pad `jmp; lea ecx` into
+// one `lea ebx`, and the random path keeps its own epilogue where retail has `je exit; jmp shared test`.
+// m3 lane 14 r113 (fast; 0x2605d0, 0x2613d0, 0x2600a0 matched throughout; aligned/masked in brackets, base 440 [290/254]):
+// retail's first evaluator pass tests the running result before the table's proc (0x2600a0's own `result && e->proc`
+// order: proc load at the head, `test al, al; jne` at the foot). The first pass's test as `possible && proc` 526 [248/216]
+// (3077 bytes, retail's length; that loop becomes retail's, the frame stays 0x8a4, site 2 still inlined and the owner
+// lookup still a call); that with the sort scratch in its block 518 [199/165] (3057 bytes, frame 0x8a0, first difference
+// +0x3b); the first pass as a pointer walk, `possible && e->proc` 604 [252/219] (3077 bytes), `e->proc && possible` 440
+// (same code); the pointer walk with the sorted index as long 611 [252/218] (3069 bytes). Lockstep score rises: not kept.
+// Finite-distance OR/logical OR/conditional accumulation 585/610/440. Range OR
+// after/before invalidation 576/581. Both OR 556, logical finite with range OR 558,
+// logical range 791. NOT kept: smallest frame 0x8a4 still exceeds retail's 0x8a0
+// and every smaller-frame form raises the score. The call boundaries still differ.
+// m3 lane 9 r145 (plain control 440; trials fast unless noted, 0x2600a0 checked each time): retail passes the sort's unused first
+// argument as the address of frame 0x14 (the actor offset's dead slot); ours puts that word at 0x88. Retail's 0x2600a0 weighs more at
+// the link-time inliner than ours (lane 15 r97), so spellings of 0x2600a0 that keep its 60 bytes were tried, each with the first
+// pass here as `function_2600a0(actor_index, context, NULL)`: `!= 0` on the mask test 604, the mask in a named local 604, the
+// iterator declared before the loop 604, `&g_44adf0[0]` with `!= NULL` 604, the result through a named local 604 (all 3077 bytes,
+// both sites still inlined), an indexed loop 526 (re-measured); spellings that change 0x2600a0's bytes: `!= false` on the proc
+// result 705 (plain; 0x2600a0 65 bytes, 15), `result ? true : false` 656 (0x2600a0 65 bytes), `result && proc(...)` 704 (74 bytes).
+// None moves the sorted-loop site to a call. Both files restored.
+// m3 lane 1 r129 (fast with 0x2605d0, 0x2613d0 and 0x2600a0, all matched throughout; control 440, frame 0x8a8 here against
+// retail's 0x8a0; aligned 244/233 = unmatched instructions ours/retail, masked 86/75; body unchanged). Retail packs the two
+// flags in one dword (+0xe/+0xf after the two entry pushes) and gives the sort's unused first argument the actor offset's
+// dead slot; ours keeps each flag in a dword of its own (+0xb and +0x13) and the sort scratch in a slot of its own. The sort
+// scratch declared in the sort's block 440 (same frame, aligned 244/233); the two flags renamed so that their names sort
+// together 440 (aligned 246/237: names do not pack them); both 440; the selected index as a long 563 (3084 B); that with
+// the scratch in its block 561. The frame's two extra dwords and the two opposite expansion decisions remain.
+// M3 lane 14 r125 (fast with 0x2605d0, 0x2613d0 and 0x2600a0, all MATCH; control 440, aligned 292, frame 0x8a8): the sort
+// scratch in a block of its own around just the sort call 439 (aligned 291, frame 0x8a4: the scratch then takes retail's
+// dead actor-offset slot, `lea ecx, [esp + 0x2c]` as retail); the scratch declared first 440; the two flags declared the
+// other way round 440; on the tight-block form the flags as `char` 439 (same code). Diagnostic (a grouping form, match-only):
+// on the tight-block form the two flags as one two-element bool array 510 at 3081 B (frame 0x8a0 as retail, aligned 204,
+// first difference +0x2a): retail keeps the two flags as adjacent bytes of one cell (+6/+7), ours spreads them over two
+// cells (+3 and +0xb), which is the frame's last extra dword. Left there: the small-cell order (flags +0/+1 against +6/+7,
+// actor and result swapped) and the two opposite inlining decisions. Body restored.
+// M3 lane 12 r154 (fast with 0x2605d0/0x2613d0/0x2600a0/0x262a30, all MATCH each time; control 440, aligned 538 equal): the
+// tail's path-data select as a NULL-initialised local and an if 442; that with the sort scratch in its own block 441 (frame
+// 0x8a4); the two history resets through one forced-inline helper taking the actor index 628, as a plain inline helper 793
+// (3049 B: one site stays a call); the reported owner as `if (owner == actor_index) owner = NONE;` and one store 632.
+// Diagnostic (reverted): 1, 2 or 3 dead initialised locals ahead of the flags 442 each (the flags keep their own dwords,
+// frame 0x8a8). Read from retail: the unknown40 normalize loads k, j, i and scales `i * inv`, `inv * j`, `k * inv`, where
+// normalize_inline loads k, i, j and scales `inv * i` (both sum (i*i + k*k) + j*j); retail calls 0x271300 at its first two
+// sites and expands it only in the tail.
+// M3 lane 7 r196 (fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0; control 440 at
+// 3097 B, aligned 246, register/offset-masked 84; body unchanged). Read from retail: 0x262a30 is called out of line only
+// from 0x2623a0 and expanded here (0x13e2d0 called); 0x2600a0 is called from 0x260160 and here at the sorted loop. The
+// expanded owner lookup takes the address of its by-value reference, which is why retail keeps `result` in memory (frame
+// +8, `mov eax, [esp + 0x18]` at the exit) where this build keeps it in EBX. The perpendicular block's remaining operand
+// orders are inside the expansion of 0x11e000 (a contributor's finished function: BLOCKED-BY 0x11e000). Tried: the two
+// flags declared just before the main loop 772 (3081 B, frame 0x8a4: they are then enregistered, retail clears them in
+// memory at entry); the sorted-loop evaluator call and the score test as nested ifs 440 (same code); the sorted loop's
+// two break tests as separate ifs 440 (same code); the range read from the field at both multiplication operands, no
+// `range` local 632; the random path's history reset through the entry `actor` pointer 786 (3049 B: retail recomputes
+// the actor from the saved index offset); `*has_path = false` ahead of the random pick 449. Diagnostic (removed): the
+// owner lookup through a file-private copy of the find-and-copy helper 663 (3191 B: 0x13e2d0 is then expanded here,
+// where the matched 0x140b20 keeps it a call with the same helper shape).
+// M3 lane 14 r131 (fast with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH; fast CAVEATs this function; control 440): the
+// written-out first evaluator pass in a block of its own 440 (same code); the two flags in one declaration 440 (same
+// code); the sort scratch in a block of its own with the first pass in its own block 439 (frame 0x8a4), with `possible`
+// declared ahead of the flags 439; `__forceinline` on 0x262a30's definition 499 (3191 B: 0x13e2d0 expands with it, as
+// with `inline`) and 0x2623a0 65 -> 182 (diagnostic, restored at once).
+// M3 lane 1 r137 (H2M_FAST with 0x2605d0/0x2613d0 MATCH, 0x1af160 12): the two flags declared and cleared just before the
+// main loop 772 (3081 bytes, frame 0x8a4: they then pack into one dword at retail's 0x6/0x7, swapped, and the offset and
+// best score take retail's homes; the late clears are positional misses); the sort scratch word in its block 440 (same
+// code); `possible` declared with the flags at the top 491 (3113 bytes); the flags declared after the sort scratch 441;
+// that with selected and best score assigned after them 440. Retail's low frame: a temporary at 0x0, the flags at 0x6/0x7,
+// the result at 0x8; ours a flag at 0x3, the temporary at 0x4, the other flag at 0xb.
+// M3 lane 6 r211 (fast with 0x2605d0/0x2613d0/0x2600a0/0x1af160/0x1e1f20; all matched but 0x1af160, which stays 12;
+// control 440): re-measured the sort scratch in a block of its own around the sort call 439 (frame 0x8a4); on it the two
+// flags in one declaration 439 (same code), declared after the best score 440, the evaluator loop's flag declared at the
+// function's top and set before the loop 439 (same code); on main's body the sorted index as `long index =
+// sorted_indices[i]` 619 (3085 bytes). The flags still take a dword each (+3 and +0xb against retail's +6/+7).
+// M3 lane 6 r216 (fast with 0x2605d0/0x2613d0/0x2600a0/0x262a30, all MATCH; control 440): `source.unknown4c = 0.0f` stored
+// before the 0x270590 call (retail's order; 0x270590 writes only the start fields) 439; that with the sort scratch in a block of
+// its own around the sort call 438 (frame 0x8a4); the range local read once at the loop top and reused for the limit test
+// 810 (3113 B); the final test as `!finite_distance && !within_limit && ...` 440; the chosen position named once for the
+// reported copy, the reference and the unknown5b test 796 (3059 B). A two-second LTCG frame lab (this file's unit with the
+// callers' and callees' objects) reproduces the 0x8a8 frame and names its homes: within_limit +3, a 4-byte cell shared by
+// the loop counters and the normalize spill +4, finite_distance +0xb; the flags pack into one cell (frame 0x8a0 with the
+// scoped scratch) when within_limit loses one reference or finite_distance gains one (probes, 575 and 796: the lockstep
+// count follows the length, not the frame).
+// M3 lane 12 r163 (H2M_FAST with 0x2605d0/0x2613d0 MATCH; control 440): the range read once into `range` for the limit
+// test as well (main mixes the local and a field re-read) 810 (3113 B); the two flags' declarations exchanged 440 (same
+// code); `within_limit` alone declared just before the scoring loop 758 (3065 B), `finite_distance` alone there 615
+// (3081 B); the sort scratch declared at the top ahead of the result 440 (same code). Body unchanged.
+// MiniMax R (11-20): score 440 (was 440): no new form; the frame stays 0x8a8 against retail's 0x8a0, the two flags still
+// take their own dwords eight bytes apart where retail packs them adjacently at 0x6/0x7, the result still takes the slot
+// above the actor where retail puts it at 0x8, and the source and settings still sit four bytes above retail's, so every
+// parameter offset moves with the frame.
+// M3 lane 1 r146 (H2M_FAST with 0x2600a0/0x2605d0, MATCH; control 440, register- and stack-masked aligned 116; two
+// callees flagged as building differently in the reduced image): the sorted loop's break test as two separate `if ...
+// break;` statements 440 (same code); the first evaluator pass as `parameters[0x67c] = function_2600a0(actor_index,
+// context, NULL);` 604 (3077 bytes, retail's length; masked 117; site 2 still expanded); that with the split break 604;
+// the `selected == NONE` return moved after the if/else (retail's random-pick path jumps into the same test as the
+// sorted loop's exits) 548 (3061 B, masked 103), with the first pass as the call 617 (3053 B, masked 106). Diagnostics,
+// restored: 1-3 folded `count > 0` guards around the sorted loop on this body 440 each (no change); on the first-pass call
+// three 607, four 602 (3026 B, masked 86: site 2 then calls 0x2600a0 as retail, leaving retail's inlined owner lookup as
+// the length gap), so retail's site 2 sits about four frequency levels lower than ours.
+// M3 lane 11 r149 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH; control 440): the path state's queued
+// count read through the path type's field 440 (same code); the `selected == NONE` test moved after the if/else 548
+// (3061 B, re-measured); the first evaluator pass tested `possible && proc` 526 (3077 B, re-measured); both 539 (3053
+// B); both with the sort scratch in a block of its own around the sort call 531 (3037 B, first difference +0x3b).
+// Body unchanged.
+// M3 lane 15 r128 (H2M_FAST with 0x2600a0 MATCH; control 440). Reading of retail: the sorted loop's counter lives in the
+// low temporary cell (`inc eax; cmp ax, count` through [esp+0x10]) because 0x2600a0 is called there; that cell then sorts
+// ahead of both flags, which pack at +0x6/+0x7. Tried: the chosen position named after the reported copy for the
+// reference and the unknown5b test 577 (3096 B); `__forceinline` on this file's declaration of 0x262a30 440 (no effect);
+// the sorted loop's body nested under the negated break test with `else break;` 440 (same code), with the first pass as
+// the 0x2600a0 call 604 (same as the call alone). Diagnostic, restored: `inline` on 0x262a30's definition 499 (3191 B,
+// 0x13e2d0 expands too; 0x2623a0 stays 65). Retail's expanded owner lookup with 0x13e2d0 still a call fits an
+// auto-inlined 0x262a30, which its /Ob1 file prevents (a flags question). Body unchanged.
+// M3 lane 14 r148 (H2M_FAST with 0x2600a0, 0x2605d0, 0x2613d0, all MATCH; control 440): on lane 15's packed form (the
+// within-limit test named once for its two uses, the sort scratch in its own block; re-measured 565, frame 0x8a0, the flags
+// at +6/+7 in the opposite order): the flags renamed so their alphabetical order flips 565 (same code, four name pairs);
+// the two flag declarations exchanged 563 (3081 B: both flag bytes at retail's +6/+7; `result` still sorts above the
+// scalar cells, +0x14 against retail's +0x8); that with the `selected == NONE` return after the if/else 563 (3061 B); with
+// the first evaluator pass as `function_2600a0(actor_index, context, NULL)` 489 (3057 B, first +0x3b); both 503 (3037 B).
+// Diagnostic (held form, restored): the exchanged form with `inline` on 0x262a30's definition 519 (3191 B; 0x13e2d0
+// expands too, 0x2623a0 65): the actor takes retail's home and only result/selected stay swapped, so retail's slot order
+// fits the owner lookup's expansion adding references to `result`.
+// M3 lane 12 r181 (H2M_FAST with 0x2605d0/0x2613d0 MATCH; control 440): `result` declared at the chosen reference's
+// read, the two early returns returning g_470fa0 622 (3082 B); the best score declared at the top of the sorted path
+// 636; the count-0 history reset as a counted `for` over the six-byte slots 800 (3114 B); both history resets through
+// one file-local helper, forceinline 628 (3097 B), plain inline 793 (3049 B). Still BLOCKED-BY 0x262a30 (retail
+// expands the owner lookup here; its /Ob1 file allows that only with `inline` on its definition, a held form).
+// M3 lane 7 r224 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440 at 3097 B, aligned 292,
+// register-and-slot-masked 132). Read from retail: every failing path ends in one shared exit (`mov eax, [result]` and
+// the epilogue), and the random path's success jumps into the sorted path's `selected` test while its failure jumps to
+// that exit, the jump-threaded shape of a failure that clears the selection ahead of one shared test. Forms: the random
+// path's failure as `selected = NONE;` with the `selected == NONE` return after the if/else 550 at retail's 3077 B
+// (aligned 283, masked 121); plus the first evaluator pass as the existing 0x2600a0 call 600 (3050 B, 244/115); plus the
+// sort scratch in a block of its own 583 (3050 B, frame 0x8a0 as retail, first difference +0x2a, 197/110); plus the
+// within-limit test named once for both uses (lane 15 r124's form) 418 (3050 B, 210/114), with the flag declarations
+// exchanged 418 (same code); without the inline expansion of 0x262a30 the length gap is the owner lookup's. Leave one
+// out of those five (clear, shared test, call, scoped scratch, named test): without the clear 503 (3037 B), without the
+// shared test 473, without the call 528 (3077 B), without the scoped scratch 456 (frame 0x8a4), without the named test
+// 583; subsets: shared test, call and named test 515; call, scratch and named test 489; call and named test 505 (3077
+// B); named test alone 582; shared test and named test 582. Not kept: the 418 needs all five, and the scoped scratch (a
+// declaration moved into a block) and the cleared selection tested later are match-only forms; the named test is a
+// `sete` byte where retail branches directly. Diagnostic (held form, restored): `inline` on 0x262a30's definition on
+// the 418 form 519 (3144 B; 0x13e2d0 expands with it, 0x2623a0 stays 65). Frame map of the 583 form (allocator view):
+// the flags pack at +0/+1 with the scalar cell above them, where retail has the loop counter's cell at +0 and the flags
+// at +6/+7; retail's cell needs more references than either flag (retail's owner-lookup expansion puts its result local
+// in that cell). Left on the 418 form: the unknown4c store's place, two x87 square orders in the unknown40 loop, the
+// scale operand sides, the perpendicular block's subtract order, and the named test's `sete`. Body unchanged.
+// M3 lane 11 r165 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x2623a0,
+// 0x260160 and 0x25f7b0; control 440 at 3097 B, aligned 246). Retail's first evaluator pass is 0x2600a0's own loop
+// (proc in EDX, `call edx`, the result tested at the bottom) with `push 0`, so it is the 0x2600a0 call expanded by the
+// link, and its tail is 0x271300 with two NULL arguments expanded; main's body writes both out by hand. Re-measured: the
+// first pass as that call 604 (3077 B, aligned 214); with the tail as the 0x271300 call too 527 (3077 B, aligned 209).
+// On that two-call form: the random-pick test held in a named bool 527 (same code); the index fill counted by a `long`
+// 537 (3057 B); the selection as `if (!evaluate) continue; if (score > best)` 527 (same code); the two break tests as
+// separate ifs 527 (same code). On main's body the index fill counted by a `long` 575. Diagnostics with folded
+// `count > 0` guards on the first-pass call form (removed at once): around the sorted-loop call's own block (1 to 3)
+// nothing changes; around the sorted loop 2 or 3 keep the expansion and 4 make it a call (602 at 3026 B); without the
+// index-fill loop 2 are enough, so a counted loop ahead of a site raises it by about one and a third levels; around
+// both evaluator sites 3 keep both expanded, 4 call both, and 3 plus one three-way `||` guard expand the first and call
+// the second as retail does: retail's sorted path sits between 3 and 3.4 levels colder than ours. Guards around the
+// whole body turn the vector helpers into calls (2682 B), so the difference is in the sorted path only. Retail's two
+// flag bytes have 4 and 3 references, as ours; what packs them is the sorted loop counter's cell gaining the owner
+// lookup's result. Still BLOCKED-BY 0x262a30. Body unchanged.
+// In round 641, the flags still take distinct frame words. Result and selected index names 440; index, score and sort
+// workspace names 440; sorted array scoped to selection 440; path records after the empty-count return 440; in-range
+// continue 440; finite comparison before invalidation 480; default reference as two members 780; chosen reference as
+// two member assignments 577. The sorted evaluator still expands and the owner lookup remains a call. Body restored.
+// M3 lane 16 r187 (h2m fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH each run; control 440 at
+// 3097 B, aligned 293, register-and-slot-masked 136; lane 7 r224's five-piece lead rebuilt 418 at 3050 B, aligned 211 /
+// 116; body unchanged). Frame view: the loop counter's cell (the sorted loop's `i` with three short-lived temporaries,
+// 13 references) has a density between the two flag bytes' (4 and 3 references), which is what keeps them a dword
+// apart; retail's cell also holds the expanded owner lookup's result and sorts ahead of both. The owner lookup written
+// in place (0x262a30's two statements, with a copy of its file-local table helper; a helper body by hand, diagnostic)
+// on main 645 (3175 B), on the lead 519 (3144 B): the link then expands 0x13e2d0 as well, exactly as with `inline` on
+// 0x262a30's definition, where retail keeps it a call, so the in-place form is no way round the held inline. The owner
+// store as an if/else (retail stores in each arm through a reloaded pointer) on main 639 (3102 B), on the lead 443
+// (3055 B, aligned 209 / 113), on the lead with the in-place lookup 535 (3158 B, aligned 208 / 96). Still BLOCKED-BY
+// 0x262a30, and the expansion would also need 0x13e2d0 to stay a call at that site.
+// M3 lane GB r10 (fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, all MATCH; control 440, 3097 B, frame 0x8a8):
+// wrapping the body after `if (count == 0)` in `else` 755 (3081 B); that with the first evaluator pass as `function_2600a0(..., NULL)`
+// 533 (3057 B, frame 0x8a4, `count` then takes EBX in the main loop as retail), plus single-exit `selected = NONE` / `if (selected != NONE)`
+// 797 (3050 B, 0x8a4), plus `0x271300` tail 781 (3050 B, 0x8a4); `count == 0` else + first pass call + `0x271300` tail 608 (3057 B, 0x8a4);
+// `count == 0` else + single exit + `unknown4c` before `0x270590` 788 (3058 B, `count` in EBX); `if (count != 0) ... else` 767 (3072 B);
+// sorted-loop break conditions in the `for` header 595 (3113 B), with first pass call 530 (3081 B, 0x8a4, `count` in EBX), with `count == 0`
+// else + flipped main test + first pass call 603 (3065 B, 0x8a4); nested post-loop check 706 (3081 B, 0x8a4), with first pass call 728
+// (3057 B, 0x8a4); pointer-stepped main loop 582 (3097 B); flipped main-loop test, `length_sq3f` in main loop, typed `s_type_967e20` fields,
+// `distance_squared < range * range`, flipped post-loop `if`/`else`, flipped random/sorted `if`/`else` 440 each (same code; flipped
+// random/sorted + first pass call 604, 3077 B, 0x8a4). Site 2 still expands 0x2600a0 in every form. Body unchanged.
+// M3 lane 5 r250 (fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0; control 440, frame 0x8a8): the sorted
+// loop's index as a `long` 617; the limit test reading the range local instead of the field again 810; one `delta`
+// vector for both distance blocks of the main loop 631; the range read at each use of its square (no local) 632; the
+// owner store as `if (owner == actor_index) owner = NONE;` then one store 632. Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 3 r315 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, all MATCH each run; control 440): the owner select
+// as `owner == actor_index ? NONE : owner` 440; the range read ahead of the squared distance 440; the score test spelled
+// `position->score + context->unknown680 <= best_score` 440 (same code each); `best_score` declared ahead of `selected` 441;
+// the squared range named once (`range_squared`) 578. Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 15 r153 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 422, frame
+// 0x8a8): the path state's count read through the typed `unknownae` member 422 (same code); the finite flag tested
+// before it is set (diagnostic of the packing lever) 544 (frame 0x8a4), with the sort scratch in its own block 524
+// (frame 0x8a0: the two flags then share one cell at +2/+3 where retail has +6/+7 above the inlined owner lookup's
+// four-byte temporary, which this build lacks); the within-limit flag tested before it is set 475 (3113 B), with the
+// scoped scratch 475 (frame 0x8a4). Retail keeps `count` in EBX across the main loop where this build keeps `scratch`
+// there. Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane GA r28 (16 fast trials with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0 all MATCH; control
+// 422 at 3097/3077 B, frame 0x8a8, aligned 156, masked 111): `+0x4c` read ahead of `0x270590` 421 (-1, under bar); drop
+// `distance_squared` local 422 (same code), drop `length` too 630; inline `dot` in `if` without range 632; range after
+// `dot` test 422; first evaluator pass via existing `function_2600a0(actor_index, context, NULL)` 606 (3077 B, frame
+// 0x8a4, packs bool flags at +0xa/+0xb and moves `count` into EBX); tail `0x271300` before `if (selected != NONE)` 578
+// (masked 107); first pass + tail + early `+0x4c` 527 (3077 B, frame 0x8a4, masked 101); `if (selected != NONE)` return
+// tail 538 (3056 B, 775/775 insns), with helper calls 550 (3048 B, frame 0x8a4, masked 95); sorted nested breaks 531;
+// sorted bool stop 541; `if (count == 0)` else helpers 550; `if (count > 0)` main loop 575; second evaluator nested `if`
+// 527; `+0x55` via `normalize3d` 626. Remaining -29 B gap is opposite cross-file inlining (retail inlines 0x262a30 and
+// calls 0x2600a0 at site 2; this build does the reverse). Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 2 r162 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, all MATCH; control
+// 422 at 3097 B): the main loop's range read once ahead of the loop 812 (3113 B); `selected` and the sorted index as
+// long 565 (3084 B); the identity fill's index as long 577; the two sort globals set in the other order 422 (same code);
+// the reported entry copied by aggregate assignment in place of memcpy 422 (same code). Re-read: with the first pass
+// as the existing 0x2600a0 call (606, 3077 B) site 2 still expands 0x2600a0 and 0x262a30 stays a call, so the length
+// match there is not retail's inlining. Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 5 r258 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, all MATCH each run; control 422; the screen
+// CAVEATs this function, so read these as relative): the target object chosen by a ternary 469; the sorted entry as
+// `positions + index` 422 (same code); `*has_path = function_2715a0(scratch);` 754 (3081 B); the first evaluator pass
+// in the helper's own pointer-walk text (`possible && e->proc`, e++) 606 (3077 B, the same code as the 0x2600a0 call);
+// the random pick handed to 0x260160 through `positions` 422 (same code). The tail block is 0x271300's body with NULL
+// location and settings plus the 0xb6-byte copy (the call measured 578 earlier). Body unchanged; still BLOCKED-BY
+// 0x262a30 (its /Ob1 file keeps it a call where retail expands it; the extra frame cell is its result).
+// M3 lane 4 r276: 422 -> 421 from the sort call alone: the sort is now a member of the sorter object of
+// include/array_sort.h, which takes no frame word (frame 0x8a4 from 0x8a8, retail 0x8a0).
+// M3 lane 14 r175 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0 and 0x30bf0, all MATCH each run;
+// control 421 at 3097 B, aligned 279, stack-masked aligned 156). Reading of retail's per-site expansion: it calls the
+// vector normalise 0x30bf0 in the first direction loop (the else-if arm) and expands it in the second, expands 0x2600a0
+// for the NULL-position pass and calls it in the sorted loop, expands 0x262a30 and 0x271300 (two NULL arguments) in the
+// tail and leaves 0x13e2d0 a call; this build is one step more eager at every site it can expand. Tried: the first
+// evaluator pass as the 0x2600a0 call re-measured on the member-sort base 605 (3057 B, masked 156); diagnostic, 0x2600a0's
+// definition moved into this file (same flags) with that call 605, with the hand-written pass 421 (same code both: the
+// sites' expansion does not depend on the evaluator sharing a file with this function); the second direction loop
+// through the existing 0x30bf0 860 (2985 B: it stays a call under its no-inline declaration), without the loop's flag
+// test 842 (3001 B), without the count-0 block 895, with the count-0 block reduced to its return 909 (still a call each
+// time); diagnostic, 0x30bf0 without its no-inline declaration 884 at 3154 B, with the second loop calling it 887 at
+// 3154 B (both direction loops then expand it, where retail expands only the second); the second loop through the
+// header's normalize3d 628 (masked 159). The second loop's block needs 0x30bf0's own text expanded there, which its
+// no-inline declaration rules out: BLOCKED-BY 0x30bf0 for that block, with 0x262a30's expansion still the length gap.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
@@ -205,7 +490,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 	s_path_source source;
 	s_path_settings settings;
 	long sorted_indices[512];
-	long sort_scratch;
+	c_array_sorter sorter;
 	*has_path = false;
 	((byte *)g_4f55d0)[3] = true;
 	if (count == 0)
@@ -366,7 +651,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			sorted_indices[i] = i;
 		g_51ec9c = count;
 		g_51eca0 = positions;
-		sort_4byte(&sort_scratch, sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
+		sorter.sort_4byte(sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
 		context->unknown680 = 0.0f;
 		bool possible = true;
 		for (long evaluator = 0; g_44adf0[evaluator].proc && possible; evaluator++)

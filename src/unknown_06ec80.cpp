@@ -18,143 +18,8 @@ union s_6ec80
     __int64 field_2;
 };
 
-// score 5 (was 5): only the mask's zero differs: ours sits before the guard, retail's inside it.
-// MiniMax G (11-06): no new form, no lower score; five more forms that put the mask's zero inside the
-// guard — the two tests split into nested ifs, the mask declared outside and zeroed inside, the mask as
-// a signed int, the mask as an unsigned long, and the mask declared at the top of the function and
-// zeroed in the guard — all score 225. Retail has two `xor esi,esi`: one at the entry, where esi holds
-// the zero constant and ecx holds NONE, and one at the guard, which re-zeroes esi for the mask after esi
-// has been scratch in the setup block. Our baseline has both as well, but the guard's zero sits on the
-// block's dominator. Every form that moves the zero into the block also moves the constant registers
-// (NONE to edi, the zero to ecx) and takes the machines pointer out of ebx, so the placement and the
-// allocation cannot be won together from this source; the baseline stands.
-// Before round 75 (13, first written at 53): the two stack slots were swapped: retail keeps the short at esp+0x14 and
-// the pointer at esp+0x10, ours the other way round; the mask is zeroed before the guard.
-// The mask scoped inside the guard gives both retail's slots and its zeroing, but then NONE
-// and zero take edi and ecx (retail ecx and esi) and the machines pointer is not kept in ebx:
-// 223, with the declarations moved 223/223/223/223, with a for loop 348, the counter declared
-// first 223, the mask declared first 273. Machines pointer and short as settings fields 171
-// (slots right, the short's first store not widened); the existing pair getter for the 4da0
-// values 72 (227 scoped); out-parameter getters 13; renamed locals 13.
-// Round 32: pointer/short declarations swapped 13, both declared after the settings block 13 (local_9
-// for the pointer or local_10 for the short: 13 each, so the slot order is not by name); the short's
-// NONE as its declaration's initialiser 42, the pointer's 0 262 (both, harness, no gain); mask scoped
-// in an inverted guard 223; with the mask scoped: a players pointer local, the counter declared first,
-// the mask declared at the top and zeroed in the guard (harness, 217-219 positional, no gain).
-// Round 72 (lane 9, fast): names a_/z_ either way round and an upper-case pointer name 13; the short as
-// a ternary or an if/else 245 (981 bytes); the mask declared outside the guard (block or function top)
-// and zeroed inside it 223/223 (the same code as scoped); with the mask scoped: a players pointer local
-// 223, the counter declared outside 223, explicit NULL tests 223, explicit zero tests 223. Diagnostics:
-// a repeated pointer test 13 (folded); the memcpy under `if (local_2)` 68 (977 bytes, slots unchanged),
-// so the slots do not follow reference counts here.
-// Round 77: a shared short NONE predicate 273 (981 bytes); with the mask scoped: a signed mask
-// 223; readiness from the mask/data tests 227; the short initialized at entry 237; the pointer
-// initialized at entry 261; both entry initializers 260; a register mask 223; a const machines
-// pointer 223.
-// Round 31 (lane 17, fast): mask zeroed at entry and again in the guard 223; inverted guard with the
-// mask outside it 13; the pointer renamed `machines` 13; the counter zeroed beside the mask before the
-// guard 33; the two flags declared first 13. A 600 s permuter run: 4 tries, none below 13.
-// Round 163: both slots hold 4 references, and the more referenced home sits lower (word short, compile-only:
-// the pointer gets 5 and goes below it), so retail breaks a tie or has one more pointer reference. An inline
-// readiness predicate 308 (928 bytes); an inline short getter 13, early return 245, scoped 223/244; the short as
-// a long written through a short pointer or as a long/short union 25 (974 bytes, slots unchanged), scoped 222/222;
-// pointer and short as the settings' first fields 18 (974 bytes, slots right), scoped 222; a word short 175
-// (982 bytes; its NONE is not the shared register), scoped 182.
-// Round 75 (lane 1, fast): the settings as plain locals instead of a struct put every slot in retail's relative order
-// (59, all 4 too high); retail's hole at esp+0x40 is the 8-byte alignment of the 0x4da0 pair, so the existing pair getter
-// with an `__int64` local gave retail's frame: 5 (0x5b120 still matches). On that body: the mask scoped 225; the pair
-// zeroed the other way round, chained or declared at their zeroing 225 each; the players test first 225; a for loop 348
-// (1059 bytes); the counter zeroed before the guard 88; a ready flag 226; zeroed in both arms 225; mask tested after the
-// join 156 (978 bytes); mask default in the else or pre-guard, zero again inside, joined test 226/226, else flag 225;
-// cleared on no data 150; the two tests split 156; the mask initialised first in the function 272 (984), beside the
-// first zero 272, beside the data pointer's zero 264, before or after the pair 210/51, before or after the arg_1 block
-// 209/243, before the name test 246, before the data test 8 (the zero stays where it is written). A forced-inline
-// active-player mask helper named 223 on the struct body, in the test 213 (976, data test ahead of the loop), plain
-// inline 287 (940, not inlined). `__assume(local_2 != NULL)` at four places 13 each on the struct body (slots unmoved);
-// out-param helper for the pair, inline short getter, nested live/flag and range/flag 13 each on the struct body.
-// Diagnostics (struct body, scoped, reverted): up to three volatile reads of the pointer or NONE stores leave NONE in
-// EDI; `field_c = 0` written after `field_8 = 0` gives NONE ECX at 57. `local_1 = false` replaces the old goto, same code.
-// With the mask scoped on this body: the flags set after the opening stores 228, the name zeroed first or last 225/225,
-// the opening values initialised at declaration 228, in an inline with out parameters 225. A permuter run on this body
-// tried nothing: its baseline (1256 s) and an 818-source reduced image used the whole 2400 s.
-// Round 69 (m3 lane 14, fast): a `while (local_15 < 16)` loop with the mask zeroed before the guard 348 (1059 bytes),
-// the same with the mask scoped 348; with the mask scoped: the players walked through a `player++` pointer 228,
-// `(dword)1 << local_15` 225; the mask declared with the top declarations and zeroed where it is 5 (same code).
-// Round 43 (m3 lane 18, fast): on this body a forced-inline active-mask helper called inside the guard 225 (plain
-// inline 287, 940 bytes, not inlined, as listed); an inline out-pointer getter for the 0x4f24/0x4f90 blocks (live
-// and flag test inside, as 0x6e720's lead) 5 (same code), with the mask scoped 225; the guard as two nested ifs
-// with the mask scoped 225; a forced-inline populated-blocks predicate (null tests, mask loop, data test) 226.
-// The scoped forms all give NONE EDI for its whole range and drop the machines pointer's EBX range.
-// Round 173 (m3 lane 4, fast), all with the mask scoped in the guard: `while (++local_15 < 16)` 225; a word mask 224;
-// the bit or-ed through a ternary 240 (974 bytes); the bit named in the loop body 109; the data and mask tests as two
-// ifs 228 (977 bytes).
-// Round 59 (m3 lane 2, fast), all with the mask scoped in the guard (alone 225: NONE EDI and zero ECX from the entry,
-// local_2 in memory, players in EBX): players declared first 225, players declared last 225, local_2 declared last
-// 225, the counter declared at the top and zeroed in the guard 225, counter then mask at the guard top 227, the two
-// flags declared true flag first 227, a short counter 247 (981 bytes).
-// Round 83 (m3 lane 10, fast), all with the mask scoped in the guard (alone 225: NONE takes EDI for the whole
-// setup and the frame's second_id/name and short/data slots swap): the block pointer, mask and counter named
-// machines/player_mask/player_index 225; the block pointers set in an if/else (no zero ahead of the test) 227;
-// the guard tested players first 225, with the if/else pointers 227; a typed player-record pointer for the loop 225.
-// Round 75 (m3 lane 15, fast; masked = register-masked aligned count): the scoped mask re-measured 225 (masked 19). On it the
-// 0x4da8 value as a ternary 269 (981 bytes, masked 7: NONE goes back to ECX, but the ternary adds a jmp and the two block
-// pointers swap EBX/EDI); the data pointer as a ternary 256 (masked 26); the 0x4dac value as a ternary 242 (974 bytes, masked
-// 21); all three 254 (masked 13), the same unscoped 254; first/second id NONE chained 225, unscoped 7. Same code as the plain
-// reads: inline result-default getters for the 0x4da8/0x4dac/data/short values (225 scoped, 5 unscoped).
-// Round 96 (m3 lane 10, fast): the scoped mask's NONE-to-EDI shift comes from the 0x49c8 getter's result-default
-// body: with the mask scoped and that read written by hand (`if (live) value_49c8 = arg_0->value49c8;`) NONE and the
-// zero stay in ECX/ESI and the first difference moves from +0x17 to +0x101, 195 (left: the hand read compares against
-// the NONE register where retail's getter loads into ECX, compares with -1 and re-forms NONE, and the two block
-// pointers swap EBX/EDI); the same hand read unscoped 195, scoped with the 0x4d08 getter also by hand 195; scoped with
-// only the 0x4d08 getter by hand 225; scoped with the result-default 0x49c8 body as a file-local forceinline helper
-// 225. A compile-only harness (dummy first parameter so the session arrives in EDX, getters inline) does not show
-// the shift: there the scoped mask keeps NONE in ECX. The 0x49c8 read as `live ? value : NONE` 177 unscoped, 229
-// scoped (990 bytes each).
-// Round 97 (m3 lane 1, fast), all with the mask zeroed inside the guard (alone 225): the machines block's first
-// word read into a named local ahead of the loop 229 (980 bytes: NONE stays in ECX, but the word is then loaded
-// into EDI before the loop and the block pointers move to ESI/EBX); an out-pointer getter for the two blocks with
-// the null tests, mask loop and data test in an inline predicate taking both pointers 308 (928 bytes, not
-// inlined), both force-inlined 226; the mask zeroed between the two pointer tests with a populated flag 227
-// (diagnostic: the zero has to be live at the first pointer test for retail's allocation); a non-zero start value
-// (diagnostic) 227, so the shift does not come from sharing the zero register; the machines pointer renamed to
-// sort after the players pointer 225 (names move nothing).
-// A bool for "both blocks present" computed where the two blocks are fetched and tested at the guard, mask zeroed
-// inside 251 (985 bytes; it is materialised as a byte, not carried as the two pointer registers).
-// Round 115 (m3 lane 16, fast with 0x5b120; control 5), all with the mask scoped in the guard (alone 225: NONE in EDI,
-// the zero in ECX, the machines pointer spilled): 0-7 dead initialised locals at the top 225 each (no phase effect on
-// this allocation); the two block copies as aggregate assignments in place of memcpy 225; the members-equal bool
-// computed where the mode is chosen 219; the member count read at its test instead of a local 115 (the later code
-// recovers, the entry roles stay NONE EDI / zero ECX); the local machine read at its store instead of the copy 236.
-// Also: with the mask scoped, the member count at its test plus the members-equal bool at the mode choice 164, plus
-// the local machine read at its store 238 (960 bytes); unscoped, the member count read at its test 150.
-// Round 105 (m3 lane 1, fast with 0x6ec10 and 0x5b120; control 5): the mask typed long 5 (same code); the guard tested
-// players first (`if (players && local_2)`) 89; that with the mask scoped 225; the mask scoped after the counter with the
-// active test spelled `!= 0` 227; a 600 s permuter run, 17 tries, best 5.
-// M3 lane 4 r202 (fast with 0x6ec10/0x5b120): the players local typed as the player-record pointer (cast at its
-// assignment, plain indexing) 5 (same code), that with the mask scoped 225; with the mask scoped: the 0x49c8 read by
-// hand plus both block pointers cleared and set players first 192 (the two pointers' homes and EBX/EDI then both swap),
-// only the two assignments players first 225 (974 B), only the two NULL initialisations swapped 225.
-// M3 lane 14 r100 (fast with 0x6ec10/0x5b120; base 5): re-measured the scoped mask 225 (local_2 then has no register
-// at all, read from its home at each test; players takes EBX, NONE EDI, the zero ECX; the short/data and name/second_id
-// homes swap). On the scoped mask: the name and data pointer declarations swapped 225; `value_49c8` declared at its NONE
-// store 225; first_id, second_id and players declared at their first stores 225; an unsigned counter 226; a char counter
-// 247 (981 B). Declarations and initialisers do not move this allocation; only where the zero is written does.
-// M3 lane 14 r101 (fast with 0x6ec10/0x5b120; base 5): the mask scoped in the guard with the loop counter declared and zeroed
-// just before the guard 88 (every register is retail's: NONE ECX, the entry zero ESI, the mask's zero inside the guard, the
-// block pointers EBX/EDI; left: the counter's zero sits before the guard and the frame is 0x1154 with the slots reshuffled);
-// that with the counter declared among the top declarations 88 (same code). With the counter's zero inside the guard the
-// scoped mask goes back to 225: the counter in a nested block, an `int` counter, the counter declared before the guard and
-// zeroed inside it, 225 each. So the scoped form's register shift follows the counter's zero, not the mask's.
-// M3 lane 14 r104 (fast with 0x6ec10/0x5b120; base 5), all with the mask scoped in the guard: the mask accumulated through a
-// reference bound to it 225; the active test through a trivial inline accessor taking the player record 225; the mask and
-// counter zeroed by one chained assignment, mask first 227, counter first 225; the bit or-ed in branch-free from the active
-// byte 247 (286 instructions). Each keeps NONE in EDI and the entry zero in ECX.
-// M3 lane 11 r112 (fast with 0x6ec10/0x5b120; base 5): the mask scoped with the counter zeroed before the guard and the
-// 0x49c8 read by hand 194 (first difference +0x101); the scoped mask with a redundant `if (local_15 < 16)` ahead of the do
-// loop 225; the mask declared among the top declarations and zeroed in the guard with the counter zeroed before the guard
-// 88 (r101's registers, the counter's zero misplaced); the scoped mask with the mask tested ahead of the machine word 225;
-// the scoped mask with the 0x49c8 getter's result in a local stored and tested 225. A compile-only screen shows why `for`
-// costs bytes: the 16-trip `for` is unrolled four times, the do loop is not.
+// The mask is declared where retail clears it (inside the guard), and the session's current and own
+// member indices are named before their compare: together they keep the players pointer in EDI.
 // @retail 0x6ec80
 bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
 {
@@ -211,9 +76,9 @@ bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
         local_1 = false;
     if (!stored_data)
         local_1 = false;
-    dword local_14 = 0;
     if (local_2 && players)
     {
+        dword local_14 = 0;
         long local_15 = 0;
         do
         {
@@ -228,9 +93,11 @@ bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
         local_1 = false;
     if (session_kind >= 0 && session_kind < 3 && local_1)
     {
-        bool local_16 = arg_0->current_member == arg_0->member_index;
+        long current_member = arg_0->current_member;
+        long member_index = arg_0->member_index;
+        bool local_16 = current_member == member_index;
         long local_17 = arg_0->player_count;
-        const s_session_member *member = &arg_0->members[arg_0->current_member];
+        const s_session_member *member = &arg_0->members[current_member];
         long local_18 = arg_0->member_count;
         machine = *(const s_session_machine *)((const byte *)member + 0xa);
         if (local_3 != NONE)
