@@ -235,7 +235,7 @@ void __stdcall function_1160c0(real dt)
 	}
 }
 
-// score 95 (was 144): The 0xa4 frame and attachment agree. The selected segment still uses EDI/ECX and +0x20 against EDX and +0x14, and the rotation homes differ.
+// score 95 (was 144): The 0xa4 frame, attachment and selected segment in EDX agree. The segment and sine spill at ESP+0x20 in the build and ESP+0x14 in retail.
 // MiniMax H (11-20): no new form, no lower score (144): retail keeps the selected segment pointer in EDX and spills it at esp+0x14 while ours keeps it in EDI and ECX and spills it at esp+0x20, and that one choice drives the rest: retail's copy of the node position uses ECX as its base and stores z before y, ours uses EDX and stores x, y, z in order, and the 0x211060 set-up takes the mover-settings index in EAX in ours and ECX in retail; the call's ten stack arguments and the EAX first argument are the same on both sides and the body is 1371 bytes against retail 1368.
 // earlier 171 (was 171): previous/axis homes, segment ownership and rotation scheduling differ;
 // Frame 0xa4 and attachment setup agree. The first exit span differs, followed by the segment address in EDI and ECX instead of EDX and different rotation homes.
@@ -1131,6 +1131,9 @@ void __stdcall function_1160c0(real dt)
 // `!normalize3d(&axis)` 95 and the guard as `0.f < dt` 95 (same code each); the last-segment test written
 // `definition->segment_count == i` 96; the listed angle, sine and cosine ahead of the rest-offset copy re-measured 296.
 // Body unchanged.
+// Carrying the rotated offset and reconstructing the prediction with an aggregate, a vector sum,
+// or per blend row gives 271/271/267. Rotating into the carried offset gives 315/324/277.
+// Reconstructing before physics with the saved or directly rotated offset gives 374/357.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

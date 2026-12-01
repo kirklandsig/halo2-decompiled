@@ -970,6 +970,11 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_22` outer decl, separate `local_11b` 249 each (same code); `cos` inside arms 255; `fy` local 240; `local_15.y`
 // first 258 (mk 40); `local_15 = local_1; -=` 279; far `double` trig 176 (1726 B, mk 42). Only 3 tiny masked diffs remain
 // on the 166/249 leads (`arg_3->y * cos` operand sides, 2nd normalize + tangent dot `y` rank, 1 `fxch` in far y row).
+// Stepping the ordinal after the fixed pair, tangent pair or both scored 354/410/440.
+// Reserving both pairs before emission scored 434. With a signed word ordinal, stepping
+// after or reserving before scored 368/458. Writing the fixed pair through its first table
+// entry scored 404, or 415 with a word ordinal and paired tangent emission. None recovered
+// the unity register at entry while preserving both the byte extent and the caller.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1858,6 +1863,10 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // Normalizing the obstacle score in its producing arm leaves the entry radius in XMM5. Radial arm first:
 // divide the selected clearance 578, select two quotients 620, divide within both radial branches 620,
 // divide after explicit selection 578. Projected arm first: 594/619/619/594.
+// Computing the obstacle center only when its list is present, with two signed arms or a single
+// signed scale, scored 776/867 at entry, 834/865 after the sweep pivot and 834/866 after sector
+// admission. Capturing the input coordinates and side at entry and forming the center at the scan
+// scored 850/819 (0x120 frame). The entry forms still carry the radius across the lookup.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

@@ -1056,6 +1056,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // inserted step's point 675; the failure exit's flag test written pointer first 675; both obstacle transform loops
 // through an element pointer 675 (the same code each); the retry flag raised by a guarded `if` in place of the `||`
 // assignment 727 (2960 B). Body unchanged.
+// Capturing the first unchecked index at step entry with an index, cursor, or cursor and
+// predecessor gives 737/773/771. Capturing it in the ordinary-step branch gives 750/739/731.
+// Carrying the first unchecked pointer between steps gives 687, or 734 with a predecessor.
+// The original short index with both endpoints read through the current record gives 675.
+// Selecting start and sector together gives 707, or 770 with ordinary-step index capture.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

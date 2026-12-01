@@ -1213,6 +1213,9 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // deriving missing properties from the receiver change 353; rotating the offset into a separate vector 352;
 // rotating from a copy of local velocity 384; publishing collision direction before computing the surface offset 353;
 // computing contact position separately 383; nesting the two positive reciprocal tests for child duration 342.
+// Detached, attached and suppressed effect states 445; a live handle field or owning system for
+// inherited velocity 412/383. An admitted system, list head or emitter 351/464/417. Selecting the
+// contact record 369 or its normal 334; the latter preserves the folded gate load and both stack homes.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

@@ -1173,6 +1173,10 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // index selecting the winner with a fixed incoming point 191; updating the outgoing heading when a candidate wins
 // 228; tracking the minimum by point address 213; maintaining both angular tie bounds 253; holding the initial
 // point for both geometric closure checks 258. Body unchanged.
+// The published vertex as anchor 144; selecting the next index in current from that anchor 266.
+// Departure at emission 245, initial coincident prefix length 250, first outside vertex 279.
+// Closure length computed on exit 216, inclusive emitted length 282, extending a seeded open
+// prefix 228. The coincident prefix reaches 0x14 and 784 bytes but changes the matched caller.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1836,6 +1840,9 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // crossing gives. Forms on the lead: the y output written first 47; the denominator written `dx * n.i + dy * n.j` 42,
 // `dy * n.j + dx * n.i` 42; the outputs as `fraction * dx + x` 42 and `x + dx * fraction` 42 (same code each). Body
 // unchanged.
+// Scaling the crossing edge in place or into a separate displacement gave 235/235, with the shared planar dot 186/186.
+// Copy before count with a test-assigned fraction restored the ECX count load. The same four forms gave 202/202/192/192.
+// Zero occupied XMM4 with the scalar denominator and XMM3 with the shared dot, against retail's XMM2.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

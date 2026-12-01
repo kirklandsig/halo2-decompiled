@@ -571,6 +571,9 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // by a level, and a product ranks (high level + 2 x low level) mod 8; the j and k reads of one vector sit 8 numbers apart
 // in a flat three-term squared length or dot, so the k and j products of a flat dot always tie and its terms can never
 // come out k, i, j: only a grouped dot reaches retail's order. Body unchanged.
+// The deadline and ordinal still exchange stack homes. Shared current/target offset 320, packed coefficient
+// and scratch offset 415, derivative indexed from the scratch span 361, scratch reused per group 411,
+// delta-span application 274, target-span copy 370, normalized up-vector publication 262, indexed scratch slice 493.
 // @retail 0x170630
 void function_170630(long player_index)
 {

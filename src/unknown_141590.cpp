@@ -1457,6 +1457,11 @@ void function_143250(
 // or difference (row 4) before the leading store gave 1026/1237/1026/1026/1026. Staging all five rows gave 1230.
 // Storing the two leading coefficients together or all five together gave 1016/1016. The declaration order alone
 // remains match-only.
+// With the scalar declaration order giving a 0x300 frame, input/output/both pointers
+// advanced after the band calls scored 1611/1723/1694. Consuming the constant input,
+// output or both and stepping at band entry scored 1755/1699/1722. Explicit advances
+// from both bases 1722. Consuming both on the opening declaration order also gave 1722,
+// with its 0x2fc frame. The fixed offsets keep the first call setup closer.
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {

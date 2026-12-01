@@ -1137,6 +1137,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 404 (the same code each: the references fold before allocation).
 // The actor still arrives on the stack with a 0xa4 frame. The selected node as input to the update predicate 406/415/413/455, or its index
 // as input to the updater 414/435/429/423 (boolean sample result, accepted context, accepted motion, then clearing the request on failure).
+// Combined age increment 435, aged priority before its store 426, maximum only on aged nodes 405,
+// common reset/age publication 432, aged priority supplying the maximum 431, priority carried
+// through admission 427. Target-selected increment 434, target-selected aged value 433, combined
+// increment with age-only maximum 435. The retail-length forms still use a 0xa4 frame and stack actor.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

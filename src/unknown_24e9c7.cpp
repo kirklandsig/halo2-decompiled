@@ -865,6 +865,11 @@ struct s_24e9c7_points
 // Exhaustive fallback index 141, fallback index set before the sequence lookup 189.
 // Optional sequence pointer 166, separate bitmap and bounds selection 173, deferred sprite bounds 186.
 // The early across-Y spill and the returned height's home still differ.
+// Sequence/fallback arms selecting the bitmap, dimensions before or after the sprite, or
+// cropped extents: 167/207/193/242 with initial full bounds, 254/230/270/302 with bounds
+// chosen in the arms. The 207 form puts result at -0x10 but spills an integer dimension
+// at -8. Both cropped-extent forms also cost the caller's match in preview. Common bitmap
+// lookup with short/long dimensions before bounds 211/203, after bounds 186/186.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

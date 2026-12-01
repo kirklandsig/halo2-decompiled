@@ -518,6 +518,11 @@ static __forceinline long real_to_long(real value);
 // open points are the failed-lookup copy (retail loads all three words and then stores them, the code of a copy
 // through the helper's output pointer, which only the expanded 0x210850 gives) and the side vector's XMM order.
 // Body unchanged; BLOCKED-BY 0x210850 (retail expands it at this site only; the build's inline calibration).
+// The two-way random index for the side sign scored 442, also 442 with in-place vector negation.
+// It emits two right shifts and a left shift for the sign. A separate oriented vector scored 485 with
+// the high-bit test and 499 with the random index. Copy then conditional negation scored 489.
+// Orienting after the range draws, after the angular caps, or at the output projections scored 447,
+// 449 and 463. All retained the 0x4c frame against retail's 0x48.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
