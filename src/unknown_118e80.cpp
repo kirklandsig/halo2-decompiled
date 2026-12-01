@@ -971,7 +971,7 @@ void function_1e6120(s_biped_physics_output *arg_0, void *arg_1, real arg_2, boo
 void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped_physics_output *arg_2);
 
 // the object's velocities, written as 0xb7740 writes them without an update
-static inline void unit_velocities_set(long object_index, vector3f const *linear, vector3f const *angular)
+static inline void forward_object_velocities_store(long object_index, vector3f const *linear, vector3f const *angular)
 {
 	s_forward_object *object = ((s_forward_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 
@@ -983,6 +983,10 @@ static inline void unit_velocities_set(long object_index, vector3f const *linear
 
 // score 0 (was 11): 0x1c4b00's last parameter is a `bool` (retail pushes the spilled byte's dword without widening it),
 // 0x1ec690 is live (#1608), and the two velocities go through a file-local inline with 0xb7740's two tests.
+// Matched by andrewnakas (#1646) from the maintainer lanes' recorded form: the bool formal and the inline writer from M3
+// lane 3 r258, the 0xb7740 shape from lane 8 r186, the store-free form from lanes 4 r263 and 5 r259, and the last blocker
+// (0x1ec690) found by lane 13 r173. A plain call to 0xb7740 stays a call (its file is built /Ob1: 307), and `inline` on
+// 0xb7740 expands it at all ten of its callers (279). Main's earlier store into the move output's byte member was dead.
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {
@@ -1041,7 +1045,7 @@ bool __stdcall function_118700(long arg_0)
         bool local_13 = length_sq3f(&local_3.field_138) > 0.0f;
         forward_flags_set(&local_0->flags, 0x10, local_13);
         bool local_force = function_119bc0(arg_0);
-        unit_velocities_set(arg_0, &local_11.field_c, NULL);
+        forward_object_velocities_store(arg_0, &local_11.field_c, NULL);
         function_1c4b00(arg_0, &local_11.field_c, NULL, local_force);
         function_119500(arg_0, local_11.field_4, (s_orientation_request_118f90 *)&local_6);
         function_1195c0(arg_0, (s_orientation_request_118f90 *)&local_6);
