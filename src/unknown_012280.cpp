@@ -63,16 +63,13 @@ void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes)
 	switch (((XALLOC_ATTRIBUTES *)&dwAllocAttributes)->dwAllocatorId)
 	{
 	case 0x82:
-	{
-		PVOID address = *(PVOID volatile *)&pAddress;
-		if (g_510c3c == address)
+		if (g_510c3c == pAddress)
 		{
 			g_510c40 = false;
 			return;
 		}
-		XMemFreeDefault(address, dwAllocAttributes);
+		XMemFreeDefault(pAddress, dwAllocAttributes);
 		return;
-	}
 	case 0x89:
 	case 0x8a:
 		voice_free(pAddress, dwAllocAttributes);

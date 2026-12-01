@@ -994,6 +994,10 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // with the member store kept 91. Still BLOCKED-BY 0x1c4b00 (six of its declaration files are other lanes' this round),
 // 0x1ec690 (its draft sits disabled in another lane's file) and 0x1eb6f0: the copy's j/k loads wait on the move output's
 // escape through 0x1e55d0.
+// M3 lane 7 r243 (fast; control 14, only the tail's 14 rows differ): the 0x119bc0 result in a `byte` local 14; as `bool
+// const` 14; the move output declared at the top of the outer block 14 (same code); the member set from the call and
+// the flag read from it (`!= 0`) before the lookup 97 (1039 B); the re-fetched object written in place in the copy 14.
+// Still BLOCKED-BY 0x1c4b00 (its bool formal; one declaration file is in another lane's hands this round).
 // M3 lane 14 r112 (fast; control 14): the member store after the 0x1c4b00 call 96 (1041 B); after the velocity copy,
 // before the call 11 (three points, the force still widened by `movzx edx, al`; not kept); that with the member passed as
 // the force 11; the object looked up before the member store 40; a named pointer to the move output's velocity for the
@@ -1375,6 +1379,42 @@ void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped
 // store moved after the re-fetched object pointer, ahead of the +0x88 copy 40; the member store written
 // `(byte)local_force` 14 and the force local typed `char` 14 (both the same code). Still BLOCKED-BY 0x1c4b00 (its bool
 // formal; two of its declarations sit in other lanes' files this round).
+// M3 lane 15 r157 (fast screen with 0x119bc0, 0x1c4b00, 0x119020 and 0x119c10, all MATCH each run; control 14): the member
+// store moved after the 0x1c4b00 call 96 (1041 B); no member store with the force read through a `bool const &` 90; no
+// member store with the force a `long` 91; the member set from the call and the local read back from it 97 (1039 B);
+// the +0x88 copy through the existing vector3f_assign with the member store 40 (1046 B), without it 97 (1042 B);
+// re-measured, the member passed as the force 43 (1035 B). Retail's force shares the dead definition pointer's cell
+// (+0x14) and is pushed as a whole dword with no widening, which a `long` formal cannot give. Still BLOCKED-BY 0x1c4b00
+// (its bool formal; three of its declarations sit in other lanes' files this round).
+// M3 lane 5 r259 (H2M_FAST with 0x119bc0, 0x1c4b00, 0x119020, 0x119c10 and 0xb7740, all MATCH each run; control 14):
+// 0x1c4b00's bool formal at its definition and all 14 declaring files (its `(byte)` tests dropped; 0x1c4b00 MATCH) with
+// the member store kept 90 (1038 B), without the member store 40 (the force now in retail's +0x14 cell, pushed whole;
+// left: the object pointer in ECX where retail has EAX, and the copy's j/k loads); that with round 263's file-local
+// (index, linear, angular) velocity writer 6 (only the j load before `add eax, 0x88` left), the writer without its pool
+// copy 6, through a destination pointer local 6, copying component by component 101 (1051 B: SSE moves); a two-use
+// pointer to the move output's velocity for the copy and the 0x1c4b00 argument 40 with the bool formal, 14 without.
+// Still BLOCKED-BY 0x1ec690 (a stub) for the copy's j load; the bool formal alone raises this function.
+// M3 lane 13 r173 (fast screen with 0x1c4b00, 0x119020, 0x119c10, 0x1eb6f0, 0x1e55d0, 0x10b010, 0xb77d0 and 0x119bc0;
+// control 14). The move output's two capture paths found: 0x1eb6f0 read its own `output` parameter through its address
+// (that local is now removed there, 0x1eb6f0 still matches) and the 0x1ec690 stub. HELD recipe (held as a patch):
+// 0x1c4b00's last parameter `bool` in its definition and all 13 declarations (every file and caller is this machine's
+// now) with the lookup and the +0x88 copy as a file-local inline writer taking (index, linear, angular): 6; that with
+// 0x1eb6f0's parameter-address local removed 6; with the 0x1ec690 call's output argument NULL in 0x1e55d0 (diagnostic)
+// 6; with both MATCH. So only the stub is left: BLOCKED-BY 0x1ec690. Its existing disabled draft cannot be switched on
+// as it stands (measured, put back: 0x1c4b00 133 at 340 B, 0x119020 143, 0x2909b0 131, 0xb77d0 49, 0x1ed340 45,
+// 0x10b010 41, 0x119c10 40, 0x2901e0 29, this 87).
+// M3 lane 2 r168 (fast screen with 0x119bc0, 0x1c4b00, 0x119020 and 0x119c10, all MATCH each run; control 14): the re-fetch
+// assigned back into the first object pointer (its later uses then read the re-fetched object) 152; the +0x88 copy read
+// through a `vector3f const *` view of the move output's velocity 14 (same code); diagnostic, this file's 0x1c4b00
+// declaration with `vector3f const *` pointers 21 (0x119020 141: a different overload, so the calls bind elsewhere).
+// Still BLOCKED-BY 0x1c4b00 (its bool formal, held) and 0x1ec690 (a stub of 2140 bytes in retail).
+// M3 lane 15 r163 (control 14, first +0x2c7; no new source form). Reading of the 14 rows: retail's +0x88 copy is the
+// plain two-register aggregate copy (i and j loaded ahead of the first store, k after it), which needs the move
+// output not to be captured, and its force is a byte spilled at +0x14 and pushed as a whole dword, which needs
+// 0x1c4b00's last parameter `bool`. The move output's address goes through 0x1e55d0 to 0x1ec690, a stub built
+// without link-time code generation, so the link has to treat it as captured: BLOCKED-BY 0x1ec690 until that function
+// is written. The bool formal stays held: one of 0x1c4b00's declarations sits in src/unknown_1cec30.cpp, another
+// lane's file this round.
 // @retail 0x118700
 bool __stdcall function_118700(long arg_0)
 {

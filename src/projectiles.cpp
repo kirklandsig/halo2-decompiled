@@ -1292,6 +1292,72 @@ real function_30bf0(vector3f *v);
 // written i first 216; the gravity product declared ahead of the horizontal root 216 (same code); the gravity product
 // declared first of all, ahead of the delta 250 (975 B, all six callers lost). Retail takes the horizontal root (x87)
 // in the entry block and parks it in a dead argument home; ours sinks it below the gravity tests.
+// M3 lane GB r36 (13 fast trials with 0xfa580 and all 6 matched callers 0xfa6a0, 0xecdc0, 0x1f8100, 0x1f8160, 0x26f150,
+// 0x2900b0; control 216 at 983/983 B, +0x2, fr=0x28, al=228, mk=68; body unchanged): linear-first early return 208
+// (983 B, 259/259 insns, all 7 MATCH; NOT kept: arm swap inverting jbe/ja/jbe to jae/jb/jae, mk 68 -> 69); linear-first
+// single-result on scale_value 245 (fr=0x2c, 6 callers lost; plain forced 245, + maxgrav 256, + if (forced) first 286);
+// if (0.0f > gravity) gravity = 0.0f 215 (986 B, al=216, mk=47, all 7 MATCH); no horizontal_squared / length_sq3f 261/261
+// (fr=0x2c, callers lost); 0.25f * (gravity * gravity) + 4.0f * a * distance_squared 216; num local in t2 216; -c + sqrt
+// 216; -distance_squared / (t * t) - t * t * a 216 (985 B); -(1.0f / two_a) * root 220.
+// M3 lane 11 r180 (h2m fast with 0xfa580 and the six matched callers; control 216, aligned 203). Reading: retail takes
+// the horizontal root in the entry block, stores it as a real in a dead argument home and compares it through SSE
+// (`movss xmm1, [home]; movss xmm0, [0.0001]; comiss`), sharing the loaded constant with the vertical test; here the
+// root has one use, so it is evaluated at the test and compared on the x87 stack. Diagnostic (reverted): a second use
+// of the root gives retail's whole entry block (delta.i in XMM7, the early `fsqrt`, the `fstp` to the home, the SSE
+// compare) at 262 with frame 0x2c and the six callers lost, so the open question is what holds the root in memory in
+// retail without a second use. Forms: one squared-distance variable (the planar part first, the vertical square added
+// inside the test, as `x = k * k + x` or `+=`) 216/216 (same code); the distance test held in a bool ahead of the
+// gravity tests 262 (986 B, callers lost); the vertical test written first 216 (aligned 292); the distance test as
+// `!(horizontal <= 0.0001f && delta.k <= 0.0001f)` 208 (all seven match; not kept: it compiles to `jb`/`jae` where
+// retail has `ja`/`jbe`, another unordered result).
+// M3 lane 12 r203 (H2M_FAST with 0xfa580, the six matched callers and 0x3ea30, all MATCH; control 216, aligned 203,
+// 71 with registers masked): the horizontal root through the existing cross-file `square_root` (unknown_0259d0.cpp)
+// 216 (the same code: the link-time expansion is sunk to the test as the plain root is); every root of the function
+// through it 216 (same code); with delta.k computed beside delta.i and delta.j 217; with the gravity product ahead of
+// the root 216; every root through it with the gravity product first 216.
+// M3 lane 12 r205 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
+// registers masked). Reading: the allocator colours the forced speed pointer into EDX from entry (rank 3: its test +4,
+// its read +2, less 3 for the minimum-speed test and store it is live across), so the gravity pointer, a scratch
+// temporary, finds EAX, ECX and EDX busy and takes EBX; retail has that pointer in EDX and loads the forced pointer
+// only at its test, so there it is not coloured from entry. The time-scale pointer already loses its register here
+// only through a tie with the result flag (1 each). Forms: the gravity read through the existing inline
+// physics_gravity_get() (unknown_1eb550.h) 216 (aligned 203, 69 masked: the product then loads the global's value
+// first and multiplies by the scale argument, as retail; not kept, no gain); that with `if (0.0f > gravity) gravity =
+// 0.0f;` 215 (986 B); those two with the forced pointer read plainly 243 (frame 0x2c, callers lost), with the forced
+// arm first and plain 285 (1010 B, callers lost); getter + clamp + `(2.0f * a)` written at both divisions 212 (985 B,
+// three x87 divisions as retail, every caller kept), that with the forced arm first and plain 224 (983 B, frame 0x2c,
+// callers lost), with the path distance after the vertical speed 202 (985 B, every caller kept) or after the
+// horizontal speed 211, with the time clamp as if/else-if 262 (973 B), with `root * (-1.0f / (a * 2.0f))` 212, with
+// the ternary maximum in place of the clamp 212; getter + the written-out divisor without the clamp 252 (972 B); a
+// named pointer to the gravity globals (at the product or first of all) 216, with the clamp 215 (same code: the
+// pointer stays a scratch temporary). A forced-ranking search on the 202 form (60 decisions): the search's best 202,
+// so more than three decisions remain.
+// M3 lane 12 r206 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
+// registers masked). Reading: retail holds the physics-globals pointer in EDX through the entry block as a value the
+// allocator colours in its first pass, so the forced speed and time scale pointers find no register at entry and
+// are loaded at their tests (EAX), the result flag takes BL, and the forced arm can be the plain fall-through arm
+// with the parameter still on the stack; here that pointer is a scratch temporary coloured last, so the forced
+// pointer takes EDX from entry. Diagnostic: two real reads through a named pointer in the entry block give retail's
+// EDX and the late loads (262 at 990 B with its extra add, every caller kept; with the plain forced arm first 256 at
+// 988 B, 34 masked, every caller kept, where the same arm without it loses all six). What makes the pointer such a
+// value: a named pointer with two uses even when the two reads fold into one (a dead second read is dropped first and
+// changes nothing, 202/216 on the forms below; the getter called twice leaves it a temporary). Forms (parts: C = the
+// `if (0.0f > gravity) gravity = 0.0f;` statement, D = `(2.0f * a)` at both divisions, P = path distance after the
+// vertical speed, F = the forced arm first and plain): the max written out with the global read twice 217 (callers
+// lost: the scale moves to an XMM argument), + D P 208 (callers lost); with the getter twice 256 (985 B), + D P 257;
+// the max through a named pointer 265 (995 B: the pointer in EDX but the floor is not threaded), + D P 265; as
+// `x < 0 ? 0 : x` + D P 265, as `x > 0 ? x : 0` + D P 265; as an if/else statement 274 (997 B, callers lost), + D P 276,
+// ahead of the delta.k line + D P 265; named pointer with the first test on the product again 256 (985 B), + D P 256;
+// C tested on the product again + D P 254 (987 B), without D P 256 (990 B); C with the gate on the product + D P 252
+// (983 B), with both + D P 254 (988 B); the getter with C tested on the product + D P 256, in the gate + D P 252; the
+// first test as an outer `if` with the gravity inside + D P 239 (callers lost), with the gravity ahead + D P 256, as
+// an early return of the linear call + D P 252 (975 B, callers lost); member accessors on a derived view + C D P F
+// 231 each (callers lost); a reference to the pointed-to object + C D P F 231 (callers lost). LEAD 194 at 983 B, every
+// caller kept (held as a patch; match-only parts: a named pointer read through a const reference, C, D and F):
+// 88 rows off with stack offsets masked, 37 with registers masked; with P as well 196 (33 masked); without F 204 (985
+// B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
+// F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
+// discriminant base), delta.j's register and the time clamp's memory form.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -2623,7 +2689,7 @@ struct s_type_1e6529
 	real scale;
 	byte unknown58[0x78 - 0x58];
 	real unknown78;
-	short material_index;
+	c_type_47f957 material_index; /* constructed NONE, the store retail has ahead of each 0xd6660 call */
 	short unknown7e;
 	void const *unknown80;
 	byte unknown84;
@@ -2798,6 +2864,32 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // 188); the add (child, centre) with the per-component scale 4; a const source cast in the scale call 2; the centre
 // typed vector3f throughout 2; the child position read through 0xb9dd0's returned pointer inside the add 288 (2197 B);
 // the add (centre, child) with the scale helper 4.
+// M3 lane 7 r240 (fast screen with 0x1ca690 and 0xf8eb0; on the held 0x1ca690 short-parameter base with the three
+// store orders and the centre scale through vector3f_scale with the add's inputs as (child, centre), 2). Rank reading:
+// the add's operands are field loads ranked by node number; x (centre 526 over child 525) and z (child 533 over centre
+// 532) are retail's, but the centre's y carries 521 in every form measured (also with no initial copy at all), under
+// the child's 529; at 530, its place in the add, all three would be retail's. Tried on that 2: unused locals at the
+// top, 1 to 12, 2 each; the child-position call ahead of the flag sets and clears 64, between the flag sets and the
+// clears 10; the inverse declared with the centre ahead of the loop 528 (2232 B); the centre copied by memcpy 2; the
+// centre set through real_point3d_set from the origin's members 449 (2203 B); a short stuck count without the casts
+// 199 (201 without the centre forms). Diagnostic: the centre zero-initialised 449.
+// M3 lane 13 r170 (fast with 0x1ca690 and 0xf8eb0; control 29, 0xf8eb0 1013 at 4682/4682 B). Without the held 0x1ca690
+// short-parameter change this body cannot match (its call setup and the early exit's branch target follow from it), so
+// only natural forms were measured: the random seed read through the global at each use 395; the damage scale through
+// the projectile's own field 29 (same code); the stuck count typed `short` with the casts dropped 29 (same code); the
+// definition's count named for the inverse 29 (same code); the flag set ahead of the entry locals 40.
+// M3 lane 8 r251 (fast screen with 0x1ca690, 0xf8eb0, 0xa84e0, 0xfcea0, 0xfcbc0, 0x1697c0, 0xd6660 and 0xd6c80;
+// control 29, 0xf8eb0 1013 throughout): the collision's NONE store written right after its declaration, ahead of the
+// probe vector, 27 (statement order only); the one-pass probe loop as a plain block 332 (2129 B: retail keeps the
+// loop); its counter as `long` 290; the damage target as an if/else 29 and the probe through vector3f_scale 29 (same
+// code each). Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 14 r174 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters give 12, 0xf8eb0 1017 at 4683 B).
+// Rank reading on the 2 form (the three store orders, the centre scaled through vector3f_scale, the add's inputs as
+// (child, centre)): the add operands sort by symbol number, x centre 0x22c over child 0x22b (retail's), y child 0x231
+// over centre 0x230 (retail loads the centre first), z child 0x235 over centre 0x234 (retail's). On that 2 form: the
+// centre declared bare in the outer block and assigned 2; the centre and the child both typed vector3f with no casts 2;
+// the child position declared beside the centre ahead of the loop 2; the parent index and prior position through the
+// projectile's typed fields 2; the definition's +0xe4/+0xe6 words as typed fields 2 (0xf8eb0 1017 throughout).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -2925,7 +3017,6 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 		{
 			s_type_1e6529 data;
 
-			data.material_index = NONE;
 			function_d6660(&data, damage_index);
 			data.unknown84 = (*(definition_bytes + 0x128) & 0x3f) | 0x80;
 			data.flags |= 0x1008;
@@ -3026,7 +3117,6 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 		if (area_index != NONE)
 		{
 			s_type_1e6529 data;
-			data.material_index = NONE;
 			function_d6660(&data, area_index);
 			data.unknown84 = *(definition_bytes + 0x128) & 0x3f;
 
@@ -3556,9 +3646,9 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 
 real function_11ce20(vector3f const *a, vector3f const *b);
 real function_1201a0(vector3f *v, vector3f const *fallback);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 struct s_globals_element;
-s_globals_element *function_188690(short index);
+s_globals_element *function_188690(c_type_47f957 index);
 void function_184060(long unknown3c, long unknown59, s_type_1e6529 *data, long unknown50);
 void function_a85c0(long projectile_index, s_collision_result_1697c0 const *collision, vector3f const *direction,
 	bool unknown, real scale_a, real scale_b);
@@ -3798,7 +3888,6 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 		{
 			s_type_1e6529 damage;
 
-			damage.material_index = NONE; /* retail stores it first; 0xd6660 then writes its default */
 			function_d6660(&damage, damage_definition_index);
 			damage.flags |= 8;
 			damage.unknown84 = *((byte *)definition + 0x128) & 0x3f;
@@ -3812,7 +3901,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 			function_d7b80(&damage, collision->object_index, collision->node_index, collision->unknown44,
 				collision->unknown5a, &collision->normal);
 			if (function_188690(damage.material_index))
-				material_index = damage.material_index;
+				material_index = damage.material_index.m_index;
 			scale_b = damage.unknown78;
 		}
 	}
@@ -3903,7 +3992,6 @@ no_effects:
 	{
 		s_type_1e6529 damage;
 
-		damage.material_index = NONE; /* retail stores it first; 0xd6660 then writes its default */
 		function_d6660(&damage, damage_definition_index);
 		damage.flags |= 8;
 		damage.origin = collision->point;
@@ -3911,7 +3999,7 @@ no_effects:
 		damage.direction = *velocity;
 		function_30bf0(&damage.direction);
 		damage.unknown84 = *((byte *)definition + 0x128) & 0x3f;
-		damage.material_index = collision->unknown24;
+		damage.material_index.m_index = collision->unknown24;
 		damage.unknown80 = projectile_get_material_response(definition, c_type_47f957(collision->unknown24));
 		damage.location = collision->location;
 		damage.unknown7e = *(short *)((byte *)projectile + 0x1a8);
@@ -3987,7 +4075,7 @@ no_effects:
 	}
 
 	if (response->angular_noise > 0.0f)
-		random_vector_in_cone(&g_4e7408->unknown0, velocity, velocity, 0.0f, response->angular_noise);
+		random_vector_in_cone(&g_4e7408->unknown0, velocity, 0.0f, response->angular_noise, velocity);
 	if (response->velocity_noise != 0.0f)
 	{
 		real length = function_30bf0(velocity);

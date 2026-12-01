@@ -1172,45 +1172,12 @@ short function_263ed0(long actor_index, s_perception_origin_view const *origin, 
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range);
 void function_2640c0(long object_index, s_object_motion_view *result);
 
-// score 12 (was 83): retail copies object_index into edi just before the first function_badc0 call where ours
-// copies it after the squad lookup, and retail lays out the return-3 exit before the shared return-0 exit.
-// M3 lane 11 r170 (h2m fast with 0x263ed0, MATCH; control 12): the object index copy in the squad test's join is
-// what keeps the NULL-squad arm unthreaded (`jmp; xor ecx, ecx; test ecx, ecx`); retail's `mov edi, eax` right
-// before the call looks like the allocator splitting one value, not a source copy. Forms: the copy declared at the
-// top of the last arm, ahead of the first lookup, 84 (the copy moves to retail's place, but the NULL arm is then
-// threaded); the first lookup on the copy (the parameter dead after the copy) 12 (same code); the parameter itself
-// updated in place, no copy, 101 (the prologue changes); direct returns 50 (the NULL lookup's return 0 becomes an
-// in-line `xor ax, ax`); `short result = 0` with the chain nested under `!local_1 || !flag1` 17 (316 B).
-// M3 lane 12 r192 (h2m fast with 0x25c9d0, MATCH; control 12): `result = 0;` right after the squad lookup 12; the
-// lookup as an if/else 12, with the copy at the top of the last arm 84 (threaded), the copy there with `result = 0`
-// after the lookup 84; the lookup as NULL then an if 92; the flag test held in a bool 12, with the copy in the last
-// arm 84; the flag test negated with its `result = 0` arm last 71; the call's result set after `result = 0` 93
-// (323 B); the copy declared after the first lookup call 113 (302 B).
-// M3 lane 16 r198 (H2M_FAST with 0x263ed0, control 12): the matched sibling 0x25c9d0's lookup spelling (the actor read
-// through actor_get at both uses, no actor local) 86 (retail keeps the actor pointer: `add ecx, esi` then the field), with
-// the copy at the top of the last arm 93; the squad index named for the test and the lookup 86, with the copy in the last
-// arm 93; `short result = 0;` with the failed second lookup's `else result = 0;` dropped 89 (321 B), with the copy in the
-// last arm 93 (317 B).
-// M3 lane 4 r270 (fast with 0x25c9d0/0x263ed0, control 12): the squad lookup as a result-style inline function of
-// the actor (NULL, then the squad when the index is set) 92, with the copy at the top of the last arm 85, forced inline
-// 85 (the NULL and the found arms are both threaded); with the copy in the last arm: the squad read through a const
-// reference for the test 84, the lookup as an if/else assignment 84, the squad test held in a named bool 84 (each
-// threads the NULL arm; the return-0 exit stays ahead of the return-3 one). Body unchanged.
-// M3 lane 13 r168 (h2m fast with 0x263ed0, control 12): the allocator gives the parameter EAX up to the first lookup and
-// the copy EDI from the squad test's join; retail's `mov edi, eax` at the call reads as one value split there. Forms:
-// the parameter updated in place re-measured 101 (the convention moves arg_2 to ECX); `short result = 0;` with the
-// chain nested under `!(local_1 && local_1->flag1)` 17 (316 B: the return-3 exit is then ahead of the zero exit, as in
-// retail, but the zero is kept in EBX and returned by `mov ax, bx`), with the copy in the last arm 88, with `else
-// result = 0;` for the failed second lookup 50; the nested chain with direct returns (`return 3;`, the call returned,
-// one `return 0;` at the end) 12 (16-bit constant returns, the zero exit still first), with the copy in the last arm 83;
-// the negated test with `else result = 0;` last re-measured 71 (that zero exit is laid inline after the test).
 // @retail 0x25cb60
 short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *arg_4, long arg_5, short arg_6)
 {
-	short result;
 	s_actor_view *local_0 = actor_get(arg_0);
 	s_squad_datum *local_1 = local_0->unknown030 != NONE ? squad_get(local_0->unknown030) : NULL;
-	long local_2 = arg_1;
+	short result = 0;
 	if (local_1 && local_1->flag1)
 	{
 		result = 0;
@@ -1221,6 +1188,7 @@ short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *ar
 	}
 	else
 	{
+		long local_2 = arg_1;
 		s_slot_object_view *local_3 = (s_slot_object_view *)function_badc0(arg_1, 3);
 		if (local_3)
 		{
@@ -1235,10 +1203,6 @@ short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *ar
 			byte *local_4 = g_4e3b44[local_3->tag_index & 0xffff].bytes;
 			short local_5 = g_4e6948->state == 1 && g_4f55ea ? 2 : *(short *)(local_4 + 0xc2);
 			result = function_263ed0(arg_0, (s_perception_origin_view const *)arg_3, (point3f const *)arg_4, (s_location const *)arg_5, local_5, arg_6);
-		}
-		else
-		{
-			result = 0;
 		}
 	}
 	return result;

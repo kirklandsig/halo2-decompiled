@@ -1368,6 +1368,45 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // through the getter with the lookup and both call arguments through the player 27 (138 B); the player fetched inside
 // the guarded block with the guard through the getter 26 (137 B); the guard and the lookup through the getter with the
 // call arguments through the player 64 (150 B).
+// M3 lane 14 r167 (H2M_FAST with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5): the player address built in
+// two steps (`player = data; player += index & 0xffff;`) with the getter reload 5 (same code), with the plain-read
+// lookup 17 (the plain-read code); `result` given false in an else arm of each test with no initial value, getter
+// reload 49 (139 B), plain read 48 (140 B); 0xa9030's hand as `!primary` with the hand local only for the slot read 42
+// (143 B).
+// M3 lane 13 r170 (fast with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5), on the getter-reload form: the slot
+// typed `long` 35; the mode test as `!= 4` with the 0xe68c0 arm first 17; the hand typed `dword` 5 (same code); the
+// 0xe68c0 result compared `!= false` 19 (141 B); the hand as `primary ? 0 : 1` 5 (same code). No lower score.
+// M3 lane 1 r182 (fast screen with 0x152bf0, MATCH; control 5): a forced-ranking search over 16 single decisions finds
+// nothing below 5 (the opening is the shared player sum, not a register choice). On the getter-reload form: the hand as
+// `primary ^ 1` 41; as `1 - primary` 17 (139 B); the slot read with `!primary` in place and the hand local only for
+// 0xa9030 42 (143 B); the slot and weapon tests nested 5 (same code); the hand declared first at function scope 52
+// (141 B). No lower score.
+// M3 lane 8 r253 (fast screen with every function of this file; control 5, the plain-read form 17): the file's object
+// getter reading its own index parameter through its address, plain-read 17 and getter-reload 5 (the read is folded
+// before the early merge either way, and matched 0x1509e0 falls to 349); the two parameters declared in the other
+// order with both call lines changed, getter-reload 5 and plain-read 17 (same code; 0x152bf0 MATCH, 0x151aa0 43); the
+// player record's unit index typed unsigned, getter-reload 5 and plain-read 17 (same code). No lower score.
+// M3 lane 4 r276 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5, the plain-read form 17). A
+// const reference bound to a converted copy (the form that gave 0x7aec0 its extra candidate, a narrowed byte there)
+// folds here when the copy has the field's width; on the plain-read form: the lookup's index through a `dword const &`
+// bound to the field, declared in the block after the hand 17, ahead of the hand 17; through a `long const &` bound to
+// `(long)(dword)` of the field 17; such a `dword const &` copy at function scope for the test and both calls with the
+// lookup reading the field 17; the copy for the lookup and both calls with the test on the field 17 (all five the
+// plain-read code); a `word const &` bound to the narrowed index 38 (the narrow read's code, `movzx edx, di`); a
+// signed 64-bit copy bound by const reference and truncated at the lookup 90 (167 B, the copy stays in the frame), an
+// unsigned one 60 (149 B); a `void *const &` bound to the index cast to a pointer 17 (folded).
+// M3 lane 7 r245 (fast screen with 0x151aa0 and 0x152bf0; control 5, the plain-read form 17). Ledger of the plain-read
+// form: the unit index ranks 59 (entry block +32, lookup block +18, each call arm +6, -3 unreferenced) over the slot's 42;
+// on main the shared player sum is its own candidate (50, entry and lookup blocks), so the index sum is not computed in the
+// player index's register and copied as retail does. Forms: the file's object getter indexing by `(word)object_index`, on
+// main 43, on the plain-read form 38 (every register retail's, retail's opening: the lookup's read becomes a separate 16-bit
+// load merged late into `movzx edx, di` where retail has `mov edx, edi; and edx, 0xffff`; 0x151aa0 64, 0x152bf0 41); the
+// player getter indexing by `(word)player_index` 16 (140 B); the player declared bare and assigned after the result 27
+// (137 B); the reload as `(&tail_player_get(player_index)->unit_index)[0]` 5 (same code).
+// M3 lane 16 r207 (fast screen with 0x152bf0, MATCH; control 5): the lookup's index read through a 32-bit bit-field
+// view of the field 17 (merged early: the plain-read code); the hand set by an if/else on `primary`, with the plain
+// lookup 17 and with the getter reload 5 (same code each); on the getter-reload form the hand typed `byte` 42 (141 B),
+// `short` 35 (139 B), `dword const` 5 (same code). No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1823,6 +1862,21 @@ void function_150820(dword *bits, bool local_only)
 // decisions apart). Forms: the 0xcd4e0 arm as `else if (...) result = true;` 47; the modes array at function scope 43;
 // only the 0xcd7b0 argument re-read through the player getter 70; the hand as `primary ? 0 : 1` 43; the slot-to-weapon
 // step through the existing 0xcbd50 43 (identical code).
+// M3 lane 7 r244 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x152bf0, 0x151c10; control 43). Ledger of the
+// first cost pass: the unit-index value 50 (entry block 32, lookup block 18, argument block 4, less 4), the unit and the
+// slot 44 each (lookup block 36, weapon block 8), the hand 46, the player 27 (entry 32, two late re-reads 12, less 17
+// across the four blocks between). Retail's registers need the unit and the slot coloured ahead of the unit-index value
+// (the slot then takes ECX and leaves it EDX) and the player ahead of the hand; with retail's own instructions in every
+// block neither count moves. A rebuild of the held accessor form as a plain inline returning a one-member record 43
+// (folded: the same ledger). Forms: the weapon read written at both uses with no weapon local 43; the three admission
+// tests as nested ifs 43; the result declared ahead of the player 43; an early return on a missing unit 80 (199 B); the
+// modes array declared with the hand 43 (the 43s are all the same code).
+// M3 lane 14 r174 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x14f820 and the callees; control 43). Ledger: the
+// hand 46 (its definition block +36 at nine candidates) over the player 27 (entry +32, the two late reads +12, less 17
+// across the four blocks between), so the hand takes ESI. The cd4e0 arm as an else block holding `if (...) result =
+// true;` 47; the hand computed right after the player, ahead of the result, 62 (202 B); the slot and weapon index
+// declared bare at the block top 43; the unit held as the generic object with the casts at its two reads 43; the hand
+// declared with the result and assigned in the block 43.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

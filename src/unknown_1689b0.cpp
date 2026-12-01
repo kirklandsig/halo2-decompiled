@@ -717,7 +717,6 @@ extern short g_47d8e0;
 extern byte *g_4ed280;
 #include "cluster_marks_storage.h"
 #include "instance_marks_storage.h"
-s_instance_marks_storage g_instance_marks_storage;
 extern s_bsp3d *g_4e033c;
 
 static inline long collision_leaf_cluster(long leaf_index)
@@ -1416,9 +1415,9 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
     return result;
 }
 
-// score 23 (was 170): retail keeps the world mask as a dword (`mov eax, dword; mov ebx, eax; and ebx, 1`, later
-// `test ebx, ebx`) where ours loads a byte into bl, and retail loads the instance tick global into edx before the
-// instance loop (reloading it after the call) where ours loads it at the loop top.
+// score 4 (was 23): retail keeps the world mask as a dword (`mov eax, dword; mov ebx, eax; and ebx, 1`, later
+// `test ebx, ebx`) where ours loads a byte into bl. (At 23 retail also loaded the instance tick global into edx before
+// the instance loop, reloading it after the call, where ours loaded it at the loop top; fixed in r202, below.)
 // Round 67 (m3 lane 13, plain): the leaf loop as a plain for over the hit count field 186 (873 bytes, frame 0x1014);
 // with the cluster-reference step taking the pool and reading its size and data once 165 (890); with the instance loop
 // as a plain for over a long instance indexed `(short)instance` 115; with the object mark index named 23 (885). On 23:
@@ -1485,6 +1484,58 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // a named local ahead of the instance loop 193 (902 B); the dword mask with the 0x245aa0 guard as `test_world &&
 // found` 42; the hit count named once for the leaf loop bound 227 (914 B); named bools for the instance and object
 // flag tests, four uses each, 251 (932 B).
+// M3 lane 6 r256 (h2m fast over this file's markers, control 23; the other users measured with the fast check over
+// every marker of the eight files that include the two mark headers). Cause of the tick rows, from a diagnostic: with
+// the cluster marks and the instance marks declared as ONE global object (the two blocks are adjacent, 0x4e7410 to
+// 0x4e8c20), the leaf loop's store to the cluster table may change the instance tick, so the tick's value is confined
+// to the instance loop and is loaded ahead of it and again after the call, as retail does: 4 (only the three world
+// mask rows and its test are left); with the dword mask on top 22 (the mask in EDI and the BSP pointer in EBX again).
+// NOT kept, a lead: on the fast image the one-object model unmatches 0x132d60 (76), 0x14a6d0 (87) and 0x180b60 (88)
+// and takes 0x134390 from 11 to 195 (their tick increments change between a memory increment and load, increment,
+// store). The cluster table merged with the instance block while the cluster flag and tick stay an object of their
+// own: 34 here, 0x14a6d0 124, 0x1697c0 421. Forms on main's model: the cluster mark through an element pointer used
+// for the test and the store 23 (same code); the leaf's cluster as a short 157.
+// M3 lane 16 r202 (fast screens over this file's markers and over every marker of the eight files that use the two mark
+// headers, control 23; plain check over those 101 markers). Kept: the instance marks declared as members of the
+// cluster marks' object, after the cluster table (one flat object for 0x4e7410 to 0x4e8c20), 4, every other marker
+// unchanged. A store into an array member is taken to reach only the members at or above the array, so the cluster
+// mark's store reaches the instance stamp only when the stamp sits above it in the same object; the stamp's value is
+// then confined to each instance walk (loaded ahead of it and again after the call, as retail does). Round 256's
+// nested two-member object did the same here but moved four other functions. Diagnostics on main's model (reverted):
+// an instance-table store ahead of the instance loop 222, an instance-flag store after the cluster mark 32 (the stamp
+// stays in the loop in both). On the kept model: the world mask as a dword 22 (mask in EDI, BSP pointer in EBX), as a
+// long 22; the dword mask with the BSP global read at the cluster entry (no bsp local) 22, with the bsp local declared
+// in the instance block 22, with the instance index declared outside its loop 22, with the found test written
+// `test_world != 0` 22; `flags & 1` at both uses with no mask local 22. Reading (dword mask): the allocator ranks the
+// mask 44 (entry block, cost 6 x 8 candidates) above the BSP pointer 22 and gives it EDI, EBX scoring 4000 higher as
+// the last free register of the flags candidate; the mask given EBX, or the pointer ranked first, is a byte match
+// (forced decisions); the mask ranked anywhere from 35 to 49 is not.
+// M3 lane 16 r203 (fast screen over this file's markers plus the six listed above; dword-mask control 22). Ledger of the
+// dword mask: entry block +48 (cost 6 x 8 candidates, five of them parameters at cost 0), the query call's block -7
+// (live, unreferenced), the found test +4: 44. The collision pointer (the global passed to 0x1dde10 and 0x245aa0): +14
+// and +10 less 2: 22. So the pointer needs about 22 more, or the mask 22 less, to colour first; one more candidate in
+// the query block moves them by +2 and -1 only. Forms on the dword mask: the collision global in a named local for
+// both calls 22; the mask declared const 22; the hits record declared at function scope ahead of the clear 22; the
+// 0x245aa0 guard nested as `if (found) { if (test_world) ... }` 22 (all the same code); on main's form, the mask as
+// `long test_world = (flags & 1) != 0;` 22 (it becomes the dword mask); on the dword mask, the widened query flags kept
+// in a local of their own for the two query calls (the parameter never reassigned) 269 (924 B).
+// M3 lane 5 r262 (h2m fast over this file's markers plus the six listed above; dword-mask control 22, main 4). Ledger
+// re-read: an extra candidate referenced in the query-call block lowers the mask by 1 and raises the collision pointer
+// by 2; one in the 0x245aa0 call block raises the pointer by 2, so the pointer colours first (it wins the tie) once
+// 3 x (query block) + 2 x (second call block) extra candidates reach 22. Forms on the dword mask, each the dword
+// mask's code (22) with the candidate counts unchanged (named copies are folded before the ranking): the shapes as a
+// collection local for the three collection calls; the hits record's address in a pointer for both calls; that with
+// the leaf-mask words in a named pointer too; the collision global read into a named local for both calls; the query
+// result held in a `long` (on main 4, same code). All restored.
+// M3 lane 16 r207 (fast screen over this file's markers plus the six listed above; control 4, dword-mask form 22). A
+// forced-ranking search on the dword mask: only the collision pointer coloured ahead of the mask, or the mask given
+// EBX, is a byte match; the pointer raised to 28 or 37 is not. Ledger: the mask 44 = entry block +48 (cost 6 x 8
+// candidates: the five integer parameters, the constants 0 and 1 and the mask) and +4 at the found test, less 1 and 7
+// where it lives across the second entry test and the query call; the pointer 22 = +14 at the query call (7) and +10
+// at the second call (5), less 2. So the pointer needs 22 more, or the mask's entry block 4 fewer candidates. Forms:
+// `dword test_world = (flags & 1) != 0;` 22, `long test_world = (flags & 1) ? 1 : 0;` 22 (the dword mask's code each);
+// the bool mask with the entry test on `flags & 1` itself 96; the query call written in the found test (no found
+// local) 4 (same code); the dword mask with the collision global named once for both calls 22 (re-measured).
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2437,6 +2488,44 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // (2880 B); that with the distance as one expression 550 (2875 B); the coefficient locals without the offset 552;
 // `projected = *point;` then each row's scaled offset added in place 615 (2910 B); both averages as the sum divided by a
 // named `real count` 571 (2889 B). Body unchanged.
+// M3 lane 1 r180 (fast; control 551; "aligned/masked" = differences left after aligning the two instruction
+// streams, plain and with registers and stack offsets masked: control 564/238). LEAD, not kept (every step is a moved
+// statement or declaration, an arm swap or a one-use successor named ahead of a call: match-only): the zero-based edge
+// loop with `long next_vertex = (vertex + 1) % prism->point_count;` at its top 619 (2904 B, frame 0xb968, aligned
+// 489/210); the averages as `face_sum.x / face_count` (no reciprocal local) 578 (509/264); both 623 (471/185); plus the
+// nearest reset and `inside` right after the plane distance 622 (464/179); plus the squared radius at the prism loop's
+// top 621 (458/171); plus the edge vector computed ahead of the relative vector 560 (2877 B, frame 0xb964 again:
+// the extra cross-row spill goes, 383/158); plus the face arm first as `if (use_normal)` 568 (2868 B, 273/75). Left on
+// that lead: the low cells (retail: projected lowest, face sum, nearest, edge sum, first point; ours: first point
+// lowest), the point cursor and the point word exchanging EBX and EBP in the edge loop, plane.j preloaded in retail's
+// projected row, and a few operand sides (`ray.k + point->z` loads the point first here). On the lead: the third
+// distance term written point first, nearest declared between the sums, the y row written `(0 - distance) * plane.j`,
+// `inside` ahead of the nearest reset 568 each (same code); a diagnostic grid of 0-7 unused locals x 0-3 float paren
+// pairs on the distance's first term gives no low cell (best masked 66 at two pairs; one to four locals move the
+// frame). Body unchanged.
+// M3 lane 13 r172 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551 at 2877 B, register- and stack-masked
+// aligned 238): the prism count read once into a named local for the loop test 571 (2879 B, masked 253); the point count's
+// cap as `count = point_count; if (count > 8) count = 8;` 552 (masked 236); the edge loop's counter as a `short` 581
+// (2873 B, masked 231); the nearest test written `separation < nearest` 551 (same code); the closest point copied row by
+// row 611 (2906 B). Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551, aligned 363, masked 142). Frame reading
+// (slot packing and the back end's quicksort reproduced): retail's density-1000 cells hold the nearest distance at
+// +0x50, the face count, edge radius, edge count and face radius at +0x78..+0x84 and a strength-reduced point cursor at
+// +0x88, which the sort gives only for the creation order nearest, face count, cursor, edge count, face radius, edge
+// radius; here the counter, the nearest distance and the four tallies reach their four references in that order only
+// if the counts gain a reference. Retail's entry stores the tallies edge count, edge radius, face count, face radius.
+// Forms: the tallies declared in that order 550 (retail's store order; cells unchanged; a declaration move, under the
+// bar); on it: the zero-based edge loop with the successor written in the second call 602 (2885 B, masked 139); the
+// available radius through distance3d re-measured 559; the along-edge value through vector3d_from_points3d and dot3f
+// 587 (2895 B); `return true`/`return false` with no result local re-measured 630 (2866 B); the zero-based loop with
+// the successor named at the loop top (retail divides there, before the first point) 619 (2904 B, masked 125). Body
+// unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x120790 and 0x2469b0, both MATCH; control 551). Forms: one average scale declared
+// ahead of the sums and assigned in each average arm 552 (2879 B; the averages still copy the inverse and multiply the
+// sums from memory, z before y, where retail loads each sum and multiplies by the inverse x, y, z); the plane distance
+// as one expression in all six term orders 550 each (2878 B, the same code for every order); the side test's dot
+// product with its operands swapped 551, the perpendicular dot swapped 551, the point-count cap written
+// `point_count < 8 ? point_count : 8` 551 (same code each). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

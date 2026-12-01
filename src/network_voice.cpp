@@ -3152,6 +3152,10 @@ finish:
 // the same pair. 0x53610 0x53de0 0x55060 0x560e0 stay MATCH. players + i, a byte-offset source and const mask act
 // like the original in all those images; a source or destination pointer local, mask/players declared first or late,
 // long mask: 2 (plain image); mask or players evaluated first/late 163-201; one identity copy 394.
+// M3 lane 14 r174 (plain checks): the two reloads are split pieces numbered from the allocator's free list (16, 15,
+// 14, 13, 9, 8, then 19, 18, 17, 5) and come out in that order. One loop counter at function scope 2; the identity
+// table read and written through the platform's 12-byte user-id type with a typed table pointer 67 (585 B); the mask
+// test without its cast 2; the globals' mask field typed dword 2; the zero identity typed as that user-id record 2.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -4175,6 +4179,52 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // (retail's third, zero-trip exit) 160 (490 B), with bare declarations at the top 160 (same code), with the plain arm
 // first 150 (491 B). A forced-ranking search on the guarded cursor form: best 149 (the cursor ranked lower); the channel
 // given EBP alone 160. Body unchanged.
+// M3 lane 3 r322 (fast screen with 0x564c0, MATCH each time; control 139). The compiler strength-reduces `data + consumed`
+// into a walking pointer of its own (EDI, with an immediate start `add edi, 2 + bias`, as retail's `add edi, 2`) when
+// the loop body makes fewer loads through the packet: the two kind-byte tests' and both 56df0 arguments' four reads
+// at main's count keep the indexed form; with only three loads left (diagnostic: the two kind arguments as 0) it is
+// reduced, the channel takes EBP from the entry, the member is spilled and consumed/stride/counter take retail's slots.
+// The bias is the offset of the last packet address the body forms (+1 with the plain arm's payload last, +3 with the
+// arms swapped). Forms: the cursor started from a header record's array member 164 (same code as `data + 2`); a word
+// kind local read at the loop top for both arms 137 (471 B, reduced, kind in SI), as a byte 150; a word kind local per
+// arm (test and 56df0 argument, the member test split from it) 127 (476 B, reduced with bias +1, kind in SI, stride
+// in EBX, the plain arm laid out after the loop), as a byte 140 (488 B: kind spilled to a new frame slot, stride ESI,
+// channel EBP, members BX, frame 0x14), as a long 152; the word kind in the relay arm only 149, in the plain arm only
+// 133; the member fetch under its own `if (relay)` with one shared kind test before the arms 188 (459 B, relay tested
+// twice, not threaded); the per-arm word form with a named relay payload 127 (same code). The word type is picked by
+// score (the field is a byte), so none is kept. Lead: a natural reason for retail's reduction with five packet loads
+// (retail re-reads the kind byte from EDI after each talker call, as an uncoloured kind value reloaded from the packet
+// would). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x564c0, MATCH each run; control 139; body unchanged). Retail advances the data
+// pointer itself by 2 into the packet cursor (EDI), re-reads `data` from its argument slot for the loop test and keeps
+// `consumed` in memory, as the matched caller 0x564c0 walks its own `packet`. Ledger on the cursor form (re-measured
+// 164 at 478 B): the channel 14 (+104 over its five reading blocks, -90 over 19 blocks where it is live and unread,
+// -10 of that in the setup block with its ten referenced candidates), the member 20 (+16 definition and NONE test, +12
+// bit test, +12 clear, -20); constants count as referenced candidates (the 1 of `1 << member`, the NONE, the pushed
+// 10 and the settings address), so a block's weight follows its distinct constants. On the cursor form: the relay
+// arm's talker test through the inlined variant 164 (same code); the member's bit named once for the test and the
+// clear 179 (467 B); the channel index named in the relay delivery block 154 (488 B), in the plain arm for the test
+// and the delivery 187 (461 B); the bit name with both index names 186; the cursor declared ahead of `consumed` 139
+// (folds back to this body's code). On main: the bit named 161 (476 B); the plain arm's index named 162 (463 B).
+// M3 lane 16 r206 (fast screen with 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0, 0x53890, 0x53720 and 0x57360,
+// all MATCH each run; control 139; body unchanged). Reading of retail's setup: `add edi, 2` stands ahead of the loop's
+// zero-trip test, among the setup stores, where the compiler's own reduction of `data + consumed` (lane 3 r322's
+// diagnostic, re-measured 127 at 473 B) puts its start `add edi, 3` after that test: the walking packet pointer is a
+// source variable declared ahead of the loop, as in the matched caller 0x564c0, and `consumed` is the register that
+// `size` is debited by (`mov ecx, 2; sub edx, ecx`, stored and returned from ECX on the zero-trip exit). The cursor
+// form re-measured 164 (478 B). As a member of the channel record (`this` for the channel, the one caller changed) 139
+// on this body and 164 on the cursor form (the same code each: `this` ranks as the parameter did). Ledger on the cursor
+// form: the member 20 (+16 where it is fetched and tested, +12 at the bit test, +12 at the clear, -20 over the four
+// blocks between), the channel 14; a forced-ranking search over 17 priorities of the two: the member at 13 or the
+// channel at 21 gives 52 at 488 B, nothing else moves. What is left at 52: the setup order (retail debits the size and
+// stores it first, builds the stride in EDX after it and adds an immediate 2 to the cursor; this build builds the
+// stride first and adds ECX) and the zero-trip exit's own epilogue (`mov eax, ecx`). One more value referenced in
+// either delivery block (the relay one counts four: packet, channel, the settings address, the payload size) would
+// move the channel to 22 against the member's 18 or 20; no form found that adds one without a new home in the frame
+// (lane GA r13's by-value kind is that case). Setup orders on the cursor form: size, consumed, stride, cursor 162
+// (479 B); consumed, `size -= consumed`, stride, cursor 162; consumed, `size -= consumed`, cursor, stride 164; that
+// with the cursor from `data + consumed` 162; size, cursor, stride, consumed 141 (478 B, the cursor half folded back
+// into an indexed read, member spilled but the channel still reloaded in the arm).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

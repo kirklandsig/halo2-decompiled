@@ -105,7 +105,7 @@ struct s_player_iterator
 };
 
 bool player_iterator_next(long *iterator);
-long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long remaining);
+long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count);
 void function_19e890(long player_index, s_event_response *response, s_event *event);
 void function_19ea60(long player_index, word *buffer);
 void function_19eae0(long team, word *buffer);
@@ -308,7 +308,7 @@ static inline bool teams_enabled_19e1c0()
 }
 
 /* writes the text of one token for the event, returning its length */
-// score 390 (was 390): The token preload and 0x204 frame still differ. With an ordinary result the name-copy tails merge.
+// score 219 (was 303): the text address copied from ESI after the name calls, two destination loads' places and the later arms' scratch registers still differ (r204's note below).
 // MiniMax D (11-20, round 132): no new form, no lower score (390): the body is unchanged. With an ordinary result the
 // four name and team copy tails still merge into one block (691) and the volatile result keeps them apart but frames
 // 0x208 against retail's 0x204, so retail's ranking (the result in ESI, the token length in EDI, the event in EBX, the
@@ -1127,68 +1127,134 @@ static inline bool teams_enabled_19e1c0()
 // Diagnostic re-measured: a volatile read of the count at the top 453 (1470 B: count EBP at entry, token reloaded per
 // compare, tails apart; left there: token length EBX and event EDI exchanged, the clamp's operand order, the text
 // address copied from ESI where retail forms it again). Body unchanged.
+// M3 lane 16 r201 (fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 390; body unchanged): the team arms
+// with the subtype named once and the team read at each use 394; that on the plain result 661 (1202 B); the subtype
+// named once with the team locals kept 397; one `text[0] = 0;` at the top for every case on the volatile result 467
+// (1390 B; the plain-result form re-measured 644 as listed); the engine arm as `if (result) return result;` ahead of
+// the token copy 390 (same code).
+// M3 lane 16 r204 (fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 390, plain result 691; the plain check
+// agrees with the kept form). New structure, 390 -> 303 at 1420 B (first difference +0x2d, the prologue is retail's): the
+// count parameter is saved into `remaining` at the top and then reused as the running result (`count = 0`), which drops
+// the volatile result. A stack parameter read only inside the arms gets one small register candidate per arm; the saved
+// copy is defined in the entry block, so it is one function-wide candidate (loaded at entry into EBP as in retail), the
+// token loses its register and is re-read per compare, the frame is 0x204 and the arm tails stay apart. With it: the
+// event teams read at each use (the event then outranks the token length: event EBX, length EDI; with the team locals
+// 420), a `long` scan team (EDI directly as the 0x1587f0 argument; `short` 401), the side-switch arm clamped like the
+// other format arms (its tail joins theirs; `return remaining` 456), the engine text count in its own local, tested
+// before it becomes the result (316 without), and the five clamps as `remaining > length ? length : remaining`
+// (retail's `cmp ebp, eax; mov esi, eax; cmovle esi, ebp`; the name clamps as ifs 305, all five as ifs 422). Left: the
+// text address is copied from ESI after the two name calls where retail forms it again (four `lea`), the destination
+// load is hoisted in the cause-team-score arm and not in the local-player arm (retail the other way round), retail
+// forms the local team's player address before its byte read, and the later arms' scratch registers sit one rotation
+// step off. Also on the plain result, 691 each (same code: these copies fold, only the reused parameter keeps the saved
+// copy apart): `__assume(remaining >= 0)` at the top, an unsigned size parameter converted into a signed local, the three
+// stack arguments as one by-value record with the count copied out, a local record holding the count, a dead
+// `remaining -= result` at the end or after the fallback copy. On the new form: `best_score <= function_1587f0(team)`
+// 303 (same code); a one-use player pointer in the spawn-time arm 267 (1421 B; a match-only form, left out), with one
+// in the local-team arm as well 267 (same code), one function-scope player pointer for both 267, for the lives arm too
+// 293; on that 267 form a `long` local team 321 (the byte compare becomes a dword compare), the local team widened
+// into a named long ahead of the buffer clear 267 (same code), the two name functions in a file of their own or defined
+// ahead of this one 267 (same code: the copy from ESI stays).
+// M3 lane 3 r326 (h2m fast with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; plain check with the file and the caller
+// 0x15f120): kept 303 -> 219 (1446 B): in the local-team arm the player is a named pointer read at both uses (the team
+// test and the score call), which forms retail's player address (`add eax, edx`) and keeps the effect-player arm's tail
+// whole as retail; the team read at each use without the pointer 255. Left in that arm: the team is read twice (the
+// buffer clear between the test and the call orders the second read after it), where retail reads it once into AL and
+// jumps to the cause-team arm at the buffer clear; lead (a one-use local, match-only): the test on the field and a long
+// team local read after it 260 (1433 B, that arm then exactly retail's). Also: one function-scope team for both score
+// arms 303 (same code); the name helpers' buffer as `word *const` 303 (same code); the buffer declared ahead of
+// `remaining` 303 (same code); a block-scoped buffer in every arm 302 on the old body (the score-to-win field load then
+// moves ahead of the clear as retail), 428 on 219 (frame 0x208), 305 with the team read at each use; on 219 a player
+// pointer in the spawn-time arm 284 (that arm exactly retail's, but the effect-player tail merges again); both
+// match-only arm forms together 330 (1411 B); the opponent compare as `best_score <= function_1587f0(team)` 219 (same
+// code). Reading: the 8 bytes saved by the ESI copies move the opponent loop's top so it loses retail's 3-byte
+// alignment filler, which shifts the opponent and local arms by one instruction.
+// M3 lane 2 r168 (fast screen with 0x19e0f0, 0x19ea60 and 0x19eae0, all MATCH; control 219, 39 rows apart once the two
+// listings are aligned). Retail's matched code copies a buffer address back from ESI after a call that took it in ESI in
+// 32 places; only this function's four name calls re-form the `lea`, with no file or address order separating them.
+// Diagnostics, reverted: 0x19ea60 on a call cycle with this function (defined after it, just ahead of it, or at the top of
+// the file) 219 each; `inline` on 0x19ea60 219; a block-scoped buffer in the first name arm 208 (frame 0x404); the copies
+// stay in each. Forms: the first name arm through a `word *name = text` pointer 219; `inline` dropped from 0x19eae0 219;
+// the cause-team-score team named before the buffer clear 219 (the three the same code); the local-team arm with a `char`
+// team local for the test and the call 303 (one read, but no player address and other tails merge), through the named
+// player pointer 303. Round 326's lead re-measured 260 at 1433 B (32 rows apart once aligned, against main's 39).
+// M3 lane 1 r186 (h2m fast with 0x19e0f0, 0x19ea60, 0x19eae0, 0x1608e0 and 0x232d77; fast and plain checks agree).
+// HELD at review, body as on main (219): the record has one data member, the buffer, and the 2026-11-27 ruling holds
+// one-member records. The form, 219 -> 156 (1457 B): the two name fills are members of the text buffer's record (the buffer is their object), and
+// the buffers at their five calls are that record. Retail's only callers of 0x19ea60 are the two here and 0x19eae0's
+// other caller (0x232d77) overwrites ESI at once, so no retail call shows the buffer register read back after either
+// fill; with the fills as members our build stops reading it back too and forms the address again (four `lea`), both
+// fills still match, 0x232d77 still matches and 0x1608e0 stays 679. The player fill alone as a member 176.
+// Leads on that base, each a form kept only with a match: in the local-team arm the team read into a long after the
+// test (a one-use local) 71 at 1444 B, that arm then retail's (a `char` team read once for the test and the call 178,
+// read through the lookup with no player pointer 178); with the opponent compare written `best_score <= ...` and the
+// cause-team-score team named ahead of the buffer clear 69; with the score-to-win value named ahead of its clear 67
+// (masked 17 rows apart). On 69: a player pointer in the spawn-time arm makes that arm retail's (the address formed
+// and left unused, the jump into the cause-team-score tail at its destination load) but 140 at 1422 B: the lives arm
+// then loads the destination after its pushes and joins the same tail (retail loads it ahead of the index product, in
+// EDX), and the second name arm's tail joins the end's where retail joins the third's; a const reference in place of
+// the pointer 140 (same code); with the score-to-win name 138. The engine through the existing game_engine_get() 69
+// (same code: the engine globals' load stays shared by the side-switch and last arms, where retail loads it in each,
+// in EAX and EDX, which is one scratch-rotation step the later arms need).
 // @retail 0x19e1c0
-long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long remaining)
+long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
-	long volatile result = 0;
+	/* count comes in as the room left at destination and goes out as the count written */
+	long remaining = count;
 	word text[0x100];
+
+	count = 0;
 
 	if (!wcsncmp(L"#cause_player", token, token_length) && event && event->cause_player_index != NONE)
 	{
 		text[0] = 0;
 		function_19ea60(event->cause_player_index, text);
-		result = wcslen(text);
-		if (result > remaining)
-			result = remaining;
-		wcsncpy(destination, text, result);
+		long length = wcslen(text);
+		count = remaining > length ? length : remaining;
+		wcsncpy(destination, text, count);
 	}
 	else if (!wcsncmp(L"#effect_player", token, token_length) && event && event->effect_player_index != NONE)
 	{
 		text[0] = 0;
 		function_19ea60(event->effect_player_index, text);
-		result = wcslen(text);
-		if (result > remaining)
-			result = remaining;
-		wcsncpy(destination, text, result);
+		long length = wcslen(text);
+		count = remaining > length ? length : remaining;
+		wcsncpy(destination, text, count);
 	}
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
-		long cause_team = event->cause_team;
-		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || cause_team != NONE)
+		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->cause_team != NONE)
 		{
 			text[0] = 0;
-			function_19eae0(cause_team, text);
-			result = wcslen(text);
-			if (result > remaining)
-				result = remaining;
-			wcsncpy(destination, text, result);
+			function_19eae0(event->cause_team, text);
+			long length = wcslen(text);
+			count = remaining > length ? length : remaining;
+			wcsncpy(destination, text, count);
 		}
 	}
 	else if (!wcsncmp(L"#effect_team", token, token_length) && event)
 	{
-		long effect_team = event->effect_team;
-		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || effect_team != NONE)
+		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->effect_team != NONE)
 		{
 			text[0] = 0;
-			function_19eae0(effect_team, text);
-			result = wcslen(text);
-			if (result > remaining)
-				result = remaining;
-			wcsncpy(destination, text, result);
+			function_19eae0(event->effect_team, text);
+			long length = wcslen(text);
+			count = remaining > length ? length : remaining;
+			wcsncpy(destination, text, count);
 		}
 	}
 	else if (!wcsncmp(L"#cause_team_score", token, token_length) && event && event->cause_team != NONE)
 	{
 		text[0] = 0;
 		function_159130(function_1587f0(event->cause_team), text);
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-		if (result < 0)
-			result = remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		if (count < 0)
+			count = remaining;
 	}
 	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && teams_enabled_19e1c0())
 	{
 		long best_score;
-		short team;
+		long team;
 		long mode;
 
 		text[0] = 0;
@@ -1205,9 +1271,9 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		else
 			function_1630e0(text, L"%d", best_score);
 
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-		if (result < 0)
-			result = remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		if (count < 0)
+			count = remaining;
 	}
 	else if (!wcsncmp(L"#local_player_score", token, token_length))
 	{
@@ -1218,9 +1284,9 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 			{
 				text[0] = 0;
 				function_159130(function_1587b0(player_index), text);
-				result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-				if (result < 0)
-					result = remaining;
+				count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+				if (count < 0)
+					count = remaining;
 			}
 		}
 	}
@@ -1229,14 +1295,14 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			char team = event_player_get(player_index)->team;
-			if (team != NONE)
+			s_event_player *player = event_player_get(player_index);
+			if (player->team != NONE)
 			{
 				text[0] = 0;
-				function_159130(function_1587f0(team), text);
-				result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-				if (result < 0)
-					result = remaining;
+				function_159130(function_1587f0(player->team), text);
+				count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+				if (count < 0)
+					count = remaining;
 			}
 		}
 	}
@@ -1244,18 +1310,18 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	{
 		text[0] = 0;
 		function_159130(g_4e6948->score_to_win, text);
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
-		if (result < 0)
-			result = remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		if (count < 0)
+			count = remaining;
 	}
 	else if (!wcsncmp(L"#local_spawn_time", token, token_length))
 	{
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			result = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->respawn_ticks);
-			if (result < 0)
-				result = remaining;
+			count = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->respawn_ticks);
+			if (count < 0)
+				count = remaining;
 		}
 	}
 	else if (!wcsncmp(L"#local_lives_remaining", token, token_length))
@@ -1263,30 +1329,30 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		long player_index = function_14de70(g_4b9ed8);
 		if (player_index != NONE)
 		{
-			result = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->lives);
-			if (result < 0)
-				result = remaining;
+			count = unicode_string_vsnprintf(destination, remaining, L"%d", event_player_get(player_index)->lives);
+			if (count < 0)
+				count = remaining;
 		}
 	}
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
-		result = unicode_string_vsnprintf(destination, remaining, L"%d", (short)g_4e9ae8->we0);
-		if (result < 0)
-			return remaining;
+		count = unicode_string_vsnprintf(destination, remaining, L"%d", (short)g_4e9ae8->we0);
+		if (count < 0)
+			count = remaining;
 	}
 	else
 	{
-		result = g_55e4d0[g_4e9ae8->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
-		if (!result)
+		long engine_count = g_55e4d0[g_4e9ae8->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
+		if (engine_count)
+			count = engine_count;
+		else
 		{
-			result = token_length;
-			if (result > remaining)
-				result = remaining;
-			wcsncpy(destination, token, result);
+			count = remaining > token_length ? token_length : remaining;
+			wcsncpy(destination, token, count);
 		}
 	}
 
-	return result;
+	return count;
 }
 
 /* plays the response's sound for the event, or one of its random sounds */

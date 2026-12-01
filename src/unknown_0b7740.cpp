@@ -1637,6 +1637,44 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // one parent-object local for the matrix and the flag 45 (1391 B), the matrix through the existing 0xb8bd0 48 (1387 B),
 // the flag read first through object_get with the defaults in the same order 18 (1394 B, that form's code); on the base,
 // one parent-object local with the flag read first 43 (1390 B), the parent-object local for the matrix only 44 (1390 B).
+// M3 lane 4 r272 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40, 0xbdb60, all MATCH; control 20 at 1399 B). Reading: retail's
+// `mov eax, esi` before the mask is the expanded callee's own parameter copy, masked in place while the index stays live;
+// a copy written in this body is propagated away. Forms: the node argument cast to `short` 20; the matrix lookup through
+// `long object_index = parent_index;` 20 (same code); that with the defaults in an else arm 18 (1394 B), with the flag
+// read first as well 18.
+// M3 lane 12 r201 (fast screen with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B; still BLOCKED-BY 0xb8bd0): in the
+// no-model arm the declarations ordered parent, index, flag 20 (same code); flag, index, parent 22; index, flag, parent 22;
+// parent and flag as conditional initialisers on the index through the accessors (no if) 45 (1391 B); one parent-object
+// local with the flag read first, then the matrix through object_node_matrix 43 (1390 B).
+// M3 lane 13 r171 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40, 0xbdb60, all MATCH; control 20 at 1399 B). Reading of the
+// else-arm defaults form (re-measured 18 at 1394 B): the pool stays in ECX as in retail and only the index differs (EAX,
+// masked in place, where retail sets both defaults first, holds the index in ESI and copies it to EAX). Forms: the
+// else-arm defaults with the declarations initialised as well 18 (the initialisers are dropped); the test written
+// `parent_index == NONE` with the defaults in its arm 25 (1395 B); the else arm storing the flag first 18; the forward
+// vector as the object view's typed `forward` 20, with the else-arm defaults 18 (same code each). A forced-ranking
+// search over picks and priorities (16 builds): the index given ESI at its turn leaves 38, no match. Still BLOCKED-BY
+// 0xb8bd0.
+// M3 lane 13 r173 (fast screen with 0xb8bd0, 0xbdc40, 0xbfa40 and 0xbdb60, all MATCH; control 20 at 1399 B). HELD (held as a
+// patch, code back to main; needs the user's OK: a new one-member record type): the no-model arm's two lookups indexed by
+// a second read of the parent index through a file-local inline accessor that returns the object's +0x14 field as a
+// one-long record by value (`long lookup_index = object_parent_handle(object).value;`, the NONE test keeping the plain
+// read) MATCH, plain check and full check (0xbd090 gained, nothing lost). The record copy is not merged with the plain
+// read, so the tested index stays live in ESI, the copy is forwarded to `mov eax, esi`, and the pool keeps ECX with its
+// data field re-read: retail's block. Retail shows no store and reload of the index, so the form is the user's
+// decision. On the way (all with that record type): the record read in the matrix lookup only 380 (1401 B), in both
+// lookups written out 249 (1405 B, two copies and two lookups), in the flag lookup only 248 (1404 B); one parent-object
+// local from the record read 42 (1391 B: the copy appears but the data comes from EDI); that with the pool's data field
+// read through a second by-value record accessor as well 5 at retail's 1394 B (index in ESI, copy, pool held in ECX,
+// data re-read; left: the data load ahead of the copy and into ECX where retail loads it into EAX after the index
+// arithmetic), and the same 5 in thirteen spellings of that lookup (index operand first, a named absolute index, a named
+// data record, a named scaled offset, the lookup as an inline helper taking the record or the index, helpers taking the
+// data record and the absolute index or the scaled offset in either parameter order, a long-array index); the data
+// record alone with a plain index 20; two lookups with the data record and a plain or a record index 358 / 380; the
+// record read copied into a record local for both lookups MATCH as well.
+// M3 lane 16 r207 (fast screen with 0xb8bd0/0xbdc40, both MATCH; control 20 at 1399 B): in the no-model arm, both
+// lookups indexed by `+parent_index` 20; the node named in a `char` local inside the arm ahead of the matrix 20 (same
+// code each); the flag read first with its default moved into an else arm 298 (1404 B); re-measured: the parent object
+// named for the matrix only 44 (1390 B), the index and node through the object view's typed fields 20.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

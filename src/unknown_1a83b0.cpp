@@ -903,6 +903,66 @@ s_1a8a10 g_4453c0[] =
 // `i * x` as its own statement ahead of the left sum and `+= j * y` after it 38; the negated product first with `+= i *
 // y` after the forward sum 31; the forward sum first in main's term orders 31; the left sum stored to [0] before the
 // forward sum is computed 17 (same code).
+// M3 lane 4 r272 (fast screen with 0x1a8c30, MATCH; control 17). Reading: retail's only store between the copy's j load and
+// the negated read is the rotated point's y, so retail's point is a local whose stores may alias the actor (escaped).
+// Forms: both sums `real const` 17; the negated stores as unary minus 17; the copy's j read as `(&facing.i)[1]` 17; the
+// float block in its own scope 17; the facing copy declared at the function's top 17 (all the same code).
+// M3 lane 14 r168 (h2m fast with 0x1a8c30, MATCH; control 17): the first switch as a file-local `__forceinline`
+// helper writing the rotated point through an out pointer, called in place 164 (492 B) or after the facing copy 138
+// (520 B): the inline-depth pragma keeps even a `__forceinline` helper out of line here (a call); with the pragma
+// dropped (diagnostic, reverted) 213 / 214 (592 B: 0x1f57a0 expands; 0x1a8c30 49). The copy and the negated j read
+// through a `vector3f const *` to the facing 17; both sums written y product first 17 (same code); the negation
+// on the point's x (`(0 - x) * j`) 104 (528 B). All restored.
+// M3 lane 14 r169 (h2m fast with 0x1a8c30, MATCH; control 17): the facing copy aggregate-initialised 17; the value array
+// declared ahead of the point 17; the point declared at the function's top 17 (the three the same code); the facing copy
+// made ahead of the first switch 54 (j still read once). Diagnostics (reverted at once): the first switch writing through
+// a pointer to the point 91 (no j re-read); auto-inlining switched off in place of the inline-depth pragma 214, with the
+// first switch as a `__forceinline` helper 213 (592 B: the link still expands 0x1f57a0). All restored.
+// M3 lane 15 r161 (h2m fast with 0x1a8c30, MATCH; control 17): the first switch's identical cases 2 and 3 under one label
+// 139 (540 B: a bounds check appears), both switches so 139 (540 B); the first switch's case 3 written as `default` 141
+// (540 B); each first-switch arm storing y before x 101 (first +0x6e); the negations read back from the array
+// (`[1] = 0 - [0]`, `[3] = 0 - [2]`) 17 (same code). Diagnostic (the opening inline-depth pragma dropped, reverted): the
+// first switch as a forced-inline helper writing the point through an out pointer 213 (592 B; 0x1f57a0 expands) and j is
+// still read once, so an inlined out-pointer write is not what splits retail's two j loads. Restored.
+// M3 lane 6 r260 (h2m fast with 0x1a8c30, MATCH each run; control 17). Tested whether the point's y store can end the
+// reuse of j when the point is part of an escaping local whose declaring block is open where the actor pointer is
+// formed: the point and the four values as one six-real array declared at the function's top (the values passed from
+// its third element) 27 (j read once); that with the facing copy written in each arm between the x and y stores 41;
+// the same copy-in-arms form with the array declared in the inner block 41 (j read once in all three, so no store
+// to a local splits the reads here, whatever its scope). Reading: retail's forward product takes the copy of i and its
+// left product the original, and its j is multiplied in place for the forward sum and read again for the negation,
+// which is what the compiler does when the forward products come first in expression order; the left sum is still
+// emitted first. Forms with no named sums, each of the four stores holding its whole expression (the repeats are
+// merged): stores written [3], [1], [2], [0] in retail's term orders 33, in main's term orders 33; [3], [2], [1], [0]
+// 32; [2], [3], [0], [1] 32; [0], [1], [2], [3] 25 (first difference +0x75 or +0xa6: the forward sum is then emitted
+// first, as in the listed forward-first forms). Body unchanged.
+// M3 lane 4 r277 (fast screen with 0x1a8c30, MATCH; control 17). Reading: the second j read stays separate only when the
+// copy's j is dead where it stands (read after the copy's last use, or ahead of the copy): the forward sum written
+// first (copy used there, the left sum's j and i in place) gives retail's two j loads and retail's i roles (the loaded i
+// consumed by the left sum, the copy by the forward sum), 31, but the forward chain then takes xmm0 for j and the
+// zero copy waits for it, so the forward sum is emitted first. Forms: the copy's j assigned between the sums with the
+// left sum reading the actor's i 27, with the identifier, index, score order 25; the forward sum first 31, with that
+// order 32, with each of the 24 orders of the four value stores 31, with the left sum declared first and assigned after
+// 31, in retail's term orders 31, with the left sum reading the actor's i 115 (548 B). A forced-ranking search (30
+// allocator decisions, then 30 scheduler decisions) on the forward-first form found nothing below 31. Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x1a8c30, MATCH; control 17). Rank reading: in the left sum the negated product ranks
+// on a higher level than the i * y product (its `0 - j` operand is a computed node), so it is always the accumulator;
+// retail's i * y accumulator needs the negation to be a leaf. Forms: the forward sum first with the left sum reading
+// the actor's i and j in place 115 (548 B: i loaded twice); the negated j as a named real declared ahead of the copy 17
+// (same code: substituted); a perpendicular vector local (`left.i = 0 - j`, `left.j = copy.i`) with the copy's j
+// assigned after the left sum 29 (the left sum's accumulator and the second j load become retail's, but two more
+// temporaries colour ahead of the zero, which then takes XMM2, and the copy goes to the left product). A screen of 112
+// combinations (the left sum in place, reversed, or through that perpendicular local with i or j set first; its i from
+// the copy or the actor; the forward sum i first or j first; the copy's j before or after the left sum, the forward sum
+// before the left sum, the left sum ahead of the copy; the main or identifier, index, score initialisation order): best
+// 15 (the listed initialisation order), the perpendicular forms 29 to 39, the left sum ahead of the copy 85 to 91.
+// Lead: copy's i, then the perpendicular local (negation first), then the copy's j, the forward sum, the left sum, with
+// the identifier, index, score order, 27: retail's whole float block (the copy of i goes to the forward product, the
+// loaded i is the left accumulator, j is loaded once and read again by the negation), but the loaded i (cost 12 in a
+// block of nine) colours ahead of the zero constant (94), so i takes XMM0, the negation XMM1 and the zero XMM2 where
+// retail has XMM2, XMM0, XMM1; one reference fewer on i would put it under the zero. On that lead (22 forms): the four
+// stores in five orders, the negations from the locals or read back from the array, the sums written straight into the
+// array: best 24 (stores [2], [0], [3], [1]), the zero still third. Body unchanged.
 // @retail 0x1a8a10
 bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {

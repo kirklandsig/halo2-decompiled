@@ -1189,6 +1189,26 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // `!local_3->unknown0c` 334; the second rotation call's arguments cast like the first's 334; the velocity add's x row as
 // `field_28.i = field_28.i + velocity->i` 334; the velocity pointer chosen by an if/else 334 (all the same code); the
 // velocity test on `arg_2->effect_index` in place of local_0 411 (+0x1b).
+// M3 lane 16 r201 (fast with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged): the
+// else arm's add written out on the members (diagnostic: an existing helper's body) 343, its rows then add the scaled
+// +0x1c values from registers as retail does, so the add-scaled helper's pointer reads are what make ours reload them;
+// on that, the kind word read into a named short first 343; the kind word named on main's body 334 (same code); the
+// collision normal read at each use (no pointer local) 334 (same code); the velocity j and k rows as `+=` 334 (same
+// code); the blend's start weight `1 - t` named once for the three rows 335.
+// M3 lane 7 r244 (fast screen with 0x247fd0 and 0x248cc0, both MATCH; control 334, aligned 246, 221 with stack offsets
+// masked; body unchanged). Reading: retail leaves the effect datum's address unfolded at both sites (`add eax, edx` then
+// `[eax + 2]` at the gate; `add eax, edx; add eax, 0x30` for the velocity, which is stored into the effect index's own
+// stack home), so neither site reads as one address expression. Forms: a function-scope effect pointer (NULL, then the
+// datum) read by the gate and by the velocity choice 419 (1633 B, aligned 235, masked 208: the velocity lookup is no
+// longer repeated as retail repeats it); that pointer for the gate alone with the velocity as it was 334 (same code:
+// the second definition folds); the velocity choice as an if/else assignment 334 (same code); the velocity's datum named
+// in its arm before the member address is taken 334 (same code); the gate's datum through a named pointer to const 334
+// (same code).
+// M3 lane 8 r256 (fast screen alone; control 334). Retail forms the effect datum's address before the gate byte read
+// (`add eax, edx; mov dl, [eax+2]`). Forms: the datum named as a pointer with the gate through its flag-3 bit field
+// 344; the pointer with the byte read as now 334 (same code); the datum bound to a const reference 334 (same code);
+// the 0xe004/4 update as one expression 334 (same code); the gate tested straight through the bit field with no
+// volatile flag 394 (first +0x2). Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

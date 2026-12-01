@@ -1123,6 +1123,49 @@ struct s_physical_block_iterator
 // (same code); case 0 as a ternary on equal times 284 (1182 B, +0x2f). Reading: retail's three policy cases all leave the
 // result in AL and join at one `test al, al` (default, case 1, case 0, then the join); ours places case 0 and case 1 after
 // the scan loop and threads the default arm's `setg` into the take test.
+// M3 lane 2 r163 (H2M_FAST; control 201; lane 1 r124's 40 lead rebuilt, 40 at 1213 B, first difference +0x356). A
+// forced-ranking search on the lead (40 single decisions) found none below 40: the walk's handle, block offset and
+// overlap sum sit in EBX/ECX/EDX against retail's ECX/EDX/EBX, and ours schedules the block offset load (folded as
+// `[eax + ebx + 8]`) ahead of the salt read where retail reads the salt first. On the lead: the delete call's handle
+// built from the block's salt and the iterator index 376; the overlap test as a negated `>= || <=` 40; the pool pointer
+// in a local for the iterator 40; the second overlap test written best-first 40; the first written sum-first 40 (the
+// last four the same code). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x13d320/0x13d830/0x13d8b0/0x13d950, all MATCH each run; control 201,
+// aligned 118, masked 86; lane 9 r109's lead rebuilt 93, lane 1 r124's lead 40). On the 40 lead, each the same code (40):
+// the overlap test through a forceinline helper taking (block, pointer to the best candidate, pages); that with the end
+// summed pages first; that with a result flag; a four-value helper that adds each start into its count parameter. On the
+// 93 lead: the pointer helper 93 and its result-flag form 93 (same code). On the 93 lead, the insertion as one stage with
+// the first block's handle read into a local ahead of the `entry->previous = NONE` store (tested, then used for the
+// lookup, the next link reading physical->first again) and the predecessor arm reading the pool afresh for its next
+// link: 100 at 1213 B (aligned 67, masked 29). The head arm then has retail's order (first loaded and compared, the NONE
+// store between the compare and the branch, first read again in the empty arm), but with a single NONE store the
+// constant gets no register (the predecessor's register serves as NONE) and the result stays in EBX; that with the
+// predecessor arm first 100; with the NONE store written in both sub-arms in place of the local 95. On main: the
+// first-block local alone 202 (1215 B); with the next link taken from that local 203 (1216 B). Diagnostic (not valid
+// code, discarded): the 93 lead's allocation test against a different constant still leaves the result in EBX and NONE
+// in EDI, so the allocation test's NONE use is not what swaps them. Read from the allocator's ranking: on the 93 lead
+// the scan's count and the insertion's result each find EDI and EBX free and take EBX, because EDI carries a cost there
+// that the 40 lead does not show; the lead's head flag is a ninth value in the insertion's first block and lifts the
+// result's rank from 72 to 74. One forced decision on the 93 lead (count to EDI) gives 87, (result to EDI) 101 with
+// fewer differing rows. In the walk, best.offset and the page count are block-local temporaries here (EDI and EBX on the
+// 93 lead, as retail, but loaded ahead of the salt so the pool data takes ECX); retail's `mov edx, edi` copy for the
+// second test says its best.offset value lives across both tests' blocks, which no spelling of the test gave. Body
+// unchanged.
+// M3 lane 16 r206 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all
+// MATCH each run; control 201; body unchanged). GB8's two match-only leads rebuilt on this tree: the case-0 helper with
+// the two-stage insert 96 (1213 B, first difference +0x338), that with the shared head-test bool 83 (first +0x356).
+// Read against retail, the 83 form is retail's code but for three places: the deletion walk (retail loads the best
+// offset once into EDI, adds it into the pages register, copies it to EDX for the second compare and builds the datum
+// index in ECX; the 96 form has the index right and adds the other way round, the 83 form builds the index in EBX),
+// the head test (the bool is materialised, `sete dl; test dl, dl`, where retail branches on the compare), and the
+// head's non-empty arm (retail forms the first block's address with `lea` and stores through it). Allocator reading
+// of the two leads: in the 96 form the NONE constant's value covers the allocation's result test as well and wants
+// EDI, so the result takes EBX; in the 83 form it starts at the head test and the result takes EDI as in retail.
+// Walk forms on both leads (96 / 83 each, the same code as the lead in all eight): the best offset in a local inside
+// the walk with `pages + offset`, with `offset + pages`, with the end named too, with the block's offset named too.
+// A forced-ranking search on the 96 form (45 single decisions): best 90 (the walk's sum register), 98 with the lowest
+// instruction distance (the element base in EBX, first difference back at +0xcb); two and three of the differing
+// register picks together 94 to 98, so the lead needs more than three decisions at once and stays a lead.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

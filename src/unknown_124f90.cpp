@@ -1963,6 +1963,35 @@ long function_2197f0(real gain);
 // product) and ranks the inverse 40, elapsed 32 and the 1.0 20 after it; retail's sum lands in the late-loaded ambience
 // difference (XMM1, after the fade-out time's last use), which pushes the inverse, elapsed and 1.0 one register up.
 // Not kept: the released flag and the swapped clamp are match-only forms. Body unchanged.
+// M3 lane 13 r172 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, register- and stack-masked
+// aligned 20). Reading: retail's arm 1 keeps the fade-out time in XMM1 from the window test to the product; in this
+// build that load is never a value that reaches the arm (the trace shows no float candidate for it), and a named local
+// for it is coloured last (XMM4). Retail's arm-1 sum also loads the gain into a register and adds the interpolation
+// into it, which is what the header's `operator+` gives for `interpolation + gain` (the by-value operand is the gain),
+// but in this build that operand becomes a stack copy (frame 0x10). Forms: the fade-out time bound by a `real const &`
+// for the window tests and the product 87 (same code); the product reading it through the table (`sound_class->
+// duckings[ambience_index]`) 99, the window tests reading it through the table 99 (masked 69 each: the entry address is
+// formed twice); the fade-out term through a file-local inline taking elapsed, hold, inverse and the fade-out time by
+// value 87 (same code); a fade-out local declared between the fade-in test and the window test 92 (masked 15: the local
+// in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
+// fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
+// ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, aligned 46, masked 13).
+// Reading of the tail: after the release arm stores the gain, this build keeps the stored value in XMM0 for the attack
+// arm's sum and loads the home on the bypass path at the join (the `jmp` and the extra load), where retail reads the
+// home in the attack arm's last add; that forwarding alone accounts for the attack arm's colours and the join. Forms:
+// the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
+// its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
+// sum written interpolation first 100 (688 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: retail's arm-1
+// colours need a value for the fade-out time that outranks the inverse (retail: product XMM0, fade-out XMM1, inverse
+// XMM2, elapsed XMM3, 1.0 XMM4); here the fade-out time has no candidate past the window test, and as a local it ranks
+// 24 against the inverse's 60, elapsed's 41 and the 1.0's 36, so it takes XMM4. Forms: the product in retail's
+// operand order `(elapsed - hold) * inverse * fade_out` 87 (reassociated to the fade-out time first, same score); a
+// fade-out local for both window tests and the product 92 (the product then multiplies inverse before the fade-out
+// time as retail does, colours still off); on it the product in retail's order 92, the time written product first
+// `... * fade_out + (ambience - elapsed)` 92, the inverse formed ahead of the window test 181 (633 B). A forced-ranking
+// search over 40 single priority and pick decisions on the fade-out local form finds nothing below 92. Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4225,6 +4254,58 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // code), on the no-default form 78; `reason` declared at function scope 8, on the no-default form 78; the masked index
 // named at the loop top (`absolute_index`, declared ahead of the loop) for both playback reads and the advance's
 // `absolute_index + 1` 181 (575 B), on the no-default form 194 (578 B).
+// M3 lane 8 r249 (fast screen, control 8): the unreachable default as `return;` 100 (572 B); the switch on the mode
+// expression with no `mode` local 50 (the short local is what gives retail's `movsx eax, ax; sub eax, 0` dispatch);
+// the flag4 test first as `if (...) continue;` with the switch on the promotion entry's mode field alone 65; the
+// readiness call tested without the byte cast 9, with a bool cast 9.
+// M3 lane 8 r250 (fast screen, control 8). On main's body the pool load stays ahead of the next-index ternary however the
+// advance is spelled, so it is moved there by the optimizer, not by the statement order: the start index computed into a
+// `long start` in the for-increment ahead of the pool read 8; the advance reading the global at both calls with no
+// `sounds` reload 8; the pool assigned inside the datum lookup's first argument 8. The sound pointer named at the loop
+// top and used by the start test 157 (561 B); the owner test written `sound_index != voice->sound_index` 9; the voice
+// as `g_4e6378 + voice_index` 8 (same code). Body unchanged.
+// M3 lane 12 r202 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8).
+// Matched 0x128020 has retail's latch (its pool load after the next-index ternary) from a while loop with the pool
+// reread ahead of the advance and at the loop top. Forms: `case 1: break;` 49; the loop as a while with the advance at
+// its end and `case 1: break;` 49; that with `case 1` jumping to a label ahead of the advance 8 (same code); the loop
+// top reading the playback through `sounds->data` 29 (the pool takes ESI); that with `sounds = g_4e637c;` at the loop
+// top 8 (same code). Body unchanged.
+// M3 lane 14 r171 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8). Ranks on
+// the no-default form (78): the voice 60 against the sound index 59, the voice's blocks all inside the loop (even
+// amounts only); the one odd-weight block the index crosses is the loop preheader, whose seven hoisted candidates are
+// the 0xffff, 1, 0, 7, 0xe and 0x1f constants and the sound-system pointer, so one of them fewer would give the tie
+// the index wins. The three extra blocks of that form are the `dec` test for case 1 and two reload paths. Forms:
+// `__assume(mode == 0 || mode == 1)` ahead of the switch with no default 78, with the default kept 8; the advance's
+// ternary written `!= NONE ? (sound_index & 0xffff) + 1 : 0` 8; the next absolute index stepped into the index ahead of
+// the pool read in the for-increment 8; the voice's owner store written `g_4e6378[voice_index].sound_index` 163 (572 B),
+// on the no-default form 163. Body unchanged.
+// M3 lane 11 r184 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each run; control 8;
+// ND = no default label, re-measured 78). On ND a forced-ranking search's best is a byte match with one decision: the
+// voice pointer taking EBP in place of EBX (the sound index then takes EBX and the range EBP). The allocator ranks the
+// voice 60 (voice block +48, owner store block +20, -8) over the sound index 59, and a tie goes to the index, so ND
+// needs the index one unit higher (one hoisted candidate fewer in the loop preheader, which holds seven: the 0xffff,
+// 1, 0, 7, 0xe and 0x1f constants and the sound-system global), two higher (one candidate fewer in any loop block
+// where the index is live and unreferenced, or one more in its entry join), or the voice block one candidate fewer.
+// On main, 140 forced decisions give nothing (the pool load's block is not a colouring choice). Forms on ND, 78 unless
+// given (ranks 59/60 where measured): the readiness call without its byte cast 79, with a bool cast 79; `case 1:
+// continue;` ahead of case 0; the owner test as `sound_index != voice->sound_index`; `long mode` 89; mode filled by an
+// if/else (59/60), by a preset 1 overwritten when the flag is clear 66; the reason's address in a named pointer passed
+// to the acquire (59/60); the loop top through the pool local 29 (the pool takes ESI and the latch load is hoisted
+// again; on main the same 29); the advance through the global with no pool reload (59/60); no pool local; the pool
+// reload inside the find's argument; the entry search result named before the datum lookup (59/60), or stored into the
+// index first (59/60); the flag's bit 5 at +0xa of the 0x221810 record as a one-bit field of the existing start-flags
+// view, tested with TEST_FIELD_BIT (59/60; on main 8); the voice pointer, the voice index or the sound pointer const; the voice bound by
+// reference. On main the mode by if/else 8 (same code). Body unchanged.
+// M3 lane 8 r255 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8). A
+// forced-ranking search over 200 allocator decisions on this body finds no match (the latch's pool load is a cost-0
+// reload placed in the body's call blocks, so the pool stays live through the latch head). On the 25 form (a named
+// next index ahead of the pool read, the loop top through `sounds`; re-measured 25) the pool ranks 78 (its latch
+// definition +28 among seven candidates, the entry block +20) and takes ESI, where on main it ranks 18 and is coloured
+// last (EBP); there the search's best is 10 with the pool given EBP (the latch's result and bitmap pointer then swap
+// ESI and EDX) and 6 with two decisions. Forms on the 25 form: `sounds = g_4e637c;` re-read at the loop top 8 (main's
+// code: the hoist returns); the playback pointer named at the loop top through `sounds` for the start test 162 (561
+// B); the loop top through the macro with the named next index 8; the start test and pointer through `sounds` without
+// the named next index 29. Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

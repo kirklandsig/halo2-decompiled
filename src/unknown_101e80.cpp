@@ -332,6 +332,46 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // `tag_off` first); `headers` local before both offsets (`idx` / `tags` / `off_first` / no `tag` / `__forceinline` interp
 // / no-`/Ob1`) all 42: `tag_off` still takes `ECX` (coalescing with `tag_link`) and `g_4e0300->data` takes `EAX` instead
 // of retail's `ECX`/`EAX` swap, so `[ebp+0x2d4]` stays hoisted into `EAX` and SIB-folded.
+// GB r37 (24 untried fast trials across 2 batches with all 6 file peers MATCH; control 31, body unchanged):
+// `dword links` + `(s_tag_link *)(tag->links + link_index * sizeof(s_tag_link))` 31 (`offset + base` 31, + `long idx` at top 31,
+// `__forceinline` `dword`-links accessor 31); `s_tag_array` (`tag_links.h`) 31; `start + (end - start) * rate` 31; `link_rate`
+// right before `duration` 31; `0x101ec0`-style const-ref on `object` 31; `/Ox` flags 31; `union` tag flags 31; dropping `tag`
+// local with `dword links` / `.bytes` / no-`/Ob1` / `real_bounds rof` + `link_rate` / `tag_link += idx` / nested typed `links`
+// block / `tag_link_from_object` / no-`flag9` all 29 (same code: flips tail `[ecx+eax+8]`/`[ecx+esi+8]`, keeps entry SIB fold,
+// -2 under keep bar); `s_object_link` `flag6` bitfield (`TEST_FIELD_BIT`) 119 (714 B, + ternary rate + no `tag` 119);
+// `object_get_102100` for all 3 lookups 100 (704 B); `result` / `result`+`blocked` at very top 114/136 (707 B, still SIB-folds);
+// diag `flag9` read ahead of `duration` (4 BB0 `tag_link` reads) 206 (708 B, still SIB-folds first 3 float reads).
+// M3 lane 6 r257 (fast screen with the six file peers MATCH; control 31). Reading: retail's entry loads the tag table and
+// the 0.0001 constant ahead of the object table and forms both link products before the object read, the 0xec product
+// taking the sign-extended index itself (ours gives it to the 0x34 product and the copy to the 0xec one). Forms: `real
+// rate;` declared after the duration 31 (same code); `result` declared after `blocked` 33; the tag link declared
+// first and assigned after `result` 31 (same code); without the `tag` local 29 (re-measure), that with `result` after
+// the tag link 29.
+// M3 lane 16 r203 (fast screen with this file's six other markers, all MATCH; control 31, aligned 24): the object's
+// link bound once to a reference (`s_object_link &link`, six uses) 31 (same code); the duration test inverted with the
+// zero arm first 37; the blocked flag as one direct expression in place of the two tests that set it 214 (692 B); the
+// holder's child through the existing 0x101f20 getter 228 (682 B, first +0x1); the not-blocked test merged into one
+// condition 31 (same code). A forced-ranking search found no single decision below 31.
+// M3 lane 14 r172 (h2m fast with the six file peers, all MATCH; control 31). Retail's matched neighbour 0x103e60 folds its
+// tag-link sum into a float load the same way ours does here, so the fold itself is ordinary; retail 0x102100 alone forms
+// the sum with the links pointer as the add's memory operand and copies it. Forms: the tag link started at the links
+// pointer and advanced through a `s_tag_link *&` binding 31; the byte offset built in a `long &`-bound local and the
+// links pointer added to it 31; the first form without the `tag` local 29 (the two child lookups' operand order only,
+// as listed above); the tag link and the duration declared const 31; a second pointer copied from the tag link for
+// every use after the duration 31 (all the same entry code). A forced-ranking search over 24 decisions found nothing
+// below 31 (the difference sits in the first scheduler region). Body unchanged.
+// M3 lane 6 r262 (fast screen with this file's six other markers, all MATCH; control 31). Allocator reading: the links
+// pointer is its own candidate (priority 160, five references in the entry block) because the tag-link sum is folded
+// into the three duration reads; the 76/76 pair (the index x 12 in ESI, the 0x34 product in EDX) already takes
+// retail's registers. Forms: the tag's rate scale (+0x258) named for its two reads 42 (707 B; retail reads the field
+// again in the multiply); the tag and the tag link as pointers to const 31 (same code); the duration as `start + span
+// * rate` 31 (same code); the not-blocked result as one boolean expression 168 (719 B); no tag-link local, the tag's
+// link read through `tag->links[link_index]` at every use 227 (737 B). All restored.
+// M3 lane 5 r265 (fast screen with this file's six other markers, all MATCH; control 31): result and blocked in one
+// declaration 203 (709 B); the duration declared const 31; the minimum arm's two clears chained 139 (713 B); the
+// other object's link through a named pointer for its two tests 31; the 0x40-flag arm setting the output before
+// clearing the result 67 (703 B); the link-count test written `>= 2` 63 (711 B) (the 31s the same code). A
+// forced-ranking search over 24 single decisions again found nothing below 31. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

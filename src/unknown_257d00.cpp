@@ -3051,6 +3051,29 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // the state view `local_2` declared first 429 (same code); both first 465; `local_30` declared after the flag 429.
 // Reading: retail loads the result-pointer global after the state flag's `or` in cases 6 and 21, where ours hoists it
 // to the case's top, and keeps case 6's two flag ORs as two stores (the first result forwarded in DL).
+// M3 lane 11 r181 (fast screen with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130; control 429; body unchanged): retail's jump
+// table lays the case blocks out in this body's source order (case 13's entry is the shared return-1 block after case
+// 0). Case 4's dot through dot3f with the state's facing first and no copy 611 (2400 B, exchanged at +0x9); an
+// explicit `default: break;` 429 (same code); case 21 placed after case 20 522 (2440 B), case 6 there 516 (2432 B),
+// case 18 there 522 (2436 B).
+// M3 lane 16 r204 (fast with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130 listed, which gives the full check's 429; the
+// function alone builds 476 there; body unchanged). Reading of case 6: retail ORs the slot's flag byte in two steps
+// (`or dl, 0x29`, a store, `mov cl, dl; or cl, 0x48`, a second store), so DL and CL are both busy and the result
+// pointer's load waits for EAX until the slot pointer dies; ours folds the two into one `or cl, 0x69`, leaves EDX free
+// and loads the result pointer at the top of the block (the same early load in cases 18, 21 and 14). Forms: the flag
+// byte as eight single-bit fields set one by one (bits 0, 3, 5, then 3 and 6) 426 (one `or byte ptr [eax + 0x22],
+// 0x69`); the first OR moved ahead of the +0x20 store, the +0x28 store or the +0x2c store 429 each (same code), ahead
+// of the +0x1c store 605; the two slot globals as one record 429 (same code); as one two-element array 426 (the result
+// pointer then loads late as retail, but 0x258a00 7: its flag read no longer rises above the two stores), the same
+// through two address-taking pointer locals in 0x258a00 426 (0x258a00 7), the result global set as `*&g = ...` 429
+// (same code).
+// M3 lane 11 r186 (fast screen with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130; control 429; body unchanged). A forced-ranking
+// search over 24 single allocator decisions leaves every one at 429 (first difference +0x4f), so the first difference is
+// the block layout, not a register choice. Forms: case 7/8 leaving early when bit 4 is clear and falling into case 0's
+// flag test 429 (same code); case 10 as `unknown8c == false` 429 (same code); case 11's object read through a `short *`
+// 429 (same code); case 14's request pointer named ahead of the state flag store 429 (same code); case 9 as one
+// expression, `local_3 = arg_1 != unknown018 || !playing` 497 (2432 B); case 20's else arm as `local_3 = b0 == NONE ||
+// d1` with no test 523 (2432 B).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

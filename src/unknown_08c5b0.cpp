@@ -431,6 +431,42 @@ static inline long bungienet_user_voice_setting(short kind)
 // new inline that stores the payload setting through an out pointer when available 15; the selector's kind test negated
 // first (`if (kind != 1) setting = 1; else if (available) ...`) 4 (same code); `changed` set in both arms of an if/else
 // 25 (91 B). All restored.
+// M3 lane 6 r255 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator reading: equal ranks are
+// broken by the block of each candidate's last definition, and inside a block by the earlier definition; the request's
+// is the entry, so only a kind definition in a later block can win the tie. Forms: the failing results handed to the
+// reset handler (`return bungienet_user_voice_reset(request);`, the success arm storing the payload) 76 (135 B: the two
+// stores and notify calls do not merge), with the controller index read first 72 (132 B); a received result whose block
+// is unavailable downgraded (`if (kind == 1 && !available) kind = 0;`, then the setting chosen on `kind == 1`), plain
+// read 11 (the compare stays unfolded, but the setting moves to EDX and the pair stays EAX/CX), with the existing read
+// 11; that downgrade inside the selector 11, with a plain read 12. All restored.
+// M3 lane 3 r323 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator view: request and kind
+// both 20 from the entry block, the request's stamp 8 against the kind's 6), all with the existing kind read: the
+// not-available arm as `setting = kind;` 4 (folded to 1); the selector taking `short const &` 4; the kind through a
+// file-local inline accessor holding the read 4; the selector as one returned ternary 11; the availability helper
+// single-exit with nested tests 4 (the 4s the same code). All restored.
+// M3 lane 3 r324 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger: request 20 from two uses
+// in the entry block, kind 20 from its load and compare, n5, the request ahead on its stamp 8 against 6; the request
+// takes no register preference, so it takes EAX first). All with the existing kind read unless stated: the selector
+// given the request and reading the kind itself (through a const-qualified view of the same read) 30 (95 B, folded);
+// the controller index read ahead of the kind 5; that with the kind read passed straight to the selector 5; `changed`
+// declared first 33 (94 B); `setting` declared first and assigned from the selector 4 (same code). All restored.
+// M3 lane 1 r184 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator ledger re-read: request and
+// kind both 20 from the entry block alone (n5), the request ahead on its stamp, 8 against 6), all with the existing kind
+// read: the stored setting bound to a `long &` (no old-setting local) 15 (90 B); a pointer to the stored setting with the
+// old-setting local 15 (90 B); the selector given the payload by const pointer 4 (same code); the selector seeded
+// `setting = 1` with the kind arm's if/else kept 34 (102 B); the kind read through the request's own address, the index
+// read plainly, 4 (same code). Re-measured: `setting` declared first and assigned from the selector 4. All restored.
+// M3 lane 7 r245 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request and kind
+// 20 each, both wholly from the entry block of five candidates, the request ahead on its stamp, 8 against 6): plain
+// reads through a `short const *` to the result word with the index at the next dword 32 (95 B); the selector taking
+// that pointer 32; the selector taking `long` with a plain short read 32 (the three fold the compare); the selector
+// `static` without `inline`, existing read, 4 (inlined at link time, same code); a `static` selector taking the
+// request and reading the word itself 32 (95 B).
+// M3 lane 11 r185 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): a file-local result enum for the
+// kind (plain read, the selector taking the enum) 32 (95 B, folded); the controller as a reference with no old-setting
+// local 5; the kind read and the selection inside a block that closes ahead of the lookup 5 (the index then loads first);
+// the selector as a template on the kind's type 56 (71 B); `changed` declared just ahead of the old-setting read 4 (same
+// code). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

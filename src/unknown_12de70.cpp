@@ -882,6 +882,29 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the field (the busy sibling's arm spelling with the cache block kept) 27 (same code); the count stored after the block
 // read with the time fix through the field and no time pointer 79; the time test as the sibling's age (object time
 // minus block time, tested against zero) 59.
+// M3 lane 12 r201 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27; still BLOCKED-BY 0x223e00): the loop's
+// release arm as a new forceinline helper taking (block, block index), called with the field read, 27; the same helper as
+// a plain static inline 27; the guard's physical block local declared above the guard 27; the guard's block named in a
+// local for the test 27; the time fix through a `long &` bound to the physical block's time 27 (same code each).
+// M3 lane 13 r171 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the loop arm's base from the guard's
+// physical block local 87 (248 B: the pointer is kept across the busy calls); the release base named before the linked
+// test 27 (its loads sink into the arm); the linked test as `local_1 && local_1->runtime_linked` 45 (269 B); the arm as
+// `if (!linked) continue;` then the call 27; the base as `g_4e6494 + (offset << page_shift)` 27 (same code each but the
+// first and third). Still BLOCKED-BY 0x223e00.
+// M3 lane 13 r173 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27). HELD (held as a patch, code back to
+// main; needs the user's OK: a new one-member record type): the loop's linked test reading `cache_block->block` plainly
+// and the release call's group read through a file-local inline accessor that returns the cache block's block pointer as
+// a one-pointer record by value (`cache_block_group(cache_block).group`) MATCH, in the fast check of all 16 functions of
+// this file and in a full check (0x12e290 gained, nothing lost). The record copy is not merged with the test's read, so
+// the test's block goes to EDX and the copy is forwarded as retail's `mov esi, edx` after the page-shift read; the tail
+// then matches as it stands. Retail shows no store and reload of the pointer, so the form is the user's decision. Also:
+// the block local kept for the test with the record read for the release MATCH (same code); the record read named in a
+// group local inside the arm MATCH (same code); the record read at both the test and the release 30 (267 B, two loads);
+// the record read at the test with a plain read for the release 38 (268 B).
+// M3 lane 16 r207 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the tail's pointer formed offset
+// first (`pointer_offset + (byte *)block`) 27, as `&((byte *)block)[pointer_offset]` 27 (same code each); the loop's
+// release address named at the top of the loop body ahead of the count's store 90 (271 B: the address is held across
+// the busy calls); re-measured: a group local inside the tail's arm 27, a physical block local inside the release arm 27.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

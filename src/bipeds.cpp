@@ -1922,6 +1922,20 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // lane 4 r254's form re-measured), as one conditional initialiser 659 (same code); case 1's rate quotient through an
 // inline holding the tick length in a local (`return rate / seconds;`) 158, the same inline without the local 158 (same
 // code each). Body unchanged.
+// M3 lane 12 r206 (fast screen with 0x1e6120 MATCH, 0x118700 14, 0xdfa60, 0xe59e0 and 0xe4770 MATCH each run; control
+// 158). Lead 139, not kept at review (parameter order is match-only and 139 is not a byte match): 0x1e6120's rate
+// parameter declared second to last, ahead of the crouch amount (its
+// definition, both declarations, both calls). Retail evidence: at this call (0xdc9b5-0xdca0f) retail takes its scratch
+// registers in the order crouch amount (EAX, 0xdc9c0), rate (the tick pointer in ECX, the definition in EDX), flag
+// byte (ECX), count (EAX, 0xdc9de), then the state name (EBX) for the compare, and a caller sets its arguments up
+// last to first; the rate travels in XMM0, so the pushes do not show its place. Case 1's whole setup is then
+// retail's, instruction for instruction; 0x1e6120 matches in either order and its other caller (0x118700) is
+// unchanged. The rate as the last parameter 153 (its loads then come ahead of the crouch amount's). On 139: the
+// walking preload lead 116 (first +0x84), with the joined material store as well 98 (first +0x8c: beyond the frame
+// offsets only one add's operand order in the case 6 eye lookup, one store's place and the `lea ebx` ahead of the
+// 0xe59e0 call still differ there; both parts stay match-only). Diagnostics on 158: case 1's float through a
+// two-parameter inline (amount and count, the count as a byte or a long) 158 each, through an inline taking the
+// seconds and the count 158 (same code: an inline's arguments are substituted back, so they do not pin the order).
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4255,7 +4269,7 @@ bool function_bf5d0(long object_index);
 void matrix4x3_rotation_between_vectors(transform4x3f *matrix, vector3f const *arg_5f338b,
 	vector3f const *arg_bc44c6);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 bool function_e63b0(vector3f const *aim, bool flag);
 bool function_1012c0(long weapon_index);
@@ -4775,6 +4789,20 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // four wall crosses through cross3f 571 (2712 B, aligned 392); the clamp-arm crosses only 567 (2712 B, aligned 387); the
 // pitch rows on the field (no heading pointer) 540 (2737 B); the heading pointer named at the top of the mode-6 block 527
 // (aligned 403). Body unchanged.
+// M3 lane 3 r325: the reduced image builds this body as the full build does (569 at 2722 B, first +0x4e, aligned 437)
+// once 0x11dbb0 and that callee's other two callers, 0x107ed0 and 0x27a100, are listed with it; without them 0x11dbb0
+// takes another convention there and this body gets the 0x7c frame the earlier rounds saw (605). Fast trials on that
+// image (0xdd360 and 0xe1c40 MATCH in each): `special` as a bool from the comparison 645 (2735 B, frame 0x7c), as a
+// byte 645 (same code), as a bool started false and set under the test 595 (2739 B), the state's name read into a
+// local for both tests with the bool 614 (2746 B), `changed` initialised from the mode test 658 (2681 B). Body unchanged.
+// M3 lane 14 r174 (plain checks with 0xdd360 and 0xe1c40, MATCH throughout; the reduced image with 0x11dbb0, 0x107ed0 and
+// 0x27a100 now reads 601 at 2731 B, not this build's 569). `special` typed bool from the comparison 601 (2718 B): all
+// three byte homes become retail's (changed +0x11, special +0x12, wall +0x13; first difference +0xb0) but the store is
+// a `sete` where retail stores 0 ahead of the first name test and 1 behind a `jne`; that with the mode-2 arm's rate
+// written in the call 601; with the four wall crosses through cross3f 611 (2695 B); the bool started false and set
+// under the test 568 (2726 B, homes back to +0x12); the pitch rows on the field with no heading pointer 583 (2734 B).
+// Jump targets put our extra bytes in small pieces: -2 by +0x28b, +4 by +0x321, +10 by +0x3e4, +4 by +0x7e6, +10 at
+// the end; in the 0x390 block retail reads the current weapon after the 0xe5d50 call as a 16-bit value.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -4931,8 +4959,8 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 						real_quaternion_transform *b = (real_quaternion_transform *)((byte *)biped +
 							*(short *)((byte *)biped + 0x10e));
 
-						function_11dbb0(a, (real_quaternion_transform *)orientation, a);
-						function_11dbb0(b, (real_quaternion_transform *)orientation, b);
+						function_11dbb0((real_quaternion_transform *)orientation, a, a);
+						function_11dbb0((real_quaternion_transform *)orientation, b, b);
 					}
 				}
 				biped->forward = turned;
@@ -6637,6 +6665,17 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // declaration, the `!` zero test, the inline's product operands swapped 15 each (same code); a file-local copy of the
 // staged cross (diagnostic) with its statements in the six orders 15/15/53/53/15/53 and its product operands in all 16
 // spellings 15 each. Body unchanged.
+// M3 lane 12 r206 (fast screen with 0x1ecf50, 0x30bf0 and 0xe3c90 MATCH, 0x1e5bb0 111 throughout; control 79; the 15
+// lead rebuilt 15 at 887 B, first +0x2ee). Operand ranks of the lead's staged cross: side.i, side.j and side.k rank by
+// their symbols (low, then two late ones), forward.j is a level-0 load, forward.k a level-2 load and forward.i an
+// offset-0 load at phase 0; retail's two differing products (side.j x forward.i, side.k x forward.i) need forward.i
+// above both late symbols, phase 2 or more, while the first rotation reads the same address at phase 0: the cross
+// has to read forward through another pointer symbol than the rotation does, and every form here shares one. On the
+// lead: 1 / 2 / 3 unused initialised locals after the biped 29 / 26 (889 B) / 127 (899 B) (diagnostic); 1-3 pairs of
+// parentheses around the angle in the cosine call 15 each (inert), around the per-tick product 124 (875 B) / 78 (890
+// B) / 80 (diagnostic: the node count moves the first rotation, never the cross alone); a forward pointer declared
+// for the staged cross only 29; an up pointer for the staged cross and its normalize 29; the first cross staged 15
+// (same code); the tick length named in this function in place of the inline 200, with the factors swapped 200.
 // @retail 0xe3910
 void function_e3910(long arg_159e6d)
 {
@@ -8160,92 +8199,29 @@ bool function_e63b0(vector3f const *aim, bool flag)
 	return result;
 }
 
+/* the direction turned in place into the frame's axes (through a copy), and its
+   yaw and pitch (radians) in that frame */
+static __forceinline void direction_angles_in_frame(matrix3x3 const *frame, vector3f *direction, point3f *angles)
+{
+	vector3f world = *direction;
+	direction->i = dot3f(&world, &frame->forward);
+	direction->j = dot3f(&world, &frame->left);
+	direction->k = dot3f(&world, &frame->up);
+	angles->x = (real)atan2(direction->j, direction->i);
+	angles->y = (real)atan2(direction->k, sqrt(direction->j * direction->j + direction->i * direction->i));
+}
+
 /* measures a target from the biped's grab eye, against a reference
    direction: the yaw and pitch (radians) of the direction to the target, and
    the gap between the two bodies, not less than 0 */
-// score 219 (was 314; earlier 406, 449): The logic matches retail (walked block by block, constants read from the XBE, no behaviour
-// difference found). The reference frame is a matrix3x3 (forward, left, up): retail's frame is 0xc8, the 36 bytes
-// being that 36-byte object at +0x58 (a 12-byte local per axis overlaps the eye's locals and gives 0xa4). Still
-// differs: the other locals' slot order (retail head +0x10, to_head +0x1c, eye +0x28; ours packs the 4-byte
-// definition and distance slot in front) and the operand order of the first ray's start (retail loads back.i, then
-// multiplies by t). Tried, no change: locals at function scope (449), the cross product as an inline helper (452),
-// permuted declaration order (406), t * back.i (406); biped_grab_eye as the helper stays out of line (1214).
-// Round 159 (m3 lane 14, fast = check.py --fast): the eye through the file's biped_eye_point(&eye, index, 0, ...)
-// (0xdef60's body, as 0xde9d0 and 0xdc5c0 call it; it keeps 0xe0dc0 a call without the old inline-depth pragma) in
-// place of its hand-written copy 330 (1550 B); the target's type test read from the header array and its biped
-// through BIPED_GET at each use (no header local, as 0xe0070 tests its root) 314 (1555 B); the distance through
-// normalize3d (same code, 314); normalize_inline 310 (aligned worse). Left: the stack homes (retail eye +0x28, ours
-// +0x20; the eye-raise temporaries), the first ray's start, and the target block: retail loads the target point
-// into EAX/ECX/EDX after each producer (0xdf5f0 and 0xb9dd0 write a temporary at +0x34, the nearest point comes from
-// +0x44) and stores it at the join, ours passes `target` itself; block-local points copied into `target` 288 (1577 B,
-// match-only lead: one-use copies); ours is still 69 bytes short.
-// Round 160 (m3 lane 14, fast and plain): retail keeps two points, the target's (+0x34, written by every producer) and
-// a copy of it whose z alone is clamped (+0x1c; the clamp compares the target's z and the high arm re-reads the copy's
-// z), and turns the normalized direction into the frame's axes in place through a copy (left amount stored back into
-// direction.j at +0x14). Kept: the `aim` copy clamped with nested ifs (`aim.z += target_height` in the high arm, as
-// retail re-reads the copy's z there), the direction through vector3d_from_points3d, the frame block as dot3f of a
-// `world` copy into direction (atan2 on its j/i and k): 219 at retail's 1624 B. Lead (match-only, a one-use copy):
-// the same with `aim.z = PIN(eye.z, target.z, target.z + target_height)` 218; with PIN reading `aim` itself 244, its z
-// from `aim` and its top from the target 242. Without `aim`: the direction helper alone 305; the in-place frame block
-// alone 280 at 1588 B, both 280; aim alone 254. Tried on 218: the frame
-// rows hand-written k, j, i or i, j, k or dot3f(&row, &world) 218 each (same code); frame.left through cross3f 252;
-// normalize_inline 234; the clamp as nested ifs (`aim.z += target_height` in the high arm, as retail re-reads) 219,
-// with `!(target.z > eye.z)` outside 219; the copy written in each producer arm 241 (1645 B), with PIN 240; the copy
-// set by real_point3d_set with the clamped z 268. Leads (match-only): the two bipeds for the contact call named in the
-// else arm (`self`, `other`, used once each) 212 (retail loads both into ESI/EBX before the pushes, and the target
-// index then takes EBP); that with nested ifs 213. Left: retail loads the target point into ECX/EAX/EDX at the end of
-// each producer arm and keeps aim.x/aim.y in registers to the direction (ours copies at the join, those candidates
-// are never coloured), the normalize's per-component store order, the frame block's sum order and the slot order
-// (retail head +0x10, aim/world +0x1c, eye +0x28, target +0x34).
-// M3 lane GA r24 (48 fast trials with 0xdef60, 0xde9d0, 0xe63b0 all MATCH and 0xe5bc0 unchanged at 55; control 219 at
-// 1624/1624 B, +0x54, al=107, mk=53; body unchanged): assigning `aim = target` in each of the two outer arms (`t05`)
-// snaps every stack slot (`head +0x10`, `aim +0x1c`, `eye +0x28`, `target +0x34`, `self_definition +0x40`, `center +0x44`,
-// `height +0x50`, `radius +0x54`, `frame +0x58`, `collision +0x7c`), reproduces the `0x183670` `target.z`-only store, and
-// matches bytes `+0x000..+0x382` verbatim: 201 (`1637/1624 B`, `al=88`; + `+=` `k, j, i` frame dots 196, `al=85`; + `self`/`other`
-// diag `al=71`, `1637 B`), NOT kept because `+13 B` over retail (`aim` is stored inside both arms instead of carried in
-// `ecx`/`eax`/`edx` to the join). Also tried: `aim` declared before `eye` / retail decl order / renamed slots / late `aim` decl /
-// `gt` clamp / `memcpy(&aim, &target)` / in-place matrix3x3 inverse-transform helper / `+=` `k, j, i` frame dots on 219 base
-// (219 each); field-by-field `aim` copy in 2 arms or outer join / brace init / `real_point3d_set` before or after clamp (273/277,
-// `1594 B`, `target.x/y` copy-propagated); `aim` in 3 arms (240, `1645 B`); scoped `target` + `target_z` (224, `1624 B`);
-// flat `if/else if/else` (332); by-value target-point helper (531/547); inline `j *= inv; k *= inv` normalize (237 on 219, 206 on `t05`).
-// M3 lane 11 r174 (h2m fast with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH; control 219):
-// retail carries the aim copy in ECX/EAX/EDX from each producer arm to the join (the copy's loads moved into the arms,
-// the stores after the clamp); ours loads and stores at the join. Forms: the target's height and radius zeroed at the
-// top of the else arm 260 (1633 B); `aim = target` in each outer arm re-measured 201 (1637 B: every slot is then
-// retail's, the copy still stored in each arm; moving the copy into the arms is match-only), that with the direction
-// written as three rows (no address of aim) 201; the direction as three rows on the kept body 219 (same code); the
-// copy member by member in all three producer arms 273 (1594 B, merged and propagated); the producer block as a new
-// inline helper returning the point by value 513 (1497 B, 0xe5bc0 lost); `target = nearest_b` member by member 226
-// (1639 B: the target's z load is then moved into the arms, as a float), through real_point3d_set 226, member by member
-// with the per-arm copy 264. Diagnostics: aim as a plain three-float record copied whole 219 / 201 on the per-arm body
-// (the point type with its array overlay is not what keeps the copy in memory); the clamp and direction in a new inline helper taking the
-// point by value 244 (1612 B), reading the target's z through its pointer 219.
-// M3 lane 6 r253 (reduced-image screen with 0xe5bc0, 0xdef60, 0xde9d0, 0xe63b0, 0xdf5f0 and 0xb9dd0, all MATCH;
-// control 219). Retail's target block read again: every arm ends by loading the point into ECX/EAX/EDX (the found arm
-// from the far nearest point, storing only the target's z), the zeroing follows the two inner arms, and the three
-// stores into the copy stand after the join (z ahead of the clamp, x and y just ahead of their x87 loads). Forms:
-// `aim = target` in all three arms with the zeroing after the inner test re-measured 240 (1645 B: the two inner arms
-// then load per arm and share their stores as retail's do, but the biped arm keeps its own stores and the found arm
-// still stores the whole target); that with the zeroing at the top of the else arm 275 (1657 B), with the found arm
-// copying from the nearest point 275 (1657 B); the copy in the two outer arms with the zeroing at the top 252 (1649
-// B); the zeroing written in each inner arm ahead of its copy 342 (1643 B), after it 343 (1643 B); `target =
-// nearest_b` member by member re-measured 226 (1639 B: only the target's float z moves into the arms), with the join
-// copy member by member as well 265 (1606 B: x and y are then read straight from the target and the copy's x and y are
-// never stored). Diagnostics (casts, not kept): the join copy as three dword moves 214, both copies as dword moves 219
-// (same code as the control: spelling the copies as words does not move their loads into the arms).
-// M3 lane GA r30 (57 fast trials across 8 batches + 2 plain checks of 73 VAs; control 219 at 1624/1624 B, +0x54; body
-// unchanged): EXACT BYTE MATCH (0, 1624/1624 B, 76 verified targets, 0 differ, all 64 file peers and callees intact)
-// held as a patch: three-way clamp (`if (target.z > eye.z) aim = target; else if (eye.z > target.z + target_height)
-// { aim = target; aim.z += target_height; } else { aim = target; aim.z = eye.z; }`; alone 126 at 1625 B, +0x357, snapping
-// every stack slot and register carry) + `s_biped *self`/`other` + existing `cross3f_staged` + private inline
-// `matrix3x3_inverse_transform_vector` (in-place copy + `dot3f`) + existing matched `function_11df30` (or private inline
-// yaw/pitch helper, also 0 MATCH); NOT kept on main because adding +1 or +2 private inline helpers to this TU shifts
-// whole-image LTCG symbol numbering and loses unrelated matched 0x1c4590 (5) and 0x24cf66 (2). Zero-new-symbol variants
-// using existing `vector3f_assign` + `dot3f` + `cross3f_staged` + `function_11df30` on the three-way clamp score 38
-// (1624/1624 B, +0x573; 69 without `self`/`other`; copying `aim = target` into the arms is match-only without a byte
-// match; with main's single `aim = target` 243 at 1616 B); separate basis vectors 192/214, `cross3f` 46, inline copy-dot
-// expressions 77, without copy 239/190, `copy` declared ahead of `frame` or renamed 38.
-// GB r30 (37 valid fast trials with 6/6 peers MATCH; control 219 at 1624/1624 B, +0x54; body unchanged): passing `&direction` only by pointer via `__forceinline` inverse-transform + angles helpers reproduces retail's exact sequential `normalize3d` load-multiply-store block (no `volatile`) on every trial (`t01` 237 / `t02` 238 at 1626 B, `if(in==out)` 237, `frame` helper 240 at 1624 B fixing `fstp [esi+4]` before `pop edi`, `frame.forward` fields 252, `cross3f`/`cross3f_staged` 241, `gt` clamp 238, `inline` `i*i+j*j` 238); adding `dot_kji` (`k += j += i`) + `cross3f_staged` matches all 5 XMM loads (`xmm3/0/4/1/6`), `world` copy, all three `k/j/i` dots, both `atan2`/`sqrt` and epilogue (`228` clean at 1624 B; + `gt` clamp + `self`/`other` `223` at 1624 B also snapping `frame.forward` `edx/ecx` copy; + `frame` helper `238`; clamp+dir helper `226`; `nearest` fn-scope `228`; `hr` in inner arms `333`; `aim.z` then `x,y` `277`; `aim` scalars 3 arms `369`; zero `hr` before `if` `387`; `HEAD` + `cross3f_staged` + `gt` clamp `247`); plain 3-float `aim` without `&aim` `219` (arms `201`), `__forceinline` by-value target producer `258`. Match-only lead (per-arm `aim = target` + pointer-only `direction` + `cross3f_staged` + `dot_kji`): `190`/`196` (`+0x382`, `1628`/`1636 B`, `t14` with `cross3f` in frame helper `187` at `1627 B`, `rawcross` `207`, `dotkji +` `200`, `frame` helper `199`, `peq_ptr` `260`, `aim` 3 arms `238`, `fwd` `vassign`/`memcpy` `266`/`196`, inner-swap `196`) -- NOT kept (one-caller helpers and per-arm `aim` copy require a byte match; only `aim` carry in `ecx/eax/edx` across the clamp remains).
+// MATCH (was 219): M3 lane 16 r208's form of the recipe M3 lane GA r30 first matched (re-measured by lanes 15, 11
+// and 12). (1) The aim copy is written in each arm of a three-way clamp: the extra references pack it where retail
+// keeps it, so every stack home is retail's. (2) The two bipeds for the contact call are named first (retail loads
+// both ahead of the pushes). (3) The frame's left axis goes through the existing cross3f_staged. (4) One helper turns
+// the direction into the frame in place, through its own copy, and reads both angles through the direction pointer:
+// the body then never names direction.j or direction.k, which leaves the normalize's products and each dot's last
+// product in retail's order. Earlier builds of this form cost the layout-sensitive 0x185be0, 0x1c4590 and 0x24cf66;
+// on r1103 they stay matched. The earlier score notes are in git history.
 // @retail 0xe5d50
 void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offset, point3f *point)
 {
@@ -8274,7 +8250,9 @@ void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offs
 		point3f nearest_b;
 		real gap;
 
-		if (function_183670(BIPED_GET(arg_159e6d)->havok_component_index, BIPED_GET(target_index)->havok_component_index,
+		s_biped *self = BIPED_GET(arg_159e6d);
+		s_biped *other = BIPED_GET(target_index);
+		if (function_183670(self->havok_component_index, other->havok_component_index,
 			&nearest_a, &nearest_b, &gap))
 		{
 			target = nearest_b;
@@ -8288,13 +8266,19 @@ void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offs
 	}
 	/* the point aimed at: the target's, raised to the eye's height but no
 	   higher than the target's top */
-	aim = target;
-	if (target.z <= eye.z)
+	if (target.z > eye.z)
 	{
-		if (eye.z > target.z + target_height)
-			aim.z += target_height;
-		else
-			aim.z = eye.z;
+		aim = target;
+	}
+	else if (eye.z > target.z + target_height)
+	{
+		aim = target;
+		aim.z += target_height;
+	}
+	else
+	{
+		aim = target;
+		aim.z = eye.z;
 	}
 	vector3d_from_points3d(&eye, &aim, &direction);
 	distance = normalize3d(&direction);
@@ -8307,22 +8291,13 @@ void __stdcall function_e5d50(long arg_159e6d, long target_index, vector3f *offs
 	else
 	{
 		matrix3x3 frame;
-		vector3f world;
 
 		point->z = distance - (target_radius + radius);
 		point->z = point->z < 0.0f ? 0.0f : point->z;
 		frame.forward = *offset;
 		function_11d090(&frame.forward, &frame.up);
-		frame.left.i = frame.up.j * frame.forward.k - frame.up.k * frame.forward.j;
-		frame.left.j = frame.up.k * frame.forward.i - frame.up.i * frame.forward.k;
-		frame.left.k = frame.up.i * frame.forward.j - frame.up.j * frame.forward.i;
-		/* the direction turned into the frame's axes in place, through a copy */
-		world = direction;
-		direction.i = dot3f(&world, &frame.forward);
-		direction.j = dot3f(&world, &frame.left);
-		direction.k = dot3f(&world, &frame.up);
-		point->x = (real)atan2(direction.j, direction.i);
-		point->y = (real)atan2(direction.k, sqrt(direction.j * direction.j + direction.i * direction.i));
+		cross3f_staged(&frame.up, &frame.forward, &frame.left);
+		direction_angles_in_frame(&frame, &direction, point);
 	}
 }
 

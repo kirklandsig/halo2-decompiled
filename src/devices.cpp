@@ -1878,6 +1878,28 @@ bool function_108530(long device_index, long name)
 // (al 47, callers MATCH). Separate local for `target` 131 (callers 31/13), `duration` 128 (18/24), `ramp_down_time` 139
 // (26/28), `ramp_up_time` 136 (26/28); `motion->start = motion->position` readback 142 (26/28); moving `position` and
 // `cruise_velocity = 0.0f` ahead of halves 142 (26/28); retail-order inner block with shared cruise store 170 (19/34).
+// M3 lane 15 r159 (reduced-image screens with 0x108600/0x108670, both MATCH each run; control 116, aligned 71). The
+// declared place of the two register parameters (motion, the initial velocity) among the five stack floats, eight
+// orders: 116 each (same code; measured only, the 0x108600 call belongs to a contributor). The cruise velocity stored
+// once from a conditional expression, with the arms the other way round, or through a local set by that expression
+// 116/116/116 (same code but the second, aligned 74); the quotient by the duration as the local's initialiser with the
+// denominator arm assigning over it 99 (aligned 85: another block layout, not retail's); the result kept in `delta`
+// 116. The ramp-down zero clamp as `<=` or with the zero on the left and the minimum as `>=` 116 each; the minimum on
+// `duration - ramp_up_time` written twice 131; the ramp-down as one pin between zero and `remaining` 134. LEAD, not
+// kept (a statement moved, and the minimum then stands after the pins where retail has it before them): the ramp-down
+// minimum moved below the two pins 95 (aligned 70); the clamp piece then gets no register, as in retail (its
+// references are too far apart for the allocator's 14), so that register and not the store order is what the opening
+// needs. Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x108600 and 0x108670, both MATCH each run; control 116, difflib-aligned 54). Retail
+// reads the cruise velocity from the motion field twice in the deceleration block (ours keeps the stored value in XMM4),
+// consumes its register in the acceleration block (`mulss xmm4, xmm2`), holds 2.0 in XMM3 for both rate products and the
+// distance in XMM5 to the last store. Forms: the acceleration block reading the `cruise_speed` local with the
+// deceleration block reading the field 116; the deceleration block reading the local with the acceleration block reading
+// the field 116; both blocks reading the local 116; the local in the rate and the field in the squares 116; the field in
+// the rate and the local in the squares 116; the deceleration distance updated with `-=` from its stored distance 116
+// (same code each: the stored value is forwarded whichever name reads it). Ranking reading: the ramp-down clamp's piece
+// ranks 14 (its two clamp blocks 4 each, the minimum's block 10, two blocks between them at -2 each) and takes XMM2;
+// retail gives that piece no register and stores the zero and the minimum straight to the stack cell. Body unchanged.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)
@@ -2005,7 +2027,7 @@ void function_1420f0(transform4x3f *out, point3f const *position, vector3f const
 void function_141590(transform4x3f const *in, transform4x3f *out);
 int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 real function_30bf0(vector3f *vector);
 struct s_location;
@@ -2119,15 +2141,15 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 									real_quaternion_transform *a = (real_quaternion_transform *)((byte *)object + object->orientation_a_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 									transform4x3f current;
 									transform4x3f current_inverse;
 									function_1420f0(&current, &device->field_xcc658c, &device->forward, &device->up);
 									function_141590(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 								}
 							}
 						}
@@ -2174,8 +2196,8 @@ PRIVATE inline long device_motion_sign(real value)
 }
 
 // @retail 0x107cc0
-bool function_107cc0(long device_index, s_device_motion *motion, c_animation_channel *channel,
-	s_animation_state *state, real position, real *out_position)
+bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+	c_animation_channel *channel, real position, real *out_position)
 {
 	s_device *device = DEVICE_GET(device_index);
 	bool result = false;
@@ -2224,8 +2246,8 @@ bool function_107cc0(long device_index, s_device_motion *motion, c_animation_cha
 	return result;
 }
 
-bool function_107cc0(long device_index, s_device_motion *motion, c_animation_channel *channel,
-	s_animation_state *state, real position, real *out_position);
+bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+	c_animation_channel *channel, real position, real *out_position);
 bool function_11eed0(real *position, real *velocity, real target, real time_step, real speed,
 	real acceleration, bool wrap, real lower, real upper);
 void __stdcall function_bd020(long object_index);
@@ -2728,18 +2750,23 @@ bool function_0b6760(s_index_pair const *pair);
 // MiniMax C (11-20): no new form, no lower score (61): the channel-1 call loads the device index into eax, retail into ecx.
 // M3 review (11-20, lane 14 r134): a MATCH was found and is held for the user's ruling: it needs `inline` on 0xb6760's
 // definition (called from five other files), a bool in the matched 0x1cd070 that keeps one 0xb6760 call out of line, the
-// position test in a bool here, the unit byte tested `<= 0`, and 0x107cc0's state ahead of its channel. Body is main's.
+// position test in a bool here, the unit byte tested `<= 0`, and 0x107cc0's state ahead of its channel. (Superseded by
+// the match below, as are the BLOCKED-BY 0xb6760 lines above.)
 // MiniMax B (11-20): no new form, no lower score (61): the entry registers are still one rotation off from retail's and the body is sixteen bytes short of retail's 1495; what is left sits at the two channel-1 0xb6760 calls, whose convention is fixed in another file.
 // MiniMax R (11-20): score 61 (was 61): no new form; the prologue still clears the result flag before the definition
 // pointer where retail stores the definition first, and the two channel-1 0xb6760 calls still load the device index into
 // eax where retail loads it into ecx (the callee's link-time convention is fixed in another file, so the body stays
 // BLOCKED-BY 0xb6760).
+// MATCH (11-27, #1605; reduced image, then the full image), the form of the M3 review of lane 14 r134 above: 0x107cc0 takes the animation state ahead
+// of its channel (definition, declaration and both calls; 0x107cc0 still matches), the position-group test named
+// `moving`, the result declared after the definition, acceleration and speed as running sums and the unit byte tested
+// `<= 0`, with `inline` on 0xb6760's definition (see 0x166d75). Without the `inline` this body is 2.
 // @retail 0x106790
 bool __stdcall function_106790(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
-	bool result = false;
 	byte const *saved_definition = g_4e3b44[device->definition_index & 0xffff].bytes;
+	bool result = false;
 	s_animation_state *state = NULL;
 	if (device_has_animation_state(device_index))
 		state = device_get_animation_state(device);
@@ -2751,7 +2778,7 @@ bool __stdcall function_106790(long device_index)
 			real previous = device->power;
 			real position;
 			bool finished = function_107cc0(device_index, &device->motion_14c,
-				&device->channels[0], state, previous, &position);
+				state, &device->channels[0], previous, &position);
 			device->power = position;
 			device->power_velocity = (position - previous) / device_tick_length();
 			if (finished)
@@ -2773,11 +2800,10 @@ bool __stdcall function_106790(long device_index)
 		{
 			if (state && device_channel_valid(&device->channels[0]))
 				device->channels[0].set_frame_ratio(device->power);
-			real position_acceleration = *(real const *)(saved_definition + 0xcc) * device->position;
-			real remaining_acceleration = *(real const *)(saved_definition + 0xd4) * (1.0f - device->position);
-			real acceleration = position_acceleration + remaining_acceleration;
-			real speed = *(real const *)(saved_definition + 0xc8) * device->position +
-				*(real const *)(saved_definition + 0xd0) * (1.0f - device->position);
+			real acceleration = *(real const *)(saved_definition + 0xcc) * device->position;
+			acceleration += *(real const *)(saved_definition + 0xd4) * (1.0f - device->position);
+			real speed = *(real const *)(saved_definition + 0xc8) * device->position;
+			speed += *(real const *)(saved_definition + 0xd0) * (1.0f - device->position);
 			bool increasing = device->power_velocity > 0.0f;
 			device->flags = acceleration > 0.0f && speed > 0.0f ?
 				device->flags | 0x100 : device->flags & ~0x100;
@@ -2818,7 +2844,7 @@ bool __stdcall function_106790(long device_index)
 		if (!(device->flags & 0x40))
 		{
 			bool finished = function_107cc0(device_index, &device->motion_16c,
-				&device->channels[1], state, 0.0f, NULL);
+				state, &device->channels[1], 0.0f, NULL);
 			if (finished)
 				device->flags |= 0x40;
 			else
@@ -2830,7 +2856,8 @@ bool __stdcall function_106790(long device_index)
 	else if (!(device->flags & 8) && device->position_group_index != NONE)
 	{
 		s_device_group *group = DEVICE_GROUP_GET(device->position_group_index);
-		if (group->value != device->position || device->position_velocity != 0.0f)
+		bool moving = group->value != device->position || device->position_velocity != 0.0f;
+		if (moving)
 		{
 			if (state && function_0b6760((s_index_pair const *)&device->channels[1]))
 				device->channels[1].set_frame_ratio(device->position);
@@ -2854,7 +2881,7 @@ bool __stdcall function_106790(long device_index)
 			function_bd020(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);
 		}
-		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) == 0)
+		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) <= 0)
 			device->flags &= ~0x80;
 		return true;
 	}
