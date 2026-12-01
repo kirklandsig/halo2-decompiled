@@ -1121,6 +1121,23 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // from its two members 509 (3512 B), the facing's 501 (3515 B); the perpendicular as a unary negation 462 (same code);
 // the turn factor's cap as `MIN(local_20, local_27)` 463; the translated target computed inside the side-select arm
 // that reads it 770 (3445 B, first difference +0x4e).
+// Turn rejection throughout. Combined or split facing gate, conditional inversion or side comparison, then the
+// same forms with opposite-side selection: 463/686/662/515/480/686/663/515. The position and path-output homes
+// and the normalized input squares still differ.
+// M3 lane GB r40 (30 fast trials across 3 batches with GB15's companion list, 0x1f38c0 and 0x29b990 MATCH throughout;
+// control 462 at 3504/3499 B, +0x100, aligned 349, masked 117; body unchanged): mode-2 `local_6.i = 1.0f; local_6.j = 0.0f;`
+// ahead of `if (local_2->field_1c > local_16)` 676 (3475 B, al 284, mk 83), plus early `local_27 = local_2->field_50` 676
+// (al 276, mk 74), plus both `MIN(1.0f, ratio)` 675 (3475 B, al 271, mk 69: lines 520-606 including `field_50`, mode-2 and
+// `field_68 > 0.0f` reusing `XMM1` zero then match retail verbatim, exposing -5 instructions earlier: -3 in side-select and
+// -2 in the byte-flip `setne`); early `field_50` alone 462 (al 341, mk 108); both `MIN(1.0f, ...)` alone 461 (al 340, mk 107);
+// `dot_product2d` before `local_26` alone 461; `local_26 *= 0.5f` before clamp 476 (mk 111), with `MIN` + early `field_50` 475
+// (al 335, mk 92); swapped `frame_velocity` dot order alone 664 (3499 B, +0x60: `local_6` passes `local_2` at +0x20/+0x2c),
+// GB28's 4-change bundle alone 662 (+0x60), with early `field_50` + mode-2 i/j or ternary k 542/542 (3499 B, +0x60), with
+// `0x47c == 0` / `< 0` 664, single-expr `local_24` 670, `cross3f_staged` 662, `MAX(dot, 0.0f)` 653 (3499 B, +0x100); on the
+// `mk=69` base: + byte-flip + `local_26 *= 0.5f` 674 (+0x60), + two-ternary / `if/else` `cy` + `local_24` 673/671/699 (3524 B,
+// `local_8` moves to retail's +0x80), `point2f local_25` `.y` before `.x` 715 (mk 95), inline without `local_25` 689 (3499 B);
+// on main: `point2f` ternary helper 838, `if/else` `.x/.y` with neg 752, `if` `s`+`cy` with `local_26` assigns 699, `local_26` in
+// `if` arms 595, `j*j + (i*i + k*k)` inline normalize 747 (3499 B, `j*j` last), `local_8` before `local_5` 462 (same code).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

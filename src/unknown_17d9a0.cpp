@@ -375,6 +375,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // initialised from the face's first edge right after the face pointer 393 (1781 B: the first edge is then read once),
 // just ahead of the plane lookup 385 (1781 B), after the angle 393 (1781 B); the first-pass test as `!iteration` 387,
 // the counter initialised ahead of the edge index 387 (same code each).
+// M3 lane GA r42 (18 untried fast trials across 2 batches on exact fast list, control 387 at 1799/1799 B, +0x4a, al
+// 180, mk 43; body unchanged): same code (387): `long edge_index = NONE` / `0` at entry or after `face` (dead-store
+// eliminated before symbol numbering; with reverse indexed ahead of `edge` 387; with call-first compare 381), `limits`
+// pointer, `clipped && gather`, nested `if (gather) { if (clipped) ... }`, pointer `+` arithmetic, loop-local `edges`
+// / `edges`+`vertices` pointers (`381` with call-first), and output UV via `vector2d_from_points2d` +
+// `cross_product2d`. Other trials: `short edge_index` 394 (1799 B, al 187, mk 48); `long i` in output loop 397 (1781
+// B); `i < *count && face != NONE` 391 (1803 B); separated post-increments 390 (1800 B, al 170); `if (gather)` moved
+// ahead of `face` with `edge_index = NONE` 331 (1803/1799 B, +0x12, al 208, mk 55: positional shift from dropping the
+// 2-byte loop-top jump, though `mesh->edges` then precedes `edge_index * 3` in ECX while `iteration` stays in EDX;
+// not kept).
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1006,6 +1016,21 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // declarations 841 (same code). Diagnostic: no matrix pointer, the bitmap read back through the preparation's field
 // and the orientation bounds from matrix.up together (re-measure) 918 (3651 B) though preparation then takes EBP and
 // definition EBX as in retail; with the copy-then-scale helper 858 (3625 B). Body unchanged.
+// M3 lane GA r42 (21 untried fast trials across 2 batches on 14-VA exact fast list, control 837 at 3592/3591 B, 11/11
+// matched peers MATCH; body unchanged): on HEAD, typed decal globals view 837 (same code), null-pointer slot selection
+// in loop 2 (`slot = candidate; break;` then `if (!slot && chosen != -1)`) 832 (3609 B, -5, moves length away from
+// retail; with `real angle` and `preparation->sequence` stored first 828 at 3607 B, not kept: length moves away from
+// retail), early-return `decal_recent_check_17ef10` helper alone 995 (3712 B). Match-pursuit lead on the 0x60-frame
+// retail shape (`decal_apply_point`/`decal_vector`/`decal_inv_vector` + early-return `decal_recent_check_17ef10` with
+// `decal_recent_fill_17ef10`, no `placed` flag or duplicated fill): reproduces retail's dual-fill loop layout (including
+// hoisted `g_510c54` in loop 2 and direct exit past the fallback fill), puts `tangent` at retail's `[esp+0x24..0x2c]`
+// and `length` at `[esp+0x94]` with spill-free `normalize3d`, dropping masked diffs to 130 (893 at 3553 B, +0xd, al 515;
+// with `short unknown1` 880 at 3566 B, al 510, mk 129); renaming/reordering axes, `placement_pos` pointer, `up` before
+// `left`, typed globals, `normal` after axes, and `x *= matrix->scale` all tie 893; `real scale = matrix->scale` before
+// `if` 885 (3530 B, al 508, mk 134; with `short unknown1` 872, al 504, mk 133; `radius` first in fill 891; void helpers
+// 885; `position` by value 904; `now` before `scale` 905); local `scale` inside `if` 916; null-pointer slot selection on
+// 0x60 base 919 (3506 B, frame 0x64). Left on lead: hoisted `1.0f` at +0xd, `&placement->position` (`+0x14`) swapped
+// with `perpendicular` (`+0x18..0x20`) displacing `scale`/`count`, and `/Ob1` on the transform helpers' file.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
