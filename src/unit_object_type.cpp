@@ -5705,6 +5705,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // vector through this file's existing unit_vector_to_frame (declared ahead) 262 (684 B: it stays a call); the local's rows
 // reading the direction at each use, no component locals, 262 (682 B); the aim copied into forward member by member,
 // i, j, k 173 (767 B) and k, j, i 173 (767 B); the yaw minimum test as `yaw < limits[0]` 169 (same code). Restored.
+// M3 lane 4 r281 (fast screen with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169). Packer reading: frame objects are
+// packed by size ascending and then by references, so yaw and pitch as two 4-byte objects go first and take the two
+// dead argument homes; as one 8-byte object they cannot, `up` joins their slot and the local vector opens the slot
+// `forward` joins, which is retail's frame (the s_view_angles form listed above, same 169). Forms: yaw and pitch
+// declared ahead of the local vector 169, at the top of the enabled block 169, at function scope 169 (all the same
+// code); on the s_view_angles form: the clamped direction written back into the local vector 169, into the forward
+// basis vector 169, into the up basis vector 169; its components written out with the forward component's cosine
+// uncast 169, all three uncast 169, the forward product cast as a whole 169, as `cosine * cos(yaw)` 169 (all the same
+// code). Operand ranks of the final rows: each scale outranks its matrix component, so every product is (scale,
+// component); retail's forward term is (component, scale).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
