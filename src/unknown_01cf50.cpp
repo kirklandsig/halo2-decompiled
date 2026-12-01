@@ -4151,6 +4151,19 @@ bool g_55e6bc;
 // `constants` declared after the matrix selection 17 (the 17s the same code). BLOCKED on the held plane-array
 // question: the planes sit in a block of over a hundred separately declared globals (0x485600 on), so the
 // whole-block model the review asks for is out of reach of one round. Body unchanged.
+// M3 lane 6 r264 (h2m fast with 0x15720 and 0x13630, MATCH each run; control 17 = the plane block's 11 rows and
+// three products). Levels of this body's leaves from the operand-rank view (a product loads its higher level first,
+// the row on a tie): rows 30+i / 34+i / 38+i at 6 / 4 / 6, and matrix[1..12] at 4, 2, 0, 6, 2, 4, 0, 4, 2, 6, 2, 0;
+// retail needs matrix[1] above its row and matrix[8], matrix[11] above the middle row, the other nine at or under
+// theirs. The running-index form with four named axis pointers after `scale` re-measured 19 (rows 6 / 6 / 6, the
+// axes at 7,2,0 / 0,2,2 / 1,2,2 / 2,2,2: column 0 is retail's; column 1 sums i, k, j because its k component is 2 and
+// not 0, and the j components of columns 2 and 3 are not above the middle row), the same with its terms spelled
+// axis-first or k, j, i 19 / 19 (same code). One natural change at a time on that form: the axis pointers as
+// pointers to the existing vector type 19 (same code); as members of the existing 4x3 transform 33; no axis
+// pointers (matrix[1..12] subscripts) 31; the pointers declared ahead of `scale` 27, ahead of the output default
+// 31; `k` declared ahead of the pointers 25, at the function's top 25; `scale` ahead of the matrix selection 28;
+// the matrix defaulted by an if 19; the output defaulted by a ternary 19 (same code each). On this body the near
+// and far planes in two one-use locals re-measured 10 (match-only, not kept). Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
