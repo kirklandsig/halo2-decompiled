@@ -10,6 +10,8 @@ time globals */
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "normalize3d.h"
+#include "vector_products.h"
 
 vector3f g_4417f0[1026];
 
@@ -43,103 +45,47 @@ vector3f *random_unit_vector(vector3f *result, dword *seed)
 	return result;
 }
 
-PRIVATE inline void rotate_scalars_146320(vector3f *v, real axis_i, real axis_j, real axis_k, real sine, real cosine)
+PRIVATE inline void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
-	real projection = (v->k * axis_k + v->j * axis_j + v->i * axis_i) * (1.f - cosine);
-	real cross_j = v->k * axis_i - v->i * axis_k;
-	real cross_k = v->i * axis_j - v->j * axis_i;
-	v->i = v->i * cosine + projection * axis_i - (v->j * axis_k - v->k * axis_j) * sine;
-	v->j = v->j * cosine + projection * axis_j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis_k - cross_k * sine;
+	real dot = v->k * axis->k + v->j * axis->j + v->i * axis->i;
+	real versine = 1.f - cosine;
+	real projection = dot * versine;
+	real cross_i = v->j * axis->k - v->k * axis->j;
+	real cross_j = v->k * axis->i - v->i * axis->k;
+	real cross_k = v->i * axis->j - v->j * axis->i;
+	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
+	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
+	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
-// score 66 (was 106): fast build on r848
-// b15D (11-17) walk against retail, fast build on r848: no logic difference found. Checked against
-// 0x146320-0x14653f: the seed advance (0x146339 once for the unit vector; 0x146422 once more, only on the rotated
-// path, inside the inlined function_259d0), cross-product operand order, the x87 sum of squares (k, j, i at
-// 0x1463b2-0x1463c8), the fabs test (0x1463dc `ja`: NaN falls through), the `> 0` test (0x1463f0 comiss, 0x14641c
-// `jbe`: NaN skips), min + r * (max - min) at 0x146450-0x146470, the shared 1.0 (1/magnitude and 1 - cos), the (k,
-// j, i) dot sum and each component's `v*cos + proj*axis - cross*sin` order all agree; constants 1.0, 0.0, 1e-4 and
-// 1.5259022e-05 read back as expected. Left: retail loads the three axis values into xmm1-3 first and scales them in
-// registers (0x1463f7-0x146418); ours folds each load into its multiply (scale copied first), so the axes take
-// xmm3-5 after 1.0/magnitude in xmm1/xmm2 and the rotation differs only in register numbers (bytes 548, retail 546).
-// Scores: scaled values as new locals (old form) 106 (0x20 frame, axis_k spilled); in place with a local scale 88
-// (544 bytes; any operand order, `*=`, k-j-i order the same); scalars for the cross terms 91/97/77; in place with
-// the division written per statement (kept) 66; same inside the `> 0` block 73; after the angle 81; helper taking
-// the axis by pointer 66.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): rotate_scalars_146320 through include/axis_rotation.h's helper on the axis local 93 (552 B). Restored.
-// M3 lane 7 r243 (fast with 0xf6060, 0xf62f0, 0x179fb0, 0xce6b0, all unchanged; control 66): product operand order
-// here ignores spelling. vector3f_scale (normalize3d.h) for the scaling 66 and normalize3d for the length, the test and
-// the scaling 66 (both the same code); cross3f (vector_products.h) with length_sq3f 66 (same code); that with a named
-// `inverse = 1.0f / magnitude` and `axis.i *= inverse` per component 67 (551 B: retail's scaling, each axis loaded into
-// a register and multiplied by the inverse, but in xmm3-5 where retail has xmm1-3: the rotation's cross_j/cross_k
-// rank above the axes, 126 vs 108, and the rotation still copies the projection where retail multiplies each axis in
-// place); with dot3f for the length 67 (same code); with the rotation taking the axis by pointer 67 (same code); with
-// include/axis_rotation.h's helper 96 (554 B); cross3f + length_sq3f + vector3f_scale 107, with the pointer rotation 109;
-// cross3f + normalize3d + the pointer rotation 100.
-// M3 lane 16 r205 (reduced-image screen with 0xf6060, 0xf62f0, 0x179fb0, 0x17c0e0, all MATCH each run; control 66). Rank reading of
-// the first difference: the axis components are scalar symbols ranked 0x10180/0x101e0/0x10220 (i/j/k) and the shared
-// reciprocal temporary ranks 0x15380, so each scaling product puts the reciprocal first; retail loads each axis value
-// first. Forms: a named `inverse` with `axis.i *= inverse` 88 (544 B), `axis.i /= magnitude` 88, `axis.i = axis.i /
-// magnitude` 88 (both the same code as the named inverse); lane 7's cross3f + length_sq3f + named inverse re-measured
-// 67 (551 B), with cross_i also named ahead of the updates 67 (same code). A forced-ranking search on the 67 form: the
-// best single decision (one cross term below the axes, 126 -> 107) gives 63, so several decisions remain.
-// M3 lane 12 r205 (reduced-image screen with 0xf6060, 0xf62f0, 0x179fb0, 0x17c0e0, all MATCH each run; control 66).
-// HELD lead: a byte match (plain check; the four matched callers kept, 0xce6b0 2, 0xfaa60 1146 and 0x104150 1121
-// unchanged), not kept because the full image then loses the layout-tie functions 0x1c4590 (5) and 0x24cf66 (2): the
-// body newly expands cross3f, normalize3d, vector3f_scale and dot3f in this file, ahead of theirs. Held as a patch.
-// The form has three parts. (1) The result pointer as the LAST parameter (definition, six declarations, seven calls;
-// every caller's argument setup is the same for either order): the offset-0 loads through it then rank 0x12008
-// (parameter symbol 1, was 3) and the rotation's dot comes out k, j, i as retail. (2) The body through the existing
-// helpers with no direct mention of the axis members, `vector3f *unit = &axis; cross3f(forward, &random_vector, unit);
-// if (normalize3d(unit) > 0.0f) { angle, s, c; rotate(result, unit, s, c); }`: the member symbols are then numbered
-// late, above the rotation's projection (retail multiplies each axis by it in place) and, with the pointer local,
-// above the reciprocal (retail's scaling). (3) The rotation helper taking the axis by pointer with `real dot = v->k *
-// axis->k + v->j * axis->j + v->i * axis->i; real versine = 1.f - cosine; real projection = dot * versine;` and the
-// three cross terms named: the scaled k component is then the function's 33rd symbol, which ranks above the
-// offset-0 load, so `axis.k * result->i` copies the axis (0x146488) while every other product loads the vector first.
-// Scores, old parameter order: helpers only with the dot written k, j, i 100 (550 B, aligned 14 rows); with dot3f 18
-// (546 B; cross_i named or not, the factors either way round); cross_k ahead of cross_j 27; the crosses ahead of the
-// projection 72 to 76; the existing cross-file rotate_vector_170d70 68; axis_rotation.h's helper 75; normalize_inline
-// 71; cross3f_staged 100; a hand length with vector3f_scale 109; the scale into a second vector 89; the axis by value
-// 157, by const reference 18; the scalar helper fed after normalize3d 107; cross3f inside the rotation 73 to 89; sine
-// and cosine unnamed 68; the length named 123; the copy of forward after the cross 117; a const reference to the axis
-// inside the test 16; the pointer local 16 (547 B), with the dot written out 12. Result last: main's body 66; helpers
-// only with dot3f 12; the pointer local with the written dot 6 (only the 0x146488 product left), with cross_i named
-// 10, with dot3f 10, with a second pointer local for the random vector 6 (full image 6 at +0x12f with one more
-// symbol: the vector's offset loads then rank 0x18008 and the dot's k term wraps below the others), the length named
-// 115; dot and versine named without cross_i, or versine alone, 6 or 10. Diagnostics (unused locals, not kept): on
-// main's body 0 to 7 of them with 0 to 2 extra float parentheses 66, with 3 parentheses 88 (544 B); on the 18 form 1
-// to 5 give 18, 6 to 8 give 16; on the 6 form 68 or 69 match in the reduced image and exactly 3 in the full image (1,
-// 2, 4, 5, 6 stay 6), which is how the 33rd-symbol reading was found.
+// MATCH (was 66), M3 lane 12 r205's form. (1) The result pointer is the last
+// parameter (definition, six declarations, seven calls; every caller's argument
+// setup is the same for either order): the loads through it then rank as retail's
+// and the rotation's dot comes out k, j, i (0x14644b). (2) The body goes through the
+// existing helpers (cross3f, normalize3d) on a pointer to the axis, so the axis
+// members are read late, as retail multiplies each one in place. (3) The rotation
+// takes the axis by pointer with the dot, versine, projection and cross terms named,
+// which leaves the one product that copies the axis (0x146488) where retail has it.
+// Alone it cost the layout-sensitive 0x1c4590 and 0x24cf66; landed with the 0x391f0
+// and 0x58ee0 matches, which keep them matched (0 lost). The earlier score notes are
+// in git history.
 // @retail 0x146320
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle)
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result)
 {
 	vector3f random_vector;
 	vector3f axis;
+	vector3f *unit = &axis;
 
 	*result = *forward;
-
 	random_unit_vector(&random_vector, seed);
-
-	axis.i = random_vector.k * forward->j - random_vector.j * forward->k;
-	axis.j = random_vector.i * forward->k - random_vector.k * forward->i;
-	axis.k = random_vector.j * forward->i - random_vector.i * forward->j;
-	real magnitude = (real)sqrt(axis.k * axis.k + axis.j * axis.j + axis.i * axis.i);
-
-	if (!(fabs(magnitude) < 0.0001f))
+	cross3f(forward, &random_vector, unit);
+	if (normalize3d(unit) > 0.0f)
 	{
-		axis.i = axis.i * (1.0f / magnitude);
-		axis.j = axis.j * (1.0f / magnitude);
-		axis.k = axis.k * (1.0f / magnitude);
-		if (magnitude > 0.0f)
-		{
-			real angle = function_259d0(seed, __FILE__, __LINE__, min_angle, max_angle);
-			real s = (real)sin(angle);
-			real c = (real)cos(angle);
+		real angle = function_259d0(seed, __FILE__, __LINE__, min_angle, max_angle);
+		real s = (real)sin(angle);
+		real c = (real)cos(angle);
 
-			rotate_scalars_146320(result, axis.i, axis.j, axis.k, s, c);
-		}
+		rotate_vector_146320(result, unit, s, c);
 	}
 }
 

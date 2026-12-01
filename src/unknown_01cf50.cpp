@@ -4135,6 +4135,22 @@ bool g_55e6bc;
 // nested running-index form with the array: the scale ahead of the matrix selection 19; `k` declared ahead of the scale
 // 10; an inner axis pointer 16; `scale *` first 10; the last two terms grouped 16; the terms written k, i, j 10; `long i`
 // outside the loop 10.
+// M3 lane 14 r173 (h2m fast; control 17). Reading: the matched 0x15720 loads both planes ahead of the device stores
+// and keeps two unused stack parameters (every caller pushes two zeros), so one inline getter storing both planes
+// through pointers was tried as the common source: called on 0x15720's own parameters it loses them (13 there, `ret`
+// for `ret 8`, the far load sunk again, and 0x13630 26), and called on two locals here 138 (589 B: the planes are
+// loaded at the entry). Loop forms on this body: a walking column pointer (`column[-4]`, `column[0]`, `column[4]`,
+// stepped once a row) 1013 (1339 B: the loop is unrolled whole), started at the first row instead 1013; the
+// projection's rows through a pointer to rows of four (`clip[2][i]`) 21; four named axis pointers after `scale`
+// with this body's two output pointers 19; the three axes through one pointer to the existing vector type
+// (`axes[1].j`) 25. Body unchanged.
+// M3 lane 1 r187 (h2m fast; control 17): 0x15720's local pair of plane values (both planes copied into a two-real
+// local, the near one scaled at the call) 138 (589 B: the planes load at the entry); the depth scale as
+// `(real)0xffffff / g_48565c` 17; column 2's middle product written with the row factor first like the other
+// columns 17; the projection parameter defaulted in place like the output (no `matrix` local) 103 (573 B);
+// `constants` declared after the matrix selection 17 (the 17s the same code). BLOCKED on the held plane-array
+// question: the planes sit in a block of over a hundred separately declared globals (0x485600 on), so the
+// whole-block model the review asks for is out of reach of one round. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
@@ -4889,14 +4905,13 @@ void function_13f10(long bitmap_value, long front_value)
     byte *bitmap = (byte *)bitmap_value;
     if (bitmap && *(void **)(bitmap + 0x54))
     {
-        short_rect_pair rectangle_pair;
-        rectangle_pair.a = g_485a8a.a;
-        long right_limit = rectangle_pair.a.v1 + *(short *)(bitmap + 4);
-        short right = rectangle_pair.a.v3 <= right_limit ? rectangle_pair.a.v3 : right_limit;
-        long bottom_limit = rectangle_pair.a.v0 + *(short *)(bitmap + 6);
-        short bottom = rectangle_pair.a.v2 <= bottom_limit ? rectangle_pair.a.v2 : bottom_limit;
-        long width = right - rectangle_pair.a.v1;
-        long height = bottom - rectangle_pair.a.v0;
+        short_rectangle2d bounds = *(short_rectangle2d const *)&g_485a8a.a;
+        bounds.right = bounds.right > bounds.left + *(short *)(bitmap + 4) ?
+            bounds.left + *(short *)(bitmap + 4) : bounds.right;
+        bounds.bottom = bounds.bottom > bounds.top + *(short *)(bitmap + 6) ?
+            bounds.top + *(short *)(bitmap + 6) : bounds.bottom;
+        long width = bounds.right - bounds.left;
+        long height = bounds.bottom - bounds.top;
         if ((*(short *)(bitmap + 0xc) == 11 || *(short *)(bitmap + 0xc) == 10) && *(short *)(bitmap + 0x14) == 0)
         {
             D3DSurface *surface;
@@ -4915,10 +4930,7 @@ void function_13f10(long bitmap_value, long front_value)
                 {
                     long size = function_1358c0(*(short *)(bitmap + 0xc)) * width / 8;
                     for (long y = 0; y < height; ++y)
-                    {
-                        memcpy(function_135a30((s_type_7ba8e9 *)bitmap, 0, 0, (short)y), source, size);
-                        source += locked.Pitch;
-                    }
+                        memcpy(function_135a30((s_type_7ba8e9 *)bitmap, 0, 0, (short)y), source + y * locked.Pitch, size);
                 }
             }
             if (surface) D3DResource_Release(surface);
@@ -4932,8 +4944,8 @@ void function_13f10(long bitmap_value, long front_value)
     {
         D3DDevice_SetFlickerFilter(g_485acc);
         D3DDevice_SetSoftDisplayFilter((byte)g_485ad0);
-        g_46700c = (byte)g_485ad0;
         g_467008 = g_485acc;
+        g_46700c = (byte)g_485ad0;
     }
     ++g_485aa0;
 }

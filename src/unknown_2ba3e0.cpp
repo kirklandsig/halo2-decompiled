@@ -286,6 +286,17 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // dead store of round 254 adds one and turns the velocity add). Forms on round 171's form: one index variable for
 // both property loops 7; delta declared ahead of wind 7; wind declared at the top of the particle loop 7; the last
 // two together 7 (each the same code). On main: one index variable for both loops 59. Body unchanged.
+// M3 lane 5 r264 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46). Rank reading on main's
+// body (last sort): the amount ranks as symbol 193 and wind i/j/k as 195/199/203, so every row takes the wind member
+// first. Forms: the hand-written rows with the velocity through vector3f_add 47; the wind cell index as one
+// conditional expression 60; the clock product passed straight into the curve call, re-measured, 46; one named push
+// product for all three rows 46; the wind vector declared ahead of the cell index 46 (the 46s the same code). Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46): the clock pointer read once
+// at the top of the function 46; delta built by an aggregate initializer 46; the ticks named for the product, measured,
+// 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
+// cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
+// Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {

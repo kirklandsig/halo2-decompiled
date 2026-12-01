@@ -1963,6 +1963,30 @@ long function_1e4a10(long index);
 // object lookups and actor_get without real_to_long 8 (same code); real_to_long with actor_get 7; the product unstored
 // (written `multiplier * shield_damage` at the accumulator store and the stun test) with real_to_long 27, with
 // real_to_long and object_get 27, with all three 27, with object_get and actor_get 28 (first difference +0xce).
+// M3 lane 2 r169 (reduced-image screen, control 8). Back-end trace of the split pieces (the reloads after a call come
+// back in ascending piece number; the pieces take their numbers in candidate order from ten freed numbers, here handed
+// out 37, 35, 34, 31, 30, 29, 28 and then 44, 45, 46): this body hands them to the inverse, the maximum, the shield,
+// the scaled shield, two body pieces, the zero, the zero's entry piece and 1.0f. Retail's three orders need the
+// inverse, the maximum, the zero, its entry piece, 1.0f and only then the scaled shield, with the scaled shield still
+// inside the first seven numbers. Forms: the clamped vitality named (store and test) 8 (same code); with the absorbed
+// damage named 8; with the absorbed damage, the actor index (declared inside the type test) and a fresh end lookup, all
+// used twice, 8; the stun ticks through slot_handler.h's real_to_long with the named vitality 7, with the vitality and
+// the absorbed damage 7, with all four names 7 (first difference +0x13c in each: the function_d5bc0 order). Diagnostics
+// with dead probe locals (restored at once), k probes: the count alone moves the constants up through the candidate
+// list in steps: 6-7 gives 4 (the constants ahead of the body pieces only), 8-9 gives 7 (ahead of the maximum as
+// well), 10 and more 8 (first difference +0x13f); probes that are float locals holding a new literal count the same
+// as integer ones. With the named vitality the 4 holds for 6-9 extra symbols (10 gives 7), and at 8-9 of them the
+// candidate order is the one retail needs (inverse, maximum, zero, entry zero, 1.0f, a body piece, the shield, the
+// scaled shield: function_d5bc0's reloads are then retail's), but the scaled shield is the eighth piece and draws 44,
+// above the zero's 35, so the two shield/zero pairs stay (4): one freed number more, or one piece fewer ahead of it,
+// would be the match. The other two-use names (absorbed damage, actor index, fresh end lookup) only count as symbols:
+// every subset with the vitality gives 4 at 7-9 extra symbols and 7 at 10. With real_to_long the three high numbers
+// are handed out first (46, 45, 44, then the low ones), the 4 holds from 7 probes (5 with the vitality) up to 20 at
+// least, and the scaled shield stays ahead of the zero in every one (44 against 29, or 27 against 26). On the 4 forms
+// (vitality, 8 probes, with or without real_to_long): the shield damage declared uninitialised first, declared
+// between the object and the body damage, both damages declared uninitialised at the top in either order, 4 each
+// (same code: the declaration order does not enter the numbering); both damages declared ahead of the object lookup
+// 136 (876 B).
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -2952,6 +2976,14 @@ struct s_unit_event
 // region and permutation pointers at entry 462; on the 343 lead the permutation pointer in one expression 549 (1880 B),
 // the late object pointer declared `*const` 343 (same code); the object pointer defined just ahead of the mode block
 // 462. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Register-masked reading: retail's
+// constant 1 for the destroyed-permutation bit is an uncoloured candidate (stored into the dead region-index home and
+// reloaded for the shift), so its later uses are immediates (`push 1`, `or [eax+0x30], 1`), where ours colours a
+// constant-1 web in EDI from the 0x20000 test on; the first child walk's head is also aligned here (a jump over a
+// filler) where retail falls through. Forms: the seat event zeroed by `= {}` 420; the first walk's seat pointer and
+// reads through const 420; the seat scan's seats pointer read ahead of the count 460 (1880 B); the child walk's unit
+// definition pointer to const 420; that walk's seat as the typed element address of the seat array 420 (same code
+// each but the third). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -5950,6 +5982,25 @@ struct s_damage_object_creation
 // 79 with only ESI free and takes it, and object_index falls back to stack reloads.
 // The node-state 0xff written as `(byte)NONE` 167 (same code), with the for/break search 223; the detached mask as a
 // dword 167 (one line moves), with the for/break search 223.
+// M3 lane 7 r247 (H2M_FAST with 0xdb810/0xdbb40, both MATCH each run; control 167, aligned 41; allocator ledger re-read
+// block by block). The entry block's ten values are the six it references plus four that are live from the entry: the
+// first mask's parameter and the constants 0xffff, 0 and 1 (a constant's range starts at the common dominator of its
+// uses, which is why 1 counts there and NONE, first used after the section loop, does not). Both masks' zero-extensions
+// are hoisted into the loop's preheader as values; the second gets no register and is read again at its use, which is
+// retail's `movzx` inside the loop, but it still counts in the second test's block (bit 50 against info 48). Two
+// diagnostics give retail's section registers and the next 100 instructions with it: one more value defined in the entry
+// block (the detached mask zeroed at function scope: info 52; its store then sits in the entry block, 208 at 799 B), or
+// the second mask's zero-extension kept out of the preheader (a volatile read, removed at once: bit 46; 107 at 811 B,
+// first +0xc4, the first 123 instructions retail's). Natural forms that leave the code as it is (167): the tag index named
+// once; ten spellings of the second test (mask first, `!= 0`, `(dword)` or `(long)` of the mask or of the bit,
+// `& 0xffff` on either or both masks, a `word const` read through the parameter's address); the object or the definition
+// through file-local inline getters with an unused type or group argument. Other forms: `info && object_index != NONE`
+// 171; the section index named and zeroed ahead of the info test or at the top, the loop without an initialiser, 161 at
+// 808 B (first +0xa, aligned 108: the index takes EDI across the lookup call) or 217 when declared after the lookup; the
+// object through the existing datum getter 275 (847 B). An escaped address of the second mask (diagnostic, an extra call
+// at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
+// NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
+// node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

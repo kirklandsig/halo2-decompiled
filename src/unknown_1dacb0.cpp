@@ -1866,6 +1866,11 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // is found 1002 (2805 B); the found break with `while (weapon_type_entry)` 812 (same code); the iterator's step and
 // entry pointers set ahead of the three keys as matched 0x1dc790 does 812 (same code); that order with
 // 0x1dc790's found-flag loop 994 (2837 B). The twin 0x1dbc80 stayed 812 in each. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with the twin 0x1dbc80, 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, all MATCH but the twin;
+// control 812): the per-pass candidate dropped and the result set by `named ? named->animation_id : c_type_709360()`
+// 963, the candidate initialised by that ternary 963; the search as a while loop testing the result and then the
+// iterate call's result 812 (same code); the default path as an early `return result;` with the block unindented 828
+// (2807 B); the named-animation pointer to const 812 (same code). The twin stayed 812 in each. Body unchanged.
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -2643,6 +2648,12 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 // inline body for both twins behind thin members, the per-type sorted array picked by a member pointer 812, by its
 // byte offset 812, by a selector flag 812, with the graph taken by reference 812, and with only this function through
 // the shared body 812 (each the same code as the two written-out bodies). Body unchanged.
+// M3 lane 8 r256 (fast screen with 0x1dc790, 0x1dc8c0 and 0x2963f0, all MATCH; control 812). Retail's search loop is
+// not rotated (the found test `jne` to the exit and a `jmp` back to the iterate call) and keeps the animation id in
+// found_mode's dead argument home. Forms: the iterator filled in the matched 0x1dc790's order (graph, step, both
+// entries, then the three keys) 812 (same code); the animation id declared ahead of the loop and reset each
+// pass 947 (2837 B); the id picked by a ternary straight into the result 963; the id declared after the lookup call
+// 1011 (2837 B); the entry pointer declared at its iterate call inside the loop 812 (same code). Body unchanged.
 // @retail 0x1dbc80
 c_type_709360 s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)

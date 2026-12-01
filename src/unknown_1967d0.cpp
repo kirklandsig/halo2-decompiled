@@ -569,6 +569,17 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
 // changed test 3 and the address loop's record pointer declared inside the flag test 3 (the same code each); the two
 // header tests on the update's flags 20; a record-side counters pointer for the group loop's first two calls only 425
 // (1775 B); the pair flag tested inside the two-trip loop 426 (1903 B). Body unchanged.
+// M3 lane 14 r173 (h2m fast with 0x198540 MATCH; control 3). Reading: in the entries sum the two terms that swap are
+// the record parameter and the inner walking update pointer; one shift satisfies this sum and the first group pair
+// together, so the temporaries' numbers do wrap as the earlier rounds read them. The numbering is per function also
+// against the function the back end compiles just before this one (0x199010, the next in the file): a 37-trip
+// indexed loop added there, in 0x199060 or in 0x1984e0 leaves this body at 3 (diagnostics, removed at once). Forms: a
+// typed local copy of the update parameter used throughout 3, of the record parameter 3, both 4, the update copy
+// declared ahead of the indices 3; the entry blocks through a pointer to rows of eight named in the group loop 404
+// (1775 B), the same view written inside the call 3. Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x198540 MATCH; control 3): the body's three indices as `dword` 3 and as `int` 3; the
+// apply helper's index as `dword` 3, its count as `dword` 3, both as `int` 3 (the same code each: the index type does
+// not reach the temporaries' numbering). Body unchanged.
 // @retail 0x001988e0
 void function_1988e0(s_input_record *record, s_input_update *update)
 {
@@ -1263,6 +1274,11 @@ static inline long team_score_195ed0(long team)
 // guard 157, both 156, the score helper taking a `short` 183. The team entry written through the table at each use,
 // re-measured 105. Left: the third read's expansion (ours expands 0x1587f0's copy wherever the second read's team test
 // still expands) and the flag read ahead of the copy.
+// M3 lane 16 r208 (fast screen with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH; control 100): a `team_count >
+// 0` guard around the rank loop with the team test helper `__forceinline` (so the guard cannot outline the second
+// read's team test) 308 (1065 B: the score reads are then calls); the record pointer formed ahead of the machine-player
+// lookup 100; `rank` declared ahead of the ranking aggregate 100; the player-rank loop's record named 100 (the 100s
+// the same code); the first loop setting the teams flag ahead of the team entry's flag 107. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

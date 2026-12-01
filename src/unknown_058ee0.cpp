@@ -622,58 +622,16 @@ void session_searches_dispose(void);
 #define SESSION_OWNER ((s_session_owner *)&g_527330.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
-// score 51 (was 51): register allocation around the calls: retail passes the
-// owner (0x527334) to session_owner_initialize as an immediate and loads it into
-// edi only after the call, and passes &state_matchmaking to
-// session_searches_initialize as an immediate again; ours loads edi before the
-// first call, and copies eax (which 0x70190 leaves unchanged) into esi. Tried:
-// no owner local, the owner local first and passed to every call, a matchmaking
-// local, 0x70190 returning its state, owner->states[index] in
-// session_state_initialize, and linking network_session_client.cpp after this
-// file (all 51).
-// Round 248 (the reduced image with the four callees kept): 0x70190 returning its
-// state still gives `mov esi, eax` (51); the in-match time store moved after the
-// matchmaking call 51; a client pointer local for the five client stores and the
-// call 51; the owner local (still assigned after the first call) passed to the
-// joining, matchmaking and searches calls 51; the searches call reading the
-// matchmaking pointer back from the pre-game state 56 (a load, not forwarded).
-// A forced-ranking search (34 single decisions: priorities, picks, cuts) finds
-// no match, so the owner constant's register and the eax reuse after 0x70190 are
-// not a ranking choice on this body.
-// Roasted-Codes (#1527 comment, 2026-11-26; fast on main bfb863d1, a plain full check on 071eb14b6): a MATCH that costs
-// matched 0x54590, held (a new loss of 0x54590 needs the maintainer's word). Form: the two initializers as members of
-// their existing classes, bodies unchanged, 0x6de50 on s_session_owner and 0x70190 on c_session_state_matchmaking,
-// called as `SESSION_OWNER->session_owner_initialize(...)` and
-// `g_527330.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER)`: target 0 (455 B, 68 address fields
-// verified); 0x6de50, 0x70190 and this file's other functions still MATCH; the full check gave +0x58ee0, -0x54590,
-// nothing else. 0x54590 becomes 2 at +0xff (the image-following reload pair its notes describe), and that follows
-// 0x70190 being a member: with 0x70190 a free routine taking the state by reference, 0x54590 matches again and this
-// target is 22 (+309). 0x54590 does not move with an explicit __fastcall on that member, the owner passed by reference
-// or as the view pointer, 0x6de50's body in the caller's file, or the two member declarations' place in their classes
-// (address order, after the data). A form that keeps both is the open lead.
-// Round 171 (body only; BLOCKED-BY 0x6de50, whose member form is a contributor change, and 0x70190, whose file another
-// lane held): the first call given `&owner_object` from `s_session_owner &owner_object = *SESSION_OWNER;` 51; a
-// `c_session_state_matchmaking &` local for the matchmaking and searches calls 51; a const reference to the owner
-// local 51; the owner local declared bare and assigned after the first call 51; the owner local made before the
-// first call and passed to it cast back 51.
-// Round 251 (m3 lane 5, fast; body only, both callees' file avoid-listed this round): the owner local typed as the
-// record the joining, matchmaking and searches calls take (the state calls cast it to the view) 51; the owner local
-// made at the top with the first call given `&g_527330.state` directly 51; the owner local `const` 51; the five client
-// stores and the first call through a reference to the client 51; `return g_527330.initialized = true;` 51 (same code
-// each: both differences sit at the two callee calls, whose member forms are the open lead above).
-// M3 lane 2 r162 (fast with 0x70190 and 0x6de50, plain where named; the reduced image always reads 0x54590 as 2, so
-// that function needs the plain check). HELD (needs the owner's OK; held as a patch): 0x6de50 alone as a member of
-// s_session_owner (`SESSION_OWNER->session_owner_initialize(...)`, body unchanged), 0x70190 left a free routine taking
-// the state by pointer: 22 plain (first +0x135, only the `mov esi, eax` after 0x70190 is left), 0x6de50, 0x70190 and
-// 0x54590 MATCH in the plain check with 0x53610/0x53de0/0x55060/0x560e0. So the 0x54590 cost of the both-members match
-// comes from 0x70190's member form alone: 0x70190 alone as a member of its state (0x6de50 free) 57 plain (retail's
-// fresh `mov esi, 0x527500` after the call, but the owner constant still loaded ahead of the first call) with 0x54590
-// lost (2 at +0xff). Body-only: 0x70190 taking the state by reference 51 (same code); the searches call's and the
-// matchmaking call's state pointer spelled through SESSION_STATE and cast back 51 / 51 (same code). Body unchanged.
-// M3 lane 5 r258 (fast screen with 0x70190 and 0x6de50, both MATCH): retail's 0x70190 never writes EAX, so retail's
-// fresh `mov esi, 0x527500` after the call means this caller was built without that callee's register summary, which
-// only the member form gave so far; the matchmaking call given the pointer just stored in the pre-game state 58 (the
-// load is forwarded and the reload stays). Body unchanged; BLOCKED-BY 0x6de50 (its member form is a contributor change).
+// MATCH (was 51): 0x6de50 is a member of s_session_owner and 0x70190 a member of
+// c_session_state_matchmaking (their bodies unchanged), called as
+// SESSION_OWNER->session_owner_initialize(...) and
+// g_527330.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER):
+// the member call leaves this caller without 0x70190's register summary, so it
+// reloads the owner constant after the call as retail does. Form by Roasted-Codes
+// (#1527, 2026-11-26); lane 2 r162 traced the cost to 0x70190's member form.
+// Alone it cost matched 0x54590 (since given up) and then the layout-sensitive
+// 0x185be0 and 0x24cf66; landed with the 0x391f0 and 0x146320 matches, which
+// keep both matched (0 lost). The earlier score notes are in git history.
 // @retail 0x58ee0
 bool network_session_manager_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b)
 {
@@ -682,7 +640,7 @@ bool network_session_manager_initialize(long unknown40, long unknown44, void *un
 	g_527330.client.request_count = 0;
 	g_527330.client.mode = 1;
 	session_b->listener = (c_network_session_listener *)&g_527330.client;
-	session_owner_initialize(SESSION_OWNER, unknown40, unknown44, unknown2c, session_a, session_c, session_b, &g_527330.client);
+	SESSION_OWNER->session_owner_initialize(unknown40, unknown44, unknown2c, session_a, session_c, session_b, &g_527330.client);
 	s_session_owner_view *owner = (s_session_owner_view *)SESSION_OWNER;
 	session_state_initialize(SESSION_STATE(g_527330.state_none), owner, 0, false, false);
 	session_state_initialize(SESSION_STATE(g_527330.state_pre_game), owner, 1, true, false);
@@ -691,7 +649,7 @@ bool network_session_manager_initialize(long unknown40, long unknown44, void *un
 	session_state_initialize(SESSION_STATE(g_527330.state_in_game), owner, 3, true, false);
 	session_state_initialize(SESSION_STATE(g_527330.state_post_game), owner, 4, true, false);
 	session_state_joining_initialize(&g_527330.state_joining, SESSION_OWNER);
-	session_state_matchmaking_initialize(&g_527330.state_matchmaking, SESSION_OWNER);
+	g_527330.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER);
 	session_state_initialize(SESSION_STATE(g_527330.state_start_match), owner, 7, true, true);
 	g_527330.state_start_match.mode = 1;
 	session_state_initialize(SESSION_STATE(g_527330.state_in_match), owner, 8, true, true);
