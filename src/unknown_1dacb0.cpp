@@ -1879,6 +1879,13 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // search still matching) this function is 354 in the fast, plain and full checks, since it is then compiled knowing
 // what the search writes and leaves alone; 0x113980 matches with it. The full check then loses the layout flipper
 // 0x24cf66 (2) and 0x41640 (4), so the search's file is as on main and this function stays 812.
+// Searching a value copy of the iterator returned the id at 1036, filled it at 1032,
+// returned the record at 1036, or reported validity at 1033. Explicit expansion
+// of the id search gave 1038. All five lost 0x1cb230 and 0x1cc3f0. One step
+// writing the id tied 812 with all peers matching, or returning its record gave
+// 1011. Carrying the last record or selecting the result per step gave 972/963
+// and lost both peers. Seeking a named entry in an inner loop gave 1003.
+// Walking each type range before testing the id gave 1048.
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -2670,6 +2677,12 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 // search still matching) this function is 354 in the fast, plain and full checks, since it is then compiled knowing
 // what the search writes and leaves alone; 0x113980 matches with it. The full check then loses the layout flipper
 // 0x24cf66 (2) and 0x41640 (4), so the search's file is as on main and this function stays 812.
+// Isolating the type search on an initialized iterator returned the id at 1029,
+// filled it at 1029, returned the record at 1021, or reported validity at 1054.
+// Constructing the iterator in those searches gave 1062/1086/1062/1068.
+// All eight lost 0x1cb230. Expanding both id searches gave 989 and expanding
+// the validity search gave 1011. Seeking the next named entry in the body
+// gave 1003 and scanning each type range separately gave 1048.
 // @retail 0x1dbc80
 c_type_709360 s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
