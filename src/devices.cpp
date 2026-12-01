@@ -1900,6 +1900,18 @@ bool function_108530(long device_index, long name)
 // (same code each: the stored value is forwarded whichever name reads it). Ranking reading: the ramp-down clamp's piece
 // ranks 14 (its two clamp blocks 4 each, the minimum's block 10, two blocks between them at -2 each) and takes XMM2;
 // retail gives that piece no register and stores the zero and the minimum straight to the stack cell. Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x108600/0x108670, MATCH unless given; control 116, difflib-aligned 48, 47 with
+// stack offsets masked, 13 with registers masked too: the shape is retail's, the registers are not). Reading: the
+// position pin takes XMM5 and the duration XMM3 where retail has the reverse, because our `motion->position =
+// position` store sits after the denominator, so position stays live across the two half-time products (they take
+// XMM2/XMM3 first); retail stores target, position and start first and reuses XMM3 for the ramp-down half. Every
+// move of the inner stores changes the link-time convention, though: the initial velocity keeps XMM6 only while its
+// store comes first. Forms: the remaining-time minimum with its `remaining` line moved below the two pins 123
+// (callers lost); that with `delta` after the reset stores 120 (callers lost); the minimum alone below the pins
+// re-measured 95 (aligned 48/47/17, no better than the control: positional only); the inner stores in retail's
+// order (target, position, start, halves, the zero, the distance, the velocity, the zero) 169 (486 B: the ramp-down
+// time takes XMM6, callers 19/34); only the position store moved up beside the start 142 (509 B, callers lost);
+// only the velocity store moved to retail's place 142 (504 B, callers lost). Body unchanged.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)

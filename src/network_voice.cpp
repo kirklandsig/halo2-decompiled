@@ -3156,6 +3156,20 @@ finish:
 // 14, 13, 9, 8, then 19, 18, 17, 5) and come out in that order. One loop counter at function scope 2; the identity
 // table read and written through the platform's 12-byte user-id type with a typed table pointer 67 (585 B); the mask
 // test without its cast 2; the globals' mask field typed dword 2; the zero identity typed as that user-id record 2.
+// M3 lane 11 r187 (fast screen with 0x53610/0x53de0/0x55060/0x560e0, all MATCH each run; every form run in four
+// images: alone, and with 0x8df50, 0x7f070 or 0x193560 added; this body reads 2, MATCH, 2, 2 there and 2 in the full
+// build). Cause: the two reloads come out in ascending piece number, and pieces are handed out as the split
+// candidates are walked in ascending candidate number, so the players pointer reloads first only when its candidate
+// number is above the mask's. The named values (the two inlined lookups' results and session pointers, the loop
+// index, the identity pointer) always fill the same six candidate slots, but which value gets which slot changes
+// with the image (players 4 and mask 17 in one, mask 10 and players 17 in another, same source); the unnamed
+// candidates keep their numbers, and renaming a local or reordering declarations never moves a slot. Forms: both
+// lookups written out with this function's own locals (two block-scoped session pointers), players declared first,
+// 2 in all four images; that with the mask declared first and assigned after the players block 2 in all four; that
+// with one function-scope session pointer for both lookups 2, MATCH, 2, 2 (it follows the image again); the mask
+// initialised at its declaration ahead of the players lookup 201 (601 B); the shared players lookup written with
+// early returns (no result local) 157 in all four images, the shared mask lookup so 168 in all four. All restored:
+// no form at 2 or below is stable, and the own-locals forms are copies of the two inline lookups written out by hand.
 // @retail 0x54590
 void function_54590(void)
 {

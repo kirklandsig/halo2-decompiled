@@ -1342,6 +1342,12 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // the table's element count 355; the axes ray through the existing vector3f_scale 349 (lead, under 8), with the neighbour
 // direction scaled through it too 349, with the axes origin through vector3f_add_scaled 349; the neighbour direction
 // alone through vector3f_scale 355.
+// M3 lane 1 r188 (fast screen with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0; control 363, the matched ones
+// MATCH throughout; body unchanged): a missed query clearing the placement pointer in place of the found flag
+// (`placement = query ? &collision : NULL;`, then `if (placement)`) 416 (1773 B); the mesh arm reading the excluded
+// bound first and indexing the bounds by it 409 (1760 B); both mesh indices as longs 363; the collision record's -1
+// set just ahead of its query 363; the world arm's two position copies as one chained assignment 363 (the last three
+// the same code).
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

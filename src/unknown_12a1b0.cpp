@@ -1512,6 +1512,21 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // `iterator.index` 24. On main's step: the promotion flags' bit 10 as a one-bit field overlaying the flags word, read
 // `!field` 2, through TEST_FIELD_BIT 2, as `field ? false : true` 2, as `field == 0` 2 (same code each); the promotion
 // index as a `short` local passed straight 9 (287 B). Restored.
+// M3 lane 13 r176 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run unless noted; control 2).
+// Split pass re-read: it marks NONE, zero, 0xffff, the 0x80 constant (no piece), the first index, the count and two
+// globals and draws pieces from the free list 4, 19, 15, 14, 21, 12, 22, where 4 is the single-block AND-1 constant
+// (dropped after the first pass), 19 and 15 the two float loop-invariant loads (freed by the float pass) and the rest
+// values removed before allocation; the first index draws the fourth and the count the fifth. Forms: the curve preset
+// true and cleared by an `if` 29 (listed, re-measured); the fade's index through a `(long)(dword)` round trip 2; the
+// curve from the flags word's high byte (`& 4`) 28; the curve declared with the iterator and assigned in the loop 2;
+// the duration in a `real const` local in the guard 2; the fade's NONE as `(short)NONE` 2; the walk as a first step,
+// an `if` and a do-while on the step 116 (318 B); in 0x126df0's fade-out arm the flag bit set directly 8 (0x126df0 6),
+// an early `return` for NONE 2, the flags address in a named pointer 2, the gain in a named local 2, the end-time
+// store ahead of the start-time store 4 (0x126df0 2), the time through a double product 13 (0x126df0 9). Diagnostic
+// (reverted): a file-local identity inline around each of twelve values (the fade's four arguments, the playing
+// lookup's index, the promotion index, the set-up's first index, the guard, the three looked-up pointers and a doubled
+// identity on the fade's index) 2 each, same code, so a by-value inline copy is gone before the allocator numbers
+// anything. Body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
