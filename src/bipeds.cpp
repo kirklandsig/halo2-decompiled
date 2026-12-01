@@ -3286,6 +3286,9 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // with size first 64. Signed settling field widened once 63, direct test and
 // query 82, retained byte 82, direct with short body getter 99. The byte
 // forms put the biped index on the stack. The widened count still needs EBP.
+// The pool-base EBP save and early step widening remain. Component-gated steps 63, step-gated handle 63,
+// one input/output step variable 68, optional query component 84, optional query body 73, body-gated request
+// 92, selected body entry 136, and settled count as the outcome 97.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
