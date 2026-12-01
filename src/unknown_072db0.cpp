@@ -2546,6 +2546,12 @@ bool function_1900a5(long index);
 // pre-increment in the slot loop 633 (same code); the identity copied with memcpy 633 (same code); the delay as an
 // else-if chain 633 (same code). BLOCKED-BY 0x647d0 (the record-base users cursor needs that getter expanded; its file
 // is /Ob1) and 0x75890 (the request gate's by-value time, same reason); the slot test's cmovne needs /arch:SSE.
+// A next-free record cursor scores 608 at 2862 bytes. NOT kept: it divides the pointer difference by 24
+// before the builder, while retail increments the record count on each append and subtracts it from 80.
+// Walking users and deriving the group scores 777, walking groups and deriving the user 794, scanning
+// to the record end 660, naming both capacities 640, stopping on the fourth append 659, allocating the
+// property span with a cursor 643, and computing each property ordinal from its address 639.
+// Committing each group's count after the scan and measuring quota from the group's start both score 664.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

@@ -1064,6 +1064,11 @@ extern point2f *g_468778;
 // test 382 (1563 B); the facing arm's call reading the unit index from the actor, the local kept for the field_12
 // arm 280 (same code: the read is merged into the local). A forced-ranking search (30 priority, cut, pick and flag
 // decisions, the prop pointer's cuts included) has no single decision below 280. Body unchanged.
+// Sharing the final planar projection ties at 280. Carrying a selected direction pointer scores 354,
+// also selecting the near arm by pointer 370, and admitting requests through the nullable direction 354.
+// All three give a 0x4c frame. Publishing the selected mode at the join scores 375, or 373 with eligibility
+// tested on that mode. Using the request for angle-test scratch scores 335 and vector3f_assign for both
+// predictions 343. The prop still spills at the index test where retail clears EBX.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
