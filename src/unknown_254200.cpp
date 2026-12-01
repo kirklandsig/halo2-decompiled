@@ -459,6 +459,19 @@ void function_254200(void)
 // const` 4; the colour helper taking the colour by `color3f const &` 4; the bitmap lookup helper declared plain
 // `inline` 4 (the three the same code); the colour helper declared plain `inline` 339 (985 B: it stays a call); the
 // point copy direct-initialised 4 (same code). All restored.
+// M3 lane 15 r165 (h2m fast with 0x254200 MATCH and 0x2548f0 2 each run; control 4): the point's x read into a named
+// real with y still read from the copy 4; y read into a named real with x from the copy 4 (both the same code); the
+// top edge named at the first vertex for vertices 1 and 2 only 151; the bottom edge named at the third vertex for
+// vertices 3 and 4 only 150 (1132 B); the right edge named at the second vertex for vertices 2 and 3 only 118 (1101 B).
+// Reading from 0x2548f0's ids this round: the reload order follows the candidate ids of the values' parents, which
+// come from a reuse list, so a form has to change those ids without changing the code. All restored.
+// M3 lane 2 r171 (fast screen with 0x254200 MATCH and 0x2548f0 2 each run; control 4): a named `real const priority`
+// zero for the two readiness calls and the texture fetch 4; the two interface tag references as named enumerators 4; the
+// far depth as one named const declared after the colour call 4 (all three the same code); the chosen bitmap as a
+// default with an `if (arg_4 != false)` override 13 (the listed default-then-override code); the texture fetch named and
+// stored after the two dimension stores 51 (1110 B). Diagnostic (reverted): 1, 2, 3, 4 and 6 calls of the existing empty
+// function 0x175f40 ahead of the primitive start 4 each (same code: a consumer that emits no code has no weight in the
+// numbering). BLOCKED-BY 0x14390 for the expansion lead (its file was another lane's this round).
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
@@ -1057,6 +1070,21 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // B). Diagnostics (restored at once): the texture-stage wrapper replaced by a macro binding only the type by
 // reference (two symbols fewer per call, same code) at all 23 calls 2, at the first 8 calls 2, at the first 4 calls
 // 18 (first difference +0x83): fewer symbols do not reverse the pair either.
+// M3 lane 15 r165 (reduced-image screen with 0x254490 4 and 0x254200 MATCH; control 2). Cause narrowed: the two reloads
+// follow the order of their parents' candidate ids, not the pieces' (here the constant is candidate 73 and the lower
+// coordinate 75, pieces 78 and 79; with two memory-to-memory real copies ahead of the colour fetch, a diagnostic, the
+// coordinate is 74 and the constant 77 with the same pieces 78 and 79, and the order is retail's; one or three real
+// stores of the scale, or two integer stores, give pieces 79 and 80 and our order). The temporaries' ids come from a
+// reuse list, so retail's order needs the constant's id above the coordinate's. Same code and every id unchanged: the
+// y offsets through a height copy, the alpha in a named real, the alpha in a named long, the colour through a const
+// reference, the centre through a point pointer. Forms: the first quad's texture coordinates in two walking reals
+// with `u = v` copies 394 (2283 B), reassigned from the expressions 417 (2296 B); the scale halved in place ahead of
+// the colour call 386 (2272 B), at the success block's top 501 (2268 B); the last quad's centre through one coordinate
+// pointer indexed 18 (pair unchanged). All restored.
+// M3 lane 2 r171 (fast screen with 0x254200 MATCH and 0x254490 4 each run; control 2): a named `real const priority`
+// zero for the two readiness calls and the two 0x14390 calls 2; the two interface tag references as named enumerators 2;
+// the view index passed to 0x14bc0 without its cast 2; the alpha as a named `long` ahead of its byte 2 (all four the
+// same code); the else arm's implied flag test dropped (plain `else`) 22 (first +0x83: retail tests the flag again).
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {

@@ -1987,6 +1987,13 @@ long function_1e4a10(long index);
 // between the object and the body damage, both damages declared uninitialised at the top in either order, 4 each
 // (same code: the declaration order does not enter the numbering); both damages declared ahead of the object lookup
 // 136 (876 B).
+// M3 lane 8 r257 (reduced-image screen, control 8; the split is as the rounds above read it: inverse, maximum, shield,
+// scaled shield and the body's two pieces take 37, 35, 34, 31, 30, 29, the zero 28 and then the fresh 44, 1.0f 45,
+// 0.0001f 46). Forms: the side-effect test that the body writes twice (`side_effect == 3 && in_unknown_radius`) as a
+// file-local two-site inline predicate taking (definition, data) 8, as a forceinline 8, taking (data, definition) 8, at
+// the stun test only 8, at the vitality test only 8 (all the same code: the inlined parameters do not move the float
+// values' numbers); the predicate with the stun ticks through real_to_long 7, with the named clamped vitality 8, with
+// both 7; real_to_long with the named vitality 7 (re-measured, as listed). All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)

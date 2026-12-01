@@ -1155,6 +1155,18 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // 322 (1091 B). On the swap callee as (collection, player, update, other) (re-measured 32: the swap call retail's row for
 // row; left the occupied key sum, which then lands in ECX, and through it the last record's reads): the occupied key from
 // `&collection->players[i]` 32 (same code); an occupant pointer named ahead of the occupied update 40. All restored.
+// M3 lane 11 r187 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Rank view of the last
+// reassociation pass, read for each form: the occupied key's terms sort [start inverse 0x1df40, configuration cursor
+// 0x1d840, collection 0x10180, 4]; a named local, a reference-bound local and a local of an inlined accessor all rank
+// by their small symbol numbers (0x10180, 0x102c0, 0x10360), a load ranks 0x14008, and only operation nodes
+// (0x102xxxx) rank above the two strength-reduction temporaries, so retail's collection-first sum needs the base to
+// reach that sort as an unflattened operation node (a `watcher + 0x88` sum shared by several uses), not as a
+// variable of any kind. Forms: the slot search and the swap given `&watcher->players` with the key and the updates
+// still through `collection` 28; a reference bound to the watcher's players for the key with `collection` taken
+// from its address 28; `collection` from a forceinline accessor at every use (diagnostic, a one-caller helper) 28;
+// a collection pointer named inside the occupied block for the key and its update 28 (re-measured; all four the same
+// key sum); diagnostic, the loop-top player as a function-scope pointer stepped in the loop header 299 (1095 B: the
+// key then gets a stepped term of its own). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

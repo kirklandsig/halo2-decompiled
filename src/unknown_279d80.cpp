@@ -2322,6 +2322,12 @@ void function_27dd10(void)
 // the component 2 (0x288570 3, 0x289580 78); the three counter resets as one chained assignment 2 (0x285750 2,
 // 0x288570 120, 0x289580 2, 0x28aaa0 2); the empty group's step as `arg_5 = arg_5 + 8` 2; the root-scale guard as
 // `!local_0 && !arg_3` 2; the output pointer as `&table[local_4]` 2 (round 60's form re-measured). All restored.
+// M3 lane 13 r176 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): function_288573's blend-1 arm as a `switch` on the component 2; that arm with the rotation case last
+// (`if (arg_1 != 0) ... else`) 2; function_288571's clamp as two nested ifs 2, its two tests in the other order 2; the
+// wrapper's index and bit-flags locals initialised 2; function_288573 taking the node index as its first parameter 2
+// (all six the same code everywhere); the wrapper passing the inheritance through a named const reference 2 (0x281b60
+// 62); re-measured the blend-1 arm's decode target in a named source pointer 307 (1731 B). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2697,6 +2703,18 @@ void function_2818e0(void)
 // index named once ahead of the interpolation test and passed to both calls 2 (same code, every walk user matched);
 // pass 0 given the settings' node count directly with the count local made after it 273 (1681 B; 0x288570 374). All
 // restored.
+// M3 lane 1 r188 (fast screen with 0x27dff0 and the six matched walk users; control 2). Allocator reading: besides the
+// locals, the candidate list holds the three pass counters and three settings fields (inheritance, destination count,
+// destination mask) as memory candidates, the constants 0, 1, 8, 31, the sign bit and the two decode-target addresses,
+// and the saved frame fractions as float candidates whose numbers the integer pieces reuse; after nine re-splits the
+// count ends as piece 25 and pass 0's flags as piece 53 (pass 1's flags 14), and the two reloads go out in piece order.
+// Diagnostics, each restored at once, none moves the pair: the counters' addresses taken in a data initialiser (all
+// three, or each alone) 2, taken in code (all three, the rotation counter, the other two) 2 (same code and the same
+// piece numbers: they stay candidates); the output cursor global's address taken 2 (0x289580 216, 0x2898b0 448,
+// 0x28aaa0 279); the group end, memory-only in all three passes, as a one-element array 2, in a one-member record 2
+// (same code), as a two-element array 52 (the frame moves, the pair is still count first), `volatile` 366; the saved
+// frame fraction as a one-element array 2, `volatile` 21 (0x285750 21). A forced-ranking search (24 builds) again finds
+// only the two scheduler decisions of rounds 235 and 255.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1055,7 +1055,7 @@ void __stdcall function_bbfc0(real a, real b, real c, real d, real e)
     state->unknown6c = NONE;
 }
 
-void function_1c4b00(long object_index, void *linear, void *angular, long force);
+void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disabled);
 // @retail 0xb77d0
 void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
@@ -1675,6 +1675,9 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // lookups indexed by `+parent_index` 20; the node named in a `char` local inside the arm ahead of the matrix 20 (same
 // code each); the flag read first with its default moved into an else arm 298 (1404 B); re-measured: the parent object
 // named for the matrix only 44 (1390 B), the index and node through the object view's typed fields 20.
+// M3 lane 1 r188: in the no-model arm, both lookups indexed by a second read of the parent field taken as a wider
+// `(long)*(__int64 *)(object + 0x14)` and truncated back MATCH (the tested read stays plain); held: a width-changing
+// re-read that only keeps the compiler from merging the two reads is a steering form, not kept.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {

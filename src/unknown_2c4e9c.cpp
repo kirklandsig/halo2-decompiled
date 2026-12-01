@@ -3490,6 +3490,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // function scope ahead of the id with `if (map_id == NONE) return;` and the walk unnested, `return` at the hit 30;
 // re-measured the found flag in the loop condition 40 (90 B); the entry read from the list's pool by the iterator's
 // absolute index 53 (100 B; 0x2c9a58 8). All restored.
+// M3 lane 11 r187 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id assigned inside
+// the guard, `if ((map_id = field) != NONE)`, 30; no id local, the guard on the field and the loop compare reading
+// the field through a named definition pointer 30; a saved id for the guard with the walk's id set in a `for`
+// loop's first clause 30; a `const` pointer to the current preferences block for the guard and the loop compare 30;
+// the id from a file-scope inline accessor called at the guard and in the loop compare (no local) 30; the hit kept
+// in a found flag with the selection after the loop 30 (all the same direct EBX load). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
