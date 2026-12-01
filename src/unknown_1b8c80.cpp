@@ -1085,6 +1085,11 @@ extern "C" void _ReadWriteBarrier(void);
 // dropped); the state picked by a ternary on the busy test and tested as a pointer 62 (218 B); the busy test joined to
 // the flags test with the other two arms under a second busy test 41 (209 B: the 0x26c value loads into ECX and the
 // data base moves to ESI). Body unchanged.
+// M3 lane 3 r330 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6): the arms as a `do { if (busy)
+// break; ...; break; } while (false)` with the barrier 14 (209 B), without it 46 (212 B); with the barrier, the state
+// through an integer round trip of the slot 6 and a const reference to the state declared after the barrier 6 (same
+// code); the flags arm's point copied ahead of its 0x420/0x41c stores 40 (207 B); no barrier, actor first, the busy
+// field in a named long and the slot joined to the busy test 50 (212 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

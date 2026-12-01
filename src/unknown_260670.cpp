@@ -460,6 +460,20 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 0x262a30 (its /Ob1 file keeps it a call where retail expands it; the extra frame cell is its result).
 // M3 lane 4 r276: 422 -> 421 from the sort call alone: the sort is now a member of the sorter object of
 // include/array_sort.h, which takes no frame word (frame 0x8a4 from 0x8a8, retail 0x8a0).
+// M3 lane 14 r175 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0 and 0x30bf0, all MATCH each run;
+// control 421 at 3097 B, aligned 279, stack-masked aligned 156). Reading of retail's per-site expansion: it calls the
+// vector normalise 0x30bf0 in the first direction loop (the else-if arm) and expands it in the second, expands 0x2600a0
+// for the NULL-position pass and calls it in the sorted loop, expands 0x262a30 and 0x271300 (two NULL arguments) in the
+// tail and leaves 0x13e2d0 a call; this build is one step more eager at every site it can expand. Tried: the first
+// evaluator pass as the 0x2600a0 call re-measured on the member-sort base 605 (3057 B, masked 156); diagnostic, 0x2600a0's
+// definition moved into this file (same flags) with that call 605, with the hand-written pass 421 (same code both: the
+// sites' expansion does not depend on the evaluator sharing a file with this function); the second direction loop
+// through the existing 0x30bf0 860 (2985 B: it stays a call under its no-inline declaration), without the loop's flag
+// test 842 (3001 B), without the count-0 block 895, with the count-0 block reduced to its return 909 (still a call each
+// time); diagnostic, 0x30bf0 without its no-inline declaration 884 at 3154 B, with the second loop calling it 887 at
+// 3154 B (both direction loops then expand it, where retail expands only the second); the second loop through the
+// header's normalize3d 628 (masked 159). The second loop's block needs 0x30bf0's own text expanded there, which its
+// no-inline declaration rules out: BLOCKED-BY 0x30bf0 for that block, with 0x262a30's expansion still the length gap.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
