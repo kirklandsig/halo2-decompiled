@@ -288,26 +288,16 @@ vector2f *function_11df30(
 	return angles;
 }
 
-// score 37 (was 77): vector_products.h helpers (length_sq3f, vector3d_from_points3d, dot3f, vector3f_add_scaled) and inline ternary clamp match lines 1-46; left: two-return tail schedule and else subtraction order. Single-exit `real result;` matches byte-for-byte (0, 290/290 B; also improves 0x260670) but triggers LTCG auto-inlining in matched 0x1a8fa0 (435), so held as a patch; in-place v 48 (inlines 0x1a8fa0); kji/jki return sums 39; parenthesized xyz return 41; if/else clamp with helpers 78.
-// M3 lane 12 r195: this helper form is applied together with 0x11e800's; each alone moved 0x24cf66 (a link-time
-// layout flip) in an earlier full build, both together keep it matched (this round's full check). The single-exit
-// match stays out of line at 0x1a8fa0 when that caller tests a flag in place of its goto (0x1a8fa0 then 2: its
-// `distance += actor->unknown36c` takes the parameter first, the field load ranking below it; flag spellings,
-// stores in the inner test, named range, the direction or the dot through the vector helpers 2-6, statement orders
-// in the block 4-39); the existing 0x1f8640 flag reader in 0x1a8fa0 493 (still inlined). Same-shape bodies: if/else
-// clamp single-exit 70 (296 B), main's old body single-exit 69 (296 B), a named length squared 95 (265 B, inlined).
-// M3 lane 7 r235 (fast, with 0x1a8fa0): every 290-byte form is expanded at 0x1a8fa0's first site and every 296-byte
-// form is not, whatever the spelling, so the decision follows the callee's compiled size: the single-exit form 0
-// (0x1a8fa0 428), with a named clamp fraction 0 (428), with the else arm's vector named like the first arm's 0
-// (428), with `0.0f -` for the negation 0 (428); the inverted test with the else arm first 83 (269 B, 430); the
-// two-return form with the clamp and result named 37 (0x1a8fa0 MATCH). BLOCKED-BY 0x1a8fa0 (its flag form, listed
-// above, is the lead; its file was another lane's this round).
+// Matched with one exit (the two-return form is 37). Its callers then expand it in other places: 0x1a8fa0 keeps its
+// calls with a flag in place of its goto.
 // @retail 0x11e000
 real function_11e000(
 	point3f const *b,
 	point3f const *a,
 	vector3f const *d)
 {
+	real result;
+
 	if (length_sq3f(d) > 0.0001f)
 	{
 		vector3f v;
@@ -315,14 +305,15 @@ real function_11e000(
 		real t = dot3f(&v, d) / length_sq3f(d);
 		vector3f diff;
 		vector3f_add_scaled(&v, d, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &diff);
-		return length_sq3f(&diff);
+		result = length_sq3f(&diff);
 	}
 	else
 	{
 		vector3f u;
 		vector3d_from_points3d(b, a, &u);
-		return length_sq3f(&u);
+		result = length_sq3f(&u);
 	}
+	return result;
 }
 
 PRIVATE inline real function_11e5e1(vector3f const *arg_0, vector3f const *arg_1)

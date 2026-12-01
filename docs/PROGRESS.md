@@ -2,6 +2,96 @@
 
 The newest entry comes first.
 
+## 2026-12-01: 11041 functions match
+
+```
+matched 11041 of 11326 game functions (2346140 of 2786206 bytes, 84.21%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 409 (#1650): `0xce6b0` match.
+
+## 2026-12-01: 11040 functions match
+
+```
+matched 11040 of 11326 game functions (2345517 of 2786206 bytes, 84.18%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 408 (#1649): `0x1988e0` match.
+
+## 2026-12-01: 11039 functions match
+
+```
+matched 11039 of 11326 game functions (2343678 of 2786206 bytes, 84.12%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 407 (#1648): `0x1b2c0` and `0x41640` match.
+
+## 2026-12-01: 11037 functions match
+
+```
+matched 11037 of 11326 game functions (2342148 of 2786206 bytes, 84.06%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 406 (#1647): `0x1a8a10` match.
+
+## 2026-11-30: 11036 functions match
+
+```
+matched 11036 of 11326 game functions (2341616 of 2786206 bytes, 84.04%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1646: `0x118700` match.
+
+## 2026-11-30: 11035 functions match
+
+```
+matched 11035 of 11326 game functions (2340582 of 2786206 bytes, 84.01%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1643: `0x1c0b80` match.
+
+## 2026-11-30: 11034 functions match
+
+```
+matched 11034 of 11326 game functions (2339313 of 2786206 bytes, 83.96%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1608: closer scores and notes, no new match.
+
+## 2026-11-30: 11034 functions match
+
+```
+matched 11034 of 11326 game functions (2339313 of 2786206 bytes, 83.96%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #1642, #1644, #1645: `0xe3910`, `0x11e000` and `0x1faa20` match.
+
+## 2026-11-30: 11031 functions match
+
+```
+matched 11031 of 11326 game functions (2336975 of 2786206 bytes, 83.88%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 404 (#1641): `0xe5d50` match.
+
 ## 2026-11-30: 11031 functions match
 
 ```

@@ -1218,6 +1218,11 @@ struct s_collision_result_buffer_1697c0
 // test as `<= 0.f` 219 (not closer: comiss/jb for retail's equality test, the prologue reorders, first difference
 // +0x6); the fallback copying the best direction out and normalising the output in place, re-measured, 344 (1396 B,
 // 0x297660 4). Body unchanged.
+// M3 lane 16 r208 (fast screen with 0x297d30 (23) and 0x297660 (MATCH); control 239): both draws passing the file and
+// line (as other callers of the random range do) 239 (same code); the hit fraction read as a typed member of the shared
+// collision result (a header field at +4) 295 (1439 B, first +0x2); `result` declared last, after the pitch axis 266;
+// the header normalize3d at the success and fallback normalizations only 239 (same code); the rotation wrapper passing
+// the float overloads of sine and cosine 242 (0x297d30 145). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2549,6 +2554,22 @@ struct s_actor_looking_structure_view
 // function's top 23 and the trace record there 23 (same code each). Diagnostics: K unused initialised longs at the
 // top, ahead of the candidate array or at the loop-body top give 33 for K = 1 and 23 for K = 2 to 8 at all three
 // places, so these ranks do not follow the source symbol count. Restored.
+// M3 lane 15 r165 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Rank reading on
+// lane 3 r277's merged helper (rebuilt 6, 0x296e60 282): in the last sort every candidate member ranks level with the
+// axis j, so the three products that pair them keep the order the first sort left; in the first sort the members
+// reached through the helper's two pointer parameters rank by the parameter's number plus twice the member offset,
+// which puts the axis j above the vector's k, and retail's `v.k * axis.j` needs the vector's k above the axis j while
+// the axis j stays above the vector's j: two pointers numbered apart cannot give both. Forms on that lead: cross i's
+// second product written axis j first 6, cross k's first product written so as well 6 (same code each: the written
+// order does not reach these ties); the helper's parameters axis first 17 (the ties flip, and the vector's j then
+// leads the dot's j product); cross i's k read through a pointer to the member 145 (928 B, diagnostic). Restored.
+// M3 lane 2 r171 (fast screen with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the clamp through
+// a two-argument maximum macro with each argument parenthesised, floor first, on the named score 23 (same code), the
+// named score first 25; the three-product sum itself as the macro's second argument (written once, expanded twice) 39
+// (first +0x55), as its first argument 41; `dot3f(&directions[i], &forward)` as the macro's argument 142 (928 B),
+// forward first 142 (928 B). Reading of retail's nine rotation products: the candidate's k leads the axis j, the axis j
+// leads the candidate's i and j, and every candidate member leads the axis i and k, so no single rank shared by the three
+// candidate members gives them.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -1358,6 +1358,19 @@ real function_30bf0(vector3f *v);
 // B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
 // F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
 // discriminant base), delta.j's register and the time clamp's memory form.
+// M3 lane 12 r207 (fast screen with 0xfa580, 0xfa170 and the six matched callers, all MATCH; on last round's 194
+// lead, difflib-aligned rows 143, 73 with stack offsets masked, 22 with registers masked too). Reading: this build
+// turns `-1.0f / x * root` into `root / x * -1.0f` (x87 `fld root; fdiv; fmul -1`) where retail keeps `fld -1.0;
+// fdiv; fmul root`, and retail forms the discriminant base in the distance square's register (the square stored,
+// then multiplied by a and 4 in place) where ours copies a. Forms on the lead: the scale parameter named for the
+// gravity and scaled in place 194 (same code); `root * (-1.0f / (2.0f * a))` 194 (retail's x87 order; aligned
+// 142/71/20); that with the time clamp as `t = product; if (0.001f > t) t = 0.001f; else if (t > optimal_time) t =
+// optimal_time;` 249 (975 B: both bound stores tail-merge, since optimal time has no register of its own where retail
+// keeps it in XMM0 from the forced test on); that with `a` declared ahead of the distance square 231 (994 B; the
+// entry through the root is then retail's with registers masked, but the discriminant base holds XMM0 across the
+// arms, where retail gives it no register and its own frame cell: the cause of the 0x2c frame); the discriminant
+// base written out at both uses 231 (same code). A forced decision leaving the discriminant base uncoloured gives
+// retail's 0x30 frame (270: the other XMM choices shift). Body unchanged.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -2890,6 +2903,16 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // centre declared bare in the outer block and assigned 2; the centre and the child both typed vector3f with no casts 2;
 // the child position declared beside the centre ahead of the loop 2; the parent index and prior position through the
 // projectile's typed fields 2; the definition's +0xe4/+0xe6 words as typed fields 2 (0xf8eb0 1017 throughout).
+// M3 lane 7 r248 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters re-measured on today's main: 12 here,
+// 0x1ca690 MATCH, 0xf8eb0 1017 at 4683 B; with the three store orders 4; with the centre scaled through vector3f_scale and
+// the add's inputs as (child, centre) 2, the y add alone left). Rank reading on that 2 form: the six operand temporaries
+// carry the same numbers in both sort passes, made in the order child x 0x14560, centre x 0x14580, three others, centre y
+// 0x14600, child y 0x14620, two others, centre z 0x14680, child z 0x146a0; the higher number is the loaded operand, so x
+// (centre) and z (child) are retail's and y needs the child's temporary made first, as x's is: retail treats x and y alike
+// and z apart, this build x apart and y and z alike. Forms on the 2 base, the add written out in place of the helper call
+// (not kept; each moves the frame, first +0x37): `centre = child + centre` per member 188; `+=` per member 188; `+=` for x
+// and y with z as `child + centre` 188; `child + centre` for x and y with z as `centre + child` 186; `centre + child` per
+// member 190. Still BLOCKED-BY 0x1ca690 (its held 16-bit parameters, which cost 0xf8eb0 four positional rows).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -3153,7 +3176,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 void __stdcall function_1ca9f0(long object_index, long unknown);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
 bool function_b9d20(long object_index);

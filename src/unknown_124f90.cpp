@@ -4306,6 +4306,16 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // code: the hoist returns); the playback pointer named at the loop top through `sounds` for the start test 162 (561
 // B); the loop top through the macro with the named next index 8; the start test and pointer through `sounds` without
 // the named next index 29. Body unchanged.
+// M3 lane 13 r176 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8; ND = no
+// default label, re-measured 78; the 25 and 29 forms re-measured 25 / 29). Ranks on ND re-read: the voice 60 (voice
+// block +48 among six candidates, owner-store block +20, -8) over the sound index 59; the index is live and unreferenced
+// in the preheader (seven hoisted candidates) and in the landing blocks that reload the pool and the sound-system
+// global ahead of the latch. On the 25 form the pool is a user value ranked 78 and takes ESI ahead of the latch's
+// temporaries, where retail's is the cheap global candidate coloured last. Forms: ND with the voice test inverted
+// (`voice_index == NONE` arm with the stop first) 108, with the unreachable default kept 94; ND as a while loop with
+// the advance at its end and `case 1` jumping to a label ahead of it 78, with `default: break;` 78; ND with an empty
+// statement ahead of case 1's `continue` 78; ND with `default: break;` written first 78 (the four the ND code). Body
+// unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

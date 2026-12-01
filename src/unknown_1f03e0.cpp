@@ -1800,6 +1800,27 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 198): the output's gravity bit as one masked store 340 (3037 B); the history tick test as `previous + 1 == now` 209;
 // gravity cleared as one conjunction 467 (3066 B); the ground push test as `expiry <= now` 427; the history block's
 // settings bit as a mask test 405. Body unchanged.
+// M3 lane 3 r329 (H2M_FAST with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198). Rank
+// reading of the first cross (the second reassociation pass's operand sort): its j and k reads rank by a level that
+// moves with the float values created ahead of them, its i reads by the helper's pointer-parameter symbol number mod 8
+// (every caller local shifts those). Ours: up 6, 2, 0 and facing 5, 2, 4; retail's six orders need the j/k levels one
+// float value further on. Forms: the speed named at the top of the first arm (`real speed = state->speed;`, as the
+// direct arm has it) and passed to the input scale 197 (all six cross products and the arm's last add-scaled product
+// as retail; the speed load is then scheduled one product pair early, a scheduler tie at equal priority broken by code
+// order; a one-use local, match-only); the same as `real const` 197; with the scale reading `&state->input` 488 (3056
+// B); the speed named after the cross 198 (the j/k levels unchanged); `scaled` declared ahead of `left` 198 (same
+// code); the scale ahead of the cross re-measured 216. On lane 13 r174's held lead (re-measured 67, 3048 B): plus the
+// named first-arm speed 56; plus the input pointer declared after the flags 54 (the entry block as retail); plus the
+// direct arm's speed named as on main 52. Singles on the 54 form: main's explicit input length 62, damping declared
+// ahead of direct 58, the general arm's length unnamed 275, the low-normal arm through a `normal` pointer 256, a
+// two-use history time local 83, the history maximum through shape_dot 247, the flags without `!= 0` 72 (3047 B), the
+// general output through vector3f_assign 569, the high-normal rows from state->facing 271, the first arm's output
+// named once 401, a named gravity drop 83. Diagnostic (not source): one to seven alias locals added at the end shift
+// every helper's pointer symbols: 56, 46, 269, 260, 476, 250, 256 on the 52 form; without the named first-arm speed no
+// shift fixes the first arm (best 74). Left on the 52 form: the first arm's speed load one slot early, the x87 input
+// length order, one flying-cross product, the history block's faddp/fsqrt order, the low-normal rows, both speed
+// bands' products (the sort ranks (k - s58) over (s4c - 1) and (s50 - 1) over (k - s60); retail needs the reverse in
+// both) and one byte. Main's body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
