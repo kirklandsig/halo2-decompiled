@@ -3212,69 +3212,62 @@ void function_202be0(long arg_0, long arg_1)
 struct s_1fb7e0_data;
 bool __stdcall function_20ba60(short arg_0, long arg_1, long arg_2, long arg_3, short arg_4, s_1fb7e0_data const *arg_5);
 
-// score 107 (was 126): registers differ: retail keeps the record and its index in EBP/EDI and the
-// inherited and new choices in EBX/ESI, reads the 0x1c choice zero-extended into EAX (xor eax,eax;
-// mov ax), and keeps the next script index in BX on that path where ours stores it. Retail sets the
-// choice passed down back to NONE on every path that finds none, which the `local_11` branch
-// reproduces. Tried: the branch as a force-inlined helper (136), a choice variable with no gotos
-// (116-153), the index as a word local (122).
+/* arm 1 is 0x202e30 inlined (src/unknown_202e30.cpp stays /Ob1 so arm 2 and 0x203120 call it) */
 // @retail 0x202a00
 void __stdcall function_202a00(long arg_0, long arg_1)
 {
-    long *local_0 = &arg_0;
-    long const *local_1 = &arg_1;
-    while (*local_0 != NONE)
+    while (arg_0 != NONE)
     {
         long local_2 = NONE;
-        long local_3 = *local_0 & 0xffff;
-        byte *local_4 = g_51e9dc->data + local_3 * 0x38;
-        if (*local_1 != NONE && (!local_4[0x16] ||
+        byte *local_4 = (byte *)squad_group_get(arg_0);
+        if (arg_1 != NONE && (!local_4[0x16] ||
             *(short *)(local_4 + 0x14) == NONE ||
             !((*(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(local_4 + 0x14) * 0x7c)[0x24] & 1)))
         {
-            *(short *)(local_4 + 0x14) = (short)*local_1;
-            local_4[0x16] = false;
-            *(long *)(local_4 + 0x18) = g_510c54->game_time;
-            *(short *)(local_4 + 0x1c) = NONE;
-            *(short *)(local_4 + 0x1e) = NONE;
-            if ((short)*local_1 != NONE)
-                function_291740((short)*local_1, local_3 | 0x40000000);
-            local_2 = *local_1;
+            byte *group = (byte *)squad_group_get(arg_0);
+            *(short *)(group + 0x14) = (short)arg_1;
+            group[0x16] = false;
+            *(long *)(group + 0x18) = g_510c54->game_time;
+            *(short *)(group + 0x1c) = NONE;
+            *(short *)(group + 0x1e) = NONE;
+            if ((short)arg_1 != NONE)
+                function_291740((short)arg_1, (arg_0 & 0xffff) | 0x40000000);
+            local_2 = arg_1;
         }
         else if (local_4[0x16] && *(short *)(local_4 + 0x14) != NONE)
         {
             short local_5 = NONE;
             short local_6;
-            short local_7 = *(short *)(local_4 + 0x1c);
-            if (local_7 != NONE)
+            word pending = *(word *)(local_4 + 0x1c);
+            word local_7 = (word)NONE;
+            if (pending != (word)NONE)
             {
-                if (*(short *)(local_4 + 0x1e) > 0)
-                    goto local_11;
-                local_5 = *(short *)(local_4 + 0x20);
-            }
-            else
-            {
-                local_7 = function_290cd0(*(short *)(local_4 + 0x14), NONE, *local_0, &local_6, &local_5);
-                if (local_7 == NONE)
-                    goto local_11;
-                if (local_6 > 0)
+                if (*(short *)(local_4 + 0x1e) <= 0)
                 {
-                    *(short *)(local_4 + 0x1e) = local_6;
-                    *(short *)(local_4 + 0x1c) = local_7;
-                    *(short *)(local_4 + 0x20) = local_5;
-                    goto local_11;
+                    local_7 = pending;
+                    local_5 = *(short *)(local_4 + 0x20);
                 }
             }
-            if (local_7 != NONE)
+            else
             {
-                local_2 = local_7;
-                function_202e30(local_7, *local_0, true);
+                local_7 = function_290cd0(*(short *)(local_4 + 0x14), NONE, arg_0, &local_6, &local_5);
+                if (local_7 != (word)NONE && local_6 > 0)
+                {
+                    *(short *)(local_4 + 0x1e) = local_6;
+                    *(word *)(local_4 + 0x1c) = local_7;
+                    *(short *)(local_4 + 0x20) = local_5;
+                    local_7 = (word)NONE;
+                }
+            }
+            if (local_7 != (word)NONE)
+            {
+                local_2 = (short)local_7;
+                function_202e30((short)local_2, arg_0, true);
                 if (local_5 != NONE)
-                    function_20ba60(local_5, NONE, NONE, local_3 | 0x40000000, NONE, NULL);
+                    function_20ba60(local_5, NONE, NONE, (arg_0 & 0xffff) | 0x40000000, NONE, NULL);
             }
             else
             {
-local_11:
                 local_2 = NONE;
             }
         }
@@ -3286,7 +3279,7 @@ local_11:
             function_202be0(local_2, local_8);
             local_8 = *(short *)(local_9 + 0x74);
         }
-        *local_0 = *(long *)(local_4 + 0xc);
+        arg_0 = *(long *)(local_4 + 0xc);
     }
 }
 

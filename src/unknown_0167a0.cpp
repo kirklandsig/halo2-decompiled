@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "reset_storage.h"
+#include "timed_effect.h"
 #include "unknown_11c920.h"
 #include "globals.h"
 #include <xmmintrin.h>
@@ -327,9 +328,9 @@ void function_2f6b0(s_2f6b0_point const *position, s_2f6b0_point const *grid,
 		inner->v2 -= 4;
 }
 
-__declspec(noinline) void function_016a30(real scale, short y, short x);
+__declspec(noinline) void function_016a30(real scale, long y, long x);
 // @retail 0x16a30
-void function_016a30(real scale, short y, short x)
+void function_016a30(real scale, long y, long x)
 {
 	g_485a8a.a.v1 = 0;
 	g_485a8a.a.v0 = 0;
@@ -352,7 +353,6 @@ byte function_016a90()
 	return g_485ac2;
 }
 
-long g_485898;
 
 // @retail 0x16ac0
 bool function_016ac0()
@@ -437,7 +437,6 @@ struct s_1b230_function
 	byte *data;
 };
 
-extern double g_4858a0;
 real function_13b390(void const *function, real input, real range);
 
 // @retail 0x1b230
@@ -868,70 +867,19 @@ void function_176a0(byte *state, s_packed_shader_range const *range)
     }
 }
 
-// score 2 (was 2): cases 12 and 13 share one tail; ours stores out[3] before out[2], retail stores
-// out[2] before out[3]. A `real *zero = out + 1` copy in cases 14/18 makes this match exactly, but
-// it hides 0x1b2c0's write summary from LTCG and costs 0x19ca0 its byte-for-byte match (this
-// header read 2, was 0, before the stacked notes below were merged into it).
-// MiniMax D (11-09): no new form, no lower score (2); the tail shared by cases 12 and 13 still stores out[3] before out[2] where retail stores out[2] before out[3], and every spelling that asks for out[2] first makes the compiler order that pair descending in cases 10 and 14/18 as well (6); a `real *zero = out + 2` copy in cases 12 and 13 matches this function byte for byte, but it hides its write summary from LTCG and drops the matched 0x19ca0 to 130, so the direct stores stay.
-// MiniMax D (11-06, run 49): no new form, no lower score (2); cases 12 and 13 still share one tail that stores out[3] before out[2], retail stores out[2] before out[3].
-// MiniMax B (11-06, run 42): no new form and no lower score (2); retail stores out[2] before out[3] in the tail that
-// cases 12 and 13 share, ours stores out[3] first; reversing the chain in either case scores 6.
-// M404: direct-output zero propagation in pair/width/height/pair-width/
-// pair-height/width-height/all/all-plus-zero families: 6/2/2/6/6/2/6/6.
-// Original stores and complete body restored; shared pair-zero scheduling remains.
-// Round 81 (m3 lane 10, fast with 0x19be0/0x19ca0, both kept): the 12/13 zeros as separate
-// statements 6; case 13 falling into case 12 2 (same code), with case 12's chain reversed 6; case
-// 20's chain in plain order `out[0] = out[1] = out[2] = out[3]` 2 (same code); every zero case as
-// separate ascending statements 6; `case 14: case 18:` and `case 15: case 19:` labels 32 (retail
-// places those blocks at 18/19's positions); the 14/18 chain as `out[1] = out[2] = out[3]` 4, as
-// separate statements 2 (same code), that with the 12/13 chains reversed 6. Any change to the 12/13
-// pair's order flips cases 10 and 14 to +0xc first as well, while the shared tail stays +0xc first.
-// MiniMax C (11-09), earlier: the shared tail's zero pair is out[3] before out[2] in every
-// spelling; writing the second zero through a pointer expression (`out[2] = 0.0f; *(out + 3) =
-// 0.0f;`) scores 6, because the independent stores also reorder cases 10 and 14/18 into
-// descending pairs. Original body restored.
-// MiniMax C (11-09), earlier: the tail that cases 12 and 13 share still stores out[3]
-// before out[2], retail stores out[2] first. Reversing the zero chain in both cases and writing
-// the two zeros as separate statements each score 6, and each flips the store order in cases
-// 10 and 14/18 with them; the pointer copy that matches exactly hides the write summary and
-// costs 0x19ca0 its match, so it stays rejected.
-// MiniMax C (11-09), earlier: the shared tail's pair is out[3] before out[2] in every
-// spelling: the chain in either direction, two separate statements and a chain with a repeated
-// target all compile to the same descending pair and score 6, because they also flip the store
-// order in cases 10 and 14/18; putting the zeros ahead of the width and height stores in case 13
-// rebuilds the whole switch (97). Original body restored.
-// MiniMax S (11-10): no new form, no lower score (2): the shared case 12/13 tail still stores out[3] before out[2] where retail stores out[2] first; a descending pair of statements (out[3] then out[2]) scores 2, the chain in either direction, an ascending pair of statements, a pair that reads the first zero back and a local zero score 6, and the pointer form that matches byte for byte costs 0x19ca0 its match (0x19ca0 then scores 130), so the body stays as it is.
-// MiniMax R (11-10): no new form, no lower score (2): the shared tail's zero pair is out[3] before out[2] in every spelling tried (the chain in either direction, two separate statements, a repeated target: 6 each); a reference to the array in the tail also scores 6, and the pointer form that matches 0x1b2c0 byte for byte costs 0x19ca0 its match (130), so it stays rejected.
-// New: existing clamp helper 257; standard fill in pair/width/zero-only/
-// height ranges 94/68/119/68; pair plus width 97; all ranges 137;
-// standard color copy 141. NOT kept: all regress; range forms also lose a caller.
-// b14A (11-17) walk against retail, fast build on r847 with 0x19be0/0x19ca0 (both MATCH except where stated):
-// still score 2. The [8]/[c] stores follow source evaluation order, but the compiler flips every such pair at once
-// (case 10 at 0x1b46e, the 12/13 tail at 0x1b49c, the 14/18 block at 0x1b4e3) whenever the 12/13 zero pair is
-// stored in the same order as the LAST TWO zeros of 14/18: 12/13 ascending (`out[3] = out[2]` or two statements) with
-// 14/18 as `out[3] = out[2] = out[1]` scores 6, and so does descending 12/13 with 14/18's last two as
-// `out[3] = out[2]`.
-// Retail has both blocks ascending, which is that configuration. Any other 14/18 order moves the 2 into 14/18
-// (0x1b4de..0x1b4e8), eval orders 123/132/213/231/312/321: 6/2/2/3/3/2 with 12/13 ascending, 2/6/4/5/7/4 with the
-// kept 12/13. A zero local or a split pair in 14/18 flips as well (6). Writing the 12/13 zeros as
-// `((real volatile *)out)[2]`/`[3]` matches that tail (2, left in 14/18) but costs 0x19ca0 its match (130), like the
-// `out + 2` copy: any non-direct access to out[] is out. Kept: the direct stores.
-// M3 lane 16 r181 (h2m fast with 0x19be0/0x19ca0, both MATCH each time): case 10 written height first 6 (case 10
-// then stores descending); case 9 written height first 2 (same code); case 16's constant store written first 111 (688
-// bytes); case 11's chain reversed 2 (same code); cases 5-8 as one label group 2 (same code).
-// M3 lane 11 r160 (h2m fast with 0x19be0/0x19ca0, both MATCH each time): 1..8 dead probe locals here, or 1/2/3/5 in the
-// preceding 0x176a0, 2 each (not a symbol-count tie); the 12/13 zeros as `out[3] = 0.0f; out[2] = out[3];` 2 (same
-// code), as integer 0 2 (same code); the switch on `output_component` with cases 0..15 6; only case 12's chain ascending
-// 6, only case 13's 6.
-// M3 lane 5 r241 (h2m fast): a random search over the store order of every multi-store case group (9, 10, 11, the 12/13
-// zeros, 13's width/height, the 14/18 and 15/19 zeros, 16, 17, 20), 150 tries, best 2 (44 tries); with the 12/13 zeros
-// ascending and the 14/18 order plus 1-4 other groups random, 100 tries, best 2 (14/18 ascending always 6-10 there,
-// [4][c][8] and [c][8][4] 2 with the difference left in 14/18); cases 14/18 and 15/19 as combined labels placed at 18/19's
-// positions 2 (retail's block layout, same code), with the 12/13 zeros ascending 6, with ascending 12/13 and 14/18 as
-// `out[1] = out[2] = out[3]` / `out[2] = out[3] = out[1]` / `out[3] = out[1] = out[2]` 2/2/2 (the difference moves into
-// 14/18); every pair written descending (case 10 height first, 14/18 [4][c][8], 15/19 [c][8][0]) 8 (each block then in
-// source order). The pairs keep source order (case 20 always [c][8]) unless the 12/13 and 14/18 zeros are both
-// ascending, when cases 10, 12/13 and 14/18 all come out descending (15/19 keeps its order).
+/* clears two neighbouring output values. Cases 12 and 13 of function_1b2c0 clear the second pair through it:
+   retail stores that pair in ascending order in the tail the two cases share, and written as direct stores to
+   out[2] and out[3] the pair is merged with the other cases' stores and comes out reversed (or reverses the
+   pairs of cases 10 and 14/18). The helper takes the array itself and an index, not a pointer into it, so the
+   callers still see every write land on out[] (a pointer copy such as `out + 2` costs 0x19ca0 its match). */
+PRIVATE inline void value_pair_clear(real *values, long first)
+{
+    values[first] = 0.0f;
+    values[first + 1] = 0.0f;
+}
+
+// fills `out` with one parameter value: a shaped scalar (components 0-3), a colour (4) or a pattern of the
+// texture's width and height, ones and zeros (5-20)
 // @retail 0x1b2c0
 bool function_1b2c0(byte const *state, real *out, long index, long component, long texture, long mode)
 {
@@ -982,8 +930,8 @@ bool function_1b2c0(byte const *state, real *out, long index, long component, lo
         case 9: out[0] = width; out[1] = height; break;
         case 10: out[2] = width; out[3] = height; break;
         case 11: out[0] = out[1] = 0.0f; break;
-        case 12: out[2] = out[3] = 0.0f; break;
-        case 13: out[0] = width; out[1] = height; out[2] = out[3] = 0.0f; break;
+        case 12: value_pair_clear(out, 2); break;
+        case 13: out[0] = width; out[1] = height; value_pair_clear(out, 2); break;
         case 14: {
             out[0] = width;
             out[3] = out[2] = out[1] = 0.0f;

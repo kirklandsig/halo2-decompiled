@@ -548,6 +548,46 @@ const dword g_455978[81] = {
 // here is packed by reference density (references over size, densest lowest), so the optional volume's home sits below
 // the 12-byte direction where retail has it above: the counts follow from which callee is expanded, not from a
 // declaration. Still BLOCKED-BY 0x11bed0's expansion here and 0x279740's /Ob1 file (lane 12 r184's held route).
+// GA3 (fast with 0x11bed0, 0x279740, 0x1d43d0, 0x1d01c0, all MATCH each run; control 268): unrolling the 3-axis bounds
+// adjustment loop into six plain per-axis `if` statements keeps 0x11bed0 as a real out-of-line call WITHOUT any
+// redundant guard or callee-file change (373, 2011 B); combined with `point3f local_19 = *arg_11; local_19.x += ...;`
+// 323 (2037 B, first diff +0x54: entry registers EBX/ESI/EDI and both optional-state homes [esp+0x30]/[esp+0x40] match
+// retail); + `local_15.k = 0.0f; normalize3d(&local_15)` 330 (2030 B; single divss and `mulss reg, zero_reg` match
+// retail); + `sqrt(local_15.j * local_15.j + local_15.i * local_15.i)` 324 (2030 B: all 20 x87 length instructions
+// match retail byte-for-byte). Diagnostics adding 0x1d01c0's release check at the first release: on unrolled+ray_copy
+// 277 (exact 2083 B, aligned 165), + normalize3d 284 (2076 B), + j*j+i*i radial 278 (2076 B, aligned 140; all 20 x87
+// instructions match, 2-instruction radial scale shift). Other clean forms on baseline 268: normalize3d / normalize_inline
+// 308/308 (2078 B), + ray_copy 339 (+ do-while 343), + vector3f_add 311; bounds center locals 359; directions table
+// pointer / vector3f_add_scaled for arg_11 / transforms before loop / vector3f_add for ray 268 each (same code);
+// vector3f_add_scaled for blend 285; j*j+i*i radial alone 308. Body unchanged (still needs shared header for 0x1d01c0's
+// release helper).
+// M3 lane 15 r146 (H2M_FAST with 0x11bed0, 0x14a280 and 0x279740, all MATCH each run; control 268, aligned 206, masked
+// 130; "aligned" = difflib-aligned rows with addresses masked, then registers masked too). Re-measured: the bounds test
+// written per axis through the vector's element accessor 373 (2011 B), with the ray end as a copy of `*arg_11` plus the
+// offset 323 (2037 B), with the first release through a file-local copy of 0x1d01c0's release helper (diagnostic) 277
+// (2083 B, aligned 121 / 42). New on that 277 form: the direction's planar part as the table entry with its height set
+// to 0 and normalized by the shared normalize_inline (the zero height then multiplies the reciprocal in the zero
+// register, the x87 length is retail's i-first order, and the too-short exit threads to the loop's continue as retail),
+// scaled by arg_6 through vector3f_scale: 278 (2076 B) but aligned 80 / 30, the planar block then retail's but for
+// registers; the same with the blend through vector3f_add_scaled 276 (aligned 85 / 30), the blend factor computed
+// ahead of the scale 280, the scale written per component 278, the blend written k, j, i 278, the position through
+// vector3f_add_scaled 278 or real_point3d_set 280. Without the per-axis bounds and the release copy the normalize_inline
+// form is 324 (2030 B) or 308 (2078 B, listed). normalize3d there 298 (2092 B: its short exit is not threaded); the
+// radial term as `0.0f` then `*= local_17` 268 (same code). Allocator (diagnostic): on the 278 form the three blended
+// direction components tie at priority 312 and colour k, j, i (ties follow creation order); forcing k one below the tie
+// gives 133 (not source: the trio then colours j, i, k, so retail's i, j, k needs i above j as well). The 278 form is held as a patch by the coordinator. Still
+// needs 0x1d01c0's release helper in a shared header for the first release and a non-steering way to keep 0x11bed0 out
+// of line (BLOCKED-BY 0x11bed0's expansion here).
+// M3 lane 5 r252 (H2M_FAST with 0x11bed0, 0x14a280 and 0x279740, all MATCH; control 268): 0x11bed0 given the
+// transform's position ahead of the copy to arg_11 (`function_11bed0(arg_5, &local_22.position); *arg_11 = ...`) 273
+// (2090 B); a short direction counter 330 (2072 B); the sample point built in a point3f local and copied to arg_11 465
+// (2107 B); the direction table typed `vector3f const [27]` with its float values (no casts at the two reads) 268 (same
+// code); the transform's unit scale stored after the rotation rows 268 (same code). Body unchanged; the keepable
+// route for the first release (0x1d01c0's release helper moved into a shared header) needs an edit in 0x1d01c0's file.
+// M3 lane 14 r163 (H2M_FAST with 0x11bed0, 0x14a280 and 0x279740, all MATCH; control 268): the per-axis bound read
+// once into a named two-use local 341; the result flag declared at the top beside the two query locals 370; the
+// direction count as `arg_8 ? 27 : 18` 412 (2073 B); the query flag cleared ahead of the translation set 268 (same
+// code); the bounds offset computed ahead of the bounds info 482 (2101 B). Body unchanged.
 // @retail 0x1d48f0
 bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,

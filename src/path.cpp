@@ -1083,6 +1083,65 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // of the j reload in the latch's reload region (2 -> 3) gives the full match; ready-cycle changes of the count load and
 // cuts of node_index's range leave 2. That region holds only the reloads (no use of j), so retail's j reload sits in
 // the region of the latch's increment and compare. Body unchanged.
+// M3 lane 15 r145 (H2M_FAST with 0x270930 and 0x270750, MATCH each run unless said; control 286). The saved two-flag
+// lead applied to today's file is 2 again at 1388 B. Measured cause of the latch pair: both reloads belong to split
+// pieces and come out in ascending piece number. Piece numbers are taken from the numbers freed earlier and, when
+// those run out, from fresh higher ones. On the lead exactly ten pieces are made ahead of the index's (three for the
+// constant NONE, one for zero, the stack parameters link_count_out, complete_out and steps, then complete, link_count
+// and count) and exactly ten numbers are free (four constants with no register use: the fill loop's step, 6, 5 and
+// 0xffff; and six float values dropped at the start of the float pass because they live across a call: the margin, the
+// two float constants used in the scan loop and the edge offset's three forwarded components). So the step array's
+// piece is numbered below the index's. Diagnostics (wrong code, reverted): one more float value live across a call
+// frees an eleventh number and the latch reloads come out in retail's order; a new integer constant outside the loops
+// changes nothing. So retail has one more discarded float value or loop constant, or one piece fewer ahead of the
+// index. On the lead: one counter for the fill loop and the scan loop 2; the index declared at the top, after
+// link_count, or ahead of count 2 / 2 / 2; count declared at the top 349; the step-point copies or the fallback point
+// copies as memcpy 2 each; the usable bit as `(flags & 0x80) != 0` 2, without the dword cast 14; `count = (short)(j +
+// 1)` 2; `!count` with a cast store 2; `edge_index != (word)NONE` 2; `j + 1 < count` 5; `j >= 1 ? ...` 15; `long
+// link_count` 356 (1404 B); a `long` fill counter 40; `long initialize_count` 263; the fill loop through a walking
+// step pointer 382 (1405 B), through a per-step pointer local 2; `previous == NULL` for the first-step test 329
+// (0x270930 317); a block-local copy of the margin 2; the edge-margin clamp in a force-inlined helper taking the
+// margin by value 119 (1391 B, still six float values); the margin computed inside the scan loop 333; an ignored
+// pointer result from a force-inlined point copy 2. The distance through the existing 0x210a30 as a call 556 (1183 B);
+// diagnostics, restored at once: `inline` on 0x210a30's definition 428 (1307 B, 0x1f45c0 250), also on 0x210850's 539
+// with seven callers differing; file-local force-inlined copies of both expanded at the test 8 (the pair unchanged).
+// BLOCKED-BY 0x210a30 / 0x210850 (retail expands them here only). Body unchanged.
+// M3 lane 16 r194 (h2m fast with 0x270930, 0x26f3f0 and 0x2104b0, all MATCH; lane 15 r123's two-flag form, held as a
+// patch, re-applied: 2 at 1388 B). Cause of the last pair, read from the allocator and the scheduler: the latch's join
+// block holds only the reloads of the steps piece (EBP) and of j's piece (EDX); both get the same scheduling priority, so
+// they stay in the order the allocator inserted them, which is ascending piece number. Both pieces come from the split
+// pass that follows `state` taking EBX; ten numbers are free at that point (four early temporaries the optimizer removed,
+// six float values spilled across the length call), and eleven pieces are made: steps' piece takes a recycled number and
+// j's, the eleventh, a fresh higher one. Diagnostic, reverted at once: `complete` declared volatile (it is never in a
+// register anyway) MATCHES byte for byte, because one piece fewer leaves j a recycled number below steps'; `special`
+// volatile 249 instead. A forced-ranking search agrees (raising j's reload or lowering steps' matches). Forms on that
+// base, all 2 with the pair unchanged unless given: `complete` cleared through an inline helper taking its address;
+// `*(byte *)&complete = false`; the final read through a cast of its address; memcpy for the final store; the edge
+// test as a `continue`; `++j`; the truncation test nested; `real const margin`; the clamp as one conditional; the link
+// count's increment inside the copy 304; the count declared ahead of the fill loop 348; `complete` declared before the
+// walk 337, after the link count 2; a `long` fill counter 40; a separate walk index for the node parameter 370 (frame
+// 0xe8); a step pointer for the special arm 263, for the depth row 299, for the type-2 arm 230, in the fill loop 2;
+// `MIN(maximum_steps, ...)` 4; `(short)` casts on the count stores 2 each, on the fill bound and the returns 2;
+// explicit NULL tests at the end 2; the previous point by if/else 2; a pointer-sum link destination 2; a function-scope
+// data pointer 2; a result copy of the count 2; `lookup` written out at each use 2; the link and depth limits compared
+// with the parameter first 4 each. A 600 s permuter run (60 tries) found nothing below 2. Next: a legal form that keeps
+// `complete` out of the register candidates (retail's address-taken flags, see `special`), or one more removed
+// temporary ahead of that split. Body unchanged.
+// M3 lane 2 r158 (fast screens with 0x270930, 0x210a30 and 0x2104b0; body unchanged). Lane 11 r71's flag form rebuilt on
+// today's file is 2 again (held as a patch). A forced-ranking search on it finds only scheduler-height changes in the
+// latch's reload block: the two reloads tie and are emitted in split-piece order, the steps piece numbered 47 and the
+// scan index's 83. The integer split pass takes its numbers from a free stack (8, 7, 6, 4, then the six float values
+// split before it, 49 down to 29) and the index is the first piece past its end; a throwaway branch on a new constant
+// at the traversal loop's end (diagnostic, wrong code) adds one dead value, the index takes 30 and the pair comes out in
+// retail's order. So retail has one more dead value ahead of that pass, or one piece fewer, with no code of its own.
+// Forms on the 2 (2 each unless said): `2.0f * margin`; the latch storing `previous` first 4; `real distance` declared
+// at the scan body's top; the count and complete updates swapped 4; `1.2f * radius`; the 0xffff test on `(word)` 13;
+// 0x210a30's own sum orders in both arms 8, in the second only 2; the three projection rows in place of
+// vector3f_add_scaled; the upper clamp named once; `1600.0f < distance`; one shared difference vector; the magnitude
+// call ahead of the offset 214; dot3f(&v, &v) for both distances; `margin * 2.0f` named before the loop 89; the vertex
+// tests as `(dword)x != 0xffffffff` or plain `x != NONE`; the 0xffff test as `(word)NONE` or `0xffffu`. Diagnostic,
+// restored: 0x210a30 and 0x210850 made inline with the lead calling 0x210a30 426 (0x210850 stays a call; without an
+// inline-depth region around 0x210a30 539 and 0x210a30 itself 120).
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

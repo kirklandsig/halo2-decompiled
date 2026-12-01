@@ -1166,6 +1166,54 @@ void swarm_leader_detach(long actor_index);
 // Direct type with stop member pointer 4, and const slot record with guard declaration 4.
 // NOT kept: the six 980-byte forms still form the slot address before the handler test.
 // The fixed-size copies grow the frame to 0x24 and keep the early address.
+// M3 lane 15 r145 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B). Measured cause of the listed whole-allocation flip (297): on the 4 form the handler is a scratch temporary
+// (EDX, the slot offset's register once the address is formed); a handler pointer local with `handler->stop` tested and
+// called makes it an allocator candidate that takes ECX as retail's does, but the slot loop's test block then holds six
+// candidates instead of five, the actor pointer's rank rises from 14 to 18 (its one reference there, weight 2), passes
+// the memory walk's pointer (15), the actor is coloured first and the scaled actor offset then takes EBX for the head
+// and the memory walk. With that one rank forced back under the walk pointer's (a forced compile, not source) the
+// handler-local form MATCHes, so one count is left: the actor pointer must rank at or below the memory walk's pointer
+// with the handler named (three points). On the handler-local form: the handler read once into a `stop` local 4 (it
+// folds back); the clump index, the unit index, the prop index or the view index named for their two uses 297 / 297 /
+// 297 / 295; a guard `if (0 <= actor->current)` around the slot loop 270 at 980 B (the allocation and the slot loop are
+// retail's: the index's initialisation leaves the entry block, nine candidates become eight and the actor ranks 8; but
+// the head then tests `cmp ..., 0` ahead of `xor esi, esi` and jumps over padding), written `actor->current >= 0` 272;
+// the index initialised ahead of the guard, or assigned inside it 297 / 297; the index declared ahead of the lookup,
+// or initialised outside a `for (; ...)` 297 / 297; an empty `do {} while (false);` after the lookup, after the slot
+// loop, ahead of the memory walk, or wrapped round the slot loop 297 each; the memory test through a pointer local 297;
+// the owner looked up after the entry pointer 355 (1028 B); the `current` store after the 0x258600 call 297; the memory
+// walk in a force-inlined helper 297; the slot loop (handler local) in a force-inlined helper, with or without the
+// `current` store 297 / 297. Body unchanged (59).
+// With the separate definition flag, slot-owner bound/type/both/callback/bound and callback/type and callback/all 4/4/4/4/4/8/4.
+// Slot-owner view acquired first 4. NOT kept: the match-only forms still form the slot address before the handler test.
+// M3 lane 16 r189 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// with the handler named and `handler->stop` tested and called 297 at 996 B). The allocator's ranking on the named form:
+// the slot loop's test block holds six values (five on the 4 form), so the actor ranks 18 (14) and is coloured ahead of
+// the memory walk's stepped pointer (15, created later than the actor), and the scaled actor offset then takes EBX for the
+// head and the walk. One more value referenced in the walk's test block or in its latch block would put the walk pointer
+// first. On the named form: the walk's last store through the body's `memory` pointer 304 (998 B); the walk's test
+// through a named pointer 297 (same code); the joint index read once into a named short for both stores 281 (980 B, the
+// head still flipped); the walk index typed long 494 (1172 B). Body unchanged (59).
+// M3 lane 5 r252 (H2M_FAST and the plain check, both with 0xf0fd0 and 0x1fb360 listed; control 59; the listed 4 form
+// rebuilt, 4 at 980 B; with the handler named, `handler->stop` tested and called, 297 at 996 B). Caution: screened with
+// 0x1e1a00 alone (both fast tools agree there) the handler-named form with `other != actor` reads 1 (only the compare's
+// operand order left), and with `if (actor == other) continue;`, with `if (!(actor == other))`, or with `actor != other`
+// and `other` declared ahead of the iterator it reads MATCH; with 0xf0fd0 and 0x1fb360 listed each is 297, and the plain
+// check of the `continue` form is 297 too, so those single-address results are reduced-image artifacts. Allocator reading
+// of the handler-named form: the actor pointer ranks 18 (slot-loop test block 6 values, 5 on the 4 form);
+// a forced-ranking search: the actor at 15 MATCHes, at 16 not; the memory walk's stepped pointer raised to 16 or 17 does nothing
+// and to the top 277. Body unchanged (59).
+// M3 lane 6 r251 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B).
+// Allocator reading of the handler-named form (297), read with 0xf0fd0 and 0x1fb360 kept in the reduced image (without
+// them that image does not reproduce 297): the actor ranks 18 (the slot-loop test block references six values: index, actor,
+// slot address, handler, stop and the zero constant) above the memory walk's stepped pointer (15); forced compiles:
+// the actor at 15 MATCH, and the walk pointer at 18 (a tie it wins as the later-created value) or 19 MATCH as well, so
+// either the actor -3 or the walk pointer +3 is the count to move (the walk pointer loses 22 in the walk body, eleven
+// values, where it is live and unreferenced). A forced-ranking search on the 4 form (16 decisions) found nothing below
+// 4. Forms on the handler-named form: the walk body without the `memory` pointer local 281 (964 B); the stop tested
+// `!= NULL` and called as `(*handler->stop)(...)` 297 (same code). On the 4 form: the slot loop test written
+// `actor->current >= slot_index` 6. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

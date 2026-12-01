@@ -1713,6 +1713,164 @@ c_type_709360 s_graph_tag::animation_find(long mode, long weapon_class, long wea
 // pointer's second-request piece runs on through the second inheritance loop with EBP free, ranks below the
 // mode-table address (-313 against -74) and loses EBX to it. One cause is left on the 732 form: what takes ESI between
 // the search loop and the first request early enough to cut the zero's piece there.
+// The entry class/NONE registers and candidate and resolved-mode homes still differ.
+// Direct or copy construction of a read-only found candidate, with present first, miss
+// first, miss continuation or a condition-scoped lookup: 991 each. NOT kept: splitting
+// construction by lookup result adds a frame word and grows to 2837/2825 bytes.
+// M3 lane 8 r237 (h2m fast with 0x1dc8c0, MATCH; control 812). Frame packer reading: the dead found_mode home goes to the
+// first 4-byte object in packing order that fits; ours packs the found mode first (11 memory references, eight of them
+// the second request's per-kind reads), retail packs the first request's +0x34 table temp there (one store, nine reads)
+// with the per-pass candidate beside it, so the found mode keeps its own cell; the homes follow from the second
+// request's registers. Forms on the found-flag loop with the three outputs and the id as one record (grouping, match-only):
+// the id set to the default ahead of the weapon_class NONE test and the outputs' defaults after it 1024 (2840 B); the id left to the
+// record's default construction 742 (2825 B, first difference +0x43, the iterator's zero stores); that with the
+// iterator stored graph, step, entries, then keys 732 (first difference +0x2d1, the first request's fifth-kind zero);
+// on the 742 form the candidate dropped (the id reset each pass, then set from the named entry) 1028 (2856 B); on the
+// 732 form the id assigned by a ternary on the named entry 1032 (2859 B). Body unchanged.
+// M3 lane GB r4 (fast with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x1ddb90, 0x1ddc70, 0x1ddd00, 0x1dd560, 0x2963f0, 0x1cb230 and
+// 0x1cc3f0, all 10 MATCH unless noted; control 812, al 453; 30 trials): s_graph_weapon_type_iterator constructor with
+// initializer list 810 (al 455; under bar), body assignments 812, inline `iterator.next(...)` member 810; inline member
+// `s_graph_weapon_type::named_animation_get(set)` 812 (same code), on siblings' loop 755, with ctor 769, with inner
+// return 994; `c_type_709360::is_valid()` 812; dropping inner `if (urgent || other)` from graph_kinds_resources_request
+// 812; helper wrapping both requests 1252 (2573 B; loses 0x1cb230/0x1cc3f0); named `inherited` pointer in inheritance
+// loop 812. New non-grouping lead (saved build/gb4/1db170-early-no-result-750.cpp; NOT kept: siblings' found-flag /
+// repeating-guard loop is match-only): `if (result.index == NONE) return result;` inside `if (weapon_class != NONE)`
+// with one trailing `return result;` scores 750 at 2825 B (al 221, direct lookup or member or `while (result.index ==
+// NONE && entry)` all 750, old iterator store order 754) and recovers all five retail homes (+0x10/+0x14/+0x18 outputs,
+// +0x1c result, candidate+table at +0x54, both inheritance counters/offsets in dead argument slots) plus retail's second-
+// request EBP=iterator_mode / EBX=this roles without aggregate grouping (228 consecutive matching lines, 39-266), because
+// sharing the epilogue pushes EBX at entry so `this` keeps EBX; adding an inner return restores shrink-wrapping and
+// loses those homes (772, 2805 B, +0x1c), early class return 1008, `return c_type_709360()` 1020. Flag-free loops with
+// that single-trailing-return early-no-result exit recover the same homes and second-request roles but shift at the loop
+// tail: do-while 1016 (al 328, member 1015 al 326, early class 1012, found-return 1011), `while (result.index == NONE &&
+// (entry = iterate(...)) != NULL)` 1015 (al 326; with `if (result.index != NONE)` 1040), `while (entry)`/`for` with break
+// 1056 (2-ret 1052), `while (entry && (result = ...).index == NONE)` 1056 (if-found 1-ret 1049, 2-ret 1022). Body unchanged.
+// M3 lane 8 r237 (h2m fast with 0x1dc8c0, MATCH; control 812). Frame packer reading: the dead found_mode home goes to the
+// first 4-byte object in packing order that fits; ours packs the found mode first (11 memory references, eight of them
+// the second request's per-kind reads), retail packs the first request's +0x34 table temp there (one store, nine reads)
+// with the per-pass candidate beside it, so the found mode keeps its own cell; the homes follow from the second
+// request's registers. Forms on the found-flag loop with the three outputs and the id as one record (grouping, match-only):
+// the id set to the default ahead of the weapon_class NONE test and the outputs' defaults after it 1024 (2840 B); the id left to the
+// record's default construction 742 (2825 B, first difference +0x43, the iterator's zero stores); that with the
+// iterator stored graph, step, entries, then keys 732 (first difference +0x2d1, the first request's fifth-kind zero);
+// on the 742 form the candidate dropped (the id reset each pass, then set from the named entry) 1028 (2856 B); on the
+// 732 form the id assigned by a ternary on the named entry 1032 (2859 B). Body unchanged.
+// Continue from the candidate or returned index, by assignment or explicit
+// branches: 1005/1016/1011/812 in both do and while forms. NOT kept: the only
+// retail-length form ties, and the class/NONE and resolved-mode homes remain.
+// Persistent candidate copied to result at the join, reset before lookup, on miss,
+// by whole-id selection, or by graph-word reset on miss: 923/1036/1012/994 with
+// candidate test, 1055/1071/1060/1031 with iterator test. NOT kept: frame grows
+// to 0x30/0x34, the score rises, and five forms disturb callers.
+// M3 lane GB r7 (fast with 0x1dbc80, 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x1ddb90, 0x1ddc70, 0x1ddd00, 0x1dd560, 0x2963f0,
+// 0x1cb230 and 0x1cc3f0, all 10 peers MATCH unless noted; control 812, al=578; 24 trials on both twins; body unchanged):
+// `long const *mode_reference = &mode;` (0x1dc8c0's form) 812, with 0x1dc8c0's iterator store order 812 (al=571), with
+// two-caller inline `graph_named_entry_find` 812 (al=571); flag-free `while (entry)`/`for` with `break` and early
+// no-result return 1056 (2871 B, al=134), single exit 1049 (2873 B), early weapon_class+no-result returns 998 (2839 B),
+// `while ((entry = iterate(...)) != NULL)` with `graph_named_entry_find` and single exit 1049 (2873 B). On GB4's 750
+// lead (al=83): `mode_reference`, `graph_named_entry_find`, and `bool searching = true` all 750 (same code). On lane 12
+// r185's grouped 732 lead (+0x2d1, al=84): `mode_reference`, `animation_id.index != NONE`, `bool searching = true`,
+// `long found = NONE`, `s_graph_tag *self = this`, `graph_named_entry_find`, and `out.id.index != NONE` as `urgent` all
+// 732 (+0x2d1, al=84: the iterator's three zero stores still bridge into both requests' inheritance counters); `out.m/c/t`
+// after iterator setup 749 (+0x29, al=95); combining 732 with `if (out.id.index == NONE) return out.id;` 750 (al=83);
+// flag-free break/do-while/`while (out.id.index == NONE && entry)` on 732 1075/1034/1097; `if (graph->inheritance_count
+// > 0)` in `graph_resources_request` 1012 (loses 0x1dc8c0 and 0x1ddd00).
+// Resolved mode seeded from the requested mode, used to seed the iterator key, or copied from
+// the iterator at its mode, final key, or final field: 814 each. Aggregate iterator with request
+// seed, resolved seed, or seeded mode key: 812/812/814. Candidate and mode homes persist.
+// Attempt index seeded from the unresolved result before lookup, after it or
+// on a miss. Copy the unresolved id and clear its graph word at those three
+// points. Compare the carried unresolved word at the latch with default or
+// copied candidate: 973/978/1005/945/1003/918/988/927. NOT kept: all raise the score, and
+// the latch forms grow the frame to 0x30. Class/NONE and candidate homes remain.
+// Per-attempt default pointer by selection or redirection after or before lookup
+// 934/976/975; shared default pointer selection or redirection 962/971; shared
+// default by value selection, on miss or before a hit replacement 962/930/939.
+// NOT kept: most forms grow the frame to 0x30. The default-first assignment
+// restores the initial class register but grows the body. All disturb callers.
+// M3 lane 7 r230 (h2m fast, both twins together with 0x1dc790, 0x1dc8c0 and 0x1dd9d0, all MATCH; control 812 each): the
+// per-pass candidate declared after the lookup pointer 812; the lookup pointer declared once beside the entry pointer
+// 812; the entry pointer declared ahead of the iterator and the outputs 812; the lookup pointer declared in the `if`
+// condition 812 (same code each); the three output stores after 0x1dd9d0 and both requests 1037 (2846 B). A
+// forced-ranking search (diagnostic, 16 decisions) found no single decision below 812. Body unchanged.
+// AO r5 (fast, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x1ddb90, 0x1ddc70, 0x1ddd00, 0x2963f0, all MATCH): the result
+// value-initialised 812; the per-pass candidate value-initialised 812 or copy-initialised from the result 987; the iterator
+// stored graph/step/entries then keys on the do-while 812; the outputs declared after the entry pointer 812; the iterator
+// declared after the outputs 812; the entry pointer declared at its iterate call 812 (same code each); one `return result;`
+// after the block 1040 (2857 B).
+// M3 lane 4 r266 (H2M_FAST, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, MATCH unless noted; control 812
+// each). Read from the frame packer: iterator_mode has 11 references (the two inlined requests read it at each use), so it
+// is packed first and takes found_mode's dead argument home; the candidate (5) gets a frame cell. Retail's layout (mode,
+// class, type outputs at F+0/+4/+8, result F+0xc, candidate in found_mode's home) needs the mode output lighter than the
+// candidate. Lane 7 r146's capture of found_mode inside the iterate callee (its ANY_NAME store through the pointer's own
+// address, a match-only form in that matched callee) re-measured 804 on both twins (2825 B): iterator_mode then has 4
+// references, a copy of it carries the request's uses, but EBP takes found_weapon_class (retail: found_mode) and the
+// candidate shares found_weapon_class's dead home; the outputs pack class, type, result, mode. The same capture of
+// mode+class 830 (2853 B; 0x1dc8c0 56), mode+type 1009 (2806 B; 0x2963f0 106, 0x1dc790 93), all three 1043 (2854 B);
+// the mode capture with the outputs declared type, class, mode 804, that order alone 812 (same code each). Body unchanged.
+// M3 lane 5 r253 (fast screen with 0x2963f0, 0x1dc790, 0x1dc8c0 and 0x1dd9d0, all MATCH; control 812 each). Read from
+// the register allocator: the second request's mode reads form one candidate over the direct kinds and the inheritance
+// loop (priority -369, never coloured, so `this` takes EBP there), where retail holds a separate mode value in EBP for
+// kinds 1-4 and reads the output's home in the loop. With 0x2963f0 reading found_mode through its own address (lane 7
+// r146's match-only probe, 804) the mode output drops to 4 references, but the found-mode test and store blocks then
+// count one candidate fewer, so found_mode ranks -39 against found_weapon_class's -38 and loses EBP to it. Forms on the
+// probe: the mode copied into a named local after the loop for the found_mode store and the second request 1008 (2837
+// B: found_mode takes EBP again, but the copy outranks the request's table temp and takes found_mode's dead home); the
+// copy for the second request only 1008; 0x1dc790's found-flag loop 997; with the copy 997. A forced-ranking search on
+// the probe (16 decisions) found nothing below 804. Body unchanged.
+// M3 lane 12 r197 (fast screen with the twin 0x1dbc80, 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH; control
+// 812; body unchanged). Allocator reading of the second request's direct kinds: the found mode gets its own piece there
+// (four reads, -52) and so does the shared mode-table address (-49, later tie); the table piece takes EBX first and `this`
+// takes EBP (EBX is held from the inheritance loop's head by the inherited graph), so the mode piece stays in memory.
+// Retail gives `this` EBX and the mode EBP there and reads the table from memory. That one ranking sets the frame: with
+// the mode in a register its four reads become one and the table gains four, so the table (10 references) packs ahead of
+// iterator_mode (8) into found_mode's dead home and the candidate joins it, which is retail's layout. A forced-ranking
+// search that only lifts the mode piece above the table piece gives 789 (instruction distance 1049 -> 461). Forms: the
+// matched siblings' found-flag loop with one return 755 (re-measured, first difference +0x1c: entry, loop and output
+// stores then follow retail's code except the frame; a flag form, held as a lead); on it the three found keys copied
+// into named locals before the 0x1dd9d0 call 755 (same code); the second request on the iterator's graph field 884;
+// the kinds helper without its redundant flag test 755 (same code); the iterator set by an aggregate initialiser 769.
+// On the flag form a forced-ranking search that leaves the table piece uncoloured gives 743 with retail's frame (distance
+// 928 -> 401); left there: the EBP zero of both requests' fifth kind and inheritance start, and `this` and the mode
+// exchanged between EBX and EBP in the second request.
+// M3 lane GA r36 (`--fast` with twin 0x1dbc80 and 10 matched peers 0x1dc790..0x1cc3f0, all MATCH unless noted; control
+// 812, 2825 B, al=140, mk=74; 43 valid trials on both twins): removing upfront `result = NULL` from graph_weapon_type_get
+// and graph_inherited_get 810/767/758 on 812/750/732 (breaks 5 peers incl. 0x1dc8c0 472, 0x1ddd00 47); direct urgent-only
+// request helper 1007/965/919 (2751-2785 B, breaks 5 peers; with `long found = NONE` 965/919; with early no-result 989);
+// cached inheritance_count 818/781/788 (mk=52 on 732, breaks 0x1dc8c0 272, 0x1cc3f0 290); `i = 0` before kinds + while
+// 993/967/800 (no EBP zero); paired request helper 812/750/732; explicit kinds + inheritance loop 750/732; inline named
+// lookup helper 812/750; iterator_init helper 732; c_type_709360 body ctor 732; retail TU order 812; three returns on
+// 750/812 772 (2805 B, +0x1c; with mode_reference + lookup helper 772)/1011; do-while + early no-result + lookup helper
+// 1016; `bool found = (result.index != NONE)` 755/750/1104; no-flag while on 750/732 750/1097; non-const `other =
+// (result.index == NONE)` 2528-3250 (unfolded `other` loops); diagnostic `memset` iterator zeros 1007/764 (no EBP zero;
+// `<string.h>` shifts 0x1dc790/0x1dc8c0). Body unchanged.
+// M3 lane 12 r200 (H2M_FAST with the twin, 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH;
+// control 812 each, difflib-aligned 578). Retail ends in three epilogues (request path, `result.index == NONE` path and
+// the `weapon_class == NONE` path, which reads the default result from its home) where ours has two, keeps the loop's
+// result in ECX across the three output stores and compares `result.index` against memory. Forms, each on both twins
+// with the same counts: an extra `return result;` closing the request block 1011 (2837 B); the per-pass candidate
+// declared first in the do body 980 (2837 B), declared after the lookup call 1011 (2837 B); the three outputs declared
+// ahead of the iterator 812 (same code); the lookup under `if (weapon_type_entry)` with `while (weapon_type_entry &&
+// result.index == NONE)` 812 (same code). Body unchanged.
+// M3 lane 11 r181 (fast screen, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH;
+// control 812 each; body unchanged). On lane GB r4's lead (the found-flag loop and an early `return result;` when nothing
+// is found, re-measured 750 at 2825 B): the flag declared first in the block 750, the iterator declared after the three
+// outputs 750 (same code each); the early exit testing the flag instead of the result's index 1056 (2871 B); both of the
+// first and third 1037 (2855 B). On main: the entry pointer declared at function scope 812 (same code).
+// M3 lane 6 r261 (fast screen with the twin 0x1dbc80 and 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70, 0x1ddd00, all
+// MATCH; control 812 each). Frame packer reading: the argument homes are tried first; iterator_mode (11 references)
+// takes found_mode's dead home and the per-pass candidate (5) a frame cell, where retail has them the other way round.
+// Retail's loop exits on a found id with `jne` past a reload (the id stays in ECX across the three output stores and
+// is pushed from there) and its break path reloads the id first. Forms on this function only: the loop as `do ... while
+// (true)` with a break when the id is found 1022 (2853 B); the candidate dropped, `result` assigned only when the name
+// is found 1002 (2805 B); the found break with `while (weapon_type_entry)` 812 (same code); the iterator's step and
+// entry pointers set ahead of the three keys as matched 0x1dc790 does 812 (same code); that order with
+// 0x1dc790's found-flag loop 994 (2837 B). The twin 0x1dbc80 stayed 812 in each. Body unchanged.
+// M3 lane 4 r280 (H2M_FAST with the twin 0x1dbc80, 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, all MATCH but the twin;
+// control 812): the per-pass candidate dropped and the result set by `named ? named->animation_id : c_type_709360()`
+// 963, the candidate initialised by that ternary 963; the search as a while loop testing the result and then the
+// iterate call's result 812 (same code); the default path as an early `return result;` with the block unindented 828
+// (2807 B); the named-animation pointer to const 812 (same code). The twin stayed 812 in each. Body unchanged.
 // @retail 0x1db170
 c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -1772,25 +1930,6 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 	}
 	return result;
 }
-
-// MiniMax S (11-15): no new form kept, no lower score (828): the request's urgent flag held in a named local that only
-// carries a constant drops the score to 801 (2791 bytes) and makes the first resource request match retail instruction
-// for instruction, but a local holding nothing but a constant is not a shape retail's source can have, so it is not
-// kept; the same flag taken from the found entry pointer (983), from the weapon class (1011) or from the result index
-// (3574, reading a value never set) are worse.  The second request's mode copied into a named local and the mode read
-// through its own address both give 828 (same code), the per-pass candidate declared at function scope gives 926 (2825
-// bytes), and the permuter's best (774) swaps the lookup's key and size arguments, so it is not kept either.  The frame
-// still gives iterator_mode the dead found_mode slot (F+0x44) where retail puts the per-pass candidate and keeps
-// iterator_mode at F+0x00, so retail's result shorts sit at F+0xc and F+0xe while ours sit at F+0x08 and F+0x0a, and
-// retail's EBP zero carrier in the second request is still missing.
-// MiniMax D (11-15): no new form, no lower score (828): the first difference is still the NONE compare, where retail loads
-// the compared argument into edx and keeps the computed -1 in ecx while this build loads the argument into ecx and keeps
-// -1 in edx; that rides on the frame homes, where retail's result sits four bytes higher than ours and retail's third
-// resolved output sits in the frame while ours is homed in the incoming argument slot, so every later row pairs with the
-// wrong row; the iterator call, the sorted lookup and the two resource requests are unchanged.
-// MiniMax G (11-14): no new form, no lower score (828): the NONE compare still loads the compared argument into ecx
-// where retail loads it into edx and keeps the computed -1 in ecx, and the result's and the three resolved outputs'
-// frame homes still differ from retail's.
 
 // score 812 (was 812): The class and NONE registers are exchanged. The iterator mode output takes the candidate
 // slot, and the second request reloads its mode. (828 before the count fell to 812.)
@@ -2365,6 +2504,156 @@ c_type_709360 s_graph_tag::animation_get(long mode, long weapon_class, long weap
 // a call), forced inline 812 (same code); the siblings' flag loop with the outputs and the result as one record
 // re-measured here 732 (first difference +0x2d1), on it the per-pass candidate through a pointer local 732 and the
 // lookup through an inline helper with an out-pointer 732 (same code each).
+// MiniMax S (11-15): no new form kept, no lower score (828): the request's urgent flag held in a named local that only
+// carries a constant drops the score to 801 (2791 bytes) and makes the first resource request match retail instruction
+// for instruction, but a local holding nothing but a constant is not a shape retail's source can have, so it is not
+// kept; the same flag taken from the found entry pointer (983), from the weapon class (1011) or from the result index
+// (3574, reading a value never set) are worse.  The second request's mode copied into a named local and the mode read
+// through its own address both give 828 (same code), the per-pass candidate declared at function scope gives 926 (2825
+// bytes), and the permuter's best (774) swaps the lookup's key and size arguments, so it is not kept either.  The frame
+// still gives iterator_mode the dead found_mode slot (F+0x44) where retail puts the per-pass candidate and keeps
+// iterator_mode at F+0x00, so retail's result shorts sit at F+0xc and F+0xe while ours sit at F+0x08 and F+0x0a, and
+// retail's EBP zero carrier in the second request is still missing.
+// MiniMax D (11-15): no new form, no lower score (828): the first difference is still the NONE compare, where retail loads
+// the compared argument into edx and keeps the computed -1 in ecx while this build loads the argument into ecx and keeps
+// -1 in edx; that rides on the frame homes, where retail's result sits four bytes higher than ours and retail's third
+// resolved output sits in the frame while ours is homed in the incoming argument slot, so every later row pairs with the
+// wrong row; the iterator call, the sorted lookup and the two resource requests are unchanged.
+// MiniMax G (11-14): no new form, no lower score (828): the NONE compare still loads the compared argument into ecx
+// where retail loads it into edx and keeps the computed -1 in ecx, and the result's and the three resolved outputs'
+// frame homes still differ from retail's.
+// M3 lane 4 r260 (h2m fast with the twin, 0x1dc790, 0x1dc8c0, 0x1ddb90, 0x1ddc70, 0x1ddd00, 0x1dd9d0 and 0x1db120, all
+// but the twins MATCH; control 812, aligned 318; body unchanged; the three MiniMax paragraphs that sat above the score
+// line are the ones just above this entry, moved, nothing removed). Entry reading from the allocator's ledger: the
+// weapon_class argument is one candidate over the entry and the setup block (30: its compare 2 x 9 candidates, its store 2 x 6) and
+// the NONE constant another over the same two blocks (27: one counted store in the entry, the compare and the second
+// word store count nothing, the three output defaults 3 x 6), so the argument colours first and takes ECX; retail has
+// the constant in ECX in the entry only, the argument in EDX, the mode key loaded into ECX at the top of the setup block
+// and a second `or eax, -1` for the output defaults. A forced EDX for the argument moves the first difference to +0x18
+// but raises the count (958), so the pair is not the root by itself. Forms: the iterator's mode from a block-local copy
+// of the parameter 812 (same code); the iterator's zero stores first and its keys in class, type, mode order 961; the
+// entry test written `NONE != weapon_class` 812 (same code); the result declared with an explicit default value 812
+// (same code); the first request's mode read from the iterator's field 822.
+// Class/NONE allocation and the resolved-mode and candidate homes still differ.
+// Read-only record, fixed pointer, both, each of the four lookup bindings in its test,
+// and an untyped lookup result until the record read: 812 each. NOT kept: the pointer
+// forms collapse to the same allocation at retail length.
+// Resolved mode, class and type initialized beside their own requested keys, seven
+// subsets, then all three after cursor initialization: 812 each. The class and NONE
+// registers still exchange, and the resolved-mode and candidate homes still differ.
+// Clear step and cache together after keys, after graph, before graph or before
+// resolved defaults: 812/811/812/812. Clear only the two cache entries with a
+// separate step assignment at those points: 919 each. NOT kept: the first
+// difference stays +0x4, the best form gains one, and the pair clear adds 12 bytes.
+// On a missing name clear the graph word and retain the already invalid index.
+// Whole id, miss-first continuation, member stores, or conditional graph word:
+// 993/993/968/991 with result test, 1020/1029/1053/1053 with iterator test.
+// NOT kept: scores rise, candidate and mode homes differ, and five forms disturb callers.
+// M3 lane GB r7 (fast with 0x1db170 and 10 matched peers, all MATCH unless noted; control 812, al=578; 24 twin trials;
+// body unchanged): `mode_reference = &mode` 812, + 0x1dc8c0 iterator order 812 (al=571), + two-caller `graph_named_entry_find`
+// 812 (al=571); flag-free `while`/`for` with `break` + early no-result return 1056, single exit 1049, early weapon_class+
+// no-result returns 998, `while ((entry = iterate(...)) != NULL)` with `graph_named_entry_find` 1049. On GB4's 750 lead
+// (al=83): `mode_reference`, `graph_named_entry_find`, `bool searching = true` all 750. On grouped 732 lead (+0x2d1,
+// al=84): `mode_reference`, `animation_id.index != NONE`, `bool searching = true`, `long found = NONE`, `self = this`,
+// `graph_named_entry_find`, `urgent = (out.id.index != NONE)` all 732; `out.m/c/t` after iterator 749; + early no-result
+// return 750; flag-free break/do-while/`while (out.id.index == NONE && entry)` 1075/1034/1097; guarded inheritance loop
+// in `graph_resources_request` 1012 (loses 0x1dc8c0/0x1ddd00).
+// Shared resolved key captures for output stores and second request: mode, class, mode/class,
+// type, mode/type, class/type, all at their stores, and all before the first store: 812 each.
+// The resolved mode still takes the expired argument home.
+// Attempt index seeded from the unresolved result before lookup, after it or on a
+// miss. Copy the unresolved id and clear its graph word at those three points.
+// Compare the carried unresolved word at the latch with default or copied
+// candidate: 973/978/1005/945/1003/918/988/927. NOT kept: all raise the score. The latch
+// forms reserve 0x30, and the candidate and resolved-mode homes still differ.
+// Last attempt retained through search with a single result copy at search exit or after optional
+// outputs, reset before lookup, only on miss, or by conditional selection: 923/1036/1012/923/1036/1012/992/992.
+// The final two forms construct the result from that attempt with a do-while or pretest.
+// NOT kept: the frame grows and every form exceeds retail's length and the opening score.
+// The class/NONE registers, resolved-key homes and candidate slot remain open.
+// M3 lane 7 r230 (h2m fast, both twins together with 0x1dc790, 0x1dc8c0 and 0x1dd9d0, all MATCH; control 812 each): the
+// per-pass candidate declared after the lookup pointer 812; the lookup pointer declared once beside the entry pointer
+// 812; the entry pointer declared ahead of the iterator and the outputs 812; the lookup pointer declared in the `if`
+// condition 812 (same code each); the three output stores after 0x1dd9d0 and both requests 1037 (2846 B). A
+// forced-ranking search (diagnostic, 16 decisions) found no single decision below 812. Body unchanged.
+// AO r5 (fast, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x1ddb90, 0x1ddc70, 0x1ddd00, 0x2963f0, all MATCH): the result
+// value-initialised 812; the per-pass candidate value-initialised 812 or copy-initialised from the result 987; the iterator
+// stored graph/step/entries then keys on the do-while 812; the outputs declared after the entry pointer 812; the iterator
+// declared after the outputs 812; the entry pointer declared at its iterate call 812 (same code each); one `return result;`
+// after the block 1040 (2857 B).
+// M3 lane 4 r266 (H2M_FAST, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, MATCH unless noted; control 812
+// each). Read from the frame packer: iterator_mode has 11 references (the two inlined requests read it at each use), so it
+// is packed first and takes found_mode's dead argument home; the candidate (5) gets a frame cell. Retail's layout (mode,
+// class, type outputs at F+0/+4/+8, result F+0xc, candidate in found_mode's home) needs the mode output lighter than the
+// candidate. Lane 7 r146's capture of found_mode inside the iterate callee (its ANY_NAME store through the pointer's own
+// address, a match-only form in that matched callee) re-measured 804 on both twins (2825 B): iterator_mode then has 4
+// references, a copy of it carries the request's uses, but EBP takes found_weapon_class (retail: found_mode) and the
+// candidate shares found_weapon_class's dead home; the outputs pack class, type, result, mode. The same capture of
+// mode+class 830 (2853 B; 0x1dc8c0 56), mode+type 1009 (2806 B; 0x2963f0 106, 0x1dc790 93), all three 1043 (2854 B);
+// the mode capture with the outputs declared type, class, mode 804, that order alone 812 (same code each). Body unchanged.
+// M3 lane 5 r253 (fast screen with 0x2963f0, 0x1dc790, 0x1dc8c0 and 0x1dd9d0, all MATCH; control 812 each). Read from
+// the register allocator: the second request's mode reads form one candidate over the direct kinds and the inheritance
+// loop (priority -369, never coloured, so `this` takes EBP there), where retail holds a separate mode value in EBP for
+// kinds 1-4 and reads the output's home in the loop. With 0x2963f0 reading found_mode through its own address (lane 7
+// r146's match-only probe, 804) the mode output drops to 4 references, but the found-mode test and store blocks then
+// count one candidate fewer, so found_mode ranks -39 against found_weapon_class's -38 and loses EBP to it. Forms on the
+// probe: the mode copied into a named local after the loop for the found_mode store and the second request 1008 (2837
+// B: found_mode takes EBP again, but the copy outranks the request's table temp and takes found_mode's dead home); the
+// copy for the second request only 1008; 0x1dc790's found-flag loop 997; with the copy 997. A forced-ranking search on
+// the probe (16 decisions) found nothing below 804. Body unchanged.
+// M3 lane 12 r197 (fast screen with the twin 0x1db170, 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH; control
+// 812; body unchanged). Allocator reading of the second request's direct kinds: the found mode gets its own piece there
+// (four reads, -52) and so does the shared mode-table address (-49, later tie); the table piece takes EBX first and `this`
+// takes EBP (EBX is held from the inheritance loop's head by the inherited graph), so the mode piece stays in memory.
+// Retail gives `this` EBX and the mode EBP there and reads the table from memory. That one ranking sets the frame: with
+// the mode in a register its four reads become one and the table gains four, so the table (10 references) packs ahead of
+// iterator_mode (8) into found_mode's dead home and the candidate joins it, which is retail's layout. A forced-ranking
+// search that only lifts the mode piece above the table piece gives 789 (instruction distance 1049 -> 461). Forms: the
+// matched siblings' found-flag loop with one return 755 (re-measured, first difference +0x1c: entry, loop and output
+// stores then follow retail's code except the frame; a flag form, held as a lead); on it the three found keys copied
+// into named locals before the 0x1dd9d0 call 755 (same code); the second request on the iterator's graph field 884;
+// the kinds helper without its redundant flag test 755 (same code); the iterator set by an aggregate initialiser 769.
+// On the flag form a forced-ranking search that leaves the table piece uncoloured gives 743 with retail's frame (distance
+// 928 -> 401); left there: the EBP zero of both requests' fifth kind and inheritance start, and `this` and the mode
+// exchanged between EBX and EBP in the second request.
+// M3 lane GA r36 (`--fast` with twin 0x1db170 and 10 matched peers 0x1dc790..0x1cc3f0, all MATCH unless noted; control
+// 812, 2825 B, al=140, mk=74; 43 valid twin trials, identical counts to 0x1db170): removing upfront `result = NULL` from
+// graph_weapon_type_get and graph_inherited_get 810/767/758 on 812/750/732 (breaks 5 peers); direct urgent-only request
+// helper 1007/965/919 (breaks 5 peers; with `long found = NONE` 965/919; with early no-result 989); cached
+// inheritance_count 818/781/788 (mk=52 on 732, breaks 0x1dc8c0/0x1cc3f0); `i = 0` before kinds + while 993/967/800 (no
+// EBP zero); paired request helper 812/750/732; explicit kinds + inheritance loop 750/732; inline named lookup helper
+// 812/750; iterator_init helper 732; c_type_709360 body ctor 732; retail TU order 812; three returns on 750/812 772
+// (2805 B, +0x1c)/1011; do-while + early no-result + lookup helper 1016; `bool found = (result.index != NONE)`
+// 755/750/1104; no-flag while on 750/732 750/1097; non-const `other = (result.index == NONE)` 2528-3250; diagnostic
+// `memset` iterator zeros 1007/764. Body unchanged.
+// M3 lane 12 r200 (H2M_FAST with the twin, 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH;
+// control 812 each, difflib-aligned 578). Retail ends in three epilogues (request path, `result.index == NONE` path and
+// the `weapon_class == NONE` path, which reads the default result from its home) where ours has two, keeps the loop's
+// result in ECX across the three output stores and compares `result.index` against memory. Forms, each on both twins
+// with the same counts: an extra `return result;` closing the request block 1011 (2837 B); the per-pass candidate
+// declared first in the do body 980 (2837 B), declared after the lookup call 1011 (2837 B); the three outputs declared
+// ahead of the iterator 812 (same code); the lookup under `if (weapon_type_entry)` with `while (weapon_type_entry &&
+// result.index == NONE)` 812 (same code). Body unchanged.
+// M3 lane 11 r181 (fast screen, both twins with 0x1dc790, 0x1dc8c0, 0x1dd9d0, 0x2963f0, 0x1ddc70 and 0x1ddd00, all MATCH;
+// control 812 each; body unchanged). On lane GB r4's lead (the found-flag loop and an early `return result;` when nothing
+// is found, re-measured 750 at 2825 B): the flag declared first in the block 750, the iterator declared after the three
+// outputs 750 (same code each); the early exit testing the flag instead of the result's index 1056 (2871 B); both of the
+// first and third 1037 (2855 B). On main: the entry pointer declared at function scope 812 (same code).
+// M3 lane 5 r261 (H2M_FAST with the twin 0x1db170, 0x1dc790, 0x1dc8c0, 0x1dd9d0 and 0x2963f0, all but the twins MATCH each
+// run; control 812 each). Allocator reading re-taken on this body: in the first request `this` has a piece that ends
+// ahead of that request's inheritance loop and takes EBX, with the mode in EBP; in the second request `this`'s piece
+// runs on into the entry test of the inheritance loop, where the inherited graph's result already holds EBX, so `this`
+// takes EBP there, the shared mode-table address takes EBX and the mode stays in memory. Forms: the 0x1dd9d0 call
+// after both requests (a diagnostic for a later use of `this`; retail calls it first) 986 at 2851 B on both twins; one
+// inline body for both twins behind thin members, the per-type sorted array picked by a member pointer 812, by its
+// byte offset 812, by a selector flag 812, with the graph taken by reference 812, and with only this function through
+// the shared body 812 (each the same code as the two written-out bodies). Body unchanged.
+// M3 lane 8 r256 (fast screen with 0x1dc790, 0x1dc8c0 and 0x2963f0, all MATCH; control 812). Retail's search loop is
+// not rotated (the found test `jne` to the exit and a `jmp` back to the iterate call) and keeps the animation id in
+// found_mode's dead argument home. Forms: the iterator filled in the matched 0x1dc790's order (graph, step, both
+// entries, then the three keys) 812 (same code); the animation id declared ahead of the loop and reset each
+// pass 947 (2837 B); the id picked by a ternary straight into the result 963; the id declared after the lookup call
+// 1011 (2837 B); the entry pointer declared at its iterate call inside the loop 812 (same code). Body unchanged.
 // @retail 0x1dbc80
 c_type_709360 s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
