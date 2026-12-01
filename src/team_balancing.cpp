@@ -1108,6 +1108,16 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // Body unchanged.
 // With the original 0x48 frame, the player count still arrives in EDX. A suffix-only maximum over the input/copied roster 86/87,
 // first/last copied player seeding the source/destination maximum 109/72/110/84, separate no-extension copy by loop/memcpy 83/83.
+// GA r44 (fast with 0x91e30 MATCH each run; control 34): `__cdecl` 37 (`ret`), `__stdcall` 34, `__cdecl` with retail
+// register order 38, `__stdcall` with retail order and in-place clamp 46 (192 B); moving the three register parameters
+// across the seven stack parameters (`balance_teams`-style after `use_parties` 34, at the end in either order 35/34,
+// split 35); `const long &` max helper 83 (202 B), plain `inline` reference max updater 34, capacity named before total
+// then `-= total` 34, empty-`then` commuted `1 + party_indices[i]` 34, guarded `do-while` copy loop 50 (190 B),
+// `s_party_slot_array` wrapper with fill method 34, `dword extra_count` 34, 4-arg inline fill helper 34, `std::fill` 52
+// (190 B; stays out of line under `/Ob1`, moving `player_count` to EAX), retail order with `extra_count + player_count`
+// fill bound 35, `long` flag params 59 (200 B), direct ternary return on call 65 (205 B), strict `next_party - 1 <
+// party_indices[i]` 53 (190 B), `-(total - capacity)` 34, `int` params 34; diagnostic `/O2 /Gr` without `/Ob1 /arch:SSE`
+// stays 34 (0x91e30 22). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
