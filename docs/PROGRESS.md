@@ -9,6 +9,26 @@ matched 11048 of 11326 game functions (2357777 of 2786206 bytes, 84.62%)
 matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 ```
 
+0 new matches, none lost:
+- @NiceLikeTryce's #1666: closer scores and notes, no new match.
+
+## 2026-12-01: 11048 functions match
+
+```
+matched 11048 of 11326 game functions (2357777 of 2786206 bytes, 84.62%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1664: closer scores and notes, no new match.
+
+## 2026-12-01: 11048 functions match
+
+```
+matched 11048 of 11326 game functions (2357777 of 2786206 bytes, 84.62%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
 1 new matches, none lost:
 - @NiceLikeTryce's #1661: `0x2548f0` match.
 
