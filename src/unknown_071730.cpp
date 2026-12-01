@@ -550,6 +550,37 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // clear 409 (m 85), `memset(&local_14.value04, ...)` 407, `bool local_25` dropped 376, `switch (local_1->type)` with default
 // 376, narrowed `local_15`/`local_16` 376, shared `expected_count` 376, inline live + 6-field kind-4 + no `local_25` 426
 // (m 83), inverted `local_21` 376, early `ok` only 420. Body restored; still BLOCKED-BY 0x5b080 call-site calibration.
+// M3 lane GA r12 (fast with 0x5b080, 0x5b040, 0x58d20, 0x71e00, 0x72140, 0x706f0, 0x71ff0, all MATCH; control 376 at
+// 1589/1589 B, fr 0x3e4, al 190, mk 113; 16 distinct trials, body unchanged): positive `if (ok)` + not-ready-first +
+// inline live + 6-field kind-4 + `goto local_31`: early `local_14` 428 (1577 B, +0x32, al 195, mk 101; header
+// `session_state_is_live` produces the exact same 428 code, expanding both sites automatically here unlike on 376), late
+// `local_14` 419 (1579 B, +0x32, al 191, mk 100), zero-goto `if (!transition)` timeout 442 (1610 B, al 187), success-first
+// with/without `goto local_31` 433/440, `function_058d70` 437 (1563 B, stays a call), early `type != 11` return 457;
+// `if (!ok)` + not-ready-first + inline live + 6-field kind-4 + early `local_14` + `goto local_31` 432 (1605 B, al 185, mk
+// 83). On 376 base: nested `goto local_29` removal 425 (1599 B), + inline live 447, + 6-field kind-4 434; kind-4 store
+// before 6-field clear 409 (1589 B, al 166); `function_75870` alone 473 (1555 B, fr 0x3e0), with `function_75890` 489
+// (1535 B); `function_058d70` 376 (same code). 0x5b080 stays expanded in every trial (BLOCKED-BY link inline calibration).
+// M3 lane 5 r251 (fast with 0x5b080, plus 0x6d380/0x6e720/0x7e210 for the getter trials, all unchanged; control 376).
+// Retail's other callers of the data getter call it at depth 0 (0x6d380, 0x7e210) and depth 2 (0x6e720), so a larger
+// getter could explain this site alone being a call; but the getter's own size does not move the site: its live test
+// through the existing session_state_is_live 376 (0x5b080 still MATCH), a diagnostic body with three extra named
+// locals and the tests split 376 (same code here; 0x7e210 882). Here: the gather-exit live test written flag first 406;
+// the host-id test as `!live || !flag` 376 (same code); the transition flag declared ahead of local_12 376 (same code);
+// the owner's +0x3c read ahead of the first elapsed time 419. Body unchanged; still BLOCKED-BY 0x5b080's call-site depth.
+// M3 lane 12 r196 (fast screen with 0x5b080, 0x706f0, 0x71e00, 0x72140 and 0x71ff0, all MATCH each run; control 376): the
+// shared clock helper written with one exit (a result local in an if/else, as the matched session file's own clock helper
+// is) 376 (the same code: the start fields still load after the clock); the two flags declared at the else arm's top 379,
+// at the function's top 438 (first +0x18); the team array and the ratings record declared ahead of the other locals 376;
+// the property value declared beside them with its clear in place 376 (the same code each). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site (the build's inline calibration).
+// M3 lane 8 r246 (fast screen with 0x5b080 and 0x706f0, plus 0x6d380, 0x6e720 and 0x7e210 for the getter trials; control
+// 376). Diagnostics on the data getter's own body (machine 3's; restored): four and twelve chained pointer copies ahead
+// of its tests 376 here (0x5b080 and 0x6d380 MATCH, 0x6e720 22, 0x7e210 883 from 871); one and three repeats of its
+// state test nested inside the range test 376 (all four users unchanged). Source that folds away adds nothing to the
+// getter's expansion cost, so a longer original getter does not explain the call at this site. Here: the two
+// session-state exits setting a named flag that guards the main arm 376 (the same code); the exits as an if/else with the
+// main arm under `!local_3 && <the first state test again>` 507 (1629 B); the exits under one `||` guard with the first
+// test repeated inside 488 (1629 B). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

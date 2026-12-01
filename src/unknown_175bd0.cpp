@@ -392,7 +392,7 @@ struct s_effect_object_placement
 /* set once an effect part of an unknown type was seen */
 bool g_55e756;
 
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 long function_baf40(long object_index);
 long function_1469f0(real seconds);
 bool function_172750(long mode, point3f const *point, real radius);
@@ -2492,10 +2492,105 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // each use 379 (336 B: the helper is then called out of line); `&effect->location` named once for the set_location test,
 // the call and both zone calls 142 at retail's 552 B (the system still in EDI). Retail's callers confirm the declared
 // order (scale in xmm0, then effect, system, definition, unknown and the flag pushed last to first). Body unchanged.
+// M3 lane 11 r169 (h2m fast with 0x178eb0, 0x179020, 0x175a80, 0x175270, 0x177040 and 0x176f60, all MATCH unless given;
+// control 128). Ranking with both colours read into locals in the type-query block (184, listed): the type object 90
+// takes ESI, the effect 52 EBP, the particle system's piece over that block 58 EDI, colour A 36 EBX, colour B 36 spills;
+// retail's colour B holds EDI and the system is re-read from its argument slot for the colour call. A forced-ranking
+// search there (colour B raised to the top, colour A or the type object lowered) stays at 170-185. Forms: the colour
+// locals ahead of the spawn stores, A first or B first, 184/185; at the function's top, before the location test, 195;
+// the spawn record's three stores after the colour call 188 (0x178eb0 32, 0x179020 28), with the colour locals 190.
+// Body unchanged.
 // The early color spill and system register still differ. With the two colors
 // read on opposite sides of individual spawn stores, A first scores
 // 184/184/184/184 and B first scores 185/185/185/185.
 // NOT kept: every split grows the frame to 0x48 and the body to 572 bytes.
+// M3 lane 2 r154 (fast with 0x178eb0/0x179020, matched unless given; control 128). Ranking on the early-colour form (colour
+// locals read after set_location, ahead of the spawn stores): in the entry block (nine candidates) the type object scores 90,
+// the system's piece 58 (three references: the location index, the 0x1751d0 call and the colour call) and each colour 36 (one
+// read, one use), so the system piece keeps EDI and colour B cannot take it. On the lead (location_point_in_zone_inline for
+// both zone tests, both queries as the colour call's arguments; re-measured 166 at 552 B): the spawn record as an aggregate
+// initialiser declared after set_location 166 (same code); that with both colour locals read ahead of it 190 (568 B); the
+// tint named with `multiplied()` as the argument 172 (556 B); `&effect->location` named for the test, set_location and both
+// zone calls 166 (same code); that with the spawn stores as unknown, scale, location 164 (0x178eb0 4 and 0x179020 6, lost).
+// Body unchanged.
+// M3 lane 2 r155 (fast with 0x178eb0/0x179020, matched throughout; control 128). The matched 0x174a30 writes this sequence
+// as retail orders it: the colour read into a local ahead of the spawn stores, the 0x1751d0 result named, and both type
+// queries as the colour call's arguments. Here: that shape with both colours read early 187 (568 B, frame 0x48: both
+// colours spill), without the named result 187; the named result with both queries as arguments and the colours read at
+// the call 146 (552 B); that with colour B read early 130, with colour A read early 130 (552 B, frame 0x44, everything
+// from the colour call on is retail's; colour A then sits at retail's frame +0). Left on the colour A form: retail
+// reads colour B early into EDI and keeps the system in ESI only up to the 0x1751d0 call; ranking reading on the
+// both-early form: colour B 36 (two references in the nine-candidate block) below the system's 52, so the system takes
+// EDI and colour B spills. A lead for a match only (one-use named result and a moved read).
+// M3 lane 1 r175 (fast screen with 0x178eb0, 0x179020, 0x177040 and 0x176f60; control 128; body unchanged). The early-colour
+// lead (colours read after the spawn stores, both queries in the colour call, location_point_in_zone_inline with
+// location_zones.h included) re-measured 184 (568 B). Ranking reading on it: in the join block (eight referenced candidates)
+// colour B scores 32 (read + use) and the system's entry piece 46 (three uses there plus the set_location block), so colour B
+// needs one more counted reference (16 points) or the system one fewer; a forced-ranking search over the system's pieces
+// found nothing under 184. On the lead: colour B passed through a `dword const &` 184, colour A so passed 184 (same code
+// each); the spawn's location index stored after the colour call, scale and unknown just ahead of the loop, 184 (0x178eb0 32,
+// 0x179020 28); the location cursor initialised just ahead of the loop 167 (552 B); both colour locals read at the top,
+// ahead of the cluster test, 193 (568 B).
+// M3 lane 4 r271 (fast screen with 0x178eb0, 0x179020, 0x177040 and 0x176f60; control 128; body unchanged). The
+// early-colour forms re-measured: colours ahead of the spawn stores with both queries as arguments 187 (568 B), with the
+// tint named 184 (572 B). A ranking ledger on the tint-named form: the type object 90 takes ESI, the system's entry
+// piece 58 (one use in the set_location block, three in the nine-candidate join block) EDI, colour A 36 EBX; colour B
+// and the tint, 36 each, spill. Retail's code has the system in ESI only up to the 0x1751d0 call and re-reads it from
+// its argument slot for the colour call and in the loop, so its colour call is not a use of that piece. On the
+// early-colour form: the tint as `tinted() ? true : false` 184 (same code); the 0x1751d0 result named with both queries
+// named 184; the three spawn stores after the colour call with the location index read into a local ahead of it 209
+// (588 B; 0x178eb0 32, 0x179020 28). On main: both queries held as `long` and passed `!= 0` 193 (572 B); the tint held
+// as a `byte` 137. Diagnostics (an added pointer test, not source): a test of the type object ahead of the queries 192
+// (572 B), a test of the 0x1751d0 result ahead of the type lookup 198 (576 B): a block boundary on either side of the
+// type lookup does not end the system's piece at the 0x1751d0 call (the system stays in EDI through the colour call).
+// M3 lane 1 r180 (fast with 0x178eb0 and 0x179020, MATCH throughout; control 128). Retail's 0x44 frame is exactly
+// colour A's 4-byte home below the spawn record (12 bytes) and the matrix (0x34): colour A and colour B are both read
+// before the 0x1751d0 call, colour B kept in EDI across the three calls. On main: colour B read into a local ahead of
+// the spawn stores, colour A at the call, 187 (572 B); that with the spawn record built from an aggregate initialiser
+// and copied 211 (588 B); the type block without its braces 128 (same code); the set_location call in braces with both
+// queries tested `!= false` 193 (572 B); the spawn's location index stored first 128 (same code). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x178eb0, 0x179020 and 0x176f60, MATCH each run, 0x177040 93; control 128; body
+// unchanged). Split reading: the system parameter is split when the effect takes EBP (priority 40 to 52), and its entry
+// piece keeps one register through the colour call unless colour B (EDI) and the tint (BL) are coloured before that; a
+// colour read into a local ranks 4 x n (n = the join block's referenced candidates, 7 to 9) against the effect's
+// 6 x n - 2, so the count that has to move is one effect reference fewer in the join block (it has three: the two
+// colour reads and the first location call) or one more of colour B. Locator only (a volatile read of the system
+// parameter at the colour call, removed at once, never a form): with both colour locals ahead of the spawn stores and
+// both queries as the colour call's arguments it reads 129 at 552 B with retail's registers from the entry to the loop
+// (system ESI, colour B EDI, colour A in the frame cell, the system re-read at the call); left there are the location
+// index's scratch rotation (ecx/edx against retail's eax/ecx), the order of the three loads after set_location and of
+// the two vtable loads. Forms: colour A alone as a local with the queries as arguments 130 (re-measure), colour B
+// alone 130, both with A first or B first 187 / 187 (568 B). On the both-colours form: the system passed through a
+// const reference to the parameter, or through a pointer to it, at the colour call, at the spawn call or at both 187
+// each (the read folds back); both colours read through one pointer to the first 187 (it folds); the location mode
+// named at the top 172, named just ahead of the loop 178 (564 B); the location index initialised just ahead of the
+// loop 150 (552 B, frame 0x48, both colours spilled); the colour locals at the function's top 190.
+// A forced-ranking search on the both-colours form costs 23 s a link on this image: 26 single decisions, none under 187.
+// M3 lane 3 r327 (fast screen with 0x176f60, 0x177040 and six callees; control 128 at 556 B; A = difflib-aligned
+// unmatched lines, 85 for the control). Retail's colour call takes colour A in ECX, colour B in EDI, the particle system
+// in ESI and the tint in AL: it loads colour B straight into EDI ahead of the type lookup and keeps it there across the
+// three calls, spills colour A, gives ESI to the type object and reloads the particle system from its parameter home for
+// the call. Forms: both colours in locals ahead of the type lookup with both queries as the call's arguments and the
+// second 0x1751d0 result named 181 (568 B, retail's 0x44 frame, A 73: the mode read then zero-extends as retail's `xor;
+// mov ax`, the tint sits in BL and the type object in ESI as retail, but the particle system keeps EDI across the calls
+// and colour B is spilled); that without the named result 181 (same code); the colours ahead of the spawn's location
+// index 181 (same code); colour B declared first 181 (same code); the tint and multiplied flags named on that form 184
+// (572 B, frame 0x48); the tint alone named 178 (572 B); the spawn's location index read ahead of the location call 186;
+// only colour B in a local 137 (552 B, retail's length, frame 0x40, A 78); only colour A 137 (552 B); the queries as
+// arguments with the named result and the colours read in the call 146 (552 B, A 78). Ranking reading on the 181 form:
+// each colour ranks 36 and the particle system's piece across the calls 52, so that piece takes EDI first; retail's
+// order needs colour B ahead of it. Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x178eb0, 0x179020 and 0x176f60, MATCH each run, 0x177040 93; control 128,
+// difflib-aligned 76, 67 with stack offsets masked, 18 with registers masked too). Two leads combined for the first
+// time: colour A named ahead of the spawn stores with the 0x1751d0 result named and both queries as the colour
+// call's arguments (130, frame 0x44, aligned 55/55/14), plus the zone helper reading `cluster->zone` at each use:
+// 150 at 552 B, aligned 24/24/11 (the zone blocks and everything from the colour call on are retail's; left: the
+// system in EDI where retail has ESI, colour B read at the call where retail loads it early into EDI, the vtable
+// scratch rotation and the loop's mode-read pair). A forced decision putting the type object below the system
+// (ranks 80 against 46) gives 44 there: the system then takes ESI, so the count that has to move is the type
+// object's or the system piece's, with colour B still needing EDI. On that form: both colours named 190 (568 B,
+// both spilled); colour A named after the spawn stores 157 (frame 0x40, aligned 38/25/9); the 0x1751d0 result
+// not named 150 (aligned 27/27/14); the tint named with `multiplied()` as the argument 168 (556 B). Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
@@ -2974,7 +3069,7 @@ void function_179fb0(s_effect_datum *effect)
 					}
 					vector3f impulse;
 
-					random_vector_in_cone(&g_4e7408->unknown0, &direction, &impulse, acceleration->inner_cone_angle, acceleration->outer_cone_angle);
+					random_vector_in_cone(&g_4e7408->unknown0, &direction, acceleration->inner_cone_angle, acceleration->outer_cone_angle, &impulse);
 					normalize3d(&impulse);
 					vector3f_scale(&impulse, acceleration->acceleration * object_definition->unknown14, &impulse);
 
@@ -4091,6 +4186,85 @@ void __stdcall function_17a380(s_effect_datum *effect)
 // named cursor slot 108, color tag 126, both 126. Mode-field pointer 108,
 // with named color tag 126. The 108 forms lose the matched update caller;
 // the 126 forms retain it with frame 0x50 and 352 bytes.
+// M3 lane 11 r169 (h2m fast with 0x176f60, 0x175a80, 0x178c80, 0x17ae50, 0x178bc0 and 0x248c60, all MATCH unless given;
+// control 93). Ranking on main: the type object 110 takes ESI before the particle system 96 (EDI), and the two colours
+// tie at 44, colour A first (referenced first); retail gives the system ESI, colour B EDI and the type object EBX. The
+// colours declared B first flip the tie (colour B then takes EBX) but leave 93 (same score); the cached mode declared
+// first 93, both 92; both colour locals at the top of the guarded block, A or B first, 93/93. The per-call mode read
+// re-measured 108 (0x176f60 25): its frame then has no argument home, so the tint and the flag that main keeps in the
+// effect index's slot (as retail) go to frame cells, and the effect index arrives in EAX with the system index in ECX;
+// with an unused initialised local at the top or in the block 108 each, with the colours B first 108. Body unchanged.
+// M3 lane 2 r154 (fast with 0x176f60; control 93, caller matched unless given). Match-only leads: both type queries as the
+// colour call's arguments with the second 0x1751d0 result named 68 (334 B; registers and convention retail's, left the frame
+// 0x4c against 0x54 and the cached word mode); that with the particle-location cursor as a spawn record's location index
+// 54 (334 B, frame 0x54 as retail: the record's 8 unused bytes are retail's gap at +0x14; only the cached mode is left,
+// retail spills the definition and reads the mode at each call). Queries as arguments without the named result 120 (325 B,
+// 0x176f60 25). On the 54 form, the mode read at each call 103 (331 B, 0x176f60 25): ranking reading, the effect index
+// (112, entry block of eight) is then coloured before the effect pointer (107: the colour block has ten candidates, not
+// the cached form's eleven, so the effect loses 6) and takes EAX, so LTCG passes it in a register; with an unused
+// initialised local at the top or in the block 103 each (diagnostic); with the tint named 126 (352 B, caller matched:
+// the convention returns but the definition takes EBX and the system EDI); with both queries named 127 (357 B).
+// Body unchanged.
+// M3 lane 2 r155 (fast with 0x176f60; control 93). The spawn-record lead rebuilt: 54 (334 B, first +0x57; its entry is
+// retail's down to the effect pool base in EBX). On it: the mode read at each call 103 (331 B, 0x176f60 25); that with the
+// effect index read once through its own address 86 (337 B; the effect index stays on the stack but the system index
+// arrives in ECX, 0x176f60 18); that with the parameters declared (effect index, system index) at the definition, the
+// declaration and the 0x176f60 call 91 (340 B, 0x176f60 matched: retail's convention, system in EAX, but the address read
+// loads the effect index first and folds the pool base, so EBX is pushed late); that with the system looked up first, or
+// with only the address taken ahead of the system lookup, 116 each (342 B). Body unchanged.
+// M3 lane 1 r175 (fast screen with 0x176f60 and 0x178c80; control 93; [lost] = 0x176f60 no longer matches; body unchanged).
+// Lane 2 r155's spawn-record lead rebuilt 53 (334 B); its per-call mode form 103 [lost]. Ranking reading: per call, the
+// effect index (112) is coloured before the effect pointer (107) and takes EAX, so LTCG passes it in a register; the cached
+// mode is the colour block's extra candidate that lifts the effect to 113. Naming the tint lifts it the same way (the stack
+// convention comes back), but the byte tint can then only stay in EBX across the second query, so EBX carries a penalty for
+// the type object (it takes ESI), the system (EDI) and the definition (EBX). With the type object forced into EBX the frame
+// is retail's 0x54 and 76 is left (72 with the colours declared first): the second query's vtable load order, the mode
+// read's scratch pair (retail's `movzx` reuses the reloaded definition's EAX) and the loop's pool base (EBX against EDI).
+// Forms on the per-call spawn-record form: the tint named 126 (352 B); tint and multiplied named 127 (357 B); the tint named
+// with the second 0x1751d0 result unnamed 109 [lost]; the tint named with both colour locals declared ahead of the record 126
+// (the colour block's loads then follow retail's order: location index, colour A, colour B); that with the definition's
+// location index named 126; that with the second result unnamed 109 [lost].
+// M3 lane 4 r271 (fast screen with 0x176f60, 0x178c80, 0x178eb0 and 0x179020; control 93; "[lost]" = the matched caller
+// 0x176f60 drops to 25 because both indices then arrive in registers; body unchanged). Retail keeps the definition at
+// [esp+0x10] and the location cursor at [esp+0x14], adjacent, and reads the mode through the stored definition at each
+// call. The mode read at each call re-measured 108 [lost] (frame 0x54: the definition takes EBX where retail spills it
+// and gives EBX to the type object), with the colour locals declared ahead of the particle cursor 108 [lost] (same
+// code). New: the definition and the location cursor as the two members of one local record, the mode read through it
+// at each call, 112 [lost] (333 B), the members in the other order 112 [lost] (same code); multiplied named with
+// `tinted()` as the argument 102 [lost] (326 B); both queries named 105 (346 B); both queries as arguments 120 [lost]
+// (325 B); the node flag written in the 0x248c60 call's argument list 107 [lost] (331 B); the node flag declared ahead
+// of the matrix call 115 [lost] (325 B).
+// M3 lane 15 r159 (reduced-image screens with 0x176f60 and five callees, all MATCH each run; control 93, aligned
+// 70): the cached mode as a long 92 (aligned 69; one point, not kept); the mode cached after the colour call 118;
+// the return value read back from the system at the end, with no next-index local, 108 (frame 12 under retail's);
+// both colours read in the colour call's arguments 135 (aligned 60); the particle-location cursor read ahead of the
+// definition lookup 107 (frame 4 under). Body unchanged.
+// M3 lane 3 r327 (fast screen with 0x176f60 and five callees, all MATCH unless given; control 93; A = difflib-aligned
+// unmatched lines; "[lost]" = 0x176f60 drops to 25). The spawn-record lead rebuilt 53 (334 B, A 7: only the cached mode
+// against retail's spilled definition is left); its per-call mode form 103 [lost] (331 B, frame 0x58). Ranking reading on
+// both: the effect pointer needs 113 to be coloured ahead of the effect index (112, from the entry block's eight
+// candidates); its colour-block share is 6 per candidate there, 66 with the cached form's eleven and 60 with the
+// per-call form's ten (the cached mode is the one that goes), so the per-call form needs one more named value in the
+// colour block or one candidate fewer in the entry block. Retail's `movzx eax, word ptr [eax + 0x12]` loads the mode
+// over the reloaded definition, where ours keeps the two apart (`xor ecx, ecx; mov cx`). Forms on the per-call lead: no
+// next-index local (the field read back for the return) 123 at 358 B with the convention kept (the entry block then has
+// seven candidates); the location index assigned inside the guarded block 101 [lost]; the next index read after the
+// definition 102 [lost]; the guard as a plain truth test 103 [lost] (same code); the colours declared B first 103
+// [lost] (same code); the location pointer declared ahead of the record 103 [lost] (same code); the plain cursor local
+// in place of the record 103 [lost] (frame 0x50); main's body with the per-call mode 108 [lost]; the arguments form with
+// the named result alone 68 (334 B, A 30). Body unchanged.
+// M3 lane 12 r207 (fast screen with 0x176f60, 0x178c80, 0x178eb0 and 0x179020; control 93, difflib-aligned 48,
+// 37 with stack offsets masked, 13 with registers masked too; "[lost]" = 0x176f60 no longer matches). On the
+// arguments form (both queries as the colour call's arguments, the second 0x1751d0 result named; 68, aligned
+// 28/8/6): the cached mode held as a long 65 (aligned 28/7/6); the particle-location cursor read just ahead of the
+// loop 75; the guard as an early return of the next index on the per-call form 117 [lost]. LEAD 50 at 333 B (frame
+// 0x54 as retail, aligned 5/4/3; match-only parts: the named result, the cursor as a spawn record's location index,
+// the long mode): only the cached mode is left, held in frame cell 0 where retail keeps the spilled definition and
+// reads the mode at each call. The same with the mode read at each call 103 [lost]; with `multiplied` named too 110
+// [lost]. Ranking reading: per call, the effect index (14 per entry-block candidate, 112) outranks the effect
+// pointer (107), takes EAX and so goes in a register; with that rank lowered (a forced decision) the record form
+// reads 70, still off in the mode load's register pair (`xor; mov cx` against retail's `movzx eax` over the
+// reloaded definition) and in the order of the cursor and colour A reads, so three decisions remain. Body unchanged.
 // @retail 0x177040
 long __stdcall function_177040(long particle_system_index, long effect_index)
 {

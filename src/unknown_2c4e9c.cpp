@@ -3408,6 +3408,113 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // 30 (the reset folds); the guard as an early return with the walk's id copied from the saved id after the iterator's
 // set-up 30 (propagated); the NONE default set from a block-scoped saved id, then the guard on the id 30 (the repeated
 // test folds); the guard with a redundant `map_id >= 0` 33 (84 B). All the 30s the same direct EBX load.
+// M3 lane 6 r245 (h2m fast with 0x2c9a58, matched in each): the walk inside `do { if (map_id == NONE) break; ... }
+// while (false)` 30; the loop compare through a `long const *` to the id local 30 (diagnostic); a `const` definition
+// pointer named in the loop with the compare written id first 30; the guard on the field, the id read inside it and read
+// again after the iterator's set-up 30 (the second read folds); the iterator at function scope with `if (map_id ==
+// NONE) return;` and `return` at the hit 30 (all the same direct EBX load). A forced-ranking search (12 decisions) moves
+// nothing below 20, and that only by forcing a register for a temporary this build does not have: retail's head is a
+// separate load temporary copied into the id, a difference in the intermediate code, not in register choice.
+// M3 lane 6 r246 (h2m fast with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the map entry bound to an
+// `s_map_entry const &` for the lookup's argument 30; the iterator declared at the top with its index store ahead of
+// the id read and the other two stores in the guard 30 (first difference +0x6); the lookup's result kept as its own
+// return type and read through the definition view at the compare 30; the matched datum index named before the
+// selection 30; the walk's call tested `!= false` 30 (all the same direct EBX load). Re-measured: the iterator's stores
+// pool, datum index, index 29; `return` at the hit 30; `if (map_id == NONE) return; else` 30; the iterator by
+// aggregate initialiser 13 (84 B, the extra datum store).
+// M3 lane 15 r150 (h2m fast with 0x2c9a58, matched in each; control 30). Allocator view: the id is one candidate (EBX,
+// priority 16) defined by the load itself, so no ranking choice gives retail's EAX temporary and copy. Forms: the id as
+// `coop ? NONE : field` 38 (89 B, the coop test stays); the field read, then `if (coop) map_id = NONE;` 42 (91 B); a
+// fallback to the saved block's copy of the field when the current one is NONE 41 (90 B: both loads straight into EBX);
+// the id NONE unless the preferences are initialised 36 (89 B, the flag test leads); the field read into a `dword` and
+// converted into the long id 30 (same code: the conversion is propagated).
+// M3 lane 2 r157 (h2m fast with 0x2c9a58, matched in each; control 30): the id held in a file-local enum type with a NONE
+// enumerator 30; the field read through the preferences global's address (`(&globals)->current...`) 30; the guard as
+// `if (map_id == NONE) goto done;` with the walk unnested and the label at the end (single exit) 30; the definition
+// pointer declared at the top and assigned in the loop 30; re-measured the iterator at function scope ahead of the id 30
+// (all the same direct EBX load). Diagnostic: global optimisation off from the marker on 45 (94 B; 0x2c9a58 26).
+// M3 lane 1 r177 (fast screen with 0x2c9a58, matched in each; control 30): with the iterator set up first, the if/else
+// two-definition id taking its invalid arm from the iterator's stored index (no NONE literal there) 37 (87 B), from its
+// stored datum index 37 (87 B), with the two NONE stores chained 37 (87 B); the same with the walk guarded by the field
+// 34 (85 B); the id defaulted from the iterator's stored index and set from the field when valid 15 (80 B, a
+// conditionally set value, match-only). All restored.
+// M3 lane 1 r178 (fast screen with 0x2c9a58, matched in each; control 30; allocator view: the id is one candidate, 16, B1
+// +12 and the loop compare +6, coloured first with only EDI/EBX free across its calls, so no split piece reaches EAX):
+// the iterator's stores ordered datum index, index, pool 29 and datum index, pool, index 29 (two stores move, the id
+// still straight into EBX); the id declared, then assigned on the next line 30; a pool local read from the list at the
+// top ahead of the id 30; the guard as `if (~map_id)` 32 (83 B, `not`/`test`). All restored.
+// M3 lane 6 r255 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id from a file-local
+// inline getter of the saved map id, called at the declaration: the getter reading the field into a local and
+// returning NONE or it from two returns 30; testing the field and returning it again or NONE 36 (87 B); returning
+// `id != NONE ? id : NONE` 36 (87 B); a NONE-defaulted result set from the local when valid 30; a bool getter writing
+// the local through an out pointer under `if (getter(&map_id))` 30 (the 30s the same direct EBX load: an inlined
+// return value is propagated like a plain read). All restored.
+// M3 lane 2 r164 (fast screen with 0x2c9a58, matched in each; control 30): diagnostics, restored: the id read through a
+// 32-bit bit-field overlay of the field (a load the optimiser simplifies late) 30, the id as `field ^ 0` 30 (both the
+// same direct EBX load); the iterator set up first with `if (map_id == NONE) return;`, the walk unnested and `return` at
+// the hit 29; the iterator first with the id bound as a `long const &` to the field 29; the iterator first with no id
+// local (the field read at the guard and the loop compare) 29 (the 29s layout only: the two NONE stores move ahead of the
+// load, which still goes straight into EBX). All restored.
+// M3 lane 2 r165 (fast screen with 0x2c9a58, matched in each; control 30): the id copied into place by a 4-byte
+// memcpy from the field 30; a named bool for the guard (`bool has_saved_map = map_id != NONE;`) 30; the field read into
+// a saved id and copied into the walk's id inside the guard 30 (the 30s the same direct EBX load). Diagnostics, not
+// kept: the guard as `map_id + 1 != 0` 9 (82 B) and as `(dword)map_id + 1` 9 (82 B): the test then runs on a scratch
+// temporary (`lea eax, [ebx + 1]; test eax, eax`) and `this` moves to EDI ahead of it as in retail, but the load still
+// goes straight into EBX. All restored.
+// M3 lane 2 r166 (fast screen with 0x2c9a58, matched in each; control 30): a negative id clamped to NONE ahead of the
+// guard 37 (86 B, the `test`/`jge` stays); `register` on the id 30; the id read through a const reference bound to the
+// current preferences block 30; the loop compare against the field itself (main's guard and local kept) 30 (the field
+// load is shared across the loop's calls, so the walk still compares EBX); diagnostic, not kept: `map_id = NONE;` after
+// the selection 30 (removed as dead before allocation). A forced-ranking search (17 single decisions) leaves 20 at best,
+// by moving a temporary this build does not have. All restored.
+// M3 lane 1 r184 (fast screen with 0x2c9a58 and 0x2c9ac4, matched in each unless noted; control 30; allocator view
+// re-read: the id is one candidate, 16, defined by the load in the entry block, coloured first with EDI/EBX free; a
+// forced-ranking search over twelve single decisions gives 20 at best, by moving a temporary). Forms: the hit clearing
+// the id with the loop as `while (map_id != NONE && next(&iterator))` re-measured 35 (88 B; 0x2c9a58 8); the guard as a
+// switch with a NONE case and the walk in the default 30; a bool for the guard read from the field ahead of the id's
+// read 30; the iterator's pool stored first, the test on the field and the id assigned inside it with the two NONE
+// stores 27 (80 B; the id still loaded straight into EBX); the loop compare through a file-local inline predicate
+// taking the entry and the id 32 (78 B). All restored.
+// M3 lane 7 r245 (fast screen with 0x2c9a58, matched in each; control 30). Allocator view: on main the id is one
+// candidate (16) coloured first into EBX; on the if/else two-definition form the field's load is a candidate of its own
+// (20, EAX) copied into the id (EBX) as in retail, and NONE is a candidate too (9: five references, ECX), but a
+// forced-ranking search on that form (31 single decisions, NONE among them forced out of a register) leaves it at 36 at
+// best, so its cost there is the unthreaded NONE arm, not NONE's register. Forms: the if/else two-definition id with
+// the iterator's NONE stores chained and the walk guarded by the field 33 (85 B); a ternary id from a named copy of the
+// field with the stores chained 36 (87 B); the id assigned inside the field test with an `else map_id = NONE;` after
+// the walk 30 (the dead arm goes); the `== NONE`-first if/else id with the stores chained 13 (80 B, the NONE-default
+// code); the if/else id with the pool stored first and the stores chained 36 (87 B). All restored.
+// M3 lane 11 r185 (fast screen with 0x2c9a58, matched in each unless noted; control 30): the guard negated with an empty
+// first arm and the walk in the else 30; the looked-up entry and definition named in the loop body with `return` at the
+// hit 30; the id bound as a `long const &` to the field 30 (the three the same direct EBX load); the iterator declared at
+// function scope ahead of the id with `if (map_id == NONE) return;` and the walk unnested, `return` at the hit 30;
+// re-measured the found flag in the loop condition 40 (90 B); the entry read from the list's pool by the iterator's
+// absolute index 53 (100 B; 0x2c9a58 8). All restored.
+// M3 lane 11 r187 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id assigned inside
+// the guard, `if ((map_id = field) != NONE)`, 30; no id local, the guard on the field and the loop compare reading
+// the field through a named definition pointer 30; a saved id for the guard with the walk's id set in a `for`
+// loop's first clause 30; a `const` pointer to the current preferences block for the guard and the loop compare 30;
+// the id from a file-scope inline accessor called at the guard and in the loop compare (no local) 30; the hit kept
+// in a found flag with the selection after the loop 30 (all the same direct EBX load). All restored.
+// M3 lane 5 r266 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30). The other reader of the
+// field (0x19a864, matched) has two real definitions of its id and loads straight into ESI, and the compare-then-copy
+// shape of 0x11a570's family comes from an id that a call redefines inside its loop, so neither names a source form
+// for this head. Forms: the id started from the first read and read again from the field under a test of the list's
+// pool, no else (`if (!data) map_id = field;`), guard on the first read 33 (85 B) and on the id 33 (the pool test
+// stays: only an if/else of equal copies is dropped); the id read again from the field when the first read is NONE,
+// guard on the id 33 (85 B: the field into EAX and copied to EBX as retail, but the copy ahead of the compare, both
+// tests on EBX and NONE cached in ECX); the same second read with the guard on the first read 30 (the dead arm goes
+// early, the direct EBX load); the two adjacent preference fields copied by value as a two-long record with the id its
+// first member, guard on the id 37 (88 B: the id still straight into EBX, the other member copied to the frame), guard
+// on the record's member 37, the record returned by value from a file-local inline 37 (the three the same code). The
+// id through a 64-bit value truncated back: one truncation, at the declaration or from a first local that the guard
+// reads, signed or unsigned, or a 64-bit read of the field for the walk's id beside a plain read for the guard, 30 each
+// (five spellings, the direct EBX load: a single truncation folds at once); a signed 64-bit local truncated at the guard
+// and again for the walk 31 (85 B: the field into EAX, `cdq`, a copy to EBX, the high half stored), with no id local 31;
+// the unsigned local 12 (84 B, not kept: the id straight into EBX, the zero high half stored), with no id local 12; the
+// id itself 64-bit 55 (99 B; 0x2c9a58 8). Diagnostic (equal arms, the held form's shape on another test): the two
+// definitions selected by the list's pool pointer 4 at 81 B (retail's head, but the pool is then loaded into ECX ahead
+// of the branch and kept for the iterator's store). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

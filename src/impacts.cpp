@@ -8,6 +8,7 @@
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "vector_products.h"
+#include "normalize3d.h"
 #include "unknown_1cec30.h"
 #include "impacts.h"
 #include "unknown_1428b0.h"
@@ -279,8 +280,7 @@ struct s_physics_model_material
 
 /* the sort routines (unknown_13dcd0.cpp); the third parameter is never read.
    impact_sort_compare returns a long (retail sets all of eax) */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
+#include "array_sort.h"
 void impact_type_update(long impact_index, long rigid_body_index_a, long rigid_body_index_b, s_impact *impact);
 long impact_new(s_impact_data const *data, long type);
 long __stdcall impact_sort_compare(long impact_index_a, long impact_index_b, void *context);
@@ -621,9 +621,10 @@ PRIVATE __forceinline real function_227811(vector3f const *arg_0, vector3f const
 	return local_0;
 }
 
-PRIVATE __forceinline void function_227812(vector3f const *arg_0, vector3f *arg_1)
+/* takes local_0 times arg_0 off arg_1; the caller computes the factor (0x227810 passes the dot of its up and
+   forward axes), so this reads arg_0 through its own parameter */
+PRIVATE __forceinline void function_227812(vector3f const *arg_0, vector3f *arg_1, real local_0)
 {
-	real local_0 = function_227811(arg_0, arg_1);
 	vector3f local_1;
 	local_1.i = local_0;
 	local_1.i *= arg_0->i;
@@ -647,44 +648,23 @@ PRIVATE __forceinline vector3f const *function_227813(s_impact_object *arg_0, ve
 	return local_1;
 }
 
-PRIVATE __forceinline void function_227814(vector3f const *arg_0, vector3f const *arg_1, vector3f *arg_2)
-{
-	real local_0 = arg_0->i * arg_1->j - arg_0->j * arg_1->i;
-	real local_1 = arg_1->i * arg_0->k - arg_0->i * arg_1->k;
-	real local_2 = arg_0->j * arg_1->k - arg_0->k * arg_1->j;
-	arg_2->i = local_2;
-	arg_2->j = local_1;
-	arg_2->k = local_0;
-}
-
-// score 5 (371 bytes against retail's 370): the only real difference is in
-// the inlined 0x227812, where `local_1.i = local_0; local_1.i *= arg_0->i;`
-// compiles to `movss xmm1, [edi]; mulss xmm1, xmm0` and retail has
-// `movaps xmm1, xmm0; mulss xmm1, [edi]` (one byte shorter; the other reported
-// differences are the CALL alignment that follows the extra byte). One-line
-// multiplication, a named factor and the commutative order kept or worsened
-// the form. Permuter: 174 tries in 300 s (seed 999), no lower form.
-// b14I (11-17) walk against retail, fast build on r847: statements, constants, branch senses and callees all agree
-// with retail (no sort_4byte call here); the one real difference is the scale of the i component at 0x2278e4:
-// retail `movaps xmm1, xmm0; mulss xmm1, [edi]`, ours reloads `movss xmm1, [edi]; mulss xmm1, xmm0`. Measured and
-// not kept: all eight commutative orders of the three products, as separate `local_1` fields (7) or directly into
-// `arg_1->` (22), all six statement orders of the products (7, 10, 10, 11, 12, 12), and
-// `local_1.i = local_0 * arg_0->i` in one line (7: it also swaps the operands of the left component's first product
-// in the cross product). The commutative order does not reach the code, so there is no behaviour difference to record.
 // @retail 0x227810
 void impact_build_matrix(
 	long component_index,
 	s_impact const *impact,
 	matrix3x3 *matrix)
 {
-	s_impact_object *object = impact_object_header_get(havok_component_get(component_index)->object_index)->object;
+	s_havok_component *component = havok_component_get(component_index);
+	s_impact_object_header *header = impact_object_header_get(component->object_index);
+	s_impact_object *object = header->object;
 
 	matrix->up = impact->normal;
 	vector3f const *forward = function_227813(object, &impact->normal);
 	matrix->forward = *forward;
-	function_227812(&matrix->up, &matrix->forward);
+	real scale = function_227811(&matrix->up, &matrix->forward);
+	function_227812(&matrix->up, &matrix->forward, scale);
 	function_30bf0(&matrix->forward);
-	function_227814(&matrix->up, &matrix->forward, &matrix->left);
+	cross3f_staged(&matrix->up, &matrix->forward, &matrix->left);
 	function_30bf0(&matrix->left);
 }
 
@@ -720,6 +700,15 @@ long function_2273d0(
 	return result;
 }
 
+PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type, short index)
+{
+	s_physics_model_shape_key key;
+
+	key.type = type;
+	key.index = index;
+	return key;
+}
+
 // @retail 0x227990
 void impact_rigid_body_indices_get(
 	s_impact const *impact,
@@ -737,8 +726,9 @@ void impact_rigid_body_indices_get(
 		for (i = 0; i < component->unknown7c.size; i++)
 		{
 			s_havok_component_element0c *contact = &component->unknown7c.data[i];
+			s_physics_model_shape_key key = physics_model_shape_key_make(contact->unknown00, contact->unknown02);
 
-			if (contact->unknown00 == impact->shape.type && contact->unknown02 == (*(s_impact const *const volatile *)&impact)->shape.index)
+			if (key.type == impact->shape.type && key.index == impact->shape.index)
 			{
 				contact_index = i;
 			}
@@ -840,6 +830,81 @@ struct s_227af0
 // the three calls (6-8); a fresh alias for the second or third call's operand (6-16); swapping each product's operands
 // inside function_227814 (no change); `normal` as a non-const pointer or declared at the top (4).
 // Permuter, 35 minutes (11-05): nothing below 4.
+// M3 lane 2 r160 (variant-file screen; control 4). What decides each order: the second reassociation pass sorts a
+// product's operands by descending rank, stable on the first pass's order. A float read straight through a pointer
+// symbol (`b->i` of the helper parameter that receives the global axis) ranks by that symbol's number mod 8; the reads
+// at an offset (`a->j`, `b->j`) rank by a level that moves with the float values created earlier, not with the
+// symbols. Here the second call needs its axis parameter on the same level as the first call's (0; it is 1, one symbol
+// later) and the third call needs `forward->j` below `normal->i` (4 against 2). Forms: `up` for `normal` in all three
+// calls 6, with the constraint point read in place 11, the point read in place alone 15; one axis pointer local
+// assigned before each call 22, two axis pointer locals 264; the shared staged cross helper for the file's own copy
+// (function_227814, now removed) 4, the same code, kept; the length in a named local 10; the two zero stores exchanged or chained 6 / 6; `normal` declared ahead of the
+// zero stores 4 (same code); `up` in the third call only 8, in the first only 6, in the second only 8; the length test
+// negated 313. Diagnostic (alias locals of the position parameter, not keepable): the symbol numbering moved by one to
+// eight gives 4, 24, 24, 24, 24, 14, 14, 20, so no numbering alone gives both calls.
+// M3 lane 3 r320 (h2m fast; control 4): the threshold test as `!(length >= 0.001f)` 313 (1692 B); with the constant
+// on the left 4; `normal` as a const pointer 4; the else-if test as `(!impact->unknowne || !unknown)` 4; the two unused
+// normalize results cast to void 4 (all four the same code).
+// Roasted-Codes (claimed and returned 2026-11-28; control 4 at 1708 B, first difference +424): normal as a vector3f
+// value copied from up and passed by address to all three calls 486 (1783 B, frame 0x7c -> 0x8c); value copies of
+// the global axis just before the second call and of the forward vector just before the third, normal left a
+// pointer, 410 (1777 B, frame 0x88).
+// M3 lane 7 r240 (fast screen; control 4). Rank reading: the first operand's offset-0 reads rank at the `normal`
+// symbol's level (2) in all three calls and the axis loads at 0, 1 and 7 (forward); the second call needs its axis read
+// at or under the normal's offset read, the third needs `forward->j` (level 4) at or under `normal->i`. Diagnostic grids
+// (unused locals in the cross block ahead of `normal` 0..7 x after it 0, 1, 2, 6, 7; float paren pairs round the first
+// length test or in the last arm's centre sum, 1..7; one pair x both local counts): best 4, and every 4 cell leaves the
+// same two products wrong; file-local cross copies with a returned pointer, one or two unused locals, or the i component
+// stored without its local, 4 each. Forms: `normal` pointing at the impact's own normal 325 (1714 B), with `up` in the
+// third call 327; the cross block in its own braces 4.
+// M3 lane 13 r170 (fast; control 4). Rank reading (pass 2): the axis parameter's offset-0 read ranks at symbol level 0
+// in the first call, 1 in the second and 7 in the third (forward); the second call's `a.j` (node level 0) needs the axis
+// read at level 0, the third call's `forward->j` (node level 4) needs level 0. Forms: the header's direct-store cross
+// helper for the third call 24, for the first call 24, for the second 26 (the stores then interleave with the loads); the
+// last normalize through the header's inline copy 5; the matrix copy through the rotation member 4 (same code).
+// Diagnostics (not kept): an unused local inside the fallback block 4, ahead of the third call 4 (inline symbols do not
+// move with the function's locals); float parentheses round the length call in the test 10.
+// M3 lane 8 r251 (fast screen with 0x227810, MATCH each run; control 4). Rank trace: normal reads fold into `up`
+// (parameter level 2), the axis reads at offset 0 take levels 0, 1 and 7 for the three calls, and the axis j reads
+// take 6, 2 and 4; both wrong products come right only with the second axis read at 0 and the j reads at 6, 4 or 6,
+// and 2 with normal's own level at 3 or 4. Forms: all three crosses through the header's direct-store helper 54; one
+// axis pointer local declared at the function's top and reassigned for the second call 26, declared in the block
+// ahead of `normal` 26, after `normal` 22, with `normal` at the top as well 26; the axis local for the first call
+// only 16. Body unchanged.
+// M3 lane 8 r252 (fast screen with 0x227810; control 4): `normal` as a const reference to `*up` 4 (same code); the
+// second call's axis through a pointer local inside the fallback block 6; the third call's forward through a const
+// cast 4 (same code); the cross arm and the bounds arm exchanged with the condition negated 4 (same code: neither the
+// layout nor the ranks follow the arms' source order), with the fallback's axis local 6. Body unchanged.
+// M3 lane 2 r167 (fast screen with 0x227810 MATCH; control 4): the shape arm's matrix declared at function scope 4,
+// the bounds arm's locals (the bounds record, both 3x3 matrices, `i`) at function scope 4 (the same code each); the
+// shape arm's two zero stores chained 6; the chain nested as `if (shape == NONE) { cross / bounds } else { shape }`
+// 385; diagnostic, not keepable: the first length named plus the fallback axis in a pointer local 28.
+// M3 lane 15 r162 (fast screen with 0x227810 MATCH; control 4): the two zero stores after the whole cross block 71,
+// between the fallback and the third cross 58, right after the first cross 28; the shared-count test as
+// `reference_count < 2` 6 (the test block changes); the fallback axis through a block-local pointer 6 (lane 8 r252's
+// form, re-measured). Body unchanged.
+// M3 lane 14 r173 (h2m fast with 0x227810 MATCH each run; control 4). Per product: retail's first two crosses are the
+// same (ours swaps `normal->j * axis->i` in the second), and its third has `normal->i * forward->j` with normal
+// first. Forms: the cross written through a block macro (no helper parameters) at the first two sites 14, at all
+// three 20, at the second only 18, the third only 14, the first only 26, the second and third 8, the first and
+// third 16; the whole perpendicular block in a file-local inline helper taking (normal, forward, left) 686 (1427 B:
+// it stays out of line), as `__forceinline` 6 in six parameter orders (the first two crosses are then alike as in
+// retail, but both swap `normal->j * axis->k`, and the third is unchanged); a two-argument helper for the forward
+// axis with the third cross left in the body 6 (also with `normal` kept for the third cross, as plain inline, with
+// the parameters reversed, or returning its result for the third cross's argument); on that helper one axis pointer
+// local reassigned for the fallback 22, two axis locals 261, the first length named 6. Body unchanged.
+// M3 lane 1 r187 (h2m fast with 0x227810 MATCH each run; control 4): the shape arm's component named first as in the
+// bounds arm 4 (same code); one function-scope component for the shape and bounds arms 422 (1692 B); the second
+// cross's axis as `&g_4687a8[0]` 4 and the third cross's forward as `&forward[0]` 4 (the same code each); the
+// threshold compared as a double literal 343 (1714 B). Body unchanged.
+// M3 lane 6 r264 (h2m fast with 0x227810 MATCH each run; control 4). Levels per product from the operand-rank view (a
+// product loads its higher level first): the normal's i, j, k reads sit at 2, 0, 2 in all three crosses; the axis
+// reads i, j, k at 0, 6, 0 in the first cross, 1, 2, 0 in the second and 7, 4, 0 in the third. Retail's second cross
+// needs its axis i read at 0 (under the normal's j), and its third needs the normal's i read above forward's j while
+// forward's j stays at or above the normal's k, so the normal's i and k reads cannot share a level there (for example
+// 2, 0, 0 with forward's j at 1): three levels to move, not one. Forms: the `normal` declaration between the two zero
+// stores 4 (same code), ahead of them with the stores exchanged 6, between the exchanged stores 6, ahead of the stores
+// chained width-first 6, ahead of them chained length-first 4 (same code). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -872,13 +937,13 @@ void impact_orientation_get(
 		*half_width = 0.0f;
 		*half_length = 0.0f;
 		vector3f const *normal = up;
-		function_227814(normal, g_4687b0, forward);
+		cross3f_staged(normal, g_4687b0, forward);
 		if (function_30bf0(forward) < 0.001f)
 		{
-			function_227814(normal, g_4687a8, forward);
+			cross3f_staged(normal, g_4687a8, forward);
 			function_30bf0(forward);
 		}
-		function_227814(normal, forward, left);
+		cross3f_staged(normal, forward, left);
 		function_30bf0(left);
 	}
 	else
@@ -1490,6 +1555,41 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 	return impact_tag_get(impact_object_header_get(havok_component_get(arg_0)->object_index)->object->definition_index);
 }
 
+// score 81 (was 81): the impact arrives in EAX where retail passes it in ECX, and component_index then takes ECX
+// (retail ESI); every later difference follows. The allocator ranks the impact at 104 (three references in the
+// 12-candidate call block) above the four tag-lookup temporaries at 80 (cost 10 in 8-candidate blocks); ranked below
+// them (a forced-ranking search) the count is 34, with component_index still in EAX. Tried (M3 lane 1 r171): a
+// `has_component_b` bool for the test and the call 92 (279 B); the 0x2285d0 call written in each arm 146 (305 B); both
+// tag tests through the existing component_tag_index_get_2285d0 78 (270 B: its reference-bound locals add three
+// candidates to each lookup block, so the impact takes ECX as retail, but the component address is not folded,
+// `add eax, esi` where retail has `[eax + esi + 8]`); that with component_index assigned first in each arm 77 at 267 B
+// (lead, arm order by score); `*(long *)(impact_component_definition_get(x) + 0x58)` 125 (226 B); this helper
+// returning the +0x58 field 81 (same code), with object/bytes reference-bound locals 81; component_object_get_2285d0
+// plus impact_tag_get 91; the selection as a `use_component_b` bool and three conditional values 93; component_a
+// named once for the first lookup and the else arm 86; only the component_b lookup through
+// component_tag_index_get_2285d0 56 (268 B: entry and first lookup retail's; lead, parallel tests spelled differently),
+// only the component_a lookup through it 74.
+// HELD (needs the owner's OK; held as a patch), m3 lane 11 r172: 0x2285d0's parameters in the order retail's call sets
+// them up (component_index, unknownd, then normal, the one register argument, set up between the pushes of unknownb and
+// unknownd) take this function to 50 at 267 B with 0x2285d0 still matching: the impact then arrives in ECX and every
+// register is retail's. Left is retail's store of material_b back into its own home in the use-b arm (`mov word ptr
+// [esp + 0x1c], ax`), which this build drops (a forced-ranking search finds no decision for it). On the reorder: the
+// use-b arm's two material stores swapped 6 (plain; the materials then trade homes), the other arm's swapped 7, both 52;
+// the material names, their declaration order, component_index first in each arm, the condition negated with the arms
+// exchanged, member-wise copies, a constructed copy for the self-store: 50 each; short locals 112 (241 B); initialisers
+// at the declarations with a single if 96 (279 B).
+// GA23 (15 fast trials, 0x2285d0 untouched/MATCH, 0x2294a0=586): retail 0x2294a0 sets up `mov ecx, ebx` last after all
+// 10 stack pushes (confirming `impact` is param 1). On HEAD without touching 0x2285d0: macro 2284c1 / swap decl order /
+// helper plain locals / symmetric bool helper / direct no-helper / non-const impact / swap both material assigns /
+// `inline_depth(1)` diag all 81 (same code); `component_index` first in both arms 83 (270 B); both `component_a` and
+// `component_b` locals 91 (272 B, al 111->65, `impact` moves to EDX, confirming `lea eax,[..+0x5c]` setup order follows
+// 0x2285d0's parameter order); dead object header in helper 93; default-init single if 96; in-place material swap 100
+// (253 B); call-args locals at top diag 122; plain inline helper 125 (226 B, 0x2294a0->754). Body unchanged.
+// M3 lane 14 r162 (fast with 0x2285d0 MATCH and 0x2294a0 586 unchanged): still BLOCKED-BY 0x2285d0's parameter order
+// (contributor code; the reorder is held). Tried: component_b read once into a long used for the test, the use-b arm
+// and the call's flag 81 (same code); the condition negated with the arms exchanged 81 (same code); the use-a values
+// assigned first with a single overriding if 96 (277 B); the normal's address taken into a pointer at the top 91
+// (277 B); component_index initialised to NONE 81 (same code). Body unchanged.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1565,30 +1665,28 @@ PRIVATE inline void impact_effect_data_new(s_effect_new_data *data, long definit
 	data->scale_b = scale;
 }
 
-PRIVATE __forceinline void function_2294a1(s_effect_new_data *data, long definition_index, s_impact_effect_location const *location, real scale)
+/* effect_parameters_initialize_inline's defaults (src/unknown_175bd0.cpp), on this file's view of the parameters */
+PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data)
 {
 	memset(data, 0, sizeof(*data));
-	data->color_a = 0xff808080;
-	data->color_b = 0xff808080;
-	data->unknown34 = 0;
-	data->unknown38 = 0;
-	data->unknown3c = 0;
-	data->unknown30 = 0;
-	data->unknown5c = 0;
-	data->unknown00 = 0;
+	data->definition_index = NONE;
 	data->unknown18 = NONE;
 	data->unknown08 = NONE;
 	data->unknown10 = NONE;
 	data->unknown0c = NONE;
+	data->unknown34 = 0;
 	data->unknown14 = NONE;
-	data->definition_index = definition_index;
-	data->unknown20 = 1;
-	data->location = location;
-	data->scale_a = scale;
-	data->scale_b = scale;
+	data->unknown38 = 0;
+	data->scale_a = 1.0f;
+	data->scale_b = 1.0f;
+	data->unknown3c = 0;
+	data->unknown30 = 0;
+	data->color_a = 0xff808080;
+	data->color_b = 0xff808080;
+	data->unknown5c = 0;
 }
 
-// score 586 (was 651): statement-by-statement walk against retail found no logic differences. What still differs is
+// score 495 (was 586): statement-by-statement walk against retail found no logic differences. What still differs is
 // register and stack allocation. Retail keeps the impulse block's scale in xmm5 (spilled at [esp+8], reloaded right after
 // each call) where ours reloads xmm0 before each use. It also passes the impact to 0x2284c0 in ECX where ours uses EAX,
 // and passes both materials through stack temporaries ([esp+0x24] and [esp+0x94]) where ours reads material_a directly.
@@ -1651,6 +1749,17 @@ PRIVATE __forceinline void function_2294a1(s_effect_new_data *data, long definit
 // 2 jump targets, `!continuing` dl/al, and 2 lea order before 0x227af0). Still BLOCKED-BY 0x2284c0 (contributor code).
 // m3 review: the shared helper moved to include/effects.h is not inlined here (1187), nor is that copy as plain
 // inline (1197); with impacts.cpp at HEAD the same tree keeps 0x185be0 (0 lost).
+// M3 lane 4 r268 (kept, 586 -> 495 at 2987/2994 B, plain): the GA round 8 form without include/effects.h. The effect
+// fills call this file's copy of the shared initializer's defaults (impact_effect_data_initialize, in
+// effect_parameters_initialize_inline's order, on s_effect_new_data) and then set the effect's fields, as that
+// initializer's callers do; the materials go to 0x2284c0 as by-value c_type_47f957 copies (the two-view local_3 and its
+// cast gone). GA8's whole-image loss was the include, not the body: effects.h alone (no code change) loses 0x185be0,
+// 0x1c4590 and 0x24cf66, and so does any helper added to a file linked ahead of them (keeping function_2294a1 as a
+// wrapper around the initializer: 495, but loses 0x1c4590 and 0x24cf66). Without the unknown00 store at each fill 632.
+// GA8's 68/28/20 leads above were measured on the same code. Still BLOCKED-BY 0x2284c0 (contributor code).
+// On this base: a named previous continuous type for its two reads 495 (same code); the location's tag stored ahead
+// of its normal 493 (statement order, two points); the else block's type read at each use 493, with the named previous
+// type 493; the contact time named once for its two tests 513.
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,
@@ -1664,7 +1773,6 @@ void function_2294a0(
 	long impulse_effect_b = NONE;
 	real scale;
 	bool impulse = false;
-	union { short field_0; point2f field_0_1; } local_3;
 
 	effect_location.position = impact->position;
 	effect_location.normal = impact->normal;
@@ -1698,8 +1806,7 @@ void function_2294a0(
 		sound_position.compressed_forward = vector3d_compress(&impact->unknown50);
 		sound_position.velocity = *g_4687a4;
 		sound_position.location = object->location;
-		local_3.field_0 = *(short const *)&impact->material_b;
-		impact_material_effects_get(impact, &impact->position, impact->material_a, *(c_type_47f957 const *)&local_3.field_0, 0,
+		impact_material_effects_get(impact, &impact->position, c_type_47f957(impact->material_a), c_type_47f957(impact->material_b), 0,
 			&sound_a, &effect_a, &sound_b, &effect_b, &sound_c, &effect_c);
 		if (sound_a != NONE)
 		{
@@ -1737,17 +1844,35 @@ void function_2294a0(
 
 			if (effect_a != NONE)
 			{
-				function_2294a1(&data, effect_a, &effect_location, scale);
+				impact_effect_data_initialize(&data);
+				data.unknown00 = 0;
+				data.definition_index = effect_a;
+				data.unknown20 = 1;
+				data.location = &effect_location;
+				data.scale_a = scale;
+				data.scale_b = scale;
 				impulse_effect_a = effect_new_from_parameters((s_effect_parameters *)&data);
 			}
 			if (effect_b != NONE)
 			{
-				function_2294a1(&data, effect_b, &effect_location, scale);
+				impact_effect_data_initialize(&data);
+				data.unknown00 = 0;
+				data.definition_index = effect_b;
+				data.unknown20 = 1;
+				data.location = &effect_location;
+				data.scale_a = scale;
+				data.scale_b = scale;
 				impulse_effect_b = effect_new_from_parameters((s_effect_parameters *)&data);
 			}
 			if (effect_c != NONE)
 			{
-				function_2294a1(&data, effect_c, &effect_location, scale);
+				impact_effect_data_initialize(&data);
+				data.unknown00 = 0;
+				data.definition_index = effect_c;
+				data.unknown20 = 1;
+				data.location = &effect_location;
+				data.scale_a = scale;
+				data.scale_b = scale;
 				impulse_effect_b = effect_new_from_parameters((s_effect_parameters *)&data);
 			}
 		}
@@ -1797,8 +1922,7 @@ void function_2294a0(
 					long effect_b = NONE;
 
 					scale = impact_level_get(impact, impact->type);
-					local_3.field_0 = *(short const *)&impact->material_b;
-					impact_material_effects_get(impact, &impact->position, impact->material_a, *(c_type_47f957 const *)&local_3.field_0, impact->type,
+					impact_material_effects_get(impact, &impact->position, c_type_47f957(impact->material_a), c_type_47f957(impact->material_b), impact->type,
 						&looping_sound_a, &effect_a, &looping_sound_b, &effect_b, NULL, NULL);
 					if (start_looping_sounds)
 					{
@@ -1833,12 +1957,24 @@ void function_2294a0(
 
 						if (effect_a != NONE)
 						{
-							function_2294a1(&data, effect_a, &effect_location, scale);
+							impact_effect_data_initialize(&data);
+							data.unknown00 = 0;
+							data.definition_index = effect_a;
+							data.unknown20 = 1;
+							data.location = &effect_location;
+							data.scale_a = scale;
+							data.scale_b = scale;
 							impact->effect_a = effect_new_from_parameters((s_effect_parameters *)&data);
 						}
 						if (effect_b != NONE)
 						{
-							function_2294a1(&data, effect_b, &effect_location, scale);
+							impact_effect_data_initialize(&data);
+							data.unknown00 = 0;
+							data.definition_index = effect_b;
+							data.unknown20 = 1;
+							data.location = &effect_location;
+							data.scale_a = scale;
+							data.scale_b = scale;
 							impact->effect_b = effect_new_from_parameters((s_effect_parameters *)&data);
 						}
 					}
@@ -1859,7 +1995,7 @@ void function_2294a0(
 		real level = impact_level_get(impact, impact->unknown1d);
 		s_havok_component *component = havok_component_get(impact->component_a);
 		transform4x3f matrix;
-		point2f &size=local_3.field_0_1;
+		point2f size;
 		vector3f velocity;
 		hkRigidBody *rigid_body;
 
@@ -1909,7 +2045,21 @@ void function_2294a0(
 	impact->unknown11 = false;
 }
 
-// score 231 (was 485): the midpoint through the existing vector3d_from_points3d + real_point3d_set (Gemini lane GA
+/* the alignment of an impact's normal with a constraint's */
+static inline real impact_constraint_alignment(s_impact const *impact, s_havok_component_element48 const *constraint)
+{
+	return dot3f(&impact->normal, &constraint->normal);
+}
+
+/* updates an impact from its constraints: position, normal, tangent velocity and peak speed */
+// Matched (was 231): M3 lane 12 r192 applied lane 7 round 230's byte-matching form, whose whole-image losses (0x185be0
+// and 0x24cf66) no longer occur on current main (full check: nothing lost). The form: the keep test's dot through a
+// file-local helper taking the impact and the constraint, the test held in `bool keep`, unknown44 and unknown40
+// cleared before the default position, the midpoint through vector3f_add_scaled, the constraint position sum through
+// vector3f_add, the average and the tangent's scale through vector3f_scale, the relative velocity and the tangent and
+// linear-velocity differences through vector3d_from_points3d, the two dead point-velocity calls into scoped locals
+// and the first rigid body through a pointer local. Earlier notes:
+// Earlier 231 (was 485): the midpoint through the existing vector3d_from_points3d + real_point3d_set (Gemini lane GA
 // round 5, cut down at coordinator review 2026-11-25): retail's 0x70 frame and EBX = &impact->position come back;
 // 1988 B against retail's 1981, first difference +0x248; whole-image check on main 12,400 matched, nothing lost.
 // Earlier 485 (was 485): walked statement by statement against retail 0x228770-0x228f2a (2026-11-05): fields, offsets,
@@ -1963,6 +2113,19 @@ void function_2294a0(
 // or a store, kept only with a byte match, so the code stays as main has it (lead only). The vector setter 288; a typed
 // point advance 485 (it loses retail's frame and position base), with the clears separated 485, a named acceptance
 // 482, a shared normal sum 486. Left: the midpoint still groups its coordinate calculations ahead of the stores (+0x248).
+// GB12 (99 fast trials with 0x2281a0/0x228f30/0x2277b0/0x2266a0, all MATCH, control 231 at 1988/1981 B; body unchanged):
+// on the match-only helpers + first-body-pointer base, existing `vector3f_add_scaled` + `vector3d_from_points3d` +
+// `vector3f_add` + `vector3f_scale` (no new helpers) reaches 9 at exact 1981/1981 B (488/488 insns, +0x40b; only four
+// offset-0 commutative float pairs); manual normal sum (`B04`) reaches 2 at 1981/1981 B (486/488 insns exact; only
+// `position.x + constraint->position.x` at +0x43e; `component->rigid_body_mass_get`, in-place init, `vector3f` position,
+// `+=` normal, `for (long i)`, no matrix scope, rename all tie at 2); symmetric `vector3f_add` for both normal and
+// position + three `component_b` locals (`D09`) fixes +0x43e and reaches 2 at 1981/1981 B (486/488 insns exact; only
+// `dot3f(&impact->normal, &constraint->normal)` i-term at +0x3d5; reversed `dot3f` 4, `rigid_body_mass_get`/`rigid_bodies[]`/
+// `for (long i)`/in-place init/split keep/sub helper tie at 2, 2-use constraint normal/position pointers 7-18);
+// `B04` + 3 `component_b` locals (`D08`, 14) matches through +0x4ef (only tangent `vector3f_scale` i-term left);
+// `basis_dot_xzy` 13-20; `rigid_bodies[]` without the first-body pointer 486; `havok_component_rigid_body_linear_velocity_get`
+// 495 (1965 B); no `constraint` pointer 475-476; `if` max 246-250; dead-local phase scan (diagnostic, removed) confirms
+// all five offset-0 pairs follow the function's mod-8 symbol-count phase. Body restored at 231.
 // Existing typed point advance 485 at 1981 B, with interleaved midpoint stores but a 0x6c
 // frame. Scaled separation and shared sum 382, scaled midpoint result 485, standard default
 // copies 231, conditional mass ratio 457, shared constraint position sum 237, tangent setter 231,
@@ -1972,6 +2135,33 @@ void function_2294a0(
 // at 1989 bytes. A transform-scope position pointer with stores or setter 485 each.
 // Common transform for both endpoints or its returned second endpoint 781 each.
 // Endpoint and separation names 231, original point snapshot at publication 519.
+// M3 lane GA r13 (59 compiled fast trials with 6 matched peers all MATCH; control 231 at 1988/1981 B, +0x248; body unchanged):
+// on the zero-new-helper score-2 base (vector3f_add_scaled + vector3d_from_points3d + vector3f_add + vector3f_scale + match-only
+// a first-body local/bool keep/reset order/scoped dead vel): existing havok_component_rigid_body_matrix_get x2 reaches 2 (1981/1981 B,
+// +0x3d5 dot3f i-term only) with zero extra component_b locals (1-site mat_a/mat_b 7/18; mass method 9; rigid_bodies[] 9/4);
+// dot3f arg swap fixes +0x3d5 while flipping .k/.j (4); function_227811 on constraint dot 4/18 (2 on manual normal);
+// late/reordered normal/position/for-i/scoped velocity_a/b tie 2; single dead velocity local 164; squared_length_kij 50/28;
+// linear_velocity pointer locals 66; manual position.x += 96-98; plain position.n[k] loop + inverse_count (or + midpoint
+// component_b, or + position.n[k] *= loop) matches all 5 pairs A-E simultaneously at 8 (1982/1981 B, only +0x67a position.x *
+// inv_count left; manual position scale 17). Clean mod-8 phase scan confirms A, B/C, and D/E intervals have empty intersection
+// on this helper set.
+// M3 lane 7 r230: a byte MATCH (fast, plain and full check), NOT kept: the whole-image check then loses matched
+// 0x185be0 (2, +0x21c) and 0x24cf66 (2, +0x3bd), which flip with the whole image. The matching form, on the earlier
+// lead of existing helpers: the keep test's dot through a new file-local inline helper taking the impact and the
+// constraint (`return dot3f(&impact->normal, &constraint->normal);`), the test held in `bool keep`; unknown44 and
+// unknown40 cleared between the normal and the position defaults; the midpoint through vector3f_add_scaled; the normal
+// sum written out as now and the position sum through vector3f_add; the average and the tangent's scale through
+// vector3f_scale (normalize3d.h included); the relative velocity formed in velocity_a and the tangent and linear-velocity
+// differences through vector3d_from_points3d; the two dead point-velocity calls into scoped locals; the first rigid body
+// through a pointer local. Dead-local scans and a link-time lab showed the five offset-0 float pairs follow the
+// function's symbol count (no count fixes all five) and change with the inlined helpers' shapes; the one-caller helper
+// is what moves the keep test's dot i-term alone. Ablations (lab, exact rows against retail): without the helper 2,
+// without the bool 12, without the pointer 40, the midpoint as now 11, any one velocity/average block as now 8-15; the
+// earlier lead's three one-use component_b locals are not needed (0 with none, or with one or all three). Whole-image
+// diagnostics: normalize3d.h's include alone loses 0x185be0 and the accepted 0xc2d00; the midpoint helper alone or the
+// position-sum helper alone does the same; every matching variant tried (none, one or three component_b locals, either
+// normal-sum spelling, a scale-only header instead of normalize3d.h) loses 0x185be0 and 0x24cf66 and keeps 0xc2d00.
+// Body unchanged (231).
 // @retail 0x228770
 void function_228770(
 	long impact_index,
@@ -2004,16 +2194,13 @@ void function_228770(
 			havok_component_get(impact->component_b)->rigid_body_matrix_get(rigid_body_index_b, &matrix);
 			function_2281a1(&matrix, &impact->local_position_b, &position_b);
 			vector3d_from_points3d(&impact->position, &position_b, &delta);
-			real_point3d_set(&impact->position,
-				impact->position.x + delta.i * 0.5f,
-				impact->position.y + delta.j * 0.5f,
-				impact->position.z + delta.k * 0.5f);
+			vector3f_add_scaled((vector3f const *)&impact->position, &delta, 0.5f, (vector3f *)&impact->position);
 		}
 	}
 	normal = *g_4687a4;
-	position = *g_468788;
 	impact->unknown44 = 0.0f;
 	impact->unknown40 = 0.0f;
+	position = *g_468788;
 	if (impact->shape.type == NONE)
 	{
 		real mass_ratio = 1.0f;
@@ -2048,16 +2235,15 @@ void function_228770(
 				distance_squared = delta.i * delta.i;
 				distance_squared += delta.k * delta.k;
 				distance_squared += delta.j * delta.j;
-				if (distance_squared < 0.25f ||
-					distance_squared < 16.0f && dot3f(&impact->normal, &constraint->normal) > g_55c2d0)
+				bool keep = distance_squared < 0.25f ||
+					(distance_squared < 16.0f && impact_constraint_alignment(impact, constraint) > g_55c2d0);
+				if (keep)
 				{
 					impact->unknown40 = MAX(constraint->impulse * mass_ratio, impact->unknown40);
 					normal.i = constraint->normal.i + normal.i;
 					normal.j = constraint->normal.j + normal.j;
 					normal.k = constraint->normal.k + normal.k;
-					position.x += constraint->position.x;
-					position.y += constraint->position.y;
-					position.z += constraint->position.z;
+					vector3f_add((vector3f const *)&position, (vector3f const *)&constraint->position, (vector3f *)&position);
 				}
 				else
 				{
@@ -2073,60 +2259,51 @@ void function_228770(
 	}
 	if (impact->reference_count != 0)
 	{
-		vector3f velocity_a;
-		vector3f velocity_b;
-		real inverse_count;
 		vector3f velocity;
 		real speed_squared;
 
 		impact->normal = normal;
 		function_1201a0(&impact->normal, g_4687b0);
-		havok_component_rigid_body_point_velocity_get(&velocity_b, rigid_body_index_a, component, &impact->position);
+		{
+			vector3f point_vel_a;
+			havok_component_rigid_body_point_velocity_get(&point_vel_a, rigid_body_index_a, component, &impact->position);
+		}
 		if (impact->component_b != NONE)
 		{
-			havok_component_rigid_body_point_velocity_get(&velocity_b, rigid_body_index_b, havok_component_get(impact->component_b), &impact->position);
+			vector3f point_vel_b;
+			havok_component_rigid_body_point_velocity_get(&point_vel_b, rigid_body_index_b, havok_component_get(impact->component_b), &impact->position);
 		}
 		if (impact->shape.type == NONE)
 		{
-			vector3f relative_velocity;
-			real dot;
+			vector3f velocity_a;
+			vector3f velocity_b;
 
 			havok_component_rigid_body_point_velocity_get(&velocity_a, rigid_body_index_a, component, &impact->position);
 			if (impact->component_b != NONE)
 			{
 				havok_component_rigid_body_point_velocity_get(&velocity_b, rigid_body_index_b, havok_component_get(impact->component_b), &impact->position);
-				relative_velocity.i = velocity_a.i - velocity_b.i;
-				relative_velocity.j = velocity_a.j - velocity_b.j;
-				relative_velocity.k = velocity_a.k - velocity_b.k;
+				vector3d_from_points3d((point3f const *)&velocity_b, (point3f const *)&velocity_a, &velocity_a);
 			}
-			else
-			{
-				relative_velocity = velocity_a;
-			}
-			dot = dot3f(&impact->normal, &relative_velocity);
-			impact->unknown50.i = relative_velocity.i - dot * impact->normal.i;
-			impact->unknown50.j = relative_velocity.j - impact->normal.j * dot;
-			impact->unknown50.k = relative_velocity.k - impact->normal.k * dot;
+			real dot;
+			vector3f scaled_normal;
+			dot = dot3f(&impact->normal, &velocity_a);
+			vector3f_scale(&impact->normal, dot, &scaled_normal);
+			vector3d_from_points3d((point3f const *)&scaled_normal, (point3f const *)&velocity_a, &impact->unknown50);
 			impact->unknown44 = function_30bf0(&impact->unknown50);
 			if (impact->unknown44 == 0.0f)
 			{
 				impact->unknown50 = *g_4687b0;
 			}
 		}
-		inverse_count = 1.0f / impact->reference_count;
-		position.x = inverse_count * position.x;
-		position.y *= inverse_count;
-		position.z *= inverse_count;
+		vector3f_scale((vector3f const *)&position, 1.0f / impact->reference_count, (vector3f *)&position);
 		impact->position = position;
 		impact_local_positions_update(impact, rigid_body_index_a, rigid_body_index_b);
-		velocity = component->rigid_bodies.data[rigid_body_index_a].linear_velocity;
+		s_havok_component_rigid_body const *primary_body = &component->rigid_bodies.data[rigid_body_index_a];
+		velocity = primary_body->linear_velocity;
 		if (impact->component_b != NONE)
 		{
 			s_havok_component_rigid_body const *rigid_body_b = &havok_component_get(impact->component_b)->rigid_bodies.data[rigid_body_index_b];
-
-			velocity.i -= rigid_body_b->linear_velocity.i;
-			velocity.j -= rigid_body_b->linear_velocity.j;
-			velocity.k -= rigid_body_b->linear_velocity.k;
+			vector3d_from_points3d((point3f const *)&rigid_body_b->linear_velocity, (point3f const *)&velocity, &velocity);
 		}
 		speed_squared = velocity.i * velocity.i;
 		speed_squared += velocity.k * velocity.k;
@@ -2145,15 +2322,6 @@ void function_228770(
 		impact_type_update(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 		function_2294a0(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 	}
-}
-
-PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type, short index)
-{
-	s_physics_model_shape_key key;
-
-	key.type = type;
-	key.index = index;
-	return key;
 }
 
 // @retail 0x226a60
@@ -2259,6 +2427,86 @@ struct s_impact_component_iterator
 
 s_impact_component_iterator g_5021bc;
 
+// score 162 (was 162): register roles. Retail keeps the component in EBP (copied to ESI for 0x1d1c10's argument) and
+// component_b in ESI; the allocator ranks the component (the iterator's datum) at 208 against 180 for component_b, so
+// the component takes ESI and component_b EBP; the outer loop's pool pointer is in ESI/EDI where retail has EDX. Two
+// spots also differ in form: retail tests the impact count as `movsx eax, word; cmp eax, 0xf` and forms the impact's
+// address before the constraint store. M3 lane 1 r171: the iterator as the real s_data_datum_iterator through the
+// existing data_datum_iterator_next_inlined 162 (same code; not kept: 0x1c2690's file declares the record too); the count test as matched 0x226f80's
+// `(component->unknown20 == NONE ? 0 : impact_array_get(component->unknown20)->count) < 15` 162 (retail's movsx form;
+// lead); the reference count bumped before the store 164 (673 B); that count form with matched 0x226a60's
+// `s_impact *impact = impact_get(impact_index);` ahead of the store 164 (both spots then retail's code; one-use pointer,
+// match-only; lead: a forced ranking of component_b above the component gives 69 on it, and of impact_index above the
+// constraint 42, both register permutations of the same allocation); the pointer form alone 164; component_b set by
+// an if/else on that lead 164.
+// M3 lane 11 r172 (reduced image with 0x226a60 and 0x226f80, control 162): the allocator ranks the component 208 to
+// 210 over component_b 180 (component_b loses 36 for living across the first find's 9-candidate block), so the
+// component takes ESI and needs no copy for 0x1d1c10, where retail keeps it in EBP. The matched twin 0x226a60's loop
+// form (the element tested by index, its pointer formed inside the test, the impact pointer ahead of the store indexed
+// by i) 199 (677 B), without the indexed store 194, either with the count ternary 201/194; the impact pointer alone
+// 164, with the count ternary 164; the count ternary alone 162 (retail's movsx test); the constraint loop as a
+// file-local forced-inline helper taking the component 162 (same code; the parameter does not split the component's
+// candidate), with the count ternary 162, with that and the impact pointer 164. A forced-ranking search on this body
+// (50 decisions, many timing out) finds nothing under 151.
+// M3 lane 14 r162 (fast with 0x226a60 and 0x226f80, MATCH). Ledger: the component (the inlined iterator's result) sums
+// 324 over eleven blocks less 114 live-but-unused = 210; component_b sums 216 (160 of it in its lookup block: cost 8 x
+// weight 4 x five candidates) less 36 across the first find's nine-candidate block = 180. One more candidate in the
+// lookup block (n 6) would give it 212 and retail's ESI/EBP pair. Tried (all the same code unless given): the iterator's
+// result stored straight into the global's component field, tested there and then read into the local 162, with the
+// count ternary 162; component_b started NULL and set by an if 168 (674 B); component_b's index named for the test, the
+// lookup and the data's second index 162; the data and impact index declared ahead of component_b 162.
+// M3 lane GA r29 (21 compiled fast trials with 9 matched peers MATCH; control 162 at 672/672 B, +0x1c; body unchanged):
+// on c4 (`movsx` count + impact pointer, 164): `== NONE` 164, `continue` on component_b hit 164, nested `if`s 164,
+// `while` outer loop 164, `for (long count = 0; count <= 0x20; count++)` 211 (687 B), `g_5021bc.component` in outer
+// test with inner `component` 172 (687 B), `component` after active test 172 (687 B), `g_5021bc.component` everywhere
+// 200 (681 B), `havok_component_try_and_get` helper 166, `component_b` after `impact_data_set` 193 (puts component in
+// EBP as retail but moves lookup below data set), `component_b` inside `if (impact_index == NONE)` 193, inline count +
+// iterator-next helpers 164, `continue` on existing impact 164, nested active/count `if`s 164, `constraints` pointer
+// 164, `impact_index = constraint->impact_index` 164; `component_index` local (`datum_index`) 161 on c4 / 151 on base
+// (recovers outer-loop pool in EDX, but grows frame 0x4c -> 0x50 and keeps component in ESI; not kept), `component_a`
+// inside inner `if` 114 (frame 0x50, 675 B, component still ESI; not kept), `rigid_body_index_a` local 177 (frame 0x50,
+// 680 B).
+// M3 lane 7 r238 (fast with 0x226a60 and 0x226f80 MATCH; the ledger as round 162's: component_b 180 = lookup block
+// 160 (cost 8 x w4 x n5) + 56 less 36 across the first find; the component 210): the active test's argument read
+// from the global's component field 162 (forwarded, same code); the count test through a file-local copy of 0x1d5460's
+// impact-count helper 162 (retail's movsx form, as the ternary); the component declared ahead of the loop 162; the
+// constraint index declared in the `for` 162; the impact index declared at the first find 162.
+// M3 lane GB r36 (14 fast trials with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0, 0x22a560 MATCH; control 162 at 672/672 B,
+// +0x1c, fr=0x4c, al=104, mk=12; body unchanged): *(c_type_47f957 const *)& material deref 162 (on c4 164, mk=5); direct
+// impact_components_valid(datum_index, component_b) 163 (on c4 165, al=83, mk=5, 198/198 insns; loads global/constraint
+// instead of stack, proving retail reads data.component_a/b); data.unknown08 in make_room 162; reset datum_index first
+// 162; reset component = NULL 180 (688 B); == NONE ternary 163; c4 + data first + material deref 164; out-of-line
+// record_pool_iterator_step 298 (564 B); 2-use inner component_index 151 (fr=0x50, 675 B, component still ESI; not kept);
+// data at for scope 182 (681 B); while (count <= 0x20) 162; constraint_count local 194.
+// M3 lane 11 r180 (fast screen with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560 MATCH; control 162; the
+// count ternary with the impact pointer re-measured 164). Colouring order on that 164 form: constraint 584 (EDI,
+// 432 of it from its six reads in the impact-data block, cost 2 x weight 4 x nine candidates each), impact index 328
+// (EBX), the component 208 (ESI, it prefers ESI as 0x1d1c10's argument register), component_b 180 (EBP). Retail's
+// four registers (constraint EDI, impact index EBX, component_b ESI, component EBP) are this order with only the
+// last two exchanged, so the inner loop needs component_b above the component and nothing else.
+// A forced-ranking search over 16 priority decisions: the impact index ranked above the constraint puts the component in EBP but
+// rotates the other three (42 left, a permutation that is not retail's); the remaining decisions change nothing. The
+// outer walk differs separately: retail holds the pool in EDX, the high-water count in EDI and the bitmap in ESI,
+// where the bitmap pointer (32) is coloured here before the pool (26) and takes EDX. Forms: the impact test and the
+// creation tests as one condition 162; the second find's result named, with the component_b test in a ternary 162,
+// on the 164 form 164; the make-room's rigid body read from the impact data 162; the second find compared with NONE
+// 162 (all the same code or register-neutral).
+// Roasted-Codes (claimed and returned 2026-11-28; control 162 at 672 B, first difference +28, frame 0x4c): the
+// impact data and the output index grouped in a record local to the body 163 (685 B, first difference +2, frame
+// 0x50); the second component and the impact data grouped in a request record, the component lookup stored into it,
+// 208 (687 B, first difference +2, frame 0x50).
+// M3 lane 12 r203 (H2M_FAST with 0x226a60 and 0x226f80 MATCH, control 162; aligned 57, 12 with registers masked).
+// Ledger of the outer walk: the bitmap pointer 32 (its scan-body block counts four candidates, two of them the
+// constants 1 and 0x1f), the pool 26, the high-water count 20; a forced-ranking search with the pool above the bitmap
+// gives retail's outer registers (153, first difference +0x85), and the component ranked below the second component
+// gives 150. The pool needs one more candidate in the found arm (where the datum index is formed), which a datum-index
+// local gives only by taking a stack cell (151 at frame 0x50, as round GA r29). Forms: the walk through data_iterator.h's
+// datum iterator (the do/while scan), the component read back from the global after the test 162 (same code); the
+// count ternary 162 (traced: the component 208 against 180, unchanged order); that walk with the count ternary and the
+// sibling 0x2264a0's impact pointer ahead of the store 164 (198/198 instructions, register-only: aligned 41, 5 with
+// registers masked, all from the rotations). Lead: on that 164 form the component ranked 208 -> 179 alone gives 18,
+// with the bitmap pointer 32 -> 25 as well 9 (two forced decisions); the 9 left are the second component's index in
+// ECX where retail has EDX (a third decision). No source form found for any of the three.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
@@ -2425,9 +2673,9 @@ void function_227280(void)
 	}
 	if (count > 1)
 	{
-		long temporary;
+		c_array_sorter sorter;
 
-		sort_4byte(&temporary, g_50213c, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
+		sorter.sort_4byte(g_50213c, count, (t_sort_4byte_compare_function)impact_sort_compare, NULL);
 	}
 	for (i = 0; i < count; i++)
 	{

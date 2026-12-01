@@ -858,6 +858,100 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // x-first rotate helper 328, (cos, sin) param order 332, emitter member stores 435 (caller 684), emitter `real const *arg_2` 253
 // (1734 B, al 36; pointer to local, match-only), kept `local_21` 290, old `-(double)local_22` 272 (1732 B), old emitter order 267,
 // in-place rotate helper 555, diagnostic double distance local 284 (224 with vec2d).
+// M3 lane 16 r190 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305, aligned 260; body unchanged).
+// The near arm's y row only. Retail keeps each quarter turn's cosine and sine in float cells read by both an SSE
+// product and an x87 load, forms y times cosine in SSE and loads x before it branches for the sine's argument, and
+// keeps that product in XMM1 across the branch; main's staged `turned_y = y * cosine` is an x87 product on the cosine
+// still on the stack. Forms: the staged y as one sum after the sine, `x * sine + y * cosine`, 365 (1745 B, aligned
+// 253: both cells and both SSE products as retail, but the y product comes after the sine and is formed cosine
+// first), written `y * cosine + x * sine` 365 (same code), with the sine assigned inside the sum 365 (same code: the
+// sine's branch is still evaluated ahead of the whole sum); the sine written inside the staged sum and again in
+// the x row 389 (1756 B, aligned 273); the staged product kept and the later sum written `x * sine + turned_y`
+// 305 (same code as the body); no staging, the x row then the y row as plain sums after the sine 382 (1692 B,
+// aligned 242). So the SSE y product follows from the y row being one sum; what moves it ahead of the sine's
+// branch is not found here (an identical product in both arms of a side test, hoisted, would give it).
+// M3 lane 16 r191 (h2m fast with 0x29a190 and 0x298c30, both MATCH unless noted; control 305, aligned 257, masked 123).
+// Ranking read for the first difference: the 1.0f constant is one float candidate live over the whole body (priority
+// 38: the normalization block plus six uses in the outer loop at weight 2), so it is coloured before the normalization's
+// product copy (24) and takes XMM1; retail has the copy in XMM1 and the constant in XMM2. Retail also keeps the candidate
+// count a short in BP (`movsx`, `inc bp`) and the outer counter in BX, and compares the near-test distance with the
+// unrounded sqrt still on the x87 stack (`fstp st(2); fstp st(0); fst`) where this build stores, pops and reloads it.
+// Forms: the entry's read of arg_0 through its address removed 316 (1726 B, 0x29a190 345); the 0x88 pair read through
+// the object cast at each use instead of the pointer local 307; both normalizations through the header's existing
+// normalize2d_fast 305 (same code); the facing test's dot through the existing dot_product2d 396; with the far arm's
+// dot through it too 396.
+// M3 lane 4 r264 (h2m fast with 0x29a190 and 0x298c30, both MATCH each run; control 305; body unchanged). Ranking read:
+// unity (38) is coloured ahead of the first normalisation's scaled x (24); the near arm's two scale stores give unity
+// 8 each (loop weight 2, two float candidates in each block), and without them (wrong code, diagnostic) unity drops
+// under the scaled x and the entry is retail's to +0x147 (348 at 1713 B). Forms: each quarter turn's stores through
+// one entry pointer 342 (1693 B); the scale stored as a double literal 305 (same code); the scale store right after
+// the angle store 313; the side, flag, scale and ordinal stores together after the angle store 313; the scale store
+// after the ordinal store 305 (same code).
+// M3 lane 1 r175 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305; body unchanged). Near arm, aimed at
+// retail's float cosine cell and SSE `y * cos` ahead of the sine's branch: the cosine read through a `real const &` in the
+// rows 305 and each quarter turn's cosine call bound to its own `real const &` 305 (both the same code: the references fold);
+// the staged y declared double 378 (1697 B); the angle store ahead of the cosine 305 (same code); each `y * cos` bound to a
+// `real const &` temporary, the y row then `x * sin + that`, 305 (only the staged product's home moves; it stays x87).
+// M3 lane 11 r176 (fast screen with 0x29a190 and 0x298c30, both MATCH; control 305): the facing y read into a local just
+// ahead of the first quarter turn's cosine and used for that entry's y product 349 (1741 B), but the entry then is
+// retail's (unity in XMM2, first difference +0x57 -> +0x147; lead only, a one-use local); the same copy after the
+// cosine 358 (1740 B); the facing y copy at every near-arm y read 392 (1756 B), with the candidate count as a short
+// 377 (1714 B, 0x29a190 still MATCH here), the facing x and y both copied 387; the candidate count as a long 376
+// (1698 B); the outer counter as a long 367; the negated radius written at each use 418 (1708 B). Body unchanged.
+// M3 lane 1 r179 (h2m fast with 0x29a190 and 0x298c30, both MATCH unless noted; control 305). Ranking read: unity's 38 is
+// +8 for the normalisation block, +8 for each near-arm scale store (two blocks), +8 for the far arm's `local_13 = 1.0f`,
+// +8 and +4 for the arccosine clamp's compare and store, less 6 for two live-only blocks; the first normalisation's
+// product copy has 24 and would win a tie (it is the later candidate). A forced-ranking search putting unity at 23 gives
+// 293 with the entry exact to +0x147 (only a priority change on unity moves it; no range cut on it does). Retail's near
+// arm stores each cosine to a float cell at once and forms `y * cos` in SSE ahead of the sine's branch (facing y and x
+// loaded before it), ours keeps the cosine on the x87 stack. Forms: both quarter turns through one forceinline helper
+// (two call sites) 364 (1745 B: the y row moves as in the 365 forms above), as a static inline 364; the cosines and sines
+// through float-returning wrappers 336 (frame 0x68, the near arm unchanged; 0x29a190 45), near and far arms alike 336, as
+// plain inline 336, the cosines alone 305 (same code). Body unchanged.
+// M3 lane GB r33 (16 compiled fast trials across 2 batches with 0x298c30 and 0x29a190 MATCH unless noted; control 305 at
+// 1732/1732 B, +0x57; body unchanged): per-quarter-turn `if (local_7 == 0) ... else ...` writing `field_c.y`/`field_c.x`
+// directly (no staged `turned_y`, no helper) merges arms onto x87 at 382 (1692 B, y-first or x-first) on `byte local_6`,
+// 402 (1674 B, al=139, mk=81, 0x29a190 MATCH) with direct `g_504938`, retail emitter order and far-arm `!local_4`/`>= 0.0f`/
+// direct element/`(double)-x` (same 402 with separate per-arm sine locals, 399 with `real const &` emitter angle and double
+// distance compare); `point2f dir` inside per-quarter-turn `if/else` 387/382 (frame 0x6c, 1706 B); whole-near `if/else`
+// 455/446 (0x29a190 684); `function_298df3` staging `nx = arg_0->x * local_1` 305 on main / 402 on global-count form;
+// far-arm fixes alone on main 317 (1746 B). Lead without any new helper: per-quarter-turn `if/else` staging `real rx, ry;`
+// before `field_c` stores with direct `g_504938`, retail emitter order and far-arm fixes reaches 248 (1738/1732 B, frame
+// 0x64, first difference +0x57 -> +0x163, al=76, mk=59, 0x29a190 MATCH; rx-first or ry-first identical; on `byte local_6`
+// 353/367, +0x147), hoisting the SSE `y * cos` product before `jne` and placing unity in XMM2 without a helper, but not
+// kept (match-only one-use locals, store/condition order and element reread; loop-head `fstp; fld`, `cos * y` operand
+// order, second normalizer store order and tangent dot order remain).
+// M3 lane 3 r322 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305; body unchanged): the loop
+// distance's sum written y term first 305 (same code: ours still forms dy first on x87 where retail forms dx first,
+// and the order does not follow the spelling); the ratio clamp against `1.0f` 365 (1717 B, first difference +0xab);
+// the arccosine clamp against `1.0f`/`-1.0f` 385 (1692 B); both 398 (1685 B); the facing test against `0.0f`
+// re-measured 361 (1740 B).
+// M3 lane 4 r274 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305): both near-arm sine selections
+// with the condition inverted 307; the near rows' x value named beside `turned_y` 305; the near arm's cosine, sine and
+// turned y declared together at its top 305, with the named x row 305; the side flag written `1 == local_7` 305 (same
+// code each). Body unchanged.
+// M3 lane 11 r183 (h2m fast with 0x298c30 and 0x29a190, both MATCH unless noted; control 305, aligned 257, masked 166
+// of 420 rows). GB r33's lead rebuilt 248 (1738 B, aligned 73, masked 38). On it, one remaining difference at a time:
+// the emitter's angle parameter as a const reference 244 (1734 B, aligned 69: the angle is then copied as an integer and
+// compared from memory as retail does); the distance kept as a double for the near test with a real copy for the rest
+// 276 (1725 B); the distance's `(real)` cast dropped 248 (same code); the x and y deltas named (double) with the sum
+// written y squared first 233 (aligned 63: dx is then formed first and dy squared first, as retail; with the unnamed
+// sum written y term first 244, dy still first); named deltas with the double distance 245 (1726 B, aligned 63); that
+// with the reference angle 249 (1722 B, aligned 59, masked 30: retail's `fstp st(2); fstp st(0); fst` head, but the
+// distance, cosine and wrapped-angle cells then sit at +0x14/+0x18/+0x1c for retail's +0x1c/+0x28/+0x14); on that the
+// cosine and sine locals declared at the function's top or the loop body's top 249 and the y row written trig value
+// first 249 (same code each); the facing y read into a local ahead of each quarter turn's cosine 422 (0x29a190 684:
+// the incoming registers change), read once at the near arm's top 234 (1734 B, aligned 60); `y * cosine` staged ahead
+// of the side test 464 (0x29a190 684). Best: the reference angle with the named deltas 229 (1734 B, first difference
+// +0x194, aligned 59, masked 31; held as a patch, match-only like the lead). Left on it: the near arm's `y * cosine`
+// (retail loads the facing y into XMM1 ahead of each cosine store and multiplies by the cosine's cell; here the
+// cosine is loaded and multiplied by the field, and the facing y's field load carries the lowest rank a leaf can
+// have, so only a local copy of y comes first), the second normalisation's in-place scale, the far arm's tangent-dot
+// register pair, the ordinal store's place and the loop pad. Body unchanged.
+// M3 lane 4 r279 (fast screen with 0x29a190 and 0x298c30, both MATCH each run; control 305): the side flag written
+// `local_7 != 0` 303 (1728 B); the facing dot written x term first 305; the far arm's delta and the target point each
+// set member by member instead of an aggregate initialiser 305 and 305 (same code each); the arccosine clamp's `else
+// if` as a second plain `if` 330 (1740 B). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1729,6 +1823,20 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // components by value ahead of the sine and cosine 122, after them 118, the same with trig-first rows 118; the
 // components read into locals inside the helper 116; the sine products alone written trig-first 108 (same code); the
 // y row's terms exchanged 108 (same code); double sine and cosine parameters 169.
+// M3 lane 1 r174 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, all MATCH; control 569): the radius is
+// still held in XMM5 across the 0x2108a0 / 0x210770 calls where retail reloads it after each; 0x1f99d0 shows the same
+// cause at its transform calls (both BLOCKED-BY the held `inline` lead on those callees). Forms: the side flag read once
+// into a `bool const` for its five uses 835 (3321 B); the cosine declared in the loop body 569 (same code); the step
+// height `arg_3->z` named once for the three rotations 775 (retail's 3372 B, but the frame moves, first +0x2); the
+// result flag declared just ahead of the sweep loop 606; the actor lookup ahead of the result flag 569 (same code).
+// Body unchanged.
+// M3 lane 15 r154 (H2M_FAST with 0x29a190 and 0x298c30, MATCH each run; control 569; all restored): retail's 0x2108a0
+// takes its argument on the stack and returns `ret 4` as ours does, and nothing in retail's image holds its address, so
+// the missing summary is not an address-taken callee. Diagnostic, reverted at once: 0x2108a0's file built without its
+// SSE flag 569 (XMM5 kept). Forms: the radius copied into a `real const` after the two transform calls and used for
+// every later use 569 (same code); the reversed direction formed after the NONE return 569 (same code); both sector
+// reads after both trace calls 568; the definition distance read after the NONE return 715 (3320 B); the sweep count
+// formed ahead of the scale arms 776 (3381 B). Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

@@ -351,14 +351,6 @@ bool function_2461a0(
 	return result;
 }
 
-// score 104 (was 106): every sum now associates as in retail (the compiler reorders unparenthesized
-// sums of three products); what still differs is scheduling of the first block: retail multiplies
-// v.k by u.k from memory before summing a, and keeps a in XMM3 and uv in XMM0 (ours XMM4, XMM1), which
-// swaps registers to the end. Tried: any subset of the four parenthesized sums (151-214), w computed
-// k, j, i by hand (211), a or uu parenthesized (180, 206), uv unparenthesized in any order (214),
-// uv as += statements (182), a/uv/uu statement orders (104-217), den = a * uu (104).
-// score 73 in a full build with stand-in SDK headers (was 104): the capsule's vector is read through the capsule
-// at each use instead of through a `v` pointer local, and the first product is dot3f.
 // @retail 0x246360
 bool function_246360(
 	vector3f const *direction,
@@ -367,19 +359,20 @@ bool function_246360(
 	real *t,
 	plane3f *plane)
 {
-	vector3f const *u = direction;
 	real a = length_sq3f(&capsule->vector);
-	real uv = dot3f(&capsule->vector, u);
-	real uu = length_sq3f(u);
+	real uv = shape_dot_reverse(&capsule->vector, direction);
+	real uu = length_sq3f(direction);
 	real den = uu * a - uv * uv;
-	if (den == g_45dbd8)
+	if (den == 0.f)
 	{
 		return false;
 	}
 	vector3f w;
 	vector3d_from_points3d(&capsule->origin, start, &w);
-	real uw = (u->j * w.j + u->i * w.i) + u->k * w.k;
-	real vw = (capsule->vector.k * w.k + capsule->vector.j * w.j) + capsule->vector.i * w.i;
+	real uw = direction->j * w.j;
+	uw += direction->i * w.i;
+	uw += direction->k * w.k;
+	real vw = shape_dot_reverse(&capsule->vector, &w);
 	real b = vw * uv - uw * a;
 	real c = ((w.k * w.k + w.j * w.j) + w.i * w.i - capsule->radius * capsule->radius) * a - vw * vw;
 	real disc = b * b - c * den;
@@ -444,14 +437,12 @@ bool function_246360(
 	}
 	*t = t_enter;
 	vector3f q;
-	q.i = u->i * t_enter + w.i;
-	q.j = u->j * t_enter + w.j;
-	q.k = u->k * t_enter + w.k;
+	q.i = direction->i * t_enter + w.i;
+	q.j = direction->j * t_enter + w.j;
+	q.k = direction->k * t_enter + w.k;
 	real along = ((capsule->vector.k * q.k + capsule->vector.j * q.j) + q.i * capsule->vector.i) / a;
 	real back = 0.f - along;
-	plane->i = capsule->vector.i * back + q.i;
-	plane->j = capsule->vector.j * back + q.j;
-	plane->k = capsule->vector.k * back + q.k;
+	vector3f_add_scaled(&q, &capsule->vector, back, &plane->n);
 	if (function_30bf0(&plane->n) == 0.f)
 	{
 		plane->i = 1.f;

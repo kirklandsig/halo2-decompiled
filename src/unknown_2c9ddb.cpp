@@ -554,6 +554,32 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // copy only 24 at 582 B, selected-arm copy+flags only 63 at 583 B), proving 100% of the gap is the `&g_54e4a0` CSE hoist; NOT kept
 // because LTCG places separate `g_54e49c` (`0x9f9db8`) and `g_54e4a0` (`0x9fa4d0`) 0x718 bytes apart in `.bss`, so `(&g_54e49c + 1)`
 // would corrupt adjacent globals at runtime. Body unchanged.
+// M3 lane 5 r251 (fast with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61). On the two load
+// arms (re-measured 174 at 595 B), the copy destination spelled three new ways, all 174 (same code: the variant address is
+// still one value in EBX): the index and the copy through a pointer to the whole record; the copy into
+// `*(s_game_variant *)(&g_54e49c + 1)` with both names still members of the one record (it folds to the same address,
+// unlike lane GB r10's two-global form); the copy as memcpy into `variant_bytes`. The second half's variant declared in
+// the second half and the first half's in its own arm 172 (600 B, first +0x7); that with one named count for the name
+// copy and both requests 173 (585 B, retail's length; EBX still holds the address, `this` in ESI and spilled). Reading:
+// retail calls the name copy (0x13fac0) out of line in the default arm; this build expands it on every form above.
+// M3 lane 12 r196 (fast screen with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61; body
+// unchanged). Re-measured: two load arms with memcpy copies 174, with a named count as well 179, one load with memcpy and
+// a named count 88. New: the variant declared once per half (in the first half's arm and at the second half's top) with
+// two load arms and the default arm's destination named once for the copy and the request 173 (585 B, retail's length,
+// first +0x7); that per-half variant on the one-load body with the named destination 88 (562 B: 0x13fac0 is called out
+// of line, the arms stay merged).
+// M3 lane 14 r164 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x238c21, 0x2ba9f4 and 0x2ca244, all MATCH; control 61).
+// The index and the variant as two separate globals (header and definition): the one-load body 61 (same code), and the
+// matched 0x2c5897 then stores the index after its `pop ecx` (2); on the separate globals, two load arms with the
+// variant declared per half, a named count shared by the name copy and the request (0x13fac0 then out of line) and
+// plain aggregate copies 173 (585 B, retail's length); with 0x238c69 taking the controller first as its sibling
+// 0x238c21 does (the controller then loads in the merged tail as retail) 177 (580 B); memcpy copies there 177.
+// Allocator reading on the 173 form: the variant address is one constant candidate with five references (copy, build,
+// type in the default arm; copy, type in the selected arm), priority 104 against 84 for the piece of `this` that spans
+// the arms, so it takes EBX and `this` spills; a forced-ranking search that drops it under 84 gives 58, but the copy and
+// the next use in each arm still share one scratch register (`mov eax, address; mov edi, eax`) where retail loads the
+// address again at each use, so retail's copy destination is not the same address value as the arguments. On main's
+// one-load body, the variant declared per half with 0x238c69 controller-first 76 (574 B). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

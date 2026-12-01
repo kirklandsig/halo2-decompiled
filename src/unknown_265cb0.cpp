@@ -1100,7 +1100,7 @@ real function_30bf0(vector3f *vector);
 // order (facing maxima below scale, range above the motion/side cell) needs the facing maxima denser and the range
 // thinner than here. Tried: the delta as a brace initialiser 84; `real const` scaled range 84; `long const` vehicle
 // index 84; `short const` seat count 84; `real const` range alone, re-measured, 84 (an earlier round listed 81) and with
-// the scaled range const 84 (all the same code). A forced-decision search ran 10 of 45 decisions in 20 minutes on this
+// the scaled range const 84 (all the same code). A forced-ranking search ran 10 of 45 decisions in 20 minutes on this
 // loaded machine before it was stopped (none matched; the closest, the first delta row's register moved, 102). Body unchanged.
 // M3 lane 6 r240 (H2M_FAST with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84, aligned 55). Reading of the
 // operand ranks: in the second seat cross retail multiplies the stored side members by forward.k from memory, so there the
@@ -1160,6 +1160,118 @@ real function_30bf0(vector3f *vector);
 // facing` 187 at 1331 B, `al=92`; on base 199, on split 195; init-before 203, else-first/ternary/b-max/else-sec/range-after 190-210,
 // `real_bounds` 192-243, `real_bounds` for `facing_limits` 100/108), matching 11 of 13 stack slots and 14/16 first-cross insns, but
 // emits +23..26 B of extra `xmm1`/`xmm2` reloads of `secondary`/`primary` inside the seat loop.
+// M3 lane GA r13 (30 compiled trials across 2 batches, fast with 0x263740, 0x26d370, 0x25c9d0, 0x263d70, all MATCH;
+// control 84 at 1310/1308 B, al=109, mk=20; body unchanged): on `PIN(amount, 0.0f, 1.0f)` (97): `seat_end = seats + count`
+// pointer walk 171 (on base 177, on `PIN`+split 171: end-pointer still pairs with `amount`), countdown `rem = count` 133,
+// `word` loop index 184, hoisted `distance_squared`/`amount` 97/97, `dot3f(&delta,&delta)` 97, `dot3f` plane 152, `if/else`
+// posture 126, `short result` 97, early-return mode guard 315, no `bool facing` 152. Combining `PIN` (97) + split `mode == 0`
+// (86) + two-use `s_object_seat const *seat = &seats[i]` (90 alone, 92 with split, 91 with `PIN`) reaches 70 (1310/1308 B,
+// +0x27, al=98, mk=12; + b-max first 69, al=97, mk=12; `cross3f_staged` 1st/2nd or `dot3f` motion 70 each; `PIN`+split+sec-first
+// +b-max 75 at 1308 B, mk=20): NOT kept (every component regresses alone and `amount` still pairs with `seat_counter` at
+// +0x14). On `T06` (70): direct `&secondary, &primary` 184 (1328 B, pairs `amount`+`distance_squared` at +0x1c), direct
+// secondary-only 188 / primary-only 187 (both revert `amount` to +0x14), scoped `facing_secondary/primary` inside `if (facing)`
+// 89 (1308 B), defaults-first before `if` 190, inlined `scale * range` 141, shared two-use `actor_up` pointer 144.
+// GB12 (44 fast trials with 0x263740/0x26d370/0x25c9d0/0x263d70, all MATCH, control 84 at 1310/1308 B, al=63, mk=20;
+// body unchanged): two-use `s_object_seat const *seat = &seats[i]` alone 90 (1308 B); on `PIN`+split `mode == 0` (76 at
+// 1308 B, al=65, mk=23) adding `seat` drops score to 70 (1310 B, al=52, mk=12, fixing 7 insns in the first seat cross;
+// with b-max first 69, al=51, mk=12; `NOT kept`: parts alone regress and `amount` still pairs with seat counter at +0x14).
+// Also tried on `PIN`+split (or `B12`): ternary MAX `a > f ? a : f` 76 / rev 134 (on base 84/141), 2-caller inline tier
+// helper 278/285 (on base 271), inline/forceinline facing helper 818/198 (770/270), direct `settings->distance_limit`
+// 268 (on base 268), `distance_squared` declared at top 76, single `if` facing 140, `while` seat loop 76, `posture` if/else
+// 110, `short result` 76, `flag7` local 312, `plane` helper 84/247, `switch (mode)` 266, `amount >= 0.0f` 236; on `B12`:
+// `cross3f_staged` 70, `matrix3x3` basis ptr 117 (1308 B), hoisted `world_up` 141, `exceeded` flag 72 (on base 239),
+// `result == 0` guard/nested 97/97 (on base 90), `range` after delta 75, sec-first copy 70, `if (count > 0)` 145.
+// M3 lane 7 r230 (h2m fast with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84): the frame packer
+// counts scale and range at 5 references each where retail's layout needs 4 (both final codes have 4: ours counts one
+// store per posture case and two range loads ahead of the join). Forms aimed at one posture-scale store: both cases
+// sharing one `posture == 0 ? 0.3f : 0.7f` assignment 214 (1312 B); the posture tested by an `if` with that conditional
+// 181 (1311 B); the whole scale as one nested conditional at its declaration 219 (1308 B); an explicit `default: break;`
+// 84 (same code); the clip clamp as a conditional assignment 84 (same code). Body unchanged.
+// M3 lane 12 r193 (H2M_FAST with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84). Frame packer reading:
+// cells are packed by size, then references, and a joining value tries the newest cells first, so the clip amount (2
+// references) meets the seat loop's two compiler temporaries (3 references each, packed before it) and joins the newer
+// one; retail's pairing with the squared distance needs those temporaries to interfere with it or to pack after it.
+// Forms (all 84, the same code): the seat buffer declared at the top of the facing block; `side` and `up` declared
+// apart, up first; the occupant pointer to const; the two facing maxima declared ahead of the crosses; the facing flag
+// set by an `if`. Body unchanged.
+// GB22 (26 fast trials with 0x263740/0x26d370/0x25c9d0/0x263d70 MATCH, control 84 at 1310/1308 B; body unchanged):
+// nested 0x26d370/amount if 84 (on PIN+split with extra guard 247); inline pin_real helper 97 (1308 B, range->xmm0);
+// !(distance_squared >= limit) compares 89; parameter address reads (like file peers) actor_ref 152 (143 on PIN+split),
+// mode_ref 164, origin_ref 170 (breaks peer); while (i < count) seat=&seats[i++] 182 (1308 B; 174 on PIN+split);
+// on PIN+split (76): inline posture_scale helper 76 (+ seat ptr 70, al 12, mk 19), plane.d z+y+x 76; direct &secondary/&primary
+// with MAX ternary, real* pointers, reversed if, or real limits[2] array all cleanly pair amount+distance_squared (+0x1c/+0x18)
+// with result=+8 and range=xmm0 but keep seat-loop xmm1/xmm2 reloads (190/190/190/195 at 1331-1334 B).
+// M3 lane 6 r250 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84): the first delta
+// through the existing vector3d_from_points3d 142 (1308 B, retail's length, but the squared length's rows and the seat
+// crosses reorder); `forward` as a non-const pointer 84 (same code); the seat count as a long 193 (1318 B); `result`
+// renamed so it sorts after the other cells 84 and the seat maxima a and b given longer names 84 (same code: names do
+// not move these homes). Body unchanged.
+// M3 lane 11 r176 (fast screen with 0x263740, 0x26d370 and 0x25c9d0, all MATCH; control 84). The frame packer joins the
+// clip amount (2 references) to the newer of the seat loop's two compiler temporaries (3 references each), giving
+// that cell 5 references beside result, range and scale (5 each), so it sorts lowest. Forms: the clip amount declared
+// at the top of the endpoint block, of the settings block or of the motion-length block 84 each, the squared
+// distance declared at the top of the settings block 84 (same code each: scope does not move the join); the clip
+// amount initialised to zero 263 (1312 B). Body unchanged.
+// M3 lane 1 r179 (h2m fast with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84). Besides the homes, the
+// first seat cross differs in one product only: ours reads the forward k (already loaded for the first product, so a
+// shared load) first and multiplies the world-up i from memory, retail the other way round. Diagnostic unused locals at
+// the top (removed): 1 84, 2 86, 3 and 4 138 (1308 B), 5 to 7 82 (the second cross's j*i product then turns, the
+// homes and the first cross do not); redundant parentheses on the first delta row 150-166 (they reorder that row).
+// Forms: the motion vector zero-initialised 262; the clip amount also pinned at zero from below 155 (1312 B); the seat
+// element pointer non-const 90 (1308 B, as the listed const one); the close-band result as a conditional expression 84
+// (same code); the range read after the delta rows 87. Body unchanged.
+// M3 lane GB r33 (10 fast trials with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84 at 1310/1308 B;
+// body unchanged): scoping `real secondary, primary;` separately inside `if (!actor->unknown007 && use_facing)` and `else`
+// with duplicated tier checks eliminates GB9's seat-loop `xmm1`/`xmm2` reloads and recovers exact retail homes for `result`
+// (+8), `amount`+`distance_squared` (+0x1c), `motion` (+0x24), `seat_countdown` (+0x34), `plane` (+0x38), `seat_ptr` (+0x48),
+// `delta` (+0x4c), and `a`/`b` (+0x58/+0x5c), but MSVC does not tail-merge the two tier checks: 164 (1343 B, +0x27), with
+// `PIN` 185 (1340 B), + `seat` pointer 181 (1343 B), + split `mode == 0` 317/320 (1428/1431 B); single `if/else` (no `bool
+// facing`) with scoped `facing_secondary`/`facing_primary` + `PIN` + split + `seat` 136 (1313 B; inline `distance_squared`
+// 136); on `PIN` + split + `seat` (70 at 1310 B, `range * scale` same 70): + `dot3f` plane + `vector3f_add_scaled` clipped
+// 80 (1310 B), + `vector3d_from_points3d` delta 72 (1310 B, mk=32, fixes first-cross k row).
+// M3 lane 3 r322 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged): the
+// existing staged cross helper for the first seat cross, for the second, and for both 84 each (the same code: the
+// subtracted products' operand order does not follow the helper's spelling); the plane's distance through the
+// existing dot3f, origin first or normal first, 138 each (1308 B, retail's length, but the tier tail is laid out
+// with four pops per exit). Diagnostic dead-local scan K = 8..30: 84/84/86/138/138/82/82/82 repeating every 8 (the
+// 1308-byte state at K = 3, 4 mod 8), no state under 82.
+// M3 lane 4 r275 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged).
+// Retail's seat loop compares each seat result with the maximum in memory, stores it back and loads both maxima once
+// after the loop. The maxima as `secondary` / `primary` themselves (their addresses passed to 0x263740, no facing
+// copies) with the facing flag 196 (1328 B), with the test written in the `if` 199 (1331 B): this build then keeps a
+// register copy of each maximum in step inside the loop (load, compare, register copy, store). On that form the two
+// updates as conditional assignments 199, written `secondary < a` 199, primary updated first 199 (the same code
+// each); on main the updates written `facing_secondary < a` 84 or as conditional assignments 84 (the same code).
+// M3 lane 16 r206 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84; body unchanged).
+// Frame model, checked on a packer listing of each form: the frame is over 0x80 bytes, so its cells are ordered by
+// references x 1000 / size. Retail's order (result, secondary maximum, primary maximum, clip amount with the squared
+// distance, scale, motion with side, range, seat count, plane with up, seat cursor, delta, a, b, seats) needs the two
+// maxima at 5 references each, the squared distance at 3 (it is then packed after the seat loop's two temporaries and
+// the clip amount joins it instead of a temporary), the range at 4 and the scale at 5. This body counts the maxima at
+// 4 (address, compare, store, one copy load), the squared distance at 2 (one reload) and the range at 5 (a reload in
+// each block ahead of the join). Retail's extra reference on the maxima and the distance is a second block that loads
+// all three: the loads stood on both exits of the facing arm (the loop's exit and the path around the seats) when the
+// frame was packed, and were merged afterwards.
+// Forms: the clip amount pinned to [0, 1] and then tested `> 0` 97 (1308 B; the range's first load is then XMM0 and it
+// counts 4); the maxima as `secondary` / `primary` themselves, their addresses passed to 0x263740, no facing flag and
+// no copies 199 (1331 B); both together 183 (1334 B): every cell, the range's first load and all code up to the seat
+// loop are then retail's (first difference +0x27, a jump distance), and the packer listing shows the maxima at 5, the
+// distance at 3 and the amount joining it. Left on that form: this build keeps each maximum in a register through the
+// seat loop (a load ahead of the loop, a reload after the 0x263740 call, a register copy at each update) where retail
+// compares and stores in memory and loads both at the arm's exits. Allocator ledger: each maximum is one value over
+// the loop, the plain arm and the tier tests, 5 references x 2 less 8 for its three reload points = 2, so it gets a
+// register; this body's separate maxima have 3 references (-2) and stay in memory. Forced compiles: both maxima left
+// uncoloured 127 at retail's 1308 B (the tier tests then load at each use and the two cells swap), one alone 176; the
+// six in-loop reload decisions changed singly or together 183 (same code); a forced-ranking search over 76 other
+// single decisions, best 183. On the 183 form: the two occupant tests merged 180 (1331 B); a and b declared at the
+// top of the facing arm 183; the updates as conditional expressions 183; the plain arm's secondary first 204; the
+// primary updated first 183; the plain arm written first 183. On this body: the copies at the end of the facing arm
+// (one `if` / `else`, no flag) 142 (1313 B), with the pin 150. Diagnostic (removed): the occupant lookup called
+// through a wrapper that stores through a pointer leaves the maxima in memory in the loop but in the tier tests too
+// (147 at 1319 B, the tier tests duplicated).
+// Lead: the direct maxima with the pinned amount are the form whose frame is retail's; what is missing is one fewer
+// counted reference (or one more reload point) on each maximum, so that the loop's part stays in memory while the
+// tier's part keeps XMM1 and XMM2.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -3229,6 +3341,19 @@ real function_2683f0(long actor_index, long node_index, short type)
 // (2880 B, masked 20); the first form with the reset arm first (`if (slot == NONE) {...} else {...}`) 159; `if
 // (established) {bonus; positive = ...} else if (!(far && slow)) positive = ...` 219 (2880 B). Re-measured the note's
 // joined form, `if ((visible || established) && (established || !(far && slow)))`, 224 (masked 20). Body unchanged.
+// M3 lane 3 r315 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, all MATCH; control 158): the node loop's
+// `if (!view) continue;` folded into the state test (`node->state >= 1 && view`) 158, with the 0x25d690 test joined as
+// well 158; the iterator's index read at both uses (no `index` local) 158 (same code each); the second 0x25d690 call
+// replaced by the `state` local 425 (retail calls it twice); the players loop's unit index read ahead of the player test
+// 162. The two player searches stay this body's code because their own definitions (0x1c8150, 0x1c8180) sit in an /Ob1
+// file whose seven other retail callers keep them as calls. Body unchanged.
+// M3 lane 14 r163 (H2M_FAST with 0x26be00/0x26be30/0x25d690/0x25d740, all MATCH; control 158). Reading: retail's player
+// lookup is 0x1c8180 expanded (pointer zeroed at the loop head beside the table load, the index a short widened for a
+// long compare, `movsx eax, si; cmp eax, -1`); this file's written-out search compares the short and zeroes the pointer
+// after it, and the getter stays a call (its file is /Ob1): BLOCKED-BY 0x1c8180's file flags. Forms: the player pointer
+// started NULL at the loop top 365; that plus the found slot in a long local 372; the relative difference ahead of the
+// velocity copy 253; the distance test right after the direction normalize 172; the reference query after the two
+// vectors 283 (2898 B). Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

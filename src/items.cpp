@@ -1049,6 +1049,45 @@ struct s_item_collision_bsp
 // conditional geometry selection 338/338/351/329. Reading the returned
 // plane in the same forms 363/363/367/262.
 // NOT kept: each raises the score and merges retail's two query sites.
+// M3 lane GA round 36 (38 fast trials with 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 all MATCH; control 190, 1366 B, al=86,
+// mk=47; body unchanged): on the shared-spin_scale lead (1364/1361 B, 326/325 insns, score 235, al=58, mk=29, recovering
+// all stack homes and the x87 tail-merge), function_x82e52f at the speed draw stays out of line (263-272, 1329 B,
+// 317/325 insns; with function_2477b1 + plane_distance_to_point + vector3f_add_scaled mk=31; vector3f_rotate_into_axes
+// 373, 1236 B). On the full-size 326-insn lead: function_2477b1 on matrix->rotation with accumulated d hits 238 (al=57,
+// mk=23, recovering plane.j/k/i load order); plane_distance_to_point or unparenthesized distance 234 (al=56, mk=26);
+// 2-statement left+up / up+left then += forward 236 (al=56, mk=27); single-expr left+up+forward 237 (mk=24); direct
+// surface_plane in NONE arm 243 (mk=24); in-place surface_plane *= offset / vector3f_scale + add 250 (327 insns); inlined
+// 0.05f - distance / delta vector 244; commuted offset * n, pos += n * offset, early offset decl, i/j/k or j/k/i locals,
+// coeff-first, and z/y/x marker locals 235-236. Left: offset still takes the mulss LHS (+2 movaps) while plane transform
+// lacks retail's movaps xmm5, xmm2 (-1 insn).
+// M3 lane 1 r181 (fast screen, 0x10d710 and 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 unchanged; body unchanged): retail loads
+// plane j, k, up.i, left.i, plane i, left.j into xmm2/4/0/1/3/6 and multiplies left.i*j ahead of up.i*k; ours puts plane
+// k/j in xmm3/4 and plane i in xmm5. Tried: the existing matrix_transform_vector for the normal 192 (the tree turns to
+// (forward + left) + up); each row as one forward/left/up expression 192; rows accumulated left, up, forward 191 (plane
+// j loads first, colours still differ); products written plane first 190; the normal's components named j, k, i 190.
+// M3 lane 1 r183 (fast screens with 0x10d710, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0; body unchanged). Lead: spin k
+// scaled in each arm (`spin.k = axis.k * spin_scale;` and `spin.k *= spin_scale;`) in place of the join's
+// `spin.k = spin.k * spin_scale;` gives retail's spin homes and x87 tail-merge: 197 at 1358 B, aligned distance 97 -> 52
+// (not kept: the score rises). On it: the spin draw through the header's random real (x82e52f) 197 (same code: the
+// 1/65535 still folds into the pi/2 constant); the draw's fraction named first 235 (1364 B, aligned 51, the three
+// multiplies unfolded as retail's); the contact position through the existing vector3f_add_scaled 235 / 197 (same code).
+// Left on the lead: the offset is the multiplies' left operand (two extra movaps, retail scales the plane components in
+// place) and the instance transform loads plane k before j.
+// M3 lane 4 r277 (fast screen with 0x10d710 and the four matched file peers; body unchanged). The Halo CE source of this
+// routine scales all three spin components in each arm and adds the result once, as GB r5's lead does; rebuilt: 235
+// (1364 B), all three scaled in each arm without the named fraction 197 (1358 B). Forms: the spin axis through the
+// existing cross3f or cross3f_staged (the cross-product spelling of that source) 188 each (2 lower, below the bar), on
+// the lead 235; with plane_distance_to_point 195 (main alone 189), with vector3f_add_scaled for the contact position
+// 188 (main alone 190); on the lead: the no-instance arm's plane as an aggregate copy 307 (1396 B),
+// plane_distance_to_point 234, vector3f_add_scaled 235, both 234; distance, offset and position declared at the top of
+// the marker block (lead and the 197 form) unchanged.
+// M3 lane 6 r263 (h2m fast with 0x10d710 and the four matched file peers; control 190). Allocator reading: the surface
+// plane's i, j and k are each one web over both arms and the join (rank 148, XMM0..XMM2), so they hold those registers
+// through the whole instance arm, and the plane's own i, j, k (rank 54, that arm only) take XMM5, XMM4, XMM3; retail
+// gives the plane's j XMM2 there. Forms: the instance normal through the existing function_2477b1 on the matrix's
+// rotation (matrix_transform.h included) 193 (retail's plane j, k, i load order, other colours); the instance d as one
+// expression 203; the instance d started from the scale term 195; the no-instance arm copying the normal as a vector
+// member and then d 293 (1390 B); function_2477b1 with spin.k scaled in each arm 200 (1358 B).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1201,6 +1240,22 @@ void function_188180(point3f const *point, vector3f const *forward, long tag_ind
 dword vector3d_compress(vector3f const *vector);
 long function_1895f0(s_sound_position const *position, real scale, long tag_index);
 
+// Roasted-Codes (draft #1576, released 2026-11-27; fast reduced-image checks from the same 39 baseline, 376 of 375
+// bytes): the extra byte is the register choice. Ours keeps the item in EBP and the cached tag instances in EBX, retail
+// has them the other way round (`mov ebp, [0x4e3b44]`, the item in EBX), so the definition-index load is
+// `mov eax, [ebp+0]` against retail's `mov eax, [ebx]`. Same code as now: the item bound ahead of the tags, an inline
+// definition accessor, the clamp as if/else-if, the sound record as an aggregate initialiser, an early reference to the
+// item's location. The tag instances read through the global at both lookups 120 at 360 B (the item takes EBX, but the
+// tag load repeats and the frame shrinks); no cached arrays 118 at 364 B; `direction` copied ahead of the lookups 57 at
+// 377 B; `kind` as a byte 80; `kind` assigned in explicit type-4 and else branches 107; the material in a local ahead of
+// the effect call 82 at 383 B; the location copied member by member 71 at 387 B. Also open: retail sets up the 0x188180
+// call with `kind` in EDX and the material in EDI. The permuter's only lower variant in 445 tries over two seeds (33)
+// swaps the two arguments of the 0x1201a0 call, which changes behaviour.
+// Roasted-Codes again (draft #1586, released 2026-11-27; body unchanged, 39): an earlier trial had already put the
+// headers and tags in a local record; this one, after #1582/#1583, adds the item and the definition, four typed pointer
+// fields in lookup dependency order, 61 at 376 B (first difference +2, against +9 now). Both images still load
+// `mov eax, [ebp+0]` at +36 where retail has `mov eax, [ebx]`; the tags/item and kind/material registers do not change,
+// only the stack homes and frame operands move (frame 0x3c -> 0x48). Stopped on the failed allocation prediction.
 // @retail 0x10c880
 void function_10c880(long item_index, s_item_impact const *impact, vector3f const *velocity, point3f const *point)
 {
@@ -1329,11 +1384,11 @@ void function_10ca80(long object_index, long owner_index)
 void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
 
+// score 130 (was 130): frame 0xc0 versus 0xb4 and initial product ranks differ. Shared scale 130; inline
+// depth one 130; size preference 277; complete rotated vector 207; fallback vector initializer 130.
 // MiniMax E (11-20): no new form, no lower score (130): our frame is 0xc0 against retail's 0xb4, the dot product associates as i, k, j where retail has j, i, k, and retail keeps the cross product in a register where ours has a stack home; the alignment dot as its own statement gives retail's j, i, k order (175) and writing the cross out in place also gives retail's frame and 848 bytes but scores 173.
 // MiniMax E (11-20): no new form, no lower score: our frame is 0xc0 against retail's 0xb4, the dot product associates as i, k, j where retail has j, i, k, and retail keeps the cross product in a register where ours has a stack home; the inverted threshold test with a split dot scores 199.
 // MiniMax B (11-20): no new form, no lower score (130): the cross result keeps a 12-byte stack home because its address is passed to the scale helper, which makes our frame 0xc0 against retail's 0xb4 and our locals sit 12 bytes higher; retail multiplies the dot as j, i, k and keeps the cross in registers, and a dot written as a separate statement reaches that product order but moves the old vector's components into other registers. Writing the cross out in place gives retail's frame and 848 bytes but scores 159.
-// score 130 (was 130): frame 0xc0 versus 0xb4 and initial product ranks differ. Shared scale 130; inline
-// depth one 130; size preference 277; complete rotated vector 207; fallback vector initializer 130.
 // The axis as three real locals (no cross3f address) gives retail's frame 0xb4 and 848 bytes but 159.
 // The square's products come out i, k, j whatever their source order; retail's j, i, k come only
 // from a separate statement for the dot product, which then folds facing loads into mulss: 173-175.
@@ -1485,6 +1540,51 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // or full diagonal before the cross 141/189, or between cross and scale 184/190.
 // With a shared cross weight 182/188/128, early diagonal and reciprocal 218.
 // NOT kept: the 128 form gains two and leaves the extra axis frame space.
+// AO r6 (fast with 0x10b850; control 130): the address-free axis (cross written out, scaled by a named reciprocal)
+// re-measured 159 at 848 B; with the reciprocal first in each row 159; with the alignment dot's operands swapped 159;
+// on this body the alignment dot's operands swapped 130, through dot3f 130 (same code: the products stay i, k, j); the
+// marker vectors read through the marker at each use (no up/forward pointer locals) 180 (856 B); the transform declared
+// ahead of up 130; the marker declared at the top of the function 130.
+// M3 lane GA r33 (46 fast trials + 3 phase probes, 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 MATCH; control 130 at 859/848 B,
+// fr=0xc0, body unchanged): address-free quaternion/axis with w = root*0.5f before j,i,k scaling (and quaternion_transform_vector
+// shape) reaches exact fr=0xb4, 848/848 B, 194/194 insns, first diff +0x7a (all 32 prologue/default insns, all jump offsets, and
+// all 63 else/epilogue insns byte-exact; 155 raw, al=108-112, mk=34 with direct marker.matrix or old-only pointer; 80 vs retail 82
+// if-branch insns shift the 63 matching tail rows by 2). Root cause: retail's j,i,k alignment dot with facing->k loaded (not
+// folded) places old.{j,i,k} in xmm3/4/2 so cross lands in xmm0/1/2 and automatically forces retail's 3 movaps (+2 insns).
+// Tested on fr=0xb4: af_base / inline qtv ptr / 1.0f-first / dot3f / item_dot direct / fwd-before-old / direct marker / rot ptr /
+// old-only / m ptr / inline align_up helper 159 (848 B); qtv by-value 270 (930 B, fr=0xc8); parenthesised (j+i)+k 171-172
+// (on main 177); separate align local (direct / item_dot / refs / const one & two / outer side+transform / old-only / 1-3 phase
+// probes) 173 (831 B, j,i,k dot folds facing->k into mulss; + j,i,k scale 170 at 848 B); rot ptr + align 176 (831 B, k,i,j);
+// non-const transform4x3f *m + align 171/175 (fr=0xb8).
+// M3 lane 1 r181 (fast screen, 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 MATCH; body unchanged). Operand ranks of the alignment
+// dot: facing->i ranks by its pointer's symbol, facing->j and facing->k by their numbering (levels 2 and 4, always two
+// apart), so the products sort i, k, j whatever the source order (six term orders, operands swapped and dot3f give the
+// same ranks). Only the marker call's result test and the two default tests ahead of the dot move the levels (one node
+// each); the item tests do not. Retail's j, i, k with facing->k loaded needs j at level 6 and k at 2 or 4, which no
+// shift gives. Tried: both default tests after the dot 184 (862 B; j, i, k but facing->k folded), the position
+// default after it 166 (851 B), an early return on the marker call 130, ternary defaults 130, the flag test through the
+// bit-0 field 130 (same code).
+// M3 lane 1 r183 (fast screens with 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0 MATCH; body unchanged): the origin
+// default moved after the alignment dot (the position default stays ahead) 167 (851 B); the dot as `1.0f + (j + i + k)`
+// 130 (same code); a paren pair around the i and k products 165 (851 B, still i, k, j); the old and forward pointers
+// declared ahead of the default tests 130 (same code); the two default tests in the other order 132.
+// M3 lane 4 r277 (fast screen with 0x10b4d0, 0x10b850 and the four matched file peers; body unchanged). Lead: the
+// parameters as (object index, facing, origin, position), the order of the same item routine in the Halo CE source
+// (definition and both calls changed together; the callers stay at 140 / 813): 129, the dot then
+// k, i, j. Rank reading (pass 2): the dot's facing loads go through pointer temporaries; the facing+4 and facing+8 ones
+// sit at levels 2 and 4 in every form tried and the parameter itself at 4 (this order) or 3 (the lead's), so i moves
+// but j never ranks above k, and retail's j, i, k needs those temporaries renumbered. On the lead: both default tests
+// after the dot 184 (862 B), the position default after it 166 (851 B), the dot through `dot3f(old, facing)` or
+// `dot3f(&marker.matrix.up, facing)` 129. The axis in three scalars (no address; reciprocal, w, then j, i, k scaling)
+// 155 at 848 B and frame 0xb4, with the lead 155; on that: 0-7 dead initialised longs at the top with 0-3 redundant
+// parens on the dot's j product 155/154/154/170 at every count; `TEST_FIELD_BIT(item->flag0)`, the forward pointer first,
+// both pointers ahead of the default tests, ternary defaults, `up` declared at the dot 155 each.
+// M3 lane 6 r263 (h2m fast with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10b850 and 0x10b4d0; control 130). Rank reading:
+// each alignment product ranks by its base pointer plus the field offset, so facing+8 always outranks facing+4 and the
+// plain facing (i) ranks lowest, whatever the spelling. Forms: the marker call's result named in a bool ahead of its
+// test 130; one named marker-position pointer for both defaults 130; the facing vector copied into a local for the
+// dot 219 (886 B, the copy goes through memory); the old vector copied into a local 214 (883 B); the forward pointer
+// declared ahead of the old pointer 130 (same code).
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {
@@ -1567,7 +1667,7 @@ bool __stdcall function_168f40(long, s_vehicle_ray const *, long, long);
 bool function_109a00(long, vector3f *, bool, vector3f *);
 bool function_181db0(long, vector3f *);
 void function_b7740(long, vector3f const *, vector3f const *, bool);
-void function_1c4b00(long, void *, void *, long);
+void function_1c4b00(long, void *, void *, bool);
 transform4x3f *function_b8bd0(long, short);
 
 static __forceinline real item_dot(vector3f const &a, vector3f const &b)
@@ -1612,7 +1712,13 @@ struct s_item_flags_view_10b850
     byte flag6 : 1;
     byte flag7 : 1;
 };
-// score 813 (was 824): Frame 0x154 versus 0x12c, entry Boolean byte stores and settle/bounce order still differ.
+// score 813 (was 824): Frame 0x154 versus 0x12c, entry Boolean byte stores and settle/bounce order still differ. GA16 (18 fast trials, control 813 at 4096/4096 B, al=807, mk=589, body unchanged): settle-first `((surface && floor && slow) || (slow && item->value_13a >= 4)) && !(collision.value_58 & 0x20)` reproduces retail's exact 0x10bb6f..0x10bc2f split bounce-header/settle CFG (alone 929, +if/else correction 913 mk=530, +single-store value_13a 919 mk=524, +cross3f & SSE ternary abs 882 fr=0x13c); rotate_direction-shape `item_spin_vector` (dot3f + unhoisted 1-cos) 841 (al=763, mk=552; direct ijk 883; by-val axis/sin/cos 821 al=752 mk=553, +cross3f_staged 823 mk=527; +settle_cond 897 al=683, +cross3f_staged 884 ins=877/877 al=644, +ifelse 912 mk=498); full clean combo (settle_cond + ifelse_corr + single_13a + spin_rot_dir + cross3f_staged + cross3f/SSE-abs + early settled/collision.unknown24 + TEST_FIELD_BIT flag4 + vector3f_add_scaled/vector3d_from_points3d) 888 (4061 B, fr=0x13c, al=567, mk=399), +word_flags_set+surface_early+bit14 877 (4073 B, mk=378; no vecray 871; no sse_flow 894 fr=0x14c; by-val spin 881 mk=364); diagnostic match-only fr=0x12c combo (1-caller 2-def flag helper + scoped ray) 814/808 (exact 4096/4096 B, +0x3e, fr=0x12c, al=469, mk=343, all 24 call sites within 0-1 insn of retail, NOT kept: blocked on 0x16a040 noinline and multi-caller flag helper). GB20 (24 fast trials, 8 peers MATCH, 0x10b4d0 140, body unchanged at 813): typed s_collision_result_1697c0 dropping byte* hit/normal/point refs 877 (fr=0x144, exact retail slow-dot registers); + cross3f/SSE ternary abs 955 (fr=0x13c, mk 430; + dot3f 955); + settle-first/if-else count/if-else correction 887 (mk 374); + word_flags_set/early settled+unknown24+surface/TEST_FIELD_BIT bit14+flag4 875 (mk 384; + vector3f_add_scaled/vector3d_from_points3d/vector3f_scale 875 mk 378); + by-val spin + cross3f_staged 843 (4096/4096 B, mk 308); + unhoisted item spin + cross3f_staged 869 (mk 362; + existing function_16a040 931 fr=0x130 al=761 mk=340); + existing include/axis_rotation.h function_x84d9e8 + cross3f_staged 879 (fr=0x13c, 870/877 insns, mk 276 vs baseline 513 — only the 5 entry dead-byte-store and 2 gravity-reload insns remain; + function_16a040 928 fr=0x130 al=653 mk=283); on 813 base: normalize3d.h vector3f_scale angular 822 (inline dot 822), cross3f orient 813, s_item_definition + TEST_FIELD_BIT 842, spin jki unhoist 823, spin cross3f+dot3f 1047, unhoist spin 829 (+ cross3f_staged 826), function_x84d9e8 + cross3f_staged 846, single-exit outer if 813, no-ternary single_13a 891, typed+SSE+wflags+spin+cstage without settle-first 906. GB22 (15 fast trials, 7 peers MATCH, 0x10b4d0 140, body unchanged at 813): on 813 base, 1-def field_bit_test 898 (+ typed s_collision_result_1697c0 859 at 4096 B), physics_gravity_get swapped 865, vector3f_add carrier 813, 1-bit s_item/s_item_definition bitfields + TEST_FIELD_BIT 813, separate update_position + vector3f_add 858; on GB20 clean stack (874, fr=0x13c), 1-def field_bit_test 856, separate update_position 878, vector3f_add 874, item_apply_gravity 878 (still folds gravity); match-pursuit probe combining typed collision + GB20 clean stack + 2-def flag helper + scoped ray reaches 771 (4101 B, +0x3e, fr=0x12c, al 807->361, mk 589->367, marker spin/tail byte-exact; + vector3f_add 771, + item_apply_gravity 773, without settle-first 836; NOT kept: 1-caller flag helper and scoped ray duplicating noinline 0x16a040).
+// GA10 (17 fast trials, baseline 813 at 4096/4096 B, body unchanged): byte_flags_set 871 (fr=0x148); spin no-hoist / direct-mem +
+// cross3f_staged 858/880 (mk 763->718/697); item_dot i+j+k 813; vector3f_add_scaled + vector3d_from_points3d 890 (fr=0x148, exact
+// [edi]/[edi+4]/[edi+8] integration/ray); SSE >=0 flow abs 907 (fr=0x13c); TEST_FIELD_BIT flag14/flag4 + tail cross3f_staged 841;
+// combined clean forms 857-921 (fr=0x13c, al 927->672, mk 763->487, exact flow/0x168f40..0xb8d30 sequence); entry local bools 882
+// (still fold to shr/test); scoped ray 920/931 (fr=0x130, 4 B from 0x12c due to carrier spilling without the entry flag byte slot
+// and 0x16a040 staying noinline).
 // GB8 (36 fast trials, plain-confirmed 813 at 4096/4096 B, al 929->807, mk 622->589; 17 peers + 0x109a00 + 0x54590 MATCH):
 // KEPT semantic/retail fixes: swapped `function_109a00` args fixed to `(object_index, &carrier_delta, true, &local_c01284_3)`
 // (matches retail 0x10b901 and matched 0x109a00; alone 824), `switch (collision.type)` + `TEST_FIELD_BIT` bit-6 for `surface`
@@ -1695,7 +1801,6 @@ struct s_item_flags_view_10b850
 // carrier_delta/collision with the 0x12c form 940 each.
 // MiniMax S (11-10): no new form, no lower score (824); the frame is 0x154 against retail's 0x12c, the two entry bit tests stay in registers here while retail keeps the bytes in stack slots and re-reads the flags word, and the definition pointer sits at 0x38 against retail's 0x1c. The 815 of the earlier round is the two-flag body (a separate flag for the definition bit and another for the position update); retail keeps one flag, set before the ray query and cleared only by the settle branch, so that body is not restored.
 // Earlier: Frame 0x154 versus 0x12c; entry Boolean publications and carrier/collision/flow/marker/rotation homes differ.
-
 // MiniMax I (11-19): no new form, no lower score (824): the frame is still 0x154 against retail's 0x12c, so every stack home sits 0x28 further out, and retail still extracts the two flag bits into a byte in the frame (mov byte ptr [esp+8], al) where this build tests them in place.
 // MiniMax I (11-16): no new form, no lower score (824): retail extracts the two flag bits into a byte in the frame (mov byte ptr
 // [esp+8], al) where this build tests them in place, and this build's frame is forty bytes larger (0x154
@@ -2079,6 +2184,102 @@ struct s_item_flags_view_10b850
 // impact threshold, lift, both flow steps, lateral magnitude, complete flow, shared ray with complete flow,
 // and shared ray with all subtractions: 855/842/813/813/878/878/891/871. NOT kept: the overlap forms shorten the frame to 0x144
 // but expand the body and raise the score.
+// GA22 (29 fast trials, control 813 at 4096/4096 B, al=773, mk=513, 15 peers MATCH, 0x10b4d0 140, body unchanged):
+// on 813 base: default: case 4: settle 813 (with word_flags_set 859 fr=0x148), bit_vector_test entry/gravity/bit14 860,
+// c_type_47f957 default ctor on s_collision_result_1697c0::unknown24 with early collision/settled 813 (ins 868, mk 496; + default: case 4: 813),
+// vector3f_add_scaled/vector3f_add 813, typed s_item fields + s_item_definition 813, swapped gravity with physics_gravity_get() 865 (fr=0x148).
+// On clean retail stack (c_type_47f957 + typed collision + settle-first + word_flags_set + cross3f/SSE abs + vector3f_add_scaled/vector3d_from_points3d +
+// function_x84d9e8 + cross3f_staged): base 871 (4075 B, fr=0x138, al=567, mk=380), + bit_vector_test 880 (4074 B, fr=0x138, al=530, mk=222: locks
+// collision [esp+0x58], flow [esp+0xb4], angular [esp+0x4c], velocity [esp+0x14], position [esp+0x28], matrix [esp+0x58]), + ternary value_13a 861
+// (4097 B, fr=0x140, mk=273; if/else 866 fr=0x138 al=515; item_spin_vector 860 at 4096 B; no settle-first 909; typed s_item fields 861; case 4: only 868;
+// s_item union bitfields 862; outer-cast / <=254 ternary 883); + scoped ray block: on base 876 (4073 B, +0x3e, fr=0x12c, al=514, mk=374, no flag helper),
+// on bit_vector_test + ternary value_13a 861 (exact 4096/4096 B, fr=0x134, ins=876/877, al=461, mk=210, ray/flow shared at [esp+0xb8]; renaming ray/flow 861;
+// item_spin_vector 860; outer-cast / <=254 ternary 885; + case 4: only 876; no ctor 894 fr=0x12c +0x3e; entry local bools diag 891 fr=0x12c +0x3e);
+// calling noinline function_16a040 on clean stack 938 (4013 B, fr=0x12c, +0x3e). Still blocked on entry dead-byte stores (carrier slot reuse) and noinline 0x16a040.
+// AO r6 (fast with 0x10d710; control 813): one `flag_set` bool for both entry tests 813; the flags_c1 bit and the
+// carrier result in one bool 813; both 813 (same code: the tests stay in registers); the entry tests through the existing
+// bit_vector_test 897 (4132 B); a two-assignment (if/else) flag for each entry test 858; the carrier add through
+// vector3f_add with the carrier first 813; the second gravity product as `dt * gravity` 813 (still one product); the
+// incoming velocity copy renamed `incoming` 813, carrier_delta renamed to sort last 813.
+// GB26 (21 fast trials, control 813 at 4096 B, fr=0x154, al=985, mk=569; body unchanged): TEST_FIELD_BIT on bit 14 + flag4
+// 842 (4126 B, mk=554); separate update_position 813; early settled + collision 813 (al=983, mk=568); 1-bit struct bitfields
+// on s_item/s_item_definition 813; member flag-test methods 898 (fr=0x148); pointer-taking flag helpers 898 (fr=0x148);
+// ternary `? true : false` flag tests 813; c_flag_bits_test<T> template 886 (4137 B, out of line); unswapped gravity getter
+// 865 (fr=0x148); unswapped vector-pointer gravity helper 814 (al=970, mk=554, still folds gravity); explicit subtraction 813;
+// typed s_collision_result_1697c0 on 813 base 860 (4096 B, fr=0x148, + settle-first + bit14/flag4 860 at 4104 B); dot3f 813;
+// vector3f_add_scaled for velocity updates 813, for 0.05f offsets 813, with vector3d_from_points3d 890 (4065 B, fr=0x148,
+// mk=547); cross3f for flow/orient 924 (4029 B, fr=0x13c); direct item->flag5/flag6 891 (4136 B); if/else bounce correction
+// 867 (4144 B, fr=0x158); SSE ternary abs alone 851 (4096 B, fr=0x150, al=916, mk=539). Still blocked on entry dead-byte
+// stores, double gravity reload, and noinline 0x16a040.
+// GB31 (23 valid fast + 3 diag trials, control 813 at 4096/4096 B, fr=0x154, al=773, mk=513; body unchanged): gravity
+// forms on 813 base: *(real *)g_51e9c4 813, swapped order (local_c01284_3 first) 813, both 813, g_510c54->rate 899,
+// two if (!update_position) blocks 859, vector3f_add_scaled with g_4687bc 991, swapped physics_gravity_get() 865,
+// real *gp 814 (all still CSE single gravity product); 2-element pointer array loop unrolls to double reload on 813 base
+// at 895 (4146 B, does not unroll on clean stack: 779 at 4096 B with al=609, mk=318, not kept); existing rotate_direction
+// on 813 base 821 (4099 B, al=708, mk=417; + cross3f_staged 823 mk=401; + flag4 823; + word_flags_set 878 mk=330);
+// inline ITEM_GET orientation-flag re-read 879 (recovers direct `or dword ptr [ebp+4], 0x20000000`); on clean typed
+// stack with rotate_direction 881 (fr=0x13c, al=414, mk=214; + renamed slots 881; + scoped ray 881 fr=0x130; + real *gp
+// 881 al=388 mk=209; + local bools with/without goto done 888 al=397 mk=205, still no entry dead-byte stores); diagnostic
+// 2-def flag helper + scoped ray + rotate_direction + exact slot names 790 (fr=0x12c, al=346, mk=154, all local stack
+// offsets exact; + inline ITEM_GET re-read + dot3f flow 832, mk=155, lines 0x10b8ae..0x10b997 byte-exact). Still blocked
+// on entry dead-byte stores, double gravity reload, and noinline 0x16a040.
+// GB34 (22 clean + 1 diag fast trials across 2 batches, control 813 at 4096/4096 B, fr=0x154, 6 peers MATCH; body unchanged):
+// diagnostic 1-def field_bit_test + default: __assume(0) in switch #2 reproduces all 4 entry/gravity dead-byte stores (reusing
+// the first byte slot, as retail does) without any 2-def branch (877 at 4070 B, fr=0x144, peers MATCH; NOT kept, forbidden
+// __assume), whereas 1-def field_bit_test + case 4: default: emits no dead-byte stores (898, fr=0x148); shared 1-def/2-def
+// flag helpers across 0x10b850/0x10cf50/0x10da60 give 898/861 (break 0x10cf50/0x10da60); inline/forceinline c_flags templates
+// 929 each; case 4: default: alone 813; switch #1/#2 as if/else 882/815; combined flags_12c mask 813; angular before velocity
+// 813; flow if-abs 879 (fr=0x150); spin local sin/cos 899; gravity trials (all still CSE single product): physics_gravity_get()
+// 865 (fr=0x148), mixed dt/g_510c54->rate 885/883, add-negated second 851 (4096 B), const down + vector3f_add_scaled 973,
+// ordinary inline item_apply_gravity 814, real& item_sub_scaled 865 (fr=0x148), item->linear_velocity.k on first 850 (4096 B),
+// split around angular 858, direct gravity test 858. Still blocked on entry dead-byte stores, double gravity reload, and noinline 0x16a040.
+// M3 lane 7 r243 (fast; control 813): the entry tests without their `(bool)` casts 858; the active test as a mask
+// `& 0x100` 880 (4076 B); the attached test as a mask `& 0x20000000` 878 (4078 B); the object flags read once into a named
+// dword for both entry tests 813; `(bool)` on the 0xc1 test 813. Retail's entry results all go to one stack byte
+// (frame offset 0) and the flags dword is read again after each store, as if that byte were a memory-resident bool.
+// M3 lane 5 r262 (h2m fast with 0x10b360, 0x10d710, 0x10d5f0, 0x10c880; control 813). Reading: the two entry tests, the
+// flags_c1 test and the carrier result all store to that one byte (the original [esp+8]); only the carrier is read
+// back, so the three earlier stores are dead in retail. Forms: one bool assigned in turn by all four 813; the two entry
+// tests in named bools 891 (4064 B); `default: break;` in the first collision-type switch 813; the floor, slow and
+// surface bools declared bare ahead of the collision call 813 (the 813s the same code); the existing noinline taken
+// off the two-point ray test and that function called for the ray 889 (4066 B; it is then expanded in 0x1c8df0 too,
+// 450). All restored.
+// M3 lane 1 r186, HELD lead (held as a patch; main's body restored because the form costs layout flippers): 777 at
+// 4112 B in the fast and plain checks, but the full check then loses 0x1c4590, 0x24cf66 and 0x54590 (the two new
+// inline helpers change what is created ahead of their files); with this file at main the same full check loses
+// nothing. Screens: h2m fast with 0x10b360, 0x10d5f0, 0x10ca80, all MATCH; control 813; "al" = rows equal once ours and
+// retail are aligned with stack offsets masked, 392 of 877 on main, 425 on the lead. The lead:
+// - Retail's second collision-type switch compares case 4 and then jumps to the next instruction (0x10bd28 `dec eax`,
+//   `je 0x10bd2b`): its default is unreachable. Written `case 4:` with `default: __assume(0)`, and with the four flag
+//   tests through the one-definition helper bipeds.cpp uses (field_bit_test), retail's dead byte stores appear at the
+//   entry and at the gravity test, in the slot the carrier result takes later (this pairing alone 877 at 4070 B).
+// - Bit 29 is set through an inline helper with its own lookup (the items' twin of bipeds.cpp's orientation-flag
+//   helper; retail's redundant index test and `or dword ptr [item + 4]` are its expansion), under a test that looks the
+//   item up again, as the matched 0xe3c90 calls its copy: retail's reload of the flags word and its registers, the
+//   entry then retail's instruction for instruction (with a named second pointer 794; the helper under the item
+//   pointer's own test 886 at 4047 B; the first test through a lookup of its own instead 851).
+// - The collision result as the file's typed impact record, declared with `settled` ahead of the carrier call: its
+//   material member's constructor is retail's early 16-bit NONE store, and the point, normal, object and node reads
+//   are fields (no byte-pointer references; retail's registers for the slow test's dot): 837 at 4072 B, al 409.
+// - The gravity flag tested directly and the update flag declared where it is first set (retail stores the flag
+//   byte and later a 1 to the same home): 794 with the two points above.
+// - `surface` cleared ahead of the impact call as in retail (EBX from there, `slow` in memory) 842 (4134 B), and with
+//   the settle test reading slow in both alternatives as retail does (0x10bb83 and 0x10bc0d; alone on the record form
+//   793 at 4122 B), the bounce count stored once from one value and the correction as an if/else: 778 (al 432).
+//   Without the settle form 838 (4065 B), without the count and correction forms 842, the correction if/else with the
+//   old two-store count 808 at retail's 4096 B (al 440). Without the orientation helper and its lookup 809.
+// Ties left out of the lead: the update flag declared ahead of the ray 778; the ray through the existing from-points
+// helper 789 on the earlier base and 778 here, with the position through the add-scaled helper and point casts 789 /
+// 778 (retail keeps the position's address in EDI as that form does); the lead with plain position and ray 777.
+// Still differing on the lead: frame 0x140 against 0x12c; retail reads the gravity twice (the velocity's address
+// escapes there: an opaque call taking it, as a diagnostic, gives the second load, 866 at 4170 B); the ray's home is
+// shared with the flow vector's; the query's scratch registers; the settle arm's copy order and what follows.
+// Tried: the entry tests through a const-reference bool helper 891 (4064 B, no stores); the flag helper taking the
+// flags by const reference 854; its result's address taken (diagnostic) 851; a constructed one-byte temporary 862; an
+// out-parameter helper writing one reused bool 848 (none reloads the flags word); the gravity through an inline helper
+// with a local globals pointer 795 (still one load); the orientation helper called from 0x10ca80's clear path (its
+// hand-written expansion) 162 there, 166 under a fresh lookup, so that function keeps its own form; `settled` and
+// the collision record ahead of the carrier call on the entry form 837, with `settled` right after the tick length 836.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
@@ -2744,6 +2945,10 @@ static __forceinline void item_release_impulse_10b4d0(long object_index)
 // the complete predicate published: 238/205 for each with captured spin, 261/228 for
 // each with direct damping success. NOT kept: publication with captured spin reaches
 // 892 bytes with different entry registers, and direct damping shrinks the frame.
+// Roasted-Codes (#1602, 11-28): the damage point, the event pointer from 0xb9dd0 and the event data as one local
+// struct inside the damage_index != NONE arm 154 (892 B, frame 0xb0); with the owner in the same struct at its
+// declaration 165 (898 B, frame 0xbc). Retail's frame is 0xac, and both still copy the point with movss where retail
+// moves integer words. NOT kept.
 // @retail 0x10b4d0
 bool __stdcall function_10b4d0(long object_index)
 {

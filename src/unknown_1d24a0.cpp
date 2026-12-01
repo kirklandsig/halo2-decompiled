@@ -790,6 +790,56 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // masked 89, first 84 rows byte-exact; `0x54590` and `0xc2d00` both MATCH in fast check). Left on 808: frame 0x1d8 vs
 // 0x1d4 (angular coefficient homes), loop head / swap-remove (`s_havok_array08::remove_at`), object-type `movzx`, and
 // limit-arm float product sides.
+// M3 lane GA r12 (fast with 0x1d2280, 0x1d2070, 0x1cf9f0, 0x142eb0, all MATCH; control 808 at 4260/4259 B, fr 0x1d8, al
+// 352, mk 112; 29 valid compiled trials, body unchanged): on 808: `long object_type` for both mask tests (`movzx`) 806 (al
+// 350, mk 111); `local_18` before `local_17` 796 (al 341, mk 103, exact flag-shift block; declaration order, not kept), +
+// `long object_type` 794 (mk 102); `local_23` before `local_22` 809, both flag pairs swapped 797; `field_58`/`field_5c`
+// read at each use + 4 block-scoped `response_fraction` locals 809 (4230 B, fr 0x1d4, +0x14, al 228, mk 105), + `long
+// object_type` 804 (al 226, mk 104), + `local_18` first 796 (al 216, mk 96), + all 3 791 (al 214, mk 95); `field_5c` read
+// alone 807 (fr 0x1d4, al 326), + split fraction 814; aggregate `local_28 = *local_76` 834; operand/dot/limit trials
+// (`function_1d24a1(&local_31,&local_30)`, `local_37.k = local_39 + local_37.k`, angular/block-2/block-3 dot orders,
+// separate `scaled` vector in limit arms, `k,j,i` `function_1d24a6`): all 808 on main (MSVC canonicalizes operands), 809
+// on `fr=0x1d4` (al 222/226), 804 with `long object_type` (al 220, mk 104). Diagnostics (moved list local at removal on
+// 808): alone 757 (al 289, mk 89), + `fr=0x1d4` 738 (al 164, mk 82), + `local_18` first 724 (4239 B, fr 0x1d4, +0x14, al
+// 153, mk 76; + math/limit 724, al 151), + `long object_type` 800.
+// M3 lane 4 r265 (fast screen, control 808 at 4260 B, frame 0x1d8 against 0x1d4; 71 stack cells sit elsewhere
+// than retail's): the attachment offset through vector3d_from_points3d into local_31 with no local_75 909 (4218 B);
+// into local_75 then copied 808 (same code); local_31 written by three field rows with no local_75 912 (4216 B);
+// response_fraction declared above local_25 808 (same code); the body-slot clamp as `local_16 = field_1;` plus an
+// if / else-if pair 913 (4259 B); the marker declared at the top of the loop body 808 (same code). Body unchanged.
+// M3 lane 5 r253 (fast screen with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280, 0x54590 and 0xc2d00; full checks). LEAD, held
+// as a patch: a `remove_at(index)` member on the contact list type (`size--; data[index] = data[size];`, the shared
+// growable array's remove_at form) used by this swap-remove and by matched 0x1d2070's, with the loop head reading the
+// component's list field (no list local), 757 (4269 B; retail's entry, loop head and removal); with the angular
+// coefficients read from the record at each use and the second limit block and the angular block each given its own
+// fraction output (as the first and third blocks have) 738 (4239 B, frame 0x1d4 = retail's, first difference +0x14).
+// Not kept: every full check with the member used (by either caller alone or both, `data[index] = data[--size]` too,
+// under another member name, with a second member) loses matched 0x24cf66 (two tied loads before its split-screen
+// branch swap), whose file does not include the header; the member unused loses nothing. `operator[]` with remove_at
+// through it (the shared array's two members) loses 0x54590 instead. On the member: the list local kept at the loop
+// top 809; the coefficients alone 774; the fractions alone 753.
+// M3 lane 14 r164 (H2M_FAST, single address; control 808 at 4260/4259 B, frame 0x1d8 against 0x1d4, difflib-aligned
+// 352, 226 with stack offsets masked). Retail forms the element pointer in place (`mov edi, [esi + eax + 4]` folded,
+// then `add esi, eax`, spilled) with the list header in EBX, the shape of a pointer with more than one definition. Forms:
+// the element pointer declared ahead of the loop and assigned at its top 808 (same code); the list pointer declared
+// ahead of the loop 808 (same code); 1/2/4/8 dead initialised longs at the top of the body 808 each, the frame staying
+// 0x1d8 (not a symbol-count state); the second rigid body looked up with the clamped slot local 829 (4267 B, frame 0x1dc);
+// local_15 initialised from the clamped slot 929 (4273 B); the zero vector local_25 and response_fraction declared after
+// the object-type block 853 (4259 B, retail's length). Body unchanged.
+// M3 lane 3 r321 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280, 0x54590, 0xc2d00 and 0x142eb0, all MATCH each
+// run; control 808 at 4260 B, register-masked aligned 110 rows of 977/982). LEAD without any new member or helper
+// (match-only, held as a patch): the element pointer formed from the component's list field at the loop head
+// (`&((s_1d24a0 *)arg_0->unknown94->data)[local_8]`, as the loop test already reads the field) and the list local
+// declared at the removal for its three uses 757 (4269 B, aligned 87): the loop head (list header in EBX, `shl eax, 3`,
+// the element pointer formed in place and stored at +0x64) and the swap-remove are then retail's instruction for
+// instruction, the same result as round 253's member lead. Not kept: it is the field read directly at one use with a
+// local for the others, and a declaration moved later, both match-only. The same head with the list local left at the
+// loop top 757 (the same code); with the removal spelled `data[i] = data[--size]` as matched 0x1d2070 spells it 757;
+// no list local at all, the removal reading the field at each use 910 (4286 B, aligned 96); on main's head: the
+// removal as `*local_10 = data[size]` 808 and spelled as 0x1d2070's 808 (same code each); the list local declared
+// ahead of the loop with the loop test through it 929 (4256 B). Left on the 757 form: frame 0x1d8 against 0x1d4, the
+// flag bytes' homes and `and cl, 1` placement after the two simulating tests, the object-type `movzx`, and the float
+// product sides in the limit arms. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

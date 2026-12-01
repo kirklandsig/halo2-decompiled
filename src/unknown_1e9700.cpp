@@ -411,6 +411,19 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // through the statistics address with the row formed after it, on main's bool body with long limits 83 (434 B), on the
 // 70 form 79 (429 B); on the 70 form the counter pointer ahead of the limits 70, the store clamping a `value` copy 70
 // (same code each), the index test nested inside the enable test after the limits 106 (425 B).
+// M3 lane 7 r234 (fast screen with 0x1ea770, 0x1e9ce0, 0x1e9df0 and 0x1e9fa0, MATCH each run; control 76 at 432 B).
+// Reading: retail's player block is 0x1968b0's body expanded (its own enable and lock tests, the enable byte re-read
+// after the counter store) where the team block calls it, the same one-site expansion as 0xb8bd0 in 0xbd090; both
+// helpers' file (/Ob1) was on this round's avoid list. Forms: the old maximum through a plain call of the existing
+// 0x196960 141 (420 B), the team maximum so 103 (425 B), both 140 (423 B: the getter stays a call); the row formed
+// ahead of the enable read 94 (434 B); the clamp's upper test as its own `if` (no else) 96.
+// M3 lane 13 r165 (H2M_FAST, about 185 runs, all agreeing with check.py --fast): a byte match, held as a patch. It
+// models 0x510ca0 (the enable byte), 0x510cb0 (the results record's valid flag) and 0x511bf4 (the input counters) as
+// one object, from which retail's reload of the enable byte after the counter store follows, with the player block in
+// 0x1968b0's expanded shape (a counter pointer, the clamp on a `value` copy) and the team test as a byte compare.
+// Not landed: the same range holds separately declared globals (0x510ca1 the lock, 0x510cb1, 0x511000 and others),
+// and 0x510cb1 as a member beside the valid flag changes the results getters' code, so the one-object layout is not
+// yet a consistent model of retail's data.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {
