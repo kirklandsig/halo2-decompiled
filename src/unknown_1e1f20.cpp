@@ -1214,6 +1214,8 @@ void swarm_leader_detach(long actor_index);
 // 4. Forms on the handler-named form: the walk body without the `memory` pointer local 281 (964 B); the stop tested
 // `!= NULL` and called as `(*handler->stop)(...)` 297 (same code). On the 4 form: the slot loop test written
 // `actor->current >= slot_index` 6. Body unchanged (59).
+// The slot address still precedes the handler loads. Occupied invitations found by a range search with the owner slot derived from the cursor ordinal:
+// memory-entry view 335/336/343/344, typed invitations 335/336/343/344 (original tests, handler-owned stop, definition byte, then both).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

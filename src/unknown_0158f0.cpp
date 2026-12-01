@@ -354,6 +354,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // ignored and `return *out != NULL;` 99 (96); the C-form creation so 99 (96); the success-test macro around the member
 // creation 86 at 43 B (96; the status code's padding); `*out = palette; return *out != NULL;` 99 (96); a named
 // `created` bool with `*out = created ? palette : NULL;` 93 at 36 B (96). The SDK call stays out of line in each.
+// M3 lane 12 r208 (one-file link-time builds as in r206, searching for the smallest inlining threshold that expands
+// the SDK call here; small-link control 72, the figure that reads 92 in the full image against the build's 81). Does
+// the caller's own call site matter? This function called from a loop in its caller 72, from a nested loop 72: no
+// frequency carries across the call. The three texture siblings' SDK call measures 48 at 0x158f0 and 48 at 0x159b0,
+// 24 below the palette call, which is why they expand at the build's threshold and this one does not (their SDK
+// body is a thin forward to a worker; the palette body holds two allocations, a free and the header fill). Call
+// forms: the two-argument creation entry with the status ignored 72; this function static 72; the size through a
+// range-tested conditional expression 72. Still BLOCKED by the link-wide threshold: no call-site form outside a loop
+// body moves the cost.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

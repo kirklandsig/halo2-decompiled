@@ -614,6 +614,16 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // pointer used for the test, the arm, the terminator and the plain name 95 (179 B: no multiplies at all); a
 // per-iteration `&entries[i]` for the test and the arm with the terminator and plain name indexed 80 (196 B). Body
 // unchanged.
+// M3 lane 11 r188 (fast screen with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67, aligned 21;
+// lane 10 r119's two-member lead re-measured 39 at 204 B, aligned 16; body unchanged). The `append` parameter cleared
+// when the entry has no tag (`if (append && !entries[i].field_4c[0]) append = false;`) and then tested once, the arm
+// through an entry pointer with the indexed terminator and the plain name in the else arm 69 (210 B, retail's length
+// by chance: the store to the parameter and its second test stay, and the entry address is still shared with the
+// terminator in EBX), the same on the two-member lead 81 (221 B), with the terminator through `buffer` 75 (201 B);
+// the entries as a pointer to an array of entries read as `(*entries)[i]` 67 (same code), with the indexed
+// terminator 84 (197 B, the indexed-terminator code). Checked in retail's own listings: a multiply by a constant
+// is always `mov` then a two-operand `imul` on one register (22 of 22 sites read), so the arm's `mov ecx, ebx; imul
+// ecx, ecx, 0x248` says nothing about a second index variable.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {
