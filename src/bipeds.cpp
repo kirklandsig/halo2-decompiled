@@ -4838,6 +4838,10 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // switch 599 (2736 B, changed +0x11 / special +0x12); rate/limit as if-override 603 (2727 B); anim switch + rate/limit
 // if 607 (2731 B); anim switch + vec2 + clamp cross3f without turned_j 572 (2703 B, mk 122); anim switch + kept form
 // 508 (2719 B, al 342, mk 125; + pitch swap 508; + unit_get_current_weapon + limit-if + double pitch 592, fr 0x7c).
+// One fallback after both projections, with full dots, shared horizontal dot, shared final i
+// product, or shared final i with branch-local sign: 665/663/694/679 with length returned
+// inside each projection, 661/663/691/679 with normalization selected after projection.
+// The reduced control is 601. All eight shorten the extent below 2712 and miss the 0x78 frame.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

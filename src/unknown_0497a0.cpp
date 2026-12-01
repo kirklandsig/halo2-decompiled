@@ -818,6 +818,10 @@
 // staged 482; sin x and the two cosines as named doubles ahead of the mixed wave 580 (2654 B), the same with the
 // staged cross 582 (2653 B). Left on the 476 form: v3 and v4 change homes (+0x64 / +0x58 for retail's +0x58 / +0x64),
 // the reciprocal in XMM3 for XMM5, the cross's evaluation order and the x87 factor order.
+// Projection direction between the wave and displacement blocks, with the first cross in
+// the wave/displacement block, 716/646. Reciprocal selection there 705/684, both selections
+// 732/668, shape selection with both 702/699. The 646 form keeps the length and starts
+// with fsin, but the 0x58 frame and mixed wave's x87 operand lifetimes still differ.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
