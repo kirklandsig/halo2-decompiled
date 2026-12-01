@@ -2259,6 +2259,10 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // a fresh lookup at each use 306 (1218 B); block 2's unit at each use 254 (1231 B, first +0x26); both 315; block 2's
 // grenade query alone 251 (same code); the +0x23e store alone through a fresh lookup 254 (1231 B, aligned 164 against
 // 183, first +0x26: a lead, a re-read after a call, match-only). Body unchanged.
+// Retaining the header array across the two guarded slot probes, using short-circuit
+// queries or a selected weapon result, scores 251/251. Retaining one unit header scores
+// 332/332. Fraction bounds, round limits or both addressed for the settings lifetime
+// give 251/251/251, and for each valid weapon 251/251/251. Actor and pool registers differ.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
