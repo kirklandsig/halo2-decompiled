@@ -3428,6 +3428,24 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // (213 B). Diagnostic (reverted at once): a favour-size optimize pragma around the function 135 (184 B: a frame
 // pointer and `or dword ptr [..], -1`), so the function was not built for size and the constant's low weight is the
 // speed model's. Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). New reading: retail's roles
+// follow from the NONE constant being limited to EBX in a block where the index and the request priority are live, not
+// from NONE being costed as a variable. Diagnostic (reverted at once): one `char` NONE store into an unused request byte
+// ahead of the sound index gives retail's roles and every other instruction of the function (41 at 250 B, first
+// difference +0x20, only the extra 4-byte store): the constant then needs a byte register, EBX is its last register, the
+// index scores EBX +400 against ESI +1 and takes ESI, the request priority scores EBX +400 against EBP +200 (the unit
+// index's last register) and takes EBP, and NONE gets EBX. The same store in the default arm 38 (251 B, roles ours: the
+// index and the priority are dead there); a byte-sized zero store in the request block 50 (251 B: index ESI but priority
+// EBX, a zero's penalty being under EBP's 200); a byte-sized 1 there 54. Forms looking for a byte-sized -1 reference that
+// leaves no instruction: a byte NONE store overwritten by the sound index's dword store 16, the same on the out value 16,
+// a 16-bit one 16 (each removed before allocation); 0x114520 given a trailing unread `char` parameter with both callers
+// passing NONE 16, 0x20ba00 so 16 (a constant for an unread parameter is gone before allocation; the callees and
+// 0x1147e0 stay matched); the sound index as a short and two chars each NONE 47 (255 B, three stores, roles retail's);
+// the sound index filled by a four-byte memset with 0xff 16; a byte-sized NONE compare of the index with identical arms
+// 16 (folded first; a barred form anyway); the entry test as `(byte)index == 0xff && index == NONE` 80 (251 B); the
+// query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
+// tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
+// Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
