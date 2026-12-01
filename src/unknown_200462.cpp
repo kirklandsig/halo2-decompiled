@@ -464,6 +464,13 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // the default bounds declared at the draw loop's top 35; each loop with its own `long` index in its header 38; the
 // visibility mask a `long` 14; the pulse pointer formed ahead of the bitmap record pointer 14 (both the same code). All
 // restored.
+// M3 lane 3 r329 (H2M_FAST with 0x2008fc 0x200891, control 14). Allocator reading re-taken on main's body: the pair is
+// the `h + y` sum made from a copy of the half height and the draw block's piece of the advance-product web, both 162
+// in the one draw block of 18 candidates; the sum's later creation stamp (240 against 234) wins the tie. Forms: the
+// draw pass's mask test as `(mask >> index) & 1` 131 (846 B); the mask bit as `1u << index` in both passes 14; the
+// vertical step as `y = 50.0f + y` 14; the pulse delay converted implicitly in the value20 product 14 (the three the
+// same code); the draw pass's sprite choice ending in `else continue;` in place of the NONE test 144 (838 B). All
+// restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

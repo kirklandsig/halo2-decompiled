@@ -657,6 +657,16 @@ long g_55e6c0;
 // 29, after the select's store 132 (496 B), after the format call 124 (496 B); an inline clamp helper with early returns 29,
 // clamping its parameter in place 166, with a result local 166, as one returned ternary 29; the field stored in each arm of
 // the chain, after the packing 153 (495 B), where main stores it 139 (495 B). All restored.
+// M3 lane 11 r187 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; round 185's lead re-measured 29
+// at 484 B). Allocator view of the lead with its score terms: the clamp (36) is coloured with EAX, EDX and EBX free
+// and no term against EAX, so it takes EAX; the height's top piece (24) then sees EAX wanted by the count's top piece
+// (the clamp's copy partner) and takes EDX. Besides the two rankings, a neighbour of the clamp that wants EAX while
+// the clamp is coloured would give retail's pick: the whole count wants EAX (the format call takes it there) but is
+// cut two picks earlier, when the data pointer takes EBP, and the result flag wants EAX but is not live there (it is
+// set again at each exit). Forms on the lead: the last row and column named for the packing 29; a `dword` clamp
+// local 29 (both the lead's code); the clamp as a seeded 0 with `if (count >= 0) levels = count > 4 ? 4 : count;` 43;
+// the height stored after the clamp is computed 160 (493 B); the format call ahead of the size-word select 65; the
+// clamp copied from `count` and bounded by two statements 166 (497 B, re-measured). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

@@ -1353,6 +1353,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // bits as `(flags & n) == n` 232 (677 B); the loaded arm braced 193; the restricted-mode test as `!g_4e6474` 193 (both
 // the same code); the failure global set at the top of the fallback arm, ahead of the switch, 208 (631 B). Body
 // unchanged.
+// M3 lane 3 r329 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all MATCH;
+// control 193): the restricted flag assigned from its condition, then `if (restricted) wait = ...; else if ...` 193
+// (same code); the result declared and cleared after the not-cached early return 222; the fallback loop's candidate
+// declared once ahead of the loop 193 (same code); one `g_4e647a = true;` ahead of a switch that returns from each
+// case 208 (631 B); the shared-texture return test through a named bool 193 (same code). Reading: retail's tests after
+// the load call compare memory bytes with a zero register (EBX, also `sub eax, ebx` in the switch) where ours loads
+// and tests. All restored.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

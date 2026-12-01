@@ -1032,6 +1032,12 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // pair first, the turned facing in a fresh copy stored back after the second rotation and the up pointer before the
 // first rotation 220 (1696 B: the first rotation's dot is then retail's (i + k) + j, but the facing leaves the first
 // copy's home); the first copy zeroed and normalised through function_29b32b 312 (1690 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x29b990, 0x11cc90, 0x11ce20, 0x1e5450 and 0x170d70, all MATCH; control 130). Forms:
+// the current yaw read once into a named local for the subtract, the scale test and the add back 269 (1693 B, first
+// difference +0x2); the current pitch the same way 299 (1688 B); the yaw scale test written `yaw * delta >= 0.0f` 131;
+// the pitch axis's cross written forward-first in its i row and up-first in its j and k rows 130 (same code); the pitch
+// axis as a brace initialiser 130 (same code). A forced-ranking search over 30 scheduler decisions in the region of the
+// first difference finds none that moves it. Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

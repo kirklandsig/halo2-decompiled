@@ -189,9 +189,9 @@ bool c_session_client::function_06de10(s_session_remote *remote)
 }
 
 // @retail 0x6de50
-void session_owner_initialize(s_session_owner *owner_, long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
+void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
 {
-	s_session_owner_view *owner = (s_session_owner_view *)owner_;
+	s_session_owner_view *owner = (s_session_owner_view *)this;
 	memset(owner->states, 0, sizeof(owner->states));
 	owner->mode = 0;
 	owner->unknown40 = unknown40;
@@ -327,9 +327,9 @@ static inline short session_random_range(short lower, short upper)
 }
 
 // @retail 0x70190
-void session_state_matchmaking_initialize(c_session_state_matchmaking *state_, s_session_owner *owner)
+void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session_owner *owner)
 {
-	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)state_;
+	s_session_state_matchmaking_view *state = (s_session_state_matchmaking_view *)this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner, 6, true, false);
 	bool &initial_flag = state->unknown97c;
 	initial_flag = false;
@@ -1161,6 +1161,16 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // address tests in the other order 23; the opening compared with `== 0` / `== NULL` 22 (same code); the summary fetched
 // ahead of the variant 52 (both callers lost, 69/94); the machine mask as `~(-1 << member_count)` 110. Re-measured:
 // `!(flag && &first && &second)` 22. All restored.
+// M3 lane 13 r176 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Ledger re-read on the 36 form: the session 99 (pair arm block +16, two session uses among four candidates)
+// against the player index 90 (latch +48 among six candidates: the index, the two walked pointers and three constants);
+// only the latch separates them inside the loop, and outside it every session use is in retail's code. Forms: the
+// player loop through a file-local present-player getter (pointer or NULL from the mask) on the `for` copy 98 (483 B:
+// the mask read folds and a NULL test of the pointer stays), on the pair 105; the mask test first with that getter
+// inside it for the pointer 100 (477 B), on the pair 108; that getter at the test and again at the call with no local
+// 98, on the pair 105; the two loops through the existing membership getter 0x5a680 (`membership->member_count`,
+// `->members`, `->player_mask`, `->players`) on the 8 form 8, on the 36 form 36 (same code each: the getter is inlined
+// and its pointer propagated back), without the reference-bound mask 100 / 108. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

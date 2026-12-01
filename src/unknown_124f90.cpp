@@ -1983,6 +1983,15 @@ long function_2197f0(real gain);
 // the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
 // its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
 // sum written interpolation first 100 (688 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: retail's arm-1
+// colours need a value for the fade-out time that outranks the inverse (retail: product XMM0, fade-out XMM1, inverse
+// XMM2, elapsed XMM3, 1.0 XMM4); here the fade-out time has no candidate past the window test, and as a local it ranks
+// 24 against the inverse's 60, elapsed's 41 and the 1.0's 36, so it takes XMM4. Forms: the product in retail's
+// operand order `(elapsed - hold) * inverse * fade_out` 87 (reassociated to the fade-out time first, same score); a
+// fade-out local for both window tests and the product 92 (the product then multiplies inverse before the fade-out
+// time as retail does, colours still off); on it the product in retail's order 92, the time written product first
+// `... * fade_out + (ambience - elapsed)` 92, the inverse formed ahead of the window test 181 (633 B). A forced-ranking
+// search over 40 single priority and pick decisions on the fade-out local form finds nothing below 92. Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4297,6 +4306,16 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // code: the hoist returns); the playback pointer named at the loop top through `sounds` for the start test 162 (561
 // B); the loop top through the macro with the named next index 8; the start test and pointer through `sounds` without
 // the named next index 29. Body unchanged.
+// M3 lane 13 r176 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8; ND = no
+// default label, re-measured 78; the 25 and 29 forms re-measured 25 / 29). Ranks on ND re-read: the voice 60 (voice
+// block +48 among six candidates, owner-store block +20, -8) over the sound index 59; the index is live and unreferenced
+// in the preheader (seven hoisted candidates) and in the landing blocks that reload the pool and the sound-system
+// global ahead of the latch. On the 25 form the pool is a user value ranked 78 and takes ESI ahead of the latch's
+// temporaries, where retail's is the cheap global candidate coloured last. Forms: ND with the voice test inverted
+// (`voice_index == NONE` arm with the stop first) 108, with the unreachable default kept 94; ND as a while loop with
+// the advance at its end and `case 1` jumping to a label ahead of it 78, with `default: break;` 78; ND with an empty
+// statement ahead of case 1's `continue` 78; ND with `default: break;` written first 78 (the four the ND code). Body
+// unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

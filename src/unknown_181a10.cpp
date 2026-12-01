@@ -1363,6 +1363,18 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // it 238; with `16 < value` as well 238; the distance as radius plus contact distance 238; the clamp as an if/else-if
 // on the copied value 238 (same code each); the clamp preset to 1 and then to 16 inside the range tests on the field
 // 321 (1243 B, retail's length; the earlier `limited = 1` form). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). Frame packer
+// reading: retail's 4-byte cells are {first, origin y, material} +4, {origin z, restitution} +8, index +0xc,
+// other_index +0x10, {second, the kind-24 shape, friction} +0x14, distance +0x18, then hit (12) +0x1c, a 12-byte
+// origin that carries only x +0x28, plane +0x34; so origin y and z are separate 4-byte objects and the kind-24 arm has
+// its own shape object. Forms: origin y and z as two reals beside a point that keeps x, with the material output at
+// function scope 313 (frame 0x48); the same split alone 310 (frame 0x48); the split with the material output in a block
+// of its own 307 (frame 0x44, first difference +0x1e); that plus a kind-24 shape local for the data word and the
+// material call 328 (retail's exact cell layout, but the callee-saved permutation moves: second ESI, next EBX,
+// component EDI where retail has EBX, EDI, ESI; the search's best single pick, the property array pointer in ESI,
+// gives 309); that with the hit copied y, x, z and published by aggregate assignment 364 (1275 B). On main's body the
+// material read through a copy of the shape-material helper of src/unknown_182020.cpp (its output local scoped in the
+// helper) 238 (frame still 0x40: the one-object origin keeps the cells packed). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
