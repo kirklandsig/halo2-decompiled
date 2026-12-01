@@ -6391,6 +6391,29 @@ void __stdcall function_d6bc0(long object_index);
 // return per case, 163 / 163 (862 B: `add eax, eax` for the doubling), taking the delay by pointer or by reference
 // 170 / 170 (873 B, the delay then lives in memory), the pointer helper as a forceinline 172 (same code), the pointer
 // helper with the local index test 121 (884 B). Body unchanged.
+// M3 lane 3 r330 (reduced-image screen with 0x15c150, MATCH each run unless not listed; base 29; flag recipe rebuilt
+// 7 at 869 B, its field-test form 172 at 858 B). HELD (a volatile parameter read, for the reviewer to decide; held as
+// a patch): the field-test form with the `entries` argument of the 0x15aad0 call read through a volatile view of the
+// parameter's own address is a byte MATCH in a whole-image check with nothing lost; the same read at the reset
+// counter's `value04 = 1` store instead is a MATCH too. Either takes one reference off `entries` (28 or 16 points),
+// so it falls from 8 to 0 or below and stays in memory as in retail. The read at any other single use: loop-top index
+// 90, `++value06` 171, `value06 = 0` 171, the limit compare 171, the zero test 194, the index test 130 (aligned 3),
+// the delay store 162, the countdown read 168, the countdown store 164, the tail's index read 167, 0x158ff0's
+// argument 167, the tail's `= 1` 173, 0xd6bc0's argument 168. A plain read through the parameter's address at the
+// 0x15aad0 argument, the `= 1` store, the loop-top index, `value06 = 0`, the zero test, the index test, the tail's
+// index read or 0xd6bc0's argument 172 each (folded). Two extra copies of the delay store (one per kind arm and an
+// else) put `entries` at exactly 0: the allocation is then retail's, index test and case 1's AL included, and only
+// the two switch copies' tail merge differs (119, 904 B, aligned 32; on the local test 125); two copies leave it at 4
+// (172). Forms on the field-test form, 172 unless given: the switch copies as a by-value inline 162, the whole delay
+// computation as an inline returning it 250 (790 B, called), forceinline 172, with a return per case 250, as an
+// inline that also stores 287; the schedule decision as a forceinline helper with returns or one result 139 / 139
+// (869 B, aligned 62), plain inline 367; kinds 0..7 tested in one outer condition with the store shared or copied 171
+// / 171 / 173; the 0x15aad0 argument or the `= 1` store through a const reference to the parameter or to a copy 172 /
+// 172 / 172; the four countdown stores through an inline setter (entries and index, or the entry) or a forceinline
+// one 172 each; the reset block's entry as a reference 171; the release type in a byte, the mode, modifier and spawn
+// position named, the distance as an if, the object through a second local 172 each; `long kind` 171; a long
+// countdown 178; the flag started from the index test 154; the kind as one switch 173 (855 B); a short delay 163 (874
+// B). Body unchanged.
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {
