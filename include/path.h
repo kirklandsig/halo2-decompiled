@@ -52,12 +52,6 @@ struct s_path_source
 	real unknown4c;
 };
 
-struct s_path_query
-{
-	s_path_settings settings;
-	s_path_source source;
-};
-
 /* a location a search may begin from (0x1c bytes) */
 struct s_path_location
 {
