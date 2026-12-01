@@ -952,6 +952,9 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_7 != 0` 303 (1728 B); the facing dot written x term first 305; the far arm's delta and the target point each
 // set member by member instead of an aggregate initialiser 305 and 305 (same code each); the arccosine clamp's `else
 // if` as a second plain `if` 330 (1740 B). Body unchanged.
+// Initializing both fixed-turn candidates in one table loop leaves unity in XMM1. After the turns, weight
+// alone, weight with clear status, weight with both flags, and all metadata including ordinal score
+// 379/391/381/377. Before the turns the same groups score 389/388/375/369.
 // M3 lane GB r40 (38 fast trials across 4 batches with 0x298c30 and 0x29a190 MATCH unless noted; control 305 at
 // 1732/1732 B, +0x57; body unchanged): on main: `local_9 < (double)arg_2->field_24` 305 (same code), `function_29b32b`-style
 // scale in `function_298df3` 305 (same code), `cos`/`sin` declared inside per-quarter-turn `if/else` writing `field_c`
@@ -1852,6 +1855,9 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // every later use 569 (same code); the reversed direction formed after the NONE return 569 (same code); both sector
 // reads after both trace calls 568; the definition distance read after the NONE return 715 (3320 B); the sweep count
 // formed ahead of the scale arms 776 (3381 B). Body unchanged; still BLOCKED-BY 0x2108a0.
+// Normalizing the obstacle score in its producing arm leaves the entry radius in XMM5. Radial arm first:
+// divide the selected clearance 578, select two quotients 620, divide within both radial branches 620,
+// divide after explicit selection 578. Projected arm first: 594/619/619/594.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
