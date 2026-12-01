@@ -1301,6 +1301,10 @@ real function_30bf0(vector3f *vector);
 // BLOCKED-BY 0xc8f60: this call needs the lookup's register use unknown here while 0x274470 keeps it known.
 // The same case as 0x104150 with 0xb7930 (src/weapons.cpp): there too one retail caller does not carry a float
 // register across a call that another retail caller (0x293130) does.
+// An optional player object or facing vector, a selected vector after skipping empty seats,
+// and a selected occupant before the player test scored 150/166/166/180. Seeding two separate
+// seat maxima from the actor outputs with those admissions scored 221/228/228/243, growing the
+// frame to 0x358. All eight still store the initial result at ESP+0xc against retail's +8.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
