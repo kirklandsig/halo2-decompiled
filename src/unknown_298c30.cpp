@@ -952,6 +952,21 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_7 != 0` 303 (1728 B); the facing dot written x term first 305; the far arm's delta and the target point each
 // set member by member instead of an aggregate initialiser 305 and 305 (same code each); the arccosine clamp's `else
 // if` as a second plain `if` 330 (1740 B). Body unchanged.
+// M3 lane GB r40 (38 fast trials across 4 batches with 0x298c30 and 0x29a190 MATCH unless noted; control 305 at
+// 1732/1732 B, +0x57; body unchanged): on main: `local_9 < (double)arg_2->field_24` 305 (same code), `function_29b32b`-style
+// scale in `function_298df3` 305 (same code), `cos`/`sin` declared inside per-quarter-turn `if/else` writing `field_c`
+// directly 382 (1692 B), emitter reading/incrementing `g_504938` directly 468 (1688 B, 0x29a190 diff), double-returning
+// distance out-param helper `dist_298d90_out` in `if` 348 (1726 B, frame 0x68). On lane 11 r183's 229 lead rebuilt
+// (229 at 1734 B, +0x194, mk 51; with `field_c` stores outside `if/else` 351/355 at 1718 B, +0x57, mk 76-79): emitter
+// reading/incrementing `g_504938` directly (`T12`) recovers retail's `field_18` store placement between the loop reloads
+// (235 at 1734 B, mk 51 -> 35); `dist_298d90_out` directly in `if` (`T08`, zero `double` locals in 0x298d90) recovers
+// retail's `fstp st(2); fstp st(0); fst` loop head on frame 0x64 (249 at 1722 B, +0x19b, mk 50); `T08` + `T12` together
+// 249 (1722 B, +0x19b, mk 34; 347/mk 56 with `field_c` outside `if/else`), + `vector2d_from_points2d` (with `function_298df3`
+// or `normalize2d_fast`) 166 (1734/1732 B, +0x19b, mk 33, 0x298c30/0x29a190 MATCH; match-only lead, not kept); on `T08` +
+// `T12`: staging only `ry` (no `rx`), `vector2f local_15` + `normalize2d_fast` + `dot_product2d`, inline 2nd normalize,
+// `local_22` outer decl, separate `local_11b` 249 each (same code); `cos` inside arms 255; `fy` local 240; `local_15.y`
+// first 258 (mk 40); `local_15 = local_1; -=` 279; far `double` trig 176 (1726 B, mk 42). Only 3 tiny masked diffs remain
+// on the 166/249 leads (`arg_3->y * cos` operand sides, 2nd normalize + tangent dot `y` rank, 1 `fxch` in far y row).
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
