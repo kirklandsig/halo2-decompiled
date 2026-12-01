@@ -482,6 +482,11 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // inside the record's store 12 (same code each). Re-measured: the equal arm's inner test positive with the clear
 // first 29; the result flag declared after the 0x261280 call 62. Lead: retail's order needs the clear's lookup after
 // the not-equal arm in statement order with the block still laid out ahead of that arm.
+// Range outputs: 0x1af957 scales the lower output by 0.66f; the target also compares it to a distance.
+// The two-real declaration trial with both callers agreed on the values, but scored 25 instead of 12;
+// a contiguous pair of reals scored 49. Retail reuses the upper output's stack slot for the earlier
+// search actor index and integer rounding result. A shared failure/cleanup exit kept score 12.
+// All three control functions (0x1af530, 0x1af810, 0x1e1f20) stayed matched in these trials.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
