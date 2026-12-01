@@ -766,6 +766,10 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // the model lookup alone 139 (519 B); the pair-name test through a file-local inline predicate for both names 2; the
 // fill value written `false` 2; the object index copied into a local for the unit lookup and the first query 2 (all
 // the same code); the render-model index read once ahead of the loop instead of the model pointer 67.
+// M3 lane 2 r170 (fast screen with 0x113ba0 and 0x113c60, which stay matched; control 2): the loop's arms swapped under
+// `if (!alternate)` 5 (the branch sense flips; the back edge still reloads the table first); `found` initialised false
+// in the loop 2; both markers declared inside the pair-name test's block 2; the target marker declared inside the
+// visited test 2; the entry tests as an early `return` ahead of the body 2 (the 2s the same code). Body unchanged.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -3397,6 +3401,24 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // the zero constant, which the result's false, the NULL argument and the flags store share, takes EBX and NONE stays an
 // immediate); on it the result declared first 57, between the index and the priority 57, after a priority declared
 // first 57 (the same code each); `result = true` set ahead of the 0x114680 call 64 (233 B). Body unchanged.
+// M3 lane 2 r170 (fast screen with 0x114520 and 0x20ba00; control 16). Ledger re-read: NONE 14 (the out store 5, the
+// sound index 5, the default arm 4; both compares 0), the index 48, the request priority 33 (entry block 16, query
+// block 10, request block 10, minus 3 over the fallback block). Forms: the default arm as an aggregate-initialised
+// local record copied by assignment 57 (frame 0x50); every parameter but the priority `const` 16 (same code); the
+// default arm storing the flags first, then `object_index = marker = NONE` 17; the copy taking `extra ? extra :
+// &defaults` from a function-local static const record 108 (213 B); the request priority stored last, after the sound
+// index, 23. Re-measured: the default arm as an early `if (extra == NULL)` block with its own call and return 54
+// (234 B). Body unchanged.
+// M3 lane 15 r165 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, matched; control 16; the reduced image shows 0x114680
+// at 7 when it is listed, with the control as well, so it was left out of the screen). Ledger re-read: NONE's two
+// compares add 0 in the entry block (8 candidates) and the fallback block (3), its stores 5 + 5 + 4; the index 16 + 12 +
+// 10 + 10. Forms aimed at a NONE that is not yet a literal when registers are chosen: every NONE read from the members
+// of a file-scope `static const` default-extra record 16; the default arm alone filled member by member from that
+// record 16; every NONE read from an element of a file-scope const table 16 (the three the same code: const record
+// members and table elements fold as early as a literal); the default arm as an aggregate copy of that record 107
+// (213 B). Diagnostic (reverted at once): a favour-size optimize pragma around the function 135 (184 B: a frame
+// pointer and `or dword ptr [..], -1`), so the function was not built for size and the constant's low weight is the
+// speed model's. Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

@@ -3600,6 +3600,15 @@ struct s_ammo_conversion_entry
 // sound arm's definition 51, for all three definition lookups 51; an inline helper for the whole sound select 51; the
 // weapon's definition index named ahead of the 0xa88a0 call 51 (all the same code); the leftover-rounds flag as one
 // `||` expression 133 (744 B); the rounds total credited ahead of the magazine 53.
+// M3 lane 8 r256 (fast screen; round 157's 51 lead rebuilt, 51). Reading on the lead: the magazine offset 166 (loop head
+// +128: four references with eight candidates; same-definition arm +48; -10) against `source` 156 (debit block +144:
+// six references with six candidates; -96 live across the conversion scan), and named constants count among a block's
+// candidates, so one more candidate in the debit block (+24) or one fewer in the loop head (-16) flips the pair. On
+// the lead, each folding into the same code (51): the leftover-rounds test with an explicit else keeping the flag, the
+// transfer remainder named before the clamp, the source's loaded count named (long or short) for the clamp, that
+// count bound through a `long const &`, the clamp operand bound as `long const &`, the source's unloaded count named
+// for its clamp; the two debit stores swapped 148; the debit through a reference to the source magazine 188 (732 B).
+// Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4346,6 +4355,11 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // the result byte from BL at each set, indexes pressed/released once (`movsx edi` of the input word, both bytes read
 // before the state test), and at the request sites that follow an explicit NONE-and-ready test it re-reads the
 // selector and sets the barrel's bit with no second NONE test. Body unchanged: every form raises the count.
+// M3 lane 8 r256 (fast screen alone; control 1412). Retail computes no complement ahead of the owner lookup (it goes
+// straight from the flag-27 select to 0x101fb0 with the weapon index in EBX and NONE in ESI) and keeps `dual` in BL
+// across 0xd1490. Forms: `complement` declared in each of the two barrel arms 1436; the player default declared after
+// the flag-27 select 1437; both 1446; the player default declared first in the function 1422; the owner unit index
+// passed straight to 0xd1490 1412 (same code). Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
@@ -4758,7 +4772,7 @@ bool function_1fddd0(long actor_index, point3f const *origin, vector3f *directio
 short function_15cca0(long player_index, byte code);
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 void __stdcall function_a7870(long object_index);
 void function_fa100(long projectile_index);
 transform4x3f *function_b8c00(long object_index, long *node_count);
@@ -5310,7 +5324,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 {
                     real minimum = WEAPON_REAL_AT(barrel_definition, 0x58) * scale +
                         WEAPON_REAL_AT(barrel_definition, 0x70) * (1.0f - scale);
-                    random_vector_in_cone(&g_4e7408->unknown0, &creation.forward, &creation.forward, minimum, spread);
+                    random_vector_in_cone(&g_4e7408->unknown0, &creation.forward, minimum, spread, &creation.forward);
                 }
                 if (WEAPON_BIT_AT(barrel_definition, 0, 7))
                 {

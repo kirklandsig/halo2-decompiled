@@ -2545,6 +2545,24 @@ struct s_actor_looking_structure_view
 // in-place rotation spelled as the Halo CE rotate-about-axis routine (projection from `dot3f(axis, vector)`, cross terms
 // axis-first, rows cosine-first) 144 (925 B; 0x296e60 239 -> 249), the same with the dot written out 23 (same code).
 // Restored.
+// M3 lane 2 r170 (fast screen with 0x296e60, 0x297660, 0x2980d0 and 0x24590; control 23). Rank reading of the rotation's
+// dot: the three candidate reads (through the loop's walking pointer) share one rank and the three up-axis reads take
+// three others, so every product puts the candidate first; retail's axis-j-first product needs the axis j to rank
+// above the candidate and the candidate's k above the axis j. Forms: the candidate through a named `vector3f *`
+// pointer for the copy, the rotation, the trace and the score 139 (first +0x53); the fraction initialised ahead of the
+// candidate copy 23 (same code); the clamp as an if with `score *= fraction` 141; the candidate array declared at the
+// function's top 23 and the trace record there 23 (same code each). Diagnostics: K unused initialised longs at the
+// top, ahead of the candidate array or at the loop-body top give 33 for K = 1 and 23 for K = 2 to 8 at all three
+// places, so these ranks do not follow the source symbol count. Restored.
+// M3 lane 15 r165 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23). Rank reading on
+// lane 3 r277's merged helper (rebuilt 6, 0x296e60 282): in the last sort every candidate member ranks level with the
+// axis j, so the three products that pair them keep the order the first sort left; in the first sort the members
+// reached through the helper's two pointer parameters rank by the parameter's number plus twice the member offset,
+// which puts the axis j above the vector's k, and retail's `v.k * axis.j` needs the vector's k above the axis j while
+// the axis j stays above the vector's j: two pointers numbered apart cannot give both. Forms on that lead: cross i's
+// second product written axis j first 6, cross k's first product written so as well 6 (same code each: the written
+// order does not reach these ties); the helper's parameters axis first 17 (the ties flip, and the vector's j then
+// leads the dot's j product); cross i's k read through a pointer to the member 145 (928 B, diagnostic). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

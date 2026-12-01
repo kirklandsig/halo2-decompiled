@@ -5967,6 +5967,23 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // Round 94 (lane 9, fast): the handle's record field from `record_index` 127; the callback type read once into a
 // `type` local for both arrays 61; the definition index as `long` from a signed-char read 161; the table read
 // ahead of the callback arrays 21; the handle as a named aggregate type at file scope 4. Body restored.
+// M3 lane 8 r257 (reduced-image screen; control 4). Reading of the back end: the two homes are a packing tie, three
+// references each (the entry store and the reloads in the inner loop's preheader and latch), and the one whose third
+// reference is created first takes the lower slot; the latch reloads are created in ascending live-range piece
+// number, and the two piece numbers swap on every split pass (three here), starting from the candidates' own numbers.
+// Those numbers follow the order in which the back end visits the three blocks that define the five loop-carried
+// values (table in the entry block; definitions and the view counter after the early return; the range and the
+// handle in the outer loop): here table, range, handle, definitions, view (1, 4, 6, 7, 8); in a reduced image that
+// also holds the seven callbacks this same source is a byte MATCH and they are numbered definitions, view, range,
+// handle, table. So the tie is decided outside this body: the same three blocks are visited in the opposite order
+// in another image. A forced-ranking search found one forced decision that matches: `table`'s first piece cut one
+// block earlier, so that it is split one pass fewer than `definitions`; cut points of the range, the view counter
+// and the zero constant, and 92 rank or register picks of the other loop values, change nothing. Forms, all 4 (same
+// code): 1-8 unused locals (diagnostic); the packed position through a local bitfield record (10/10/12), read in
+// place through a bitfield type, or copied by value; its masks written `% 0x400` (one or both); the kind argument
+// as NONE; each of the seven guards as a nested positive test in place of its `continue`, and all seven nested.
+// Diagnostics on 0x2bcd0 (compiled just before this function in the full image): a call dropped, doubled or a test
+// cut there, four ways, 4 each, so that body's small changes do not move the order either.
 // @retail 0x41640
 void function_41640(void)
 {
