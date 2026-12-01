@@ -385,6 +385,10 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // ahead of `face` with `edge_index = NONE` 331 (1803/1799 B, +0x12, al 208, mk 55: positional shift from dropping the
 // 2-byte loop-top jump, though `mesh->edges` then precedes `edge_index * 3` in ECX while `iteration` stays in EDX;
 // not kept).
+// The 0x5c frame agrees. The secondary count takes the retail iteration slot at ESP+0x18. First edge by face sentinel 414;
+// destination from input, or carried next buffer 415/422; initial endpoint before the walk 437;
+// projecting into the carried endpoint 387. Indexing the mask from its low bit 387, emitting a point
+// span 395, writing through one destination vertex 415, testing secondary capacity first 394.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1031,6 +1035,10 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // 885; `position` by value 904; `now` before `scale` 905); local `scale` inside `if` 916; null-pointer slot selection on
 // 0x60 base 919 (3506 B, frame 0x64). Left on lead: hoisted `1.0f` at +0xd, `&placement->position` (`+0x14`) swapped
 // with `perpendicular` (`+0x18..0x20`) displacing `scale`/`count`, and `/Ob1` on the transform helpers' file.
+// The selected axes transformed in place or through one reused basis-space direction reduce the frame to 0x84 but score
+// 863/860. Both signed table entries read once give 821 at 3598 bytes (retail 3591), still with the 0x90 frame.
+// In-place position followed by point setter 837, available-slot countdown 874, oldest record retained by pointer 876,
+// staged crosses 837, two-dimensional projection and normalized dot 844. Indexed normal bounds 836 at retail length.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1373,6 +1381,11 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // bound first and indexing the bounds by it 409 (1760 B); both mesh indices as longs 363; the collision record's -1
 // set just ahead of its query 363; the world arm's two position copies as one chained assignment 363 (the last three
 // the same code).
+// The frame still uses 0x1178 against 0x1170. With the full-score preview, typed instance fields and retaining
+// the supplied-record test each gave 363. Searching only after a found hit gave 398, saving the seed only when
+// replacing it 402, three component-wise origin loops 1133, the point setter at all three origins 363, a separate
+// scaled neighbour ray 368, an axis pointer walk 388, skipping a degenerate neighbour 363, initial-hit scratch
+// scoped apart from the neighbour direction 399, a raw mode byte 383, and choosing the record before the query 411.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

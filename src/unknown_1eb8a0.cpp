@@ -1141,6 +1141,10 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // register itself and compares with the memory constant afterwards; retail forms both ramp halves before the two
 // subtractions; the impulse factor's products take the rate and the axis loads first; a function-wide XMM zero where
 // retail builds each zero in place. The positional count rises on every one of these, so none is kept.
+// Selecting the zero-tick input at the scale call or scaling the two sources in separate branches 715/702.
+// A common failed-step reset 662, ticks alone as the failure result 726 (frame 0x20), reset and completion in the
+// same exit 586. Failure assigned from the settling test after/before velocity publication 588/614, one velocity
+// adjustment for both settling paths 662, settling outcome with the common reset 657. The sample still lacks EBX.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

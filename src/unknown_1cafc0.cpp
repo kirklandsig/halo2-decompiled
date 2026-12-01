@@ -1034,6 +1034,12 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 // (150); retail calls it there. A `result &&` guard ahead of that call (lane 14 r134's held bool) keeps the call out
 // of line as retail and matches, but `result` is always true there (an always-true test retail does not show), so it
 // is not kept: this function's match was traded for 0x166d75 and 0x106790 (11-28).
+// The frame and both ID homes now agree. Separate start/transition continuations and independent frame
+// and publication gates scored 150 each. Using the primary call's return scored 176 with either continuation.
+// Separate flag publication, separate blend admission and the pair query at both final channel tests each
+// scored 150. Positive fraction alone scored 370. Frame restoration with a channel array scored 419, with
+// explicit channels 415, and with a masked setter after the query 403. Forced expansion of the array helper
+// or the masked setter scored 182 each. The build still inlines the transition-validity query.
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags)
 {

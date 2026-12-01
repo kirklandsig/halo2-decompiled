@@ -1863,6 +1863,10 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // Normalizing the obstacle score in its producing arm leaves the entry radius in XMM5. Radial arm first:
 // divide the selected clearance 578, select two quotients 620, divide within both radial branches 620,
 // divide after explicit selection 578. Projected arm first: 594/619/619/594.
+// Computing the obstacle center only when its list is present, with two signed arms or a single
+// signed scale, scored 776/867 at entry, 834/865 after the sweep pivot and 834/866 after sector
+// admission. Capturing the input coordinates and side at entry and forming the center at the scan
+// scored 850/819 (0x120 frame). The entry forms still carry the radius across the lookup.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

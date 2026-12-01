@@ -1102,6 +1102,10 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // The ordinary forward stores through a component cursor 158, a polar aggregate 186, or the angle helper's
 // local result passed to the up calculation 189. A single missing-object fallback 358; a selected position
 // source with one position write 414. Body unchanged.
+// Forward construction with a pending reference up 93, a pending side 218, or normalization pending 212.
+// Storing the reference up in the output 366. Correcting the saved up and normalizing before/after
+// publication 262/261; correcting the displacement workspace and normalizing before/after publication
+// 254/253. The extra transfers leave the second cross scheduled differently.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

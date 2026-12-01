@@ -6017,6 +6017,10 @@ struct s_damage_object_creation
 // at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
 // NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
 // node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
+// Testing the request's word width in the loop scored 195, testing either mask at entry 218,
+// stopping at the highest requested bit 221, and capping the count at 16 before the loop 201.
+// A full-word update with a partial scan scored 218, a count-derived prefix 245, a walked
+// prefix 205, and separate scans for nonempty requests 227. The count still misses EAX.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

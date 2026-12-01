@@ -818,6 +818,10 @@
 // staged 482; sin x and the two cosines as named doubles ahead of the mixed wave 580 (2654 B), the same with the
 // staged cross 582 (2653 B). Left on the 476 form: v3 and v4 change homes (+0x64 / +0x58 for retail's +0x58 / +0x64),
 // the reciprocal in XMM3 for XMM5, the cross's evaluation order and the x87 factor order.
+// Projection direction between the wave and displacement blocks, with the first cross in
+// the wave/displacement block, 716/646. Reciprocal selection there 705/684, both selections
+// 732/668, shape selection with both 702/699. The 646 form keeps the length and starts
+// with fsin, but the 0x58 frame and mixed wave's x87 operand lifetimes still differ.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1819,6 +1823,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // state width and the next width each as a ternary select 503 (2600 B) / 518 / 509 (2588 B); the u advance moved up
 // to just after the vertex u stores 605 (2604 B). A forced-ranking search over those float candidates' costs and ranks
 // found no single decision that moves the count.
+// P674: One perpendicular for modes 0/1/2, vertical or horizontal edges first: separate
+// neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
+// edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
+// retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
