@@ -447,9 +447,9 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 	}
 }
 
-// score 280 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): Frame 0x42c versus 0x428. The starting cluster is in EBX and both
+// score 280 (was 295; 305 before r204; m3 lane 11 r152 unchanged, its line just above the marker): The 0x428 frame agrees. The starting cluster is in EBX and both
 // BSP table bases stay live through the walk. (Earlier header: 305, was 315.)
-// The 0x42c frame, starting cluster in EBX and cached BSP table bases still differ.
+// Before the sorter change the frame was 0x42c, with the same cluster register and cached BSP table bases.
 // Earlier comparisons were 315 and 354. Advancing the required index at the row latch brought the
 // entry frame to 0x42c.
 // Advancing the required index at the row latch brings the entry frame to 0x42c.
@@ -844,6 +844,11 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // Post-distance destination pointer alone or with the starting field 320/363. Both field
 // references 317. Both fields recover the initial EBP cluster but grow to 1378 bytes.
 // Selecting the two physical cluster slots by sign with a conditional or two arms 353/352.
+// Decide both endpoints before writing, source first or destination first: two predicates
+// 377/347, source slot and destination predicate 313/344, source predicate and destination
+// slot 349/367, two slots 334/364. With only the destination slot pending, source update
+// before/after selection 346/367. The 346 form gets EBP, the 0x428 frame and 1363 bytes,
+// but still saves the cluster-table base and differs at +0x28.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
