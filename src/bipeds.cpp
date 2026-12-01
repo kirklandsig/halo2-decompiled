@@ -1946,6 +1946,10 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // position` 158, case-1 mul order 158, `unknown434`/`velocity` before `vector3f_add_scaled` then `distance` 158 (same
 // code each); slowdown local before 0xdfa60 593 (2832 B); explicit component `target_position` adds 180 (split z after
 // velocity 176); negated facing branch 160; if-set `turning` 179. Body unchanged.
+// The definition still spills at ESP+0x64 versus +8. Havok root lookup 158; selecting the destination
+// point 454, keeping its fallback origin 219, advancing it in place 455. Planar separation through the
+// shared two-point helper 158; reusing the first contact for the grab query after the distance or after
+// its square sum 197/256. Naming both vertical endpoints 176; biasing the selected shape base 630.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {

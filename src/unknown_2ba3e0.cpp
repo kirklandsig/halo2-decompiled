@@ -310,6 +310,10 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // by-value return 262 (765 B), wind by-value arg 232 (737 B), `real wind[3]` 7, plain non-union struct wind 7 (also via
 // `&wind.i` 7), inline wind-sampling wrapper returning `&wind` 7, `&wind.n[0]` 7, early unused `real const &` to
 // `wind.i` 29 (664 B, flips velocity.i add) and used in `delta.i` 7, inline `amount * properties_values[0]` 7.
+// First +0xc9 is the loop exit displacement. Holding the tick, duration, or converted tick across
+// the wind call gives 51/47/47; retail loads both clock fields after it. System location field 46.
+// Scaled add into a new velocity or the wind buffer 214/62, constant value cursor 212, dynamic
+// descriptor cursor 252, publishing only the missing input bits 75.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
