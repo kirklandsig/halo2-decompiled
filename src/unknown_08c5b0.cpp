@@ -520,6 +520,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // Accumulating fallback causes 48. Invalidating the result when the block is unavailable
 // 16 with either word read. Cancelling availability after a failed receive 43/43. Resolving
 // the available setting before overriding it on failure 34/34. The 16 tests the header first.
+// M3 lane 15 r172 (fast screen with 0x8c5b0, MATCH each run; control 4): unused initialised locals (diagnostic) ahead of
+// the kind read, 1/2/3/4/6/8/12/16/24/32/64 of them, 4 each (the request/kind tie is not a symbol-count state); the
+// stored setting read and written through a `long &` to the controller's field 15 (90 B); `changed` set in both arms of
+// an if/else 25 (91 B); the controller index declared bare above the kind read 4; the request parameter as a const
+// pointer 4; the index and the setting as const locals 4 (the 4s the same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
