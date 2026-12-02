@@ -1454,6 +1454,13 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // angle written rate first 111 (same code); the sine and cosine named ahead of the rotation call 150 (retail's 1382 B,
 // aligned 163); the rotated copy taken from the forward parameter instead of the stored forward 191 (1399 B); the angle
 // test as `fabs(angle) >= 0.0001f` 211 (1395 B); the alignment dot with the forward first 113. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). Rank reading of the
+// rotation (unchanged): the axis' j and k loads rank 0x14008, the copy's k, j, i 0x11fe0, 0x11fa0, 0x11ee0, the axis' i
+// 0x10008; the side cross needs the forward's i (offset 0, lowest here) above the goal's j and k. Forms: the component
+// through the existing havok_component_get with its flag word typed 111 (same code); the same with the bitfield member
+// 336 (1391 B); the animation test through a channel pointer (`&animation->channels[0]`, as the animation-access file
+// spells it) 151 at retail's 1382 B (the rotation rescheduled, products unchanged); both 151; the animation state
+// parameter typed as the state record (no cast local; the two callers' declarations to match) 145. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

@@ -1182,6 +1182,17 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // moving `if (!(local_27 > 0.0f))` ahead of `local_26` 653 (with `perp` after `local_19` 664, `local_7 + local_6` 653,
 // 1-local `i/k/j` normalize 755, ternary flip 686, `MAX` + `field_50` 653, `y`-then-`s` 685 at `pos=+0x80`, drop `local_28`
 // 653).
+// M3 lane GB r51 (20 fast trials across 2 batches on GB15's 12-VA companion list, 8/8 matched peers MATCH; control
+// 462 at 3504/3499 B, +0x100, fr=0x88; body unchanged): on the clean retail-block bundle (`MIN(1.0f, ratio)` both,
+// `(r*r)/d * 0.5f`, early `field_50`, mode-2 early `1.0f/0.0f`, `byte same`, axis-first velocity dots, `dot3f(&local_7,
+// &local_9)`), symmetric `point2f_set` with `local_22 ? axis * local_23 : axis * (0.0f - local_23)` inside both sums
+// keeps both products in `xmm0`/`xmm1` with zero spills at 335 (exact 3499/3499 B, fr=0x88, al=270, mk=58, `pos=+0x8c`;
+// `-local_23` 653, on main 609; NOT kept: steering combo / `0.0f -` / match-only); `if (local_22)` setting `local_24`
+// and `cy` (`0.0f - local_23` in else) reaches `mk=50` at 338 (`844/844` insns, `fr=0x90`; with `neg_r` 332, `magnitude2d`
+// 340, `point2f local_25` 744); `point2f_set` with `-local_23` on `y`-full/`x`-signed 636 (`3501 B`, `pos=+0x80`), both
+// full ternaries 735 (`fr=0x8c`), `ymul`/`xsig` 659/719, direct `local_26` `point2f_set` 732; on GB49's 273 lead:
+// `(i*i+k*k)+j*j` norm 758 (`mk=54`), vel-first 3rd dot 273, `magnitude2d` / `dot_product2d` 281; clean HEAD `MIN` +
+// 1st axis-first dot + `dot79` 459 (`-3`, under keep bar).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

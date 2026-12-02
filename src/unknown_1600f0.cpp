@@ -1935,6 +1935,10 @@ PRIVATE inline long score_string_list_1608e0()
 // 613 (fr 0x798, mk 145); `bool show_icon` + `char team` 610 (fr 0x7a8; + ternary seconds 610, + `player_score` 621);
 // header `bounds.bottom` from `row_position.y` 579 (same code); `player_offset` + `bool show_icon` 602; `0.5f * (row / total)`
 // on the 556/589 forms 695/709. Body unchanged at 679.
+// M3 lane 5 r274 (H2M_FAST with 0x161420, MATCH; control 679): the fade count converted right after the row total 709
+// (2856 B); the team row's active flag as one expression in place of the flag set under an if 706 (2856 B); the team
+// colour initialised from the call at its declaration 679; the player flags word read as `short` 679 (both the same
+// code); the team-gap step tested on the stored panel team count 706 (2858 B). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

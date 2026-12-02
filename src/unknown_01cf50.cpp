@@ -2546,6 +2546,13 @@ bool __stdcall function_1e700(word first, word second, void const *context)
 // Tried (all fast): clamp as two ifs 2; index declared before scaled 2; the flag stored as scaled / 16 2; early
 // return on the tolerance test 2; pattern local with the flag stored before the call 26; an opacity local for the
 // product and the store 2.
+// M3 lane 3 r337 (fast): the stipple-enable reset is the existing 0x222d0 render-state wrapper (render state 83's
+// shadow entry is g_4b8348), now called in place of its body written out: 2 (same code). Tried: `inline` on 0x1c290
+// with the helper called here 2 (same code; it then also expands at 0x2dd30, 0x2df00, 0x352e0, 0x445d0 and 0x4e260,
+// where retail calls, and those lose); the clamp as one ternary chain 2; the tolerance test as `>=` 52; the index as
+// an int 2. Diagnostics: with the 1.0 store dropped (31), and with a second, unconditional setter call (211), every
+// inlined copy of the setter still adds the stride ahead of its copy, while the out-of-line setter keeps retail's
+// order; a favour-size setting rebuilds the whole body (195).
 // @retail 0x1e370
 void function_1e370(void)
 {
@@ -2564,8 +2571,7 @@ void function_1e370(void)
 		if (record->callback)
 			record->callback(record->payload);
 	}
-	g_4b8348 = 0;
-	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
+	function_0222d0(D3DRS_STIPPLEENABLE, 0);
 	if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
 	{
 		real scaled = 1.0f * 16.0f;
@@ -4404,6 +4410,14 @@ void function_1eb00()
 // the rectangle copy 118 (736 B, under the bar and the copy still spills); the camera's signed shorts 121; `long`,
 // `short` or `dword` locals for the height's two operands 121 each, the top operand declared first 121 (same code:
 // one-use operand locals fold back into the subtraction).
+// M3 lane 3 r337 (fast; body unchanged): the height span's top operand still folds into the subtraction where retail
+// loads it into EDX on its own (retail 0x1eb00 does the same, and this build keeps it apart there). Forms: the height
+// expression written at both uses of y 121 (same code: merged before the loads are); named short width and height
+// spans as in matched 0x35b90, both ahead of x 121, each beside its ratio 121 (same code); constants[3] stored first,
+// as 0x1eb00 does, 122; the constant block as a brace initializer after both ratios and the extra clear, as 0x40890
+// builds it, 119 (still folded). Diagnostics: the file without its inline limit gives retail's 763 bytes at 136 (the
+// wrapper and the reset helper expand and the constant 1 is hoisted into EBX); one extra scratch load ahead of the
+// spans moves the scratch cursor by one (69 at 737 bytes) but the top operand stays folded.
 // @retail 0x36580
 void function_36580()
 {
@@ -6582,6 +6596,14 @@ dword g_4b8430;
 // ahead of them would flip the first pair. Plain forms: a one-use typed pointer to the entry 137, the table typed as
 // tag references 137 (same code). On the reference form: the alpha offset and scale read at the use 479 (2381 B), the
 // light products written in the row 441 (2420 B), the size computed after the basis 371 (2393 B).
+// M3 lane 3 r337 (fast): the two-sided lighting set and reset are the existing 0x222d0 render-state wrapper (render
+// state 141's shadow entry is g_4b8430), now called in place of its body written out, and the alpha clamp is the
+// file's PIN in place of its body written out: 137 (same code each). On the reference form (match-only) with both: 9
+// (from 10), only reloads left: after the else arm's call and each grow call the reloads are emitted in ascending
+// candidate number, ours left.i, j, k / d8, size, j, k / size, k, dc, where retail has left.i, k, j / k, d8, j, size /
+// dc, k, size (a near-reversed numbering, size last). On that form: forward.k assigned ahead of forward.j 171; the
+// perpendicular and cross declared ahead of the up decode 9 (same code). A forced-ranking search on the reference
+// form (40 single decisions: heights, ready times, alias) found nothing below 10.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6593,8 +6615,7 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
         D3DDevice_SetStipple(function_1c290(1.0f));
         g_4b8494 = 1.0f;
     }
-    g_4b8430 = 1;
-    D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 1);
+    function_0222d0(D3DRS_TWOSIDEDLIGHTING, 1);
     function_1bd50(0);
     s_octree_output *node = &g_4c5700[handle & 0xff];
     byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
@@ -6670,7 +6691,7 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
                 function_141ce0(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f), 0.0f, 0.0f, &basis);
             }
             basis.position = position;
-            real clamped_alpha = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
+            real clamped_alpha = PIN(alpha, 0.0f, 1.0f);
             D3DDevice::SetVertexData4f(11, packed_vector.i, packed_vector.j, packed_vector.k, clamped_alpha);
             D3DDevice::SetVertexData4f(12, basis.forward.i * size, basis.left.i * size, basis.up.i * size, basis.position.x);
             D3DDevice::SetVertexData4f(13, basis.forward.j * size, basis.left.j * size, basis.up.j * size, basis.position.y);
@@ -6682,8 +6703,7 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
             D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, count, indices + first_index);
         }
     }
-    g_4b8430 = 0;
-    D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 0);
+    function_0222d0(D3DRS_TWOSIDEDLIGHTING, 0);
 }
 
 // @retail 0x4ede0
