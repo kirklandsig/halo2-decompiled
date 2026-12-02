@@ -363,6 +363,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // forms: the two-argument creation entry with the status ignored 72; this function static 72; the size through a
 // range-tested conditional expression 72. Still BLOCKED by the link-wide threshold: no call-site form outside a loop
 // body moves the cost.
+// M3 lane GA r46 (12 untried fast trials with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5 peers
+// MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `goto done` 99 (77); `goto fail/done` 99
+// (77); `bool created = palette != NULL;` with `if (created)` branch for `result` 93 at 36 B (96); `*out = NULL`
+// ahead of call + `created` bool 97 at 32 B (77); `D3DDevice_CreatePalette` into local `&palette` with a zero-result success test
+// early return 99 (77) and 2-arm tail 99 (77); `IDirect3DDevice8_CreatePalette(D3D__pDevice, ..., &palette)` 2-arm
+// tail 99 (77); byte-pointer table arithmetic 99 (77); local table pointer 99 (77); non-const initialized
+// `g_43e8d8 = {3,2,1,0,32,64}` 99 (77); struct-returning inline helper 65 at 64 B (96, struct-copy padding, NOT kept);
+// 4-case `switch` on size with `__assume(0)` 37 at 95 B (96, jump-table padding, NOT kept). `D3DDevice_CreatePalette2`
+// stays an out-of-line call in every form; still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

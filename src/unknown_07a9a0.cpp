@@ -2002,6 +2002,21 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // during admission 959, calculating admitted ratings separately 3279 and returning the validated variant 973.
 // Admission and separate calculation with the existing player-rating call scored 977/3279. Only the capacity
 // interval preserved the caller, with the frame still at 0xd0.
+// M3 lane GA r46 (22 untried fast trials across 2 batches with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0,
+// 0x1931a0, 0x193250, 0x631f0 and 0x91e30 all MATCH unless noted, 0x91f00 34; control 871 at 2780/2828 B, fr 0xd0;
+// body unchanged): reducing branch depth ahead of 0x193300 via 2-term `result = summary && count <= capacity` (or
+// `if (!summary || count > capacity) result = false;` or 2-term `bool has_summary`) followed by `if (!result ||
+// !variant || cap > 0x193300 || cap < 0x1932c0)` naturally inlines 0x193300 alone (exact 7 jump tables, 0x1932c0
+// and 0x193250 kept calls) at 865 (2836 B, fr 0xd0), NOT kept: moves session onto stack and breaks matched 0x73530
+// (score 8) while top 0x192e60 still expands; 3-term `bool valid` / `result` 1072/1095 (3004/3020 B, 10 jump tables:
+// inlines 0x193300, 0x1932c0 and 0x193250, 0x73530 8); 4-term `result` 1020 (2968 B, 0x73530 8); 5-term `result` +
+// `if (!result) return result;` 1013 (init after memset 1013, + 0x63220 977; single-exit `if (result)` 1024, +
+// 0x63220 978; 2-arm `else if` result clear 1013, + 0x63220 977; all 0x73530 8). Keeping 0x73530 MATCH: 3-term
+// early return + positive 2-term cap `if`/`else` 871 (+ 0x63220 1012), nested positive `if` with early returns 871,
+// 4-term + separate min return 871, 3 separate returns + cap pair 871, named `max_cap` after 3-term return 871,
+// positive 5-term `&&` with `else { result = false; return result; }` 871 (all same code); nested 3+2 single-exit
+// 886 (2768 B); matched 0x193470/0x1934b0 predicates in team/add_mask arms 875 (2792 B). Still BLOCKED on top
+// 0x192e60 link-wide expansion.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

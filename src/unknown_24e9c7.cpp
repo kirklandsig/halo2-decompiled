@@ -870,6 +870,10 @@ struct s_24e9c7_points
 // chosen in the arms. The 207 form puts result at -0x10 but spills an integer dimension
 // at -8. Both cropped-extent forms also cost the caller's match in preview. Common bitmap
 // lookup with short/long dimensions before bounds 211/203, after bounds 186/186.
+// M3 lane 7 r249 (variant screen with 0x22a664 and 0x24e59f; control 125). The scale read from the placement at each of
+// its two uses (no scale local) 141; the bitmap pointer to const 125; `result = height;` without the cast 125; the bounds
+// height and width named ahead of the two conversions 125; the back point as `0.0f - side` 125 (the last four the same
+// code). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

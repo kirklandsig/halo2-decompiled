@@ -472,6 +472,20 @@ void function_254200(void)
 // stored after the two dimension stores 51 (1110 B). Diagnostic (reverted): 1, 2, 3, 4 and 6 calls of the existing empty
 // function 0x175f40 ahead of the primitive start 4 each (same code: a consumer that emits no code has no weight in the
 // numbering). BLOCKED-BY 0x14390 for the expansion lead (its file was another lane's this round).
+// Screen box at submission 173, before renderer setup 223, filled at each first edge use 184.
+// Horizontal range with a running row height 176. Oriented two-vertex rows 164, rows from the
+// box 173. Ordered fan points 203, indexed position/texture fan 581. Both depth reloads remain.
+// Typed bitmap group and dimensions with an early-return lookup 269, with the nullable-result lookup 4.
+// Homogeneous vertex carried around the fan 212, four staged positions 203, indexed submission 497.
+// Per-corner device positions after/before their texture coordinates 268/282. A bitmap pair 276, checked
+// in a loop 332, with the typed early-return lookup 203. Homogeneous center 105. Diffuse RGB scaled by
+// the shared vector routine, a device vector, or a device color 36 each. All three kept the edge reload first.
+// SDK planar corner addition and subtraction before setup or at submission scored
+// 248/195, with the extent scaled on both axes 239. Two diagonal offsets scored
+// 316. Four-channel color modulation scored 36 at retail length with a 24-byte
+// frame. Signed extents shared by both axes scored 178, planar corners with color
+// modulation 198. Native axis bounds at submission or before setup scored
+// 173/223. The shared planar difference for the near corner scored 173.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
