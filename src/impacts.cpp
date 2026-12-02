@@ -905,6 +905,15 @@ struct s_227af0
 // 2, 0, 0 with forward's j at 1): three levels to move, not one. Forms: the `normal` declaration between the two zero
 // stores 4 (same code), ahead of them with the stores exchanged 6, between the exchanged stores 6, ahead of the stores
 // chained width-first 6, ahead of them chained length-first 4 (same code). Body unchanged.
+// Crossing and normalizing as one operation at all three sites, at the two forward sites, or at the two discarded
+// lengths scores 4 each. The shared point-difference helper scores 45. Returning after each fixed orientation
+// scores 4, or 45 with that helper. Publishing one selected basis and bounds scores 359, or 398 with the helper.
+// Returning the staged cross by value for both forward axes, all axes, or the left axis scores 410, 432, or 331.
+// Using the forward/up matrix constructor for the left axis, the two forward candidates or all three
+// crosses scores 289/353/394. Rotating the second contact through the shared axes scores 28; the
+// sibling's dot helper for the first contact scores 4, or 28 with the rotation. Both center moves
+// through the point setter 146; the rigid-body matrix accessor 4; the vector setter for delta 53;
+// the out-of-line second-contact rotation 286. Both 4s retain the two original product orders.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

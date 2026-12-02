@@ -2580,6 +2580,16 @@ struct s_actor_looking_structure_view
 // forward first 142 (928 B). Reading of retail's nine rotation products: the candidate's k leads the axis j, the axis j
 // leads the candidate's i and j, and every candidate member leads the axis i and k, so no single rank shared by the three
 // candidate members gives them.
+// Shared i-k-j dot for ranking 146, for ranking and acceptance 145. One blocked-ray query at
+// both traces 33, with the i-k-j score 146. Bounded weighted dot 146, weight from the trace
+// record 117. Index-returning eight-bearing scan 141, with the shared i-k-j product 147.
+// Shared planar dot on copied XY components for rotation 97, planar cross 141, both 169. The planar
+// ranking dot 100, with planar rotation 179. Normalizing the planar heading before the transform 122.
+// Carrying the winner's alignment 194 or its direction pointer 168. Selecting from weighted scores 251
+// or scored direction records 217. Direct XY views for rotation dot, cross, or both 23 each, with the
+// axis load still late. Direct XY ranking alone or with rotation 148 each. Checking the winning angle
+// in the index assignment 249 or carrying the verdict in the result 192. The alignment and conditional
+// index recovered the early axis.j load into XMM0 but grew to 936 and 956 bytes.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -2852,6 +2852,18 @@ dword __cdecl function_131fc0(real alpha);
 // the same flip (1737 B), with only x by value no flip. So one float temporary holding destination[3] ahead of the
 // third vertex's v is what separates the bottom read from the top one; no form found that makes it without the
 // load and store it costs.
+// The shared bitmap tag and dimension records score 14 directly or through two output dimensions, 392 returning
+// the size by value. Submitting by directed edge scores 707 with edge indices or ordinate pointers, 723 for both
+// with the returned size, 707 with two size outputs. Advancing the texture ordinate between rows scores 441.
+// With point2f dimensions, advancing the texture, screen or both ordinates scores 425, 408 or 123. A common row
+// index or separate horizontal and vertical ranges score 4. NOT kept: grouped dimension homes; the same two bottom
+// products still load the coordinate first.
+// Keeping dimensions in the default texture edges from lookup 166, reading the completed default edges
+// for destination size and sampling 85, named box edges throughout 173. The shared planar scale for
+// destination half-size puts the dimensions in their retail slots but scores 20; both bottom products
+// still load the coordinate first. Scaling both vertical edges 456, horizontal edges 441, both ranges 479,
+// also 479 with shared half-size, or vertical edges with a vector extent 455. Per-vertex texture fallback
+// 210; row-wise texture, screen or both ordinate fallbacks with vector dimensions 171/563/336.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

@@ -3185,6 +3185,17 @@ finish:
 // identity addressed in the memcmp call (no `previous` local) 4/2/4, that with the ternary there too 4/2/4. No form
 // is independent of the arrangement, and a change picked to move it would only fit the current image (none was
 // tried in the full build). Body unchanged.
+// Shared member-bit test in both walks 2 in both images. Clearing absent identities directly
+// 391, branching to the corresponding comparison 195, both with the shared bit test 393.
+// Constructing the empty user ID with voice_xuid 208, with branch comparisons and a clear 377.
+// Using the recorded reason to admit publication 128, copying from the first changed entry 327.
+// The shared bit test retains both reversed reloads after the formatting call.
+// Copy selection from the published mask 188; comparison of account and flags 196, or with the account
+// comparison helper 370. Publishing the two identity fields 160, selecting each separately 400, both
+// field comparison and publication 208. A staged array compared and copied whole scores 479, or 474
+// with whole input records; staged per-record comparison 456. Using the player account as the prefix
+// address still gives the two reversed reloads (2). Selecting comparison records from the cached mask
+// scores 178 with either prefix address.
 // @retail 0x54590
 void function_54590(void)
 {
