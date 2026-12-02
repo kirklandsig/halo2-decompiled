@@ -991,7 +991,7 @@ void function_3d000(real const *state)
         direction[3] = 0.0f;
         D3DDevice_SetVertexShaderConstant(-72, direction, 1);
     }
-    D3DDevice_SetRenderState(D3DRS_TEXTUREFACTOR, pack_color3f((color3f const *)(state + 22)));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f((color3f const *)(state + 22)));
     real parameters[4];
     memcpy(parameters, state + 36, sizeof(parameters));
     if (parameters[2] > 0.0001f)
@@ -1104,135 +1104,44 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
     D3DDevice_SetTextureStageState(stage, component, *(dword *)&value);
 }
 
-// score 84 (was 213): off-diagonal products are shared (xy/xz/zy) and the statement order is xx,yy,zz,ys,zs,xs,inverse. Still differs:
-// scheduling and register choice only (retail loads the axis as j,i,k,j,k, takes 1.0f after fcos, and keeps ys/zs on one xmm copy of
-// sine; ours computes ys through x87). Tried: sine/cosine as plain locals instead of the struct (115-130), ys/zs before the squares
-// (116-189), inverse first (117), ys,zs computed right after sin and before cos (195), xs as (double) cast / plain / swapped operands (all 84).
-// Permuter (25 min on r643): 24 below its own baseline, only with a volatile xs and a float term truncated through
-// a long; not kept.
-// Retail's frame puts sine and cosine in the two lowest cells ([esp], [esp+4]) and the xs/ys spills in view_forward's
-// dead slots, the layout of plain locals (aggregates sort above the cells), and computes ys and zs in SSE from an xmm
-// copy of sine with only xs on x87 (ours sends ys and xs to x87: register pressure). The 0x1544e0 builder (matched)
-// shows the same mixed x87/SSE sine products. Tried: the angle as a real 179 (852 bytes, rounded); plain sine/cosine
-// locals 130 (retail's two cells, view_forward one cell higher); the sine products as one vector in j,k,i order 142,
-// in i,j,k order 195, and in i,j,k order with plain trig locals 170; a search over 60 allocation choices: best 83.
-// GB r14 (fast with 0x3bf00 and 0x4d640, both MATCH; control 84 at 845/845 B, al=63, mk=40; 50+ trials): plain real
-// sine/cosine locals (no trig struct) with vector3f squares + vector3f sine_axis and 0x1544e0's store order recovers
-// retail's 0x14 frame, [esp]=sine/[esp+4]=cosine/[esp+8]=xs/[esp+0xc]=ys, SSE ys/zs + x87 xs, and post-fcos 1.0f load:
-// direct with `inverse = 1.0f - cosine` 67 (847/845 B, al=49, mk=36); without `inverse` local mk=33 (849 B, 0 tail diffs);
-// direct with squares in k,j,i order 64 (845/845 B, 189/187 insns, al=39, mk=26). Dropping redundant `(double)` casts on
-// `atan2(view_forward.i, view_forward.j)` on that form makes the first 136 bytes (+0x0..+0x87) byte-exact at 845/845 B
-// (115, al=17, mk=16: stage 1 flips g_4c1b9c ahead of state); adding a two-level inline rotation helper (matching 0x17fd20)
-// without a state alias hits 39 (845/845 B, 187/187 insns, al=34, mk=30; new one-caller helper, not kept; calling 0x17fd20's
-// existing decal_transform_rotation_17fd20 directly gives 190-198 at 859-861 B because its j*i product order differs);
-// match-only lead with `real const *values = (real const *)state;` (parameter rename) + up.j before left.k hits 14
-// (845/845 B, 187/187 insns, +0x88, al=12, mk=12: only 2-insn movss [esp+4] and subss shifts + stage 2 [esi+0x6c] order
-// left; `real const *state` param 115, `values` after angle 115, `scales = (real const *)(state + 0x68)` 90/202,
-// `scale = 1.0f` after rotation 81, 1-7 dead locals 115-150). None passes keep rules without a byte match; body unchanged.
-// M3 GB r17 (fast with 0x3bf00 and 0x4d640 MATCH; control 84; 34 real trials): HEAD with no `(double)` casts on atan2 88,
-// `transform4x3f g_4c1b9c` 84, typed `s_3c650_state const *state` param across 0x3c650/0x3bf00/0x4d640 84, plain `sine`/`cosine`
-// + scalar squares/sine_axis 134; plain `sine`/`cosine` + `vector3f` squares/sine_axis without shared xy/xz/zy 190-222 (861-886 B),
-// `0x1544e0`-style scalar squares + `vector3f sine_axis` 165 (851 B), direct `D3DDevice_SetTextureStageState` 189 (858 B),
-// `kji` squares + `ijk`/`jki` `sine_axis` + shared xy/xz/zy with/without `inverse` and swapped bump operands 76-177 (with
-// typed `s_3c650_state const *water` matching `values` at 76/86, confirming bump operand order is symbol-canonicalized). Body unchanged.
-// M3 lane 15 r149 (h2m fast; control 84). Lead, match-only: plain `real sine`/`cosine` locals, `vector3f squares` and
-// `vector3f sine_axis` filled i, j, k, `(1.0f - cosine)` written in each shared product (xy = (1.0f - cosine) * axis->i *
-// axis->j, xz, zy), 0x1544e0's store order (scale, forward.i, left.i, forward.j, left.j, up.i, forward.k, up.k, up.j,
-// left.k) and atan2 without the `(double)` casts: 18 at 845/845 B (first +0x88; the head, frame and x87/SSE split are
-// retail's). Left there: the xy/xz chains sorted j before i (retail i, j: four more symbols ahead of `axis` fix both, 14
-// with four unused longs), stage 3's state load ranks below the matrix (one grouping pair in any stage 1 or stage 2
-// product fixes it: 10, or 6 with the four longs), then two schedule spots (the cosine load ahead of the x87 sine
-// product; up.j's subtract ahead of the left.k store). Not kept: `(1.0f - cosine)` at each use replaces a named local
-// (with `inverse` named it measures 115-165), and the grouping pair and the longs only steer. Also on the 18 form:
-// squares k, j, i 169-174; product text orders 18 (canonical); `inverse` after forward.i 164, after axis 115; axis
-// declared at the top 66-70, after view_forward 18, read through g_4687b0 18; the parameter alias `values` 18 (119 with
-// the grouping pair); the angle offset named 164; the two vectors declared ahead of axis 10 (same); position zeroed z, y,
-// x or x, y, z 18; stage 2 as unary minus 18; sine_axis in every order 6-7 or 185, placed after scale 31 or forward.i 38.
-// M3 lane 7 r236 (H2M_FAST; control 84): the sine products as a `vector3f` filled by the existing `vector3f_scale`
-// 130 (824 B); lane 15 r149's 18 form re-measured 18, with `vector3f_scale` 59, plus the trig pair 132 (819 B), plus a
-// named `inverse` 171 (851 B); the whole rotation through an inline copy of 0x1546f0's axis-angle helper (it computes
-// sin/cos itself; diagnostic only) 190 with the double angle (861 B), 196 with a real angle (859 B): as an inlinee the
-// rotation's symbols number after the caller's, which costs far more than the 18 form's ties.
-// M3 lane 16 r199 (H2M_FAST; control 84). The 18 form rebuilt: 18. Its ties read from the last reassociation pass:
-// `axis->i` ranks as a read straight through the axis pointer (level = that symbol's number mod 8, here 1) while
-// `axis->j` and `axis->k` rank at level 4, so both `(1.0f - cosine) * axis->i * ...` chains sort the i read last;
-// the three state scales rank at levels 4, 2 and 0 against the matrix members, so only stage 3 puts the matrix first.
-// Retail needs the axis symbol at exactly four numbers more (one to three or seven more leave 18, five or six 40 at
-// 847 B) and the stage 3 level at 1 or more. Diagnostic scans: unused longs ahead of axis 18, 18, 18, 14, 40, 40, 18,
-// 18 for one to eight; with a grouping pair in stage 1's first product 10 at none, 6 at four, 36 at five or six.
-// Declaring xy/xz/zy or the two vectors ahead of axis without a value 18 (a symbol is numbered where it is first
-// given a value). On the 6 form: left.k stored ahead of up.j 7; position zeroed as three statements 6; both 7; the i
-// sine product after forward.i 35, after scale 25, last of the three 185, as `sine * axis->i` 6. The rotation through
-// a two-level inline helper in 0x17fd20's shape, products j*i/k*i or i*j/i*k: 196 each (859 B). 0x1544e0's own
-// statements (named `t = 1.0f - cosine`, `tij = (t * axis->i) * axis->j`, a shared `tk = t * axis->k`), over three
-// places for axis, scalar or vector squares, two tail orders and two places for t: 91-92 at 845 B, without the
-// shared tk 163-165 (851 B); a named t is computed early and takes another register.
-// M3 lane 14 r167 (H2M_FAST with 0x3bf00 and 0x4d640 MATCH; control 84). Lane 15 r149's 18 form rebuilt 18. LEAD,
-// match-only, 6 at 845 B without unused locals or redundant pairs: on the 18 form the angle's offset named (`real offset
-// = ...0x8c`) and the angle split into a named heading (`double heading = atan2(...); double angle = heading +
-// offset;`) 14 (these two named parts stand in for lane 16's four unused longs), plus the three shared products grouped
-// as 0x1544e0 groups its own (`((1.0f - cosine) * axis->i) * axis->j`, likewise xz and zy) 6; the residual is lane 16's
-// two schedule spots (the cosine reload ahead of the x87 sine product; up.j's subtract ahead of the left.k store).
-// Grid on the 18 form (named offset / heading split / trig pair / parameter alias, 16 forms): offset+split 14, alias
-// alone 18, the rest 51-186. On the 14 form: the same grouping on the three diagonal terms 115, on both sets 14; two
-// redundant pairs in any matrix-block expression 6, one 14, three 115 (diagnostic). On the 6 form: scalar squares 6
-// (same code); position as three statements 6; left.k stored first 7, with three position statements 7; the i sine
-// product last 185, written sine-first 6; the sine products ahead of the squares 126 (809 B); forward.i ahead of the
-// sine products 38; cosine computed first 22; a named `inverse` after the cosine 115, after the axis 115, after the
-// squares 85, after the sine products 164, after forward.i 166; permuter on the 6 form (1200 s, 136 tries) none below
-// 6. Restored (each form is match-only: the versine is still written at each use).
-// M3 lane 6 r262 (fast screen with 0x3bf00 and 0x4d640 MATCH; control 84). Lane 14 r167's 6 form rebuilt 6. A forced-ranking
-// search on it: one scheduler height (up.j's subtract one higher, or the left.k store chain one lower) gives 3; the other
-// spot is the cosine reload, ready only three cycles after the x87 cosine store, against the x87 sine product's load,
-// ready one cycle after it; a two-level search over 59 height pairs found nothing below 6. On the 6 form: left.k written
-// `sine_axis.i + zy` 6 (same code); left.k stored ahead of up.j with the position as three statements z, y, x 7; the
-// position as three statements x, y, z 6 (same code); a named versine in the three shared products 115 (849 B); zy
-// computed ahead of the up.k store 18. Restored (the 6 form is match-only). A second search over 32 height and ready
-// decisions on the cosine reload, the x87 product's loads and the cosine store left 6 (the first spot is not one decision).
-// M3 lane 5 r265 (fast screen with 0x3bf00 and 0x4d640 MATCH). Lane 14 r167's 6 form rebuilt 6. Scheduler reading of
-// its two spots: up.j's subtract (height 2 plus 1 successor) loses to the left.k store (3 plus 1), whose chain runs
-// through the zero to the first position store, the last code-generation tuple of the 81-tuple region; with that
-// store outside the region the tie would go to the subtract (lower index) as in retail. The cosine reload is ready two
-// cycles after the x87 sine load. On the 6 form: the cosine bound to a const reference for the forward.i diagonal 8;
-// the cosine bound to a reference 8 (the reload one cycle earlier, still behind the x87 load); the sine bound to a
-// reference 8; the heading as a real 55; the angle as a real 165 (849 B); the offset or the heading cast to double 6
-// (same code); the position zeroed right after the scale 186, ahead of the zy product 28; coalescing copies (a second
-// sine, angle, axis pointer or zero) 6; a second zy for up.j 115. LEAD, match-only: the 6 form with the offset local
-// declared double (added to the double heading) 3 at 845 B: the conversion is one more code-generation tuple, so the
-// first position store leaves the region and up.j's subtract goes first as in retail. Left there: the cosine reload,
-// ready two cycles after the cosine store, against the x87 sine load one cycle after it (with the cosine's cell
-// address-taken through a reference 5; the trig pair as an aggregate or an array 93, 819 B; the cosine computed first
-// 19; the angle sum's operands swapped, the heading declared ahead of the offset or the axis pointer read first, 3
-// each); a forced-ranking search over 60 single decisions on that form found nothing below 3. Body unchanged.
+// MATCH (M3 lane 12 r208, on the form lanes 15, 14 and 5 built up; their notes, in git history, list each form's score):
+// the sine and cosine are plain locals taken through the float math entries, so each x87 result passes one
+// float conversion step before its store; that step is what lets retail's cosine reload ahead of the x87 sine product
+// (the matched 0x1544e0 shows the same order with a float angle). The offset and the heading are named doubles and
+// atan2 takes double arguments (the scheduler works in 81-instruction windows, and these conversion steps place the
+// window's end where retail's is); the squares and sine products are vectors filled i, j, k, the versine is written
+// in each grouped shared product as 0x1544e0 groups its own, and the stores follow 0x1544e0's order.
 // @retail 0x3c650
 void function_3c650(byte const *state)
 {
     vector3f view_forward = g_4b9dac;
-    double angle = atan2((double)view_forward.i, (double)view_forward.j) + *(real const *)(state + 0x8c);
-    struct { real sine; real cosine; } trig;
-    trig.sine = (real)sin(angle);
-    trig.cosine = (real)cos(angle);
+    double offset = *(real const *)(state + 0x8c);
+    double heading = atan2((double)view_forward.i, (double)view_forward.j);
+    double angle = heading + offset;
+    real sine = sinf(angle);
+    real cosine = cosf(angle);
     vector3f const *axis = g_4687b0;
-    real xx = axis->i * axis->i;
-    real yy = axis->j * axis->j;
-    real zz = axis->k * axis->k;
-    real ys = axis->j * trig.sine;
-    real zs = axis->k * trig.sine;
-    real xs = trig.sine * axis->i;
-    real inverse = 1.0f - trig.cosine;
+    vector3f squares;
+    squares.i = axis->i * axis->i;
+    squares.j = axis->j * axis->j;
+    squares.k = axis->k * axis->k;
+    vector3f sine_axis;
+    sine_axis.i = axis->i * sine;
+    sine_axis.j = axis->j * sine;
+    sine_axis.k = axis->k * sine;
     g_4c1b9c.scale = 1.0f;
-    g_4c1b9c.forward.i = (1.0f - xx) * trig.cosine + xx;
-    real xy = inverse * axis->i * axis->j;
-    g_4c1b9c.forward.j = xy + zs;
-    g_4c1b9c.left.i = xy - zs;
-    g_4c1b9c.left.j = (1.0f - yy) * trig.cosine + yy;
-    real xz = inverse * axis->i * axis->k;
-    g_4c1b9c.forward.k = xz - ys;
-    g_4c1b9c.up.i = xz + ys;
-    real zy = inverse * axis->k * axis->j;
-    g_4c1b9c.left.k = zy + xs;
-    g_4c1b9c.up.j = zy - xs;
-    g_4c1b9c.up.k = (1.0f - zz) * trig.cosine + zz;
+    g_4c1b9c.forward.i = (1.0f - squares.i) * cosine + squares.i;
+    real xy = ((1.0f - cosine) * axis->i) * axis->j;
+    g_4c1b9c.left.i = xy - sine_axis.k;
+    g_4c1b9c.forward.j = xy + sine_axis.k;
+    g_4c1b9c.left.j = (1.0f - squares.j) * cosine + squares.j;
+    real xz = ((1.0f - cosine) * axis->i) * axis->k;
+    g_4c1b9c.up.i = xz + sine_axis.j;
+    g_4c1b9c.forward.k = xz - sine_axis.j;
+    g_4c1b9c.up.k = (1.0f - squares.k) * cosine + squares.k;
+    real zy = ((1.0f - cosine) * axis->k) * axis->j;
+    g_4c1b9c.up.j = zy - sine_axis.i;
+    g_4c1b9c.left.k = zy + sine_axis.i;
     g_4c1b9c.position.x = g_4c1b9c.position.y = g_4c1b9c.position.z = 0.0f;
     set_bump_component(1, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x68) * g_4c1b9c.forward.i);
     set_bump_component(1, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x68) * g_4c1b9c.forward.j);
@@ -1253,7 +1162,10 @@ void function_3c650(byte const *state)
 byte function_016a90();
 s_3c9a0_matrix g_4c1b68;
 
-// score 229 (was 291): logic matches retail block by block (constants checked in the XBE: 0.5, 0.04, -12.0, 0.78068578,
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
+
+// score 285 (was 291): logic matches retail block by block (constants checked in the XBE: 0.5, 0.04, -12.0, 0.78068578,
 // 1.0, 1.13, 1.5, 0.0001); no behaviour difference found. Retail spills tangent and view_tangent to float stack slots and
 // divides with divss, ours keeps them on the x87 stack (fdiv st(1)); retail also keeps the near_x/near_y/z stores to
 // g_4c1b08 and reloads them in the corner sums, ours forwards them and drops the stores (1330 vs 1387 bytes), and its
@@ -1376,6 +1288,32 @@ s_3c9a0_matrix g_4c1b68;
 // `distance * width_scale` 291 (the 291s the same code); the camera read from g_485618 at each use with no copy 332
 // (1325 B). Reading: retail's near_y/far_y share one cell and near_x/far_x another, and its corner sums read the near
 // corners back from g_4c1b08 while far_x comes from its cell, the reused-pair shape. Body unchanged.
+// M3 lane 12 r208 (fast screen; 0x3c9a0, 0x16a90 and 0x3c650 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B; the
+// 229 this note's first line carried was round 151's held reused-pair form, never main's score). Reading: retail's
+// float homes for the two tangents and its SSE divide follow from the quotient being written twice, as a floor or
+// maximum macro writes its first argument in the test and in the result: neither one-use tangent is then substituted
+// into an x87 divide, each is stored as a float where it is computed, and 1.0 becomes a register constant. Kept:
+// `FLOOR(view_tangent / tangent, 1.0f)` followed by a plain `if (width_scale > 1.0f)` 285 (1324 B: retail's store,
+// reload, divss, compare, movaps, compare, mulss sequence but for the first compare's operand order, frame offsets
+// and xmm numbers aside); it replaces the `<=` / `else if >` pair, whose second test the first already implied. The
+// half angle through MIN 285 (same code). LEAD, match-only (the second test's operands the other way round):
+// `MAX(view_tangent / tangent, 1.0f)` followed by `if (1.0f < width_scale)` 284, retail's `comiss q, 1.0` / `ja`
+// and `comiss` / `jbe` pair exactly; with that test spelled `width_scale > 1.0f` the compiler folds it into the
+// maximum's own test 295 (1317 B). Forms: the view tangent through the float tan overload 291; both tangents through
+// the float tan entry without casts 291, the row tangent as well 293; the two tangents as a two-element array
+// (diagnostic) 285 (1324 B); the width scale as a copy then `/=` 291; a named double half field of view for both
+// tangents 318 (1319 B, 0x3c3c0 186); the tangents as tan then `*=` 291; the quotient through a double cast 300;
+// `(real)tan(...)` times the scale 291. The quotient written twice: `<=` ternary, an if/else on it, or a second `<=`
+// test of it 285 each (1324 B: `comiss 1.0, q` / `jb`); `>` ternary then `width_scale > 1.0f` 295; with a double 1.0
+// in the test and result 295, in the result only 259 (1354 B, x87 double code), in the second test 272, a double 1.13
+// 280; `(real)` on the ternary 295; `width_scale = width_scale * 1.13f` 295; `1.0f <` ternary then `width_scale >
+// 1.0f` 284; `< 1.0f` ternary 285 (the kept code); `1.0f >` ternary 285; `1.0f <` in both 295. On the held forms
+// (statement order, match-only): lane 7's reused corner pair with per-axis loops re-measured 210; with a `1.0f <`
+// maximum in place of its const references 209 (1390 B, frame 0x4c); plus the two-multiply near angle 214 (1396 B);
+// plus the post-call stores as z, scale, x, y 207, with the two-multiply angle 212; as z, x, y, scale 209 / 214. Left
+// on the 207 form: retail keeps the matrix products in registers through the corner sums (each is used four times)
+// and reads the near corners back from g_4c1b08, where ours keeps the negated near y in a register and reads the
+// row's second product from memory.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1396,12 +1334,10 @@ void function_3ca90(byte const *state)
 	real tangent = (real)(tan(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80));
 	if (function_016a90())
 		aspect *= 1.5f;
-	real half_angle = g_485640 * 0.5f;
-	if (!(half_angle < 0.7806857824325562f)) half_angle = 0.7806857824325562f;
+	real half_angle = MIN(g_485640 * 0.5f, 0.7806857824325562f);
 	real view_tangent = (real)(tan((double)half_angle) * aspect);
-	real width_scale = view_tangent / tangent;
-	if (width_scale <= 1.0f) width_scale = 1.0f;
-	else if (width_scale > 1.0f) width_scale *= 1.13f;
+	real width_scale = FLOOR(view_tangent / tangent, 1.0f);
+	if (width_scale > 1.0f) width_scale *= 1.13f;
 	width_scale *= distance;
 	g_4c1b38[0][0] = g_4c1b68.forward.i * distance;
 	g_4c1b38[0][1] = g_4c1b68.left.i * width_scale;
@@ -2121,63 +2057,68 @@ bool __stdcall function_3bd00(real height, dword color);
 bool __stdcall function_3c3c0(bool render, bool clear)
 {
     byte *structure = (byte *)g_4e0348;
-    if (*(long *)(structure + 0x214) <= 0) return true;
-    byte *state = *(byte **)(structure + 0x218);
-    if (*(real *)(state + 0x7c) == 0.0f || !render) return true;
-    function_3ca90(state);
-    long tag;
-    if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+    if (*(long *)(structure + 0x214) > 0)
     {
-        s_tag_instance *instance = g_4e3b44 + (short)tag;
-        byte *material_reference;
-        switch (*(dword *)instance->unknown00)
+        byte *state = *(byte **)(structure + 0x218);
+        if (*(real *)(state + 0x7c) != 0.0f && render)
         {
-        case 0x5052544d:
-        case 0x70727433:
-            material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
-            break;
-        default:
-            material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-            break;
-        }
-        byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
-        byte *table = *(byte **)(material + 0x5c);
-        long first = **(word **)(table + 4) & 0x1ff;
-        long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
-        long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-        byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
-        long shader_index = *(long *)(shader + 0x100);
-        dword flags = *(dword *)(shader + 0x118);
-        render = (bool)((flags >> 19) & 1);
-        if ((bool)((flags >> 20) & 1)) function_3bea0();
-        if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
-        if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
-        byte *geometry = *(byte **)(state + 0xc);
-        function_1cbb0(1, 1, shader_index);
-        function_151c0((real const *)g_4c1b38);
-        function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
-        function_1c710(g_51f0f0);
-        memset(g_4c1a90, 0, 0x78);
-        function_1bd50(g_4c1a90);
-        function_1cdd0(0, 0);
-        function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
-        function_12d50(false, 0, 0);
-        function_3bf00(state);
-        function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
-    }
-    tag = *(long *)(state + 4);
-    if (tag != NONE)
-    {
-        byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-        for (long i = 0; i < *(long *)(references + 4); ++i)
-        {
-            long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
-            if (bitmap_tag == NONE) continue;
-            byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
-            for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+            function_3ca90(state);
+            long tag;
+            if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
-                if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                s_tag_instance *instance = g_4e3b44 + (short)tag;
+                byte *material_reference;
+                switch (*(dword *)instance->unknown00)
+                {
+                case 0x5052544d:
+                case 0x70727433:
+                    material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
+                    break;
+                default:
+                    material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                    break;
+                }
+                byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
+                byte *table = *(byte **)(material + 0x5c);
+                long first = **(word **)(table + 4) & 0x1ff;
+                long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
+                long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
+                byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
+                long shader_index = *(long *)(shader + 0x100);
+                dword flags = *(dword *)(shader + 0x118);
+                render = (bool)((flags >> 19) & 1);
+                if ((bool)((flags >> 20) & 1)) function_3bea0();
+                if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
+                byte *geometry = *(byte **)(state + 0xc);
+                function_1cbb0(1, 1, shader_index);
+                function_151c0((real const *)g_4c1b38);
+                function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
+                function_1c710(g_51f0f0);
+                memset(g_4c1a90, 0, 0x78);
+                function_1bd50(g_4c1a90);
+                function_1cdd0(0, 0);
+                function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
+                function_12d50(false, 0, 0);
+                function_3bf00(state);
+                function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+            }
+            tag = *(long *)(state + 4);
+            if (tag != NONE)
+            {
+                byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                for (long i = 0; i < *(long *)(references + 4); ++i)
+                {
+                    byte *reference = *(byte **)(references + 8) + i * 12;
+                    if (*(long *)reference == NONE) continue;
+                    long bitmap_tag = *(long *)reference;
+                    byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+                    for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+                    {
+                        byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
+                        if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                    }
+                }
             }
         }
     }

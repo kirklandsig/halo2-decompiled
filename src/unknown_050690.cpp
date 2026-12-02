@@ -753,6 +753,19 @@ void __stdcall function_508d0(void *payload_data)
 // align(8) back keeps the frame but not the realignment (601), with the volatile counter 396 (frame 0x146c), with
 // main's random draws in the first seeding 283. A forced-ranking search over 106 single decisions on the lead found
 // none below 47. Body unchanged.
+// M3 lane GA r43 (fast with 0x508d0, 0x13bb90, 0x50690 and 0x507e0, peers MATCH; main 626 unchanged; 26 trials).
+// On the 47-family lead (rebuilt at 57 / 2385 B, aligned 22 [23]; with reversed window chain and `<` min 382 / 2385 B,
+// aligned 46 [57]): diagnostic `(remaining - 0.0f) * (remaining - 0.0f)` (matching 0x1c9290's dead-temporary square
+// idiom) turns `mulss xmm2, xmm3` into retail's `mulss xmm2, xmm2`, making the entire inner interpolation loop,
+// midpoint loop and normalize loop byte-for-byte identical at 2384 B (score 99 by a 1-insn shift in the forward
+// vector's `k` row, aligned 26 [22]); `(phase - 0.0f) * (phase - 0.0f)` likewise produces retail's `mulss xmm1, xmm1`
+// at the level entry (111 / 2384 B; both 209 / 2384 B). Other trials on the lead: `start = remaining; start *= start`
+// (and `square *= square`) 382/382 (same code), `powers` + `dot3f` over 3x3 `vector3f` table 383 (2384 B),
+// `base_seed` two-step / `level_offset` local / `seed + (words + level * 3)` 57 each (same code; 66 on the 382 form),
+// `real noise[257][2]` 380, `delta` loop 381, unified 3-pass seed loop 768 (2200 B), `y` before `x` interp store 384,
+// forced-inline `bspline_factors` 57 (same code), forced-inline `eval_bezier2` 383 (2399 B), explicit
+// `sums[i].x = sums[i].x * inverse_weight` 57 (same code), named `half` local on the lead 697 (2273 B). On main:
+// replacing `noise_curve_value` with `function_13bb90` directly 639 (2364 B). Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,

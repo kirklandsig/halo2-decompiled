@@ -1118,8 +1118,8 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			function_1cc30(0xc);
 			function_1c710(g_51f0f0);
 			memset(&g_484f68, 0, sizeof(g_484f68));
-			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSTextureModes = 1;
+			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSRGBInputs[0] = 0x8040000;
 			g_484f68.PSRGBOutputs[0] = 0xc0;
 			g_484f68.PSAlphaInputs[0] = 0x18140000;
@@ -1131,23 +1131,24 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			function_1cf50();
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(5, color->red, color->green, color->blue, 1.f);
+			static point2f const corners[4] = { { 0.f, 0.f }, { 64.f, 0.f }, { 64.f, 64.f }, { 0.f, 64.f } };
 			D3DDevice::SetVertexData2f(1, arg_1 * 0.5f + 0.5f, 0.5f - arg_1 * 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, 16777215.f, 16777215.f);
 			D3DDevice::SetVertexData2f(1, 0.5f - arg_1 * 0.5f, 0.5f - arg_1 * 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, 16777215.f, 16777215.f);
 			#pragma inline_depth(0)
 			D3DDevice_SetVertexData2f(1, 0.5f - arg_1 * 0.5f, arg_1 * 0.5f + 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, arg_1 * 0.5f + 0.5f, arg_1 * 0.5f + 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, 16777215.f, 16777215.f);
 			D3DDevice_End();
 			function_14390(0, (s_type_7ba8e9 *)local_1, 0.f);
 			function_0222d0(D3DRS_SRCBLEND, 0);
 			function_0222d0(D3DRS_DESTBLEND, 0x302);
 #pragma inline_depth()
 			memset(&g_484f68, 0, sizeof(g_484f68));
-			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSTextureModes = 1;
+			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSFinalCombinerInputsABCD = 8;
 			g_484f68.PSFinalCombinerInputsEFG = 0x1800;
 			function_15180(&g_484f68);
@@ -1156,13 +1157,13 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(5, 0.4f, 0.8f, 0.4f, 1.f);
 			D3DDevice_SetVertexData2f(1, 1.f, 0.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, 0.f, 0.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, 0.f, 1.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, 1.f, 1.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, 16777215.f, 16777215.f);
 			D3DDevice_End();
 			function_14bc0((short)g_4858b8, 0, true);
 			function_14f60(0, 0x1d);
@@ -1184,8 +1185,8 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			byte local_6 = (byte)(long)(function_1392a9(g_4b9ed8) * 255.f);
 			memset(&g_484f68, 0, sizeof(g_484f68));
 			g_484f68.PSConstant0[0] = D3DCOLOR_ARGB(local_6, local_6, local_6, local_6);
-			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSTextureModes = 1;
+			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSRGBInputs[0] = 0x8010000;
 			g_484f68.PSRGBOutputs[0] = 0x80;
 			g_484f68.PSAlphaInputs[0] = 0x18110000;

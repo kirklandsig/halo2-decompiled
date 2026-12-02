@@ -1434,6 +1434,9 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // (aligned worse) with 0x1ff360, 0x2551f0 and 0x26d570 lost, vector first 183 (1369 B) with the same three lost; the
 // turn test as `turning && c` 113; the two cross vectors declared ahead of the alignment dot 111 and the alignment test
 // as `0.5f < alignment` 111 (same code each). Body unchanged.
+// Traversing the two headings after the alignment test, paired cross vectors with the original/staged cross gave 195/193,
+// and paired signed sides gave 220/220. Using the same headings for alignment gave 195/197 and 222/222.
+// The cross pair reached 1382 bytes with a 0x24 frame. The side pair used 0xc. Retail reserves 0x18.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

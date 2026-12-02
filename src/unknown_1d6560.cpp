@@ -847,6 +847,11 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // retail masks the object index twice (EAX at the type read, ECX again in case 0) with the index itself kept in
 // ECX, the same unshared index arithmetic as 0x24a691's three multiplies in src/unknown_24a2e7.cpp; here only a
 // second read of the component's field (the lead's one-use local) keeps the two apart.
+// Sharing the type-1 result across the special and ordinary kind routes: reject special non-primary types first
+// 132, primary first or joined at return 176/176, combined primary-or-special gate 179. Primary first with the shared
+// header array or its declared object flag 176/176, shared primary default 136, shared handle 175. All lose the caller
+// (213). With a separate absolute index and the object flag view, early non-primary rejection gives 102 at 260 bytes
+// and preserves the caller, while primary first and the joined return still give 176 and lose it.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

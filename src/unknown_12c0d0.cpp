@@ -1360,6 +1360,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // case 208 (631 B); the shared-texture return test through a named bool 193 (same code). Reading: retail's tests after
 // the load call compare memory bytes with a zero register (EBX, also `sub eax, ebx` in the switch) where ours loads
 // and tests. All restored.
+// GB41 (18 fast trials with 10 peers MATCH unless noted; control 193, 645/658 B, al 104, mk 55): `0x12de70`-style
+// 5-bool shift extraction 228 (breaks 0x12c450 15); uninit 5-arm priority on HEAD 214 (653 B); 2-use `shared` local
+// 193, split `if (!loaded && !unscaled)` 193, loop-local `&loop_waited/&loop_failed` 193, reused `loaded` on HEAD 193,
+// `result = bitmap->texture` early return 193, `while (i < 3)` calling 0x12c990 193, nested `if (wait)/if (!result)`
+// 193, 2-use `throttle = g_4e6470` on HEAD 193 (all same code); `scale` before `result` 194; switch returning from
+// each case with `g_4e647a = true` 208 (631 B); negated shared-return single exit (`if (restricted) priority = 2` +
+// `failed = true` switch) 190 (663 B, al 121; + E1 + `shared` 216); `!loaded` first 198, + `priority`/`failed` 189
+// (664 B, al 127; + E1 + `throttle` 222); E1 + `priority`/`failed` + split `!loaded` 220. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

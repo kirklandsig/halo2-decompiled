@@ -1453,6 +1453,15 @@ void function_143250(
 // On the 442 form: band 2 naming its `r6 * r4` product 1028 (10736 B: one more local repacks the frame); the 1/14 factor
 // as a local for entries 23 to 25 1028 (10736 B, the same repacking); entry 10's left part written with `s5_s15`
 // first 442 and entry 0's sum written `r3 * r1` first 442 (same code each); band 3's entry 8 as one sum 1185 (10750 B).
+// On the scalar order scoring 442 with the original matrix helper, staging the next coefficient's product (rows 0-3)
+// or difference (row 4) before the leading store gave 1026/1237/1026/1026/1026. Staging all five rows gave 1230.
+// Storing the two leading coefficients together or all five together gave 1016/1016. The declaration order alone
+// remains match-only.
+// With the scalar declaration order giving a 0x300 frame, input/output/both pointers
+// advanced after the band calls scored 1611/1723/1694. Consuming the constant input,
+// output or both and stepping at band entry scored 1755/1699/1722. Explicit advances
+// from both bases 1722. Consuming both on the opening declaration order also gave 1722,
+// with its 0x2fc frame. The fixed offsets keep the first call setup closer.
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {

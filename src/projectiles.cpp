@@ -178,8 +178,7 @@ struct s_projectile_header
 #define PROJECTILE_GET(index) (((s_projectile_header *)g_4e0300->data)[(index) & 0xffff].object)
 #define PROJECTILE_DEFINITION_GET(tag) ((s_projectile_definition *)g_4e3b44[(tag) & 0xffff].bytes)
 
-struct s_unknown_1eb550;
-extern s_unknown_1eb550 *g_51e9c4;
+#include "unknown_1eb550.h"
 real function_1e96a0(short column, short row);
 void function_b9a90(long object_index);
 void function_f8eb0(long projectile_index, vector3f *displacement);
@@ -1013,369 +1012,24 @@ void function_fd560(long projectile_index, long object_index, short node_index, 
 
 real function_30bf0(vector3f *v);
 
-// MiniMax A (11-12): no new form, no lower score (232): the frame is still 0x28 against retail 0x30 and the two pointer parameters are still kept in edi and edx where retail loads each at its use, so the gravity pointer, the distance output, the rounded horizontal root and the two separate divisions still differ; the forms that move the pointers to their uses fold back to the same code, so the body stands.
 /* aims a falling projectile along an arc: the slowest speed that reaches
    the target, then the time to it at the speed used (high or low arc),
    falling back to the slowest arc when the speed can't reach it */
-// MiniMax I (11-20): no new form, no lower score (232): our frame is 0x28 against retail's 0x30 and the SSE registers
-// differ from the first instruction (xmm7 and xmm4 here where retail uses xmm5 and xmm7), and the forced-speed and
-// time-scale parameters are still read through pointers to themselves, which the rules only allow with a match.
-// MiniMax B (11-19): no new form tried this round, no lower score (232): our frame is 0x28 against retail's 0x30 and
-// the SSE registers differ from the first instruction (xmm7 and xmm4 here where retail uses xmm5 and xmm7); the
-// forced-speed and time-scale parameters are still read through pointers to themselves, which the rules only allow
-// with a match. A permuter run with annealing over the body (60 tries in 906 s) reached 183 in the reduced and in the
-// full image, but its winning source is made of barred forms - a volatile real, a hand-inlined vector3f_scale, the PIN
-// arguments swapped, the function_fa580 arguments swapped, one-use temporaries and reference-bound locals - so it
-// cannot be applied and the body was restored.
-// MiniMax R (11-16): no new form, no lower score (232): our frame is 0x28 against retail's 0x30 and the SSE registers differ from the first instruction (xmm7 and xmm4 here where retail uses xmm5 and xmm7); the forced-speed and time-scale parameters are still read through pointers to themselves, which the rules only allow with a match.
-// MiniMax A (11-14): no new form, no lower score (232): the frame is 0x28 against retail's 0x30, and the three
-// components are subtracted into xmm1, xmm0 and xmm4 where retail takes them in xmm7 and xmm3.
-// MiniMax H (11-14): no new form, no lower score (232): this round re-read the diff: retail holds the gravity pointer in EDX where this build holds it in EBX, and takes the horizontal root in SSE where we round through x87; the pointer's register belongs to the callers in other files, so the body cannot pick it.
-// MiniMax D (11-14): no new form, no lower score (232): the frame is still 0x28 against retail 0x30, and the three components are still subtracted into xmm1, xmm0 and xmm4 where retail uses xmm7 and xmm3.
-// MiniMax B (11-13): no new form, no lower score (232): the three components are still subtracted into xmm1, xmm0 and xmm4 where retail takes them in xmm7 and xmm3, the frame is 0x28 against retail's 0x30, and the x87 and SSE halves are split differently, so the body has to be respelled as a whole rather than one form at a time.
-// MiniMax H (11-12): no new form, no lower score (232): the x87 divisions, the register homes and the frame are unchanged; the two divisions cannot be had together with the callee convention, since the convention follows how two_a is produced.
-// MiniMax G (11-11): no new form, no lower score (232); the frame is 0x28 against retail's 0x30, the two pointer parameters stay
-// in EDI and EDX where retail loads each at its use, and the rounded horizontal root and the two separate divisions still differ;
-// the two-element array reference and the horizontal length as an unsigned long both fold back to the same code or score higher.
-// MiniMax H (11-11): no new form, no lower score (232); retail loads each of the two pointer parameters at its use while ours keeps them in EDI and EDX, and the frame, the rounded horizontal root and the two separate divisions still differ.
-// MiniMax R (11-10): no new form, no lower score (232); the forced-speed and time-scale pointers are still enregistred in EDI and EDX where retail loads each at its use, and the frame, the rounded horizontal root and the two separate divisions still differ.
-// MiniMax A (11-11): no new form, no lower score (232); the frame is still 0x28 against retail's 0x30 and the
-// entry block still keeps the two pointer parameters in EDI and EDX where retail loads each at its use, so the
-// whole register schedule (the gravity pointer, the distance output, the rounded horizontal root and the two
-// separate divisions) differs; the forms that move the pointers to their uses, the reciprocal written as its own
-// expression and the rounded root in a local all keep the same 232 differences. The original body is kept.
-// MiniMax I (11-10): no new form, no lower score (232); the two pointer parameters are still enregistred in EDI and EDX where retail loads each at its use, and the frame, the rounded horizontal root and the two separate divisions still differ.
-// MiniMax H (11-04): no new form, no lower score; the difference the earlier rounds describe is still there.
-// MiniMax A (11-03): no new form, no lower score.
-// MiniMax C (11-14): no new form, no lower score (232): the frame is 0x28 against retail's 0x30 and the whole allocation of the
-// SSE registers differs from the first instruction, so the distance, the root and the clamp cannot be rescheduled from this file:
-// the convention of the callee 0xe7020 and the callers' usage are the parts left to decide.
-// MiniMax I (11-15): no new form, no lower score (232): the frame is 0x28 against retail's 0x30 and the SSE allocation differs from the first instruction, the two pointer parameters are loaded at their uses in retail but kept in registers here, and the callee's convention and the callers' usage are outside this file.
-// MiniMax S (11-15): no new form, no lower score (232): the frame is 0x28 against retail's 0x30 and the whole allocation of the SSE registers differs from the first instruction, so the distance, the root and the clamp cannot be rescheduled from this file; what is left is the callee 0xe7020's convention and the callers' usage.
-// score 216 (was 232): the time scale read once into a named value under its own null test (the pointer then read
-// plainly, no address read) moves the distance output into EDI from entry, as retail; the five callers keep their
-// match. Still differs: the forced-speed pointer holds EDX from entry (retail reads it into EAX at its test), so the
-// gravity pointer takes EBX (retail EDX); frame 0x28 vs 0x30; the horizontal root and the two_a reciprocal (below).
-// Before round 158: the convention agrees with retail (target EAX, origin ECX, direction
-// ESI, the rest on the stack, `ret 0x2c`): the forced-speed and time-scale pointers are each read
-// once through their addresses, which keeps them on the stack as retail reads them at their uses
-// and matches the callers 0xfa6a0, 0x1f8100, 0x26f150 and 0x2900b0 (each passed the time scale in
-// EDX before). Still differs: frame 0x28 vs 0x30; retail loads the gravity pointer into EDX at
-// entry and keeps the distance output in EDI from entry (ours: gravity in EBX), rounds the
-// horizontal length to a float before the gravity tests (ours keeps it on the x87 stack and
-// computes it after those tests), evaluates the horizontal root in the entry block and divides by
-// two_a twice in x87 (ours multiplies by one SSE reciprocal of two_a).
-// Tried: the high-arc flag or the time-scale pointer read once through its address 266/269 (round
-// 67: the time-scale pointer alone 244, the forced-speed pointer then takes EDX); horizontal tests with the constant first 266; the
-// horizontal length computed after the gravity value 266; the gravity operands swapped 266;
-// result flag declared first 275 (frame 0x30); optimal-time root with a double -1.0 244 (a final
-// qword multiply where retail loads a dword -1.0 first); t2 root without its float cast 266;
-// horizontal through magnitude2d 272; gravity computed first 266; the forced-speed test as
-// `if (!forced_speed)` first 237 (kept, 983 bytes); with the forced speed as a ternary 266;
-// delta.k after the gravity product 236; the time scale read once into a value (`time_scale ?
-// *time_scale : 0.0f`) 262; both pointers through their addresses 244 (kept, see above), with
-// the forced-speed read before the minimum-speed store 244.
-// Entry velocity workspace 244; reversed entry vector declarations 244; output-first
-// vector names 244/244; shared complete delta producer 245; common result exit 258;
-// that with entry velocity 258; result-first with entry velocity 266 (frame 0x2c). Restored.
-// Actual squared-time producer with found test 244; test-derived trajectory result
-// 245; repeated time square alone/with found/result 244/244/245; result with native
-// minimum clamp 246; coefficient home names 245; all scalar producer forms 246. Restored.
-// Round 266: six lexical orders of early gravity/horizontal-root/squared-length
-// scalars and two uninitialized entry declaration orders all 244. Every
-// initialization, input observation and complete original body restored.
-// Round 173: existing native gravity field 244; whole origin/target/both input points
-// 298/299/327; those with complete shared delta 298/299/327; both with entry velocity
-// 327. Original inputs, gravity observation, float trees and pointer contracts restored.
-// Round 226: separate displacement/gravity admission results and complete horizontal products,
-// seven subsets 282/283/244/298/282/283/298; combined admission on the full graph 298.
-// Original body and pointer contract restored; frame 0x28/0x30 and rounded-root scheduling remain.
-// Round 397: shared velocity scale 261; earlier path product 246; vertical stage first 244;
-// scale/path 232 (983 bytes, plain kept); scale/vertical, path/vertical, all stages and
-// all with library vector copies 246 each. Frame 0x28/0x30 and rounded-root/division scheduling remain.
-// Round 402: native double denominator/optimal-time/horizontal lifetimes and their pairs/all
-// 257/285/232/295/257/285/295; both native float division numerators named 232.
-// All restored; frame 0x28/0x30, rounded horizontal root and separate divisions remain.
-// Round 269: squared-distance workspace 232; root workspace 232; both 232; default flight time 266;
-// distance/default 266; root/default 266; all 266; all with the twice-used time square 266. Original body restored.
-// Round 294: Entry a/two_a/discriminant-base storage, seven nonempty subsets, all 232;
-// all with b storage 232. Every original producer and complete body restored;
-// frame 0x28/0x30, rounded-root scheduling and separate divisions remain.
-// Round 222: found byte/short/long/dword with result first at entry, all 245; arc-only result,
-// all 257. Original body restored; frame 0x28/0x30, rounded horizontal root and separate
-// divisions remain.
-// Lane 14 r16: double -1.0 with an uncast t2 root together 273; two_a written out at both
-// divisions 248 (no reciprocal: both become x87 fdiv as in retail, frame 0x2c), that with
-// `root * (-1.0f / two_a)` 248 (retail's fld -1/fdiv/fmul order); the named two_a with that
-// order 232 (the SSE reciprocal returns); sqrtf for the horizontal length 232. Body restored.
-// Round 10 (m3 lane 2, one-file harness identical to the real build): three causes remain, none
-// with a natural form: retail never enregisters the forced-speed and time-scale pointers (it loads
-// each at its use, so EDI is free for the distance output that 0xfa580 takes in EDI), it keeps the
-// horizontal root in the entry block (stored as a float, compared in SSE), and it divides by two_a
-// twice without a reciprocal. Two_a written out with the forced-speed test first 237 (ret 0x28, loses
-// 0xfa6a0, 0x26f150, 0x1f8100 and 0x2900b0); gravity and horizontal tests as nested ifs 232; chosen
-// speed defaulted at its declaration with the forced test first 238; the horizontal variable reused
-// for the velocity's horizontal length 232; the time-scale speed chosen by a ternary with an else 261
-// (971 bytes); six spilled-scalar renames 232 (harness).
-// Round 22 (m3 lane 15, --fast with the five callers, which alone builds another convention): t2 divided by
-// `(a * 2.0f)` 248 (callers lost); optimal time from `-1.0f / (a * 2.0f)` 271; forced speed read through its
-// reference at both uses 232 (same code); minimum speed as if/else 232 (same code); time-scale clamp as a stored
-// product with if/else-if 253. The read through the address folds back to the parameter, which ours enregisters in
-// EDI from entry, so the distance output is not kept in EDI from entry as retail keeps it for 0xfa580.
-// Round 34 (m3 lane 11): delta through fa580's plain component loop 233; forced/time-scale pointers read
-// plainly with `if (forced_speed)` first 288 and forced first with the address reads 287 (callers'
-// convention lost in both); a clamp `if (gravity < 0.0f) gravity = 0.0f;` before `if (gravity > 0.0f &&
-// ...)` in place of `!(0.0f > gravity) &&` 232 (986 bytes; plain 232, callers kept): the horizontal root
-// moves into the entry block, rounded to a float in a dead parameter home and compared in SSE with the
-// epsilon shared with delta.k as retail (aligned difference 227 -> 213), not kept as the clamp's store
-// only shapes the code; on the clamp, two_a written out at both divisions 276 and the time scale read
-// plainly 248 (callers lost in both). Diagnostic (reverted at once): both pointers read through volatile
-// casts give retail's EDI distance and EDX gravity pointer (216; 212 with the clamp), so the remaining
-// causes are those two pointers' entry registers, the reciprocal of two_a and the xmm homes of delta.
-// Round 36 (m3 lane 11): the velocity's horizontal speed through magnitude2d 232 (same x87 order);
-// optimal time as `sqrt(-root / two_a)` 236 (the SSE reciprocal stays); two_a written out at both divisions
-// with plain pointer reads 247 (ret 0x28, callers lost); C++ references to the two pointer parameters 232
-// (same code); `if (0.0f > gravity) gravity = 0.0f;` ahead of the vertical delta 247.
-// Y488: horizontal admission first/positive gravity alone/both/positive test first
-// 252/251/250/232; all four with consistent per-use gravity products 271/260/269/273.
-// Original body restored; frame, rounded horizontal root and separate divisions remain.
-// Round 189 (m3 lane 3, fast with the three matched callers): two_a from gravity 242 and two_a first with
-// `a = two_a * 0.5f` 230 (both lose every caller's convention); `two_a = a + a` 232 (the SSE reciprocal stays);
-// two_a before the discriminant base 238; delta.k computed with delta.i/j 233.
-// Y492: native real quotient producers optimal/solved/both 232/232/232;
-// double producers 246/273/264, both with entry result/double flight time 267/302.
-// All restored; frame, rounded-root scheduling and separate divisions remain.
-// Round 495: Whole fallback/default/publication CRT-copy subsets on the shared-scale/path
-// graph 232 each (seven forms); complete copies with entry result 245. Original body
-// restored; frame, rounded-root scheduling and separate divisions remain.
-// Round 497: Entry chosen-speed/time/inverse-time storage, seven nonempty subsets, 232 each; all
-// with path-distance storage 232. Every producer stays at its original use; original body restored.
-// Frame 0x28/0x30, rounded horizontal root and separate divisions remain.
-// Round 243: existing horizontal dot producer alone/both norms 232/232; with complete
-// displacement helper 235/236; entry-result counterparts 245/245/228/228. The 228 forms
-// recover frame 0x30 but gain only four and lose four matched callers. Original helpers,
-// inputs, scalar trees, result lifetime and inherited optional-pointer contract restored.
-// M287: Native double a/b/discriminant-base storage subsets and the complete
-// solved-coefficient storage:
-// 270/263/247/264/269/268/262/320. All precision and original pointer contracts restored;
-// frame, rounded-root scheduling and separate divisions remain.
-// Round 250: rounded solved-root receiver with conditional long/short/real sign 232/241/261;
-// branch-produced long/short/real sign 262/254/261; default negative/positive integer sign 261/261.
-// Exact-only receivers restored; latter six forms lose five matched callers. Original pointer
-// contract, frame 0x28/0x30, rounded horizontal root and separate-division gap remain.
-// M290: Independent/shared rounded polynomial-root storage with solver/entry declarations and original/shared horizontal-square storage:
-// 232/232/232/232/232/232/232/232. Original executable body restored.
-// Round 43 (lane 15, fast with 0xfa6a0, 0xfa580, 0x1f8100, 0x1f8160; ret 0x2c already agrees, 11 stack arguments; frame 0x28 against
-// retail's 0x30 is two_a and the discriminant base in memory): t2 with no float cast on its sqrt 232 (reciprocal stays); that with the
-// optimal time as `root * -1.0f / two_a` 232, `root / -two_a` 236, `-root / two_a` 236, `-1.0f * root / two_a` 232. CL-only: only a
-// double dividend or a divisor written as its own expression gives two x87 divisions; a branch or call between keeps the reciprocal.
-// Two_a written at both divisions 248 (970 bytes; gravity scale moves to an XMM argument, 0xfa6a0 44, 0x1f8100 8); with the clamp 276
-// (1012), with plain pointer reads too 278; the gravity scale read through its address on those 246 and 295 (1018; callers kept), plain
-// pointers 278 (0xfa6a0 34, 0x1f8100 5). The clamp alone 232 (986). Velocity written out instead of the scale helper 234 (983), with
-// the clamp 234 (986).
-// Round 2 of #1061: statement-by-statement logic walk against retail, no behaviour difference
-// found: gravity from the global times the scale, `0 > gravity` / `gravity > 0` and the two 0.0001 tests
-// (`ja`/`jbe`, same NaN senses), distance_squared = k*k + (j*j + i*i) order, a = g*g*0.25, discriminant base =
-// d2*a*4, two_a = a*2, root = -sqrt(base) rounded to float, optimal time = sqrt((-1/two_a)*root), minimum =
-// b - root clamped at 0 before its sqrt, minimum-speed store first, forced speed read once else speed with the
-// time-scale clamp [0.001, optimal] and `speed > sqrt(b - x)`, `chosen >= minimum`, c = b - v*v, `0 > c` and
-// `disc >= 0`, the sign via setne/lea and fimul, t2 unrounded in x87 with `t2 > 0`, the not-found exit (time =
-// optimal, chosen = minimum, result false), inverse time scaling of delta, horizontal speed before g*t/2 is added
-// to k, vertical stored before normalisation, the zero-length fallbacks (delta, then g_4687b0, result false) and
-// the stores in retail's order (direction, distance, speed out, vertical, horizontal, time). Only register homes,
-// the frame and the SSE reciprocal remain. New forms: two_a and the discriminant base as references to a
-// two-element array 232 (folds back); `volatile real two_a` as a diagnostic gives the two x87 divisions but 277
-// (1000 bytes) and loses every caller (0xfa6a0 44, 0x1f8100 8, 0x26f150 21, 0xecdc0 32, 0x2900b0 30): the
-// convention follows how two_a is produced, so the divisions and the convention cannot yet be had together.
-// Permuter (25 min on #1061, about 790 variants): 180 only with a volatile horizontal length and the found flag
-// as an unsigned long; not kept (volatile without a match).
-// MiniMax A (11-13): no new form, no lower score (232): our frame is 0x28 against retail's 0x30 and the SSE register allocation
-// differs from the first instruction (xmm7 and xmm4 here where retail uses xmm5 and xmm7).
-// MiniMax C (11-15): no new form, no lower score (232): the forced-speed and time-scale parameters are read through a
-// pointer to themselves here, which the rules only allow with a match; reading them directly measures 255 and loses
-// 0xfa6a0 (34), so the pointer reads stay.
-// MiniMax S (11-16): no new form, no lower score (232): the frame is still 0x28 against retail's 0x30 and the whole allocation of the SSE registers differs from the first instruction, so the distance, the root and the clamp cannot be rescheduled from this file; what is left is the callee 0xe7020's convention and the callers' usage.
-// MiniMax C (11-16): no new form, no lower score (232): the frame is still 0x28 against retail's 0x30 and the SSE registers still
-// differ from the first instruction; splitting the gravity test from the horizontal test, so that the z difference is computed
-// after the gravity comparison the way retail orders it, measures 255, and a permuter run of 300 s over the body found nothing
-// below the baseline.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (232): the frame is still 0x28 against retail's 0x30 and the SSE registers
-// still differ from the first instruction, so the whole body follows the frame's shift; the forced-speed and time-scale
-// parameters are still read through pointers to themselves (a form the rules allow only with a match, and reading them
-// directly measures 255 and loses 0xfa6a0).
-// MiniMax E (11-17): no new form, no lower score (232): the frame is still 0x28 against retail's 0x30 and the SSE registers
-// still differ from the first instruction (xmm7 and xmm4 here where retail uses xmm5 and xmm7); retail spills the discriminant
-// base and two_a where this build keeps them in registers, and the forced-speed and time-scale parameters are still read
-// through a pointer to themselves, a form the rules only allow with a match.
-// MiniMax G (11-20): no new form, no lower score (232): the frame is still 0x28 against retail's 0x30, the SSE
-// registers still differ from the first instruction (xmm7 and xmm4 here where retail uses xmm5 and xmm7), retail
-// still has one stack operand more (ret 0x2c against this build's ret 0x28) and spends EDX at entry on the gravity
-// value's address where this build keeps the time-scale pointer, so the parameter order is retail's to declare;
-// what is left of the body is retail's two x87 divisions by two_a and its rounding of the horizontal length.
-// MiniMax R (11-20): re-checked, no new form and no lower score (232): retail's stack arguments take 0x2c bytes where this build's take 0x28, so retail's signature carries one argument more than this one (both of its float arguments are four-byte floats there, so the extra four bytes are a further pointer argument), the frame is 0x28 against retail's 0x30, and the direction output arrives in esi, which this signature cannot express.
-// Round 479: Entry root still follows the gravity branches, with frame 0x28 versus 0x30.
-// Planar scalars, planar point, shared 2D difference with early 3D reconstruction 270/268/268;
-// horizontal test at the root 268; independently evaluated admission 284; late 3D reconstruction
-// from scalars, via the vector setter or from a planar point 265/265/266.
-// Planar point restores frame 0x30 at 994 bytes but leaves the first root after gravity. Body restored.
-// Round 469: launch speed carried in the input speed parameter 273, forced branch first 273,
-// conditional cap 273, direct optional pointer reads 274, forced first with direct reads 274,
-// shared solve result 276, with conditional cap 276 or direct optional reads 276. Restored.
-// The early rounded root and separate divisions still differ at frame 0x28 versus 0x30.
-// Round 668: early linear fallback with full/positive-only/extent-first/selected-extent
-// gate 232/251/252/274; the same gates with a linear-first branch and one result
-// 216/265/249/268. NOT kept: the 216 form (983 bytes, plain check) swaps the arms and
-// returns through one exit, both match-only forms. In it the fallback loses its extra
-// distance-pointer load and keeps the retail argument setup. Frame 0x28/0x30, delayed
-// rounded horizontal root and shared reciprocal remain.
-// M3 lane 13 r158 (h2m fast with 0xfa6a0, 0xfa580, 0x1f8100, 0x26f150, 0x2900b0 and 0xecdc0; plain agreed on the kept
-// form). Reading: the allocator ranked the forced-speed and time-scale pointers (3 each, live from entry) above the
-// distance output (2), so they took EDI/EDX and distance was split. On the 232 body: the forced-speed or the time-scale
-// address read moved to the function top 232/232 (same code); the forced arm first 287 (callers lost). Kept: the time
-// scale read once into `scale_value` inside `if (time_scale)` 216 (the ternary `time_scale ? *time_scale : 0.0f` also
-// 216), then without the time-scale address read 216 (callers kept). On 216: the forced pointer read plainly 252
-// (callers lost), both plain 252; the forced arm first through the address read 282, plainly 284 (callers lost); the
-// chosen speed defaulted ahead of the forced test 221; two_a written out at both divisions 274 (966 B, callers lost);
-// `root * -1.0f / two_a` 216 (same code). Diagnostic (a steering store, not kept): the negative-gravity clamp
-// before the test 215 (986 B).
-// The direct test `time_scale && *time_scale > 0.0f` with plain reads (no named value, no address read) 256 (callers
-// lost): the single read into the named value is what keeps the convention and frees EDI.
-// M3 lane 5 r247 (fast screen with 0xfa6a0, 0x1f8100, 0x26f150, 0x2900b0, 0xecdc0, all kept matched; aligned rows against
-// retail in brackets, main 203): the vertical gravity term as `gravity * time * 0.5f` 216 (203); the path distance as
-// `chosen_speed * time` 216 (203); the velocity's horizontal square as i*i + j*j 215 (202, not kept: one row); the
-// inverse time passed straight to vector3f_scale 216 (203); the arc sign multiplied ahead of the root 216 (203); on the
-// 215 form, each of the first two and the sign order 215 (202).
-// M3 lane GA r18 (30 fast trials with 0xfa6a0, 0xfa580, 0x1f8100, 0x1f8160, 0x26f150, 0x2900b0, 0xecdc0; control 216):
-// double `-1.0 / two_a` + uncast `sqrt(discriminant)` (real or double t2) 270 (962 B, callers lost); with `(0.0f > gravity
-// ? 0.0f : gravity) > 0.0f` or `if (0.0f > gravity) gravity = 0.0f` 251 (983 B, 3 callers +4B frame); with `t` clamp
-// as `if/else-if` 282 (callers lost), clamp+`t`-if 251; `t` clamp as `if/else-if` or `t = PIN(t, ...)` alone 270/270 (969 B);
-// plain `forced_speed` via value local or ternary 284/284 (callers lost); combo plain+double+clamp+`t`-if 241 (callers lost);
-// explicit `(double)two_a` 272 (callers lost); `path_distance` after `vertical` 261, after `horizontal_speed_value` 216, at
-// store 267; inline velocity + late `path_distance` 258; `(0.0f > gravity ? 0.0f : gravity) > 0.0f` alone 215 (986 B, entry
-// `fsqrt` matches retail), + late `path_distance` 263, + `delta.i*i+j*j` 215; `(0.0f > gravity ? 0.0f : gravity) > 0.0f` +
-// `root * (-1.0f / (a * 2.0f))` + `/(a * 2.0f)` 234 (983 B, callers lost; uncast `sqrt` 234), + late `path_distance` **202**
-// (985 B, all 6 callers MATCH; + `t`-if/var 202/202, + `velocity.i*i+j*j` **200**, + inline velocity 263, + forced first 265,
-// + plain forced 263, + path before k 237), double-div variant 253 (3 callers lost). NOT kept (202/200): expands `two_a` at
-// both divisions, combines parts that regress alone, and grows to 985 B (frame stays 0x28, `forced_speed` still holds EDX).
-// M3 lane GA r21 (20 compiled fast trials with 0xfa580/0xfa6a0/0xecdc0/0x1f8100/0x1f8160/0x26f150/0x2900b0; control 216 at 983/983 B):
-// maxgrav + `-1.0 / two_a` + uncast `sqrt(discriminant)` in real `t2` (no double local) 253 (983 B, fdiv=2, all 7 match), + late
-// path_distance/vel_ij 255, + `minimum` before `optimal_time` 204 (985 B, all 7 match; if/else min_speed 204), + late path/vel_ij 201
-// (985 B, all 7 match; NOT kept: qword -1.0 constant, 985/983 B length growth, and combines parts that regress alone); with `if (forced)`
-// first (even keeping forced_speed_reference, at use or entry, or direct `*forced_speed_reference`, or `(double)two_a` in `t2`, or early
-// return) 243..265 (reaches frame 0x2c and `delta.i` in xmm7, but folds forced_speed_reference into EDX/`ret 0x28`, losing all 6 callers);
-// maxgrav + uncast `sqrt` alone 215 (986 B), + `forced_speed` first/late-path 274; `-root / two_a` 259; plain `chosen_speed = speed` + `if (forced_speed)`
-// 253 (callers lost); on base 216: `result` first 262 (frame 0x2c, all 7 match), `minimum` before `optimal_time` 268, uncast `sqrt` alone 216,
-// late path/vel_ij 261. Body unchanged.
-// M3 lane GB r21 (33 fast trials with 0xfa580 and all 6 matched callers 0xfa6a0, 0xecdc0, 0x1f8100, 0x1f8160, 0x26f150, 0x2900b0; control 216 at 983/983 B, aligned 203; body unchanged):
-// -1.0f / (double)two_a alone 270 (962 B, 6 callers lost), with double t2 270, with (0.0f > gravity ? 0.0f : gravity) > 0.0f 253 (983 B, aligned 189, both x87 fdiv, all 7 match; + t-clamp + late path 255, + vel.k before hspeed 256, + direct velocity 255, + forced first 262 / plain forced 260 [frame 0x2c, delta.i xmm7, optimal_time +0xc, callers lost]);
-// real t2 with / (double)two_a + maxgrav 253 (983 B, aligned 189, dword -1.0f, both fdiv, all 7 match); + minimum before optimal_time (either div via (double)two_a) 204 (985 B, aligned 187, both fdiv, all 7 match; not kept: steering cast + order, 985 B);
-// double t2 without cast 219 (3 callers +4 B frame: proves no double local in retail), + maxgrav 218 (+ late path 262, + t-clamp + late path 205, + min before opt 271);
-// clean forms (all 7 match): maxgrav + uncast sqrt in real t2 215 (aligned 188), + min before opt 271 (1006 B); vector3d_from_points3d 217 (+ maxgrav 215); two-use t_squared local 216 (+ maxgrav 215); t then PIN + maxgrav 263; magnitude2d helper 258 (callers lost); clamped_gravity local 255 (callers lost); early delta.k 217.
-// M3 lane 14 r161 (H2M_FAST with the six matched callers and 0xfa580, all MATCH; control 216): the horizontal root
-// `real const` 216; the horizontal tests written constant first 216; two_a written `2.0f * a` 216; the optimal time's
-// product `root * (-1.0f / two_a)` 216; `a` written `0.25f * gravity * gravity` 216 (all the same code). Frame map: ours
-// packs a temp, distance_squared, a and b in four cells (0x28, eleven argument homes reused); retail's 0x30 holds two more.
-// M3 lane GA r26 (20 fast trials with 0xfa580 and all 6 matched callers; control 216 at 983/983 B, al=138, mk=68; body unchanged):
-// single-exit `else { result = function_fa580(...); }` 247 (callers lost); direct `*forced_speed_reference` without `forced` copy 216;
-// nested gravity/horizontal `if` 216; `sqrtf` for 5 float roots + double `sqrt` in `t2` 216; `gravity_scale * *(real *)g_51e9c4` 216;
-// `time = optimal_time` init 260; `if/else-if` `t` clamp 270 (969 B, all 7 match), + maxgrav 263 (974 B, mk=46, early fsqrt, all 7 match),
-// + late `path_distance` 202 (983 B, mk=50, all 7 match; NOT kept: combines parts that regress alone + statement order);
-// inline `2.0f * a` at `optimal_time` only 270 or `t2` only 274 (both fdiv=3, divss=1, callers lost via gravity_scale in XMM; + maxgrav + uncast sqrt 234 at 983 B; + `t` clamp 266, + late `path_distance` 202 at 985 B, mk=40, all 7 match, NOT kept: same + expands `two_a`);
-// inline `1.0f / time` + late `path_distance` 261; inline velocity + split `velocity.k` + late `path_distance` 258 (al=131);
-// diagnostic: `t` clamp + maxgrav + `/ (double)two_a` 253 (all 7 match), + min before opt + late path 202 (mk=40, all 7 match), + plain `if (forced_speed)` first 263 (971 B, mk=31, F=0x2c, fdiv=3, early fsqrt, callers lost).
-// M3 lane GB r28 (20 fast trials with 0xfa580 and all 6 matched callers; control 216 at 983/983 B, +0x2, al=232, mk=159; body unchanged):
-// uncast all `sqrt` 216 (same code: C++ `<math.h>` routes `sqrt(float)` to `sqrtf`); `delta` component loop 217; direct `velocity` with `velocity.k = inverse_time * delta.k + time * gravity * 0.5f` (either factor order) 258 (984 B), + late `path_distance` 258 (al=316, mk=153), + maxgrav + `if/else-if` `t` clamp 248 (983 B, mk=132: matches all 24 velocity-block insns); `forced` ternary (`forced ? *forced : speed; if (!forced && time_scale)`) 282 (plain 284; 1003 B, 6 callers lost); `if (forced) ... else if (time_scale)` 218 (all 7 match); `result` reusing `found` 259 (6 callers lost); diagnostic quadratic helper 308 (923 B, F=0x30, fdiv=2, 6 callers lost); uncast all `sqrt` + maxgrav + `-1.0f * root / two_a` 215 (986 B, mk=134); C `double` `sqrt((double)discriminant)` in `t2` (alone or all `sqrt`) 267 (964 B, F=0x2c, fdiv=3, divss=1, 6 callers lost), + maxgrav 206 (983 B, fdiv=3, divss=1, mk=86, all 7 match), + `t` clamp + direct velocity & late `path_distance` 204 (983 B, mk=74, all 7 match; + `minimum` before `optimal_time` 250 at 987 B; + plain `if (forced_speed)` first 195 at 983 B, F=0x2c, mk=67, 6 callers lost). NOT kept (206/204): `sqrt((double)discriminant)` alone regresses to 267 (6 callers lost), combines parts that regress alone, and emits `fild; fmulp` where retail has `fimul` (proving `sqrt(discriminant)` is `float` at the arc-sign multiply in retail).
-// M3 lane 5 r255 (fast screen with 0xfa580 and the six matched callers; control 216 at 983 B, aligned 203, masked 71): the
-// planar delta through the existing vector2d_from_points2d (origin and target read as 2-D points) 216 (same code); that
-// with the gravity tested as `(0.0f > gravity ? 0.0f : gravity) > 0.0f` 215 (986 B); that with the horizontal square
-// written i first 216; the gravity product declared ahead of the horizontal root 216 (same code); the gravity product
-// declared first of all, ahead of the delta 250 (975 B, all six callers lost). Retail takes the horizontal root (x87)
-// in the entry block and parks it in a dead argument home; ours sinks it below the gravity tests.
-// M3 lane GB r36 (13 fast trials with 0xfa580 and all 6 matched callers 0xfa6a0, 0xecdc0, 0x1f8100, 0x1f8160, 0x26f150,
-// 0x2900b0; control 216 at 983/983 B, +0x2, fr=0x28, al=228, mk=68; body unchanged): linear-first early return 208
-// (983 B, 259/259 insns, all 7 MATCH; NOT kept: arm swap inverting jbe/ja/jbe to jae/jb/jae, mk 68 -> 69); linear-first
-// single-result on scale_value 245 (fr=0x2c, 6 callers lost; plain forced 245, + maxgrav 256, + if (forced) first 286);
-// if (0.0f > gravity) gravity = 0.0f 215 (986 B, al=216, mk=47, all 7 MATCH); no horizontal_squared / length_sq3f 261/261
-// (fr=0x2c, callers lost); 0.25f * (gravity * gravity) + 4.0f * a * distance_squared 216; num local in t2 216; -c + sqrt
-// 216; -distance_squared / (t * t) - t * t * a 216 (985 B); -(1.0f / two_a) * root 220.
-// M3 lane 11 r180 (h2m fast with 0xfa580 and the six matched callers; control 216, aligned 203). Reading: retail takes
-// the horizontal root in the entry block, stores it as a real in a dead argument home and compares it through SSE
-// (`movss xmm1, [home]; movss xmm0, [0.0001]; comiss`), sharing the loaded constant with the vertical test; here the
-// root has one use, so it is evaluated at the test and compared on the x87 stack. Diagnostic (reverted): a second use
-// of the root gives retail's whole entry block (delta.i in XMM7, the early `fsqrt`, the `fstp` to the home, the SSE
-// compare) at 262 with frame 0x2c and the six callers lost, so the open question is what holds the root in memory in
-// retail without a second use. Forms: one squared-distance variable (the planar part first, the vertical square added
-// inside the test, as `x = k * k + x` or `+=`) 216/216 (same code); the distance test held in a bool ahead of the
-// gravity tests 262 (986 B, callers lost); the vertical test written first 216 (aligned 292); the distance test as
-// `!(horizontal <= 0.0001f && delta.k <= 0.0001f)` 208 (all seven match; not kept: it compiles to `jb`/`jae` where
-// retail has `ja`/`jbe`, another unordered result).
-// M3 lane 12 r203 (H2M_FAST with 0xfa580, the six matched callers and 0x3ea30, all MATCH; control 216, aligned 203,
-// 71 with registers masked): the horizontal root through the existing cross-file `square_root` (unknown_0259d0.cpp)
-// 216 (the same code: the link-time expansion is sunk to the test as the plain root is); every root of the function
-// through it 216 (same code); with delta.k computed beside delta.i and delta.j 217; with the gravity product ahead of
-// the root 216; every root through it with the gravity product first 216.
-// M3 lane 12 r205 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
-// registers masked). Reading: the allocator colours the forced speed pointer into EDX from entry (rank 3: its test +4,
-// its read +2, less 3 for the minimum-speed test and store it is live across), so the gravity pointer, a scratch
-// temporary, finds EAX, ECX and EDX busy and takes EBX; retail has that pointer in EDX and loads the forced pointer
-// only at its test, so there it is not coloured from entry. The time-scale pointer already loses its register here
-// only through a tie with the result flag (1 each). Forms: the gravity read through the existing inline
-// physics_gravity_get() (unknown_1eb550.h) 216 (aligned 203, 69 masked: the product then loads the global's value
-// first and multiplies by the scale argument, as retail; not kept, no gain); that with `if (0.0f > gravity) gravity =
-// 0.0f;` 215 (986 B); those two with the forced pointer read plainly 243 (frame 0x2c, callers lost), with the forced
-// arm first and plain 285 (1010 B, callers lost); getter + clamp + `(2.0f * a)` written at both divisions 212 (985 B,
-// three x87 divisions as retail, every caller kept), that with the forced arm first and plain 224 (983 B, frame 0x2c,
-// callers lost), with the path distance after the vertical speed 202 (985 B, every caller kept) or after the
-// horizontal speed 211, with the time clamp as if/else-if 262 (973 B), with `root * (-1.0f / (a * 2.0f))` 212, with
-// the ternary maximum in place of the clamp 212; getter + the written-out divisor without the clamp 252 (972 B); a
-// named pointer to the gravity globals (at the product or first of all) 216, with the clamp 215 (same code: the
-// pointer stays a scratch temporary). A forced-ranking search on the 202 form (60 decisions): the search's best 202,
-// so more than three decisions remain.
-// M3 lane 12 r206 (fast screen with 0xfa580, 0xfa170 and the six matched callers; control 216, aligned 203, 71 with
-// registers masked). Reading: retail holds the physics-globals pointer in EDX through the entry block as a value the
-// allocator colours in its first pass, so the forced speed and time scale pointers find no register at entry and
-// are loaded at their tests (EAX), the result flag takes BL, and the forced arm can be the plain fall-through arm
-// with the parameter still on the stack; here that pointer is a scratch temporary coloured last, so the forced
-// pointer takes EDX from entry. Diagnostic: two real reads through a named pointer in the entry block give retail's
-// EDX and the late loads (262 at 990 B with its extra add, every caller kept; with the plain forced arm first 256 at
-// 988 B, 34 masked, every caller kept, where the same arm without it loses all six). What makes the pointer such a
-// value: a named pointer with two uses even when the two reads fold into one (a dead second read is dropped first and
-// changes nothing, 202/216 on the forms below; the getter called twice leaves it a temporary). Forms (parts: C = the
-// `if (0.0f > gravity) gravity = 0.0f;` statement, D = `(2.0f * a)` at both divisions, P = path distance after the
-// vertical speed, F = the forced arm first and plain): the max written out with the global read twice 217 (callers
-// lost: the scale moves to an XMM argument), + D P 208 (callers lost); with the getter twice 256 (985 B), + D P 257;
-// the max through a named pointer 265 (995 B: the pointer in EDX but the floor is not threaded), + D P 265; as
-// `x < 0 ? 0 : x` + D P 265, as `x > 0 ? x : 0` + D P 265; as an if/else statement 274 (997 B, callers lost), + D P 276,
-// ahead of the delta.k line + D P 265; named pointer with the first test on the product again 256 (985 B), + D P 256;
-// C tested on the product again + D P 254 (987 B), without D P 256 (990 B); C with the gate on the product + D P 252
-// (983 B), with both + D P 254 (988 B); the getter with C tested on the product + D P 256, in the gate + D P 252; the
-// first test as an outer `if` with the gravity inside + D P 239 (callers lost), with the gravity ahead + D P 256, as
-// an early return of the linear call + D P 252 (975 B, callers lost); member accessors on a derived view + C D P F
-// 231 each (callers lost); a reference to the pointed-to object + C D P F 231 (callers lost). LEAD 194 at 983 B, every
-// caller kept (held as a patch; match-only parts: a named pointer read through a const reference, C, D and F):
-// 88 rows off with stack offsets masked, 37 with registers masked; with P as well 196 (33 masked); without F 204 (985
-// B); without C 216; without D 272 (998 B); with the time clamp as if/else-if 252 (975 B); the reference pointer with
-// F alone 290 (1009 B), with C F 290 (1014 B). Left on the lead: the frame (0x2c against 0x30: retail homes the
-// discriminant base), delta.j's register and the time clamp's memory form.
-// M3 lane 12 r207 (fast screen with 0xfa580, 0xfa170 and the six matched callers, all MATCH; on last round's 194
-// lead, difflib-aligned rows 143, 73 with stack offsets masked, 22 with registers masked too). Reading: this build
-// turns `-1.0f / x * root` into `root / x * -1.0f` (x87 `fld root; fdiv; fmul -1`) where retail keeps `fld -1.0;
-// fdiv; fmul root`, and retail forms the discriminant base in the distance square's register (the square stored,
-// then multiplied by a and 4 in place) where ours copies a. Forms on the lead: the scale parameter named for the
-// gravity and scaled in place 194 (same code); `root * (-1.0f / (2.0f * a))` 194 (retail's x87 order; aligned
-// 142/71/20); that with the time clamp as `t = product; if (0.001f > t) t = 0.001f; else if (t > optimal_time) t =
-// optimal_time;` 249 (975 B: both bound stores tail-merge, since optimal time has no register of its own where retail
-// keeps it in XMM0 from the forced test on); that with `a` declared ahead of the distance square 231 (994 B; the
-// entry through the root is then retail's with registers masked, but the discriminant base holds XMM0 across the
-// arms, where retail gives it no register and its own frame cell: the cause of the 0x2c frame); the discriminant
-// base written out at both uses 231 (same code). A forced decision leaving the discriminant base uncoloured gives
-// retail's 0x30 frame (270: the other XMM choices shift). Body unchanged.
+// Retail evidence for the spellings below, each needed for its bytes: the result flag is set first of all (its
+// `mov bl, 1` is emitted ahead of the delta stores, 0xfa201); the world gravity is read through a named pointer
+// declared between the horizontal root and delta.k; the scaled gravity is written out at its two tests and again
+// where the arc is solved (retail tests the entry product at 0xfa1f5 and 0xfa219 and gives the solver's value the
+// same register without a copy); `a` is declared ahead of the squared distance and b after the optimal time
+// (retail forms `distance_squared * a` at 0xfa25e and `gravity * delta.k` in a's freed register at 0xfa28a);
+// `2.0f * a` is written at both divisions (retail divides twice, 0xfa2af and 0xfa3de, with no reciprocal); the
+// velocity goes through vector3f_scale with the inverse time passed directly, and its horizontal square is summed
+// i first.
 // @retail 0xfa1a0
 bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
 	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed)
 {
+	bool result = true;
 	vector3f delta;
 
 	delta.i = target->x - origin->x;
@@ -1383,19 +1037,20 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 
 	real horizontal_squared = delta.j * delta.j + delta.i * delta.i;
 	real horizontal = (real)sqrt(horizontal_squared);
-	real gravity = *(real *)g_51e9c4 * gravity_scale;
-	bool result = true;
-
+	s_unknown_1eb550 *physics = g_51e9c4;
 	delta.k = target->z - origin->z;
-	if (!(0.0f > gravity) && gravity > 0.0f && (horizontal > 0.0001f || delta.k > 0.0001f))
+
+	bool has_gravity = !(0.0f > physics->unknown0 * gravity_scale) && physics->unknown0 * gravity_scale > 0.0f;
+
+	if (has_gravity && (horizontal > 0.0001f || delta.k > 0.0001f))
 	{
-		real distance_squared = delta.k * delta.k + horizontal_squared;
+		real gravity = physics->unknown0 * gravity_scale;
 		real a = gravity * gravity * 0.25f;
+		real distance_squared = delta.k * delta.k + horizontal_squared;
 		real discriminant_base = distance_squared * a * 4.0f;
-		real two_a = a * 2.0f;
-		real b = gravity * delta.k;
 		real root = -(real)sqrt(discriminant_base);
-		real optimal_time = (real)sqrt(-1.0f / two_a * root);
+		real optimal_time = (real)sqrt(root * (-1.0f / (2.0f * a)));
+		real b = gravity * delta.k;
 		real minimum = b - root;
 		real minimum_speed_value = 0.0f > minimum ? 0.0f : (real)sqrt(minimum);
 		real chosen_speed;
@@ -1405,10 +1060,11 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 		if (minimum_speed)
 			*minimum_speed = minimum_speed_value;
 
-		real const *const *forced_speed_reference = &forced_speed;
-		real const *forced = *forced_speed_reference;
-
-		if (!forced)
+		if (forced_speed)
+		{
+			chosen_speed = *forced_speed;
+		}
+		else
 		{
 			chosen_speed = speed;
 			if (time_scale)
@@ -1417,7 +1073,13 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 
 				if (scale_value > 0.0f)
 				{
-					real t = PIN(scale_value * optimal_time, 0.001f, optimal_time);
+					real t = scale_value * optimal_time;
+
+					if (0.001f > t)
+						t = 0.001f;
+					else if (t > optimal_time)
+						t = optimal_time;
+
 					real x = -(distance_squared / (t * t) + t * t * a);
 					real needed = (real)sqrt(b - x);
 
@@ -1425,10 +1087,6 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 						chosen_speed = needed;
 				}
 			}
-		}
-		else
-		{
-			chosen_speed = *forced;
 		}
 
 		if (chosen_speed >= minimum_speed_value)
@@ -1438,7 +1096,7 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 
 			if (0.0f > c && discriminant >= 0.0f)
 			{
-				real t2 = ((real)sqrt(discriminant) * (high_arc ? 1 : -1) - c) / two_a;
+				real t2 = ((real)sqrt(discriminant) * (high_arc ? 1 : -1) - c) / (2.0f * a);
 
 				if (t2 > 0.0f)
 				{
@@ -1449,22 +1107,20 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 		}
 		if (!found)
 		{
-			time = optimal_time;
 			result = false;
+			time = optimal_time;
 			chosen_speed = minimum_speed_value;
 		}
 
-		real path_distance = time * chosen_speed;
-		real inverse_time = 1.0f / time;
 		vector3f velocity;
 
-		vector3f_scale(&delta, inverse_time, &velocity);
-
-		real horizontal_speed_value = (real)sqrt(velocity.j * velocity.j + velocity.i * velocity.i);
-
+		vector3f_scale(&delta, 1.0f / time, &velocity);
 		velocity.k += time * gravity * 0.5f;
 
+		real horizontal_speed_value = (real)sqrt(velocity.i * velocity.i + velocity.j * velocity.j);
+
 		real vertical = velocity.k;
+		real path_distance = time * chosen_speed;
 
 		if (function_30bf0(&velocity) == 0.0f)
 		{
