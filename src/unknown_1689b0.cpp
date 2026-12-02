@@ -1578,6 +1578,12 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // the result test 250. Available category mask 285, independent world and leaf masks 226, removing
 // empty categories 248. Scanning the three counts after the returned clear 209, after initialization
 // 227. Native camera shape collection 4, full world bit 214, conditional hit list 250.
+// B545: Splitting category bits 0xd or the low nibble from filters scored 312 at the calls, 305 rejoined
+// before the walk. Separating object types at entry or leaf admission scored 288/284, isolating only the
+// world bit 255. Byte/dword visibility rows with a full world bit 214/214, collision flag setter 243.
+// A world bitfield read at both tests or retained as a dword 214/214. Named source fields 250, with the
+// object-type field normalized 250, with a retained dword or Boolean world bit 250/255. A raw byte bit
+// retains BL at 4. Word and signed-short bits score 235/235. Retail uses EBX across the hit query.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

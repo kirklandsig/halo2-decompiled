@@ -1170,6 +1170,11 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // missing teams plus current roster 161, complements of both masks 134, union versus intersection 134, changed
 // bits from roster and missing teams 164, skip established playing teams 57, first appearance or promotion 84,
 // active-first admission 61.
+// B545: Gathering playing-team arrivals and departures during the scan scored 145, partitioning by prior
+// membership 137, publishing the toggled differences 147. Retained and new teams scored 126 by branch,
+// 145 by mask. Carrying the changed set by insert/erase or bit replacement scored 84/86, tracking departures
+// alongside all playing teams 122, accumulating arrivals alongside all playing teams 115. The old presence
+// word still has a separate reload at the comparison.
 // @retail 0x158140
 void function_158140(void)
 {

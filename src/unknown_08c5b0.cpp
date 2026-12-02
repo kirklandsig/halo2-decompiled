@@ -499,6 +499,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // through the notifier's accessor scored 32. Decoding before flag validation scored 47 with
 // the suffix, 59 with byte comparison and publication, 32 with the notifier's accessor.
 // Recovering the ordinal from the controller scored 65 with the suffix and 49 with the accessor.
+// B545: With ordinary result reads, carrying the request or controller to notification scored 27/25.
+// Default restoration with an overwritten change decision scored 29, with a pending request 43, with
+// changed bits 31. Classifying the old or selected default first 41/51. Computing changes in each source
+// arm 32, publishing there 31, default classification with a notification request 60. Routing all
+// selected defaults through reset 77, applying only custom payloads 61, direct custom comparison 65.
+// The completion word still folds into the comparison in the controller-recipient form.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
