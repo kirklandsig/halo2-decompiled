@@ -72,7 +72,8 @@ struct s_biped
 	dword object_flags;
 	byte unknown008[0xc];
 	long parent_object_index;
-	byte unknown018[0x70 - 0x18];
+	byte unknown018[0x64 - 0x18];
+	point3f position;
 	vector3f forward;
 	vector3f up;
 	vector3f linear_velocity;
@@ -146,7 +147,7 @@ struct s_biped
 	real unknown3a0;
 	real unknown3a4;
 	byte unknown3a8[2];
-	byte unknown3aa;
+	char unknown3aa;
 	byte unknown3ab;
 	byte unknown3ac[0x3c8 - 0x3ac];
 	bool unknown3c8;
@@ -3757,7 +3758,7 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // point, under the keep bar).
 // MiniMax E (11-20): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c (retail's dead
 // flag byte before the 0xe16b0 call) and the +0x34b state byte is zero-extended where retail sign-extends it.
-// score 323 (was 324): frame 0x44 against retail's 0x4c. Both pass the biped index on the stack to
+// score 305 (was 323): frame 0x44 against retail's 0x4c. Both pass the biped index on the stack to
 // 0xe16b0. The +0x34b state byte is zero-extended here, sign-extended in retail, and the flag byte
 // stored before that call in retail is absent here. An earlier build had a 0x48 frame and register input.
 // Earlier at 324 (was 362): frame 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call, a HELD
@@ -4132,6 +4133,15 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // 329 (frame 0x48, 1899 bytes). Physics tag reference, named update period and phase, conditional
 // movement fallback, normalization result driving both impulse paths, and sampled acceleration
 // capped before the strength multiply each score 323. The final scan still caches its body count.
+// M3 lane 14 r179 (fast and plain; 323 at the start, frame 0x48): kept, 323 -> 305: the fallback change through
+// vector3f_scale (same code); the hit-minus-centre vector through vector3d_from_points3d, as in the scans below it, 318;
+// the third scan's change through vector3f_scale with `change.k += lift` 317; the mass held as `long` (round 186's
+// byte-matching held form uses it) 305. Not kept: the three flags_348 bit sets through word_flags_set 340 (retail's
+// shape at all three, aligned 283 -> 255); the weighted position through vector3f_scale + vector3f_add 362; the centre's
+// reciprocal named, same code; basis_dot_xzy at the three dots 318; the projection as vector3f_scale then
+// vector3d_from_points3d 369; the scans on the size field 435; the query value in an inner block with hit_body preset to
+// NONE 305 (no gain); the hit copy as its declaration's initialiser 330. Lead: `1.0f / farthest` named inside the third
+// scan 296 (a one-use named part). Still BLOCKED-BY 0xe16b0 for the frame and the flag byte.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -4203,7 +4213,7 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 									hit = *biped_rigid_body_position(component, hit_body);
 									for (i = 0; i < count; i++)
 									{
-										real mass = (real)(long)havok_component_rigid_body_mass_get(i, component);
+										long mass = (long)havok_component_rigid_body_mass_get(i, component);
 										point3f weighted = *biped_rigid_body_position(component, i);
 
 										weighted.x *= mass;
@@ -4217,9 +4227,7 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 									center.x *= 1.0f / total;
 									center.y *= 1.0f / total;
 									center.z *= 1.0f / total;
-									along.i = hit.x - center.x;
-									along.j = hit.y - center.y;
-									along.k = hit.z - center.z;
+									vector3d_from_points3d(&center, &hit, &along);
 									if (function_30bf0(&along) > 0.001f)
 									{
 										real dot = dot3f(&along, &direction);
@@ -4261,9 +4269,8 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 												{
 													scale *= 2.0f;
 												}
-												change.i = direction.i * scale;
-												change.j = direction.j * scale;
-												change.k = direction.k * scale + lift;
+												vector3f_scale(&direction, scale, &change);
+												change.k += lift;
 												component->rigid_body_linear_velocity_change(i, &change);
 											}
 											pushed = true;
@@ -4274,9 +4281,7 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 								{
 									vector3f change;
 
-									change.i = g_4687bc->i * 2.0f;
-									change.j = g_4687bc->j * 2.0f;
-									change.k = g_4687bc->k * 2.0f;
+									vector3f_scale(g_4687bc, 2.0f, &change);
 									component->rigid_body_linear_velocity_change(
 										function_0b67a0((s_small_index const *)component), &change);
 								}
@@ -7150,8 +7155,7 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
 /* the result of the biped's character physics update (0x1e55d0) */
 struct s_biped_physics_move
 {
-	byte flags;
-	byte unknown01[3];
+	dword flags;
 	long direction;
 	byte value;
 	byte unknown09[3];
@@ -7185,7 +7189,7 @@ void __stdcall function_b8600(long object_index, long unknown);
 // extra instructions) and that needs a flags change in another file.
 // MiniMax R (11-09): no new form, no lower score (594 in the reduced build); the definition pointer and the state pointer take the next stack slot round from retail's, and the body is still 87 bytes longer than retail's.
 // MiniMax R (11-06): no new form, no lower score (594 in the reduced build); the frame agrees and the tag, state and animation homes of the note below are unchanged.
-// score 579 (was 588): round 101 (m3 lane 12) notes are at the end of this note. Earlier at 588 (was 648): frame 0xd0 agrees; tag/state/animation homes, byte/result residency
+// score 495 (was 579): round 101 (m3 lane 12) notes are at the end of this note. Earlier at 588 (was 648): frame 0xd0 agrees; tag/state/animation homes, byte/result residency
 // and completion-call expansion remain.
 // Earlier: the logic was walked against retail block by block and agrees (callees, argument order,
 // field offsets, condition directions, constants 0.1/0.15/0.5/0/+-32768/4/6/+-1). The later velocity is
@@ -7370,6 +7374,26 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 625, `switch (physics_mode)` 4/5 625. Still left: tag/state/animation homes, early `still` byte, inlined 0x1c4a80 (0xb7430).
 // Review (machine 3): the `grabbing` move is statement order (match-only), and the two existing helpers alone give 622
 // fast (control 625), under the 8-point bar, so the body stays as it was.
+// M3 lane 14 r179 (fast and plain; 618 at the start): kept, 618 -> 495: grabbing through the existing 0xe0dc0 call
+// (our build then expands it at that site only, with retail's stack byte, and keeps the two earlier calls, as retail
+// does) 614; the +0x3aa settle count declared `char` (retail reads it signed at every reader: setle here, movsx in
+// 0xe0c70 and 0xe0d70) 574; flags_348 bits 11 and 1 through word_flags_set in place of the byte-pointer casts 524 (bit
+// 11 alone the same); the position integration through vector3f_add_scaled, with a `position` member at +0x64, 515; the
+// lean guard named once and used by both arms (retail tests 0x80, then 0x100, then falls into the decay arms) 503; the
+// physics move's flags as a dword (retail reads it whole at 0xe28a9, by byte elsewhere) 495; the push test through
+// length_sq3f, same code. Not kept: bits 13 and 14 through word_flags_set 588; the crouch bit through bit_vector_set 655
+// (called out of line here); `still` false, then true inside the query's branch (retail's two stores, exact at the head)
+// 650, and 623 later; the +0x10a bit through s_biped_flags_10a_view 577 (retail's `shr al, 2; test al, 1`); a long copy
+// of the physics mode for the 4/5 test 577; the crouch bit as one conditional assignment, same code. Leads (match-only):
+// animation_id declared with the lookup as its initialiser after the names[1] store (retail builds the result in place,
+// `lea esi, [esp + 0x2c]`, no copy) 594 on the 0xe0dc0 form and 603 on 495; with the s_biped_flags_10a_view bit as well
+// 477. Frame: retail's animation_id cell also holds the resting flag and sorts above state and definition; that needs
+// the in-place animation_id plus one more memory reference to the index offset (retail's inlined 0xb7430 fetches the
+// object again after the position store).
+// BLOCKED-BY 0xb7430, re-measured in full checks: its body enabled and called here 529 (2202 B, on the 618 body; 0xb7430
+// MATCH), but 6 lost: 0x1d0c20 takes its matrix on the stack (retail eax), costing 0x1d1b60, 0x1d3fc0, 0xe1c40 and
+// 0x115b10, and 0x275380 then expands 0xb7430 where retail calls it; with 0x2902b0 enabled too, 317 lost (0xb75a0 takes
+// the cycle's default convention).
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
@@ -7490,15 +7514,14 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 	}
 	if (biped->unknown3aa && !function_e0dc0(arg_159e6d))
 	{
-		biped->unknown3aa += 0 >= (char)biped->unknown3aa ? 1 : -1;
+		biped->unknown3aa += 0 >= biped->unknown3aa ? 1 : -1;
 	}
 	{
-		s_biped *current = BIPED_GET(arg_159e6d);
 		bool crouched = TEST_FIELD_BIT((biped->flags_134 >> 23) & 1);
 		bool crouching = biped->control_flags & 1;
 		bool released = TEST_FIELD_BIT((move.flags >> 1) & 1);
 
-		grabbing = current->physics_mode == 6 && current->unknown3f8 && (TEST_FIELD_BIT((current->flags_348 >> 13) & 1));
+		grabbing = function_e0dc0(arg_159e6d);
 		if (biped->physics_mode != 4 && !grabbing)
 		{
 			if (!crouched ? crouching : (!crouching && released))
@@ -7522,7 +7545,7 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 
 		function_1c3770(arg_159e6d, 0);
 		biped->flags_348_bits.field_d = true;
-		biped->unknown3aa = (byte)ticks;
+		biped->unknown3aa = (char)ticks;
 		biped->flags_348_bits.field_e = true;
 	}
 	change = function_dd7d0(arg_159e6d);
@@ -7532,15 +7555,8 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 		move.velocity.k += (definition->biped.physics.height_standing - definition->biped.physics.height_crouching) * g_510c54->field_2_3 *
 			change;
 	}
-	*((byte *)&biped->flags_348 + 1) |= 8;
-	if (move.flags & 1)
-	{
-		biped->flags_348 |= 2;
-	}
-	else
-	{
-		*(byte *)&biped->flags_348 &= ~2;
-	}
+	word_flags_set(&biped->flags_348, 11, true);
+	word_flags_set(&biped->flags_348, 1, move.flags & 1);
 	if (TEST_FIELD_BIT((biped->flags_c0 >> 6) & 1))
 	{
 		s_havok_component *component = havok_component_get(biped->havok_component_index);
@@ -7548,7 +7564,7 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 		if (!(TEST_FIELD_BIT((component->unknown04 >> 11) & 1)))
 		{
 			vector3f const *push = (vector3f const *)((byte *)output + 0x138);
-			bool pushed = !biped->unknown34b && push->i * push->i + push->j * push->j + push->k * push->k > 0.0f;
+			bool pushed = !biped->unknown34b && length_sq3f(push) > 0.0f;
 			bool resting = function_ddfb0(arg_159e6d) || pushed;
 
 			BIPED_GET(arg_159e6d)->linear_velocity = move.velocity;
@@ -7560,11 +7576,8 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 		s_biped *current = BIPED_GET(arg_159e6d);
 		bool sleeping = TEST_FIELD_BIT((current->object_flags >> 8) & 1);
 		point3f position;
-		point3f *origin = (point3f *)((byte *)biped + 0x64);
 
-		position.x = move.velocity.i * g_510c54->rate + origin->x;
-		position.y = move.velocity.j * g_510c54->rate + origin->y;
-		position.z = move.velocity.k * g_510c54->rate + origin->z;
+		vector3f_add_scaled((vector3f const *)&biped->position, &move.velocity, g_510c54->rate, (vector3f *)&position);
 		if (sleeping)
 		{
 			function_b87b0(arg_159e6d);
@@ -7573,7 +7586,7 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 			(position.x >= -32768.0f && 32768.0f >= position.x && position.y >= -32768.0f && 32768.0f >= position.y &&
 			position.z >= -32768.0f && 32768.0f >= position.z))
 		{
-			*(point3f *)((byte *)current + 0x64) = position;
+			current->position = position;
 			if (BIPED_GET(arg_159e6d)->unknown0d4 != NONE)
 			{
 				function_b58c0(BIPED_GET(arg_159e6d)->unknown0d4, 2);
@@ -7591,24 +7604,22 @@ bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_outp
 		}
 		function_1c4b00(arg_159e6d, g_4687a4, NULL, 0);
 	}
-	if (biped->crouch == 0.0f && *(long *)((byte *)g_4e6948 + 8) != 2 &&
-		((biped->control_flags & 0x80) || (biped->control_flags & 0x100)))
+	bool can_lean = biped->crouch == 0.0f && *(long *)((byte *)g_4e6948 + 8) != 2;
+
+	if (can_lean && (biped->control_flags & 0x80))
 	{
-		if (biped->control_flags & 0x80)
+		biped->unknown3a4 -= g_510c54->rate * 4.0f;
+		if (biped->unknown3a4 <= -1.0f)
 		{
-			biped->unknown3a4 -= g_510c54->rate * 4.0f;
-			if (biped->unknown3a4 <= -1.0f)
-			{
-				biped->unknown3a4 = -1.0f;
-			}
+			biped->unknown3a4 = -1.0f;
 		}
-		else
+	}
+	else if (can_lean && (biped->control_flags & 0x100))
+	{
+		biped->unknown3a4 += g_510c54->rate * 4.0f;
+		if (biped->unknown3a4 >= 1.0f)
 		{
-			biped->unknown3a4 += g_510c54->rate * 4.0f;
-			if (biped->unknown3a4 >= 1.0f)
-			{
-				biped->unknown3a4 = 1.0f;
-			}
+			biped->unknown3a4 = 1.0f;
 		}
 	}
 	else if (biped->unknown3a4 > 0.0f)
