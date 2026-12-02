@@ -1125,6 +1125,11 @@ extern "C" void _ReadWriteBarrier(void);
 // loop 44 (removed before any hoist). Allocator view of the 31 form: the tail view's +0xc temporary holds EDX when the
 // data base is given its register, though it is folded later, so the base takes ESI; a forced-ranking search over 24
 // decisions finds no match.
+// Rank-specific slot-kind selection through the payload or whole slot scored 85/109.
+// Splitting on fallback availability scored 101/100, splitting off point-only actors 102/126.
+// Joining the point after rank-specific fallback stores scored 65/63. An ordinary actor
+// lookup with the payload scored 95 for rank-specific kinds and 75 for the joined point.
+// The slot still misses the entry load before the actor-index mask.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

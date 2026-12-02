@@ -2813,6 +2813,11 @@ void function_2818e0(void)
 // 494, end pointer of the flag stream 536, complete packet count and partial tail 618, component
 // loop with clamp at translation 954, rotation followed by two root-bounded passes 439, component
 // loop with full and inherited counts 954.
+// M3 lane 5 r275 (fast screen with 0x27dff0 and the five matched walk users; control 2): the two decode targets as one
+// two-element array global 333 (1681 B; 0x27dff0 352, every walk user but 0x28aaa0 regresses); quaternion_blend's
+// fraction `real const` 2; the walk's flags read as `*arg_6++ & 0xff` (diagnostic) 2; quaternion_multiply by reference
+// at all six calls 2; quaternion_blend and quaternion_multiply both by reference at all nine calls 2 (same code each).
+// All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
