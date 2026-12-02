@@ -2080,6 +2080,13 @@ static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, v
 // transform's output pointer). On the lead: the second axis through cross3f 289, through the file's cross product helper
 // 289 (aligned 274); the closing dot through dot3f 336 (1479 B); the tail forward pointer 359 (aligned 286); the
 // deviation as distance3d from the scaled original to the forward 344 (1468 B). Body unchanged.
+// M3 lane 4 r294 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325).
+// The four transforms' sum and load order is a symbol-count state, not canonical: 1 to 32 dead initialised longs
+// (diagnostic; at the top or just before the second axis they give the same states) give each transform another row
+// order per count: retail's second transform at 2, its fourth at 21 and 22, the control's state again at 24 and 32,
+// never all four at once (best 318 at 27). On the held 259 lead the best is 253 at 25 (masked aligned 199 at 24).
+// Forms: the closing dot written i, j, k or with the original first 325 (same code); the clamp as `dot < limit` 344
+// (1469 B); the limit as a literal 344 (1471 B); the half angle written at both uses 343 (1481 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

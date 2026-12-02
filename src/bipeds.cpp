@@ -3376,6 +3376,21 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // branch compare folds the size only when its left side is a value made in an earlier block (the reference temporary, in
 // EDX across the branch); a long made in the compare's own block, used once or again later, is compared against a loaded
 // size. A forced-ranking search of 20 scheduling decisions on the lead found nothing lower. Body unchanged.
+// M3 lane 12 r219 (fast with 0xe0d70, 0xe0e00, 0x1c3770, 0x1d5120, 0xe1a80 and 0xe24f0, all but 0xe24f0 MATCH; control 63).
+// Retail's selection is the header's main-rigid-body getter itself (`movsx ax, al`, `or eax, -1`, then `movsx edx, ax`
+// for the NONE test). LEAD 52 at 249 B, aligned 4 (match-only): the getter into a `long`, 0x1d5120's last two parameters
+// as (count, result) at its definition, its member declaration, the free declaration and the call (retail sets up
+// &settled before it loads the count into EAX), and lane 4 r290's pieces (the count tested in place and read again
+// through a second lookup, the rate through biped_tick_length(), the first clear as a word_flags_set pair,
+// bit_vector_set for +0x134); held as a patch. Left: the getter's size compare borrows EBP (`push ebp; mov ebp,
+// [ecx + 0x74]; ...; cmp edx, ebp; pop ebp`) where retail compares against memory; the getter's ten matched users
+// all load the size into a free register in retail, so this site's fold is its own. On the lead: the rate as
+// `g_510c54->rate` 76; the first clear as the mask 59; +0x134 as `|=` 62; the count read plainly at the call 93
+// (260 B: the count then holds EBX, the index comes on the stack, and 0xe24f0 goes 495 -> 474); `short rigid_body`
+// 36 at 245 B (the NONE test is then threaded in 16 bits, not retail's shape); `settled` declared first 52. Without
+// the reorder (getter and lane 4's pieces) 74 at 251 B, aligned 14, with the index through a named local 73, the
+// tests nested 74; a forced-ranking search of 30 decisions on that form found nothing lower. With the reorder and
+// only the getter 99, with the helpers 93. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4187,6 +4202,12 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // B), with bit 8 as `|= 0x100` too 413 (1895 B); through the flags_348_bits members the same, 319 and 413, with the
 // failed-push bit 8 through the member as well 413. The first difference stays the frame (retail's dead flag byte
 // before the 0xe16b0 call): still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 12 r219 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305): retail's only
+// access to its flag cell is that one store before the 0xe16b0 call (no read anywhere), so the cell still needs the
+// held unread parameter. On main's 0xe16b0: the switch on a `(char)` state 304 (under the bar); the 0xe16b0 result
+// named before its test 305 (same code); the held test written into the 0x138fa0 argument 398, or as its negated
+// `||` form in a named bool 395 (1894 B each); the centre scaled by `/= total` 305 (same code). Still BLOCKED-BY
+// 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -7495,6 +7516,13 @@ void __stdcall function_b8600(long object_index, long unknown);
 // eax`, 2257 B). The 0x1c4a80 call: retail's sits inside its expansion of 0xb7430 (the move with its bounds test),
 // decided there with variable flags, so it stays a call; this body's written-out move passes constant flags and the
 // link expands it. Still BLOCKED-BY 0xb7430 (disabled for its call cycle). Body unchanged.
+// M3 lane 12 r219 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302 and 0x1e67a0; control 495, aligned 207).
+// Retail reads +0x134 for the crouched test into EAX and again in each toggle arm, where ours keeps it in ESI from the
+// test to the store (so the index no longer gets ESI). Forms: crouched read after the grabbing query 541 (2208 B), or
+// tested in place in the condition 541 (same code); the toggle arms through a fresh biped lookup 645 (2296 B; aligned
+// 194, the arms then reload as retail but the lookup is repeated); the condition as `crouched ? !crouching && released :
+// crouching` 524 (as lane 16 r217); the +0x3aa store ahead of both flag bits 495 (same code, still one `or 0x60`).
+// Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

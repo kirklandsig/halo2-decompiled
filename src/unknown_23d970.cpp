@@ -1146,6 +1146,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // values numbered in the staged rows' order (j before k), where the first product numbered forward.k ahead of
 // forward.j. On the else-pointer form: `right` and both products in a block of their own 43, direction declared
 // ahead of previous_up 43 (the same code each). Body unchanged.
+// M3 lane GA r58 (24 fast trials with 0x1f0870, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400; control 45 at 1262/1261 B,
+// al=26, mk=12; 0x1f0870 198, all 5 matched peers MATCH): second cross staged a*b-b*a i,j,k 45, k,j,i 217, k,j,i via output
+// view 55 (with else forward pointer 53, al=33, mk=12; with fog_direction_from_angles 54 at 1264 B); retail-operand-side
+// k,j,i with else pointer 217 (via view 53); swapped-param (b,a) staged k,j,i with else pointer 217; flipped crosses
+// (forward x previous_up, right x forward) with staged a*b-b*a k,j,i + else pointer 57 (al=34, mk=24); first cross a*b-a*b
+// (0x1dd290 style) or mixed sides (0x2483f0 style) with function_1f087b + else pointer 43 each (al=24, mk=10; 0x1dd290 style
+// with fog_direction_from_angles 47); direction_from_angles alone 156 and crossed with staged ijk/kji/jki/retail-side/view/
+// flipped forms 156-225. Left: first cross right.i/right.j colours (xmm1/xmm2 vs retail xmm2/xmm1), second cross k,j,i
+// schedule, and else-arm forward stores through ECX. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

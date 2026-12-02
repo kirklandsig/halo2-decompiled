@@ -856,6 +856,11 @@
 // the reciprocal declared with its -1.0 start just ahead of the mode switch 676 (2626 B); the reciprocal uninitialised
 // with case 1 as a ternary 692 (2636 B). Diagnostic: the float-consistency compile option around the body 844
 // (2777 B), so retail's stored wave values do not come from it. Body unchanged.
+// M3 lane 3 r340 (fast with 0x4a1e0 and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536 at 2622 B). The wave
+// values chosen by `special ? wave : 0.0f` with the other selections (v1 to v4), so each is defined in a block of its
+// own: both waves are then stored as reals and scaled in SSE as in retail, but the rest moves: both after v4 630 (2622
+// B, frame 0x58), s0 first 630; only the mixed wave there 644 (2602 B); only the plain sine there 630 (2657 B); both
+// right after the special flag 661 (2622 B). The mixed wave keeps our x87 order in each. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1886,6 +1891,11 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // pixel through a two-use `pixel` stored to vertex 0 then the outer vertex 215 (re-measured, the colour store order only);
 // the visibility factor named before the alpha product 217; the outer vertex as `vertex + 1` 217 (same code); the tail
 // through a strip pointer formed from the cursor and the vertex count 624 (2604 B). Body unchanged.
+// M3 lane 14 r188 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217, aligned 138,
+// masked 43): the colour chain written `outer->color = vertex[0].color = ...` (retail's store order) 215 (a store
+// order, a gain of 2, not kept); the state pointer indexed by the clamped state index 301; the next state as `state + 1`
+// 569 (2572 B); both indexed by the clamped index 546 (2572 B); the state test with its operands swapped 218. Body
+// unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

@@ -2033,6 +2033,17 @@ long function_2197f0(real gain);
 // reference 179 (644 B), on the division form 182 (638 B); the helper's return written `a.value + (b.value - a.value)
 // * t` 87, with a named result 87 (same code each); the same-ambience branch ending in its own return 182 (660 B).
 // Body unchanged.
+// M3 lane 14 r187 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): arm 1 in the division form (no
+// inverse locals) 124 (678 B); that with a fade-out local for the two window tests and the product 128 (678 B: the arm's
+// instruction order is then retail's up to the time sum, the reciprocal first, the held fade-out time multiplied last and
+// the division made ahead of the compare); on it a fade-in local for the test and the three divisions 128 (same code),
+// the time sum written product first 191 (636 B), arm 1's add as `gain +=` 128 (same code), the fade read through the
+// system global again 128 (same code); on main's body arm 1's add as `gain +=` 87 (same code). A forced-ranking search
+// over 40 single decisions on the fade-out form: best 128. Reading (operand-rank view): the time sum's first operand,
+// which becomes the add's destination, is the one with the deeper add/subtract nesting, then the larger weight;
+// retail adds the product into the ambience difference, and a two-leaf difference cannot outrank the product.
+// Diagnostics, not keepable: elapsed spelled out inside the difference flips the add (164 at 690 B, elapsed is then
+// recomputed), elapsed spelled out at every use 184 (710 B, recomputed in each block). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {

@@ -1230,6 +1230,13 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // forceinline `points2d_equal` at both sites 262; forceinline compaction taking `&hull_count` 133; `while (current !=
 // NONE && current != indices[0] && ...)` 104 (same code). Diagnostics (volatile count, reverted): short/long hull +
 // single exit 219/211, long hull + span 214.
+// M3 lane 2 r182 (whole-file screens with 0x239b80/0x239d50; control 128; body unchanged). Ranking read: the count's
+// last piece spans the classifier block, the lowest scan and the pass-loop head (18) and takes EDX, so `current` copies
+// it and the head compares DX after one reload, where retail's EDX copy covers the scan only; a forced-ranking search
+// finds no single decision under 123. Forms: `indices[(short)hull_count++] = current;` 128 (same code); the compaction
+// source as `indices + j` 128 (same code); the NONE exit tested on `next` ahead of the current/heading updates 211;
+// `best_distance` declared after the index store 128 (same code); the departure as `if (!left_start) left_start =
+// points2d_differ(&points[current], &points[indices[0]]);` 132.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1940,6 +1947,13 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // (same code each); the side-presence flags declared negative first 131; a `long` loop index (as the matched 0x23a430
 // walks its points) 229; a `long point_count = count;` copy for the previous point and the loop 312 (841 B). Body
 // unchanged.
+// M3 lane 14 r188 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85): the loop index declared
+// at function scope 129 (same code); the crossing deltas as one `vector2f delta` initializer read by the denominator and
+// the outputs 129 (same code); the kept point's mask bit as `point_mask && TEST_FLAG(...)` 252 (880 B). On the 42 lead:
+// the function-scope index 42 (same code), the delta initializer 45. Rank reading on the 27 form (dx, then the fraction,
+// then dy): each +4 load in the crossing (the normal's j and the current point's y) weighs 0x8008 and the normal's i
+// 0xa008, against 0x2a0-0x2e0 for the three locals, so `dy * n.j` takes n.j as its destination under any local
+// numbering. A forced-ranking search of 16 decisions on main found nothing below 128. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
