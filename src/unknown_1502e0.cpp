@@ -1436,6 +1436,9 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // 55, salt-first 54, reconstructing the dispatch key 74, with an independent equipment lookup 92.
 // A two-word key copy for admission and lookup scored 67, for lookup and dispatch 86, for
 // reconstructed admission and dispatch 58. Full-key admission with a saved header slot scored 48.
+// A lookup supplying the owning key and returning occupancy, weapon, slot or cell scored
+// 43/43/43/53. Returning the owner with a resolved unit, weapon or cell scored 66/43/38.
+// Returning the armed unit and supplying its key scored 51. The player-base add still differs.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1909,6 +1912,12 @@ void function_150820(dword *bits, bool local_only)
 // The two named hand slots selected before the pointer-based or handle-based weapon lookup gave 96/96. The
 // current-weapon getter for primary with the two secondary lookup forms gave 104/104. Computing the hand after
 // slot or policy selection gave 80/79. An indexed secondary slot or a secondary-only unit receiver gave 104/120.
+// M3 lane 14 r180 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x152bf0 and 0x151c10; control 43). Ledger: the
+// hand's defining block counts nine referenced candidates, three of them zero-cost constants (the zero, the 0xffff
+// mask and NONE), which gives the hand +36 there; the player is live but unreferenced in that block (-9). Forms: the
+// hand declared after the unit lookup 70 (207 B); one `unit_index` local read once from the player and used at all
+// five places 108 (181 B); the hand as a `bool` 89 (197 B); `result = true` ahead of the 0xa8f80 call 71 (215 B);
+// both success arms as `return true` with `return result` at the end 112 (176 B).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

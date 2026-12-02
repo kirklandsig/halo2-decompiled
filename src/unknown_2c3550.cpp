@@ -1071,6 +1071,13 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // the radius as one conditional initialiser 708 (first difference +0x11); the maximum height set by a conditional
 // expression 675 and the cache clear as nested tests 675 (same code each); the 20.0 height set in the later actor
 // block's NONE test 750; `final_complete` read just ahead of the step loop 704. Body unchanged.
+// M3 lane 14 r181 (fast screen with 0x270930 and 0x2c4030 MATCH, 0x2c0d60 718 and 0x29cbb0 378 unchanged each run; control
+// 675, aligned 601): `bool result` re-measured 754 (EBX then takes NONE as retail, the result byte lands at +0x12 for
+// retail's +0x13, the state pointer takes ESI where retail keeps it in EDX); `last` written `final_complete && step ==
+// count - 1` 762 (2948 B); the actor pointer declared first 757 (2995 B); the search and obstacle pointers formed ahead of
+// `last` (retail forms both before it) 675 (aligned 598); `ignored` declared after the out-count test (retail stores its
+// NONE there) 675 (same code). Reading of retail's exits: the out-count and truncation exits clear `*complete` and return
+// the result byte from its home, the failure exit returns a literal false after the flag loop. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
