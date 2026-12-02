@@ -359,6 +359,14 @@ __forceinline long portal_path_gain(real distance, real range)
 // sound element range clamp at the call site + `for (long i = 0, limit = ...)` + indexed `indices[i]` + if/else gain stores
 // which align the decibel-gain and output-loop tail with retail. Walk-loop BSP base reloads and cluster EBX remain open.
 // Review (machine 3): see 0x18dc90's r45 note; the body stays as it was.
+// M3 lane 2 r175 (fast screens with 0x18dc90, 0x14b240, 0x249d60 and 0x18ae50; control 287, twin 280): `inline` on
+// 0x14b240's one definition (it hides a callee's summary from its callers) 353 (1369 B), twin 325, and its matched
+// callers 0x12e960, 0x18ab70 and 0x222150 fall to 113, 193 and 34, so retail's callers know more of 0x14b240 than that
+// leaves (restored). Diagnostic, not a form: 0x14b240's subtraction through a reference-bound local (round 110's
+// may-write state) gives this body 370 (1353 B; the walk's table reloads become retail's), the twin 369, 0x18ae80 913,
+// its three matched callers staying matched. Forms: the valid words cleared by two stores 363 (1355 B); as `= {0, 0}`
+// with no memset 363 (1355 B); the sorter declared with the other locals, no block 287 (same code); the output loop
+// reading `order[i]` at each use 338 (1378 B). Still BLOCKED-BY 0x14b240's write summary.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

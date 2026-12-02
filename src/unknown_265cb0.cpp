@@ -1316,6 +1316,11 @@ real function_30bf0(vector3f *vector);
 // r206: the maxima need 5 references (4 here), the squared distance 3 (2 here; the clip amount then joins it instead of
 // the seat count), the range 4 (5 here: a reload on the clipped path and one on the clip-failure paths ahead of the
 // join, while the no-endpoint path keeps the first load in XMM2). Body unchanged.
+// M3 lane 2 r175 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84): the facing flag as
+// `use_facing && !actor->unknown007` 86; the plain arm assigning secondary before primary 101; the outer range test
+// inverted with its out-of-range arm first 152 (1312 B); the actor lookup moved inside `if (settings)` 208 (1308 B);
+// the clip test as `!actor->unknown007 && endpoint` 88. Retail sets up 0xc8f60's arguments here as at its callers that
+// keep XMM values across it (0x274470, 0x200ee0, 0x9efa0), so nothing at the call explains the clobber. Body unchanged.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
