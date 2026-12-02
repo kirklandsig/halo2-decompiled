@@ -714,6 +714,15 @@ long g_55e6c0;
 // the finished attachment count 161, or 158 with signed pitch. Signed capacity-limited loop
 // end 161/185 with original/signed packing. Walking physical slots to the first unrequested
 // slot 145/147. Raw request with an array-capacity exit and signed pitch 102.
+// M3 lane 12 r216 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; base: the round-51 signed pitch/packed
+// form with round 185's `long levels` clamp stored after the packing, re-measured 29 at 484 B). Ranking ledger on it:
+// levels 36 (+4 in each of its three arm blocks, +24 for its store in the join block, costed with twelve candidates
+// there) against the height's top piece 24 (+12 at its store, +20 at the packing with ten candidates, -8 across the
+// four arm blocks); the whole height ranks below zero once the loop is counted and is cut, so the piece competes with
+// levels only after it. Forms on the base: the clamp as `if (count < 0) levels = 0; else levels = count > 4 ? 4 : count;`
+// 29 (same code); `bool result;` set true at the top of the work arm and in the absent-data arm 88 (483 B, the prologue
+// moves); `long levels = count > 4 ? 4 : count; if (levels < 0) levels = 0;` 32; an upper-first if / else-if / else
+// chain into levels 153 (495 B); the select as `if (!linear) packed = 0;` then the plain store 117 (480 B). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

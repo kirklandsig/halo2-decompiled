@@ -3469,6 +3469,12 @@ real function_2683f0(long actor_index, long node_index, short type)
 // On that last form everything is retail's but the players table's register (ECX for EAX, which also moves the loop-top
 // pad), the scratch rotation from the threshold's game-time load to the unit's forward copy (one step on), and the
 // positive arm's NONE-case stores (retail keeps them after the arm's closing jump). Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740 and 0x25d810, all MATCH each run; control 158,
+// aligned masked diff rows 70): the visibility held in one named bool from the reference test (`reference == NONE ||
+// ... >= 1`) 415 (2880 B, first difference +0x0); the first search's store cast `(short)p` 158 (same code); the
+// threshold computed ahead of the score 163; the far-and-slow test written as `distance <= 3.5f || approach >= 0.5f`
+// (diagnostic: it differs for NaN) 158; the decrease arm's count through a `short &` to the field 158 (same code).
+// Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

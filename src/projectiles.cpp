@@ -1377,6 +1377,10 @@ extern vector3f *g_4687ac;
 // forced-ranking search on the block form: best single decisions 168 (aligned 156); the negated radius's spill
 // slot is not a ranking. Lead: the block form plus whatever raises the XMM pressure enough to spill the negated
 // radius (retail computes each endpoint product twice, with a second copy of the radius). Body unchanged.
+// M3 lane 8 r264 (fast with 0xf8eb0 1013, 0x16a040 and 0x1c8df0 MATCH): kept, the same code (163, listing identical):
+// the first query vector and the side's delta through the existing vector3d_from_points3d in place of two hand-written
+// copies of its body. Same code as well: the side through the existing cross3f(up, &delta, &side) 163 (left out: this
+// file does not expand that helper yet), with both differences 163; the first query's result named 163.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -1385,9 +1389,7 @@ bool function_fc030(long projectile_index, point3f const *point, s_collision_res
 	point3f *origin = (point3f *)((byte *)projectile + 0x64);
 	vector3f vector;
 
-	vector.i = point->x - origin->x;
-	vector.j = point->y - origin->y;
-	vector.k = point->z - origin->z;
+	vector3d_from_points3d(origin, point, &vector);
 	if (function_1697c0(0x2480000f, origin, &vector, *(long *)((byte *)projectile + 0x140), projectile_index, collision))
 		return true;
 
@@ -1399,9 +1401,7 @@ bool function_fc030(long projectile_index, point3f const *point, s_collision_res
 		vector3f const *up = g_4687b0;
 		vector3f delta;
 
-		delta.i = point->x - origin->x;
-		delta.j = point->y - origin->y;
-		delta.k = point->z - origin->z;
+		vector3d_from_points3d(origin, point, &delta);
 		side.i = delta.k * up->j - up->k * delta.j;
 		side.j = up->k * delta.i - up->i * delta.k;
 		side.k = up->i * delta.j - delta.i * up->j;
@@ -2287,6 +2287,11 @@ real function_17c900(short function_type, real input);
 // `distance3d` `346`; + `axis_rotation.h` `343`), + lead re-read `390` (with target local `390`, with `angles` `381`,
 // `0xf8eb0` 1013). On clean `HEAD` (entry `salt`, single exit): `double cosine_pitch` + wander vector `365`; `normalize3d`
 // + both vectors `348` (`mk=143`; + lead re-read `350`; + `angles` `350`, `fr=0x34`).
+// M3 lane 8 r264 (fast with 0xf86f0 MATCH, 0xf8eb0 1013; control 348): the salt typed `word` 360 (1470 B); computed after
+// the two lookups 347 (one point, a declaration moved later); from `(dword)projectile_index >> 16` 371 (1479 B); the final
+// copy written component by component 387 (1492 B); the lead update as `lead * target_velocity.i` 348 (same code). Retail
+// reads the index again from its stack home for the wander arm's salt (`mov eax, [esp + 0x40]; sar eax, 0x10`). Body
+// unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3066,6 +3071,11 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // all three 1047 (4708 B). The first 78 instructions align; the first 0xfaa30 site (expanded in retail) moves every
 // later block by three or more, so local fixes do not count. Retail also re-reads the target index after 0xbadc0, where
 // ours keeps it in EDI. Body unchanged; BLOCKED-BY 0xfaa30.
+// M3 lane 8 r264 (fast with 0xfaa30 MATCH, 0xf87f0 348, 0xfc030 163): the contrail index declared at function scope 1013
+// (same code); the definition lookup below the collision record 1015; `remaining` read before the lookups 1012 (one
+// point); `collision_count` as `long` 1004, not kept: retail compares it as a word (`cmp word ptr [esp + 0x44], 0xa` and
+// `, 0`) and widens it only for 0xfaa60's push (`inc eax; movsx edx, ax`), so the local is retail's `short`; the arming
+// test as `!(... < 1.0f)` 1029 (4695 B). Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

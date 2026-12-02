@@ -533,6 +533,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // Diagnostics, reverted at once: one implied test in the audible condition 162, two
 // a byte match, so the site still sits two frequency halvings colder in retail's link (a calibration, as for 0x25d740;
 // the remaining body is retail's). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 16 r216 (fast with 0x11bed0, 0x16bc00, 0x219d90 and 0x125920, all MATCH; control 80). The link's inline cost
+// counts the conditional levels written around the call: on round 88's walk (161 re-measured, 0x11bed0 expanded) one
+// more level that emits no code leaves it expanded (161) and two give a byte match; written as a guarded do-while (161,
+// the guard counts as one level) one more level matches. So retail's site has two more written levels than the while
+// walk, or one more than the guarded do-while (each `&&` term counts as a level: matched 0x125920 keeps the same call
+// under an outer three-term test). Forms: the walk as a `for` 161; the audible test as a
+// one-case switch 162; an `index != NONE` test inside the loop 163 (291 B: it emits a compare); the pool pointer
+// tested after the first lookup around the while 161, around the whole walk 24 (217 B: the call stays out of line,
+// but the test emits `test ebp, ebp`), in the guarded do-while's guard (`index != NONE && data`) 5 (217 B, the same
+// emitted test; a lead, not kept: retail has no such test); the pool pointer or the sound pointer alone added to the
+// audible test 161 each. Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision: no natural second level found.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3384,6 +3395,16 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // + `start_sound` 515, + `fade_in` 576, + `active_flags` 616, without track swap 534, without split start 561); + from-zero
 // impulse 559 (fr 0x3c, mk 109); without `end_flags` + unmerged byte impulse 501 (2520 B, 767/767 insns, fr 0x40, mk 100).
 // Body unchanged at 506.
+// M3 lane 12 r217 (fast screen with the eleven callees of r162's list; control 506 at 2504 B, aligned 294). Entry: with
+// both reads of the flags parameter made memory reads (a diagnostic, reverted) the entry turns retail's: the constant
+// 1 takes EBX (`mov ebx, 1; and al, bl`) once the flags byte is no longer a register candidate (669 at 2487 B), so
+// retail reads that byte from its stack home at each test. Both flag tests through the file's bitfield view of the
+// flags word 728; the alternate bit alone through it 506 (same code). Track loop ledger: track_definition ranks 120
+// against the loop-wide track's 100, and 160 of its points come from the loop-top block, where the element address is
+// formed in place in the variable (five references at weight 2 x 8); retail forms it in a scratch register and keeps
+// track_definition in its stack home. The address formed in a named local and then copied 506, through a file-local
+// forceinline accessor 506 (the copy folds each time); `definition->tracks` read once ahead of the loop 623 (2518 B,
+// aligned 398). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

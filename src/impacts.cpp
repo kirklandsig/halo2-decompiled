@@ -937,6 +937,12 @@ struct s_227af0
 // for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
 // The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
 // 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
+// M3 lane 8 r264 (fast with 0x227810 MATCH; control 4): a new pass-through inline around the normalize call (zero to
+// three pointer locals) at the first normalize, the second or both, 24 forms, 4 each (same code: inline expansions between
+// the crosses do not move their ranks); the fallback as the empty then-arm of `!(length < 0.001f)` 4 (same code); a
+// `side` pointer local for the third cross's output 12; a `direction` pointer local for the third cross's forward 10, the
+// same declared at the top, ahead of `normal`, after it or at its use 10 each, with an `axis` local for the second cross
+// (any of those places) 20. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

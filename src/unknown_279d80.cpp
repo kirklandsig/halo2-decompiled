@@ -2369,6 +2369,13 @@ void function_27dd10(void)
 // skipped channels per pass 564, selected output record 392, selected record installed in the
 // cursor 409, bounded mapping cell 387, cell with captured bound 387, lowest unconsumed channel
 // bit 527.
+// M3 lane 5 r274 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2): the
+// allocator places a block's reloads in ascending candidate number, so the count's and the bit flags' numbers have to
+// swap. Forms: the walk's bit flags typed `byte` 286 (1729 B, every walk user lost); the flags pointer stepped in the
+// outer loop's increment 414 (1751 B); the bit-flags pointer selected ahead of the output-cursor store 2 (0x288570 3,
+// 0x289580 78); the empty-group step after the output advance 2 (0x288570 10, 0x289580 9); the walk's index and flags
+// pointer as its own locals in place of the wrapper's two shared locals 44 (0x281b60 90, all four users lost). Body
+// unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2794,6 +2801,12 @@ void function_2818e0(void)
 // by an if / else-if chain 2; in function_288573's method-2 rotation arm a two-operand in-place multiply whose asm
 // stores through its first operand (diagnostic: one inline parameter symbol fewer) 2; in node_destination_get the
 // inheritance map and its flag words through named pointers 2 / 2 (each the same code). All restored.
+// The count still reloads before the rotation flags at the encoded-node join. Consume equal-bit
+// runs 642, look ahead for the end of each run 703, four-node subgroups 601, skip empty four-node
+// subgroups 660, two-node subgroups 601, skip empty two-node subgroups 660, remaining packet count
+// 494, end pointer of the flag stream 536, complete packet count and partial tail 618, component
+// loop with clamp at translation 954, rotation followed by two root-bounded passes 439, component
+// loop with full and inherited counts 954.
 // @retail 0x281b60
 void function_281b60(void)
 {

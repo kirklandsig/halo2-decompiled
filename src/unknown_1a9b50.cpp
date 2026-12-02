@@ -1088,6 +1088,15 @@ extern point2f *g_468778;
 // fall to 152, under the slot. Forms on the 414 form: the alignment weight's dot and the direction test through dot3f
 // 414 (same code); the prop pointer's NULL at function scope 400 (1560 B); the dot named ahead of the facing pointer's
 // definition 377 (the ledger unchanged: the helper's pointer and the facing pointer are one value). Body unchanged.
+// M3 lane 12 r217 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280, aligned 101, masked 41). Ledger on main: the prop pointer ranks 18 (8 references, 17 blocks crossed unreferenced),
+// so EBX goes to the view pointer (44) and EDI to the facing value (152); retail clears EBX for the prop and keeps it
+// there. Forms: the field_12 arm reading the unit index from the actor with the local kept for the facing arm 280
+// (same code); LEAD, match-only (a declaration moved into a branch): the unit-index local declared in the facing arm
+// only, the field_12 arm reading the actor, 394 at 1567 B but aligned 63 and masked 26 (retail's field_12 arm and
+// facing call; left: the prop's home, the view in EBX and the facing pointer formed after the dot); on it the first dot
+// as `dot3f(&local_7->unknown2c, &local_0->unknown290)` 362 (1550 B, aligned 191, masked 25) and as
+// `dot3f(local_8, &local_0->unknown290)` 366 (1551 B); no unit-index local, read at both calls, 389 (1563 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1761,6 +1770,15 @@ static __forceinline long real_to_long(real value);
 // preset false and set by the entry test, then `if (result)` around the body 529 (1914 B, frame 0x54); the result
 // preset false with no else arm 495 (frame 0x54: the result keeps its byte and reload, but false is loaded into al
 // ahead of the tests and the exit is shared), declared first 495. Body unchanged.
+// M3 lane 13 r182 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382, 21 calls as retail).
+// Re-measured on today's tree: the entry rejection as an early `return false;` with the body un-nested 508 keeps 0x25d740
+// out of line (21 calls, the same call set as this body), but the result then folds to a constant (frame 0x54, no byte
+// home) and the cloned false return is still laid out last, so the exit's place does not follow the return's place in
+// the source. Retail keeps the result in its byte home (stored 1 at the body's top, read at the end) with a separate
+// `xor al, al` return after the first goto arm's jump. Forms: the rejection held in a named bool and returned early 526
+// (1911 B); the prop block's goto replaced by a flag guarding the field_2c tail 468; the result initialised true at its
+// declaration with the else arm kept 397 (first +0xd); the actor declared ahead of the entry test and assigned in the body
+// 382 (same code); the result preset false and returned early 508. Still the false exit's place.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
