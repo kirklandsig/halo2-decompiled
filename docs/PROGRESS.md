@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-01: 11050 functions match
+
+```
+matched 11050 of 11326 game functions (2359018 of 2786206 bytes, 84.67%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1670: closer scores and notes, no new match.
+
+## 2026-12-01: 11050 functions match
+
+```
+matched 11050 of 11326 game functions (2359018 of 2786206 bytes, 84.67%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1671: `0x1cd070` match.
+
 ## 2026-12-01: 11049 functions match
 
 ```

@@ -1559,7 +1559,7 @@ void function_6fa60(c_session_state_joining *self)
      network_session_set_mode(current, 18);
      state->unknown100 = g_510548 ? g_51054c : GetTickCount();
     }
-    else if (function_75890(state->unknownfc) > g_network_configuration.value1b8)
+    else if (function_75890(state->unknownfc) > g_network_configuration.value178)
      state->unknown104 = 16;
    }
    else
