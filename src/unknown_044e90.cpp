@@ -751,6 +751,13 @@ struct s_visibility_bound_record
 // aligned 159/170: the products' operand order turns, but the plane loop's inlined transform changes with the symbol
 // count). Lead: the in-place scalar centre is retail's shape for the part loop; it needs the head's entry/table
 // registers before it can show as a gain. Body unchanged.
+// M3 lane 16 r220 (fast screens with 0x458d0 and 0x45a80, both MATCH; control 430): retail loads the tag table once at
+// entry (ESI, ahead of the tag test) and reads it again in the bottom arm, where 0x458d0 and 0x45a80 load it inside the
+// tag branch; ours sinks both loads into their arms. Forms: the two arms swapped with the count test negated 463
+// (1758 B); the bottom arm's tag index read into a local first 430 (same code); the bottom arm's tag through a pointer
+// to the table element 430 (same code); the visible mask read with the tag at the top of the bottom arm, after or ahead
+// of the tag 397 / 397 (1778 B, the listed lead; the head then forms the entry in ECX as the siblings do). Body
+// unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
