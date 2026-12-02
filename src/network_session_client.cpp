@@ -1190,6 +1190,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // payload separately from its mask 24, its unused suffix 188; clearing each player at its slot 164, passing
 // that clear result 142, building and committing a local record 223. Starting the summary and player clear
 // together after the address copy 136. The separate payload clear leaves the opening branch at +0x31.
+// M3 lane 8 r260 (fast screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). The NULL-preset stored pair
+// on main's body re-measured 46 (session ESI, both callers lost); ledger there: the session 95 (the pair's arm block +16
+// at four candidates, the latch -12, the copy loop's body -10) against the player index 86 (latch +48). Forms: the player
+// loop as `long i = 0; do ... while (++i < 16);` on the pair 212 and on main 218 (both 361 B, a different body); on the
+// pair, the players pointer formed as `machines + 1` 49; the flag read into a named bool with the machines pointer from a
+// ternary and players set under the bool 157 (499 B, callers kept); the pair through a file-local inline getter taking
+// two pointer references and returning the flag, no NULL presets, 46. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

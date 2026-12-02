@@ -702,6 +702,11 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // register, and that swap moves the whole rotation block's register roles.
 // MiniMax I (11-20): no new form, no lower score (114): the first difference is still inside the shared rotation helper, whose source lives in another file, so the block copies and the side crosses are not this file's to change.
 // score 111 (was 114): frame 0x18 and sample home agree; rotation products, side-dot and exit scheduling remain.
+// M3 lane 8 r261 (control 111 with 0x1eb640 in the image): the alignment test as `!(alignment <= 0.5f)` 138; the up
+// vector through a named const pointer for the rotation call and both side dots 144; the rotated alignment named
+// before moved_away 151; the velocity rows reading the scale field at each use 194; the velocity copied from the
+// movement and scaled in place 210. The first difference is still inside the inlined rotation helper, whose file
+// was another lane's this round (BLOCKED-BY 0x1ecf50's file).
 // M3 lane 11 r123 (compile-only screen with the rotation helper pasted in, which reproduces this body's rotation; the
 // axis products' sides as a signature, retail j/k-with-j/k copy-first, ours load-first): no-code reads of the rotated
 // vector's or the axis's components before the call, all 64 subsets: the axis reads change nothing, any vector read
