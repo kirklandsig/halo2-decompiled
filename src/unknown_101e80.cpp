@@ -395,6 +395,19 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // `__forceinline` worker taking the two element pointers, three argument orders 211, 179 (708 B), 209; a long index
 // for the two element pointers 252 (743 B); a `ready` flag copied into `result` after the not-blocked test 201 (718
 // B); without the link local 31, 33, 33.
+// M3 lane GA r46 (27 untried fast trials across 2 batches with all 6 file peers MATCH throughout; control 31 at
+// 709/707 B; body unchanged): `result` alone after `duration` 211 (717 B); `blocked` then `result` after `duration`
+// 178 (708 B; `result` then `blocked` 179); `result` after scale 218 (721 B), before `!blocked` 213 (719 B);
+// `blocked` after `duration` + `result` before `!blocked` 146 (710 B); explicit `flags & 0x40` early `*out_b = true;
+// return false;` 144 (707 B; + late bools 174 at 707 B); `link` after `object` + late bools 211 (714 B; + `flags &
+// 0x40` return 212 at 700 B); `lead211` + `flags & 0x40` return 212 (700 B; without `tag` 212); `0x102540`-style
+// `object, tag, link, tag_link, result, blocked` 209 (713 B); `lead211` / `t16` / `lead211`+partner-`return result`
+// with real caller `0xfdfb0` in the reduced image 211/209/211 (caller does not shift `link_index` off DX);
+// uninitialized `result = !blocked && ...` 208 (712 B); 3-use `other_state` 213 (693 B); post-`duration` `link`
+// local with `result` before `tag_link` / after `tag_link` / after `duration` 31/31/179; partner `result = false;
+// return result;` 31; `long first/second` 95 (699 B); `link_index == 0 ? 1 : 0` 31; `1 - link_index` 206 (711 B);
+// `out_a`/`out_b` locals 159 (699 B); named `mult` 31. `sum` and `tag_link` still coalesce into one register and
+// SIB-fold in every form.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

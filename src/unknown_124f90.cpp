@@ -1992,6 +1992,19 @@ long function_2197f0(real gain);
 // time as retail does, colours still off); on it the product in retail's order 92, the time written product first
 // `... * fade_out + (ambience - elapsed)` 92, the inverse formed ahead of the window test 181 (633 B). A forced-ranking
 // search over 40 single priority and pick decisions on the fade-out local form finds nothing below 92. Body unchanged.
+// M3 lane 8 r258 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, 54 rows when the two
+// listings are aligned). Retail's first arm keeps in XMM1, in turn, the fade-out time (window test to product), the
+// ambience difference and composite time, the clamp result and the gain, with the inverse in XMM2, elapsed in XMM3 and
+// 1.0 in XMM4. Tried as one reused variable: `real time = ducking->fade_out_time;` ahead of the window test, tested,
+// then assigned the composite time, with main's clamp into `t` 149 (681 B, 73 rows); the clamp result written back
+// into `time` by an if/else 128 (678 B, 76 rows); the clamp as a ternary into `t` 128, into `time` 128; either with
+// the product spelled `(elapsed - hold) * inverse * time` 128 (same code); the fade-in test through the same variable
+// as well 128; the ternary forms with arm 1's sum written interpolation first 153 (682 B, 104 rows). Reading: the
+// 128 forms have retail's instruction order in the arm (the product multiplies by the inverse, then by the held
+// fade-out time; the division is made ahead of the compare), but each definition of the variable is its own value to
+// the allocator: the fade-out value is coloured last (XMM4, the window sum then loading the hold time first) and
+// elapsed, the inverse and 1.0 stay in XMM2, XMM1 and XMM3. Retail's XMM1 holder behaves like an expression temporary
+// that stays live from the window test into the arm, which is what moves the three named values one register up.
 // @retail 0x127010
 long function_127010(short class_index)
 {

@@ -1646,6 +1646,15 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // offset norm scored 418/646. Returning the bound on rejection scored 570 and sharing its update scored 1609. A
 // K/J planar dot for projection alone or with distance scored 593/646, and the I/J versions scored 418/646.
 // Both ties kept the 0x1c frame.
+// M3 lane GA r47 (14 untried fast trials across 2 batches with 0x22750, 0x22c30 and 0x24550 MATCH; control 418 at
+// 2094/2122 B, frame 0x1c; body unchanged): by-value point3f_diff_val for delta + offset with k,j,i dot and squared magnitude on
+// entries 892 (fr 0x28, 2404 B) / on samples 725 (fr 0x24, 2382 B) / with distance_sq3f on entries 832 (fr 0x34); for
+// delta only on samples 439 (exact 2122 B, fr 0x24: reproduces offset.i store before jb via delta's return temporary,
+// though delta copies through memory); for offset only on samples 649 (fr 0x24, 2318 B) / entries 814 (fr 0x28);
+// pointer-returning point3f_diff_ptr nested in k,j,i dot and squared-magnitude helpers on entries 635 (fr 0x20, 2051 B) / in dot3f +
+// distance_sq3f on samples 418; brace-init offset + k,j,i on samples 649 (fr 0x1c, 2039 B); brace-init delta and offset
+// + k,j,i on entries 562 (fr 0x20, 2103 B); 0x22c30-style k,j,i dot + squared magnitude on samples 646 (2039 B), k,j,i dot +
+// distance_sq3f on samples 418; k,i,j delta + dot3f + distance_sq3f on samples 596; early-return fallback on entries 886.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

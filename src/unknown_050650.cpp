@@ -1233,6 +1233,16 @@ struct s_collision_result_buffer_1697c0
 // source copied through the three-component setter 332 or a component loop 317. Aggregate lateral
 // source with value selection 338 or default replacement 278. All keep frame 0xa8 but move the
 // first difference back to +0x19. The startup zero and rotation register assignments still differ.
+// M3 lane GB r42 (21 valid fast trials, 0x297660/0x297a50/0x2980d0/0x24590 MATCH and 0x297d30 23 unless noted;
+// control 239 at 1427/1423 B, fr=0xa8, +0x31; body unchanged): sine/cosine locals inside actor_looking_rotate alone
+// 296 (fr=0xb0), + single-exit magnitude3d normalizer 300 (best_direction first 297, member pitch_axis 282 at fr=0xa8
+// al=191 mk=53), + header normalize3d 300, + early-return normalizer 295 (fr=0xb0, mk=36), + merged rotate body 293
+// (0x297d30 146); single-exit normalizer or header normalize3d alone 265; normalize_inline 306 (fr=0xb0, mk=47);
+// cross3f_staged in actor_looking_rotate_in_place 221 (fr=0xac, raises 0x297d30 to 58, NOT kept); cross3f + sc/se
+// 318 (0x297d30 58); vector3f_scale/add/add_scaled 333 (0x297d30 188); dot3f in rotate_in_place 249 (0x297d30 144);
+// j/k/i dot order, 0.f - forward->j, and clear = false all 239 (same code); staged i/j/k outputs 265 (0x297d30 153);
+// attempt < 10 && !result (no break) 336 (breaks 0x297660); if (hit) clear=false else break 342 / +sc/se 362 (breaks
+// 0x297660).
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2580,6 +2590,16 @@ struct s_actor_looking_structure_view
 // forward first 142 (928 B). Reading of retail's nine rotation products: the candidate's k leads the axis j, the axis j
 // leads the candidate's i and j, and every candidate member leads the axis i and k, so no single rank shared by the three
 // candidate members gives them.
+// Shared i-k-j dot for ranking 146, for ranking and acceptance 145. One blocked-ray query at
+// both traces 33, with the i-k-j score 146. Bounded weighted dot 146, weight from the trace
+// record 117. Index-returning eight-bearing scan 141, with the shared i-k-j product 147.
+// Shared planar dot on copied XY components for rotation 97, planar cross 141, both 169. The planar
+// ranking dot 100, with planar rotation 179. Normalizing the planar heading before the transform 122.
+// Carrying the winner's alignment 194 or its direction pointer 168. Selecting from weighted scores 251
+// or scored direction records 217. Direct XY views for rotation dot, cross, or both 23 each, with the
+// axis load still late. Direct XY ranking alone or with rotation 148 each. Checking the winning angle
+// in the index assignment 249 or carrying the verdict in the result 192. The alignment and conditional
+// index recovered the early axis.j load into XMM0 but grew to 936 and 956 bytes.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

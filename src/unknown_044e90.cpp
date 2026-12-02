@@ -11,7 +11,7 @@ struct s_visibility_bound_record
     byte transform_index;
     byte padding[3];
 };
-// score 430 (was 430): r239, r275 and lane 11 r145 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
+// score 430 (was 430): r239, r275, lane 11 r145 and r331 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
 // MiniMax E (11-20): no new form, no lower score (430): the frame 0x74a4 agrees with retail's, but the head still differs - retail forms the entry address with a lea into EBX from the scaled index and keeps the tag table in ESI from there to the bottom arm, while this build reads the tag through a displacement from the scaled index and hoists the table into ECX at the top, with the entry spilled at [esp+0x48] against retail's [esp+0x30]; making the header's geometry lookup take the caller's entry pointer leaves 0x458d0 and 0x45a80 matched but gives 449 here, so the lookup stays index-based.
 // MiniMax E (11-16): no new form tried this round, no lower score (443): the frame still agrees with retail's, and the first
 // difference is still at +0x10, where retail forms the entry address with a lea into ebx from a sign-extended index before the
@@ -724,6 +724,10 @@ struct s_visibility_bound_record
 // Count-relative and first-index-relative cursors scored 458 and 433, paired rows 426.
 // Preserving the input copy with direct output scored 456, with a separate result 438,
 // and with scalar stores from the in-place result 426. The entry and table still change registers.
+// M3 lane 3 r331 (fast; control 430): the entry pointer declared after the geometry and views 430 (same code); the
+// view ranges computed inside the views arm 451; the query workspace declared in each arm 430 (same code); the part
+// loop's contained flag declared ahead of the part bit 430 (same code); the tag table read once at entry into a local
+// used by the bottom arm 430 (same code). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

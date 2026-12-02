@@ -1222,6 +1222,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // One carried heading cosine 885, nullable heading at the setup join 933, three cone classes 920,
 // wider cone tested first 838. Optional threshold source 876, masked threshold permissions 932,
 // blocking from classification bits 891, shared obstacle append 833, per-object required sphere bits 842.
+// M3 lane GB r43 (22 fast trials with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060
+// and 0x25d810, all 7 matched peers MATCH throughout; control 718 at 3731/3731 B, +0x4a, al=165, mk=68; body unchanged):
+// `bool straight = (actor_index == NONE);` + top `straight = true;` / inner else 759 / 784 (3736 B, +0xe); sphere
+// `difference` assigned i,j,k + `!(squared <= r*r)` + `dot3f(&difference, direction)` 718 (mk=60); `dword combined_flags`
+// with `if (blocking && blocking_obstacles) ... else if (!blocking)` 720; `word` obstacle/sphere flags 863 (3713 B);
+// `scale * sphere->radius` 718; all 5 sphere loop `continue`s nested 819 (3743 B, fr=0x2cb0); `if (!enabled) continue;`
+// outside `priority == 0` 718; `inflation` before `object_index` 718; vehicle `vector3d_from_points3d` + `dot3f` both
+// orders 862 (3713 B); `if (actor && settings)` after actor block 718; two-stage `if (actor)` 929 (3752 B); nested
+// `if (actor)` in vehicle block 718; separate `if (type == ...)` arms 718; clean bundle (`!(d2 <= r*r)` gates + early
+// `enabled` + vehicle `dot3f(direction, vel)` + `moving | (sphere_flags | obstacle_flags)`) 714 (3731 B, al=159, mk=46,
+// -4 under bar), + direct `object+0x248` & x-z-y dot 856 (3713 B). Match-pursuit with `else straight = true;` on the
+// clean bundle (keeping direct type-7 flags): 380 (3731 B, +0x91, al=152, mk=40), + x-z-y vehicle dot 382 (mk=38), +
+// `(j+k)+i` sphere dot 389 (mk=36), + direct `object+0x248` 521 / 523 (3713 B, local-count phase).
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
