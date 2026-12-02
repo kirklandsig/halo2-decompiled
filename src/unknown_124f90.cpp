@@ -2005,6 +2005,14 @@ long function_2197f0(real gain);
 // the allocator: the fade-out value is coloured last (XMM4, the window sum then loading the hold time first) and
 // elapsed, the inverse and 1.0 stay in XMM2, XMM1 and XMM3. Retail's XMM1 holder behaves like an expression temporary
 // that stays live from the window test into the arm, which is what moves the three named values one register up.
+// M3 lane 2 r174 (fast screens with 0x1251e0, 0x221810 and 0x1295e0 MATCH; control 87, aligned 54). Reading: our first arm
+// gives the reciprocal XMM1 (`movaps xmm1, xmm3; divss xmm1, [eax+4]`), the register that still holds the window
+// test's fade-out load, so the product reads the field again; retail's reciprocal is in XMM2 because its time chain is
+// coloured into XMM1 first. Here the product and the composite time are one allocator value (priority 102, XMM0) and
+// the reciprocal (50) takes XMM1. Forms (the same code unless given): the time sum in two statements, the ambience
+// difference first and then `time += fade_out * ((elapsed - hold) * inverse)` 87; the same with the product in
+// retail's order 87 (aligned 52); the ambience fade read into a local declared after the reciprocal 87; the ambience
+// difference named after the reciprocal 87; each of these three with the ternary clamp 143/144/143 (681 B).
 // @retail 0x127010
 long function_127010(short class_index)
 {
