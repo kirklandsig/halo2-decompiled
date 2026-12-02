@@ -1361,6 +1361,22 @@ extern vector3f *g_4687ac;
 // original or bounded initial ray, 177/179 and 189/191. Consuming the same local for
 // the negative endpoint gives the same scores. NOT kept: frame, extent and score
 // do not agree with the retail allocation.
+// M3 lane 14 r178 (h2m fast; control 163; aligned = rows paired by a sequence diff, masked = registers and stack
+// offsets masked: 291 / 111). Reading from the frame packer: ours packs six 12-byte slots (0x48) because the first
+// query vector and `end` are function-scope address-taken locals that interfere with everything after them;
+// retail's 0x34 is a 4-byte spill of the negated radius plus four 12-byte slots (side shared with opposite_end,
+// opposite_start, start shared with the first query vector, the offset vector), the layout three inlined two-point
+// ray tests give, each with its own vector, and `end` is never stored. The definition is never an integer candidate
+// here (it lives in the collision parameter's home) and the collision pointer takes EBP at priority 32; retail
+// gives EBP to the definition and re-reads the collision pointer from its stack home. Forms (blocks are kept only
+// with a match): each query vector in a block of its own 166 (frame 0x30, retail's slot grouping; aligned 160,
+// masked 101); that with the offset vectors written from the end fields 166 (same code, `end` still stored); with
+// no `end` local (offset = side * radius + point - start) 185 (741 B); that plus the radius read from the field in
+// the test and again after the normalize 195 (735 B); the block form with only the radius re-read after the
+// normalize 186 (743 B, masked 97); that with the four endpoints through vector3f_add_scaled 175 (762 B). A
+// forced-ranking search on the block form: best single decisions 168 (aligned 156); the negated radius's spill
+// slot is not a ranking. Lead: the block form plus whatever raises the XMM pressure enough to spill the negated
+// radius (retail computes each endpoint product twice, with a second copy of the radius). Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -1865,6 +1881,15 @@ PRIVATE inline long projectile_object_root(long object_index)
 // still differ where retail expands the speed update.
 // Early owner/type/weapon-and-seat rejection in all seven subsets, plus separate weapon and seat guards, all 342.
 // NOT kept: the 1227-byte forms raise the score and keep the pool in EBP. The speed update stays out of line.
+// M3 lane 14 r178 (h2m fast with 0xfaa60 in the image: a one-address image builds every variant at 342; control
+// 280, masked aligned rows 58). Diagnostic only (the setter is contributor code, and `inline` on an existing helper
+// is match-only): `inline` on 0xfbfd0 gives 322 here but 37 masked rows (left: the entry's pool load, NONE held in a
+// register for the word stores, the speed product's and the plane dot's operand orders, the 0x190 store ahead of
+// the `and` on +0x12c, the 0x20000 set merged into the 0x10000 store), and 0xfaa60 then expands the setter too
+// (retail calls it there; 1146 -> 1171), so retail's copy needs a per-site expansion. Forms: object_flags bits 16
+// and 17 through the existing bit_vector_set 294 (1191 B); the 0x100 clear as `flags.unknown8 = false` 280; the
+// 0x16c / 0x190 accesses through the declared members 280; the velocity add through vector3f_add_scaled 280; the
+// water byte through a cluster pointer 280 (the 280s the same code). BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -2227,6 +2252,17 @@ real function_17c900(short function_type, real input);
 // written at each use): the shift at both uses with the direct-store exits 328 (1466 B, aligned 162 / 99). Left on the
 // lead: retail's early SSE zero (xmm4), to_target's j and k kept in XMM2/XMM1 from their x87 transfer through the
 // normaliser to the drift cross, the lead field's second read, and the rotation's register homes. Body unchanged.
+// M3 lane 14 r178 (h2m fast with 0xf8eb0 and 0xfaa60; control 348, aligned 263 / masked 119). On the r165 lead
+// (direct component stores at the three exits, the salt named as the wander arm's first statement: 332, masked 105;
+// match-only): the header's normalize3d 336 (1455 B, masked 99: the normalizer then has retail's shape, the early
+// zero and the magnitude stored before the test; retail also carries all three normalized components in registers
+// across the merge, ours only i and j); that with the lead field read at each use as retail 367 (the index goes back
+// to a register: the allocator ranks the target pointer above the aim pointer, 29 vs 28, the extra field read
+// costing the aim pointer one unit in a block where it is live; retail's convention needs that unit back); the +0x30
+// position read through a declared member in place of the `center` pointer 367 / 336 (same code); to_target through
+// vector3d_from_points3d on the normalize3d lead 318 at 1463 B (aligned 196, masked 124: the rows move further from
+// retail's). On main's body: vector3d_from_points3d and normalize3d together 365, vector3d_from_points3d alone 368.
+// Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2582,6 +2618,16 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // 399 (frame and registers move); on the store-order base, the scale as three compound products through a vector cast
 // with the add (child, centre) 4 (x and y both load the child: the x pair follows the scale's operand spelling, the y
 // pair does not). Body unchanged; still BLOCKED-BY 0x1ca690.
+// M3 lane 5 r269 (fast screen with 0xf8eb0 and 0x1ca690; control 29). Re-measured: 0x1ca690's 16-bit third and fourth
+// parameters 12 (0xf8eb0 1017 at 4683 B), with the three store orders and the centre scaled through vector3f_scale with
+// the add's inputs as (child, centre) 2 (the y add loads the child first). On that 2 base: the centre scaled per member
+// y, x, z 8 (the x add then loads the child too); the centre declared bare at the attached block's top and assigned 2
+// (same code); the centre reached through a `vector3f &` bound to it for the add and the scale 2, now with x and y
+// retail's and z loading the centre (every member of a reference-bound sum is loaded first, whatever the add's argument
+// order: (sum, child) 2 too); that bound sum with the scale through the centre's own cast 199, with the per-member scale
+// 201; the centre copied from the global through the bound reference 2 (z as before); the add on the casts with only
+// the scale through the bound reference 199 (y as before). Retail needs x and y in argument
+// order and z centre-first. Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -2978,6 +3024,15 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // +0xc2 field typed `short` 1017 (same code). The helper pair is held: one more function expanded in this file costs the
 // matched 0x1c4590 and 0x24cf66 in a full check, and the 0xfaa60 change that offsets that count has no gain of its own (see
 // its note). Body unchanged.
+// M3 lane 13 r179 (h2m fast; control 1013 at 4682 B): `inline` on 0xfaa30's definition 1107 (4792 B, all five sites
+// expand); 0xfaa60's collision count as `long` 1050 (4711 B: the call's `inc; movsx; push` becomes retail's, the later
+// rotation block reschedules); the speed curve's forward copy declared before the clamp (retail copies it inside the
+// clamp's first block) 1012; the clamp as `t = product; t = PIN(t, 0, 1)` (retail keeps the clamped value in the
+// product's register) 1028 (4694 B), with the forward copy first 1028; projectile_object_predicted as a bool started
+// false and set when the mode is 4 (retail's setne/test at both sites) 1014 (4696 B), with the forward copy first 1013;
+// all three 1047 (4708 B). The first 78 instructions align; the first 0xfaa30 site (expanded in retail) moves every
+// later block by three or more, so local fixes do not count. Retail also re-reads the target index after 0xbadc0, where
+// ours keeps it in EDI. Body unchanged; BLOCKED-BY 0xfaa30.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3496,6 +3551,18 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // 750 -> 744). Not kept: no gain of its own; the round used it only to offset 0xf8eb0's blend, which newly expands
 // vector3f_add_scaled here (one more function expanded in this file costs the whole-image ties 0x1c4590 and 0x24cf66),
 // and a form chosen for that count is not accepted. Body unchanged.
+// M3 lane 13 r179 (h2m fast; control 1146 at 4828 B): `inline` on 0xfaa30's definition 1159 (4852 B; all four sites
+// expand, retail calls at the 0.09 site; 0xf8eb0 1107). Retail's sound loop is 0x1895f0's body expanded (its store
+// order, the tag pushed between the NULL stores and the scale): calling 0x1895f0 there 1259 (4712 B, a call); with
+// `inline` on its definition 1120 (4832 B, its callers unchanged; its volatile tag read adds a store/reload retail
+// lacks), a lead. Collision count as `long` 1148 (0xf8eb0 1050); a pointer to the collision normal for the copy, the
+// impact dot and the angle call 1217, at every use 1215; the damage scale set in both arms 1202; `damage_scale *= ...`
+// then the clamp 1155; a named falloff fraction then the clamp of damage_scale * falloff 1167 (4808 B: retail's x87
+// store to a float slot and SSE multiply), with `*=` 1158, spelled falloff * damage_scale 1167; scale_a and scale_b
+// initialised before the direction copy 1166 (retail stores both inside the normalize block); falloff with those 1208;
+// NUMBEROF loop bounds 1146 (same count, both loops retail's unsigned `jb`); projectile_object_predicted as a bool
+// started false and set when the mode is 4, 1158 (retail's setne/sete at all three sites); all of these 1199 (closest
+// code, aligned rows 607 -> 574). Only two stretches align by position, so each closer form scores worse. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

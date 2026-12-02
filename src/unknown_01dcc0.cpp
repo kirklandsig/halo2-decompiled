@@ -698,6 +698,13 @@ long g_55e6c0;
 // from the preceding extent with original/sibling packing 180/182. Separate surface address or format pass 139/169.
 // Publish the complete parent before or after registration 177/144, the latter with sibling packing 143.
 // Registering the local parent preserves length but needs a 0x18 frame. The count and height still exchange registers.
+// M3 lane 4 r284 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29; the round-51 signed
+// pitch/packed form and round 185's named clamp stored after the packing re-measured 29 at 484 B each). On the round-51
+// form: `long offset = 0;` declared just ahead of the level loop 147 (493 B); the pitch and the packed word computed at
+// the top of the else arm 157 (495 B); both computed after the +0x8c clear, ahead of the clamp, 31 (483 B: the height
+// then takes EAX as in retail, but the packing runs ahead of the clamp's branch and the clamp takes EAX after it); the
+// pitch alone there 159 (493 B). On main: the busy test inverted with the setup in the first arm and `result = false`
+// in the else 29 (same code). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

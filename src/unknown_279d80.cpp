@@ -2336,6 +2336,25 @@ void function_27dd10(void)
 // second-frame blend's fraction argument 2; on interpolate_real's result 2 (0x281b60 39, 0x288570 3, 0x289580 78).
 // The pair is the same in all ten: the conversion is gone before the split pass. The hand-out needs two more entries
 // ahead of the count's piece for retail's order. Body unchanged.
+// M3 lane 13 r178 (one-object link-time screen over all 78 functions of the file; control 2, 0x281b60 2). The pair is
+// one scheduler tie: in pass 0's counter block the count's reload and the flags' reload have the same height and come
+// out in the order they were inserted (a forced-ranking search still gives a byte match with either one a step
+// higher or lower). Retail's siblings have both orders (0x285750 flags first, 0x2898b0 and 0x28aaa0 count first), so
+// the order is neither the register number nor the home's offset. Forms: function_288572's eight locals declared at
+// its top in 128 sampled subsets and orders, crossed with the wrapper's three declarations in all six orders, 2 in
+// every one (0x281b60 2, nothing else moves: declaration order is not an input of the tie); orientation_vector_blend's
+// fraction by value 139 (eleven samplers lost); orientation_scale_blend's fraction by value 2 (0x288570 110, three
+// more lost); interpolate_real's three parameters by const reference 2 (same code everywhere);
+// component_interpolate's translation arm through orientation_vector_blend 2 (thirteen samplers lost), its scale arm
+// through interpolate_real 2 (twelve lost); quaternion_blend's fraction by const reference with a value local for the
+// asm 4 (0x281b60 4, 0x285750 and 0x28aaa0 2). Body unchanged.
+// Packed quaternion blend with high-half sums 407, broadcast sign 408, hemisphere branch 428,
+// four-lane sums 407, packed reciprocal length 369 with either reduction. Channel advance from
+// the membership bit 452, Boolean membership 451, signed contribution 452. Flags still reload late.
+// Keeping the masked ordinal or recording a separately accepted ordinal 373/373. Membership held
+// through the lookup and channel advance 387; absent, skipped and decoded states 2 (same reloads, 0x288570 rose to 120).
+// Skipping a leading run of empty nodes with a span advance or individual output advances 490/490.
+// An output-only path for empty nodes 153; consuming the membership bit before that choice 387.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2736,6 +2755,15 @@ void function_2818e0(void)
 // combinations of eleven of them 2 each (0x27dff0 2, the four matched users 0 in every one); node_flags_test
 // returning its expression or naming its word 2 (one sampler outside the walk moves); interpolate_real's
 // difference named 2 (six samplers move); blend 2's rotation through a named pointer 318. All restored.
+// Intact packet bits by absolute or relative node 403/449. Unclipped packet end with a separate node
+// bound, shifted or intact bits 379/399. End from the remaining node span, shifted or intact bits 393/423.
+// Skipping the empty suffix at loop entry or inside the walk 351/454. Advancing the packet cursor after
+// consumption or indexing packets by node 404/410. The rotation flags and count still reload in the
+// opposite order.
+// Product sign from the blend constant 2, rotated 289, unpacked into the high lanes 263,
+// reversed component array 393. Packed product with an immediate or rotated sign 347/329,
+// direct input shuffles 341, scalar/vector composition through either shared cross 570.
+// The constant initializer preserves the original flag/count reload order.
 // @retail 0x281b60
 void function_281b60(void)
 {

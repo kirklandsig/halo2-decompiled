@@ -2557,6 +2557,12 @@ bool function_1900a5(long index);
 // way 633 (same code each); both type compares written variant-first 641; the type-5 identity read into its own key,
 // scanned by that key and then copied 654 (2878 B); the completion loop nested on the two states with the variant test
 // inside it, the player pointer kept, 671 (2894 B). Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Retail's
+// users cursor points at each user's valid flag (+0, the identity at +1, the 0x10 field at +0x10); ours points at the
+// properties (+0x14), so the first loop's addressing differs from the start. Forms: the failure flag set by
+// `if (received != 6) failed = true;` 658 (2846 B); the identity pointer of the completion loop chosen once per player
+// ahead of the record loop 641 (2878 B); the property value as `value = 0; if (type) value = ...` 642; the received
+// test as one else-if chain 633; the request's state step as an if/else 633 (the same code each). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

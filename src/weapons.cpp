@@ -5161,6 +5161,17 @@ struct s_weapon_projectile_creation
 // 1152, with the 0x138880 call 1142. A scan of both listings finds retail keeping no XMM register across any call in this
 // function, while ours carries the zero in XMM7 across 0x101fb0 and 0xb7930 into the projectile loop. Body otherwise
 // unchanged.
+// M3 lane 2 r176 (H2M_FAST, control 1121): the projectile owner filled in if/else arms with NONE in every field of the
+// else arm (retail stores the index in each arm inside the loop where ours hoists it) 1122 (5199 B); the game mode as a
+// char local 1126 (every mode compare narrows to a byte, retail's are 32-bit); the rotation helper in place with the j and
+// k cross terms named ahead of the first store and the dot summed i, k, j 1207 (5150 B, frame 0x1ea0); that with the
+// owner arms, the projectile index and count in if/else arms and the actor call written in both arms of the bit-8 test
+// 1181 (5155 B); the index/count arms with the actor call in both arms 1159 (5245 B); the actor call in both arms alone
+// 1152 (5246 B: the call is shared as in retail, but the actor block stays after the projectile-loop head). Reading:
+// call-anchored offsets on the in-place form put ours 26 bytes longer from the actor call to the projectile owner lookup
+// and retail longer after it (+25 to the creation call, then +14, +9, +9), so main's 5212 bytes come from a rotation
+// about 116 bytes larger than retail's; the rows drift +6..+12 behind retail after row 186, and 1014 of 1198 rows differ
+// even with stack offsets and registers masked. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

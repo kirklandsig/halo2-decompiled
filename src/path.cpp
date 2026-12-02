@@ -1165,6 +1165,11 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // `dist` `if`/`else` 160/287/327/110; explicit edge/offset 124, scalar offset 213, `a`/`b` by value 448/197; plain `inline`
 // edge/scan/link/init helpers 639/938/43/31; `__forceinline` edge/scan/link/walk-step/full-scan helpers 434 (0x270930
 // DIFF)/118/24/125/119; diagnostic `#pragma inline_depth(255)` tie. Body unchanged.
+// M3 lane 6 r266 (fast with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH; lane 15 r123's two-flag lead,
+// held as a patch, still 2 at 1388 B). On it: the edge index read at each use 2; the step point read at each use (no point
+// pointer) 375 (1421 B); the edge read at each use (no edge pointer) 183 (1399 B); a `long` scan index 188 (1397 B); `margin
+// * 2.0f` named ahead of the length call 2 (same code: already hoisted); the offset formed after the length test 212 (1349 B).
+// Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

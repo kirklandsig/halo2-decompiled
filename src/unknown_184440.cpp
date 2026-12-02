@@ -650,6 +650,10 @@ __forceinline bool function_184448(long arg_0)
 // face plane declared at function scope 974 (same code each: block scope does not move these homes); on this body the
 // face plane at function scope 965 (same code) and the per-face projected bounds pair declared at function scope and
 // set by four statements 969 (4595 B). Still BLOCKED-BY 0x48e70 (its file is another lane's this round).
+// M3 lane 12 r211 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965):
+// the no-record arm clearing the record pointer first 965 and the three absolute plane components taken k, j, i 965
+// (same code each); the scenario global read at each use instead of its pointer local 978; the material table global
+// read at both uses 978; the material index as a long 973. Still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

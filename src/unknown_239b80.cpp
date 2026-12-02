@@ -1878,6 +1878,27 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // as `previous_inside != inside` 43; the clamp as two separate ifs 42 (same code); the fraction's zero arm first 222
 // (893 B). The only caller is now listed as this machine's, but the count's dword load comes from its allocation (the
 // count candidate's cost), not from its declared width. Body unchanged.
+// M3 lane 2 r176 (H2M_FAST; control 129, the copy-before-count lead 42). On the lead: dx written at its two uses 185
+// (887 B, the zero in XMM2 and the entry as retail); dy at its two uses 271 (912 B); both 260; dy at its uses with the y
+// output first 261; dx at its uses with the y output first 269; dy named after the clamp with the y difference written in
+// the denominator 270 (912 B: that difference is computed again, never shared); dy named after the if/else 199 (893 B);
+// dx named after the clamp 185; the plane bound to a const reference for the denominator 42, for both sums 44; 1-8 dead
+// locals between dy and dx 42 each (diagnostic). Reading, from the product sort's ranks: a float product's higher-ranked
+// leaf becomes its destination (copied when still live). The plane's n.j load ranks 0x8008 in every form tried (1-7 dead
+// locals, extra trailing parameters as a diagnostic), named locals 0x2a0-0x3a0 and a shared difference 0x7b80, so a
+// named or shared dy always loses `dy * n.j` to n.j; retail copies dy there, so its y difference is still an expression
+// when the products are sorted. Among locals the later-declared ranks first: deltas and the fraction in the orders
+// dx/dy/fraction 45, dx/fraction/dy 27, dy/dx/fraction 42, dy/fraction/dx 185, fraction/dx/dy 189, fraction/dy/dx 189
+// (the fraction initialised to 0.f ahead of the if/else, a dead store; 888/888/888/887/887/887 B). With dx, then the
+// fraction, then dy, the x output copies the fraction and the y output multiplies dy in place as retail: 27 (888 B,
+// aligned 20). The same ranks without the dead store: the denominator held in `fraction` itself (`real fraction =
+// plane->n.i * dx + (dy = previous->y - current->y) * plane->n.j;`, then the divide) 27; dy assigned inside the sum
+// with a separate denominator 45; both deltas assigned inside it 189. On the 27 form a forced decision that ranks the
+// fraction one step down leaves 13: only the `dy * n.j` operand order (one byte) and retail's y-before-x load order.
+// Not reached: an uninitialised fraction declared between the deltas 45 (declarations alone do not rank); the fraction
+// defaulted to 0.f with no else arm 211 (891 B); the clamp inside the nonzero arm on a live 0.f default, three delta
+// orders 211/49/50; the late dy with an if/else-if clamp, two ifs, or either numerator spelling 270 each. Both 27 forms
+// are match-only (a dead initialiser; one variable for two values) and are restored. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

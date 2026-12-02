@@ -1484,6 +1484,15 @@ void function_1e3b60(long actor_index);
 // reset target, or both 82/57/53; leader or squad dispatch with the runtime-stride reset 57/57.
 // Initial runtime-stride actor with a named reset span 82; leader or squad dispatch with that span 27/27.
 // All still push the handle for 0x262ba0.
+// B541: The caller still pushes the actor for 0x262ba0, which retail passes in EAX. Swarm-specific cleanup 32,
+// individual cleanup 46, sentinels through cleared span 68, clear around sentinel fields 71, three fill ranges
+// 81, latch published actor 25, lookup from published actor 25, published actor for common phases 25, propagate
+// reset sentinel 60, paired stdcall declarations 25.
+// B545: Retaining the absolute slot for both actor lookups scored 85, retaining the byte displacement 25,
+// and carrying the admitted actor pointer 87. Classifying the terminal update as individual, populated
+// swarm or empty swarm scored 62/60 by dispatch order, selecting the individual actor pointer 57.
+// Initializing the reset region by value scored 134, from static defaults 80, from a local record 152.
+// Each form still pushes the actor for 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
