@@ -2348,6 +2348,13 @@ void function_27dd10(void)
 // component_interpolate's translation arm through orientation_vector_blend 2 (thirteen samplers lost), its scale arm
 // through interpolate_real 2 (twelve lost); quaternion_blend's fraction by const reference with a value local for the
 // asm 4 (0x281b60 4, 0x285750 and 0x28aaa0 2). Body unchanged.
+// Packed quaternion blend with high-half sums 407, broadcast sign 408, hemisphere branch 428,
+// four-lane sums 407, packed reciprocal length 369 with either reduction. Channel advance from
+// the membership bit 452, Boolean membership 451, signed contribution 452. Flags still reload late.
+// Keeping the masked ordinal or recording a separately accepted ordinal 373/373. Membership held
+// through the lookup and channel advance 387; absent, skipped and decoded states 2 (same reloads, 0x288570 rose to 120).
+// Skipping a leading run of empty nodes with a span advance or individual output advances 490/490.
+// An output-only path for empty nodes 153; consuming the membership bit before that choice 387.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2748,6 +2755,15 @@ void function_2818e0(void)
 // combinations of eleven of them 2 each (0x27dff0 2, the four matched users 0 in every one); node_flags_test
 // returning its expression or naming its word 2 (one sampler outside the walk moves); interpolate_real's
 // difference named 2 (six samplers move); blend 2's rotation through a named pointer 318. All restored.
+// Intact packet bits by absolute or relative node 403/449. Unclipped packet end with a separate node
+// bound, shifted or intact bits 379/399. End from the remaining node span, shifted or intact bits 393/423.
+// Skipping the empty suffix at loop entry or inside the walk 351/454. Advancing the packet cursor after
+// consumption or indexing packets by node 404/410. The rotation flags and count still reload in the
+// opposite order.
+// Product sign from the blend constant 2, rotated 289, unpacked into the high lanes 263,
+// reversed component array 393. Packed product with an immediate or rotated sign 347/329,
+// direct input shuffles 341, scalar/vector composition through either shared cross 570.
+// The constant initializer preserves the original flag/count reload order.
 // @retail 0x281b60
 void function_281b60(void)
 {

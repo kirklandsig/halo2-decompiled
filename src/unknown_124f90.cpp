@@ -4361,6 +4361,10 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // `default: continue;` 49; no default label with the mode's two values stated by a range assumption ahead of the
 // switch 78 (the no-default code). Reading: on the waiting-test path no call runs, so ours keeps the pool in EBP
 // there and reloads it only on the paths that clobber EBP; retail loads it at the join on every path. All restored.
+// Free, retained or occupied voice dispatch 152, with the full mode dispatch 167; separate eviction and
+// installation tests 150. Retaining the displaced handle 8, with both mode exits 78. Comparing the slot
+// then the generation 208, generation then slot 190, with both mode exits 202. Tracking availability from
+// acquisition through eviction 171. The displaced handle leaves the pool reload ahead of the slot choice.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

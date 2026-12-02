@@ -2870,6 +2870,14 @@ dword __cdecl function_131fc0(real alpha);
 // its diagonal with the planar difference 441. Clamping the short rectangle at decode
 // scored 415, using its edges for fallback and sampling 426, clamping separately for
 // drawing and sampling 537. The bottom pair still loads the coordinate first.
+// Four pixel corners before the draw for the texture, the destination or both 414/416/543. Assembling
+// screen corners or both pixel-coordinate pairs at each vertex 368/388. Pixel columns, rows or both
+// captured on their first use 436/445/463. Mapping through the full bitmap rectangle origin and spans 34.
+// Normalized columns, rows or both retained from their first vertex 439/450/476. One screen point
+// refreshed before texture or at position submission 213/175. A point constructed at each position call,
+// with scalar or point dimensions 175/116. Early screen-point capture with point dimensions, or advancing
+// only its changing edge 213/470. Width and height still trade stack slots, and both bottom products load
+// the coordinate first.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

@@ -2619,6 +2619,12 @@ struct s_actor_looking_structure_view
 // 167, integer degrees 130, scaled revolutions 167, double half-turns 160, half-angle
 // steps for a doubled ordinal 130, a double radian product 150, and float degrees 167.
 // The integer degree form loads axis.j before the copy in XMM2 and steps by 45.
+// Forming the axial or cosine-scaled contribution first, or separately scaling and adding
+// both vectors, scored 157/141/170. With a staged cross, cosine or axial first scored 150/151.
+// Preparing the whole sine contribution 159. Opposite cross accumulated by scaled or plain
+// vector addition 150/156. Publishing through the vector setter 150. Only the axial or cosine
+// term staged before per-component publication 146/147, both staged 164. The complete sums
+// recover the early axis.j load but change the trace setup and raise the other rotation score.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

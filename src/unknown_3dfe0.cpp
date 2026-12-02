@@ -424,6 +424,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // of force 218; the priority ladder as a file-local inline returning the interval (3, 6, 9, 15, 45, 60) compared once
 // with the elapsed time 303 (758 B: the shared `setg` tail becomes a compare per arm); force from a file-local inline
 // reset test on the cache 21 (same code), with update ahead of it 218. Body unchanged.
+// Separate parented and parentless lighting publication 76, with early update initialization 214.
+// Independent parent and tag flag contributions in the parent arm 77/227 on those two entries.
+// Retaining the parent tag to publication 186, evaluating both flag contributions 81. Unparented
+// publication first 74. Current query carried to both calls 221, with early update 222. The
+// direct parent publications retain the object/force spill difference or swap the timestamps.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

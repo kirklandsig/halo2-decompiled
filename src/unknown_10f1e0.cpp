@@ -3514,6 +3514,17 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // the tag output in the live request 76. After fallback: aggregate header with tag output 102, separate
 // tag output 83, entry field and tag output with priority supplied directly 78. Constructing the three-field
 // header after validation 110, complete default payload 86, aggregate header before fallback 116.
+// Separate header and optional payload clears, or an aggregate default payload 120/127. Explicit reserved
+// and permutation fields with a cleared or assigned extension 126/91. Preparing the extension before the
+// common fields 84. Keeping the admitted entry across priority rejection, across fallback as well, or with
+// a separately cleared extension 92/81/102. Carrying the admitted definition handle 88. Separately copying
+// the caller's event record, clearing the absent event, or both 95/118/162. EBX, ESI and EBP still carry
+// the entry, priority and sentinel in a different order from retail.
+// Selecting a writable request from validation 84, publishing the completed request 91, selecting it
+// after entry resolution and validation 22. One fill for adjacent absent sound and marker keys 88,
+// with an object-key fill 88. Clearing unused fixed fields and the absent event separately 120;
+// initializing its contiguous keys and flag/data tail 128. Prefix clear ending at the sound key
+// 120, with the adjacent-key fill 128. The 22 form keeps the frame and the original register roles.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
