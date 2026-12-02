@@ -1377,6 +1377,13 @@ s_3c9a0_matrix g_4c1b68;
 // the y loop counting down 105; all three loops counting down 225 (1358 B); the y loop ahead of the x loop 64; the y row
 // written y, z, x, t 140 (1395 B); the corner array declared after the camera copy 8 and the far x stored by one chained
 // assignment after the far y 8 (same code each). Body unchanged.
+// M3 lane GA r56 (12 fast trials + 1 diagnostic across 2 batches with 0x3c9a0, 0x16a90, 0x3bf00 and 0x3c3c0, all MATCH;
+// control 285 at 1324/1387 B, +0x5; body unchanged). Clean HEAD + `tanf`/`sqrtf` + 0x3c9a0 retail param order `(matrix,
+// forward, up)` 283 (-2, under bar). On GB r50's held 8 form (re-measured 8 at 1387/1387 B, +0x476): `matrix[r][c]`
+// in corner loops 303 (1456 B); single corner loop 234 (1408 B); unrolled 0,1,3,2 corner order 45 (1387 B, +0x3d1);
+// `(x+y)+(z+t)` on all three rows 211 (1330 B); `y+(z+x)+t` on all three rows 110 (1387 B); forceinline matrix-fill
+// helper 8, forceinline 3-loop corner-transform helper 8, `[3]` stored before `[2]` 8, `camera.x`/`y` in `matrix[0..1][3]`
+// 8, typed state struct 8, and diagnostic move earlier in file 8 (same code each).
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -2436,6 +2443,15 @@ void function_4d720(short, long);
 // each). Reading: the unread byte in packed's home (0 after the entry pointer is formed, 1 right after the palette
 // call inside the texture test) is a palette-set flag whose consumer retail no longer has; every callee that could
 // take it (0x4d640, 0x4d720) sits in a file another lane holds, and an unread parameter is a steering form. Body unchanged.
+// M3 lane GA r56 (18 fast trials across 2 batches with 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60/0x4d640/0x4d9c0 MATCH,
+// control 370 at 1418/1418 B; body unchanged): `else` geometry with `byte *structure` + shared `byte *section` (`+0x50`)
+// 401 (1399 B, + typed 12-byte ref 401, + bit20 + direct shader 402, + short part_index 423; without `structure` local
+// 429 / 430 with tail; `structure` without shared `section` 423 / 423 with tail); shared `mapping` pointer set in arm 2
+// and arm 3 with single `if (mapping)` palette call 384; direct `g_485a60` stores 400; `else mask = NULL` in both
+// mode-3 arms 428 (1432 B); nested `if (mode == 5)` 370 and `if (mode == 3)` 370 (same code). Duplicating `if (texture
+// != NONE) function_015c90(3, texture)` in arm 2 and arm 3 (374 on HEAD, 398 with tail; 354 with shared-section
+// geometry, 297 at 1399 B with bit20 + direct shader, same with typed ref): not kept (duplicates shared code and moves
+// length away from retail's 1418 B).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

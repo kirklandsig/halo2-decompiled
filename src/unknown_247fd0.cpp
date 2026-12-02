@@ -1266,6 +1266,11 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // 0x5c collision kept 307 (1654 B, `movss` copy as retail); on the 308 lead a 16-byte blend record in the motion arm with
 // the plain collision 304 (1645 B, first +0x0); on main all four draws through `last_sample` 392, the blend and age in a
 // 16-byte record beside the grouping record 391 (1617 B).
+// M3 lane 11 r196 (fast screen with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334): the inherited
+// velocity added as `+=` in all three rows 334; the else arm's scale written into the add-scaled call (no local) 334;
+// `last_sample` declared ahead of the record pointer 334; collision record's NONE store ahead of the probe copy 334
+// (the same code each); the placement tag read once into a named long for the test and the 0x246e60 call 344 (1646 B,
+// first difference +0x12). Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)
