@@ -1110,6 +1110,12 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // form: arg_0 entry +20, head +38 (19 candidates), call block +90, flush +16, -40 over 13 unread blocks; local_11 head
 // +114, +30, +4. Retail reads arg_0 in exactly those blocks, so retail's head block carried fewer candidates (at 12 or
 // fewer arg_0 ranks first), not one more read.
+// M3 lane 3 r335 (H2M_FAST with 0x2243c0 and 0x224d90, both MATCH; control 117). The fallback arm is the body of the
+// matched 0x224d70 (the particle model interface's shader-reference getter) and the other arm calls the same virtual slot
+// (+0x28) through 0x137bd0's object. Forms: the whole body as a file-local forceinline helper called with the five
+// parameters 117; local_1 declared ahead of local_0 117; both aggregates declared after the definition, tag, instance and
+// result locals 117 (the same code each); the material definition kept without its `+ 0x1c`, the offset added at the
+// vertex search 149; that with the in-place fallback mask 161 (first +0x0). Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
