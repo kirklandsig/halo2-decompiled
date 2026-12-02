@@ -510,6 +510,13 @@ bool g_47f05b;
 // store missing): a zero-trip loop clearing the allocation table 35; an empty-constructor buffer header constructed in place
 // at `m_buffer` or at `this + 1` 35 each (same code); a header whose constructor clears one word 43 (the store and its null
 // test stay in the code). Body unchanged.
+// M3 lane 4 r286 (fast screen with 0x146b80 and 0x22c3e0, both MATCH; control 34). g_479888 is address-taken (0x146b30 passes
+// its address), so a read of it between the two vtable stores would keep the first; every call-site spelling evaluates that read
+// ahead of the constructor, where it joins the first load. Forms: the buffer as `(byte *)g_479888 + 0x30` with the placement
+// through `block` 38 (144 B: retail's arm reload, the 1s immediates, the store dropped); `g_479888 ? new (g_479888) ... : NULL`
+// 36 (146 B by chance: a copy of the block into EDX and immediate 1s); `block ? new (g_479888) ... : NULL` 42 (150 B); the
+// global-tested form with the pool through `block` 40 (135 B); the global-tested form with the buffer from g_479888 38 (144 B).
+// Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

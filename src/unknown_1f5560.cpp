@@ -1991,6 +1991,12 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // zero assigned after the radius read 199; the side vector, the type-zero perpendicular and the type-one difference
 // each set member by member 198 / 198 / 198 and the radius `real const` 198 (the same code each). Radius still XMM4.
 // Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770, all MATCH; control 198): the trace
+// record declared at function scope 198; the fraction as if/else arms 198; the offset written `lateral * (...)` 198
+// (the same code each); the cosine clamp as a float conditional (`cosine > 1.0f ? 1.0f : cosine`) 250 (1141 B); the
+// forward minimum declared ahead of both projections 194 (1177 B, a gain of 4, under the bar). Re-measured on this
+// body: the result declared first 225, the output index read once for both transforms 257 (1180 B), the arc cosine
+// named with the sign applied by a conditional 273 (1200 B). Radius still XMM4.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

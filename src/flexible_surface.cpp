@@ -1113,6 +1113,13 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // mk 47, breaks 0x2551f0/0x1ff360/0x26d570), one_minus_cosine local 154 (880 B, all 7 peers MATCH, same with random
 // ptr), projection-first sum 125 (all peers MATCH), all three vector_{i,j,k} copies 163 (880 B, breaks 3 peers),
 // dot3f + cross3f 142 (880 B, breaks 3 peers).
+// M3 lane 16 r211 (reduced-image screen with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130, aligned 93, masked
+// 69). Forms: both table draws through the existing random_unit_vector re-measured 125 (888 B, masked 64); that with
+// the random globals named once (`random`, used by all three draws, as the matched 0x153950 code reads them) ahead of
+// the definition lookup 126 (887 B, masked 40: the rest is the 0x1c frame, the seed pointer loaded after the clock
+// and the shared rotation's spills), after it 126; the named random globals on main ahead of or after the lookup 130
+// (same code); the rotation through 0x146320's existing in-place helper shape (dot summed k, j, i, every cross term
+// named) on main 171 (864 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

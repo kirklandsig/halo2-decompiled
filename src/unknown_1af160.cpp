@@ -17,7 +17,8 @@ bool function_1f4a20(s_1f4a20_entry const *arg_2, long arg_0, s_reference arg_1,
 bool function_1af530(long arg_0, long *arg_1, long *arg_2);
 void function_265c30(long arg_0, long arg_1, bool arg_2);
 
-// score 12 (was 12): the three dword homes still rotate against retail's (ours: flag,
+// score 12 (was 12): the actor and its offset exchange stack homes, as do the node and completion byte.
+// Earlier: the three dword homes rotated against retail's (ours: flag,
 // temp, actor, result; retail: actor, temp, result, flag); this round's source
 // permuter (19 tries, 670 s) found no lower form of that order.
 // Earlier: the frame homes for the actor, the result and the completion flag
@@ -482,6 +483,18 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // inside the record's store 12 (same code each). Re-measured: the equal arm's inner test positive with the clear
 // first 29; the result flag declared after the 0x261280 call 62. Lead: retail's order needs the clear's lookup after
 // the not-equal arm in statement order with the block still laid out ahead of that arm.
+// M3 lane 2 r175 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). A copy of the
+// packer's density sort over today's slot list gives retail's layout, among the orders the packing rule allows, only
+// when the bool output's slot is made before the offset temporary's. Forms: the equal arm's else storing the false
+// result and then the field from it 12 (same code); the inner else holding only the clear, the result written once
+// after it from the flag 215 (995 B); the clear through a file-local inline helper 12, through a plain static one 12
+// (inlined, the same code: an inlined body keeps its place in the reference order), through a function defined in
+// another file of this machine and inlined at link time 12 (diagnostic, removed); the inner else holding only the
+// result store with `if (!local_5)` and the clear at the end of the equal arm 12 (same code).
+// The actor-offset and completion homes still exchange with the actor and node. Carrying the
+// failed actor to the exit scored 228, its flag address 226, the pending wait output 189, both
+// recipients 221, a clear destination with a separate return result 187. Three empty-search
+// dispositions with both publications deferred, only wait deferred, or only clear deferred scored 210 each.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

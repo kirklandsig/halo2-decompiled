@@ -579,6 +579,18 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // with record copies, eight combinations 190 each; the update's three field accesses through pointer or index, seven
 // combinations 185 to 195 (index for the first two 185, aligned 39); a channel pointer for field_470 only and no counter
 // pointer 185 (aligned 40); no pointer 305; the counter-block pointer for every channel field 473.
+// M3 lane 7 r251 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245). Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19). On the lead, the counter update:
+// `field = local_13 + field` 190 (same code); the named sum used twice re-measured 221, as a chained assignment
+// `field = next_time = field + local_13` 221 (same code); the named sum stored with the test re-reading the field 190
+// (forwarded back to the memory add/adc); a named 64-bit step alone 190 (same code); the named step with the named sum
+// re-measured 219 (the second sum then adds into the low half as retail does); that with the sum computed ahead of the
+// field_470 store 232, with the step named at the block top 228, with the test written snapshot-first 221; the sum
+// accumulated in place in a copy (`next_time += local_13` twice) 221; the counter bound by an `__int64 &` 195 (1373 B);
+// `field <= snapshot - step` re-measured 195. Reading: on the named step and sum form the allocator ranks the sum's two
+// halves at 140 against the channel base's 94 (the update block references ten candidates); a forced-ranking search's
+// best ranks the high half last: 26 (the high half then takes EDI for retail's EBP and is stored before the second add,
+// where retail copies it and stores it after the compare). Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,

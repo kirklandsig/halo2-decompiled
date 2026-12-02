@@ -801,6 +801,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // dot3f(v, n), shape_dot(*n, *v) or shape_dot(*v, *n) 271 each (1250 B, the same code); its statements written in place
 // with the projection through dot3f(&axis, &limited) 237 (1243 B, aligned 186), through shape_dot either way 234 (1243 B,
 // aligned 187). Body unchanged.
+// M3 lane 16 r213 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 209). Allocator reading:
+// up's three components are one candidate each, live from the copy to the forward crosses, and colour after every value of
+// the rotation block (priority 152 against 264-440 there); when they colour, XMM0-3 are held by values that overlap them
+// and XMM4 is not, so up takes XMM4-6 (retail XMM5-7). Forms: the rotation's cross through the existing cross3f_staged 235
+// (same code); that with the rows written i, j, k 233 (1239 B); through cross3f with rows i, j, k 233 (1239 B); the
+// staged rotation cross with the first forward pair's second cross through cross3f_staged 235 (same code); rows i, j, k
+// with that forward cross 233 (1239 B). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -1850,6 +1857,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // omitting the direct arm's one-use `length` drops `movaps xmm1, xmm0` after `0x2b400`, shifting lines 108-627 by 1.
 // On main: `slope` 485, `normal_k` 482, ground `settings` 465, `vector3d_from_points3d` 500, low-normal
 // `vector3f_add_scaled` 479, direct `facing` 494, `planar_scale`+`vector3f_scale` 198, `vector3f_scale` alone 198.
+// M3 lane GB r46 (57 untried fast trials across 5 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and
+// 0x2b400 all MATCH throughout; control 198 at 3047/3047 B; body unchanged). On the held 54/52 three-object lead
+// (planar_scale on Arm 2 delta/limited, direction before step, direct speed after rotated -> 52 at 3048 B, 54 without
+// Arm 2 speed): swapping both speed-band mul operands, swapping low-normal shape_dot/d*normal operands, cross3f at
+// Arm 1/flying/low-normal, history offset/relative before maximum, vector3d_from_points3d on history offset, and
+// input `i*i + (j*j + k*k)` or `i*i + (k*k + j*j)` all tie at 54 (same code: reassociation ignores source operand
+// order); `(j*j+i*i)+k*k` / `k*k+(i*i+j*j)` / `k*k+(j*j+i*i)` / `(i*i+j*j)+k*k` / 2-param `dot_ijk` helper 62 (60 with
+// Arm 2 speed); bare `i*i+j*j+k*k` / `dot3f` / `length_sq3f` / `magnitude3d(input)` 402 (3050 B, same j/k/i x87 sum
+// order, phase shift); `magnitude3d(&change)` 267 at exact 3047 B (natural unparenthesized k/j/i x87 sum, phase shift;
+// both `magnitude3d` 437; + history helpers 428-437); history `vector3d_from_points3d` diff/rel 247/74 (3047 B),
+// `vector3f_add` out 74 (3047 B), all 4 256 (3052 B), inline max arg 283, manual `change` 263, `(k*k+j*j)+i*i` 74,
+// double add 97, double terms 272; low-normal `vector3f_add_scaled` 410 (3040 B), 2-site plane-project helper 119
+// (3047 B), inline d1/d2 248 (d2 only 250), `dot3f` d1/d2 72 (3047 B), `side.j` first 54; speed bands `+ 1.0f` 52
+// (same code), `slope` local 350; Arm 3 `planar_scale` damping 87 (3047 B); flying/low-normal desired
+// `vector3f_add_scaled` 374/160; Arm 1 `cross3f_staged` 247 (no Arm 1 speed 277, `function_1f087b` 277); 3-use top
+// `speed` 611 (frame 0x38); +2 alias diag 46 (resolves all of d2's `normal.j`/`left.j`/`left.i` loads verbatim).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -2413,6 +2436,14 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // well or ahead of it 530 (same code), with the bit-3 helper at both settings tests 549 (2108 B; 0x1f19c0 11); the
 // volatile count declared first 412 (2089 B, aligned 212; one point, not kept). Every plain-count placement is coloured as
 // one candidate and costs the matched caller. Body unchanged.
+// M3 lane 16 r213 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). Lane 2 r145's 279 lead
+// rebuilt on today's body: 279 at 2084 B, first +0x195, aligned 102. Allocator reading on it: desired's k outranks j and
+// i (72 against 61 and 61) only through the `< 0` test and `*= 30` blocks (+4 each, and no unreferenced-live penalty
+// there), so k takes XMM1 where retail gives it to j. Forms on the lead: the k test through a named `vertical` copy 279
+// (it coalesces with k); `desired.k = desired.k * 30.0f` 279 and `30.0f * desired.k` 279 (same code); the first loop's
+// negation through vector3f_scale(normal, -1.0f, &desired) 279; that with the named copy 277. A forced-ranking search
+// (20 single decisions) finds none below 279; the nearest register picks move the contact pointer (EDX to EDI, 365).
+// Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

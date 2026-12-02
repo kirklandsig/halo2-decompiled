@@ -639,6 +639,13 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // call, and the caller's two multiplies are then separate as in retail); that inline expanded 81 (217 B: the index
 // gets a frame home); the search loop first and the found block after it under `i < count` 66 at retail's 210 B
 // (re-measure: a second bound test, the product still shared).
+// M3 lane GA r50 (13 fast trials with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67, rebuilt
+// r274 37 lead at 204 B; body unchanged). On the 37 lead: result assigned from final wcsncat return 32 (206 B: adds
+// mov esi, eax ahead of the reload, product i*0x248 still shared in EBX; match-only); chained wcsncat calls 41 (210 B:
+// three add esp, 0xc); unsigned long i, terminator pointer local, result used as buffer, do-while loop, unsigned long
+// terminator cast, and static inline terminator helper 37 each (same code); early returns from both arms 72 (203 B);
+// entry local bound inside field_4c test 50 (205 B). On plain locals: goto-plain layout with indexed terminator 82
+// (197 B, frame 0x24).
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

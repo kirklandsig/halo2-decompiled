@@ -2870,6 +2870,14 @@ dword __cdecl function_131fc0(real alpha);
 // its diagonal with the planar difference 441. Clamping the short rectangle at decode
 // scored 415, using its edges for fallback and sampling 426, clamping separately for
 // drawing and sampling 537. The bottom pair still loads the coordinate first.
+// Four pixel corners before the draw for the texture, the destination or both 414/416/543. Assembling
+// screen corners or both pixel-coordinate pairs at each vertex 368/388. Pixel columns, rows or both
+// captured on their first use 436/445/463. Mapping through the full bitmap rectangle origin and spans 34.
+// Normalized columns, rows or both retained from their first vertex 439/450/476. One screen point
+// refreshed before texture or at position submission 213/175. A point constructed at each position call,
+// with scalar or point dimensions 175/116. Early screen-point capture with point dimensions, or advancing
+// only its changing edge 213/470. Width and height still trade stack slots, and both bottom products load
+// the coordinate first.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -3275,6 +3283,11 @@ void __stdcall function_22cf0(s_light_sample_source const *source, real *red, re
 // place of its `if` block; the level record read as `layout->levels[level].offset`; each sample's determinant in its
 // own local declared where it is computed; the matrix and rotation workspaces declared once ahead of the bucket loop;
 // the admission exit split into a found exit and a full-table exit: 354 each (same code, both 0x235a0 copies expanded).
+// M3 lane 3 r334 (fast with 0x235a0/0x23600/0x23540/0x23ca0, all MATCH; control 354 at 1595 B): the level clamp as
+// one conditional initialiser 365 (1606 B); the coefficient pointer declared after the clamp as `data + levels[level].offset`
+// 360; a named last level declared after the requested level 374 (first +0x10); the level record through a pointer local
+// 354 (same code); the clamp's compare written `level_count - 1 <= level` 356. Body unchanged; both 0x235a0 copies still
+// expand here (retail calls the second), and 0x143600's parameter order is still in another lane's file this round.
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
     s_137801 const *vertices, long count, byte const *indices, long tag)
@@ -3742,6 +3755,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // M3 lane 3 r331 (fast): the first trig pair computed ahead of the half extents and bounds 180 (1999 B); both zero-scale
 // fixes moved up to right after the normalisation 155 (2033 B); the first pair through (real)cos/(real)sin with the
 // second on cosf/sinf 84, the reverse 84; each coordinate array declared just ahead of its own set 54 (same code).
+// M3 lane 3 r334 (fast with 0x144f0/0x1cc30/0x2a2f0, all MATCH; control 54): the scheduler's view of the first set
+// shows the whole difference as one cycle: ours issues coordinate 3's x87 store in the same cycle as coordinate 6's SSE
+// subtract and emits the store first; retail's order in both sets follows exactly if that store is ready one cycle later
+// (every later difference is the same lag); a forced-ranking search over single heights of the nodes around it changed
+// nothing. Forms: the u coordinate's whole value as `(real)(...)` 59; the u row's scaled product as `(real)(...)` 63; both
+// rows' whole values cast 92; both trig pairs through a file-local cosine-and-sine helper with out-parameters 137 (2009
+// B); `(real)cosf(...)`/`(real)sinf(...)` 54 (same code). Compile-only (exact for this block): casts at five places in
+// each row (24 combinations) 52-91 lines out of place against main's 52, none closer. Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

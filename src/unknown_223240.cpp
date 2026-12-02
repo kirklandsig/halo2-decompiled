@@ -558,6 +558,13 @@ void function_2232a0(void)
 // assignment between two 0x74-byte members 56; the type store through the pointer first, then the six index-form stores 67;
 // the six index-form stores ahead of the unchanged initializer call (diagnostic) 191 (632 B); the record array defined in
 // 0x223080's file 47 (same code). Still BLOCKED-BY 0x2b5d0.
+// M3 lane 4 r286 (fast screen with 0x223080, 0x2232a0 and 0x223240; control 47): 0x2b5d0's real body (round 55's recipe)
+// activated in place with the stub removed, re-measured now that 0x3c650 and 0x131030 match: 0x2b5d0 itself MATCH, this body 28,
+// but 0x223240 19 (`push ebx` at entry, where retail pushes it after the two calls), 0x12b450 120 and 0x12b690 23 (`push esi` at
+// entry); the chain's named-double functions still unmatched are 0x36b50 and 0x37260 (contributor code), 0x28580, 0x2d140, 0x3ca90
+// and 0x143600. In 0x223080: the view and copy pointers as `&arg_3->field_80` and `&arg_3->field_c` 47 (same code); the else arm's
+// two rectangle copies exchanged 47 (0x223080 and 0x2232a0 then 4). Here: the terminal record and the stub's views through one
+// `views = &g_47f0f8[1]` base 183 (583 B); the loop's records through it as well 183. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
