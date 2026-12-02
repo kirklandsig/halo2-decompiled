@@ -3405,6 +3405,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // track_definition in its stack home. The address formed in a named local and then copied 506, through a file-local
 // forceinline accessor 506 (the copy folds each time); `definition->tracks` read once ahead of the loop 623 (2518 B,
 // aligned 398). Body unchanged.
+// M3 lane GA r56 (37 fast trials across 4 batches with both callers and 19 callees, control 506 at 2504/2518 B, al 306,
+// mk 204; body unchanged): existing `bit_vector_test(&flags, 0)` alone 506, with bit 4 (`0x10`) 728 (inlining folds
+// `&flags`, so `flags` still loads into EBX as a dword; + `byte_flags_set` 728), with `alternate` inside the definition
+// guard 680 (+0x1c, 2500 B, al 343, mk 198, retail's `mov ebx, 1; and al, bl`). Track-definition ref-count forms on 506:
+// `start_sound` (3 uses) 506; `impulse_flags` + 4 unmerged impulse `if`s 616 (2489 B, mk 193; + `start_sound` 616; +
+// `(bool)` alt cast 617); + `alternate_end_sound` 649 (fr 0x38, mk 189; + `(bool)` alt cast 652 at 2518 B; +
+// `bit_vector_test` 724/725); `post_flags` (3 uses) 622 (+ `impulse_flags` 631, fr 0x38, mk 184); `fade_in_flag` bool
+// 662; hoisted `tracks` base 506 (+ `post_flags` 622); `end` arm `track_sound_idx` 686; `definition_flags` 721;
+// `fade_in` (`duration`, 2 uses) hoisted to `else` arm 620 (2518 B; + `start_sound` 506, + `alt_end` 507; + unmerged
+// impulse + `(bool)` alt cast 613). `fade_in` in `else` + `alternate_end_sound` moves `track` to EBP and spills
+// `track_definition` at retail's 0x3c frame: 629 (2486 B, al 259, mk 203; + `(bool)` alt cast 636, al 251, mk 190; +
+// guard-scoped `bit_vector_test` 682, mk 184; + `post_flags` 624/627; + `track` before `track_definition` 648; + byte
+// bit-0 init 661 loses EBP; + unmerged impulse 649-702 shrinks frame to 0x38 and loses EBP).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
