@@ -213,8 +213,7 @@ bool function_25820(s_render_view_2b790 const *source)
 	return result;
 }
 
-struct s_matrix_workspace { long size; byte data[0x27000]; };
-extern s_matrix_workspace g_487b18;
+#include "render_memory.h"
 
 #if 0 // Activation must preserve all matched callers and callees.
 struct s_223240;
@@ -362,7 +361,7 @@ real g_5093ec, g_5093f0;
 extern bool g_5093f4;
 extern real g_4b8940[9], g_4b8964[9], g_4b8988[9];
 void function_022750(real const *a, long size, real const *b, real *out, real t);
-real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result);
+real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order);
 
 /* whether the structure's lighting sample set exists and belongs to the
    current bsp */
@@ -480,11 +479,11 @@ void function_22850(void)
             rotation[7] = k_complement * axis->j - axis->i * sine;
             rotation[8] = (1.0f - square_k) * cosine + square_k;
             real result[9];
-            function_143600(rotation, 3, (real *)(sample + 0xc), result);
+            function_143600(result, rotation, (real *)(sample + 0xc), 3);
             memcpy(sample + 0xc, result, sizeof(result));
-            function_143600(rotation, 3, (real *)(sample + 0x30), result);
+            function_143600(result, rotation, (real *)(sample + 0x30), 3);
             memcpy(sample + 0x30, result, sizeof(result));
-            function_143600(rotation, 3, (real *)(sample + 0x54), result);
+            function_143600(result, rotation, (real *)(sample + 0x54), 3);
             memcpy(sample + 0x54, result, sizeof(result));
         }
         --remaining;
@@ -581,20 +580,19 @@ void function_0235a0(
 	real const *source,
 	transform4x3f *matrix)
 {
-	real *m = (real *)matrix;
-	m[1] = source[0];
-	m[4] = source[1];
-	m[7] = source[2];
-	m[10] = source[3];
-	m[2] = source[4];
-	m[5] = source[5];
-	m[8] = source[6];
-	m[11] = source[7];
-	m[3] = source[8];
-	m[6] = source[9];
-	m[9] = source[10];
-	m[12] = source[11];
-	m[0] = 1.0f;
+	matrix->forward.i = source[0];
+	matrix->left.i = source[1];
+	matrix->up.i = source[2];
+	matrix->position.x = source[3];
+	matrix->forward.j = source[4];
+	matrix->left.j = source[5];
+	matrix->up.j = source[6];
+	matrix->position.y = source[7];
+	matrix->forward.k = source[8];
+	matrix->left.k = source[9];
+	matrix->up.k = source[10];
+	matrix->position.z = source[11];
+	matrix->scale = 1.0f;
 }
 
 // @retail 0x24550
@@ -2882,6 +2880,15 @@ dword __cdecl function_131fc0(real alpha);
 // with paired bitmap dimensions. Sharing the raw texture corner, screen corner or both between
 // coincident rectangles scored 756/364/699. The texture corner with paired dimensions and device
 // methods scored 718, the screen corner with paired dimensions 362. Both dimension homes still differ.
+// M3 lane 12 r214 (fast screen; control 14, the point2f size form rebuilt 4). Operand-rank reading on the 4 form: each
+// v product sorts a source load against the named inverse height (rank 0x12940); the source[2] and source[3] loads
+// both sit at level 2 (0x14008), so all four load the coordinate first, where retail needs source[3] below the
+// reciprocal and source[2] above it. Diagnostics (values changed, ranks only): source[2] read at the first vertex
+// alone moves source[1] from level 4 to 6 and source[3] from 2 to 4; source[1] or source[3] read at one vertex alone,
+// or destination[2] at one vertex alone, moves nothing else, so the bottom level follows the shared top address.
+// Forms on the 4 form: source[3] as `(&source[2])[1]` 4; the rows read through a real_bounds view 4; the second or
+// the third vertex's u named ahead of its call 4 / 4 (same code); every v by division 77 (1725 B: source[2] then at
+// level 0 and source[3] at 2, both reciprocals above every load). Body unchanged.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -3030,268 +3037,18 @@ bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, d
     real red, real green, real blue, real *red_result, real *green_result, real *blue_result);
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green,
     real *blue, byte order, vector3f *direction, point3f const *position);
-// MiniMax E (11-17): no new form, no lower score (330): the first difference is still at +0x52, where retail takes a level's -1 with a lea and this build decrements the register, and the body is still 1591 bytes against retail's 1543.
-// MiniMax C (11-11): no new form, no lower score (364); retail keeps the second copy of 0x235a0 out of line because of its call-site frequency (the call appears 17 times in retail), and the sample block's second test and the allocator still differ; the forms tried here score 401 and above.
-// MiniMax I (11-10): 364 (was 401): the sample flag is written the way retail writes it (0 at 0x23716 before the
-// admission chain, 1 at 0x23745 after it, read at 0x238ad and 0x23b62), the level clamp is `>=` (retail's cmovge),
-// the coefficient pointer starts at layout->data and reaches the level entry through pointer arithmetic (retail
-// loads the entry address and then the entry), and the sample count is a long. 0x73360 still matches.
-// MiniMax S (11-11): score 371 (was 401): the sample flag is stored false before the admission chain and
-// set true after it, as retail does at 0x23716; 0x22850 keeps 223.
-// MiniMax E (11-11): no new form, no lower score (364); the entry block matches retail's, but our body is 54 bytes
-// longer than retail's (1597 against 1543), which moves every later jump target, and the extra code is not located.
-// MiniMax H (11-12): no new form, no lower score (364): the body is still 54 bytes longer than retail's, so the shared exit lands at +0x621 where retail's is at +0x5eb, and the inlined matrix copy still loads its values into registers before storing them where retail stores each value as it loads it.
-// MiniMax D (11-14, run 90): no new form, no lower score (330): retail inlines the second 0x235a0 copy and calls
-// the first one out of line, while this build inlines both, so the two cancel in length but shift everything between
-// them; the byte count is still rounded up to a multiple of four before it is tested for zero, and the masked handle
-// is still compared with minus one where retail does that before the size is stored; re-measured at 330 (1591 bytes
-// in the reduced image, against retail's 1543). BLOCKED-BY 0x235a0.
-// MiniMax R (11-15): no new form, no lower score (330): the first difference is still at +0x52, where this build's early exit jumps to a block that sits further from the function's start than retail's, so the body after that pairs against the wrong instruction; retail inlines the first 0x235a0 copy and calls the second one, while this build inlines both, and retail's dword rounding of the byte count (sub size, remainder; add size, 4) written out after the zero test measures 392 (1624 bytes), since the body is already misaligned there.
-// score 354 (was 354): Retail calls the second matrix copy out of line. The build inlines both.
-// Earlier full-build scores included 330, 364, 401 and 481. The block walk found:
-// MiniMax H (11-20): no new form, no lower score (354): the body is still 52 bytes longer than retail's
-// (1595 against 1543), so this build's early exit jumps to a block further from the function's start than
-// retail's and the body after it pairs against the wrong instruction; the extra code is the second 0x235a0
-// copy inlined where retail calls it: BLOCKED-BY 0x235a0.
-// Earlier at 354 (was 354; earlier 330, 364, was 401, was 481, full build): walked against retail block by block (b2H, 11-06). Fixed, all with retail evidence:
-// the result is a bool slot (0x13);
-// `order` is a full dword argument (retail pushes it movsx'd at 0x4b9e5 and reads it whole at 0x237ae; short here
-// made 0x4b5d0 175, long makes it 93); the structure global is read
-// at the use (0x23941, 0x23b75) before the position lookup; the coefficient address is formed once before the cache
-// fill (0x237c4). Unchanged and equal to retail: both determinant trees, every callee argument and the loop shapes.
-// Still differs: retail inlines the first 0x235a0 copy (0x238a4-0x23935) but calls 0x235a0 for the second (0x23acc,
-// its only retail call), ours inlines both; ours keeps a short-compare of the sample count (jbe) against retail's
-// dword spill and jle (a long count scored 515 on the old body); esi/edi swap in the prologue. Tried: entry pointer
-// local 494; `level < limit ? level : limit` 449 (no change); return false in the failure arm 534; long result 530;
-// use_samples stored false and then set by the test (retail stores false at 0x23716) 463, not kept (a value set
-// before a test and then overridden).
-// Not kept: retail inlines render_memory_allocate and table_entry_data here (dword rounding at 0x237fd-0x23810, the
-// NONE test at 0x23830, the sign test at 0x23843); calling them (render_memory.h) scores 467 but loses the matched
-// 0xc2d00 in the full build, so the allocation stays written out. The byte count is count << 2, so the rounding never applies.
-// Earlier score 506 (was 530): frame 0x21c versus 0x200; order, coefficient and separate sample homes differ.
-// Earlier: Frame 0x20c versus 0x200; order, coefficient homes and sample paths remain.
-// Earlier 354 (was 354), the second block of this note, merged into it in m3 lane 15 r153:
-// MiniMax A (11-20): no new form, no lower score (354): the frame is 0x208 against retail's 0x200
-// MiniMax E (11-16): no new form, no lower score (330): this build still inlines both copies of 0x235a0 where retail inlines the first and calls the second, so the body after that point pairs against the wrong instruction; the callee at 0x235a0 is outside this lane's files.
-// MiniMax B (11-13): no new form, no lower score (364): the first difference is at +0x52, where this build's early exit jumps to a block that sits further from the function's start than retail's, so the body after that pairs against the wrong instruction; the three rotation calls also pass the rotation on the stack instead of in EAX, because that callee lives in another file.
-// Earlier score 530 (was 530): Frame 0x20c versus 0x200; order, coefficient homes and sample paths remain.
-// Round 73 (plain checks with 0x73360): the held round 90 body 401 and 0x73360 MATCH -> 33 again;
-// that body with the existing render-memory allocator, merged bool result, default light in the
-// else arm and globals read at each use but the original sample loop 511, 0x73360 again 33; the
-// same without the allocator helper 558 (fast); merged bool result alone 536 (fast, still ret 0x18).
-// In the broken builds LTCG has 0x193300's register summary when it compiles 0x73360 (it evaluates
-// the maximum-players call first and keeps it in EDX); 0x193300 as an inline definition with a
-// noinline declaration keeps 0x73360 at 33 and costs 0x705f0 and 0x1931d0. BLOCKED-BY 0x73360.
-// Held (batch 132): Claude lane 4 round 90's two explicit sample blocks with a determinant helper reached 401
-// (frame 0x200, all-stack arguments), but in the batch build that code cost c_helper_b::v7 (0x73360) its match
-// (code linked ahead of src/unknown_058dd0.cpp); with only this file restored the batch keeps 0x73360. Retry it
-// only with a full check that keeps 0x73360 matched.
-// Nine-real rotation outputs 553 (frame 0x1bc); cache-count snapshot 544; defaults after empty exit 544;
-// unsigned handle 544; native bucket fields 544.
-// Frame 0x20c versus 0x200; stack order, coefficient homes and shared sample paths remain.
-// Earlier 544 (was 554): Frame 0x214 versus 0x200; stack order, coefficient homes and shared sample paths remain.
-// Full-width order 578; byte sample 575; bucket cursor 580; bucket rotation scope 575;
-// found-index search 572; long found-index 603.
-// Native cache cursor 590; bounded sample while 575; bounded bucket while 575;
-// per-bucket transformed buffers 575; inclusive level cap 575.
-// Long result 570 kept; outer rotated buffers 575; accumulated search 573; word sample count 576;
-// depth one 575; long result/search 575; short result 570; byte result 596.
-// Indexed matrix copies 758; structure reload 588; long eligibility 572; layout-order sample 589; long cache-hit result 570 (fast).
-// Cache index 575; in-place inverse 584; capped short sample count 561 kept (plain); delayed default coefficients 576; failure-first result 589 (fast).
-// Shared cache helper 718; explicit eligibility 560; entry matrix 561; short bounded sample loop 606; post-metadata defaults 554 (plain).
-// Native sample arrays 554; byte output cursor 554; exact determinant tree 554; unsigned byte size 554; signed-byte success 563 (fast).
-// Next matrix at loop tail 586; sample input cursor 552; short count override 554; entry direction workspace 554; positive allocation scope 544 kept (plain); scope plus sample cursor 542, extra two rejected.
-// Round 151: Live structure 561; live cache entry 530 kept; both live 544; six determinant terms 544; terms with structure/cache/both 561/530/544; direct bucket input 544.
-// Short/word eligibility 537/537; short/word cache hit 534/534; sampled-transform,
-// inverse-rotation and both workspace names 530/530/530; inverse declared at sample
-// entry 530; Boolean success with live cache observations 535.
-// Round 129, live-cache graph: full-width order with long/bool/short/byte result
-// and short sample ordinal 542/535/542/573; with long sample ordinal
-// 570/559/570/573. Original order declarations, result and sample types restored.
-// Round 131: shared cross/dot determinant in all three cyclic orientations,
-// either dot receiver order, 543 each (exact-match-only); signed-byte capped
-// sample count 529 (one-point gain rejected); byte capped count 564.
-// Negative allocation failure bool/byte/short/long in the original rejection arm
-// 531/531/529/528; reused actual capacity predicate 539/539/537/537.
-// Best reduction two is below the gate; original result and all helpers restored.
-// Coefficient address at the consumer 506; direct bucket/sample/both 530/530/530;
-// consumer address with bucket/sample/both 506/506/506. Address begun at accepted
-// allocation with both direct receivers 527 (three-point gain rejected). Only the
-// consumer address retained; 1404/1543 bytes, frame 0x21c.
-// Round 190: Existing copy/inverse/coefficient inline declarations singly, in three pairs and
-// together 530 each; all three separate noinline declarations 850. Original helper declarations and
-// body restored; frame 0x20c/0x200 and separate-sample boundaries remain.
-// Direct cache-hit completion and found-byte break, each with long/bool success and original/positive
-// eligibility results, 554/549/554/549 each. Original exhaustive scan and body restored.
-// Round 102 (m3 lane 9, fast unless marked): the allocation through render_memory.h's render_memory_allocate with the
-// sign-tested handle pointer 478 (1660 bytes, both 0x235a0 copies still inlined); the per-bucket sample count as long
-// (retail's movzx, spill and signed jle) 400; the level clamp as `>=` (retail's cmovge) 401; the coefficient pointer
-// started from layout->data before the level arithmetic (retail loads +0x20 first) 395; that with the limit named
-// 399; data-first + long count + `>=` 394 (plain 394, seven points). Diagnostic only, not kept: inline_depth(0)
-// around the second 0x235a0 call 399 at 1486 bytes, and with the allocator helper 295 at 1547/1543: retail's shape is
-// the allocator inlined and the second 0x235a0 copy called; no source form found that keeps that call out of line.
-// Retail stores the sample flag false (0x23716) before the admission chain and true after it, as 0x22850's test is
-// shaped: the admission through the shared structure_has_matching_samples written with a result variable (false,
-// set true by the test) 371 plain, but the direct `return` form gives 401, so that gain is a flag form (match-only);
-// the direct form is kept (same 401, 0x22850 gains). On it: the inlined allocator as well 478 (1660 bytes, the second
-// 0x235a0 copy still inlined); the data handle stored after the output pointer 401; the sample count declared before
-// the bucket loop 401; the sample block under `if (available_samples)` instead of `continue` 401.
-// Round 104 (m3 lane 9, fast): retail keeps the second 0x235a0 copy out of line because of its call-site frequency,
-// not an inline budget: the first copy repeated 6 or 24 times and five more sample blocks all stay inlined (401; 51
-// calls), while one more test on the second site (`available_samples > 1 && layout->order > 0`, diagnostic only)
-// calls it (384 at 1499 bytes, 17 calls as retail). Forms that leave it inlined: the second test as `== 2` 401; the
-// allocation through render_memory.h with the sign-tested output pointer and the handle stored after it 478 (1660
-// bytes, aligned 421 -> 223); that with the bucket body under `if (available_samples)` 478, as a while loop 478,
-// with a long sample count 462 (aligned 220); the early exits as nested positive tests with one return 478; both
-// determinants through one new inline helper 401 (same code), with the allocator too 478; the second test as
-// `available_samples >= 2` 401 (same code). Lead: the test retail has on the second sample's path that the optimizer
-// later removes.
-// MiniMax B (11-11), NOT kept (coordinator): 364 -> 284 needs a new goto after the masked-handle compare with minus one
-// (a new goto is match-only; the rounding alone gives 405, fast). The lead as written: the byte count is rounded up to a multiple of four before it is
-// tested for zero, the masked handle is compared with minus one the way retail does before the size is stored,
-// and the output pointer is taken from the handle masked a second time, which is where retail's second mask
-// comes from; what still differs is that our rounding computes four minus the remainder where retail subtracts
-// the remainder and then adds four, our first matrix copy loads its four values into registers before it stores
-// them where retail stores each value as it loads it, and the three rotation calls still pass the rotation on
-// the stack instead of in eax because that callee lives in another file.
-// MiniMax A (11-12): no new form, no lower score (364); the first difference is at +0x52, where this build's early
-// exit jumps to a block that sits 0x36 bytes further from the function's start than retail's, and the body after that
-// pairs against the wrong instruction all the way down; the frame agrees (0x200) and the two length checks on the
-// count are the same, so what is left is the layout of the blocks and the order of the reads.
-// MiniMax H (11-13): no new form, no lower score (364); the first difference is at +0x52, where this build's early exit jumps to a block that sits further from the function's start than retail's, so the body after that pairs against the wrong instruction; the three rotation calls also pass the rotation on the stack instead of in EAX, because that callee lives in another file.
-// M3 lane 5 r182 (fast with the file's functions, 0x73360 and 0xc2d00; 330 at 1591 B, 383 instructions as retail): the
-// allocation through render_memory.h's render_memory_allocate (the file's own aggregate declaration replaced by the header)
-// with the handle tested against NONE and the output pointer sign-tested, the handle stored after it 423 (1650 B; listed
-// form re-measured, 478 then): retail inlines that allocation and calls the second 0x235a0 copy, ours inlines both copies
-// and has no rounding/NONE/sign code, so the two cancel in length but shift everything between them. The bucket scan as a
-// while loop with the body under `if (available_samples)` 330 (same code); the second sample's source advanced in place
-// (`source += 12;`) 370; the level limit named 349 (re-measure; ESI/EDI swap at the entry); the coefficient pointer
-// formed after the clamp in one expression 336 (the pre-11-10 order).
-// MiniMax C (11-15): no new form, no lower score (330): retail forms the level's table entry with a lea pair and
-// loads the offset through that address (lea eax, [eax + edx*4] and then a load through eax), where this build
-// loads the entry into edx and adds it (mov edx, [eax + edx*4] and lea eax, [ecx + edx*4]); retail also takes the
-// level's -1 with a lea (lea edx, [eax - 1]) where this build decrements the register.
-// MiniMax S (11-15): no new form, no lower score (330): the first difference is still at +0x52, where this build
-// inlines both copies of 0x235a0 while retail inlines the first one and calls the second, so the body after that
-// point pairs against the wrong instruction; the callee at 0x235a0 is outside this lane's files.
-// MiniMax C (11-16): no new form tried this round, no lower score (330): the body is still 1591 bytes against retail's 1543, so a block is
-// MiniMax C (11-16): still longer here; the earlier rounds' forms are recorded above and none of this file's own moves them.
-// MiniMax D (11-17): no new form, no lower score (330): the full image counts the same as the reduced one, and both
-// copies of 0x235a0 are still inlined here (the body is 1591 bytes against retail's 1543) where retail inlines the first
-// and calls the second, so the shared exit sits 48 bytes further out and the first difference is the jump to it at
-// +0x52; the forms measured this round (the level's limit through a named local before the level 349, the same local
-// after it 350, the matrix through a pointer local 369) all score worse, and a permuter run (27 tries) finds its only
-// lower form (four instructions under the baseline) by making a local volatile and reordering the sum terms, which is
-// not kept.
-// MiniMax R (11-17): no new form, no lower score (330): the body is still 1591 bytes against retail's 1543, and both copies of 0x235a0 are still inlined here where retail inlines the first and calls the second; the earlier rounds' forms are recorded above and none of this file's own moves them.
-// MiniMax S (11-17): no new form, no lower score (330): the body is still 1591 bytes against retail's 1543, and both copies of 0x235a0 are still inlined here where retail inlines the first and calls the second; the earlier rounds' forms are recorded above and none of this file's own moves them.
-// M3 lane 14 r116: 330 -> 354 with no change here: 0x22cf0 now takes the position pointer in EDX as retail's does, so
-// both calls gain retail's `mov edx, eax` (the only change in this function's code) and the body is 4 bytes longer.
-// M3 lane 7 r191 (fast with 0x235a0/0x23600/0x23540/0x23ca0/0x22850/0x3e380/0x4b5d0; control 354): this build already
-// ends in `ret 0x1c` with retail's prologue (all seven parameters on the stack). Each 0x235a0 site sits under the same
-// number of enclosing tests and early exits in both builds, so the second copy staying inlined here looks like the
-// inliner's calibration (ours one level deeper, as for 0x25d740 and 0x5b080), not a source form. The allocation through
-// render_memory.h's render_memory_allocate with a NONE early exit, the sign-tested output pointer and the handle stored
-// after it 436 (1658 B: the allocation block is then retail's instruction for instruction, but the length gap grows by
-// 63 bytes); the level entry through a pointer local 354 (same code: the load still folds); the sample source computed
-// ahead of the `continue` test 369 (1603 B); `long last_level = layout->level_count - 1` used for the clamp 373 (ESI/EDI
-// swap at the entry); that with the coefficient base read after the clamp 374.
-// Earlier at 354: the render-memory allocation now rounds the byte count up to a dword boundary, keeps the
-// handle's NONE test and takes the output pointer through the masked handle, as retail does; the loop's pair
-// pointer, the level's table entry and the second 0x235a0 copy still differ.
-// MiniMax H (11-19): no new form below the committed score (249): the level's table entry was tried as a byte pointer
-// with the record's own twelve byte stride (296, the entry still loads folded), as a byte pointer with a four byte
-// stride (224 but the record's stride is wrong), as a named offset local (325) and with the level's limit as a named
-// local (253); the limit still comes down with a decrement where retail takes it with a lea, so the level's table
-// entry and the second 0x235a0 copy still differ.
-// NOT kept (coordinator screen, MiniMax H 11-19): a goto the function on main does not have (kept only with a byte match): `goto done;`; the body is main's again.
-// Round 133 (m3 lane 10, fast, 0x22850 209 and 0x4b5d0 344 unchanged): the coefficient pointer after the clamp in one
-// expression 360; the sample flag initialised from the call 384; a cache-entry pointer for the key, order, count call
-// and handle 379. Inliner lead (steering, match-only, not kept): a redundant `if (0 < count)` around the bucket loop
-// halves both 0x235a0 sites' call frequency and the second copy is then called as in retail (364 at 1484 B). With the
-// allocation through render_memory_allocate and table_entry_data (both copies inlined: 423 at 1654 B) the guard gives
-// 236 at 1543 B (allocation block retail's); + the sample source computed before the `continue` test 177 (1544 B, loop
-// head and the first use_samples block retail's); the guard on the initialised index (`long bucket = 0; if (bucket <
-// count) for (; ...)`) also gives retail's loop entry (177); + both determinants through one inline helper 168.
-// On the allocator form these natural forms left both copies inlined: the admission exits as two gotos 423, the body
-// under `if (!found && g_5093e8 < 24)` 388, the bucket body under `if (available_samples > 0)` or as a while loop
-// 423/423, a `handle == NONE` early exit 439. Left on the 168 form: the six 0x143600 calls set up ESI, ECX, EAX where
-// retail sets ECX, EAX, ESI (0x22850's calls too: BLOCKED-BY 0x143600's parameter order, in another lane's file this
-// round); the prologue's ESI/EDI roles (retail: count and entry offset in EDI, object index, order and stride in ESI);
-// the level clamp (retail `lea edx, [eax - 1]` and the entry address formed then loaded; a named last level 303); the
-// first matrix copy's schedule; the determinants' factor orders (dead-local scans K = 1..16 flat; compile-only, each
-// term spelled in reverse gives retail's order for the first two terms only).
-// M3 lane 6 r212 (fast with 0x22850 as control 209; 354 at 1595 B): the level's table record copied into a local for
-// retail's lea/load pair 386 (1608 B); the allocation through render_memory.h's render_memory_allocate and table_entry_data
-// re-measured 423 (1654 B), with the record copy 467 (1670 B); the bucket pair as a `short const *` cursor advanced with the
-// loop 369, indexed per bucket with `real` source arithmetic 354 (same code); the allocator form with the cursor 423.
-// Retail's six 0x143600 calls set up ECX, EAX, ESI (ours ESI, ECX, EAX), the order 0x143600's own parameter list gives
-// under LTCG; its file was on another lane's list this round: BLOCKED-BY 0x143600.
-// Sample-local matrix 430, inverse 377, rotated channels 365, matrix and inverse 430,
-// or complete workspace 430. Second sample as fallthrough 354. Indexed short pairs 418,
-// short-pair cursor 365, cursor with node read after the sample guard 369.
-// NOT kept: the separate workspaces move the frame away from retail and both matrix copies
-// still inline. The unguarded cursor also reads the node index for an empty bucket.
-// Both matrix copies still expand in the opening body. Rotation result first 357;
-// capacity failure before the buckets 358; bucket end cursor 434, or positive-count
-// extent 355; word availability 355; both matrices indexed 354. Structure sample
-// source after the first position lookup 358 or second 343. NOT kept: the latter
-// moves a single-use field read across a call and grows the body by one byte.
-// Second source bound inside the optional sample 354.
-// Capacity as the success value 376; signed request size 354; rounded allocator with success from the handle 436;
-// existing bucket count field 354, with the signed node read before the empty-bucket test 354;
-// separate level count and requested level 354; exclusive level bound 372; coefficient address after acceptance 393.
-// NOT kept: both matrix copies still expand and none reaches the starting score at a shorter length.
-// M3 lane 8 r215 (h2m fast with 0x235a0/0x23600/0x22850/0x23ca0/0x23540; control 354 at 1595 B; this build already ends
-// in `ret 0x1c`): the allocation exit as `if (next > 0x27000) { result = false; goto done; }` 358; the allocation under
-// `if (bytes)` 354 (same code); round 133's allocator form re-measured 423 (1654 B), with the exits as `return result;`
-// and `return false;` 482; the exits as returns on this body 418 (1590 B; the result byte drops out, so every home moves).
-// 0x235a0 spelled through the typed members 354, with three named row pointers 354, with an unused local 354, with a named
-// 1.0 354 (0x235a0 MATCH each; same code here). Calibration diagnostics, restored at once: one to six extra dead stores in
-// 0x235a0 364 (1484 B: the second site becomes a call, as with round 133's guard; 0x235a0 96 B, 41), a null test in it 604
-// (both sites calls); `__assume(available_samples > 1)` before the second copy 300 (1553 B, frame 0x204, both copies still
-// expanded), `__assume` on the sample count or the bucket count 354. Reading: 0x235a0's inline cost follows its final code
-// (a dead local, a named constant or row pointers change nothing), and one extra store tips the second site, so retail's
-// extra weight is on the call-site side (one more split on the path); no natural split found yet.
-// M3 lane 5 r228 (h2m fast with 0x235a0/0x23600/0x23540/0x23ca0/0x22850/0x143600; control 354 at 1595 B): round 133's lead
-// (allocation through render_memory_allocate and table_entry_data, the redundant count guard on the initialised index, the
-// sample source before the `continue` test, both determinants through one inline helper) rebuilt on today's file 168 (1544
-// B). On it, 0x143600 declared in the order retail's six call setups imply (result, rotation, coefficients, order: ECX,
-// EAX, ESI after the pushed order), its definition, declaration and all seven calls changed together: 150 (1544 B; 0x143600
-// 939 and 0x22850 209 unchanged; on main's body the same reorder is 357). Left on that 150 form: the prologue's ESI/EDI
-// roles (the allocator form flips them: main plus the guard alone keeps retail's EDI for the entry count, 364 at 1484 B),
-// the level clamp's `lea edx, [eax - 1]` and loaded entry address, the first matrix copy's schedule and the determinant
-// factor orders. On it: a named last level 295; the level record read as `levels[level].offset`, through a record pointer,
-// or with the level count read into a local first 150 each (same code); the handle stored ahead of the output pointer 164;
-// the guard written `if (0 < count)` 150; the source read after the `continue` test 208 (1543 B); the determinants
-// written out 159. Without the guard (both 0x235a0 copies inlined again): the allocator form with the helper and the early
-// source 347 (1636 B), with the reorder 338; each piece removed 385/388/423 (with the reorder 376/379/414). Nothing here is
-// keepable without a match (the guard, the moved source read and the one-caller determinant helper are match-only).
-// Both images reserve 0x200 bytes. The first exit displacement and the
-// out-of-line second matrix copy still differ. Typed sample source before
-// the position query for first/second/both 369/368/368. Position-result
-// submission predicate for first/second/both 369/368/368. Explicit unsampled
-// arm for first/both 369/368. NOT kept: both copies still expand at 1595 bytes
-// and the entry register allocation diverges earlier.
-// M3 lane 6 r248 (H2M_FAST with 0x235a0/0x23600/0x22850/0x23ca0/0x23540/0x73360; control 354 at 1595 B; body unchanged):
-// retail's two sample blocks keep the orders written here (first: copy, sample source, determinant, inverse, rotations;
-// second: copy, determinant, inverse, sample source, rotations). Forms: the sample flag initialised from the test
-// directly 384; the bucket pair read through a short pointer 354 (same code); the zero-size exit as a nested test
-// around the allocation 354 (same code); the direct flag with each of those 384/384.
-// M3 lane 15 r153 (H2M_FAST with 0x4b5d0, 0x235a0, 0x73360, 0x22850, 0x23600, 0x23540 and 0x23ca0; control 354 at
-// 1595 B, aligned 259 / 209 / 71): the structure global's sample-source pointer read once ahead of the bucket loop 375
-// (1596 B); the level clamp compared limit first 356; the cache slot index read once into a named local and written
-// back at the end 427 (1605 B); the stride computed ahead of the coefficient base 403 (1608 B); a short bucket counter
-// 362 (1587 B). Body unchanged; both 0x235a0 copies still expand here.
-// M3 lane 3 r331 (fast; control 354 at 1595 B): the second sample behind `if (available_samples < 2) continue;` in
-// place of its `if` block; the level record read as `layout->levels[level].offset`; each sample's determinant in its
-// own local declared where it is computed; the matrix and rotation workspaces declared once ahead of the bucket loop;
-// the admission exit split into a found exit and a full-table exit: 354 each (same code, both 0x235a0 copies expanded).
-// M3 lane 3 r334 (fast with 0x235a0/0x23600/0x23540/0x23ca0, all MATCH; control 354 at 1595 B): the level clamp as
-// one conditional initialiser 365 (1606 B); the coefficient pointer declared after the clamp as `data + levels[level].offset`
-// 360; a named last level declared after the requested level 374 (first +0x10); the level record through a pointer local
-// 354 (same code); the clamp's compare written `level_count - 1 <= level` 356. Body unchanged; both 0x235a0 copies still
-// expand here (retail calls the second), and 0x143600's parameter order is still in another lane's file this round.
+/* the determinant of a 3x3 basis */
+static inline real basis_determinant(matrix3x3 const *basis)
+{
+    real determinant = basis->left.k * basis->forward.j * basis->up.i;
+    determinant += basis->forward.k * basis->up.j * basis->left.i;
+    determinant += basis->up.k * basis->left.j * basis->forward.i;
+    determinant -= basis->left.k * basis->up.j * basis->forward.i;
+    determinant -= basis->up.k * basis->forward.j * basis->left.i;
+    determinant -= basis->forward.k * basis->left.j * basis->up.i;
+    return determinant;
+}
+
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
     s_137801 const *vertices, long count, byte const *indices, long tag)
@@ -3314,27 +3071,29 @@ bool __stdcall function_23690(s_coefficient_layout const *layout, long order, lo
                 1.0f, 1.0f, 1.0f, red, green, blue);
         }
         real const *coefficients = layout->data;
-        long level = 5 - order;
-        if (level >= layout->level_count - 1) level = layout->level_count - 1;
-        coefficients += (layout->levels + level)->offset;
+        long level = MIN(5 - order, layout->level_count - 1);
+        s_coefficient_level const *const &level_record = &layout->levels[level];
+        long level_offset = level_record->offset;
+        long const &offset = level_offset;
+        coefficients += offset;
         long stride = layout->groups * (layout->columns * 3 + 4);
         s_bucket_source const *buckets = (s_bucket_source const *)vertices;
         long total = function_023540(count, buckets, &g_4b89b0[g_5093e8], stride);
         long bytes = total * stride * sizeof(real);
         if (!bytes) goto done;
-        long next = g_487b18.size + bytes;
-        if (next <= 0x27000)
+        long handle = render_memory_allocate(bytes);
+        if (handle != NONE)
         {
-            long handle = g_487b18.size & 0x0fffffff;
-            g_487b18.size = next;
+            real *output = table_entry_data(handle);
             g_4b89b0[g_5093e8].data_handle = handle;
-            real *output = (real *)(g_487b18.data + handle);
-            for (long bucket = 0; bucket < count; ++bucket)
+            long bucket = 0;
+            if (bucket < count)
+            for (; bucket < count; ++bucket)
             {
                 byte const *pair = (byte const *)vertices + 4 + bucket * 4;
                 long available_samples = *(word const *)(pair + 2);
-                if (!available_samples) continue;
                 real const *source = (real const *)((byte const *)vertices + 0x44 + *(short const *)pair * 0x30);
+                if (!available_samples) continue;
                 transform4x3f matrix;
                 matrix3x3 rotation;
                 real rotated_red[16], rotated_green[16], rotated_blue[16];
@@ -3350,28 +3109,18 @@ bool __stdcall function_23690(s_coefficient_layout const *layout, long order, lo
                             layout->order, &g_4b89b0[g_5093e8].scale, position);
                     }
                 }
-                determinant = matrix.left.k * matrix.forward.j * matrix.up.i;
-                determinant += matrix.forward.k * matrix.up.j * matrix.left.i;
-                determinant += matrix.up.k * matrix.left.j * matrix.forward.i;
-                determinant -= matrix.left.k * matrix.up.j * matrix.forward.i;
-                determinant -= matrix.up.k * matrix.forward.j * matrix.left.i;
-                determinant -= matrix.forward.k * matrix.left.j * matrix.up.i;
-                function_142bf0((matrix3x3 const *)&matrix.forward, determinant, &rotation);
-                function_143600((real const *)&rotation, 3, red, rotated_red);
-                function_143600((real const *)&rotation, 3, green, rotated_green);
-                function_143600((real const *)&rotation, 3, blue, rotated_blue);
+                determinant = basis_determinant(&matrix.rotation);
+                function_142bf0(&matrix.rotation, determinant, &rotation);
+                function_143600(rotated_red, (real const *)&rotation, red, 3);
+                function_143600(rotated_green, (real const *)&rotation, green, 3);
+                function_143600(rotated_blue, (real const *)&rotation, blue, 3);
                 function_023ca0((s_block_layout const *)layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
                 output += stride;
                 if (available_samples > 1)
                 {
                     function_0235a0(source + 12, &matrix);
-                    determinant = matrix.left.k * matrix.forward.j * matrix.up.i;
-                    determinant += matrix.forward.k * matrix.up.j * matrix.left.i;
-                    determinant += matrix.up.k * matrix.left.j * matrix.forward.i;
-                    determinant -= matrix.left.k * matrix.up.j * matrix.forward.i;
-                    determinant -= matrix.up.k * matrix.forward.j * matrix.left.i;
-                    determinant -= matrix.forward.k * matrix.left.j * matrix.up.i;
-                    function_142bf0((matrix3x3 const *)&matrix.forward, determinant, &rotation);
+                    determinant = basis_determinant(&matrix.rotation);
+                    function_142bf0(&matrix.rotation, determinant, &rotation);
                     if (use_samples)
                     {
                         byte *bsp = *(byte **)((byte *)g_4e0344 + 0x84);
@@ -3382,9 +3131,9 @@ bool __stdcall function_23690(s_coefficient_layout const *layout, long order, lo
                                 layout->order, &g_4b89b0[g_5093e8].scale, position);
                         }
                     }
-                    function_143600((real const *)&rotation, 3, red, rotated_red);
-                    function_143600((real const *)&rotation, 3, green, rotated_green);
-                    function_143600((real const *)&rotation, 3, blue, rotated_blue);
+                    function_143600(rotated_red, (real const *)&rotation, red, 3);
+                    function_143600(rotated_green, (real const *)&rotation, green, 3);
+                    function_143600(rotated_blue, (real const *)&rotation, blue, 3);
                     function_023ca0((s_block_layout const *)layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
                     output += stride;
                 }
@@ -3767,6 +3516,11 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // rows' whole values cast 92; both trig pairs through a file-local cosine-and-sine helper with out-parameters 137 (2009
 // B); `(real)cosf(...)`/`(real)sinf(...)` 54 (same code). Compile-only (exact for this block): casts at five places in
 // each row (24 combinations) 52-91 lines out of place against main's 52, none closer. Body unchanged.
+// M3 lane 7 r252 (fast with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): a permuter run of 600 s with those
+// callees and 0x222d0/0x131fc0 as context (its reduced image then scores 54; without them 531) made 1174 tries, best 54;
+// both trig pairs declared const 54 (same code); the corner helper's parameters output first, then cosine, sine, scale,
+// x, y 54 (same code); the corner constants as two named const locals 266 (2001 B); the helper's u row written
+// `-(y * sine) + x * cosine` 179 (2008 B). Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

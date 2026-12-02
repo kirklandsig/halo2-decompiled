@@ -1211,6 +1211,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // through `watcher->players.players[i]` 294 (1064 B), on the swap order 292. On the swap order the swap call is
 // retail's; left are the key sum and the last record, where retail loads `updates` ahead of the count increment and
 // reads unknown14 before the controller. All restored.
+// Deriving the incoming slot from an owner row scored 373, or 358 with the displaced key from
+// that row. Walking the incoming session rows scored 304, walking departures 362, both 410.
+// Conflict rows by pointer difference scored 377. Testing controller identity before the machine
+// scored 266, with walking conflict rows 391. Incoming session and conflict cursors scored 433.
+// Walking owner rows in both passes with the current removal key scored 444. The key sum still differs.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

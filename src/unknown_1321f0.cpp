@@ -1152,6 +1152,18 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // (1359 B); the entry passed to the append without its cast 11 (same code); the entry typed `short` 50. Ledger on the
 // late store plus the named index (rebuilt 70): the zero-extended instance index (216, loop head to the duplicate
 // search) still colours ahead of the centre pointer and takes EDI. Body unchanged.
+// Shared cluster and instance surface header 11, with late coverage and a named duplicate row 70.
+// Resolving the section ordinal after the stamp test 55/90 with early/late coverage; capturing
+// its count before the stamp 82. Advancing the duplicate row from NONE 123/115, with typed
+// geometry 115 or an inclusive last row 117. Instance-column cursor 309 with either geometry
+// view. Selecting the section header directly 70. From the geometry array: ordinal for the
+// duplicate compare 263, for all list keys 423, for the stamps too 409; address identity 310.
+// The coverage default precedes the visibility call, and the duplicate-row load exchanges the base
+// and index registers. Inserted key at the loop tail 242, inserted key with late coverage 249,
+// stamp from committed row 251, committed row with late coverage 258, updated list at tail 255,
+// updated list with late coverage 262, committed key cell at tail 258, key cell with late coverage
+// 265, append result with late coverage 182, admitted center 214, center with rejection exit 214,
+// admitted instance 109, instance with rejection exit 109, cancelled center on rejection 214.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

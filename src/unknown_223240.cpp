@@ -565,6 +565,11 @@ void function_2232a0(void)
 // and 0x143600. In 0x223080: the view and copy pointers as `&arg_3->field_80` and `&arg_3->field_c` 47 (same code); the else arm's
 // two rectangle copies exchanged 47 (0x223080 and 0x2232a0 then 4). Here: the terminal record and the stub's views through one
 // `views = &g_47f0f8[1]` base 183 (583 B); the loop's records through it as well 183. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 11 r193 (fast screen with 0x223240, 0x2232a0 and 0x223080; control 47): the view count typed `dword` 47;
+// declared with the top locals and assigned in place 47; computed ahead of the loop counter's declaration 47; the
+// terminal call with an explicit long index and a NULL source 47; the source pointer declared at the loop without
+// its first clear 47 (the same code each). 0x2b5d0 is still the stub and the six unmatched functions its activation
+// needs are unchanged, so still BLOCKED-BY 0x2b5d0. Body unchanged.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

@@ -1173,6 +1173,12 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // (same code); main + `src` pointer 594. `__forceinline` 3-call step + 2-call ramp structural leads (`s_ease_state const *`):
 // ternary/coalesced/early 668/690/721 (all `0x1eb6f0` MATCH, mk 197 on coalesced; + `vector3f_scale(&qr)` 604; + active
 // `vector3f_add_scaled` 689; + `0.001f < e3` or `magnitude3d(&qr)` 690; no `rem_cnt` 663).
+// M3 lane 4 r289 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567). Allocator
+// reading: d's candidate (priority 16, cost 16, nine references) is coloured last, into EBX over the update block, and
+// q's starts at the output copy (priority 38, EDX). Forms: the three 12/8 factors as `k = 8.f; if (s->fast) k = 12.f;`
+// 567 (same code); `long counter = s->counter;` read at the top 735 (2861 B, 0x1eb6f0 31); the length-cap test named
+// once (`bool limited`) for len3 and `s->limited` 701 (2873 B); the three `< 0.f` floors (rem, rem2, lo) through the
+// file's MAX 570; the active block's alignment weight as one expression 567 (same code). Body unchanged.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

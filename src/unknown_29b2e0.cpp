@@ -1073,6 +1073,17 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // B, +0x42), j, i, k on the planar-first order 411, plus the yaw clamp's pin in both arms 408 (1694 B); the half range
 // as a default plus an `if` like the two turn limits 236 (1706 B), on the planar-first order 234 (1706 B, +0x179).
 // Body unchanged.
+// M3 lane GB r49 (20 fast trials across 2 batches with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450 MATCH
+// throughout; control 130 at 1707/1706 B, +0x101, fr=0x2c; body unchanged): `0x194a10`'s matched rotation shape
+// (`cross_j, cross_k, cross_i` + `axis->i * k + v->i * c`, unparenthesized `i+k+j` or `i+j+k`, diagnostic) emits
+// identical code to `rotate_vector_170d70` (128 on planar-first, al=212, mk=125; + pin-both + `(&local_1->forward)[1]`
+// 222, fr=0x30); parenthesized `((i + k) + j)` on rot1 alone (diagnostic) 149 (1709 B, fr=0x2c, mk=101); `axes =
+// &local_1->forward` (`axes[0]`/`axes[1]`) ties 130 (125 on planar-first + pin-both); direct `(&local_1->forward)[1]`
+// 225 (fr=0x30, + planar 225); `fwd` + `up` ptrs + pin-both 253 (fr=0x30); `vector3f_assign` for `local_18` 169
+// (1696 B); `flatten_normalize3d` (`__forceinline` or `static inline`) reaches 1706/1706 B and un-hoists `1.0f` to
+// retail's line 283 at 165 / 163 planar (+ `up` ptr/ref 163, al=207; on `local_3` only 234, fr=0x28); `sin` before
+// `local_3 = *arg_2` 128 (same code); axis-by-value rotation 231 (1744 B); `local_3.n[2] = 0.0f` 128 on planar-first
+// (+ `up` + pin-both 207, fr=0x28).
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

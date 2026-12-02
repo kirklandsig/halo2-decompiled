@@ -1,4 +1,4 @@
-// @flags /O2 /arch:SSE /Gr
+// @flags /O2 /Ob1 /arch:SSE /Gr
 /* UNKNOWN_0C40F0.CPP: setting a value on the data (g_4e031c) an object keeps
    for a tag. Decompiled by lane R for the effects (0x1771a0). */
 
