@@ -969,6 +969,20 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // 85/69, carrying its first page, allocation, or completed base 92/94/92. Using the cache entry as the
 // polling cursor gave 85/69 for a pending group or entry, or 77 returning the terminal geometry. The
 // pending entry gives the ECX cleanup load but adds a null test before the release.
+// Scanning busy polls up to the next linked group scored 115/72/76/84 with the busy result, geometry,
+// cache entry or physical allocation. Carrying its address or first page out of the scan 85/82, testing
+// the selected group in the scan condition 111, using the idle header for the section clear 79.
+// Returning the linked group with an address, first-page or allocation output 58/57/55, returning the
+// allocation with a group output 40. Testing linkage in the caller before returning either release input
+// 27 in all four forms. Linked entry with address output 41, allocation with entry output 40.
+// Sharing the absolute slot between the two pools 27. Geometry paired with the full handle or the slot
+// at release 27/27, returned together 73/95. Cache entry paired with the handle 27, returned with the
+// slot 114. Keeping that entry from callback entry with its handle or slot 87/97.
+// Group paired with the backing window, page shift, byte displacement or first-page field address
+// 42/46/45/42, returned together 60/44/54/55. Returning shift first 44, using the returned geometry
+// for the link test in either field order 34/34. Returning the allocator before or after the geometry
+// 42/42, also testing linkage through the returned geometry 38. The displacement return copies EDX
+// to ESI after the shift. The shift return copies EAX to ESI before the pool data load.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

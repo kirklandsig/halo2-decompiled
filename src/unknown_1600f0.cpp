@@ -1939,6 +1939,17 @@ PRIVATE inline long score_string_list_1608e0()
 // (2856 B); the team row's active flag as one expression in place of the flag set under an if 706 (2856 B); the team
 // colour initialised from the call at its declaration 679; the player flags word read as `short` 679 (both the same
 // code); the team-gap step tested on the stored panel team count 706 (2858 B). Body unchanged.
+// M3 lane GB r53 (21 untried fast trials across 2 batches with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 all
+// MATCH; control 679 at 2879/2879 B, 717/718 rows, fr 0x798, al 694, mk 223): clean HEAD probes: bool show_icon alone
+// 700 (2861 B, fr 0x79c, +0xc, al 617); long inner team_row alone 706 (2858 B); both 714 (2847 B, + 4 true divss
+// `0.5f * (row / (real)total_rows)` 712, + plain height 742); `short_rectangle2d const *vp = &g_4b9dd8` with
+// screen_height between width and x 680 (2879 B, al 666, mk 212); `short_rectangle2d screen = g_4b9dd8` 707 (fr 0x79c).
+// Match-pursuit on GB r47's 0x79c lead: adding screen_height between width and origin.x + field-by-field title_bounds
+// + header bounds.bottom from row_position.y + row_position = origin after fade hits 602 (exact 2879/2879 B, 718/718
+// rows, fr 0x79c, +0x20, al 553, mk 113 -- new lowest masked distance without a one-caller helper; identical with
+// memcpy(&row_position, &origin, 4), short[2] row_position + memcpy, or typed player array; + 4 divss 680 at mk 117,
+// + counted row_number 687 at mk 116); with bool show_icon 617 (fr 0x7a0, mk 120..123; + 4 divss 684; + fade-first
+// player loop 633). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
