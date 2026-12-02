@@ -4843,6 +4843,17 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // bit = 1 << sender;` declared after the received buffer for both arms 305 (first +0x8), that with the kept arms
 // `return result;` 311 (1266 B); the state-9 entry tested on the `state` local 302; the refused test as two tests
 // 314 (1241 B); the tie-break's last test nested 295 (same code). Body unchanged.
+// M3 lane 1 r196 (H2M_FAST with 0x5e3f0, MATCH each run; control 295; round 208's 96 form and lane 1 r144's 44 form
+// rebuilt, 96 and 44). LEAD, match-only, 32 (1264 B, first difference +0x94, held as a patch): on the 44 form the state-8
+// arm `goto accept;`, the end written `done: return result; accept: result = true; goto done;`, and after the disconnect
+// `if (!result) return result; goto accept;`. Left on it: every true exit (channel-7 arm, kept arms, the post-disconnect
+// true edge, the acknowledgement's non-7 edge) jumps to the store/reload/epilogue copy laid out last, where retail's
+// jump to the state-8 copy (the kept arms and the true edge behind its reload, AL = 1), and the false edge folds to
+// `xor al, al`. Steps on the 44 form: the end as `done:` plus `accept: result = true; goto done;` 108 (1268 B); the
+// state-8 arm `goto accept;` 337; both 95 (1268 B, 9 aligned rows); on that the post-disconnect `goto done` 96, the
+// kept arms `goto done` 95, both 96, `if (!result) goto done; goto accept;` 95. On the 32 form: the accept block moved
+// into the state-8 arm (a label inside it) ending `goto done` 330 or `return result` 328 (the join block is then laid
+// out last and the top moves); the kept arms `goto done` 32 (same code), `return result;` 92.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
