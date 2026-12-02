@@ -1015,6 +1015,13 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
 // helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
 // 47s the same code). Body unchanged.
+// M3 lane GA r47 (10 untried fast trials + 1 diag with 0x274f30, 0x2a55a0 and 6 peers MATCH unless noted; control 47 at
+// 192/192 B; body unchanged): actor_index declared at outer block scope 47; erase taking (s_record_pool *, actor_index)
+// 176 (64 B, breaks 0x274f30 238 / 0x2a55a0 12); forceinline step helper taking iterator * 47; erase re-fetching actor
+// in else arm 46 (breaks 0x274f30 87); update returning bool 47; erase raw byte-offset data load 47; switch on value084
+// in else arm 47; flag == true with size_t slot in erase 58 (174 B, breaks 0x274f30 87 / 0x2a55a0 10); negated empty
+// value084 branch 47; s_actor_datum in update with work struct (no volatile) 47; diag #pragma inline_depth(2) 47. Pass-A
+// CSE still merges imul in every valid form.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
