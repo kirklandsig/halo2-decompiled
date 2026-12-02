@@ -2864,6 +2864,12 @@ dword __cdecl function_131fc0(real alpha);
 // still load the coordinate first. Scaling both vertical edges 456, horizontal edges 441, both ranges 479,
 // also 479 with shared half-size, or vertical edges with a vector extent 455. Per-vertex texture fallback
 // 210; row-wise texture, screen or both ordinate fallbacks with vector dimensions 171/563/336.
+// Carrying raw signed or float dimensions to rectangle construction scored 443/437.
+// Clamping the decoded float extents together immediately after lookup scored 94.
+// Delaying conversion of a long or signed-short pixel rectangle scored 434/446, measuring
+// its diagonal with the planar difference 441. Clamping the short rectangle at decode
+// scored 415, using its edges for fallback and sampling 426, clamping separately for
+// drawing and sampling 537. The bottom pair still loads the coordinate first.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

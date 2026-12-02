@@ -4816,6 +4816,11 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // false;` 329 (1266 B); `acknowledge` returning `result` inside `if (!result)` 369 (1233 B); `acknowledge` returning
 // `true` with `if (result) return true;` between 347 (1239 B); `switch (state)` on the single-return base 361 (1271 B);
 // `if (acknowledge)` ahead of `if (proceed)` 353 (1264 B). Body unchanged.
+// M3 lane 4 r282 (H2M_FAST with 0x5e3f0, 0x58d90, 0x58d20 and 0x769a0, all MATCH each run; main 295; lane 1 r144's 44 lead
+// rebuilt from its body, 44; body unchanged). On main: one `dword bit = 1 << sender;` at the received block's top for both
+// the accepted and the refused arm 292 (a gain of 3, under the bar; on the 44 lead it gives 179); the identity test as
+// `!memcmp(...)` 295; the host index read at both uses with no `host` local 295; the old version read through `map` 302;
+// the reply time as an if/else of two stores 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
