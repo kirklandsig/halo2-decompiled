@@ -3333,6 +3333,33 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // What still differs is the scheduling already recorded above (camera-axis load order, first difference at +0x76).
 // Forms tried: none new this round. The pointer-escape reading found on 0x4ac30 (a store through a pointer makes the
 // compiler reload a field it had forwarded) was not tried here for lack of time.
+// coldspear (12-02) experiments on r1131 (fast screens with 0x2f2d0 142, 0x2e3f0 and 0x222d0 MATCH, 0x2df00 MATCH,
+// 0x20d80 1; control 281 at 2286 B). Stays 281. NOT kept, per review: the arm order, the declaration order and the
+// one-site PIN are match-only, and (5) edits a file another person holds; with all five forms, no behaviour change, it
+// reaches 265: (1) delta as one aggregate `vector3f delta = { position.x - ..., position.y - ..., position.z - ... }`
+// 280 (delta i, j, k as statements is 280 too; k, j, i 280); (2) the opacity arms in retail's order (the unoccluded
+// product's else arm first: `if (!(*flags & 0x20)) opacity *= attenuation; else opacity *= unoccluded_alpha;`, 0x2eedc
+// and 0x2eee2) 277 on top of (1); (3) the vertex-data value through PIN (retail's 0x2f16b-0x2f17c stores 0.0 or 1.0 in
+// each arm and not the value first, which clamp_2e9e0's expansion does) 270; (4) axis_scale declared ahead of angle
+// 268; (5) the four saved records and their count as one global aggregate (s_2e9e0_saved_group in this file and in
+// 0x2df00's extern in unknown_01cf50.cpp; the count sits at 0x4c1a04 right behind the 64 bytes of records, and retail
+// stores the incremented count before the record's tag, 0x2f275-0x2f280): 265. With (5) the tail through the ret
+// matches except for addresses. Users of the two globals: 0x2e9e0 and 0x2df00 only (0x2df00 stays MATCH). Still
+// differs: the front block (delta/forward/reflected/attenuation/ hash/curves/atan2, about 190 rows, first row +0x76)
+// and about 50 single loop rows, the register permutation. Variants (scores on the control unless a base is named; none
+// of these were kept): delta j, i, k 281; delta scalars dx, dy, dz copied into the vector 498; attenuation 1.0 declared
+// before the delta 504 (2290 B); `{ }` scope round the forward dot 281; axis.j in a local 500; a one-use inline
+// accessor for axis.j 281; same with 40 dead locals above the delta 499; reflected, then reflected plus
+// unoccluded_alpha, then forward/projection/inverse/near_* declared bare above the delta 281 each; `animated` moved
+// after the delta, after forward, after the reflected declaration or after the attenuation 295-501; forward as a
+// running sum 487; reflected as three statements i, j, k or j, i, k 417 (2285 B, rows shift); that with delta i, j, k
+// 416; camera sums with the global first 281, with the i product first 281 (source order is not what orders them); on
+// the 280 aggregate base: the 0x2f2d0 scale or the mode in a local 280 each; attenuation declared ahead of the delta
+// 504; `real const forward` 280; the colour packed into a local before 0x480a0 280; cosine before sine 286; bounds and
+// entry-array locals for the loop 556; PIN at the size clamp or the alpha clamp 268 (same code as clamp_2e9e0); PIN at
+// the near-distance clamp 525, at the near-angle clamp 494; the count stored first through a local 299 (needs the
+// aggregate). Lead: the front block's operand ranks (axis.j above delta.j but delta.i and delta.k above axis.i and
+// axis.k) are still the whole difference, as the lane notes above say; nothing here moves them.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
