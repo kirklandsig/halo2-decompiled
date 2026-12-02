@@ -235,22 +235,6 @@ struct s_vehicle_flag_bits
 #define VEHICLE_WORD_BITS(field) ((s_vehicle_word_flag_bits const *)&(field))
 #define VEHICLE_DWORD_BITS(field) ((s_vehicle_flag_bits const *)&(field))
 
-/* whether a bit of a flags value is set, with the bit index range-checked; retail keeps this result in a stack byte
-   (the dead store at 0xefe4a in function_efde0), so the result has two definitions */
-static inline bool vehicle_flag_test_checked(dword flags, long bit)
-{
-	bool result = false;
-
-	if (bit < 32)
-		result = (flags >> bit) & 1;
-	return result;
-}
-
-/* whether a bit of a flags value is set; retail extracts it with shr and tests it (0xf0147) with no stored result */
-static inline bool vehicle_flag_test(dword flags, long bit)
-{
-	return (flags >> bit) & 1;
-}
 
 void __stdcall function_c42e0(long unit_index, void const *placement);
 bool __stdcall function_10f430(long unit_index, long field_7c, long state_name, long weapon_name, long action_name,
@@ -2329,15 +2313,15 @@ bool __stdcall function_efde0(long vehicle_index)
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	byte *definition = VEHICLE_DEFINITION_GET(vehicle);
 	bool stopped = function_f1320(vehicle_index);
-	word flags_c0 = vehicle->flags_c0;
 	bool changed = false;
+	word flags_c0 = vehicle->flags_c0;
 	vector3f linear_velocity;
 
-	if (vehicle_flag_test_checked(flags_c0, 12) && vehicle->havok_component_index != NONE)
+	if (((flags_c0 >> 12) & 1) && vehicle->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 		real powered = (vehicle->control_flags & 0x2000) ? 1.0f : 0.0f;
-		real open = vehicle_flag_test_checked(flags_c0, 10) ? 1.0f : 0.0f;
+		real open = ((flags_c0 >> 10) & 1) ? 1.0f : 0.0f;
 		real position = MAX(powered, open);
 
 		function_1d24a0(component, position);
@@ -2345,7 +2329,7 @@ bool __stdcall function_efde0(long vehicle_index)
 		if (position > 0.0f)
 			changed = true;
 	}
-	if (!vehicle_flag_test_checked(*((byte *)vehicle + 0xc1), 0))
+	if (!(*((byte *)vehicle + 0xc1) & 1))
 	{
 		vehicle->unknown0bc = g_510c54->game_time;
 		changed = true;
@@ -2353,8 +2337,7 @@ bool __stdcall function_efde0(long vehicle_index)
 	if (stopped)
 		function_efc30(vehicle_index);
 
-	if (*(short *)(definition + 0x1f0) != 6 && !stopped &&
-		vehicle_flag_test_checked(*(byte *)&vehicle->flags_c0, 6))
+	if (*(short *)(definition + 0x1f0) != 6 && !stopped && ((*(byte *)&vehicle->flags_c0 >> 6) & 1))
 	{
 		if (vehicle->parent_object_index != NONE)
 		{
@@ -2366,7 +2349,7 @@ bool __stdcall function_efde0(long vehicle_index)
 
 			function_ef4f0(vehicle_index, &steering);
 			changed |= function_ef870(vehicle_index);
-			if (vehicle_flag_test_checked(*((byte *)vehicle + 0xc1), 0) && !function_efb60(vehicle_index))
+			if ((*((byte *)vehicle + 0xc1) & 1) && !function_efb60(vehicle_index))
 			{
 				if ((vehicle->flags349 & 1) && vehicle->havok_component_index != NONE)
 				{
@@ -2391,7 +2374,7 @@ bool __stdcall function_efde0(long vehicle_index)
 				function_ba1d0(vehicle_index, &linear_velocity, NULL);
 				if (function_205be0(&state, vehicle_index))
 				{
-					if (!vehicle_flag_test_checked(vehicle->flags348, 2))
+					if (!((vehicle->flags348 >> 2) & 1))
 					{
 						switch (*(short *)(definition + 0x1f0))
 						{
@@ -2421,23 +2404,18 @@ bool __stdcall function_efde0(long vehicle_index)
 
 					long count = *(long *)(definition + 0x2e8);
 					real total = 0.0f;
+					long i;
 
-					if (count > 0)
+					s_vehicle_physics_point const *point = state.points;
+					for (i = 0; i < count; i++)
 					{
-						s_vehicle_physics_point const *point = state.points;
-						long remaining = count;
-
-						do
-						{
-							total += point->value;
-							++point;
-						} while (--remaining);
+						total += point->value;
+						++point;
 					}
 					vehicle->unknown3fc = count ? total / (real)count : 0.0f;
 
-					if (vehicle_flag_test(*(byte *)&vehicle->flags_c0, 6) && ((1 << definition[0x1f0]) & 0x28) &&
-						vehicle->unknown25c > 0.0f && !function_cc380(vehicle_index) &&
-						!vehicle_flag_test(vehicle->flags_10a, 2))
+					if (((*(byte *)&vehicle->flags_c0 >> 6) & 1) && ((1 << definition[0x1f0]) & 0x28) &&
+						vehicle->unknown25c > 0.0f && !function_cc380(vehicle_index) && !((vehicle->flags_10a >> 2) & 1))
 					{
 						byte *bsp = (byte *)g_4e0348;
 						real lower = *(real *)(bsp + 0x1c);
@@ -2479,7 +2457,7 @@ bool __stdcall function_efde0(long vehicle_index)
 		}
 	}
 
-	if (g_4e6948->mode != 4 && vehicle_flag_test(*(dword *)(definition + 0x1ec), 6))
+	if (g_4e6948->mode != 4 && ((*(dword *)(definition + 0x1ec) >> 6) & 1))
 	{
 		byte *globals = *(byte **)((byte *)g_4e034c + 0x144);
 
@@ -2491,7 +2469,7 @@ bool __stdcall function_efde0(long vehicle_index)
 				s_vehicle_header *header = VEHICLE_HEADER_GET(child_index);
 				s_vehicle *child = header->vehicle;
 
-				if (((1 << child->object_type) & 1) && !vehicle_flag_test(child->flags_10a, 7))
+				if (((1 << child->object_type) & 1) && !((child->flags_10a >> 7) & 1))
 				{
 					s_type_1e6529 damage;
 
@@ -2505,7 +2483,7 @@ bool __stdcall function_efde0(long vehicle_index)
 	}
 
 	SET_FLAG(vehicle->flags_134, 23, vehicle->control_flags & 1);
-	if (vehicle_flag_test(vehicle->flags_134, 23))
+	if ((vehicle->flags_134 >> 23) & 1)
 	{
 		if (1.0f > vehicle->boost)
 		{
@@ -2524,7 +2502,7 @@ bool __stdcall function_efde0(long vehicle_index)
 	}
 
 	bool fast = !((real)fabs(vehicle->speed) < *(real *)(definition + 0x214));
-	bool alternate = vehicle_flag_test(vehicle->flags348, 5);
+	bool alternate = (vehicle->flags348 >> 5) & 1;
 	bool lit = (alternate ? vehicle->flags348 >> 1 : vehicle->flags348) & 1;
 
 	if (fast != lit)
@@ -4568,9 +4546,11 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 	up.j = -(facing->k * facing->j);
 	up.k = 1.0f - facing->k * facing->k;
 
-	real forward_mass = vehicle->unknown25c * (forward_fraction * forward_fraction);
-	real up_mass = vehicle->unknown25c * (up_fraction * up_fraction);
-	real left_mass = vehicle->unknown25c * (left_fraction * left_fraction);
+	real mass = vehicle->unknown25c;
+
+	real forward_mass = mass * (forward_fraction * forward_fraction);
+	real up_mass = mass * (up_fraction * up_fraction);
+	real left_mass = mass * (left_fraction * left_fraction);
 	real length = (real)sqrt(up.k * up.k + up.j * up.j + up.i * up.i);
 
 	if (0.0001f > (real)fabs(length))
@@ -4720,13 +4700,12 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 	torque.j = rotation_axis.j * rate - vehicle->angular_velocity.j;
 	torque.k = rotation_axis.k * rate - vehicle->angular_velocity.k;
 	vector3f_scale(&torque, angular_scale * state->unknown6c, &torque);
-	// Retail reloads the mass field here (0xf2f87, 0xf2fbd) and at the products (0xf2554); there is no mass local.
-	force.i *= vehicle->unknown25c;
-	force.j *= vehicle->unknown25c;
-	force.k *= vehicle->unknown25c;
-	torque.i *= vehicle->unknown25c;
-	torque.j *= vehicle->unknown25c;
-	torque.k *= vehicle->unknown25c;
+	force.i *= mass;
+	force.j *= mass;
+	force.k *= mass;
+	torque.i *= mass;
+	torque.j *= mass;
+	torque.k *= mass;
 	function_2056e0(vehicle_index, state, 0.0f, &force, &torque);
 }
 
@@ -8166,7 +8145,7 @@ void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state
 	vector3f target;
 	vector3f force;
 	bool flipping;
-	bool boosting;
+	long boosting;
 	long i;
 
 	if (vehicle->unknown351 > vehicle_round(g_510c54->field_2_3 * g_4678b8))
@@ -8187,8 +8166,8 @@ void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state
 	definition = VEHICLE_DEFINITION_GET(vehicle);
 
 	vector3f const *forward = &vehicle->forward;
-	real pitch = (real)atan2(vehicle->forward.k, sqrt(vehicle->forward.i * vehicle->forward.i +
-		vehicle->forward.j * vehicle->forward.j));
+	real pitch = (real)atan2(forward->k, sqrt(forward->i * forward->i +
+		forward->j * forward->j));
 	real dive = 0.0f > pitch ? 1.0f : -1.0f;
 	real climb = PIN((pitch >= 0.0f ? pitch : 0.0f - pitch), 0.0f, 0.58904862f) * dive * g_4678d8 * 1.6976527f + 1.0f;
 	real boost;
@@ -8203,14 +8182,13 @@ void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state
 	}
 
 	real maximum_speed = *(real *)(definition + 0x1f4) * boost * climb;
+	real speed = vehicle->speed * boost * climb;
 	real throttle;
 
 	function_ba1d0(vehicle_index, &velocity, &angular_velocity);
 	velocity.i -= g_51e9c4->vector.i;
 	velocity.j -= g_51e9c4->vector.j;
 	velocity.k -= g_51e9c4->vector.k;
-	real speed = vehicle->speed * boost * climb;
-
 	target.i = forward->i * speed;
 	target.j = forward->j * speed;
 	target.k = forward->k * speed;
@@ -8460,7 +8438,7 @@ void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state
 	real length;
 	real angle;
 
-	function_141f60(function_142eb0(&desired, &current, &flipped), &rotation);
+	function_141f60(function_142eb0(&desired, &current, &desired), &rotation);
 	axis = rotation.vector;
 	length = (real)sqrt(axis.k * axis.k + axis.j * axis.j + axis.i * axis.i);
 	if (0.0001f > (real)fabs(length))

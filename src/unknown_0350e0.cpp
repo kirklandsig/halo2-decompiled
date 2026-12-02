@@ -7092,11 +7092,10 @@ void function_36b50()
             if (distance[fog] > minimum) distance[fog] = minimum;
         }
     }
-    long record_offset = 0;
-    for (long i = 0; i < 16; ++i, record_offset += 0x88)
+    for (long i = 0; i < 16; ++i)
     {
         if (!selected[i]) continue;
-        long tag = *(long *)(*(byte **)(structure + 0x88) + record_offset + 0x24);
+        long tag = *(long *)(*(byte **)(structure + 0x88) + i * 0x88 + 0x24);
         if (tag == NONE) continue;
         byte *definition = g_4e3b44[tag & 0xffff].bytes;
         if (frame == 0) function_4b3d0((s_vector_perturbation *)(definition + 0x10));
@@ -7108,21 +7107,12 @@ void function_36b50()
             updated = updated && function_37260(state, g_509418, definition);
         }
         for (long j = 0; j < *(long *)definition; ++j)
-        {
-            byte *state = *(byte **)(definition + 4) + j * 0x8c;
-            updated = updated && function_38450(state, definition, fog_distance);
-        }
+            updated = updated && function_38450(*(byte **)(definition + 4) + j * 0x8c, definition, fog_distance);
         bool rendered = true;
         for (long j = 0; j < *(long *)(definition + 8); ++j)
-        {
-            byte *state = *(byte **)(definition + 0xc) + j * 0x3a8;
-            rendered = rendered && function_37a60(state);
-        }
+            rendered = rendered && function_37a60(*(byte **)(definition + 0xc) + j * 0x3a8);
         for (long j = 0; j < *(long *)definition; ++j)
-        {
-            byte *state = *(byte **)(definition + 4) + j * 0x8c;
-            rendered = rendered && function_391f0(state);
-        }
+            rendered = rendered && function_391f0(*(byte **)(definition + 4) + j * 0x8c);
     }
 }
 
@@ -8271,9 +8261,9 @@ PRIVATE __forceinline void shadow_cross_32350(vector3f const &a, vector3f const 
     real x = a.j * b.k - a.k * b.j;
     real y = a.k * b.i - a.i * b.k;
     real z = a.i * b.j - a.j * b.i;
+    out->i = x;
     out->j = y;
     out->k = z;
-    out->i = x;
 }
 
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
