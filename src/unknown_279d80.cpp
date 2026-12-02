@@ -2355,6 +2355,10 @@ void function_27dd10(void)
 // through the lookup and channel advance 387; absent, skipped and decoded states 2 (same reloads, 0x288570 rose to 120).
 // Skipping a leading run of empty nodes with a span advance or individual output advances 490/490.
 // An output-only path for empty nodes 153; consuming the membership bit before that choice 387.
+// The secondary clock held through decode and apply scored 55 with scoped or explicit restoration,
+// using supplied or global frame values, with the decode target restored separately or together.
+// Saving just the two endpoints, the next endpoint with fraction, or the current with fraction
+// scored 55/59/55. The code stays 1726 bytes but the reserved frame grows from 0x24 to 0x34.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2768,6 +2772,13 @@ void function_2818e0(void)
 // address or remaining byte count scored 407/561/544/533. A stop bit above the valid nodes scored
 // 447, stopping at the node's byte boundary 428, deriving the end from consumed flag bytes 309,
 // and carrying the next packet boundary 345. Each changed code before the two rotation reloads.
+// Inclusive packet bounds from the clipped end, last bit or remaining transitions scored
+// 332/159/395. The last source ordinal in the pass scored 469, only at its outer test 466.
+// Passing the last ordinal to all components scored 395, with remaining transitions 401,
+// or with an exclusive inner end 414. Clipping by final byte number scored 521/442.
+// Sharing the full and weighted overlay product, weighting inside or before dispatch, scored
+// 2/2 (0x285750 rose to 33). Staging each overlay operand scored 191/191, or 203 with unit weight.
+// The full overlay still reloads the node count before the rotation flags.
 // @retail 0x281b60
 void function_281b60(void)
 {
