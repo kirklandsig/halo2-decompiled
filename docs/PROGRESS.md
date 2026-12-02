@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-01: 11060 functions match
+
+```
+matched 11060 of 11326 game functions (2369986 of 2786206 bytes, 85.06%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- @coldspear's #1674: `0xef870` match.
+
 ## 2026-12-01: 11059 functions match
 
 ```
