@@ -1271,6 +1271,20 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // `last_sample` declared ahead of the record pointer 334; collision record's NONE store ahead of the probe copy 334
 // (the same code each); the placement tag read once into a named long for the test and the 0x246e60 call 344 (1646 B,
 // first difference +0x12). Body unchanged.
+// M3 lane GA r58 (26 fast trials + 1 pragma diag with 0x247fd0, 0x248cc0, 0x247470, all MATCH each run; control 334 at
+// 1652/1652 B, +0x20, fr=0xb0, al=217, mk=105): on main's body, C++ member methods (`this`) on effect gate+velocity 334,
+// in-loop tag entry 371, definition motion+flag4 337, pool effect getter 334 (all still fold base+index); 4-byte struct
+// age getter 366 (still integer move); 2-caller s_247fd0::prepare_particle method 346 (mk=98); alloc in if 334; bitfield
+// writes on field_02 334; clean micro-fixes (collision.unknown24 before z+=1, value24 after 0x137bd0, local_2 != field_50)
+// 333 (under bar); diag `#pragma optimize("w", on)` 334 (same code). Clean no-record, no-volatile exact-0xb0 forms
+// (plain 2-def bool gate, 0x5c collision, post-motion placement block, shared last_sample, plain blend, sibling 0x247fd0
+// forms, TEST_FIELD_BIT): with vector3f_add_scaled 423/429 (with sibling loop locals + micro-fixes 431/427, mk=39, EDI
+// takes local_3; keeping volatile 410/358); direct else 426 (with sibling locals 429, mk=30, EDI=local_3; volatile 338);
+// ctor pointer wrappers or c_flags/c_enum classes 429 each (still fold). Diagnostic lead (held as a patch, match-only:
+// plain 2-def bool without volatile, sibling cache/loop forms, 0x5c collision, post-motion placement, 16-byte blend+age
+// record, direct else, const-ref unfolds at gate/velocity/unknown0c/TAG_GROUP) reaches 130 at 1652/1652 B, +0x2ee,
+// fr=0xb0, al=16, mk=13 (first 188 insns / 750 B byte-exact; only blend x, velocity i, else x, value24 order and 2 call-
+// setup pairs differ; without short/tag unfolds 179, main cache 322/321, volatile 288/313). Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

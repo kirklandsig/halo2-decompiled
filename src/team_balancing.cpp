@@ -1152,6 +1152,12 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // 41 it gives 62 and 30 gives 71, so the count needs 16 to 20 fewer points with every other rank kept. Its 63 is
 // B1 +56 (two references in an entry block that references 14 candidates, the ten parameters among them), B2 +10,
 // B8 +4, B9 +16, less 23 over the loop blocks. Redundant guards around the copy loop, the fill or both 34 (same code).
+// M3 lane 8 r267 (fast with 0x91e30 MATCH and 0x7e210 871; control 34). Allocator reading: the count must be coloured after
+// the total (58) and the party value (48) as well, or it takes EBX; its own references in the preheader and the fill are
+// the only ones the total lacks, so a shared change (more blocks or candidates in the loop) cannot reorder the two. A
+// forced-ranking search over 60 decisions again finds only the count's pick (3). Forms: open_slots typed `dword` 34; the
+// clamp assigned back on the excess local (`excess = excess < 0 ? 0 : excess;`, then the compare) 34; the party list read
+// through a `long const *source` alias 34; the first two together 34; the last two together 34 (same code each).
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

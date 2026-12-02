@@ -1950,6 +1950,17 @@ PRIVATE inline long score_string_list_1608e0()
 // memcpy(&row_position, &origin, 4), short[2] row_position + memcpy, or typed player array; + 4 divss 680 at mk 117,
 // + counted row_number 687 at mk 116); with bool show_icon 617 (fr 0x7a0, mk 120..123; + 4 divss 684; + fade-first
 // player loop 633). Body unchanged at 679.
+// M3 lane 16 r221 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0; control 679). Reading: counting each frame offset's
+// references in both listings puts retail's densest slot at the frame bottom (8 bytes: the two-short x/y pair, later
+// the row bounds, 31 references), the row position at +8 and the title bounds sharing the row-total/time-width slot
+// at +0x28; this build packs four scalars at the bottom (score width, height, a temporary, the player row; 17
+// references) and both bounds and the team colour in the player-row slot at +0xc. The packer tries slots newest
+// first, so retail's layout needs the x/y pair as an object of its own. A forced-ranking search found no single
+// allocator decision under 679 (the search's best kept 679, distance 631 -> 623): the frame's 4 bytes dominate.
+// Retail's dim flag is a flag form (`mov byte ptr [esp+0x68], 0` at 0x161204, set at 0x16130e), as main has it.
+// Forms: the time flag as one ternary 696; the score flags' else arm as one chained store 681; the title bounds
+// assigned field by field 679 (same code); the row alpha passed straight into both row builders 714 (2849 B); the dim
+// flag written directly 679 (drops retail's initial store). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
