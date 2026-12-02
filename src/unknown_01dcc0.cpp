@@ -728,6 +728,13 @@ long g_55e6c0;
 // packing and a deferred count store these scored 29/138 and 29/148 respectively. Publishing
 // the count from the inclusive last surface scored 148, walking to that last index 175,
 // or 147/175 with sibling packing. The dimension-only forms retain the count/height swap.
+// Reusing the single-level parent's format scored 117, with signed pitch 126. Later linear
+// children taking the first or previous format scored 159/159. Reusing both formats scored
+// 143, with signed pitch 133. Preparing a linear format after or before registration scored
+// 345/331, starting from the parent 350, or 349 with signed pitch. Carrying the format through
+// the attachment loop scored 149. Reusing the result variable or the dimension pair for both
+// format calls scored 29/29 with identical listings. Keeping the full linear dimensions scored
+// 199. Selecting the format level by layout scored 164, with signed pitch 163.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

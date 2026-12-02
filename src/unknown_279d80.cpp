@@ -2376,6 +2376,12 @@ void function_27dd10(void)
 // 0x289580 78); the empty-group step after the output advance 2 (0x288570 10, 0x289580 9); the walk's index and flags
 // pointer as its own locals in place of the wrapper's two shared locals 44 (0x281b60 90, all four users lost). Body
 // unchanged.
+// A packet end shared with the empty skip scored 301, a limit from the remaining span 420.
+// Testing packet end and pass count separately scored 391, count first 365, an inclusive last
+// node 256, an inclusive end with a separate count test 364. Testing an intact packet by
+// absolute bit position scored 428, by packet-relative position 461, a shifted end bit 391.
+// Clipping only a short final packet scored 408. The inclusive-last form kept the 0x24 frame
+// and 1726 bytes but reloaded the count into ESI before the flags in ECX.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2807,6 +2813,17 @@ void function_2818e0(void)
 // 494, end pointer of the flag stream 536, complete packet count and partial tail 618, component
 // loop with clamp at translation 954, rotation followed by two root-bounded passes 439, component
 // loop with full and inherited counts 954.
+// M3 lane 5 r275 (fast screen with 0x27dff0 and the five matched walk users; control 2): the two decode targets as one
+// two-element array global 333 (1681 B; 0x27dff0 352, every walk user but 0x28aaa0 regresses); quaternion_blend's
+// fraction `real const` 2; the walk's flags read as `*arg_6++ & 0xff` (diagnostic) 2; quaternion_multiply by reference
+// at all six calls 2; quaternion_blend and quaternion_multiply both by reference at all nine calls 2 (same code each).
+// All restored.
+// The rotation join still reloads the count before the packet flags. Skipping empty inherited
+// words, byte lanes, clipped lanes or encoded intersections scored 723/744/770/764. Counting
+// rejected bits sparsely or by shifting scored 715/720. Skipping unmapped suffixes scored
+// 580/673, skipped prefixes 792/749/846. Shifting the inherited word, alone or with the
+// destination word, scored 211/319. Eight-node lanes scored 389/470, positioning the bit
+// within its lane 394/439, and sixteen-node lanes 389/470.
 // @retail 0x281b60
 void function_281b60(void)
 {

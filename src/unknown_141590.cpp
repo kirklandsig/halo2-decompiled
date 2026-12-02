@@ -1488,6 +1488,16 @@ void function_143250(
 // on main 935 (under the keep bar); on the 442 form, band three's r6 * r4 declared at the top of its block, after
 // r4 * r0 or after r3 * r1 1464 each (10759 B, the frame repacks); band two's r6 * r4 named ahead of entry 0 or of entry
 // 1 1028 each (10736 B). Body unchanged.
+// M3 lane 16 r218 (fast screen with 0x143250 MATCH each run; control 939; the held 442 form rebuilt 442 at 10773 B).
+// Mapped from the listing: band two emits its twelve named products in source order, then entry 0's two products (both
+// stored to the homes band three shares), and retail forms r6 * r4 after them but ahead of entry 0's store, so it is
+// generated after entry 0's products, not among the named ones. Trials on the 442 form, each keeping or offsetting the
+// symbol count: band two's r6 * r4 named after the squares with the root-5 factor folded into s5_s15 (count kept) 1630
+// (10768 B); with both roots folded 1694 (10732 B, first difference +0x3b); only the root-5 fold 1693 (10732 B: folding a
+// root changes the x87 code); entry 0's sum named with r6 * r4 named between it and the store, both roots folded 1631
+// (10768 B), roots as before 1028 (10736 B). Diagnostic (reverted): 1-32 unused initialised locals at the function's top
+// on the 442 form 1028/1028/675/1018/1018/1323, 1018 for 7-18, 1360/1315/1018/1031/1023, 1018 for 24-31, 442 at 32 (675
+// is 10773 B with the same first difference): the 442 form already sits at its best symbol phase. Body unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

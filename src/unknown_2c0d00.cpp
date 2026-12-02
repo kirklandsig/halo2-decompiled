@@ -1255,6 +1255,22 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 0x25d810; control 718): the actor's unit lookup after the facing test 909 (3745 B; 0x29a190 47, 0x2c41b0 709); the
 // target flag read ahead of the facing test 906; the unit's location copied through a const pointer to the source 847;
 // the actor's unit index named before the lookup 720; `if (!unit[0xaa])` 718 (same code). Body unchanged.
+// M3 lane GB r52 (34 untried fast trials across 3 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all 7 matched peers MATCH and 0x29cbb0 378 / 0x2c41b0 675 unchanged;
+// control 718 at 3731/3731 B, +0x4a, al=165, mk=68; body unchanged): on 718 base, `word device_flags` + direct
+// `object+0x248` 838 (al=144, mk=65; + `!(d<=r*r)` gates, dir-first vel dots and `(sph|obs)|mov` 838 mk=47; + early
+// `enabled` 838 al=141 mk=45; + `(j+k)+i` sphere dot 840 mk=41); gates+dots alone 715 (mk=50, -3 under bar), with
+// `moving|(sph|obs)` + x-z-y vehicle dot + `(j+k)+i` sphere dot 722 (mk=48); post-block `straight = actor_index == NONE
+// || straight` 872 (3745 B); uninitialized `straight` with explicit `if/else` dot test and inner+outer `else straight
+// = true;` 865 (+0x3c, VC still hoists inner else and drops 0x2c0e19; + dev+bundle 758, + early `enabled` + direct
+// `+0x248` 883); `bool enemy = false; if (actor)` 844; shared `s_obstacle_list *target` 829 (3711 B, fr=0x2cb0); `z_max`/
+// `z_min` locals 717; `cz` local 720; 2-line z+x+y vehicle dot 722; clean `basis_dot_xzy` + gates/dots 859 (3713 B,
+// mk=65); facing inline helper, `>` marker test, `<` height test, manual raised point and i-j-k `difference` 718 each.
+// Match-pursuit with `else straight = true;`: full bundle (`word device_flags` + direct `+0x248` + gates/dots + early
+// `enabled` + `(j+k)+i` sphere dot) 529 (3731/3731 B, 921/921 insns, +0x91, al=146, mk=34: 887/921 masked insns agree;
+// with `moving|(sph|obs)` 528 al=133 mk=38; + x-z-y 528; + `(j+k)+i` 529; + `object_radius` first 523 al=137; +
+// `object_header_get`/direct `g_51e9b8` 529; + `basis_dot_xzy` 488; + `cz` 501); keeping HEAD's direct type-7 flags and
+// `vehicle_index` 389 / 387 (3731 B, +0x91, al=163, mk=36..38; with `word device_flags` 408 mk=39). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

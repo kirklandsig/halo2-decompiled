@@ -1135,6 +1135,17 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // product through cross3f_staged 217, through the view 53, the first product through cross3f_staged or function_1f087b
 // 47 each, from the direction local 41. A forced-ranking search on the lead: right.i ranked under right.j alone gives
 // 42, the only one of 24 colouring decisions that moves it; 30 scheduler decisions move nothing. Body unchanged.
+// M3 lane 11 r196 (fast screen with 0x1f0870 and 0x1c3770 listed, which agrees with the full build at 45; without the
+// closure it builds another body). Re-measured: the else arm's forward pointer 43; the second product through
+// cross3f_staged reading the output parameter's view 55, with the else pointer 53. Reading of the allocator on the
+// staged view form: the camera block's nine values all sit in one block, so their rank is cost x 9; right.i ranks
+// first there (11 references) because the j row multiplies it in place (`right.i * forward.k`, its last use), then
+// right.j (9) and right.k (7), and up.k is pushed to XMM2; retail's rows read right.i through a copy and then as the
+// second factor of `forward.k * right.i`, so right.k (in place for the i row) ranks first and shares XMM0 with up.k.
+// The operand order of those two products follows the rank of the forward reads: through the view they are new
+// values numbered in the staged rows' order (j before k), where the first product numbered forward.k ahead of
+// forward.j. On the else-pointer form: `right` and both products in a block of their own 43, direction declared
+// ahead of previous_up 43 (the same code each). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

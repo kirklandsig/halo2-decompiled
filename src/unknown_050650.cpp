@@ -3057,6 +3057,28 @@ struct s_actor_looking_turn_request
 // Forms: the combat test through a file-local forceinline helper (0x1fdd90 called inside it) 442 (same code, still
 // expanded); `forced` declared with the entry flags 445; `valid` declared with them 545 (2000 B); `looking_valid`
 // declared with them 442 (same code); all three 545 (2000 B).
+// M3 lane 5 r275 (fast screen with the nineteen callees, which reads 442 like the full check). With 0x1fdd90 kept out of
+// line (a diagnostic noinline declaration, or 0x1fdd90 moved into its own /Ob1 file: the same code here) this body is
+// 591 at 1952 B (aligned 321, register-masked 147). On that configuration: bool valid 599 (1944 B); plus the looking
+// output stored on each path (state 6 and the mode-0/1 else arm copy the aiming output, each type call's success copies
+// the direction and its failure the forward vector, the default the forward vector) 532 at 1996 B; plus the override and
+// mode-2..4 aiming arms as `if (call) { valid = true; ... }` 517 at 2016 B with retail's 0xc8 frame (aligned 262, masked
+// 86); plus the two unused idle cosines as one two-element array 516 (aligned 247, masked 86): the frame packing then puts
+// every local where retail has it but the idle and target-point flags (a density tie). Retail keeps the idle cosines at
+// direction+0 and +4, which only one 8-byte object sharing direction's slot gives. Still different there: retail's
+// turn arm has its own copy of the aiming output (ours shares the plain arm's copy), the aiming output's address is held
+// in EBX from the publish to the mode-0/1 copy (retail rematerialises it there and keeps it in EAX only for the state-6
+// copy), and the state is zero-extended into EDI with a dword home (retail DI and a word home). Also on that
+// configuration: the publish as nested if/else with the turn arm copying the direction itself 530 (2032 B, frame 0xcc,
+// the two copies merge), with the side test split 529; the publish as a `valid ?` select plus `aiming = valid` 534, the
+// two stores swapped 571; the state through 0xe70b0's `.value` 539, held as the returned record 539 (the state stays in
+// memory); the turn arm as `valid = allow_turn; if (valid) ...` 516 and as `if (!allow_turn) valid = false; else if
+// ...` 516 (same code). With 0x1fdd90 expanded (the kept configuration): that whole shape 583 at 2072 B; the query's
+// result held in a named bool 442; the marker test held in a named bool 583 (0x1fdd90 still expanded). The out-of-line
+// shape is held as a patch: it is a lead only until a body matches with 0x1fdd90 in an /Ob1 file of its own.
+// Behaviour: retail calls 0x11cc90 with the forward copy as its first argument (EDI) and the aiming copy as its second
+// (ESI); this body passes them the other way round, which flips the yaw's sign and so the turn side. Retail's order
+// `function_11cc90(&forward, &aiming)` 442 (same count), with the idle pair 440; held as a patch for review.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
