@@ -538,6 +538,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // Reset only for a missing successful payload scored 36, only for failed completion 75,
 // only for failure with an available block 40. A word copy before the missing-payload reset
 // scored 41. The 35 forms test block availability before reading the request.
+// Copying only the completion word and controller as a six-byte suffix scored 55 at their
+// native positions or 54 packed, including controller decode after selection. Separate received
+// and default stores scored 51/50, and change tests in each source arm 57/57. Reset dispatch
+// with the original request scored 107/107, with the aligned copy 108. Separate native
+// member reads or a word copy before source-specific publication scored 30/30; a word copy
+// with per-source change detection 28, with original or copied reset input 72/72.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
