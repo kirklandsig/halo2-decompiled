@@ -4204,6 +4204,31 @@ real magnitude3d(vector3f const *v);
 // for `acos` (0x3e742), and the float angle from +0xc for `fsin` (0x3e7bf) and again for `fcos` (0x3e815); ours
 // converts once (`fst qword`, `fld st(0)`). No new form was tried: each one I could think of (copies, named values,
 // wrappers, PIN, order swaps, a hoisted test) is already listed above with its score.
+// coldspear (12-02) second walk, fast build on r1131 (control 170, 1045 B, with 0x30bf0 matched): float locals for the
+// math calls. Body unchanged: the forms that lower the score are one-use float copies made only to stop the x87 load
+// being shared, so by Kirk's rule they stay out unless the function matches. Findings: ours shares one converted load
+// per value (`fst qword` of the dot, `fld st(0)` of the angle); a plain float copy of the angle used for the cosine,
+// `real turn = angle;` ... `cos(turn)`, makes the angle reload from [esp+8] for `fsin` and `fcos` as retail's
+// 0x3e7bf and 0x3e815 do: 166 at 1045 B (frame 0x38, the dot still shared as a double). The same with a float copy of
+// the dot for the arccosine (`real cut = dot;` ... `acos(cut)`), or for the fabs test, also drops the `fst qword` so
+// 0x3e6fd and 0x3e742 are two loads of the float dot: 166 at 1039 B, frame 0x34. Retail keeps five 4-byte cells (a at
+// +4, spill +8, raw length with dot, angle and cosine at +0xc, sine +0x10) and ours then has four: the raw current
+// length still joins a's cell at +4 (0x3e5cd stores it at +0xc). Still differing: that slot and the register
+// allocation after it (retail reloads the cosine from memory at each of its four uses, ours keeps it in a register).
+// Forms tried, same base, scores: float wrappers `fabs_real`/`acos_real` as PRIVATE __forceinline taking a real 170;
+// `real absolute = (real)fabs(dot)` 170; `fabs((real)dot)` 170; `acos((real)dot)` 170; fabs of a recomputed dot3f 198;
+// acos of a recomputed dot3f 198; the dot written out as k, j, i products 170; `bool rotate` for the three tests 170;
+// the angle as `real arc = (real)acos(dot); angle = arc * step` 170; one variable for dot then angle 170; a three-
+// element scratch array for dot and angle 174; sine and cosine as separate statements 170; `angle = cosine` after use
+// 170; copy of the angle for the cosine only 166 (1045 B); the same for the sine only 166; for sine and cosine both
+// 170 (1037 B); the angle copy plus a dot copy for acos 166 (1039 B); the dot copy for fabs and the angle copy 166;
+// the dot copy at its definition for fabs 166; the dot copy for acos alone 170; the angle copy declared first and
+// `angle = turn` 166; the angle copy declared after the sine 166; the angle copy plus a cosine copy 166 (1039 B);
+// plus a sine copy 167; plus both 166; sine and cosine in the other order with the copies 167; the copies with the
+// turn as `(real)acos(cut) * step` 166; the copies with the two normalising inverses taken first 166; named raw
+// current length (`real raw = magnitude3d(current)`) with the copies 266, with the raw target length too 322; the
+// lengths computed target first with the copies 273. Lead: the float transfers are fixed by the copies, but the
+// retail frame needs the raw length in its own cell ahead of `a`'s, which no source order tried here gives.
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
