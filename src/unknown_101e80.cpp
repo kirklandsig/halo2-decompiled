@@ -423,6 +423,13 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // the accumulator through the object 211, the 0x40 flag test through the object 211. A forced-ranking search on the
 // lead without the tag local: the tag link moved from EAX to ECX is the search's best, 73 (707 B); left there the
 // index x 12 against link offset pair (ESI/EDX swapped) and the tail's child lookups. Body unchanged.
+// M3 lane 1 r192 (fast screen with the six file peers, all MATCH, and the caller 0xfdfb0; control 31): the weapons file's
+// barrel idiom (the definition's element, then the object's, as matched 0x103e60, 0x103f60 and 0x102540 declare them) on
+// the link-pointer lead: `object, tag, tag_link, link, result, blocked` 179 (708 B), with the parameters in
+// `(object_index, link_index, ...)` order 179; `object, tag, result, tag_link, link, blocked` 31 and `object, tag,
+// tag_link, result, blocked, link` 31 (the same code as main); `object, tag, result, blocked, tag_link, link` 203; the held
+// lead with the parameter swap 211 (as without it). A forced-ranking search on the 179 form (2 of 664 candidates) found
+// nothing below it. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
