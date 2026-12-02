@@ -710,6 +710,10 @@ long g_55e6c0;
 // three statements on the long 29 (same code); the clamp as 0 then `if (count >= 0) n = count > 4 ? 4 : count;` 43; the
 // packing reading the stored height and width 29, the pitch from the stored width 29 (same code: the stores are
 // forwarded); the element count stored after the linear select 132 (496 B). Body unchanged.
+// Attachment bounded by the request and surface array 102 with either packing. Publishing
+// the finished attachment count 161, or 158 with signed pitch. Signed capacity-limited loop
+// end 161/185 with original/signed packing. Walking physical slots to the first unrequested
+// slot 145/147. Raw request with an array-capacity exit and signed pitch 102.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

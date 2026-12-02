@@ -1109,6 +1109,11 @@ extern "C" void _ReadWriteBarrier(void);
 // through the whole slot. An unavailable kind for a busy actor scored 49/42 (whole/data), distinct
 // positive, zero and unavailable paths 31/39. A common decoded-kind store scored 56/66. Returning
 // early on the unavailable kind scored 55. The data-block form loads the slot early into EDX.
+// Selecting a mode, kind and optional point as one request scored 62 from the slot data block,
+// 58 from the whole slot, or 57 with the actor fallback selected first. Returning the request
+// by value scored 96, fallback first 91, data block 100, ordinary actor lookup 100. Selecting
+// the fallback mode or kind before the point scored 51 each, mode through the data block 52.
+// The fallback selectors retain the 205-byte length but change the actor tests.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

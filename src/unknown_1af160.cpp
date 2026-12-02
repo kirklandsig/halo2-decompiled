@@ -513,6 +513,12 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // clear block laid out last). Also: `if (!equal || !unknown227) { if (equal) default arm; else not-equal arm } else
 // clear` 29 (the clear laid out ahead of the default arm, the same two swapped pairs); `if (equal && !unknown227)
 // default arm; else if (!equal) not-equal arm; else clear` 173 (977 B).
+// The actor and its displacement exchange homes, as do the prop node and completion byte. Admitted
+// prop node 12, optional search origin 23, optional prop position 53, publish scalar rejection
+// first 157, publish the measured or scalar test 187, optional radius field 134, three range
+// outcomes 82, deferred squared distance 77, optional radius and admitted node 138, pending prop
+// after search 181, pending actor after search 12, dispatch on the selected prop 316, empty-search
+// actor after selection 187.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

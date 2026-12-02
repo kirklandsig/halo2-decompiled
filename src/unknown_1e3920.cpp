@@ -1499,6 +1499,11 @@ void function_1e3b60(long actor_index);
 // (0x262ba0 432), with a short prior state as well 25 (432); the current-target test named once for its two uses 25
 // (437); `view` declared in each block that uses it 25 (404); the sampling tests nested 25 (404). Still BLOCKED-BY
 // 0x262ba0.
+// The observation call still pushes the actor handle where retail passes it in EAX. Deferred
+// terminal actor 25, deferred individual 25, deferred swarm 40, separate swarm and individual
+// recipients 25, pool-relative reset record 62, reuse the record when the base is stable 80, pool-
+// relative reset field 74, slot and incoming generation for common calls 154, slot and generation
+// for the observation and reset 131.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
