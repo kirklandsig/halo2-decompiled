@@ -856,6 +856,11 @@
 // the reciprocal declared with its -1.0 start just ahead of the mode switch 676 (2626 B); the reciprocal uninitialised
 // with case 1 as a ternary 692 (2636 B). Diagnostic: the float-consistency compile option around the body 844
 // (2777 B), so retail's stored wave values do not come from it. Body unchanged.
+// M3 lane 3 r340 (fast with 0x4a1e0 and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536 at 2622 B). The wave
+// values chosen by `special ? wave : 0.0f` with the other selections (v1 to v4), so each is defined in a block of its
+// own: both waves are then stored as reals and scaled in SSE as in retail, but the rest moves: both after v4 630 (2622
+// B, frame 0x58), s0 first 630; only the mixed wave there 644 (2602 B); only the plain sine there 630 (2657 B); both
+// right after the special flag 661 (2622 B). The mixed wave keeps our x87 order in each. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

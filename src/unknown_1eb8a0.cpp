@@ -2051,6 +2051,17 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // probe loop drops the 384 helper form to 363 (-21, kills hoisted `xmm6` 1.0f at the planar block and matches the
 // planar block and probe loop header verbatim; scale-only 441), confirming LTCG hoisting invariant matrix stores
 // across 0x1c5210 is the cascade cause.
+// M3 lane 2 r182 (fast; control 323, aligned 209; body unchanged). The hoist comes from 0x1c5210's summary: it reads
+// the matrix only through its parameter, so the link knows the probe loop's matrix survives the call. With 0x1c5210
+// reading the matrix through a `transform4x3f const &`, or through an inline frame helper taking the matrix pointer
+// (with the filter stored ahead of it 0x1c5210 still matches; the frame copy written out at 0x1d0c20 and in the
+// component helpers looks like the same helper), this loop stores the 1.0 diagonal and the rotation copies in each pass as retail does
+// and the hoisted 1.0 in xmm6 is gone: 408 (aligned 182). On that: `real a, b` in the planar-speed block 403 (aligned
+// 178); the target read through the input fields everywhere 403; the slowdown products written field-first 403 (same
+// code). Diagnostic, not kept: one to seven unused locals at the top 397 (aligned 166/160; four or more give retail's
+// target products and target length test). Left: the `output + 0x10` loads rank under the local in the slowdown's
+// second product and the target add's j add (retail loads the field first, ours folds it), which shifts every row after
+// the slowdown block; then the contact scan's exit and the probe exit's byte store.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

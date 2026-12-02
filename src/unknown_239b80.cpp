@@ -1230,6 +1230,13 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // forceinline `points2d_equal` at both sites 262; forceinline compaction taking `&hull_count` 133; `while (current !=
 // NONE && current != indices[0] && ...)` 104 (same code). Diagnostics (volatile count, reverted): short/long hull +
 // single exit 219/211, long hull + span 214.
+// M3 lane 2 r182 (whole-file screens with 0x239b80/0x239d50; control 128; body unchanged). Ranking read: the count's
+// last piece spans the classifier block, the lowest scan and the pass-loop head (18) and takes EDX, so `current` copies
+// it and the head compares DX after one reload, where retail's EDX copy covers the scan only; a forced-ranking search
+// finds no single decision under 123. Forms: `indices[(short)hull_count++] = current;` 128 (same code); the compaction
+// source as `indices + j` 128 (same code); the NONE exit tested on `next` ahead of the current/heading updates 211;
+// `best_distance` declared after the index store 128 (same code); the departure as `if (!left_start) left_start =
+// points2d_differ(&points[current], &points[indices[0]]);` 132.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
