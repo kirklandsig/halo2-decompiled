@@ -1877,6 +1877,7 @@ counters_done:
 // and the sphere's constructor 0x2def90 (Havok, standard convention).
 #include "unknown_1efac0.h"
 #include "unknown_1eb550.h"
+#include "unknown_1cec30.h"
 #include <xmmintrin.h>
 extern real g_47f05c;
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
@@ -1896,35 +1897,56 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 {
   real extra = g_47f05c + 0.001f;
   long selected = NONE;
-  __m128 rotation[3];
-  rotation[0] = _mm_setzero_ps();
-  rotation[1] = _mm_setzero_ps();
-  rotation[2] = _mm_setzero_ps();
+  hkTransform transform;
+  transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
+  transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
+  transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
   for (long index = state->field_13 + 1; index < 3; index++)
   {
    byte *shape = *(byte **)(*(byte **)(input + 8) + 0x24) + index * 0x80;
    real radius = *(real *)(shape + 0x2c) - extra;
    if (g_47f05c > radius) radius = g_47f05c;
    c_2def90 sphere(radius);
-   __m128 position = _mm_set_ps(0.0f, *(real *)(input + 0xf0), *(real *)(input + 0xec), *(real *)(input + 0xe8));
-   position = _mm_add_ps(position, *(__m128 *)(shape + 0x70));
+   transform.m_translation.set(*(real *)(input + 0xe8), *(real *)(input + 0xec), *(real *)(input + 0xf0));
+   transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, *(__m128 *)(shape + 0x70));
    transform4x3f matrix;
    matrix.scale = 1.0f;
    matrix.forward.i = 1.0f;
-   matrix.forward.j = ((real *)&rotation[0])[1];
-   matrix.forward.k = ((real *)&rotation[0])[2];
-   matrix.left.i = ((real *)&rotation[1])[0];
+   matrix.forward.j = transform.m_rotation.m_col0(1);
+   matrix.forward.k = transform.m_rotation.m_col0(2);
+   matrix.left.i = transform.m_rotation.m_col1(0);
    matrix.left.j = 1.0f;
-   matrix.left.k = ((real *)&rotation[1])[2];
-   matrix.up.i = ((real *)&rotation[2])[0];
-   matrix.up.j = ((real *)&rotation[2])[1];
+   matrix.left.k = transform.m_rotation.m_col1(2);
+   matrix.up.i = transform.m_rotation.m_col2(0);
+   matrix.up.j = transform.m_rotation.m_col2(1);
    matrix.up.k = 1.0f;
-   matrix.position = *(point3f *)&position;
+   matrix.position.x = transform.m_translation(0);
+   matrix.position.y = transform.m_translation(1);
+   matrix.position.z = transform.m_translation(2);
    if (!function_1c5210(&matrix, &sphere, *(long *)(input + 0x18), *(long *)(input + 0x24))) selected = index;
   }
   return selected;
 }
 
+// score 524 (was 601): the frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
+// 566), and the rigid-body indices come through the existing inline getter at both sites, which retail expands there
+// (566 -> 524). Left: the moving-object arm now sits below the join where retail keeps it in place (with the first
+// index in a long it stays in place, 515, but retail compares the index in 16 bits: lead, a type picked by score);
+// our probe loop sets the matrix's 1.0 diagonal and the transform's off-diagonal copies once ahead of the loop, where
+// retail stores them each pass (the zero columns are ahead of the loop in both); the squared length of field_50 sums
+// k, j, i where retail sums i, j, k; the target block computes x and y in x87 where retail computes them in SSE and
+// converts them through two float temps; the clamp of the radius stores the margin first in retail; the slots of
+// the two bytes, the component and the vectors sit lower than retail's. Tried on the transform (566): the diagonal
+// stored in the transform and read back 566 (same code); the position as an aggregate copy 589; the transform zeroed
+// at the loop top 555 or after the sphere 557 (frame 0xe8 each); the matrix declared outside the loop 566; element
+// reads through a cast 566; vector3f_scale for the disabled arm's scaled velocity 560 (548 with the getter); the
+// component without its index and data locals 574, through havok_component_get 574. On the long-index lead (515):
+// the identity (zero columns and diagonal) set in the loop with every element read back, at the top 509 or after the
+// sphere 505 (frame 0xe8, only some copies stay in the loop); the matrix parameter of 0x1c5210 non-const everywhere
+// (diagnostic) 515; the acceleration chosen by value (`flag ? a : b`) 513; the planar delta as a vector2f through
+// magnitude2d 516; `sqrt(x * x + y * y)` 516; the field_50 differences through a pointer local 515; length_sq3f 516;
+// the second getter's result in a long 509; vector3f_scale for the disabled arm 502 (2140 B, the scaled velocity then
+// stays in XMM5); the scratch aggregate split into plain locals 531.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
@@ -1960,8 +1982,7 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  {
   byte *object = *(byte **)(g_4e0300->data + (*(long *)(input + 0xc) & 0xffff) * 12 + 8);
   byte *other_component = g_51e9b8->data + (*(long *)(object + 0xb4) & 0xffff) * 0xa0;
-  signed char index = *(signed char *)(other_component + 0x18);
-  short rigid_body_index = function_0b67a0((s_small_index *)other_component);
+  short rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)other_component);
   if (rigid_body_index != NONE)
   {
    vector3f &current = scratch.current;
@@ -2026,8 +2047,7 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  long count = *(long *)(component + 0x8c);
  if (count)
  {
-  signed char index = *(signed char *)(component + 0x18);
-  short rigid_body_index = function_0b67a0((s_small_index *)component);
+  short rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)component);
   s_movement_contact_1ed4a0 *contacts = *(s_movement_contact_1ed4a0 **)(component + 0x88);
   long i;
   for (i = 0; i < count; i++)

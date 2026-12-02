@@ -116,6 +116,18 @@ PRIVATE __forceinline long function_1d96d4()
 // the strongest contact by pointer 1001; the indexed rigid-body accessor 985; both late recency tests
 // through the existing predicate 1059; shared squared length 985; the typed object header 985.
 // The model field alone, both typed object tags, and removing the old flag view each give 985 in the reduced image.
+// M3 lane GB r45 (fast control 985 at 3660 B, plain 1088 at 3677 B; 17 compiled fast trials + 2 plain checks, all 11 peers MATCH):
+// body unchanged (still BLOCKED-BY 0x20670 expansion in the full build). New lead (held, not kept): declaring `bool local_23 = true;`
+// ahead of `if (local_19)` alone drops fast 985 -> 947 (3692 B) and fixes the long-standing zero-register swap (EBX, as retail),
+// spilling `local_21` to `[esp+0x13]` and putting `local_23` in BL; adding `real local_11 = 0.0f;` before the recent check (alone
+// 973), `long local_7 = 0;` after the early returns beside `local_8`, `sizeof`-based unsigned bounds, and dropping the `(byte)` cast
+// on `local_3[local_46].material_index` (fixing `movzx` to retail's `mov ecx, [esi+0x8c]`) reaches 902 fast at retail's exact
+// 3691/3691 B (46/50 prologue insns and the entire first unrolled loop aligned), but only 1082 plain (3708 B, -6 under the bar)
+// because the full build expands 0x20670 into an 8-insn loop that consumes ESI/EDI and shifts the rest of the body; without moving
+// `local_7` it is 939 fast (3691 B) and 1097 plain. Also tried (fast): drop `(byte)` cast alone 986 (3659 B), `local_10` before
+// definition 986, `local_10`+`local_11`+`local_7` early 942, 3-caller contact impulse helper by ptr 1067 / by val 985, cached inner
+// loop count 985, `local_21 = true` with assign 997, `local_20 >= local_13` + swapped stores 998, `(mass / local_11) * impulse` on
+// lead 904, post-increment on lead 905.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
