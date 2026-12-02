@@ -517,6 +517,9 @@ bool g_47f05b;
 // 36 (146 B by chance: a copy of the block into EDX and immediate 1s); `block ? new (g_479888) ... : NULL` 42 (150 B); the
 // global-tested form with the pool through `block` 40 (135 B); the global-tested form with the buffer from g_479888 38 (144 B).
 // Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x146b80 and 0x22c3e0, both MATCH; control 34): `void *const block`, `byte *block`,
+// `::new` for the fixed allocator or for both placements, and the shared abstract constructor's loop index `dword`
+// (header), 34 each (same code). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -68,7 +68,7 @@ PRIVATE __forceinline long function_1d96d4()
  return local_1;
 }
 
-// score 1088 (was 1088): BLOCKED-BY 0x20670: the full build expands the compiler's array-constructor helper for
+// score 1087 (was 1088): BLOCKED-BY 0x20670: the full build expands the compiler's array-constructor helper for
 // the 16 damage entries into an in-line loop where retail calls 0x20670 (`push 0x1da540; push 0x10; push 0x94`);
 // the reduced image keeps the call (985, 3660 bytes). Beyond it: retail's frame is 4 bytes smaller, its zero register
 // is EBX (ours EBP) and the entry count's zero is stored after the array is built (ours at entry). Round 158 (m3 lane
@@ -135,6 +135,15 @@ PRIVATE __forceinline long function_1d96d4()
 // (3708 B). Retail zeroes both entry counts side by side after the object lookup, keeps the damage count purely in
 // memory (`inc dword ptr`) and forms each entry and contact address from its index each pass where ours steps
 // pointers. Body unchanged.
+// M3 lane 7 r252: why the full build expands the helper: the link takes the compiler's own copy of the array-constructor
+// iterator from the first object in link order that needs one, src/main_menu.cpp (built /O1), and link-time code
+// generation expands that copy here; the reduced image takes it from an /O2 object (src/unknown_1cafc0.cpp) and keeps the
+// call. Adding a main_menu function (0x14741b) to the reduced image's list makes the fast screen take main_menu's copy and
+// reproduce the plain count exactly (1087), so that list screens this function as the plain check does. Kept: the material
+// argument passed whole (no `(byte)` cast; retail reads the dword, `mov ecx, [esi+0x8c]`) 1088 -> 1087 plain (986 fast).
+// Forms: the three contact pointers const 986 fast (same code); both entry bounds as the arrays' element counts (unsigned)
+// 1087 plain-equivalent (same code); the other object's flag declared ahead of the fixed-body test 1096 plain-equivalent
+// (948 fast at retail's 3691 B: the lead stays behind the helper's expansion).
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
@@ -286,7 +295,7 @@ void function_1d96d0(long arg_0)
   }
  }
  for (long local_46 = 0; local_46 < local_7; ++local_46)
-  function_184060(local_3[local_46].instance_index, (byte)local_3[local_46].material_index,
+  function_184060(local_3[local_46].instance_index, local_3[local_46].material_index,
    (s_type_1e6529 *)&local_3[local_46], local_3[local_46].surface_index);
  for (long local_47 = 0; local_47 < local_8; ++local_47)
   function_1da6d0(local_9[local_47].field_c, local_9[local_47].field_20,

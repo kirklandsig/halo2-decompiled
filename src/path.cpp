@@ -1170,6 +1170,12 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // pointer) 375 (1421 B); the edge read at each use (no edge pointer) 183 (1399 B); a `long` scan index 188 (1397 B); `margin
 // * 2.0f` named ahead of the length call 2 (same code: already hoisted); the offset formed after the length test 212 (1349 B).
 // Body unchanged.
+// M3 lane 7 r252 (fast with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH; lane 15 r123's two-flag lead,
+// held as a patch, still 2 at 1388 B, the latch's j and steps reloads swapped). On it: `complete` declared first 5; the
+// margin computed at the top 315 (1372 B); the scan index declared beside the count ahead of the walk 2 (same code); the
+// link count written out before `complete` 10; the start node in its own pointer for the fill count, with the walk's node
+// declared in the loop 210; the usable flag started from the type test (`usable = type != NONE; if (!usable && ...)`) 319
+// (1391 B). Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

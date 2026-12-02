@@ -2880,6 +2880,15 @@ dword __cdecl function_131fc0(real alpha);
 // with paired bitmap dimensions. Sharing the raw texture corner, screen corner or both between
 // coincident rectangles scored 756/364/699. The texture corner with paired dimensions and device
 // methods scored 718, the screen corner with paired dimensions 362. Both dimension homes still differ.
+// M3 lane 12 r214 (fast screen; control 14, the point2f size form rebuilt 4). Operand-rank reading on the 4 form: each
+// v product sorts a source load against the named inverse height (rank 0x12940); the source[2] and source[3] loads
+// both sit at level 2 (0x14008), so all four load the coordinate first, where retail needs source[3] below the
+// reciprocal and source[2] above it. Diagnostics (values changed, ranks only): source[2] read at the first vertex
+// alone moves source[1] from level 4 to 6 and source[3] from 2 to 4; source[1] or source[3] read at one vertex alone,
+// or destination[2] at one vertex alone, moves nothing else, so the bottom level follows the shared top address.
+// Forms on the 4 form: source[3] as `(&source[2])[1]` 4; the rows read through a real_bounds view 4; the second or
+// the third vertex's u named ahead of its call 4 / 4 (same code); every v by division 77 (1725 B: source[2] then at
+// level 0 and source[3] at 2, both reciprocals above every load). Body unchanged.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -3507,6 +3516,11 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // rows' whole values cast 92; both trig pairs through a file-local cosine-and-sine helper with out-parameters 137 (2009
 // B); `(real)cosf(...)`/`(real)sinf(...)` 54 (same code). Compile-only (exact for this block): casts at five places in
 // each row (24 combinations) 52-91 lines out of place against main's 52, none closer. Body unchanged.
+// M3 lane 7 r252 (fast with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): a permuter run of 600 s with those
+// callees and 0x222d0/0x131fc0 as context (its reduced image then scores 54; without them 531) made 1174 tries, best 54;
+// both trig pairs declared const 54 (same code); the corner helper's parameters output first, then cosine, sine, scale,
+// x, y 54 (same code); the corner constants as two named const locals 266 (2001 B); the helper's u row written
+// `-(y * sine) + x * cosine` 179 (2008 B). Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

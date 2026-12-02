@@ -266,6 +266,7 @@ dword vector3d_compress(vector3f const *vector);
 long function_1895f0(s_sound_position const *position, real scale, long tag_index);
 dword function_13bc00(s_tag_data const *function, real input);
 color3f *unpack_color3f(dword pixel, color3f *color);
+dword __cdecl pack_color4f(const color4f *color);
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
 	real cosine, real sine, bool segments, bool perspective, bool filtered);
 void function_0222d0(D3DRENDERSTATETYPE state, dword value);
@@ -289,9 +290,7 @@ void __stdcall function_508d0(void *payload_data)
 
 	real fade = 1.0f;
 	vector3f to_camera;
-	to_camera.i = g_4b9da0.x - payload->position.x;
-	to_camera.j = g_4b9da0.y - payload->position.y;
-	to_camera.k = g_4b9da0.z - payload->position.z;
+	vector3d_from_points3d(&payload->position, &g_4b9da0, &to_camera);
 	real distance = function_30bf0(&to_camera);
 	if (definition->far_distance > definition->near_distance)
 	{
@@ -302,7 +301,7 @@ void __stdcall function_508d0(void *payload_data)
 		else
 		{
 			fade = (definition->far_distance - distance) / (definition->far_distance - definition->near_distance);
-			if (fade <= 0.0f)
+			if (!(fade > 0.0f))
 				return;
 		}
 	}
@@ -369,18 +368,22 @@ void __stdcall function_508d0(void *payload_data)
 				real angle = (real)j * 6.2831855f / (real)copies;
 				if (arc->period != 0.0f)
 					angle = draw->reals[0] * 6.2831855f + angle;
-				real radius = (real)tan(arc->cone_angle) * arc->length;
-				real along = (real)cos(angle) * radius;
-				real across = -((real)sin(angle) * radius);
-				bases[1].origin[0] = payload->first.i * arc->length + bases[0].origin[0] + along * forward->i + across * left->i;
-				bases[1].origin[1] = payload->first.j * arc->length + bases[0].origin[1] + along * forward->j + across * left->j;
-				bases[1].origin[2] = payload->first.k * arc->length + bases[0].origin[2] + along * forward->k + across * left->k;
+				double radius = tan(arc->cone_angle) * arc->length;
+				real dx = payload->first.i * arc->length + bases[0].origin[0];
+				real dy = payload->first.j * arc->length + bases[0].origin[1];
+				real dz = payload->first.k * arc->length + bases[0].origin[2];
+				real along = (real)(cos(angle) * radius);
+				dx += along * forward->i;
+				dy += along * forward->j;
+				dz += along * forward->k;
+				real across = (real)(-(sin(angle) * radius));
+				bases[1].origin[0] = dx + across * left->i;
+				bases[1].origin[1] = dy + across * left->j;
+				bases[1].origin[2] = dz + across * left->k;
 			}
 			if (definition->kind == 1)
 			{
-				bases[1].origin[0] = payload->endpoint.x;
-				bases[1].origin[1] = payload->endpoint.y;
-				bases[1].origin[2] = payload->endpoint.z;
+				*(point3f *)bases[1].origin = payload->endpoint;
 				if (arc->length > 0.0f)
 				{
 					real dx = bases[1].origin[0] - bases[0].origin[0];
@@ -391,17 +394,13 @@ void __stdcall function_508d0(void *payload_data)
 			}
 			else if (arc->flags & 4)
 			{
-				ray.i = bases[1].origin[0] - bases[0].origin[0];
-				ray.j = bases[1].origin[1] - bases[0].origin[1];
-				ray.k = bases[1].origin[2] - bases[0].origin[2];
+				vector3d_from_points3d((point3f const *)bases[0].origin, (point3f const *)bases[1].origin, &ray);
 				*(word *)&collision.material = 0xffff;
 				if (function_1697c0(0x680000d, (point3f const *)bases[0].origin, &ray,
 					function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
 				{
 					fraction = collision.t;
-					bases[1].origin[0] = collision.point.x;
-					bases[1].origin[1] = collision.point.y;
-					bases[1].origin[2] = collision.point.z;
+					*(point3f *)bases[1].origin = collision.point;
 					if (arc->effect_tag_index != NONE && function_30bf0(&ray) > 0.0001f)
 					{
 						function_1883e0(arc->effect_tag_index, false, &collision.point, c_type_47f957(g_47d8e0),
@@ -441,7 +440,7 @@ void __stdcall function_508d0(void *payload_data)
 				s_liquid_strip *strip = &arc->strips[m];
 				real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
 				alpha = noise_curve_value(&strip->index_curve, (real)m + draw->reals[1]) * alpha;
-				real facing = (real)fabs(g_4b9dac.i * payload->first.i + g_4b9dac.j * payload->first.j +
+				real facing = (real)fabs((double)g_4b9dac.i * payload->first.i + g_4b9dac.j * payload->first.j +
 					g_4b9dac.k * payload->first.k);
 				alpha = noise_curve_value(&strip->facing_curve, facing) * alpha;
 				for (long k = 0; k < count; k++)
@@ -453,17 +452,9 @@ void __stdcall function_508d0(void *payload_data)
 						unpack_color3f(function_13bc00((s_tag_data const *)&strip->colour_curve, shade),
 							(color3f *)&colour.red);
 					else
-					{
-						colour.red = g_4686cc->red;
-						colour.green = g_4686cc->green;
-						colour.blue = g_4686cc->blue;
-					}
+						*(color3f *)&colour.red = *(color3f *)&g_4686cc->red;
 					colour.alpha = alpha;
-					long blue = real_to_long(colour.blue * 255.0f);
-					long green = real_to_long(colour.green * 255.0f);
-					long red = real_to_long(colour.red * 255.0f);
-					long opacity = real_to_long(colour.alpha * 255.0f);
-					points[k].flags = blue | green << 8 | red << 16 | opacity << 24;
+					points[k].flags = pack_color4f(&colour);
 					points[k].width = noise_curve_value(&strip->width_curve, t);
 					points[k].amount = noise_curve_value(&strip->amount_curve, t);
 				}
