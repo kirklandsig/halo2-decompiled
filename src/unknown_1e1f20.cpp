@@ -1227,6 +1227,12 @@ void swarm_leader_detach(long actor_index);
 // +0x23); that guard around a `do ... while (++slot_index <= actor->current)` 4 (the guard folds). Scratch order on the
 // 4 form: the handler load is given EDX once the address has consumed the slot offset, which keeps the `lea` ahead of
 // it. Body unchanged (59).
+// M3 lane 11 r191 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; `value` is now bool in every declaration). On the 4 form: the stop read through a file-local inline accessor
+// taking the type 4, one taking the actor and the slot index 4; the stop declared in the `if` condition (`if (t_slot_proc
+// stop = ...)`) 4; the table entry bound by `s_slot_handler *const &` and its stop read through it 4 (same code each);
+// the NULL-or-slot argument computed into a slot pointer ahead of the stop read 298 (996 B, the whole-allocation flip).
+// Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

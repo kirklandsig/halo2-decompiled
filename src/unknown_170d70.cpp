@@ -582,6 +582,13 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // read and up.j, up.k at or above every forward read, so up.i and up.k have to separate, which no uniform renumbering
 // does. On the lead: `left` declared at the function's top 6, ahead of the check 6, the time cursor writable 6 (same
 // code each); the forward length test through dot3f(v, v) 171 (1390 B), the up length test so 144, both 172.
+// M3 lane 5 r269 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64): the row size of the current and
+// target advance named once (`long size`) 143 (1413 B); the cursor advances in declaration order, constant first (the
+// listed reversed order re-measured) 241 (1415 B); the advance count typed `short` 78; the advance count read at the
+// loop's top 304 (1400 B); the group counter declared ahead of its loop 64 (same code); the orthogonality dot grouped
+// `k + (i + j)` 67 (1396 B); the group loop as a do-while on `++group < 6` 134 (1404 B). Frame reading: the counter and
+// the time-step pointer both have four references and the counter reaches its fourth first (its latch increment ahead
+// of the pointer's), so it packs lower. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1449,6 +1456,18 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // ahead of the loop 105 and the volume index declared there 105 (same code each); the cluster's head and count read
 // through the collection at each use instead of the cluster pointer 161 (400 B); the portal table read into a named
 // pointer ahead of the portal test 105 and the portal field read at each use 105 (same code each). Body unchanged.
+// M3 lane GB r47 (30 fast trials with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all 4 MATCH unless noted; control 105
+// at 434 B, al=14, mk=10; offset lead re-measured 11, al=8, mk=4): typed portal struct with short portal_index 105
+// (on offset lead 11); non-forced-inline admitted-block helper 274 (286 B, outlined), `__forceinline` 105 (on offset
+// lead 11); `box2f const &rect` before camera on camera-between-count-and-volume 13; key re-read from `pool->entries`
+// on that form 13; `byte const *&cameras` accessor 105; `&cameras` on camera-after/offset 22/11; field-first capacity
+// test on offset lead 11; `short next_count = volume_index + 1` on main/offset/camera-between 105/11/13; `long key`
+// before count store on camera-after 105. All 7 remaining valid `0x163db0` parameter orders (with `camera` ahead of
+// `identifier`, across all 4 callers including 0xc1d90, restored): `rectangle` before `camera` (`rect,cam,res,id` /
+// `rect,res,cam,id` / `res,rect,cam,id` / `rect,cam,id,res`) hoists `mov ecx,[esp+0x20]` to the block top (`98`, `28`
+// on offset lead) but flips `0x1733e0`'s `lea ecx`/`push eax` (`2`/`16`); the other three (`cam,rect,res,id`,
+// `cam,res,rect,id`, `res,cam,rect,id`) tie 105/11 and also lose 0x1733e0 (`m=2..3/4`), confirming `(camera, rectangle,
+// identifier, result)` is retail's order. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

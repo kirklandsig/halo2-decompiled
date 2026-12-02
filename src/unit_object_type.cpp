@@ -2403,6 +2403,15 @@ struct s_unit_motion
 // shape. On this body: the clamps as `step = remaining_time > step ? step : remaining_time;` 86 (same code); the field
 // read again in that ternary 108 (266 B); `result = remaining_time > 0.0f;` 108 (271 B); compound `+=` updates 86
 // (same code); velocity stored before position 86 (same code). Body unchanged.
+// M3 lane 3 r333 (diagnostic, fast): moved to a file of its own built /Ob1 (retail calls it at both 0xc7840 sites where
+// our /Ob2 build expands it), the accumulator form with each step as `time > motion->field ? motion->field : time` is 28
+// at 227 B and stays a call; the 28 is one register swap (remaining time XMM2, each step XMM3; retail XMM3 and XMM2). The
+// allocator ranks the remaining time 99, the third phase's change 84 and the first step 54; a forced-ranking search
+// matches with any one of: time below 84, the change above 99, the first step above 99. On that out-of-line form: the
+// step as `time > step ? step : time` in place 70 (218 B); third phase velocity first 76 (236 B); `new_velocity +
+// change` 28; the change written out twice 28; `time = time - step` 28; third phase `if (time <= step)` 47; `field <
+// time ? field : time` 28; velocity parameter updated in place 107, position in place 101; a remaining-time copy
+// tested through the parameter 28, through the copy 28. A /Ob1 move is kept only with a byte match (flags rule).
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -5733,6 +5742,12 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // the helper in five statement orders 186 each (776 B), the helper copying the aim 169, left as an out parameter 169,
 // the normalization fallback inside the helper 169 (all aligned 20, masked 1). NOT kept: a reused scalar, written-out
 // helper bodies and a one-caller helper are match-only. Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with 0xc8290, 0xde190, 0x1fe120 and 0xc60c0; control 169, aligned 63, masked 12): the
+// clamped direction declared with up and forward 169; the fallback as two statements (`function_11d000(&forward,
+// &up); function_30bf0(&up);`) 169; `left` and both crosses in their own block after the aim copy 169, with the
+// clamped direction declared with the basis vectors 169; that block with yaw and pitch as s_view_angles 169 (aligned
+// 41); all the same cross-product code. Retail 0xf8eb0 (the same two crosses and fallback, written out) loads all six
+// components first, so it is no evidence for a shared helper. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7725,6 +7740,12 @@ public:
 // 470 (aligned 351); the second-hand flags read from the same weapon definition 537 (1735 B); the hand loop's held
 // index through the existing function_cbd50 with the weapon first 498 (aligned 292; the call alone is 511 on this
 // body); the hand loop reading the entry `unit` 533 (1825 B). Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): retail
+// looks the unit up first (data-first) and the weapon second, as here. Combinations: the unit looked up just ahead of
+// the slot loop with the weapon alone at the top 531 (1763 B), with the magazine count read at each use 531, with
+// empty/loaded declared beside the weapon too 531; the weapon looked up first with the count read at each use 467
+// (aligned 376, masked 133), with empty/loaded declared beside it 469 (aligned 376): positional gains only, the head
+// further from retail's, not kept. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8803,6 +8824,15 @@ real function_50650(real cosine);
 // 669, and pass/return by value 703. NOT kept: the shared operations tie.
 // Returned values raise the score, and by-value inputs also lose the two
 // matched transitive callers. The frame and step arguments still differ.
+// M3 lane 3 r333 (fast with 0x1e5af0 and 0x1faf80, both MATCH in every form; control 491): yaw and pitch as vector2f
+// pairs (current and desired angles, speed, offset) with the speeds zeroed in the non-moving branch 555 (2450 B); plus
+// 0xc7750's new speeds in their own pair (retail's EDX slot is not the input speed's) 638 (2446 B); plus the final
+// angles as a pair 631 (2449 B); the prediction through the existing turn in include/axis_rotation.h on a copy of the
+// frame-local current (retail copies current into the velocity copy's slot and turns it in place) 637 (2451 B), with
+// the angle pairs 634 (2444 B), with the first pairs only 636. With stack offsets and XMM numbers masked (base 256) the
+// turn with the angle pairs is 229. Diagnostic: 0xc7750's accumulator form in a file of its own built /Ob1 stays a call
+// as in retail (28 there); this body is then 668 and loses 0x1e5af0 (42) and 0x1faf80 (228), while the pair forms give
+// 626-630 with both callers matched (the turn with the angle pairs 628, masked 214). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9108,6 +9138,13 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // distance (fields read at each use), the range read in the test, 383 (1610 B), the same helper forceinline 383, the
 // whole expression written into the call 383, the helper with the range named for the test 383 (1614 B): without the
 // named shake fields the definition takes a register again; the minimum named ahead of the range test 62 (same code).
+// M3 lane 3 r333 (fast with 0xc98a0, 0xc42e0, 0x10ff40, 0xca700, 0x15cbf0; control 62): retail sets 0xc98a0's ECX
+// pointer before the three pushes, so under LTCG it is declared last: 0xc98a0 as (unit_index, type, value, direction)
+// with the definition, the declaration and both calls (0xc42e0 and this one) changed together 56 (aligned 59 -> 54),
+// 0xc98a0 and 0xc42e0 still MATCH and the call then matches retail; a 6-point lead, under the bar, not kept. On it: the
+// 0x15cbf0 test as nested ifs 56; the owner stored object first 52; plus the type byte stored before the owner copy 50
+// (statement orders, match-only); all three 50. A forced-ranking search (30 candidates) found nothing. Left: retail
+// loads the unit's +0x13c ahead of the player test's branch, the shake block, and the ECX/EDX roles after it.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

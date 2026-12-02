@@ -914,6 +914,13 @@ struct s_41490_record
 // in xmm0-2 across the call (the call carries a register summary). BLOCKED-BY 0x40e10: retail's callers neither inline
 // it nor trust its register summary; the only form known to give both (an `inline` 0x40e10 in a file without inlining)
 // adds `inline` to an existing function, which waits for the user's decision.
+// M3 lane 4 r285 (same screen; control 72): with `inline` on 0x40e10 where it stands (0x41040 156) this function still
+// expands it: plain delta 132 (411 B); on that, early returns, nested 0x8000 and group tests, `record != NULL`, repeated
+// tests in front of the call (`group == 0 && group == 0`, the flag test twice, `record && record`) 132, the flag
+// arguments as 0x41040's word reads 131, the existing points and dot helpers 132, a second groups read 213, three or
+// thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
+// only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
+// function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1323,6 +1330,13 @@ s_3c9a0_matrix g_4c1b68;
 // + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
 // the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
 // [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
+// M3 lane 4 r284 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60,
+// aligned 187, register-masked 139). The forward and left columns scaled into two local vectors through the existing
+// vector3f_scale 270 (1335 B, frame 0x68, aligned 181, masked 145; not kept: the positional gain comes with a frame
+// further from retail's 0x4c and more masked rows), the left one scaled first 274 (aligned 184, masked 148), the left
+// column's scale folded into its call 271 (aligned 181, masked 145); the forward column alone through it 263 (1338 B,
+// frame 0x6c, aligned 170, masked 135; one of two parallel columns, match-only); the distance floor through the
+// file's FLOOR macro 285 (same code). All restored.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1470,6 +1484,20 @@ long function_40de0(long index, bool first, bool second);
 // without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
 // record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
 // `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
+// M3 lane 4 r285 (fast screen with 0x40e10, 0x40de0, 0x40e30, the four callers and 0x41490's callers, all MATCH;
+// control 189). `inline` on 0x40e10's one definition where it stands (no move, no flag change) gives retail's call with
+// no register summary: 156 at 1089 B (delta in three stack cells, first difference +0x47). On it, round GB r45's forms in
+// place (long index in every declaration with the casts dropped at the calls, no parameter volatiles or `(void)&` lines,
+// a long kind for the 0/5 test with the part's kind word at both 0x40e30 calls, the existing points and dot helpers,
+// `if (record->active)`) 119 at 1093 B: the kind word goes to 0x40e30's short parameter as `xor edx,edx; mov dx,[ecx]`
+// where retail has `movzx edx, word ptr [ecx]`; `(long)` on that word 119 (folds), the long local at both calls 193 (the
+// four callers drop to 1), a new inline accessor returning long at the two calls 119 / at every use 137. HELD MATCH
+// (held as a patch): those forms plus 0x40e30's kind parameter long (0x174420 and contributor 0x41640 passing NONE, an
+// edit inside the contributor's body) and 0x41490's kind long match this function with every caller, 0x40e30, 0x41640,
+// 0x174420 and 0x156b60 matching; the full check then loses only layout flipper 0x24cf66 (2). 0x40e30's dead kind read
+// dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
+// stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
+// 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -2325,6 +2353,12 @@ void function_4d720(short, long);
 // (texture before bitmap). The twin, the unread parameter and the redundant store are steering forms under the project
 // rules, so the body stays at 370. Reading: retail's unread byte is a flag whose only consumer is an argument 0x4d720
 // no longer takes.
+// M3 lane 4 r284 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Only forms kept without a match,
+// combined: the existing visible_entry_geometry(index) alone 434 (1399 B); the definition read ahead of the packed
+// decode with it 433; that with the short part index 404 (1399 B); the definition first with the short part index
+// 413; those two with the 0x100000 test as a shifted bool and the shader read inside the 0x1caa0 call 415, and with
+// the geometry helper as well 405 (1399 B). Retail stores its unread byte (0, then 1 after 0x15c90) at the entry
+// pointer's formation, ahead of the 0x4000 early return. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

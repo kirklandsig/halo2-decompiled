@@ -864,6 +864,14 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // base, `rigid_bodies + index`, 95 [0]; the header array declared first with no absolute-index local 93 [13]; the
 // type through a plain (not inline) file function of the object index, which the link expands, with case 0 through
 // havok_object_get(object_index) 136 at 216 B [213] (the masked index is then shared, as in the listed shared forms).
+// M3 lane 6 r268 (fast screen, caller 0x1d5bf0 in brackets; control 96 [0]; body unchanged). Round 60's form with case 0
+// through the word-bit view rebuilt 24 at 256 B [0] (aligned 21: only the entry differs). On it: the type bound as
+// `byte const &` to the header's field 24 [0] and the header element bound by const reference with both switches on its
+// type 24 [0] (same code each: the binding folds); the type bound by const reference with no absolute-index local 94
+// [13]. A forced-ranking search on the 24 form (82 decisions evaluated): no match; its best single decisions are the
+// type in EBX (instruction distance 35 of 66) and the kind in EBP (35); the rigid body's own register pick 39.
+// On main: the kind route's type read from `component->object_index` with the main switch's through the local 96 [0]
+// (same code). On the 24 form: the kind route testing the header field itself (`== 1`), the switch on the byte local 94 [0].
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
