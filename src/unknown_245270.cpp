@@ -1215,6 +1215,16 @@ void function_245400(s_source_245400 const *source, long index,
 // negated dot 164 (796 B, aligned 50 [51]), `vector3d_from_points3d` + `function_245400_transform` 172 (791 B),
 // split facing early returns 209 (`0x245aa0` DIFF), ternary facing test 213 (`0x245aa0` DIFF). Still BLOCKED-BY
 // 0x142640 (`/Ob1`). Body unchanged.
+// M3 lane 16 r210 (h2m fast with 0x245aa0, 0x245400, 0x244de0 and 0x245270, all MATCH each run; control 163, aligned 200;
+// lane 5 r213's saved lead re-measured 50 at 789 B, aligned 40; with a file-local staged i, j, k cross and 7 unused longs 48,
+// aligned 35). A grid on that lead not run before: cross3f or the staged cross x 0 to 7 unused initialised longs ahead of
+// the first point pointer x 0 to 3 redundant float paren pairs on the first edge component (edge as member differences),
+// 64 forms: one pair 46 at 787 B (aligned 33) for 0, 1, 5, 6 or 7 longs and either cross (48 for 2 or 3, 50 for 4), two
+// pairs 119, three 130, none 48 to 50, so no cell under lane 13 r166's 46 and the staged cross adds nothing with the pair.
+// The pair on the edge's j or k component instead of i 46 / 46, on two components 119, on all three 130 (only the number
+// of pairs counts, not the place); 1 to 7 longs inside the plane test just ahead of the cross with one pair 46 every time,
+// either cross. On the 46 form a forced-ranking search (30 single decisions) finds nothing under 46: the cross's doubly
+// loaded first-normal k and the rows' operand sides are settled before allocation. Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

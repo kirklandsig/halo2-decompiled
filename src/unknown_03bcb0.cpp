@@ -1457,6 +1457,19 @@ long function_40de0(long index, bool first, bool second);
 // also with 0x40e10 in an /Ob1 or explicit /arch:SSE file (126); an /O1 file breaks 0x40e10 (21). On main's build: the kind
 // through part 272, both existing helpers 201, the points helper alone 189 (same code), all three 282. BLOCKED-BY 0x40e10
 // (retail's callers neither inline it nor trust its register summary).
+// M3 GB r45 (10 main-build fast trials + 4 match-pursuit trials + 1 full check; control 189 at 1065/1089 B, all 10
+// matched peers MATCH; body unchanged). HELD EXACT BYTE MATCH (held as a patch; costs layout flipper 0x24cf66 at 2):
+// moving 0x40e10 as `inline long function_40e10(bool first, bool second)` into a `/O2 /Ob0 /Gr` LTCG file (retail's
+// 0x41040 at 0x41390-0x41428 and 0x41490 call 0x40e10 out of line and spill delta across it with no XMM summary, keeping
+// LTCG `(first, second)` `and cl, 1` before `and dl, 1`) + `long index` on 0x41040 (and callers 0x44ac0/0x44c90/0x402b0/
+// 0x3fdf0) + `long kind` on 0x40e30 (and callers 0x41640/0x174420 passing NONE) + `long kind = *(word const *)part` for
+// the 0/5 test only (`*(word const *)part` at both 0x40e30 calls) + `vector3d_from_points3d` + `dot3f(&delta, &forward)`
+// + `if (record->active)` + dropping BOTH parameter `volatile`s and all 7 `(void)&` statements hits 0 (MATCH, 1089/1089 B;
+// with clean non-volatile 0x41490 dropping 72 -> 18; full check: 0x41040 MATCH, 0x40e10/0x40e30/0x44ac0/0x44c90/0x402b0/
+// 0x41640/0x156b60/0x174420/0x73360 and all other 12,517 matched functions MATCH, losing only layout flipper 0x24cf66;
+// without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
+// record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
+// `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -1818,7 +1831,7 @@ struct s_projection_copy_3bd00
     byte unknown68[0xc0 - 0x68];
 };
 void function_14ac0(void);
-void function_12fa0(byte const *camera, real const *projection, bool scaled, long mode);
+void function_12fa0(bool scaled, byte const *camera, real const *projection, long mode);
 void function_3ede0(void);
 
 // Retail 0x3bd00
@@ -1844,13 +1857,13 @@ bool __stdcall function_3bd00(real height, dword color)
     camera.field_34 = 256;
     camera.field_36 = 512;
     function_141590(&projection.transform, &projection.inverse);
-    function_12fa0((byte const *)&camera, (real *)&projection, false, 21);
+    function_12fa0(false, (byte const *)&camera, (real *)&projection, 21);
     function_3ede0();
     function_14bc0((short)target, 0, true);
     g_485618 = saved_camera;
     memcpy(g_48568c, &saved_projection, sizeof(saved_projection));
     g_4858b8 = target;
-    function_12fa0((byte const *)&saved_camera, (real *)&saved_projection, false, target);
+    function_12fa0(false, (byte const *)&saved_camera, (real *)&saved_projection, target);
     return true;
 }
 #endif

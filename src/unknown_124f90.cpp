@@ -4342,6 +4342,11 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // statement 78 (the four the ND code); the first absolute index tested before the datum is formed (`if (first !=
 // NONE) index = datum`) 170, with the datum in a named local 170 (the datum is computed straight into the index,
 // which outranks the voice index); that guard on main 165. Body unchanged.
+// One shared stop call with branch-selected, readiness-selected and default acquisition reasons 94/160/124.
+// A nullable acquired voice 153. A replacement destination with the limited and full mode dispatch 153/153.
+// Walking absolute slots with handle or slot playback lookup 173/171. Finish unsuccessful outcomes first 147.
+// One eviction/playback reason 109. Callback using the installed voice owner, with either mode dispatch 169/169.
+// The branch-selected reason passes through EAX. The pool still reloads before the next-slot choice.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
@@ -5098,6 +5103,24 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // away from retail's length); the position cleared with real_point3d_set first 524 (2342 B); the early return as one
 // guarded block 484; the scale stored after the forward copy 484; the state pointer non-const 484; the object
 // pointers as `byte const *` 484 (same code each). Body unchanged.
+// M3 lane 4 r283 (H2M_FAST; control 484, difflib-aligned 471, register-masked 371). Allocator reading: the 0x155760
+// result's first-pass weight is -6 (its def and its test against the five blocks it spans, the unit-fetch block with
+// eleven referenced candidates the heaviest), so it stays uncoloured and NONE takes EBX over the player arm. The state
+// pointer set up ahead of the unit fetch in the success arm 518 (2292 B, aligned 451, masked 363: the frame becomes
+// retail's 0xe8, the result takes ESI and the player arm compares with immediates, but the loop head loses its NONE
+// register and the cmov moves into the unit fetch; a statement order, match-only); the velocity rows through x, y, z
+// scalars as 0x1427f0 reads them 474 (2278 B, aligned 447, masked 302; frame 0xe8, the result still spilled, the scale
+// test still folded; not kept: the helper's body as scalar locals); both together 533; the state pointer with
+// 0x16f3a0's own index test 484 (same code: the test folds); the state pointer assigned in an if/else 526, in both arms
+// 521; 0x155760 returning short (its long result narrowed at the return) with this caller's cast dropped 519 (2336 B;
+// 0x155760 itself 2). 0x1427f0 and 0x1420f0 are defined in a file built /Ob1, so neither can expand here: the velocity
+// rows as a 0x1427f0 call 672 (2139 B, a call); that call with `inline` on 0x1427f0's definition 481 (2272 B, frame
+// 0xe8, the scale test still folded) but 0x210770 drops from its match to 48, so not kept. Retail's scale test comes
+// back when the position is cleared through the existing real_point3d_set (0x1420f0's own statement; re-measured 524,
+// 2342 B). LEAD (match-only: the velocity rows in 0x1427f0's scalar form): those two together 465 at 2294 B (aligned
+// 353, masked 279; frame 0xe8, scale test kept, the result still spilled); with the state pointer ahead of the unit
+// fetch 529 (aligned 352, masked 257); with the left row in 0x1420f0's own statement form 543, or stored k, j, i 441
+// (2315 B, aligned 337, masked 291). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

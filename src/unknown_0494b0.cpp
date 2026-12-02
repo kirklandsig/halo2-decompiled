@@ -3,6 +3,7 @@
 /* UNKNOWN_0494B0.CPP: rasterizer render state helpers */
 
 #include "unknown_11c920.h"
+#include "reset_storage.h"
 #include "camera_storage.h"
 #include <xtl.h>
 #include "sampler_state.h"
@@ -242,6 +243,4 @@ bool function_47fd0(long tag, short stage, short index, byte flags)
     return result;
 }
 
-real g_485a34, g_485a40;
 byte g_485a47;
-real g_485a0c[8];

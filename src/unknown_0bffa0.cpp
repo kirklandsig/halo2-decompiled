@@ -1401,6 +1401,16 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // and the distance 543 (2810 B, aligned 602 unpaired), with the dot's arguments normal-first 543; the plane built in a
 // local and assigned 594 (2826 B); the orthogonal test on `(short)shape->kind` 599 (2778 B); the count's conditional
 // written `!= 0 ? 1 : 6` 290 (same code). Body unchanged.
+// M3 lane 4 r282 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290; body unchanged).
+// Reading of the cone arm's late reciprocal (allocator and scheduler views, own words): the scheduler runs after register
+// allocation, so the reciprocal's divide can start only when its register is free. Ours divides in place in the 1.0
+// constant's register (XMM4), free from the start, so the divide is hoisted into the centre projection; retail keeps 1.0
+// in XMM6 and divides a copy into XMM2, which the projection rows hold until their end. Ours puts 1.0 in XMM4 because the
+// direction's scaled y (coloured just before it) takes XMM5 although XMM4 is free; retail has the scaled direction in
+// XMM0/XMM4/XMM5. A forced-ranking search (diagnostic, not source): scaled y into XMM4 alone 273, 1.0 into XMM7 285, the
+// first row value of the cone block moved to XMM7 254 (the search's best). Forms: `real const radius` 290; the vertex
+// table `const` 290; `real const scale` 290; the half extents `real const` 290 (same code each); the centre projected
+// through `entries->matrix` 600 (2777 B).
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
