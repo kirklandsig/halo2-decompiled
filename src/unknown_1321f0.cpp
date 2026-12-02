@@ -1119,6 +1119,16 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // list's add() member with the named index 15 (first +0x144: only the cluster plane test's products flip, the rest the
 // named-index code), that on the late store 75; the search through the list's find() with the named index 123, on the
 // late store 114, with add() as well 114 (first +0x11 each).
+// M3 lane 13 r177 (fast screen; control 11, the late store plus the named index rebuilt 70 with the same ledger: index
+// 216, centre 204). A one-file link-time harness does not reproduce this function even with its four callee
+// sources' objects (442 instructions against 376). Ledger detail: one candidate more referenced in each of the three
+// filter blocks (the index 204, a tie the centre wins) or two more in the call block (centre 236, index 232) would
+// also do. Forms on the late store: the search counter typed `short` with no casts 87 (1358 B); the search body
+// assigning `index` ahead of the compare (compare still through `(short)k`) 129 (1361 B); `found` typed long 134
+// (1365 B); the part-count test as `!= 0` 71; the filter started NULL and read through `data->filter` under its test
+// 199, on this body 191; the instance list named for the append call 110, on this body 11 (same code); the entry
+// lookup tested on `!contained` 148, on this body 133; the stamp compare's operands swapped 70 (same code), on this
+// body 12; the bsp local declared ahead of the instance index 70, on this body 11 (same code each). Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
