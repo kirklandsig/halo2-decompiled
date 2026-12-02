@@ -619,6 +619,16 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // Lane 6 r273 (not kept): a byte match came only with a static constant pointer to g_54e4a0 standing in for
 // the global at each use, a steering form, together with the controller-first order for 0x238c69 and one
 // 0x212bc0 call in each second-half arm; with the global named directly that shape does not match. Body unchanged.
+// M3 lane 16 r221 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4 and 0x1489b5, all MATCH each run; control
+// 61). Two load arms re-measured 174 (595 B). Allocator ledger on them: the variant's address 104 (default arm 12 x 6,
+// selected arm 8 x 4), `this` 84 (94 from its references, minus 10 over six blocks where it is live and unused); a
+// forced-ranking search gives 104 for either flip and nothing more from one decision. Diagnostic (reverted): an accessor
+// returning the variant's address, defined in the storage's own file and inlined at link time, at every second-half use
+// 179 (580 B: link-time inlining still folds the address into one value early, unlike the static constant pointer).
+// Forms: two load arms with the variant declared per arm and the game type and controller index read once into locals
+// 164 (582 B); that with a named count for the name copy and the default request 189 (567 B); with the selected arm
+// first 164; with memcpy copies 164; the one-load body with those two locals and the named count 184 (551 B). Body
+// unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -1459,6 +1459,13 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // through a fixed header scored 71, the reverse 93. Letting direct mode set success before its
 // call scored 66/66 with two or one player lookups. Choosing the action number before the player
 // and using it to select the hand scored 51/45, choosing it after unit admission 39/39.
+// Active-slot array copies from the held player or the equipment lookup scored 62/63, named slot pairs 69/73.
+// Carried-weapon copies after slot admission scored 101/104, both inventory arrays together 108/110.
+// A unit/hand selection for equipment and dispatch, for equipment only, or built at entry scored 17/17/43.
+// A unit/primary selection scored 17, unit/request after admission or at entry 39/46, player/hand 17/35.
+// Taking the unsigned remainder for the player slot, the held or refreshed unit slot, or both slots scored 5/17/5/17.
+// Subtracting the generation base at those same lookups scored 69/44/47/59. The remainder retained either the
+// separate player-array load or the exchanged unit and table registers.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
