@@ -498,6 +498,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // the update by output parameter 30, filling it only for available payloads 32, passing it
 // by value to the notifying store 30, returning change status to the handler 40.
 // The kind comparison still folds into a memory operand.
+// With plain reads, comparing the installed field with the previous setting 42, selecting the
+// received/default write in the controller 30, calling the selector directly in that store 41.
+// Returning the previous setting from replacement 42, joining the two replacements 32.
+// Reset fallback with direct or returned-previous replacement 60/60. Skipping unchanged
+// writes after selection 41, in each source arm 36. Reading the result in the dispatcher's
+// operation/result pair 32. Copying the pair by value or memcpy 40/40, with a dword load and shift.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

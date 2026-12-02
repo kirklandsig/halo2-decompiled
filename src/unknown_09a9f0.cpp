@@ -1285,6 +1285,13 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // through the published field 67. Publishing through a handle output and returning validity,
 // the accepted handle, or corrected-field validity 71/75/71, validating the raw result into
 // the output 71. The 176-byte forms still save EBP across both virtual calls.
+// Single publication with the dispatch object accessor 77. Salted/absolute pool validation
+// before the attachment helper 51/47, sharing the checked header for association 68/57.
+// Salted dispatch header plus dispatch object access 84, absolute dispatch header plus
+// attachment helper 47. Carrying the resolved object through association 78/63, admitting
+// NONE through the salted reader 90. The unchecked pool-stride reader for the flag, object,
+// both through one header, or dispatch flag plus fixed-stride object scored 48/49/79/48.
+// Its runtime stride multiply survives where retail scales the index by the header size.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

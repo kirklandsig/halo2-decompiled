@@ -3185,6 +3185,11 @@ finish:
 // identity addressed in the memcmp call (no `previous` local) 4/2/4, that with the ternary there too 4/2/4. No form
 // is independent of the arrangement, and a change picked to move it would only fit the current image (none was
 // tried in the full build). Body unchanged.
+// Shared member-bit test in both walks 2 in both images. Clearing absent identities directly
+// 391, branching to the corresponding comparison 195, both with the shared bit test 393.
+// Constructing the empty user ID with voice_xuid 208, with branch comparisons and a clear 377.
+// Using the recorded reason to admit publication 128, copying from the first changed entry 327.
+// The shared bit test retains both reversed reloads after the formatting call.
 // @retail 0x54590
 void function_54590(void)
 {

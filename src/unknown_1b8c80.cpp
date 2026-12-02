@@ -1095,6 +1095,12 @@ extern "C" void _ReadWriteBarrier(void);
 // before the fallback tests through the slot/tail 106/104, forced inline 6/29. An idle writer
 // taking the optional point 160, without the barrier 156, forced inline 39. Keeping the idle
 // test in the slot operation 198, forced inline 39. At 6 the slot still loads after the branch.
+// Target kind committed after the payload through the slot data block 82, whole slot 79.
+// Selecting the kind before commit 48, without the barrier through the data block/whole slot
+// 61/48. Sharing the active-mode store at the common exit 27, with the data block 36. The slot
+// reaches ECX early but the actor data load folds into the add. Active and fallback kinds
+// published separately 43, also 43 through the data block without the barrier. Final mode
+// chosen in the payload arms and published once 47.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
