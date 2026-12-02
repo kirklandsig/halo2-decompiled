@@ -519,6 +519,12 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // outcomes 82, deferred squared distance 77, optional radius and admitted node 138, pending prop
 // after search 181, pending actor after search 12, dispatch on the selected prop 316, empty-search
 // actor after selection 187.
+// The actor and displacement exchange stack homes, as do the prop node and completion output.
+// Populated candidate entry 230, candidate point 228, track selection changes at each replacement
+// 224, compare on both resolution paths 132, separate resolved reference 192, select original or
+// replacement reference 221, admitted direct-query entry 12, admitted direct-query output 12,
+// pending reference for fallback 185, success from the search or published wait 252, result
+// assigned in each outcome 161, accepted output record as the result 249.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

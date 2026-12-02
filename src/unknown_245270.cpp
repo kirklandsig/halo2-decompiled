@@ -1240,6 +1240,12 @@ void function_245400(s_source_245400 const *source, long index,
 // declared at function scope 50, declared beside the edge vector 50 (same code each); the facing dot declared ahead of
 // the cross call and assigned after it 50 (same code); the facing dot written cross-first in each product 182 (799 B);
 // the side bits as a signed shift `(code >> 15) & 1` 52. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163). On this body:
+// the side bits tested on the short codes (`first_material < 0`) 222 (768 B); the transformed point declared at function
+// scope 163 and the surface bound by a const reference 163 (same code each); the cross taken second-first with the
+// facing test's two comparisons exchanged (the same values) 158 (783 B: the cross rows move, but the equal-sides arm then
+// compares the other constant first, which retail does not), with the short side tests 222. 0x142640's file is another
+// lane's this round, so its inlining lead was not re-measured. Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

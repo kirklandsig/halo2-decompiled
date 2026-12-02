@@ -2639,6 +2639,12 @@ struct s_actor_looking_structure_view
 // selection test 54; the loop's trace record declared in the loop body 144 (928 B); the best score declared ahead of
 // the best index 25 (re-measured). Rank reading: the candidate's three components, read through the loop's walking
 // pointer, share one rank above all three axis components, so every rotation product stays candidate-first.
+// Retail loads the axis j component before copying a candidate and ranks the horizontal and
+// vertical score products differently. Separate horizontal and projected headings 181, horizontal
+// fallback on failed projection 225, distinct winner output 146, winner fallback on conversion
+// failure 155, independent outputs at both conversions 158, weight on impact only 158, clamped
+// alignment through the query 246, optional impact distance 188, separate incumbent alignment and
+// clearance 200.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
