@@ -1174,6 +1174,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 837; the default chain reversed 837; the muted flag first in the flags-8 arm 836; the choice stores in retail's
 // order (tag, source, decibels, cluster) 837. Reading: retail's frame has a 4-byte cell between the gains (+0xec) and
 // the indices (+0x1f0), the count of a count-first existing list sharing the gains' slot. Body unchanged.
+// M3 lane 12 r215 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x219650, 0x2197b0 and
+// 0x24cf66, all MATCH each run; control 837; GA r48's held 757 form re-applied 757 at 3264 B). Idea: retail's entry zero
+// (ESI) is the choice count, so the choice count was made the first 32-bit value zeroed in the cluster block. A long
+// choice count declared first in the block 938 (3269 B: ESI is then the zero as in retail, but the choice address
+// becomes a stepped pointer); that with a long query copy 951; the choices and a short choice count declared ahead of
+// the query arrays 837 (same code); with a long choice count 938. The existing list as a count-first record alone 876
+// (lane 3 r318's figure), the floor as a two-real table alone 907 (3396 B, lane 2 r144's), both together 963 (3408 B).
+// Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
