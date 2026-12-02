@@ -107,7 +107,7 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 808 (was 838): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
+// score 746 (was 808): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
 // (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
 // local_24's rotation in EDX and the transposed body rotation in ECX; main had the two swapped; 808 either way at m3
 // review) and a `MIN` slew in the tail, which gives the 30 points (`if (local_74 > local_72) local_72 =
@@ -848,6 +848,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // The entry frame is four bytes larger. Three activity states 967, previous-activity bit 972,
 // admitted-list activity bit 973, paired activity branches 957. Advance on retention 844,
 // consume and retry a removed slot 886, replace only interior slots 811, validated component 893.
+// M3 lane 14 r176 (fast screens; plain check and the full check confirm): kept the bounded vertical step through the
+// file's MIN macro (`local_37.k += MIN(local_38, local_39);`, the form held above for length), 808 -> 746 (4263 B):
+// retail's extra movaps copy comes back and the rows after it realign. On it: the four `local_3` lower bounds through a
+// MAX macro 746 (same code); fabs for the two tested and the two named absolute values 891 (4183 B), the tests alone
+// 822, the named values alone 831; lead (a declaration order, match-only): the field_0 bit-1 flag declared ahead of
+// the bit-2 flag 734.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -923,8 +929,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       {
        real local_38 = g_51e9c4->unknown0 * g_510c54->rate;
        real local_39 = local_36 - local_35;
-       if (!(local_38 > local_39)) local_39 = local_38;
-       local_37.k += local_39;
+       local_37.k += MIN(local_38, local_39);
       }
       if (local_32 - local_12->field_1c >= 0.0f)
       {

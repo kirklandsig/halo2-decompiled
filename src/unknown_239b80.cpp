@@ -1848,6 +1848,12 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // Scaling the crossing edge in place or into a separate displacement gave 235/235, with the shared planar dot 186/186.
 // Copy before count with a test-assigned fraction restored the ECX count load. The same four forms gave 202/202/192/192.
 // Zero occupied XMM4 with the scalar denominator and XMM3 with the shared dot, against retail's XMM2.
+// M3 lane 8 r259 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85): lane 14 r155's lead rebuilt
+// (the copy ahead of `result = count`, the if/else fraction), 42 at 888 B, aligned 28. On it: the crossing through a
+// named output pointer (two uses) 42 (same code); the mask update ahead of the two output stores 44; the crossing test
+// as `previous_inside != inside` 43; the clamp as two separate ifs 42 (same code); the fraction's zero arm first 222
+// (893 B). The only caller is now listed as this machine's, but the count's dword load comes from its allocation (the
+// count candidate's cost), not from its declared width. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

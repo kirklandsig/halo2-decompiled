@@ -1607,6 +1607,10 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // no aligned count falls below the zero state's.
 // Eight parameter orders (both calls changed with each) on the scalar axis: facing first 159, every other 155; at 23 and 24
 // unused locals 164 to 179 each, none with retail's dot.
+// M3 lane 14 r176 (fast screens with 0x10b4d0, 0x10b850, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0; control 130, body
+// unchanged; the register-masked aligned difference is 37 rows, all load order and the frame): the axis scaled in place
+// through normalize3d.h's vector3f_scale 130 (same code); the marker up and forward pointers non-const 130; the axis
+// declared ahead of the square 130; the item test as an early return 130; the square as a double 190 (853 B).
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {
@@ -2999,6 +3003,20 @@ static __forceinline void item_release_impulse_10b4d0(long object_index)
 // struct inside the damage_index != NONE arm 154 (892 B, frame 0xb0); with the owner in the same struct at its
 // declaration 165 (898 B, frame 0xbc). Retail's frame is 0xac, and both still copy the point with movss where retail
 // moves integer words. NOT kept.
+// M3 lane 14 r176 (fast screens with 0x10b850, 0x10d710 and the four matched peers; control 140; register-masked
+// aligned rows in brackets, control 55). Lead: retail stores NONE into the event's +0x7c word ahead of the 0xb9dd0
+// call, which is the constructor of the material type that src/damage.cpp gives that member (include/impacts.h); with
+// that member type and the origin and position copied as whole points from the position local (0xb9dd0's result
+// unused) the event block's homes and integer copies are retail's: 135 (880 B, [36]); the member type alone 160
+// ([48]), the copies alone 167 ([44]); the copies from the returned pointer 166 / origin then position from it 170.
+// Not kept (5 below the bar). On that lead, the release written out per path (the flag-5 path clearing before the
+// velocity, the flag-6 path after it, as retail's two copies with a shared tail) with the spin result set in its
+// branch: 200 (914 B, [19]); either part alone 217 / 171. The flag clears stay a load, an and and a store in every
+// spelling (the byte member, a raw byte through the item, byte tests ahead of them, no call or no flag-4 test after
+// them); as the word bitfields the flags word stays in EBX across the 0x184000 and 0xbadc0 calls (both read only)
+// and is stored as a word, 252 ([42]). Diagnostic only: a compiler barrier ahead of each bitfield clear (the pragma
+// scope 0x10c850 uses) gives retail's two byte read-modify-writes, 183 (908 B, [17]); left then: the z product of
+// each release stays in its path where retail computes it in the shared tail, and the scratch rotation.
 // @retail 0x10b4d0
 bool __stdcall function_10b4d0(long object_index)
 {
