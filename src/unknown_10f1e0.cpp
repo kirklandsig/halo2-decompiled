@@ -312,6 +312,13 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // Retail's mixed products (i factor-first into a copy, j and k in place) are scale_particle_vector_2b's written order,
 // which survives only through a pointer the compiler does not resolve to the local (0x142700 expanded across files).
 // Still BLOCKED-BY 0x142700. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x1132f0 MATCH; control 64). Reading: after the join retail stores the direction to
+// its frame in i, j, k order and ours in the zero branch's statement order (j, k, i), while the registers follow
+// candidate creation; in retail both come from the expanded 0x142700 writing through its out pointer. Forms: the
+// zero branch as `memset(&direction, 0, sizeof(direction))` 124 (653 B); the direction declared at the top of the
+// function 64 (same code); both 124; the zero branch i, j, k with the angle pair through the existing 0x11df30 on a
+// vector2f view 91, with the existing normalize_particle_direction_2b as well 91. 0x142700's file is held by another
+// lane this round, so still BLOCKED-BY 0x142700 (retail expands it here). Body unchanged.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -3109,6 +3116,14 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // computes in x87; on it the projection input read as three reals k, j, i 843 (3389 B, masked 248), plus the ratio
 // two-step and the conditional `active` clear 863 (3376 B, masked 235). Lead: retail keeps the loop's channel_play out
 // of line while expanding the first 0x11df30; no allowed form found keeps the loop's call out of line. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x111590 MATCH; control 776, aligned 587, register-masked 288): the first 0x11df30
+// call through a one-caller `__forceinline` wrapper (diagnostic) 869 (3363 B: that call then expands as in retail, but
+// the frame shrinks to 0xc8); retail's entry chain (the definition's model tag, its +4 tag, that tag's bytes) as a
+// local with an `__assume` that it is non-null (diagnostic) 776 (same code: the store is still dropped); the aiming
+// block (bit-10 test through the second slot update) as a plain `inline` helper 2878 (1370 B, the helper stays out
+// of line), as `__forceinline` 1051 (3574 B: every nested channel_play and both 0x11df30 calls are then expanded, so
+// a `__forceinline` helper cannot hold retail's call list); the five base-channel samples as a plain `inline` helper
+// 1209 (3038 B, out of line), as `__forceinline` 776 (same code). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
