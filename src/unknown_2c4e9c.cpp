@@ -3571,6 +3571,14 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // re-measured 36 (87 B), with `do {} while (false);` between it and the guard 36 (NONE in ECX, the NONE arm's guard
 // kept); that id with its arms swapped (`== NONE` first, no default) 13 (80 B: folded to one definition, NONE in EAX,
 // the known NONE-default code). Body unchanged.
+// One-based search keys admitted in biased or native form scored 30/24, decoding at a biased
+// guard's native comparison 39. Inverted keys with encoded or native admission scored 27/33. Resolving only matching
+// list keys through the item or saved ID scored 41/38, skipping mismatches before lookup 35.
+// Validating the definition before comparing its item or carrying the resolved item scored 34/40.
+// Selecting its surviving handle scored 32. Decoding at native comparison scored 30/43,
+// comparing the one-based distance or full complement 26/45. The native guard with an inverted
+// key reproduces the EAX test and EBX copy but retains a NOT before the branch.
+// NOT kept: the 24 form grew to 85 bytes and computed the carried key with LEA.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
