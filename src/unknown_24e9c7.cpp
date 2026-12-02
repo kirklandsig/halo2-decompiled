@@ -887,6 +887,13 @@ struct s_24e9c7_points
 // and summed with up ahead of the half width 158 (765 B); corner 0 early with forward_i named for across j and up.x 140
 // (742 B); corners 0 and 1 copied early 134 (741 B); the kinds global read once into a typed local 135 (744 B); forward_i
 // named, `0.0f -` across, all four corner copies after the result and the half width after up 152 (734 B). Body unchanged.
+// M3 lane 7 r255 (fast screen with 0x22a664 and 0x24e59f, both MATCH; control 125, aligned 119 / masked 94). Scheduler
+// reading (a cycle view of the block from the bitmap pointer on): the across products rank 25 and 15 (height plus
+// successors), far below the bounds and dimension chain (68 to 90), so they are emitted after the up point; the size's
+// load ranks 69 under the bounds subtractions' 77 and 78, where retail emits the size load first and the two products
+// right after it. Forms: size and both across products declared ahead of the bitmap pointer 125 (same code); the same
+// three right after the tag group 181 (738 B); ahead of the first-bitmap test 187 (731 B); the size alone ahead of the
+// bitmap pointer 125; across j computed before across i 125 (same code each). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
