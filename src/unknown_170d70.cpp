@@ -1493,6 +1493,28 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // 22/11; `pool->entries + entry_index` 11/13; `collection->volumes + volume_index` 11/13; loop-scope `camera` 13;
 // `collection` / `entry` references on camera-after/between 22/13; pre-entry `rect` pointer 22; `__forceinline` `rect`
 // accessor 22; `__forceinline` `project_entry(entry, cameras, volume)` wrapper with `camera` local 22.
+// M3 lane 1 r195 (H2M_FAST with 0x1730a0, 0x163db0 and 0x1733e0, all MATCH each run; control 105; the camera address
+// local re-measured 22 after the volume address, 13 between the count store and the volume address). LEAD (one-use
+// camera local, match-only; the reorder needs the callee's evidence): 0x163db0 declared as (camera, identifier,
+// rectangle, result) with every declaration and call changed together, on the camera-after-volume form, 13 (434 B,
+// also in the repo fast check): the rectangle's ECX set-up then comes ahead of the key push in code-generation order,
+// so ECX is not free for the key (one candidate, 84), which takes EDX; the camera table loads into ECX at the block top
+// and the add precedes the key push, so the whole call setup is retail's. Left: the plane lookup loads the portal-table
+// chain first into ECX (6-byte load) where retail computes the index first and loads the chain into EAX (5-byte load),
+// and the one byte more turns retail's 2-byte `mov edi, edi` filler into a 1-byte nop (the jump rows follow). Reading:
+// the scratch registers go round EAX, ECX, EDX; the distance copy takes ECX and moves the cycle to EDX (NONE is held
+// there), and the sign-extended portal index is a candidate of its own in EAX, so the `* 9` lea lands in EAX; without
+// the distance copy (diagnostic, 99 at 426 B) the plane lookup is retail's, and so it is on the camera-between and
+// one-use offset forms, whose distance copy takes EAX. The reorder on main's body 105, on the camera-between form 25,
+// on the offset form 13 (key EDX, plane lookup retail's, table loaded late into EDX, distance through EAX). On the 13
+// lead: the plane lookup index first 13, as a long array `[i * 9 + 1]` 13, through a 0x24-byte portal record 13,
+// through a portal-table pointer local 13, through an inline helper of the index 13, through an inline element helper
+// taking (table, index) or (index, table) 13/13, the portal field read at both uses 13 (same code each); `long
+// portal_index` 98 (425 B); the plane store as one ternary 85; the arms swapped 43; the projection result in a named
+// bool 13; the distance through a local 13; the distance stored after the entry's index 15; the camera as bytes cast at
+// the call 13, as `&cameras[key * 0x1bc]` 13; the entry through a reference 13; the volume as `volumes +
+// volume_index` 13. A forced-ranking search on the 13 lead (77 builds): the search's best 11, only by moving the
+// portal index to EDX; the plane-block candidates change nothing. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

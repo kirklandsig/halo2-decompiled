@@ -3210,17 +3210,24 @@ bool function_1caa0(long tag, byte const *selection, word const *kind, byte cons
     s_1c8c0_stream const *third, s_1c8c0_stream const *second, s_1c8c0_stream const *first)
 {
     word type = *kind;
-    word mode = *(word const *)(selection + 0x14);
-    signed char index;
+    long mode = *(word const *)(selection + 0x14);
+    bool primary;
     switch (type)
     {
-    case 1: index = (signed char)selection[0x10]; break;
-    case 2: index = (signed char)selection[0x10]; break;
-    case 3: index = (signed char)selection[0x10]; break;
-    case 4: index = (signed char)selection[0x11]; break;
-    case 5: index = (signed char)selection[0x11]; break;
-    default: index = (signed char)selection[0x10]; break;
+    case 1:
+    case 2:
+    case 3:
+        primary = true;
+        break;
+    case 4:
+    case 5:
+        primary = false;
+        break;
+    default:
+        primary = true;
+        break;
     }
+    signed char index = primary ? (signed char)selection[0x10] : (signed char)selection[0x11];
     long shader = function_1cb20(mode, index, tag);
     function_1c590((s_shader_cache *)g_51f0f0, tag, shader);
     dword mask = function_1cb70(tag, shader);
@@ -4058,6 +4065,14 @@ bool g_55e6bc;
 // `destination` local (`output ? output : constants`) for the rows, the 0.15 loop and the upload test 130 (598 B); the
 // 0.15 loop through a walking `value` pointer 108 (559 B); the depth scale ahead of the output default 21; the last
 // column's position term added through `*next` before `row = ++next` 114 (572 B). Body unchanged.
+// M3 lane 1 r195 (H2M_FAST with 0x15720 and 0x13630, MATCH each run; control 17 = the plane block's 11 rows and the
+// middle products of columns 0, 2 and 3). Operand view of main's body: the row leaves read 6 / 4 / 6 (30+i, 34+i,
+// 38+i) and matrix[1..12] 4, 2, 0, 6, 2, 4, 0, 4, 2, 6, 2, 0, so matrix[2] and matrix[11] sit at the same level while
+// retail needs one under and one over the middle row: no single shift of the matrix levels gives retail's three
+// products. Forms: the row subscripts written `matrix[i + 30]` and so on 17 (same code); the projection column copied
+// into a vector local whose components the products read 926 (1243 B: the loop is unrolled); the matrix default as
+// `!projection ? g_48568c : projection` 20; `real const scale` 17; each column scaled by `value *= scale;` before its
+// store 17 (same code each). Still BLOCKED on the held plane-block question. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
