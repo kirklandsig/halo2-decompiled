@@ -1397,6 +1397,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // aggregate assignment 340 (1227 B) and a kind-24 shape local 327 (1249 B), both re-measured; the two together 359
 // (1261 B); `valid` declared at the top 263 (re-measured); `valid` and the material output both at the top 250 (1246 B,
 // first +0xc). Body unchanged.
+// M3 lane 7 r255 (fast screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, aligned 180 / masked
+// 104). The dead second root walk moved ahead of the component property read 341 (1243 B); the root's entity in a local
+// used for the test and the property read 238; the component test as `component == component_index` 239; `other_index`
+// and `index` declared as two statements, other first, 237 (aligned 182, one point and a declaration order: not kept);
+// both indices set to NONE in each arm (an else for the entity test) 260 (1258 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

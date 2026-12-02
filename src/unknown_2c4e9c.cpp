@@ -3549,6 +3549,15 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // Publishing the optional pool's hit after the scan 47, retaining an absolute slot through
 // publication 60. Optional pool with record iterator 18 at 81 bytes. NOT kept: the iterator
 // frame shrinks to 0xc and its pointer-returning step replaces the retail boolean call.
+// M3 lane 12 r216 (fast screen with 0x2c9a58, matched in each; control 30): the id read through a non-const reference
+// to the preferences' current block 30; the iterator declared and fully set up first, then the NONE-default id set
+// under a test of the field and the walk guarded by the id 15 (80 B, NOT kept: a conditionally set value, and the
+// iterator set up ahead of the guard; NONE kept in EAX for the compare and both iterator stores, the id loaded
+// straight into EBX); `long map_id;` declared beside the iterator and assigned as its own statement 30; the looked-up
+// definition's map id named before the hit test 30; the iterator set up first and the id assigned after it 29 (the
+// stores move ahead of the load, the id still straight into EBX). Allocator reading: the id ranks 16 (B1 def and test,
+// the loop compare), `this` 5, all blocks weight 1, so the id takes EBX whole; retail's EAX head needs a second value
+// in the source, as earlier rounds found. All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

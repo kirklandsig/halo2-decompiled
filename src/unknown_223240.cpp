@@ -570,6 +570,12 @@ void function_2232a0(void)
 // terminal call with an explicit long index and a NULL source 47; the source pointer declared at the loop without
 // its first clear 47 (the same code each). 0x2b5d0 is still the stub and the six unmatched functions its activation
 // needs are unchanged, so still BLOCKED-BY 0x2b5d0. Body unchanged.
+// M3 lane 13 r182 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image as before; control 47):
+// the terminal record bound to a reference declared with the view count, ahead of the loop, 163 (598 B); the same
+// reference declared at the terminal call 47 (same code); the view loop as a `do`/`while` (the player count is at least
+// one) 125; the view count declared with the top locals and assigned after the layout 47 (same code); the terminal record
+// and the stub's views through one `views = g_47f0f8 + 1` base indexed by the player count 183 (583 B). The base still
+// adds before the six stores; the stub (fastcall, count in EDX) cannot take retail's EAX. Still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

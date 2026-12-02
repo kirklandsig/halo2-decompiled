@@ -5766,6 +5766,14 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // clamped direction declared with the basis vectors 169; that block with yaw and pitch as s_view_angles 169 (aligned
 // 41); all the same cross-product code. Retail 0xf8eb0 (the same two crosses and fallback, written out) loads all six
 // components first, so it is no evidence for a shared helper. Body unchanged.
+// M3 lane 4 r290 (fast with 0xc8290, 0xde190 and 0x1fe120, all MATCH; control 169, aligned 63): in the rank view up.i and
+// forward.i are numbered at the 0xb9fc0 call that takes both vectors' addresses, below forward.j, so the k row's product is
+// forward.j first (a copy of forward.j and an early up.i load: one more row, which shifts every later row); retail's up.i
+// first product needs up.i numbered after forward.j. Forms: the first cross reading the aim from the unit with `forward`
+// assigned after it 208 (797 B); `forward` assigned first and the first cross reading the aim from the unit 210 (792 B);
+// the second cross reading the aim from the unit 203 (786 B); the aim copied through vector3f_assign 179 (767 B, aligned
+// 88: the aim is then read from the unit and the crosses reorder); the tail through matrix_transform_vector 169 (aligned
+// 63, same code). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7764,6 +7772,13 @@ public:
 // empty/loaded declared beside the weapon too 531; the weapon looked up first with the count read at each use 467
 // (aligned 376, masked 133), with empty/loaded declared beside it 469 (aligned 376): positional gains only, the head
 // further from retail's, not kept. Body unchanged.
+// M3 lane 4 r290 (fast with its seven matched callers, all MATCH; control 508): the magazine pass without the outer
+// `magazine_count > 0` test (retail tests the count once, ours again at the loop) 577 (1863 B); the slot loop indexed with
+// the slot read at each use 508 (same code); `weapon_empty = empty && !loaded;` 508 (same code); the held definition index
+// compared at each use 508 (same code); the held weapon's state byte read at each use 526 (1815 B). Reading: the entry's 9
+// extra rows and the slot loop's 15 come from 0x106030's expansion at the slot loop (its `state == 2` read hoisted into a
+// frame cell, an extra guard and spills), where retail calls it out of line as its four callers in src/weapons.cpp do:
+// BLOCKED-BY 0x106030 (that file was another lane's this round). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10148,6 +10163,16 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // with 2 / 1 entry lookups 366 / 442 (2218 B: emits `or eax, -1` on else); `ray` and `collision` declared outside the
 // loops 519 (2236 B); `damage.position` ahead of `damage.origin` + `vector3f_negate_ab` 131 (2229 B);
 // `vector3f_negate_ab` alone 127 (same code). Body unchanged.
+// M3 lane 4 r290 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127): the weapon index looked up
+// before the definition, the definition read from the unit pointer 366 (2219 B, first +0x0); the definition from the unit
+// pointer with the weapon through unit_get_current_weapon 333 (2219 B); the rest of the body after the weapon index in a
+// nested block 127 (same code); the weapon index computed after the material, point and normal 148. Diagnostic (another
+// owner's body, not kept): 0xcbd50 doing its unit lookup ahead of the slot test still matches out of line (the lookup is
+// sunk there), and inlined here it then shares the entry's load, so the slot and the weapon are read through the unit
+// register as in retail. That is the 333 allocation: the unit index's register web (entry, weapon block and tail, 82
+// referenced less 32 live and unreferenced = 50) outranks the pool's (entry, weapon and boarding lookups, 60 less 15 = 45),
+// where on main the conditional block's own lookup adds 8 to the pool (58). A forced-ranking search of 12 decisions on that
+// form found nothing better. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
