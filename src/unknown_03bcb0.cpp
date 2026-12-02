@@ -1838,7 +1838,7 @@ struct s_projection_copy_3bd00
     byte unknown68[0xc0 - 0x68];
 };
 void function_14ac0(void);
-void function_12fa0(byte const *camera, real const *projection, bool scaled, long mode);
+void function_12fa0(bool scaled, byte const *camera, real const *projection, long mode);
 void function_3ede0(void);
 
 // Retail 0x3bd00
@@ -1864,13 +1864,13 @@ bool __stdcall function_3bd00(real height, dword color)
     camera.field_34 = 256;
     camera.field_36 = 512;
     function_141590(&projection.transform, &projection.inverse);
-    function_12fa0((byte const *)&camera, (real *)&projection, false, 21);
+    function_12fa0(false, (byte const *)&camera, (real *)&projection, 21);
     function_3ede0();
     function_14bc0((short)target, 0, true);
     g_485618 = saved_camera;
     memcpy(g_48568c, &saved_projection, sizeof(saved_projection));
     g_4858b8 = target;
-    function_12fa0((byte const *)&saved_camera, (real *)&saved_projection, false, target);
+    function_12fa0(false, (byte const *)&saved_camera, (real *)&saved_projection, target);
     return true;
 }
 #endif

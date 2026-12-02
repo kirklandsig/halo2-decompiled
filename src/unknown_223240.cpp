@@ -549,6 +549,15 @@ void function_2232a0(void)
 // inclusive clamped ordinal 157, inclusive last-record pointer 172, terminal sentinel with completed count 195,
 // reserving the next slot at initialization 163, saved scan restart slot 128, submission span from layout 184,
 // and consuming the selected slot at lookup 153.
+// M3 lane 11 r189 (fast screen with 0x223240, 0x2232a0 and 0x223080; control 47; all restored, body unchanged). Retail's other
+// fold-then-`lea` sites (0x458d0, 0x45a80, 0x460d0, 0x44720, 0x196d50, 0x13cbf0, 0x541a0, 0x3f970, 0x73a10, all matched) form
+// the pointer for uses that reach other blocks or for an aggregate's address; here every use sits in one block, and this build
+// either keeps one pointer for all nine uses or folds all nine. The six terminal stores in index form in this function, then a
+// record pointer for the type store, the view defaults and the copy 56 (plain 56: every use folds, no `lea`); with one record
+// pointer assigned in the loop and again for the terminal 56; through a new inline getter's result 56; with the copy as an
+// assignment between two 0x74-byte members 56; the type store through the pointer first, then the six index-form stores 67;
+// the six index-form stores ahead of the unchanged initializer call (diagnostic) 191 (632 B); the record array defined in
+// 0x223080's file 47 (same code). Still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
