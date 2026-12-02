@@ -766,6 +766,18 @@ void __stdcall function_508d0(void *payload_data)
 // forced-inline `bspline_factors` 57 (same code), forced-inline `eval_bezier2` 383 (2399 B), explicit
 // `sums[i].x = sums[i].x * inverse_weight` 57 (same code), named `half` local on the lead 697 (2273 B). On main:
 // replacing `noise_curve_value` with `function_13bb90` directly 639 (2364 B). Body unchanged.
+// M3 lane 6 r265 (fast screen with 0x508d0 and 0x13bb90 listed; main 626 unchanged). On lane 1 r174's 47 lead (held as
+// a patch, re-measured 47 at 2384 B): the window as two three-cell arrays, one per axis, 50 (first difference +0x77 ->
+// +0xbb: the cursor, y pointer, level count and x pointer take retail's homes, as the frame packer's density sort
+// predicts for two 12-byte slots); on that, the final loop's horizontal read after the fraction 46 (after the vertical
+// 46; all three reversed 566); both squares as `(x - 0.0f) * (x - 0.0f)` 114 / 113; the level seed: the state built
+// first and the seed added 50, `level_seed += seed` 50 (same code), the word plus offset named once and summed with the
+// seed at both uses 554 (retail's `lea edx, [eax + ecx]; mov eax, edx`, but the offset folds into the add; eight more
+// spellings 554 / 555), an offset counter stepped by the level loop 595 (2385 B), the word in its own local with the sum
+// written at both uses 52 (left there: the word/offset register swap), that with the word read ahead of the phase 58,
+// with the sum offset-first or bracketed 52 / 52, the seed through a by-value inline 109, chained state and seed
+// assignments 109 / 95; the start weight's square written in both sums 368 (2368 B), declared last 367, squared in
+// place 367; both squares through a by-value square inline 46 (the same code as `x * x`). Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
