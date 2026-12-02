@@ -2627,6 +2627,11 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // nearest distance declared where it is reset 551; closest at function scope 551; the nearest reset and `inside` right
 // after the plane distance 545; that with the tallies and the square 541, with closest at function scope too 541 (moves
 // only, so match-only: not kept). Body unchanged.
+// M3 lane 11 r196 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551): the two sums cleared in one chained
+// assignment 551 (same code); the direction scaled by `1.0f / magnitude` with no inverse local 552 (2879 B); the prism
+// pointer `const` 551 (same code); the shapes buffer declared inside the radius test 551 (same code); the side test
+// written `>= 0.0f` with the edge arm first and `inside = false` in the else 550 (2878 B, an arm swap, not kept). Body
+// unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
