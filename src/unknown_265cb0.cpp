@@ -1305,6 +1305,17 @@ real function_30bf0(vector3f *vector);
 // and a selected occupant before the player test scored 150/166/166/180. Seeding two separate
 // seat maxima from the actor outputs with those admissions scored 221/228/228/243, growing the
 // frame to 0x358. All eight still store the initial result at ESP+0xc against retail's +8.
+// M3 lane 14 r177 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84, register- and
+// offset-masked 14, 12 of them in the seat-loop crosses): the not-facing secondary as `primary * 0.7f` 84 (same code);
+// the vehicle index read ahead of the facing query 146; the facing flag computed ahead of the posture scale 218, at the
+// join ahead of the squared distance 229; the facing if/else with the plain arm first 193 (1308 B). Dead-local scans
+// (diagnostic): the crosses follow the count of symbols declared ahead of the occupant's forward pointer, with the same
+// period-8 phase from the function top, the facing block's top, the seat-loop body or just ahead of the forward pointer
+// (cross region 12, 12, 14, 21, 21, 10, 10, 10 for K = 0..7); locals added between the forward pointer and `side, up`,
+// ahead of the second cross, or `side, up` declared first or swapped change nothing. Frame packer reading, as lane 16
+// r206: the maxima need 5 references (4 here), the squared distance 3 (2 here; the clip amount then joins it instead of
+// the seat count), the range 4 (5 here: a reload on the clipped path and one on the clip-failure paths ahead of the
+// join, while the no-endpoint path keeps the first load in XMM2). Body unchanged.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -3391,6 +3402,20 @@ real function_2683f0(long actor_index, long node_index, short type)
 // 158/158. Gate the datum pointer instead, testing its unit directly or selecting the handle
 // 363/363. With the existing player getter the four forms score 838/838/833/833 and reserve
 // 0x84 instead of 0x80. The two scans, contact-head addressing and later direction reloads remain.
+// M3 lane 4 r282 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740 and 0x25d810, all MATCH; control 158; body unchanged).
+// Reading of the players iterator's table register (allocator views, own words): `players.data = g_4e8c24` is a
+// memory-to-memory move, and the register it goes through is picked after colouring as the first one nothing in its block
+// still holds. The function-wide NONE constant is split into per-block pieces; its piece for the setup block holds EAX over
+// the whole block, so the move takes ECX. Retail's move takes EAX and loads NONE into EAX after it, so there the constant
+// did not hold EAX at the table store. The matched siblings with the same three statements (0x1bbf40, 0x1c9f30, 0x26ba60,
+// 0x14cdd0) all move the table through ECX in retail with NONE in a callee-saved register, so 0x266640 is the odd one out.
+// Forms: the iterator as a local type derived from the datum iterator with a constructor taking the table 158; the two
+// NONE stores through a file-local inline rewind helper after the table store 158 (same code each: an inlined helper adds
+// no block boundary). Diagnostics, each reverted at once: no NONE stores 372 (ECX still: the call result's AL keeps EAX
+// held); the loop ignoring the call's result and testing the datum pointer 201 (2887 B, ECX: the NONE piece alone holds
+// EAX); both together 385 (ECX); a label between the table store and the NONE stores, entered by a jump from the end,
+// 626 (2907 B: NONE is hoisted into the table store's block, ECX); the two NONE stores typed unsigned through a cast of
+// the fields' addresses 158 (same code: the constant's pieces do not follow its type).
 // @retail 0x266640
 void function_266640(long actor_index)
 {

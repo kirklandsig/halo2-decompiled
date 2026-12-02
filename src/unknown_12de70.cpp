@@ -937,6 +937,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // geometry handle 164.
 // The root with a fresh group read gives the EDX test, EDX-to-ESI copy and ECX cleanup load, but uses
 // the section offset for the base instead of the allocator's page offset (233 bytes).
+// Polling by the installed geometry handle or using it for all physical operations 99/85.
+// Polling the allocator callback with incoming or installed handle 64/104. Cache-salted release 100,
+// also polling that cache handle 97. Paired physical slot from the cache position 115.
+// Physical-pool salt at entry 119. Consume the installed handle at detach 73.
+// Detaching by the installed handle recovers the cleanup ECX test and EDX flag clear. The loop still loads ESI directly.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

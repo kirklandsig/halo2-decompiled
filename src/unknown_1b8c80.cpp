@@ -1090,6 +1090,17 @@ extern "C" void _ReadWriteBarrier(void);
 // through an integer round trip of the slot 6 and a const reference to the state declared after the barrier 6 (same
 // code); the flags arm's point copied ahead of its 0x420/0x41c stores 40 (207 B); no barrier, actor first, the busy
 // field in a named long and the slot joined to the busy test 50 (212 B). Body unchanged.
+// M3 lane 14 r177 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6): the pool's data read into a named
+// pointer ahead of the barrier, the state cast and the actor arithmetic after it 10 (205 B, first +0x0: pool and data
+// load ahead of the index; with no barrier after the add the 0x26c compare still stays in memory); that form with the
+// state cast ahead of the barrier 10, with the masked index named too 10; the slot read once through a `s_slot *const *`
+// to the parameter after the lookup and the barrier 6 (same code), formed at the top with no barrier 44. Diagnostics
+// (reverted at once): a volatile read of the slot between the lookup and the barrier 31 (207 B) loads the slot after the
+// data base as retail and keeps the memory compare, but the allocator's last pass (a free register for each memory
+// operand of an arithmetic instruction, the block walked backward from its end with a rotating start) gives the
+// compare's operand EDX while the slot holds ECX, so the add's data operand gets ESI; on this body the compare's operand
+// takes ECX and the data base EDX. A slot read after the join loads it at the end of the entry block, after the compare,
+// in every form tried (with/without the barrier 68/75, on the split form 70), so retail's load is not a hoisted one.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2422,6 +2433,11 @@ void function_1f86a0(long actor_index);
 // 247/252, producing it on equal roots 247/252, clearing a conflicting bit on equality 243/247,
 // producing the conflict on inequality 252/257. Six forms recover frame 0x14, but spill the
 // derived bit at +0x13 while BL still holds the requested bit. The entry and mask homes differ.
+// M3 lane 4 r282 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123; body unchanged). Retail
+// re-checked: the mask is computed every pass (`and al, 0x20` then spilled to +0x13 inside the loop), so a mask hoisted
+// ahead of the loop is not retail's. Forms: `byte const specified` 123; `bool const same` 123; the join attempt given
+// `state` in place of `slot` 123; the iterator declared at the function's top (its stores unmoved) 123 (same code each);
+// both slot views declared after the parent test 234 (862 B).
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
