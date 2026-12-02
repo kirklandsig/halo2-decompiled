@@ -485,6 +485,11 @@ static inline void *function_xc5914d(long thread_index, short size)
 // owner 99. Deferring the argument address to the selected arm scores 116 by long index,
 // byte position or script-value slot. Thread-based offset reservation 96; early result
 // pointer with both trailing slots resolved on the final frame 110. None retain the initial spill.
+// M3 lane 15 r172 (fast screen with 0x2099f0, MATCH each run; control 12): volatile-free 95 (266 B, re-measured);
+// volatile-free with `result = NULL` just before the call 83 (277 B), at the arm's top 83; diagnostic, the pointer's
+// address passed to a trivial function in another file (as `void *` or as `long **`) 95/95 (link-time inlining
+// promotes it like a same-file inline); the existing volatile local copied from a register result (`result` taken from
+// the allocation, the volatile home set from it) 71 (277 B). Body unchanged.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

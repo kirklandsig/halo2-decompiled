@@ -1297,6 +1297,15 @@ void __stdcall function_25eea0(
 // `factor *= weight; score += factor;` 246 (1322 B); the position's distance in a one-use local inside the guarded block
 // 246 (1322 B); the weapon band as an if / else-if chain re-measured 246. The matched 0x25eea0 in this file expands
 // 0x1e5240 at its entry in retail, so the call here is a per-site decision. Body unchanged.
+// M3 lane 13 r182 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Colouring reading: the weight's range covers the weapon block and the weight loop only, and no candidate
+// coloured ahead of it there holds XMM1 (the loop's limit and factor hold XMM0), so it takes XMM1; retail's XMM2 fits a
+// weight that overlaps a higher-ranked XMM1 holder (the leader loop's and the line loop's XMM1 candidates rank 104 and 68),
+// after which the weapon temporaries and the quotient fall to XMM1 as block temporaries, as retail shows. Forms: one
+// `fraction` local for the band ramp and the loop's quotient 245 (1322 B; both fold back, the weight block unchanged); the
+// band excess named where it is computed 111; the 1.5 band test written `range * 1.5f < distance` 111 (the same code
+// each); the weapon's range in a four-use local 334 (1322 B); `scored` declared just ahead of the leader block 324.
+// Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,
