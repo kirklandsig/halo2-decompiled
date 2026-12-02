@@ -3022,6 +3022,12 @@ struct s_actor_looking_turn_request
 // `switch (animation_state)` with case 6 and a default 531 (2028 B, still expanded); the combat test in a file-local
 // inline bool helper 607 (1936 B: the helper itself stays out of line with 0x1fdd90 expanded inside it).
 // BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 15 r171 (fast screen with all nineteen callees, which reads 442 like the full check; control 442). Reading: with
+// 0x1fdd90 expanded here the actor table pointer stays in EBX and the actor offset in EDI for its body, so the
+// animation state loses DI to a stack word (retail keeps it in DI and calls 0x1fdd90 with the index in EAX).
+// Forms: the combat test through a file-local forceinline helper (0x1fdd90 called inside it) 442 (same code, still
+// expanded); `forced` declared with the entry flags 445; `valid` declared with them 545 (2000 B); `looking_valid`
+// declared with them 442 (same code); all three 545 (2000 B).
 // @retail 0x298370
 void function_298370(long actor_index)
 {
