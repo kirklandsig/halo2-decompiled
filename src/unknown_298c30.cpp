@@ -1919,6 +1919,12 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // scaled in place and then added to the centre 249 (3380 B), through planar_scale 249; sine and cosine named ahead of the
 // rotation call 232; double sine/cosine locals with double helper parameters 284; double parameters with the trig calls as
 // arguments 156; one helper for rotation, scale and offset 95 (same code). Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 4 r286 (fast screen with 0x29a190 and 0x298c30, MATCH each run; control 569): in the obstacle loop, one offset pair
+// from vector2d_from_points2d for the distance (magnitude2d) and the later normalised direction 852 (3290 B); the distance through
+// vector2d_from_points2d into a pair of its own and magnitude2d 574; the actor's location read through the actor view
+// (`unknown27c.unknown10`, `&unknown27c.point.point`) in place of the raw +0x28c and +0x27c offsets 569 (same code); the two side
+// endpoints through function_2994a1 with their z copied after 716 (3334 B), with the reverse distance negated in the call 716.
+// Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

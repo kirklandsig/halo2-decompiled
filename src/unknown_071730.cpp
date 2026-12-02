@@ -593,6 +593,13 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // both getters calls and gives retail's EAX state and store order 470 (1553 B), one two-way level too many. Forms: the two
 // live-state tests held in named bools 455; both written out as four-way tests on named states 423; the second through the
 // file's live-state predicate 433 (1573 B), both 488 (1548 B).
+// M3 lane 4 r286 (fast screen with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). Reading: retail calls
+// the data getter and expands both later live-state tests (`cmp eax, 2; jle; cmp eax, 8; jg`), where ours expands the getter and
+// calls the header's live-state helper at both; so retail's getter site is one conditional level deeper than ours while the later
+// tests are not, which points at a construct around the getter call alone. Forms, all 376 (same code): the not-ready exit's
+// live-and-host test nested as `if (live) { if (flag49e8) ... }` (0x72170's shape); the second session's test as `else { if ...
+// else ... }`; the member identity scan through a row pointer stepped by three dwords; the fallback balance attempt as two nested
+// tests; the members-ready output declared with the count locals. Body unchanged; still BLOCKED-BY 0x5b080's call-site cost.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

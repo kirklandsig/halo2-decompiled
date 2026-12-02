@@ -1160,6 +1160,19 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // early-ret + `rem_cnt` 693, mk 122). Clean forms on `basis_dot_xzy` without match-only forms (`vector3f qr = counter == 0
 // ? *g_4687a4 : *q;`, `position` scaling, plain lo/hi and `e3 > 0.001f`) keep 0x1eb6f0 MATCH and all three entry homes at
 // 702-727 (al 380-409, mk 161-168; mutating `q` loses 0x1eb6f0 at 745).
+// M3 lane GB r46 (42 untried fast trials across 3 batches with 0x1eb6f0, 0x1ed4a0, 0x30bf0 and 0x24590 all MATCH
+// unless noted; control 567 at 2877/2881 B, +0x9, al 698, mk 408; body unchanged): zero-new-helper forms on main:
+// `basis_dot_xzy` alone 669 (+0x5, hoists `xorps xmm6`), `s->limit` read directly 681 (+ `s->distance = len3` 671),
+// both 677 (+ ramp halves 676 at 2881/2881 B), `basis_dot_xzy` + `vector3f_scale(&delta)` 661 (+ `vector3d_from_points3d`
+// + `vector3f_scale(&s->impulse)` 695); existing `PIN` clamp with `k` first all-3/c1+c3/c2 726/686/724 (breaks `0x1eb6f0`
+// 22; + `basis_dot_xzy` 715, + no `limit` 734, + halves 722), `PIN` with inline `k` 814 (+ `basis_dot_xzy` 802, + no `limit`
+// 813); unfolded `lo/hi` + `est` + `rem_cnt` 681 (no `volatile` `cnt` 691, + `magnitude3d(&qr)` settle 681, + coalesced `e`
+// + halves + `&out->position` 681), + `basis_dot_xzy` 597 (eliminates hoisted `xorps`, +0x9; + halves 597; + no `limit` 590;
+// + coalesced `e` 575; + coalesced `e` + halves 573 at 2883 B, 734/734 insns, al 659; + `&out->position` 580; + target/dir
+// helpers 667, al 541; + `src` pointer 676/686); main + coalesced `e` / `magnitude3d(&qr)` settle / `0.001f < e3` all 567
+// (same code); main + `src` pointer 594. `__forceinline` 3-call step + 2-call ramp structural leads (`s_ease_state const *`):
+// ternary/coalesced/early 668/690/721 (all `0x1eb6f0` MATCH, mk 197 on coalesced; + `vector3f_scale(&qr)` 604; + active
+// `vector3f_add_scaled` 689; + `0.001f < e3` or `magnitude3d(&qr)` 690; no `rem_cnt` 663).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

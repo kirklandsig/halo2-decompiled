@@ -1022,6 +1022,11 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // in else arm 47; flag == true with size_t slot in erase 58 (174 B, breaks 0x274f30 87 / 0x2a55a0 10); negated empty
 // value084 branch 47; s_actor_datum in update with work struct (no volatile) 47; diag #pragma inline_depth(2) 47. Pass-A
 // CSE still merges imul in every valid form.
+// M3 lane 7 r250 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47; the allocator listing shows the shared
+// product as one candidate spanning the update and erase blocks, made before allocation): the iterator's returned actor
+// pointer held in a local tested `!= NULL` 47; no index local, the dead copy and the update both fed the iterator's field
+// 47; the update call in a block of its own 47; the index bound by `long const &` to the iterator's field 47; the erase
+// helper taking the index by `long const &` 47. The product is still shared. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1783,6 +1788,10 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // read through object_get at each use, no unit local 32 (same code); the candidate's unit index named once for its four
 // uses in place of the actor pointer 150 (830 B); the unit looked up before the chosen seat is named 42; the slot's two
 // far limits set before its seat and vehicle 32 (same code). Body unchanged; the match still needs the held callee order.
+// M3 lane 13 r180 (fast screen; control 32): the load flag read through a `bool const &` for both tests 32 (same
+// code); the leave type from a two-entry constant table indexed by the flag 81; the load request filled in place
+// without the helper, the request still at the outer scope 72 (first +0x11); the unit pointer const 32; the leave
+// test split into two nested ifs 32. Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
