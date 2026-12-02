@@ -1211,6 +1211,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // 39; on the pair with a plain mask test (no reference-bound copy): the copy loop as `if (n > 0) for (i != n)` 108, as
 // a `while` 108, with its own index and the player loop's index copied from a separate counter 108, the slot test ahead
 // of the mask test 108 (each 477 B: the mask read folds; callers 69/94). Body unchanged.
+// The player address still forms after the machine-address branch, and the summary and copy
+// registers rotate. Source member range 172, destination address range 158, reverse member index
+// 116, reverse address range 166, clear through each occupied slot 283, clear gaps separately 296,
+// stored pair with source range 170, stored pair with destination range 152, stored pair with
+// reverse copy 117, input player range 142, stored pair with input player range 144, output player
+// range 136, stored pair with output player range 131.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

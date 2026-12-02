@@ -1996,6 +1996,14 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // code); the matrix filled by an inline helper taking the matrix and the transform by pointer 323 (same code: the
 // 1.0 stores and the copies still leave the loop); the probe loop written in place of its helper 323 (same code);
 // the component address formed ahead of the field_13 store (retail's load order there) 398.
+// M3 lane 3 r337 (fast; control 323, 209 after aligning the two listings; body unchanged): the target's four products
+// are formed in retail's operands (f4*ti, f8*tj, f4*tj, ti*f8) once the target is read through the input fields
+// everywhere instead of the named pointer (the pointer's offset-0 read ranks lowest), 323 (aligned 209: the two
+// delta.j products are then computed in the other order and xmm0/xmm1 swap); only the delta rows read through the
+// input fields 323 (aligned 203); delta.j's terms swapped, with or without the pointer, 323 (same code); the disabled
+// arm with each axis scaled and subtracted together 326; each component scaled as it is copied 495 (2147 B, the dead
+// add goes). Left besides the notes above: the velocity test's squares sum k, j, i (leaf ranks) where retail sums
+// i, j, k, and the closing adds are formed in the stack copies where retail forms them in the velocity fields.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

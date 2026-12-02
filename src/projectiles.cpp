@@ -2652,6 +2652,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // 201; the centre copied from the global through the bound reference 2 (z as before); the add on the casts with only
 // the scale through the bound reference 199 (y as before). Retail needs x and y in argument
 // order and z centre-first. Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 8 r263 (fast screen with 0x1ca690 and 0xf8eb0; control 29; the held 16-bit parameters with the three store
+// orders, the centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0x1ca690 MATCH,
+// 0xf8eb0 1017 at 4683 B). Rank reading on that 2 form: the add's leaves sort x 0x14580 over 0x14560, y 0x14620 over
+// 0x14600, z 0x146a0 over 0x14680 (the higher one is loaded), so y needs the centre's leaf made before the child's, a
+// change of creation order rather than a shift of the numbering. On that 2 base: the centre declared at the attached
+// block's top ahead of the counting loop 478 (2204 B); the inner if/else arms swapped (the seed arm first) 31; one
+// block-scope child index for both child loops 199; the stuck maximum named once as a `short` and used at all four
+// sites 492 (2205 B); the second loop's child pointer declared beside the centre 2 (same code). Body unchanged; still
+// BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

@@ -1160,6 +1160,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // the velocity's squared length through the existing length_sq3f and the position step through the existing
 // vector3f_add_scaled, in place of their bodies written out, 832 (same code; kept); the inverse lifetime applied with
 // `*=` 832 and the player clamp as an if/else chain 832 (same code each). Still the expanded 0x38390 call.
+// M3 lane 1 r192 (h2m fast with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, 305 of 856 rows equal once
+// aligned with stack offsets masked): one more test around the volume loop keeps 0x38390 a call as retail does:
+// `if (!inside && nearby_count > 0)` (match-only, it repeats the loop's own test) 985 at 3321 B (aligned 455, the same
+// code as the inline-level leads above); on the initialised index (`long k = 0; if (!inside && k < nearby_count)`) 990
+// (the index store still follows the entry test). The scan as a search loop (`while (k < nearby_count &&
+// !function_38390(...)) ++k; inside = k < nearby_count;`) 827 at retail's 3483 B but aligned 211 (a length coincidence,
+// the call still expands); with `k` declared ahead and `if (k < nearby_count) inside = true;` 883; a for loop with a bare
+// break and `inside = k < nearby_count;` 849; the search with `!inside && active <= limit` 839; the search with the three
+// jitter draws through random_real_range_28580(-1.0f, 1.0f) 829 (aligned 215), with all nine plus-or-minus-one draws 858,
+// with every draw through the file's helpers 891. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

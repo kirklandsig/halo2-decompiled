@@ -1229,6 +1229,12 @@ static inline long team_score_195ed0(long team)
 // `if (!g_510ca0 || g_510cb1) return;` 100 (same code); the score read once into a local for the clamp 225 (1148 B);
 // the rank loop's entry written through the table at each use 105. Left: the teams flag read ahead of the copy
 // (the results block modelled as one global) and the third score read's inline decision. Body unchanged.
+// M3 lane 1 r192 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100, masked
+// 45): the score helper as one ternary with the team test as one ternary 113 (1210 B, masked 56); the score helper ternary
+// with the rank loop's team as a `short` 216 (1257 B); the team test alone as `return a && b && c ? (mask & bit) != 0 :
+// false;` 83 (1210 B, first +0xa5, masked 45: the same code as the listed `? bit : false` form, the mask test as `and;
+// neg; sbb; neg`); the score helper ternary with an early-return team test 95 (the same code as the ternary alone); with
+// the team test taking a `short` 172 (1221 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
