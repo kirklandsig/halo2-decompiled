@@ -890,6 +890,11 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 112 (268 B) [168]; r,h,o,t 100 [13]. Round 60's one-read form (o,a,r,h,t; main's case 0) rebuilt 28 [0]: a
 // forced-ranking search over pairs of decisions on it (120 evaluated) gives no match either, best 33 of 78 distance
 // (the level in EBP with the rigid body ranked one step lower). Body unchanged.
+// M3 lane 7 r258 (fast screen with the caller 0x1d5bf0 in brackets and the file's three matched functions; control
+// 96 [0]): on main's body the kind-7 route as one ternary return on the type 100 (260 B) [0], as `if (type == 1)
+// return 0xc; return 1;` 100 (260 B) [0]; case 0 through the existing flag2 bitfield of unknown_0a58d0.h 96 [0] (retail's
+// byte shift, no gain); no rigid-body local, the flags read through the owner at each use 117 (280 B) [122]; case 11 as
+// an if/else-if chain 96 (same code). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

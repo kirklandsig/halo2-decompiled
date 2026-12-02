@@ -1537,6 +1537,17 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // left in the loop with a void inline 116 / 117 (0x54990 1). The index form's anchor follows the number of plain member reads
 // per pass (one or two: the second channel's; three or more: the third read of the first channel), so retail's channel-0
 // base is not reached from an index.
+// M3 lane 11 r197 (H2M_FAST with 0x54990, 0x56160 and 0x56380, all MATCH unless given; control 94). The channel walked by
+// index (`&channels->channels[i]`) with lane 5 r268's bool inline (the has-player test, the contribution through `long
+// *bandwidth`, its size the `? 13 : 11` ternary) and the flag first 84 at retail's 347 B (aligned: the flag in AL, fixed
+// offsets and one 0x5c0 step as retail, but the induction pointer anchored at channel 1's mask, +0x17c, for retail's
+// channel 0, and the value folded into `imul ecx, [mem]`); a new one-caller helper, so kept only with a match. On it:
+// a `const &` element 84, `channels->channels + i` 84, reference parameters 84, the counts pointer or the count named
+// inside the inline 84 (same code each); the inline's size by if/else 90 (348 B: the value loaded apart, size and value
+// registers swapped). Re-measured: lane 5 r268's pointer-walk lead 60 (348 B), with the if/else size 86 (356 B). New: a
+// nested group loop (four groups of `&channel[i]`, then `channel += 4`) with the inline 112 (365 B); without the inline,
+// flag first and an element pointer 112 (0x54990 1), the element indexed at each use 120 (0x54990 6), the has-player
+// result named 112 (0x54990 1). Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {

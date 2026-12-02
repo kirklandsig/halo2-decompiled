@@ -616,6 +616,9 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // arms 174; two load arms with each copy written through a reference local bound to the stored variant 174; with each
 // copy through a same-file inline helper taking the destination and source pointers 174, as `__forceinline` 174 (the
 // same code each: the destination folds back to the one address value, which still takes EBX). Body unchanged.
+// Lane 6 r273 (not kept): a byte match came only with a static constant pointer to g_54e4a0 standing in for
+// the global at each use, a steering form, together with the controller-first order for 0x238c69 and one
+// 0x212bc0 call in each second-half arm; with the global named directly that shape does not match. Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -1271,6 +1271,11 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // with `moving|(sph|obs)` 528 al=133 mk=38; + x-z-y 528; + `(j+k)+i` 529; + `object_radius` first 523 al=137; +
 // `object_header_get`/direct `g_51e9b8` 529; + `basis_dot_xzy` 488; + `cz` 501); keeping HEAD's direct type-7 flags and
 // `vehicle_index` 389 / 387 (3731 B, +0x91, al=163, mk=36..38; with `word device_flags` 408 mk=39). Body unchanged.
+// M3 lane 7 r258 (fast screen with the same nine peers, 0x29cbb0 378 and 0x2c41b0 675 throughout; control 718,
+// aligned 165): the object-distance block's squared length taken before its radius sum 718 (same code); the offset
+// through the existing vector3d_from_points3d 862 (3713 B); the test as `distance_squared > object_radius *
+// object_radius` 718 (aligned 173); `object_index != settings->unknown18` in the classification test 718 (same code);
+// the loop's object through object_get in place of ai_object_get 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
