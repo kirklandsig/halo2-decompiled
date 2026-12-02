@@ -525,6 +525,9 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // replacement reference 221, admitted direct-query entry 12, admitted direct-query output 12,
 // pending reference for fallback 185, success from the search or published wait 252, result
 // assigned in each outcome 161, accepted output record as the result 249.
+// The aligned request with explicit fields, shared defaults, aggregate zeroing, or setup before
+// collecting markers scored 12/230/231/253. The evaluator's full candidate record gave the
+// same four scores. Explicit setup kept both swapped stack pairs and the 0x163c frame.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

@@ -4838,6 +4838,11 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // out last; this build still places it after the reason-5 test. Body unchanged.
 // As a member of c_class_58d20 with the session as `this` (diagnostic, the header put back) 295 (same
 // code).
+// M3 lane 3 r338 (fast screen; control 295). Reading: retail's session id for the acknowledgement sits at +0x18, apart
+// from the three flag bytes (+9 to +0xb), so the flags are not part of an escaping aggregate with it. Forms: one `dword
+// bit = 1 << sender;` declared after the received buffer for both arms 305 (first +0x8), that with the kept arms
+// `return result;` 311 (1266 B); the state-9 entry tested on the `state` local 302; the refused test as two tests
+// 314 (1241 B); the tie-break's last test nested 295 (same code). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
