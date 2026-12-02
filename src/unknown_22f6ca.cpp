@@ -481,6 +481,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // attached parent through models, bitmaps, or both scored 31/165/168. The model parent carried only to
 // the next factory scored 35. The model carry pushes the animation directly from ESI but reloads ESI from
 // the child.
+// M3 lane 16 r219 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text loop under `if
+// (pane->text_count > 0)` together with `if (pane->model_count <= 0) return;` ahead of the model loop 67 (424 B); that
+// early return alone 43 (422 B); the text count, the model count each read through a `long const &` bound ahead of its
+// loop 23/23 (same code). Diagnostics, restored: the text loop given a value0a store like the other loops 57 (424 B); the
+// text loop's animation start removed 63 (395 B); neither moves the text reset to `and` or the model reset to `mov`. The
+// allocator's cost pass gives the text and model preheaders the same code (the offset assigned the function-wide zero),
+// so the swap is made after colouring. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

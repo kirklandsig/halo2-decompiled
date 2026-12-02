@@ -1235,6 +1235,13 @@ static inline long team_score_195ed0(long team)
 // false;` 83 (1210 B, first +0xa5, masked 45: the same code as the listed `? bit : false` form, the mask test as `and;
 // neg; sbb; neg`); the score helper ternary with an early-return team test 95 (the same code as the ternary alone); with
 // the team test taking a `short` 172 (1221 B). Body unchanged.
+// M3 lane 7 r257 (h2m fast with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100, aligned 75):
+// the rank loop's bound read through `short const &team_count` 100 (same code); the ranking reached through a pointer to
+// it for the call and the loop 184 (1225 B); the score helper's team passed through a `long const &` 100 (same code);
+// the rank stored through the table with the entry pointer named after it 105 (1213 B); the score helper as one ternary
+// with a `team_count > 0` guard around the rank loop 209 (1245 B); the ternary alone re-measured 95 (aligned 67). The
+// flag order is an alias fact: the record pointer is known to address g_511000, so the flag read is hoisted above the
+// copy; retail's reads stay behind it because the flag, records and team entries are one object there. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

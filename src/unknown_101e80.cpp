@@ -430,6 +430,16 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // tag_link, result, blocked, link` 31 (the same code as main); `object, tag, result, blocked, tag_link, link` 203; the held
 // lead with the parameter swap 211 (as without it). A forced-ranking search on the 179 form (2 of 664 candidates) found
 // nothing below it. Body unchanged.
+// M3 lane 7 r257 (fast screen with the six file peers, all MATCH, and 0xfdfb0; control 31). Reading from the reference
+// ledger: before registers are chosen our entry builds the 0xec product and the `+=` of the links pointer (a memory
+// operand) directly in the tag link, the sign-extended index copied into it; the fold into `[ecx+eax+8]` comes after
+// colouring, where EAX is free. Retail builds the sum in a value of its own (EAX, the extended index's register, with
+// the 0x34 product on the copy) and copies it to ECX, so all seven registers are busy and nothing folds. Forms: the tag
+// link through a file-local inline element helper `(address, index, size)` 31 (same code), with the object link
+// pointer after `object` 87 (707 B); through an inline helper storing it to `&tag_link` 31 (same code), with the link
+// pointer 87; the duration's three reads through `tag->links[link_index]` with the tag link for the rest 29 (only the
+// child lookups move). A forced-ranking search on the link-pointer form: the search's best is the object index times
+// 12 in ESI, 24 (still folded); over split and pick decisions on main nothing below 31. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

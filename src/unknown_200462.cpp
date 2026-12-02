@@ -535,6 +535,13 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // Reusing the row span for each occupied half step scored 125/123. Continuing it as
 // the horizontal anchor 60/58. Scaling the pulse before the final height halving
 // scored 87/85. The anchor preserved the length but changed the frame.
+// Scaling the cropped pixel vector in place scored 18, or 16 with a named sprite. A distinct
+// half extent also scored 16. Scaling the bitmap or crop before conversion scored 96/87,
+// the measured diagonal 32. A trailing mask test scored 185 with either bounds form, and
+// ending at the last submitted bit 61/59. A measured draw end scored 241, with the trailing
+// step conditional 258, and limiting only the step 229. Consuming the draw mask scored 153,
+// with a conditional step 181, or 177 with a shifting mask. The bounds-copy source and
+// the advance and half-height registers still differ.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

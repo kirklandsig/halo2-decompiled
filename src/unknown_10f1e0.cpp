@@ -2015,6 +2015,11 @@ long function_cbd50(long unit_index, short weapon_index);
 // Also: the 0xc70b0 result assigned to `result` and the name switch under `if (!result)` 332 (1277 B); the controlling
 // field tested in place (no local) 164 (same code); the overlay read at its switch (no local) 172 (1287 B). Still
 // BLOCKED-BY 0xcbd50's lookup spelling (contributor).
+// M3 lane 16 r219 (fast screen with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132): `long first, second;`
+// declared at the top 164; both slot reads through one `byte *` to the unit looked up inside the controlling block 164;
+// `depleted` typed byte 164 (the three the same code); the state name read just ahead of the 0xc70b0 test 341 (1301 B);
+// the overlay read just ahead of its switch 172 (1287 B). Diagnostic, restored: the 0xc70b0 argument as the plain
+// parameter (no address read) 322. Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2505,6 +2510,13 @@ bool __stdcall function_110ab0(long unit_index)
 // (1801 B); `controlling` read right after the unit pointer, ahead of control and state 464 (1797 B); the second query's
 // test nested (`if (second != NONE) { if (... > 0) ... }`) 445 (same code); the plain `interruptible` assignment at the top
 // of the controlling block 446. Still BLOCKED-BY 0xcbd50. Body unchanged.
+// M3 lane 16 r219 (fast screen with 0x110ab0/0x10ff40/0x111650/0xcbd50; control 445, aligned 336): the controlling field
+// tested in place at both tests (no local) 445; `byte overlay_interruptible` declared with the other flags at the top 500
+// (1765 B); `long first, second;` declared at the top 445; both slot reads through one `byte *` to the unit looked up
+// inside the controlling block 445; the overlay flag initialised directly, re-measured, 445; `result = interruptible;`
+// ahead of `if (!function_0c7070(unit_index))` with no else arm 519 (1737 B, aligned 259; 0x10ff40 12 -> 208). The 445s
+// are the same code. Retail returns the depletion and overlay bytes as `mov al, dl` with no `setne` (bool-typed in
+// retail); ours tests the byte flags. Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3592,6 +3604,14 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // one chained assignment 16; the extra copied by aggregate assignment 16 (both the same code); the request
 // zero-initialised with `= {0}` 65 (248 B); the query's result in a named bool 16; the index resolved by a ternary on
 // the entry index 18. Body unchanged.
+// Comparing the fallback with the unresolved entry scored 16, also with the explicit entry first.
+// Filling and submitting through the destination returned by the clear scored 72, fixed fields
+// only 73, also with the replacement test. Sizing the clear to the supplied event or sound field,
+// from the start or the first reserved word, scored 110 with either fallback test. A four- or
+// six-byte missing-key fill by size or end pointer scored 110/108, also with the replacement test,
+// or 146/150 with a sized prefix clear. Using the clear result for submission alone, payload and
+// submission, header and submission, or payload alone scored 64/59/68/69. The 59 form puts entry
+// in ESI and priority in EBP at retail length, but compares against an immediate missing value.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4807,6 +4827,13 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // set/key 197/31, key comparison with early clears 207, four-name request from entry 36,
 // base-first dispatch with alternate overlay guard 121. Saved tag index resolved after the unit
 // blocks 22, with early clears 205, at both time checks 165, after the request table reads 178.
+// Using the seat-query result after an idle action scored 66, with a shared header slot 215,
+// with the scaled displacement 239. Clearing both decisions before lookup scored 211/228/239.
+// Discarding the occupied seat's mode scored 12, an optional mode cell 97, an optional seat
+// field 87, reading the mode cell on admission 193. With early clears these scored 203/212/210/192.
+// The two timing-field addresses captured at entry, one limit reselected for overlay, or one
+// limit selected at each channel scored 12 each, or 203 each with early clears. At 12 the
+// definition and control homes remain exchanged and the clears still follow the key lookup.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

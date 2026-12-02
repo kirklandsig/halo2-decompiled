@@ -458,6 +458,14 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // elapsed guard. Rebinding the header, alone or with the object, also scored 21/216.
 // Reusing the native header ordinal scored 231/236. A nullable parent header or object
 // cell scored 169/195 each. The child spill and the taken arm's reload still differ.
+// On force, an absent update stamp with the original age scored 232, with its age measured
+// later 259, testing only a present stamp 262, and selecting the stamp on admission 258.
+// Optional prior-cache forms scored 241/219/253. A two-tick stale interval scored 234/246/263,
+// an expired clock origin 259/248, and measuring only a present stamp 243. Retaining a recent
+// stamp or eligible cache scored 257/247. An explicit early update flag with the absent stamp
+// or optional cache scored 218/237. Resolving absence at admission scored 242/198, resolving
+// staleness there 233/200, and initializing replacement from absence or staleness 225/215.
+// The child and force homes still differ, as does the reload on the forced branch.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
