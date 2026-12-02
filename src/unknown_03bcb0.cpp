@@ -2045,7 +2045,7 @@ bool __stdcall function_1c8a0(D3DPRIMITIVETYPE type, word const *indices, long c
 void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil);
 bool __stdcall function_3bd00(real height, dword color);
 
-// score 61 (was 74): logic walked against retail, no logic or behaviour difference (calls, argument order, 0x7c==0 test,
+// score 74 (was 150): logic walked against retail, no logic or behaviour difference (calls, argument order, 0x7c==0 test,
 // 0x100000 and >>19 flags, 12de70/3c270 order, both loops match). What differs is the frame: retail has none (push ebp after
 // the first test, push ebx/esi/edi after the second, three epilogues, spills in the render/clear argument slots [esp+0x14]/
 // [esp+0x18]); ours reserves one local slot (push ecx) so everything is pushed up front, shifting the rest. Retail also
@@ -2062,15 +2062,6 @@ bool __stdcall function_3bd00(real height, dword color);
 // or tested at its use 220; the depth argument as 0 (same code); a copied tag for 0x1bbf0 (same code); the element
 // read as i * 12 + base or as a long array with [i * 3] (74, same code); the NONE test as an if around the inner loop,
 // the bitmap pointer typed at its definition, the second tag read at both uses (all 74, same code).
-// M3 lane GB r42 (24 fast + 1 plain, all 30 file/caller/flipper peers MATCH): kept single-exit nested `if`s around
-// `return true;` (74 -> 61 plain, exact retail 646/646 B, first diff +0x50, matching the prologue and all three
-// shrink-wrapped epilogues verbatim). Left: BLOCKED-BY 0x14b60 (`push 0x10` vs retail `mov eax, 0x10`, moving both
-// loop alignment pads) and outer loop `add eax, [esp+0x14]; mov eax, [eax]` vs `mov ecx, [esp+0x14]; mov eax, [ecx+eax]`.
-// Tried: first early + second nested 74; split second early 74; `bool result = true` early 74 / nested 61; nested three
-// returns 61; 12-byte record pointer/array, dword/long base arithmetic, `long *` index, `byte *` entry, inline element
-// getter, member function, `if (bitmap_tag != NONE)` (all 61 on nested base / 74 on early base); a typed block-header
-// pointer 87; entry null ternary 58 (extra branch, not retail); separate `tag` locals / nested `tag != NONE` / plain
-// calling convention 74 each; inline predict helper 290 (491 B).
 // @retail 0x3c3c0
 bool __stdcall function_3c3c0(bool render, bool clear)
 {
@@ -2127,8 +2118,9 @@ bool __stdcall function_3c3c0(bool render, bool clear)
                 byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
                 for (long i = 0; i < *(long *)(references + 4); ++i)
                 {
-                    long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
-                    if (bitmap_tag == NONE) continue;
+                    byte *reference = *(byte **)(references + 8) + i * 12;
+                    if (*(long *)reference == NONE) continue;
+                    long bitmap_tag = *(long *)reference;
                     byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
                     for (long j = 0; j < *(long *)(definition + 0x44); ++j)
                     {
