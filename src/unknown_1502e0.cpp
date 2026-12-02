@@ -1443,6 +1443,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // An optional header slot scored 46/49, its byte displacement 50/53. Rebuilding the action
 // key from the generation and the header address, slot, or displacement scored 119/63/88.
 // The folded player-base add still differs.
+// The player-array base still loads into EDX before the scaled index is added. Occupied hand after
+// validation 66, hand cancelled on rejection 50, numbered action decoded to hand 67, deferred
+// numbered action 70, deferred direct hand 52, three-way dispatch kind 94, combined command number
+// 76, selected slot distance for direct hand 59, selected slot identity for both routes 89.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

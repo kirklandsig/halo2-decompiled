@@ -555,6 +555,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // index reading the parameter 300 (same code); the input shape in a local for the null test and the two compares 315
 // (1192 B); the countdown through a `byte &` 312 (1196 B); case 6 ahead of cases 4 and 5 re-measured 296 (1192 B,
 // a statement order). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 1 r193 (fast screens with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0xb7740 and 0x118700, all MATCH;
+// control 302). Retail loads the state parameter from its home at the countdown, for 0x1e5b50 and at both object-index
+// reads, and never colours it. The state local in a block around the countdown and the switch with the later uses
+// reading the parameter 302, the state local `byte *const` 302 (same code each: the reads merge). Kept (same code, 302):
+// the velocity's squared length through the existing dot3f, whose body it was. The position rows through
+// vector3f_add_scaled 302 (same code, not applied). Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
@@ -610,7 +616,7 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 		long object_index = *(long *)(state + 4);
 		function_b7740(object_index, &velocity, NULL, false);
 		function_1c4b00(object_index, &velocity, NULL, 1);
-		if (&velocity && velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k > 0.0001f)
+		if (&velocity && dot3f(&velocity, &velocity) > 0.0001f)
 		{
 			function_b9b90(object_index, false);
 			function_b7360(object_index);

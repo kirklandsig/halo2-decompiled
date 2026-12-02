@@ -610,6 +610,12 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // with two load arms 166 (587 B, `mov ebp, esp` frame and `this` in EDI with a spill, as the plain two arms); with the
 // variant declared per half 166; that with the default arm's count named for the copy and the request 188 (572 B); two
 // arms with the named count alone 188. Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61). Aimed at
+// lane GB r10's finding (the copy's destination must not be the same address value as the arguments): the storage
+// record's byte-array overlay dropped so the variant is a plain member, on this body 61 (same code) and on two load
+// arms 174; two load arms with each copy written through a reference local bound to the stored variant 174; with each
+// copy through a same-file inline helper taking the destination and source pointers 174, as `__forceinline` 174 (the
+// same code each: the destination folds back to the one address value, which still takes EBX). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
