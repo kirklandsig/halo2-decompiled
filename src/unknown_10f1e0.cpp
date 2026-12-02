@@ -291,6 +291,10 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // is a plain local); the angle pair through function_11df30 on a vector2f view 64; both 64; both with the transform as a
 // call to function_142700 347 (417 B: its /Ob1 file keeps it a call, caller 0x1132f0 52). BLOCKED-BY 0x142700 (retail
 // expands it here). Body unchanged.
+// M3 lane 3 r333 (fast with 0x1132f0, 0x11df30, 0x142a60, 0x141ce0, 0x1420f0; control 64): the zero branch as
+// `direction.i = direction.j = direction.k = 0.0f;` 82, as `direction.k = direction.j = direction.i = 0.0f;` 91; the
+// inverse initialised at its declaration 64; the existing inverse_sqrt_2b96 (include/reciprocal_normalize.h) in place
+// of this file's rsqrtss copy 64 (same code); the squared length through dot3f 64. BLOCKED-BY 0x142700 as above.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -4647,6 +4651,15 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // Roasted-Codes (#1598, 11-28): definition, and separately control, bound as a const reference to the pointer
 // (`* const &`) with the rest unchanged: 12 each at 668 B, the same code (only two constant-pool operands move); no
 // combined form tried, and the homes of definition and control stay swapped.
+// M3 lane 3 r333 (fast, ten-address set: 0xc98a0 and the seven callees MATCH, 0x1103a0 445; control 12): the frame view
+// shows definition and control with 3 references each (the store, two loads); the packer breaks the tie by who reaches
+// the count first, and definition's third (the soft-ping read) comes before control's third (the flag-7 set), so
+// definition gets the lower home. Retail's order needs one more control reference or a later definition one. A
+// forced-ranking search over the scheduler (40 of 1584) found nothing. Definition and control both bound `* const &`
+// 12; the flags cleared ahead of the lookup's branch, the overlay flag first 205 (682 B); both by one chained store there
+// 205; with both const bindings 205; with definition declared before control 205. In those early forms the two
+// clears lift the entry block's candidate count from 21 to 23, so control (entry cost 6) ranks 64 and takes EBX from
+// the animation, which retail keeps in EBX.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
