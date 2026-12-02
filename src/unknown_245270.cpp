@@ -1233,6 +1233,13 @@ void function_245400(s_source_245400 const *source, long index,
 // its products 166 (790 B: the second normal's k becomes the shared register instead); the plane pointers declared as
 // pointers to their normals 44 (same code); the two normals bound by const references for the cross 206 (0x245aa0 48).
 // Body unchanged.
+// M3 lane 14 r181 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163). Lane 5 r213's
+// saved lead re-measured 50 at 789 B (aligned 40): left are the cross (retail loads the first normal's k once and copies
+// it, and takes the second normal's components as the register side in three products), the edge rotation's rows and
+// copy order (0x142640's code, out of line here: BLOCKED-BY 0x142640) and the point rows. On the lead: the cross result
+// declared at function scope 50, declared beside the edge vector 50 (same code each); the facing dot declared ahead of
+// the cross call and assigned after it 50 (same code); the facing dot written cross-first in each product 182 (799 B);
+// the side bits as a signed shift `(code >> 15) & 1` 52. Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

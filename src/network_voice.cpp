@@ -3233,6 +3233,10 @@ finish:
 // extracted by ordinal shift, cached or live identity first 175/176. Walking by three-word cache offsets
 // for comparison, publication or both 194/353/345. Collecting differing player bits or counting matching
 // identities 195/65. The player-array and membership-mask reloads after formatting still exchange order.
+// Clearing an empty roster in bulk scored 223; clearing before copying occupied slots 384.
+// Clearing absent runs, the suffix or the prefix scored 336/352/268. An empty-roster word scan
+// scored 222, with a bulk clear 267. Testing cached words in absent runs scored 215, with run
+// clearing 316. The two post-format reloads still differ on the original 582-byte copy loop.
 // @retail 0x54590
 void function_54590(void)
 {

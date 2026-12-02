@@ -2466,6 +2466,12 @@ static __forceinline long player_round_ticks(real value)
 // (2727 B); the lunge distance through the existing vector3d_from_points3d and length_sq3f 703 (2742 B, but the x and z
 // difference loads trade places; retail computes z first as this body does); the clamp storing rest before idle in its
 // upper arm 703 (same code), in both arms 704 (2735 B). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 13 r181 (fast with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703): the
+// earlier rounds' small single gains measured together, to see whether they add up: the attack target preset NONE with
+// the lunge count as `(short)(lunge + 1)` 700 (2740 B); with the activity decay as `if (ticks < 0) ticks = 0;` as well
+// 702 (2732 B); with the idle clamp's `long limit = first + second` too 705 (2729 B); the decay and lunge forms alone 702;
+// the decay and clamp forms 704. They do not add up (each moves the length). Still BLOCKED-BY 0xccd20, 0xe68c0's file
+// flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

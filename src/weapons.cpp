@@ -3632,6 +3632,23 @@ struct s_ammo_conversion_entry
 // retail's EDX, swapping available/source ECX/ESI), with source declared outside if(available>0) 155 (731 B), with
 // if-clamps 166, with transfer copy 228 (753 B), early mode-4 return 216, unloaded pointer local 199 (733 B), hoisted
 // magazine definitions 223 (744 B).
+// M3 lane 15 r170 (fast screen with 0xa88a0, 0x1896c0, 0x150e30, 0xb7360, 0x101640, 0xa7cd0 and 0xb58c0, all MATCH;
+// control 190; round 157's 51 lead rebuilt, 51 at 731 B). Allocator reading on the lead: the magazine offset (priority
+// 166: loop head +128 with eight candidates, same-definition arm +48, -10) is coloured ahead of `source` (156: +252,
+// -96 live as NULL through the conversion scan) and takes ECX. With that pair the other way round (a forced decision,
+// not source) the whole loop is retail's and 14 remain, all in the tail: from the 0xa88a0 setup on every scratch
+// register is one step round the cycle from retail's, which fits the rounds pointer's tail piece being coloured (EAX)
+// in retail where ours is left to a scratch load. No other single forced decision of the 68 tried goes below 51.
+// Forms on the lead: the scan through a conversion pointer with `continue` and the clamp after it 51 (same code);
+// `available` clamped in place with a found flag or the conversion pointer 165 (the offset then takes EDX, but
+// `available` outranks both, 178, and takes ECX); that with the scan re-indexing the entries 202 (741 B); the total read
+// twice through `source` 204 (718 B); a short `loaded` 74; `loaded` as a conditional 51; `loaded` initialised by one
+// conditional 162 (733 B); `source != NULL` 51; the debit as `x = x - y` 51; the sound select as if/else, with a named
+// other-definition local, with a named definition index 51 each; `transfer` declared first 51; `if (available <= 0)
+// continue;` 51; the magazine-definition local declared first 208 (713 B) or removed 208 (713 B); the rounds count
+// through a pointer copy, through a local, through a copy taken ahead of the b7360 calls 51 each; the retained flag in
+// two statements 136 (741 B); the mode test's arms the other way round 118 (735 B). On main: the lead without its
+// match-only forms 207 (735 B), with the conversion-pointer scan 207. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4404,6 +4421,11 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // weapon_visible_model_owner the reconstructed body sits at 1444..1776 (plain header 1642/1776, model_index local 1649,
 // direct call to 0x101ec0 stays out-of-line 1524 at 5592 B). Left on the held patch: 0x101ec0 header-flags register load,
 // three SIB base/index orders, and two 0x16c byte RMW folds.
+// M3 lane 15 r170 (fast screen with 0x101fb0, 0x105fa0, 0x106280, 0x1061c0, 0x101f20 and 0x103b10, all MATCH; control
+// 1412): `result` as a bool (its first value is a bool call) 1494 (5616 B); the complement computed after the owner
+// lookup 1412 (same code); the complement written out at its two uses 1436; the bool result with the late complement
+// 1494; the flag-27 select as an if/else 1412; the owner's player index tested and read from the owner directly 1412.
+// Codex GA r50's reconstruction re-measured 1247 (5676 B). Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {

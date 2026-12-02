@@ -654,6 +654,12 @@ __forceinline bool function_184448(long arg_0)
 // the no-record arm clearing the record pointer first 965 and the three absolute plane components taken k, j, i 965
 // (same code each); the scenario global read at each use instead of its pointer local 978; the material table global
 // read at both uses 978; the material index as a long 973. Still BLOCKED-BY 0x48e70.
+// M3 lane 14 r181 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965, aligned 938,
+// masked 454): the start face's group index typed short 967 (4573 B); the record pointer typed as its transform, the list
+// index read from the record element 965 (same code); the plane side named as a bool ahead of the axis index 983; the
+// worklist scan as a file-local inline helper returning on a hit (retail's scan jumps past the admission on a hit with no
+// index == count test) 964 (aligned 1022; one point, not kept); the edge side as a bool with the far face read right after
+// it 1012 (4618 B). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

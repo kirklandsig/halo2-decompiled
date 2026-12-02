@@ -746,6 +746,12 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // locals 275 / 295 (1086 B, al 14, mk 8), { short format; short pad; dword copy_flags; } inline 273 (1098 B, al 14,
 // mk 9). Remaining on the 1087 B SSE lead: the two entry mov [esp+0x3c], ebx stores (+8 B, dead before memset overwrites
 // status+0x18), the 3-byte loop align pad, and keeping 0xa in ebp at frame 0x40. Body and file unchanged.
+// M3 lane 14 r180 (fast screen with this file's markers and 0x12bf90; control 272, 0x155ed0 7 and 0x1565a0 12 in the
+// reduced image only), in this file: `function_1358c0(g_55ece8.format)` 274 (1101 B); the size stored straight into
+// permanent_memory_size and read back from it at the test and the allocation, no size local, 286 (1106 B); one
+// `loading` bool for both loading queries 274; both selections on `flags & 0x100` with no `large` local 290 (1087 B);
+// the unknown03 store as one conditional expression 272 (same code). Retail's frame also puts the texture size in the
+// name argument's home and the texture data over the stored 0x100 mask. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
