@@ -1496,6 +1496,10 @@ bool __stdcall function_2399da(long controller_index)
 // `1 << controller_index` computed once at the top for all six dialogs 176 (418 B); the request test as an early return
 // with its 0x5c dialog and the body un-nested 189 (450 B); the request result in a named bool 90 (the same code each
 // where 90). Identity ECX / rank EAX remain.
+// M3 lane 11 r193 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): the member identity
+// copy as a memcpy of the member's identity 90 (still three movsd); the copy through a const reference to the selected
+// identity 90; the identity pointer initialised to NULL at its declaration 90; the empty have_member arm as a null
+// statement 90 (the same code each). Identity ECX / rank EAX remain.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

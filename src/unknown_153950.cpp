@@ -460,7 +460,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // src/unknown_170d70.cpp, not to this file.
 // Lane 8 r134 (held, coordinator): MATCH with a one-caller copy of rotate_vector_170d70 whose j and k rows add
 // projection * axis before vector * cosine (rotate_slot_vector); a same-behaviour twin picked for this caller, not kept
-// (twin ruling); build/held/lane8-r134-154df0-twin.patch. Kept only through the shared helper (one text for every caller).
+// (twin ruling); held as a patch. Kept only through the shared helper (one text for every caller).
 // MiniMax G (11-12): no new form, no lower score (13): the j and k rows of the inlined rotation still differ and follow the shared rotate_vector_170d70 text in src/unknown_170d70.cpp, which this lane may not edit; a copy of that helper written for this caller is a same-behaviour twin and was not kept.
 // Earlier note at 13 (was 13): only the j and k rows of the inlined rotation differ: retail adds
 // projection * axis + vector * cosine (u.j loaded before the u.i store), ours the other way round
@@ -707,6 +707,11 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // Reusing the incoming or view direction for it scored 136/135, with the heading also in those
 // workspaces 261/238. A planar roll at rotation or at the draw scored 87/148,
 // and both azimuths as planar directions scored 155. The i projection still differs.
+// Building the cross in the slot over the heading or the vertical scored 150/146,
+// publishing the heading from that slot first 190. A local heading or vertical crossed
+// in place and copied before normalization scored 170/160, copied after it 339/330,
+// rotated there before scaling into the slot 287/276. Reusing the view workspace for
+// the vertical cross scored 329. The projection still exchanges the i operands.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

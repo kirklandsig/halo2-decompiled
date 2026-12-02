@@ -1907,6 +1907,10 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // defaulted to 0.f with no else arm 211 (891 B); the clamp inside the nonzero arm on a live 0.f default, three delta
 // orders 211/49/50; the late dy with an if/else-if clamp, two ifs, or either numerator spelling 270 each. Both 27 forms
 // are match-only (a dead initialiser; one variable for two values) and are restored. Body unchanged.
+// M3 lane 4 r289 (fast screens with 0x239b80, 0x239d50 and 0x239e50; control 129): `++i` 129 (same code); the
+// crossing point through a named output pointer on main's body 129 (same code); the kept point appended as
+// `output[result++] = *current` with the mask bit at `result - 1` 235 (873 B); the loop distance with the x term first
+// 129 (same code); the current side as `!(distance < 0.f)` 130. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
