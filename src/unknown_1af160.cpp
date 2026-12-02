@@ -533,6 +533,18 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // actor across range updates 311. Handling the empty output first with a pending output or actor scored
 // 257/308/308. The three later splits put the entry spills in their retail homes but materialize the
 // found bit before dispatch.
+// M3 lane 5 r276 (`--fast 0x1af160 0x1e1f20` and fast screens with 0x1e1f20; control 12). Frame reading: both pairs are
+// density ties left by the back end's unstable quicksort of the frame slots (the offset temporary's slot, shared with
+// the 0x262b40 result, against the actor at 1000; the node against the bool output at 500), and the sort's result
+// follows the slots' creation order: the offset temporary reaches its second reference in the equal arm (the actor
+// store) before the bool output reaches its own (the 0x2626b0 argument), so its slot is made first. With the else arm
+// ahead of the equal arm (the equal test inverted, a diagnostic 187 at 978 B: the equal arm is then laid out last) the
+// bool output's slot is made first and the whole frame is retail's (actor 0x24, offset 0x28, bool output 0x30, node
+// 0x34), so retail's packer met the else arm first while its layout kept the equal arm first. Forms: the bool output
+// read into a named copy right after its call 12 (the read is sunk back to the 0x2626b0 call); the equal arm's body in
+// a file-local inline helper returning the result 203 (980 B: expanded before the blocks are numbered, homes
+// unchanged); the equal arm releasing the scratch buffer and returning early, the else arm unnested, 196; the equal
+// arm's two sub-arms swapped 29 (re-measured). Body unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
