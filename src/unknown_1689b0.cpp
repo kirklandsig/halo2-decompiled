@@ -1607,6 +1607,14 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // instance or object leaf list through stamp release scored 262/258. Recognizing the unfiltered object
 // request from its combined bits scored 41, also 41 with a separately acquired first object. The world
 // bit took EDI.
+// Query admission by hit capacity, result buffer, or visibility row scored 214/222/244. Carrying the
+// common leaf list through admission and traversal scored 288, also 288 with its capacity. Selecting
+// both result and leaf buffers scored 309. The Boolean world bit with the leaf list or its capacity
+// scored 285/285. Capturing geometry before choosing the result buffer or visibility row scored
+// 228/242. Geometry across the count clear scored 42 (886 bytes, geometry in EBX, world bit in EDI).
+// Geometry and visibility inputs before or after the clear scored 244/243, visibility inputs alone
+// before the clear 245. World-first or leaf-first Boolean admission scored 234/244, with geometry
+// retained across the clear 250/245.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2633,6 +2641,11 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // nearest distance declared where it is reset 551; closest at function scope 551; the nearest reset and `inside` right
 // after the plane distance 545; that with the tallies and the square 541, with closest at function scope too 541 (moves
 // only, so match-only: not kept). Body unchanged.
+// M3 lane 11 r196 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551): the two sums cleared in one chained
+// assignment 551 (same code); the direction scaled by `1.0f / magnitude` with no inverse local 552 (2879 B); the prism
+// pointer `const` 551 (same code); the shapes buffer declared inside the radius test 551 (same code); the side test
+// written `>= 0.0f` with the edge arm first and `inside = false` in the else 550 (2878 B, an arm swap, not kept). Body
+// unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

@@ -1149,6 +1149,15 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // after the loop 989 (3705 B); the free or oldest slot chosen through an entry pointer with one fill-helper call 838
 // (3603 B); the nearby scale as a conditional expression 876 (3570 B); the radius default as a named conditional 837
 // (same code); the cosine and sine set after the flag-0x20 block 974 (3686 B). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837). The placement transform as one call to the existing point transform
+// with a file-local forceinline redeclaration 1163 (3284 B: still a call, the declaration does not expand an /Ob1
+// body); the transform reading `position` itself with only the output copy kept 888 (3560 B). Diagnostics on the
+// helper (an existing helper's body written out, not keepable): this file's vector helper reading x, y, z into scalars
+// and scaling them, with the orientation bounds from the stored up row, 954 (3494 B); that helper with no matrix
+// pointer, the bitmap group read back through the preparation's field and the up-row bounds 873 (3577 B, frame 0x64
+// against retail's 0x60, the closest frame so far; preparation still not in EBP from entry). Body unchanged; still
+// BLOCKED-BY 0x142570 (retail expands it, 0x142640 and 0x1427f0 here; their file is /Ob1 and another lane's this round).
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
