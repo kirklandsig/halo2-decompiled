@@ -624,6 +624,10 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // terminator 84 (197 B, the indexed-terminator code). Checked in retail's own listings: a multiply by a constant
 // is always `mov` then a two-operand `imul` on one register (22 of 22 sites read), so the arm's `mov ecx, ebx; imul
 // ecx, ecx, 0x248` says nothing about a second index variable.
+// A plain result plus a pending decorated entry or ordinal 86/91; a selected suffix source 92;
+// a pending destination 82. Concatenations deferred past the scan 89, copy and concatenations
+// deferred after conversion 91, all three string spans selected together 82, plain return with a
+// pending decorated entry 80. Both destination forms reach frame 0x28 but differ at +0x8.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

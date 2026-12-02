@@ -1193,6 +1193,22 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // aligned 98, 50 masked), that with the result-variable helper 616 (2887 B). Reading of the entry: retail pushes EBX
 // and ESI only inside the active block and stores the flag's 1 as an immediate, so its flag has no register piece at
 // entry; the inactive path's return is the literal there (two returns give exactly that).
+// M3 lane 16 r209 (h2m fast with 0x1eb8a0's file in the image; body unchanged). The function's state follows its symbol
+// count with a 32-entry period (earlier scans stopped at 8). Unused initialised locals at the top (diagnostic): main's body
+// 265 at 0, 263 at 1, 261 at 7 and 8, 259 at 9, 323 at 6 and 416 to 688 elsewhere, so it already sits in its best window;
+// the 76 lead (rebuilt, two returns, range read first, function-scope point array, OBJECT_DATUM_GET, named no-hit constant,
+// the two angle totals swapped) 76 at 0, 74 at 1, 448, 451, 295, 273, 136 at 2 to 6, 72 at 7 and 8 (2887 B) and 69 at 9
+// (2886 B, retail's length, first +0x297), 282 to 648 elsewhere. At 7 to 9 both rotations match as well; left there: the
+// side vector's reload order, rays 0 and 1's operand order and the tail. Tail forms on the lead: scale, add-scaled, scale,
+// add 451 at 0 and 449 at 9 (aligned 51, the lowest aligned count so far: the first cross then folds the up axis's j and
+// k); scale, scale, add, add-scaled 451, 450 at 8 (aligned 57); three scales and two adds 266, 262 at 8 (aligned 115).
+// Rays on the lead (operand ranks at state 8: the angle limit 0x1300, the four roots 0x3d00, 0x3d20, 0x3d80, 0x3de0, the
+// later symbol first in each product): two root variables (rays 0 and 2, rays 1 and 3) set to 0 beside the totals with the
+// helper reading its root back through the pointer 271, 264 at 7, 262 at 8 (rays 0 and 1 become retail's angle x root, but
+// rays 2 and 3 flip too: a variable keeps one rank over all its values); without the read-back 74, 72 at 7, 69 at 8 (same
+// code as the lead one state on); without the zero 271, 264, 262. The helper's clamp result stored in its root local 442;
+// its product and clamp written out in the root local 347; the product assigned to the root local 76, 72 at 7 (same code);
+// the ratio and the root in one local 76, 72 (same code); the clamp result stored in the distance parameter 442.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

@@ -1097,6 +1097,11 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // Ranged fraction with both direction routines 154, normalized or rotated through either or both returned pointers 154.
 // Ranged fraction with one generator owner for all indexed draws 125 (NOT kept: gain five), with direction routines 154;
 // sine before the axis draw 152, double-precision output scale 154.
+// The unsigned draw and rotation sine still share a stack slot (frame 0x1c instead of 0x20).
+// Angle sampled from seed and time 154, fraction and time 154, seed and oscillator 203,
+// seed and phase 154. Separate sampled turn 550, turn and limit 562, supplied axis with
+// turn and limit 154, complete direction update 720. Forced inline turn and limit or
+// complete direction update 130 each.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
