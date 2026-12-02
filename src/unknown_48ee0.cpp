@@ -3,6 +3,7 @@
    keeps sqrt and tan inline (src/unknown_0494b0.cpp is /Op) */
 
 #include "unknown_11c920.h"
+#include "reset_storage.h"
 #include "globals.h"
 #include "render_source_storage.h"
 #include "texture_stage_storage.h"
@@ -13,9 +14,7 @@
 void function_1cf50(void);
 void function_01ddd0(long index, dword width, dword height);
 long function_48e70(real value);
-extern real g_485a34, g_485a40;
 extern byte g_485a47;
-extern real g_485a0c[8];
 extern real g_4c9798[36];
 
 // MiniMax E (11-20): no new form, no lower score (174): the mode bit still loads the flags into EDX where retail shifts
@@ -560,6 +559,13 @@ extern real g_4c9798[36];
 // by index scored 180, by chained assignment 174, and by an advancing texture pointer 173.
 // A provisional mode 1 scored 174, using the tag comparison as the mode 285, and writing
 // the border constants in separate mode arms 340. The rounding calls still keep the size live.
+// M3 lane 3 r331 (fast; control 174, aligned 89): the far plane's dot taken on the stored plane normal 343 (frame and
+// register parameters change: state arrives in EAX and the matrix on the stack); the far normal copied straight from
+// the direction 343 (same); the near normal through vector_products.h's vector3f_negate_ab 174 (same code); both
+// planes through src/unknown_17d9a0.cpp's plane-through-point helper (copied in for the trial) 343; the size clamp as
+// two separate tests 258; the height limit a long (retail's dword slot and cvtsi2ss from it) 250 (aligned 80). The
+// flags load is the ninth scratch temporary: it meets ECX busy with the rotation cursor there and takes EDX, where
+// retail's cursor stood at EAX. Still BLOCKED-BY 0x48e70 for the size reloads and homes. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

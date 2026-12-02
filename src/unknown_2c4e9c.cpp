@@ -3515,6 +3515,24 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // id itself 64-bit 55 (99 B; 0x2c9a58 8). Diagnostic (equal arms, the held form's shape on another test): the two
 // definitions selected by the list's pool pointer 4 at 81 B (retail's head, but the pool is then loaded into ECX ahead
 // of the branch and kept for the iterator's store). All restored.
+// Searching the current iterator and selecting on success scores 30. Returning the matching handle from the
+// iterator or from a pool search scores 36, also 36 when the pool search checks the saved id before setup.
+// Advancing to a resolved map id, a typed entry or a resolved definition scores 33 each. Scanning to the
+// matching definition with selection after the scan scores 34. Guarding only the initial advance and carrying
+// its success scores 29 (80 bytes; the sentinel stores precede the register saves), 56 with selection after
+// skipping mismatches, or 60 carrying the current typed entry. NOT kept: the one-point gain moved the first
+// difference to +0x6 and still loaded the saved id into EBX.
+// The widget item iterator scores 33; the record iterator, its occupied-slot search form and its bitmap
+// walk score 34/34/34. Occupied handles with the salted lookup or its inline form 43/41. Searching absolute
+// slots and converting the selected slot to a handle scores 32 at 81 bytes, but the id loads into EBP.
+// Resolving the saved map first scores 44 for definition identity or 60 for its key; with the widget
+// iterator and definition identity 40, or the record iterator and definition key 57. The identity
+// comparison tests the saved id in EAX, but EBX receives the lookup result.
+// Initially absent observed key with iterator-handle selection 37, returning on exhaustion 36.
+// Carry the resolved definition or observed key and selected handle 49/36. Salt the selected absolute
+// slot inline or through the shared conversion 38/39. Recover the slot from the matched item 45.
+// Resolve each iterated candidate by its salted handle or by its occupied absolute slot 37/37.
+// The observed-key scan keeps the saved id in EBX and changes the caller. Resolving each iterated item adds a lookup.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

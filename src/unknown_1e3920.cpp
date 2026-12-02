@@ -1454,6 +1454,36 @@ void function_1e3b60(long actor_index);
 // through `bool &` 404; the update flag alone 404; all of these with the sampled-one flag as well 404 (the same code
 // each: every reference folds, the update flag keeps BL and the actor index stays a stack argument). Still BLOCKED-BY
 // 0x262ba0.
+// M3 lane 8 r258 (fast screen with 0x262ba0, 0x25d700, 0x25c820, 0x2641c0, 0x264210 and 0x263210; 25 here unless said;
+// 0x262ba0 control 404 at 1624 B). Our link expands more than retail in 0x262ba0 at three places (0x25d700 at three
+// sites, held by main's inline-depth pragmas; 0x25c820 at the release label; 0x2641c0, held by its noinline
+// declaration), so this round measured what decides an expansion. 0x25d700 written through the existing accessors
+// (three spellings) with the pragmas dropped: 0x25d700 14 and 0x262ba0 613 at 1784 B, as with the pragmas dropped alone
+// (613): the callee's spelling does not decide. Each 0x25d700 site expands on its own (the loop site alone 1676 B, the
+// two after-loop sites alone 1736 B) and a minimal 0x262ba0 with one site still expands it: not the caller's size, loop
+// depth or site count. Diagnostics on the build flags (reverted): `/Ob1` on this caller's file 404 (same code), with the
+// pragmas dropped 613, so the caller's file does not decide either; `/Ob1` on the callee's file (the one holding
+// 0x25d700 and 0x25c820) gives MATCH here (0x262ba0 608 at 1448 B, `mov ebx, eax` at its entry, the same code with or
+// without the three pragmas), but 0x263210 loses (327 at 989 B: it stops expanding that file's helpers). Narrowed with
+// an inline-depth pragma at single sites (diagnostic): the release label's 0x25c820 kept a call 25 (0x262ba0 450 at
+// 1580 B), case 2's 0x25d740 kept a call 25 (464), the loop tail's 0x25d670 kept a call 25 (430 at 1616 B), release +
+// case 2 25 (490), case 2 + tail 25 (473), release + tail MATCH here (568 at 1488 B), all three MATCH (608). Retail
+// calls 0x25c820 at the release block but expands the tail lookup, so the tail call is not retail's form. On the
+// release-site call (diagnostic base): the 0x26be00/0x26be30 walk 25 (497), 0x2641c0 expanded 25 (446), both 25 (431),
+// both with a `short` prior state 25 (430), the `short` prior state alone 25 (451). Source form tried for the release
+// call: case 1 jumping to the release block's own 0x25c820 call through a second label 25 (0x262ba0 456 at 1596 B: the
+// one site is still expanded), with the walk 25 (457), with 0x2641c0 expanded 25 (461), with both 25 (481), with the
+// tail test on the held node 25 (417 at 1616 B), with a `short` prior state 25 (452). Ranking in 0x262ba0 with the
+// release site a call: the prop index's first split piece 68 against the actor index's 43, so the index takes EBX, the
+// last free register, and the actor index is re-read from its home; with the tail lookup a call as well two
+// loop-carried values leave the loop-top and dispatch blocks and it is 40 against 47, the actor index keeps EBX from
+// entry to exit and the link passes it in EAX. In the retail-shaped body (walk + expanded 0x2641c0) it is 126 against
+// -15. Still BLOCKED-BY 0x262ba0 (0x25c820 expanded at its release site; about 30 points between the prop index and
+// the actor index).
+// B537: the swarm leader and squad actor lookups each tie 25. Runtime pool stride for the initial actor,
+// reset target, or both 82/57/53; leader or squad dispatch with the runtime-stride reset 57/57.
+// Initial runtime-stride actor with a named reset span 82; leader or squad dispatch with that span 27/27.
+// All still push the handle for 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2263,6 +2293,12 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // queries or a selected weapon result, scores 251/251. Retaining one unit header scores
 // 332/332. Fraction bounds, round limits or both addressed for the settings lifetime
 // give 251/251/251, and for each valid weapon 251/251/251. Actor and pool registers differ.
+// M3 lane 8 r259 (H2M_FAST with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251, aligned 183): the weapon loop as `for (long i = 0; i < 2; i++)` 278 (1191 B, aligned 168); its index as
+// `word` 251; the draw compare written draw first (`function_259a0(...) < probability`) 251; the grenade compare written
+// draw first 251; `ticks` declared at the top of the first block 251 (same code each). Retail keeps the seed pointer in
+// EBX across the 0x259a0 call and ours reloads it after the call (BLOCKED-BY 0x259a0's file flags, as recorded above).
+// Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
