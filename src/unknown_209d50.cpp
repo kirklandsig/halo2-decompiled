@@ -480,6 +480,11 @@ static inline void *function_xc5914d(long thread_index, short size)
 // (277 B). With the volatile home: the array size written `sizeof(long) * parameter_count` 12 (same code). Diagnostics
 // (reverted at once): the pointer in a two-member overlay local written as `void *` and read as `long *` 95, stored as a
 // dword and read back through the local's address 95 (both promoted). Body unchanged.
+// Unqualified array with an offset-returning frame reservation: resolve each slot immediately
+// 110, reserve then resolve on one frame 130, through the current frame 109, retaining each
+// owner 99. Deferring the argument address to the selected arm scores 116 by long index,
+// byte position or script-value slot. Thread-based offset reservation 96; early result
+// pointer with both trailing slots resolved on the final frame 110. None retain the initial spill.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

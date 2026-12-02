@@ -1393,6 +1393,10 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // unchanged). The data word's zero test moved into the pointer classifier 346 (1260 B); the classifier's clamp spelled as
 // the existing integer pin macro 238 (same code); the root test as `!(root->type == 1 && root->entity)` 238 (same code);
 // origin set through real_point3d_set from the transform's x, y, z 318 (1257 B); origin and hit both that way 373 (1270 B).
+// M3 lane 3 r335 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238): the hit published by
+// aggregate assignment 340 (1227 B) and a kind-24 shape local 327 (1249 B), both re-measured; the two together 359
+// (1261 B); `valid` declared at the top 263 (re-measured); `valid` and the material output both at the top 250 (1246 B,
+// first +0xc). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
