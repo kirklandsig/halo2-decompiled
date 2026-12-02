@@ -376,6 +376,18 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // 429/624/437. Keeping the selected center, keeping the offset at heading acquisition, or using the same
 // unit coordinates for the quadrant and the boosted products scored 594/428/561. Unboosted
 // unit-coordinate polarity gives the two retail entry loads but reserves 0x58 bytes.
+// One-sided saturation using the unit-coordinate sign before the gain or heading scored 650/645, raw sign 615.
+// Choosing the clipped endpoint by magnitude from those same signs scored 718/707/653. Projecting onto the
+// signed endpoint scored 648/649 (device scale first, frame 0x50). Sign or magnitude clipping with snap
+// distances at each use scored 649/718. Saving absolute headings together or per stick before reusing
+// the angles for diagonal offsets scored 357/357 (retail length, frame 0x38), saving sectors 452/436.
+// Taking absolute headings after the subtraction scored 491, taking the relative magnitude in place
+// 366. Saved headings or sectors with snap distances at use scored 357/452. Signed binary fractions
+// with endpoint correction after the gain scored 540, also used for heading 543, read before the
+// gain 594. A full-span boundary gain scored 560, sharing fractions with heading 553, fractions
+// for heading alone 544. With distances at use, endpoint correction and full-span gain scored
+// 541/562 for the products and 551/552 for heading and products. The product-only gain loaded 1/32768 and -1.
+// Sharing those fractions with the headings restored both retail entry constants but added a 32768 load.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

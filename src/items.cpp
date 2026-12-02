@@ -2381,6 +2381,14 @@ struct s_item_flags_view_10b850
 // record and its NONE store ahead of the carrier call 812; both 813; the side through cross3f, its dot through dot3f
 // and the absolute value as a compare-and-negate 902 (4053 B, frame 0x13c); that with the ray in a block of its own
 // around the collision call 903 (4052 B, frame 0x130). Body unchanged.
+// M3 lane 11 r196 (reduced-image screens with 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813). Diagnostic
+// (reverted): the velocity's address passed to an opaque call gives retail's second gravity load wherever the call
+// sits (after the settle call 903, ahead of the gravity test 898), so the reload follows from the velocity being
+// address-exposed anywhere in the body, not at that point; but ours then stores velocity.k ahead of the reload where
+// retail's stores both components after both products, so retail's cause is not a plain escape. Forms: the settle
+// arm's angular projection through the existing vector3f_scale 822 (4103 B); the settle dot as `item_dot(normal,
+// angular)` 813 (same code); the case-4 surface test as one `||` expression 853 (4129 B); the carrier delta declared
+// ahead of the tick length 813; the collision record declared ahead of the predicted position 813. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
