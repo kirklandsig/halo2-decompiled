@@ -126,7 +126,7 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 			for (long mixbin = 0; mixbin <= 31; mixbin++)
 				SOUND_DRIVER_GLOBALS->direct_sound->SetMixBinHeadroom(mixbin, 0);
 			SOUND_DRIVER_GLOBALS->direct_sound->SetRolloffFactor(0.0f, DS3D_DEFERRED);
-			DirectSoundDoWork();
+			DirectSoundUseLightHRTF4Channel();
 			if (function_191300(SOUND_DRIVER_GLOBALS->direct_sound))
 			{
 				s_sound_listener listener;
