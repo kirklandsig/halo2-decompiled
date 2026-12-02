@@ -1108,6 +1108,10 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // Body unchanged.
 // With the original 0x48 frame, the player count still arrives in EDX. A suffix-only maximum over the input/copied roster 86/87,
 // first/last copied player seeding the source/destination maximum 109/72/110/84, separate no-extension copy by loop/memcpy 83/83.
+// Score 34 on r1132. Retail and the rebuild agree on the roster and return in 2295 controlled-callee
+// cases. With the actual solver on r1129, 1936 successful cases agreed on every player assignment and
+// the other 2024 failed in both images. The first byte difference is still at +0x14 (player count).
+// Copy-loop countdowns 34, distance to end 45, broadcasting the first or last extra slot 80 each.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
