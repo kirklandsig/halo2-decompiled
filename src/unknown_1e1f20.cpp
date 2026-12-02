@@ -1220,6 +1220,8 @@ void swarm_leader_detach(long actor_index);
 // callable slots 333/341 and bounding the slot address by the array end 208/157 (direct definition
 // test / counted byte with actor-first comparison). Absent definition as zero options 67, shifted
 // options 69; both still form the slot address before the stop test.
+// Landed form (r1129): the false-then-set definition flag plus `actor != other` (the "listed 4 form" above): 59 -> 4 at
+// 980 B; only the slot loop's `lea` ahead of the handler loads is left.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
@@ -1275,7 +1277,7 @@ void __stdcall function_1e1a00(long actor_index, bool value)
 	s_actor_view *other;
 	while ((other = (s_actor_view *)function_1e46c0(&iterator)) != NULL)
 	{
-		if (other != actor)
+		if (actor != other)
 			function_1e1740(iterator.actor_index, actor_index);
 	}
 	function_2628f0(actor_index, g_470fa0);
@@ -1297,7 +1299,10 @@ void __stdcall function_1e1a00(long actor_index, bool value)
 		function_1e1250(actor_index);
 	}
 	byte *definition = (byte *)function_1e4990(actor_get(actor_index)->unknown054);
-	if (definition && ((*(dword *)definition >> 3) & 1))
+	bool counted = false;
+	if (definition)
+		counted = (bool)((*(dword *)definition >> 3) & 1);
+	if (counted)
 	{
 		byte *counts = (byte *)g_5047f4;
 		--*(short *)(counts + 6);
