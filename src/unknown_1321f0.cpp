@@ -1129,6 +1129,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // 199, on this body 191; the instance list named for the append call 110, on this body 11 (same code); the entry
 // lookup tested on `!contained` 148, on this body 133; the stamp compare's operands swapped 70 (same code), on this
 // body 12; the bsp local declared ahead of the instance index 70, on this body 11 (same code each). Body unchanged.
+// B541: The missing-entry store still precedes the cull and the duplicate read uses the reversed address sum.
+// Stamped-instance continuation 209, first-hit break with last row retained 122, both 211, empty definition exit
+// 71, unsuccessful query exit 70, signed slot entry 70, center from array 376, all instance fields from array
+// 385, stamped path before instance lookup 229, plane center snapshot 236, visibility center snapshot 264,
+// signed stamp slot 246, plane sphere snapshot 454, shared coverage index 124, shared signed slot index 109,
+// shared index at stamp test 143, shared index at query 67, cluster-scoped coverage index 124.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

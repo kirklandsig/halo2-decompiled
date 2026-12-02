@@ -1424,6 +1424,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // 41 (142 B); the test and both calls through the getter with the player fetched inside the block for the lookup 46;
 // the getter reload with the lookup and the slot ahead of the hand 42 (143 B); a `long const` unit index read once
 // for the test and the calls with the lookup reading the field 43. No lower score.
+// B541: The initial player address still loads the data base separately. Named hand slot 69, primary weapon
+// getter 68, per-hand slot to weapon lookup 69, two named weapon paths 68, completed weapon handle 55, eligible
+// unit handle 48, completed slot getter 55, completed named-hand lookup 71, named hand on refreshed unit 69,
+// player snapshot 89, snapshot for object lookup 127, object header snapshot 75, snapshot for dispatch 133.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

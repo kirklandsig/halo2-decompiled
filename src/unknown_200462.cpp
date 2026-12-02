@@ -491,6 +491,15 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // copied from the half height, the lower edge from it, then the upper edge in place 93 / 91 (846 B); the lower copy
 // with the upper edge from the half height 32 / 30; the lower copy with the half-height variable turned into the
 // upper edge 32 / 30; both edges named after the step 32 / 30. All restored.
+// B541: The bounds-copy source and the horizontal advance and vertical extent registers still differ. Aggregate
+// at center 14, translate local corners 138, offset four center copies 181, screen diagonal endpoints 170,
+// project horizontal edges 120, project columns 88, advance before translation with sprite record 129, incoming,
+// center and outgoing positions 257, diagonal with sprite record 168, shared corner difference 18, difference
+// and opposite corner 32, measured half size with corner difference 12, texture diagonal difference 32, texture
+// diagonal before pulse 94, texture diagonal to pixel half size 32, half size before cursor step 12, captured
+// size at both steps 12, pixel conversion before component halving 32, pixel extents before half-size vector 16,
+// vertical measurement after horizontal step 18.
+// NOT kept: the one-use sprite record fixes the bounds-copy address at 12, with XMM3 and XMM4 still exchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

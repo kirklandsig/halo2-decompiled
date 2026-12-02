@@ -1165,6 +1165,11 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // indexed by exclusion 108, from native flags 107, or selected by destination pointer 112. Full roster
 // then filtered roster 160, filtered then full 189, filtered plus excluded 207. Testing added/absent
 // membership bits after merging the two classes 115.
+// B541: The saved mask reload at the comparison and the present-mask update still differ. Missing prior teams
+// and roster union 181, separate additions 157, classify before update 155, complement of absent teams 123,
+// missing teams plus current roster 161, complements of both masks 134, union versus intersection 134, changed
+// bits from roster and missing teams 164, skip established playing teams 57, first appearance or promotion 84,
+// active-first admission 61.
 // @retail 0x158140
 void function_158140(void)
 {
