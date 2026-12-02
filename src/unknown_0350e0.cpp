@@ -3464,6 +3464,7 @@ void function_16b10(s_render_reset_state *state);
 vector3f *function_11d000(vector3f const *v, vector3f *out);
 
 #include "object_markers.h"
+#include "selected_source_pass.h"
 
 struct s_angle_pair
 {
@@ -7253,40 +7254,6 @@ PRIVATE __forceinline void draw_configured_pass_r18(long mode)
     if (function_44370(mode)) { function_44550(); function_445d0(); }
 }
 
-PRIVATE __forceinline void draw_light_source_pass(long group, long mode, bool depth, bool normal_cull, long target, bool filter)
-{
-    byte enabled = (byte)(g_4c1a48[group].flags >> mode) & 1;
-    if (enabled)
-    {
-        if (mode == 2) enabled = g_4ba023;
-        else if (mode == 8) enabled = g_4ba022;
-    }
-    if (enabled)
-    {
-        g_467130 = mode;
-        g_467134 = (void *)group;
-        g_467138 = &g_4c1a48[group];
-        g_4858b4 = target;
-        function_14bc0((short)target, 0, true);
-        if (mode == 1 && !g_485a75 && !g_485a76) function_14b60(1, 0, 0.0f, 0);
-        if (g_485898 >= 4)
-        {
-            if (g_485898 > 7) function_15680(normal_cull);
-            else function_15680(0);
-        }
-        else function_15680(normal_cull);
-        if (filter)
-        {
-            enabled = true;
-            function_0496f0();
-        }
-        if (mode == 3 || mode == 16) enabled = true;
-    }
-    else g_467130 = 0;
-    function_15370(depth ? 1 : 0);
-    if (enabled) { function_44550(); function_445d0(); }
-}
-
 /* the index of key in the list's keys, or NONE */
 PRIVATE inline short key_list_find_index(byte const *list, long key)
 {
@@ -7405,7 +7372,7 @@ void function_30ed0()
         function_44ac0(3, 2, first_group + i);
         function_0494b0((real const *)&bounds3d, clip);
         draw_configured_pass_r18(10);
-        draw_light_source_pass(1, 11, false, false, g_4858b8, true);
+        draw_render_mode(11);
         group.flags = group.unknown10;
         group.first = 0;
         rendered = true;
@@ -7500,64 +7467,8 @@ void __stdcall function_352e0(long target, bool multiple);
 void __stdcall function_44c90(long group, dword selection_mask, long level,
     dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force);
 
-#include "selected_source_pass.h"
 
-// MiniMax A (11-20): no new form, no lower score (111): the 0x14b60 clear flag again, plus the nonzero cull arm order
-// MiniMax B (11-19): no new form tried this round, no lower score (111): the pass helper's late `enabled` store and
-// 0x14b60's first argument (retail passes it in eax) still differ; that call's convention belongs to the callee's own
-// file: BLOCKED-BY 0x14b60.
-// MiniMax C (11-14): no new form, no lower score (111): the pass helper's late `enabled` store and 0x14b60's
-// first argument (retail passes it in eax) still differ.
-// MiniMax I (11-20): no new form, no lower score (111): 0x14b60's first argument is pushed here, retail passes it in eax, and the pass helper's late `enabled` store differs: BLOCKED-BY 0x14b60.
-// score 111 (was 165): r136 lane 7: the shared pass helper follows 0x44370's body (mode-based 2/8 gate, two
-// the cull in draw_light_source_pass now has retail's shape, so pass 1's cull matches; the
-// clear call still takes its flags on the stack where retail passes them in eax: BLOCKED-BY 0x14b60.
-// r136 lane 7: the shared pass helper follows 0x44370's body (mode-based 2/8 gate, two
-// 0x15680 calls for the cull, late `case 3: case 16: enabled = true;`). With the cull test in a one-use `bool
-// stipple_enabled` (96; kept only with a match, coordinator 11-08) all six inlined passes equal retail; only the 0x14b60 call differs (`push 1` against retail's `mov eax, 1`): BLOCKED-BY 0x14b60 (its real body
-// pads matched 0x14ac0's frame; with it this function realigns, 252). Every pass through an `inline` 0x44370 with the
-// const table 384 (all eight inline; retail inlines six and calls 15 and 21).
-// MiniMax S (11-20): 111 -> 101. The shared helper's cull now reads `if (g_485898 >= 4) { if (g_485898 > 7) cull;
-// else 0; } else cull`, which is retail's shape, and passes 1-6 use draw_light_source_pass. (Pushing -127 instead
-// of 1 as the clear flag only to give the call block retail's length was reverted at review: a byte-length device.)
-// MiniMax R (11-06): no new form, no lower score (165).
-// MiniMax D (11-05): no new form, no lower score (165); retail keeps the pass flag in a register and stores it late (passes 3 and 16) where ours stores it early on every enabled path, and that one extra store shifts the four global stores that follow by an instruction.
-// MiniMax R (11-01): no new form, no lower score: 0x44370 (src/unknown_01cf50.cpp, not my file) is still called out of line where retail inlines it into six of the passes.
-// Earlier 165 (was 165, 213): the pass flag is now tested as retail does (and al,1 stored to the stack slot, then
-// reassigned from the extra gate), and the volatile store on it is gone. What still differs: retail stores
-// the constant 1 into that slot late (after the cull call, passes 3 and 16 only) where we store it early on
-// every enabled path; retail keeps a dead load of g_485898 in the passes that never cull; function_14b60
-// takes its first argument in eax in retail (mov eax, 1) but is pushed here (callee not matched).
-// Tried: a byte gate with the byte globals passed directly (no setne, 209 because the dead load is missing),
-// reversed/ternary/non-short-circuit forms of the cull test (213-216), a local copy of g_485898 (165).
-// Cause: each pass is `if (function_44370(mode)) { function_44550(); function_445d0(); }`; retail inlines
-// 0x44370 into passes 1, 3, 8, 7, 2 and 16 (its mode table folded per mode) and calls it for 15 and 21. The
-// late store is 0x44370's `case 3: case 16: enabled = true;`, the dead load its
-// `g_485898 >= 4 && g_485898 <= 7 ? 0 : settings->cull_mode` with a cull mode of 0 (BLOCKED-BY 0x44370: it
-// and its table live in a contributor file). Also tried: the cull test reversed (165), the raw byte gates
-// (209: pass 8's gate exact, the rest shifts), `if (enabled && !extra_enabled) enabled = 0;` (200),
-// `bool enabled = ... && extra_enabled` (235), every pass as draw_configured_pass_r18 (842: 0x44370 stays
-// out of line), the helper with a cull-mode parameter and `if (mode == 3 || mode == 16) enabled = true;`
-// (180), the same with 0x44370's mode-based gate (187: passes 3 and 8 exact, cull arms reversed) and with
-// `cull_mode && (...) ? 1 : 0` (187).
-// Also tried 2026-11-01: 0x14b60 written in place of its stub so its flags go in eax (250: the body needs an 8-byte
-// stack-alignment pad and this function then realigns its frame with `and esp,-8`); passes 1, 3, 7 and 16 through
-// draw_light_source_pass (204: pass 1 then matches, but 3 and 16 lose retail's late store), only passes 1 and 7
-// through it (192), with draw_light_source_pass's cull argument as `g_485898 >= 4 && g_485898 <= 7 ? 0 : (normal_cull
-// ? 1 : 0)` (211: the dead load still folds away, and 0x32350 rises to 587); the gate as `if (!extra_enabled)
-// enabled = 0;` (191; 0x41cc0 186, 0x2bcd0 362); every pass as draw_configured_pass_r18 also with the mode table const (842).
-// Round J264: The clear stub still uses a stack flag. Retail also lays out the nonzero cull arms first in modes 1, 3 and 2.
-// inclusive-range arm first 111, short cull result 187, requested cull then disable 243, two consecutive bound decisions 175.
-// table cull modes 111, table cull and targets 111, table group/cull/target 111, table-driven mode traversal 649.
-// NOT kept: the first branch and constant table forms tie. Single-result cull forms raise shared-user scores. The mode loop removes the retail pass expansions.
-// MiniMax A (11-20): no new form, no lower score (111); the clear call still needs 0x14b60's real body (BLOCKED-BY 0x14b60) and the cull arm order is the shared header's (BLOCKED-BY include/selected_source_pass.h).
-// MiniMax A (11-18): no new form, no lower score (111); the shared pass helper and the pass list stay as they are, because
-// retail's clear call passes its flags in EAX and needs 0x14b60's real body (BLOCKED-BY 0x14b60, whose body pads matched
-// 0x14ac0's frame and realigns this function); what still differs is that call's argument setup and the cull arm order.
-// MiniMax H (11-20): no new form, no lower score (111); the clear call still needs 0x14b60's real body (BLOCKED-BY 0x14b60) and the cull arm order comes from the shared pass header.
-// Range-based pass at modes 1, 3, 2, their three pairs and all three:
-// 106/101/106/106/111/106/111. Explicit enable at the first pass 223.
-// NOT kept: no reduction at retail length. The clear flags still travel on the stack.
+// MATCH (was 101): every pass is 0x44370's, expanded for a constant mode where retail expands it.
 // @retail 0x423c0
 void __stdcall function_423c0(void *payload)
 {
@@ -7570,12 +7481,12 @@ void __stdcall function_423c0(void *payload)
     group.first = group.count;
     function_352e0(NONE, true);
     function_44c90(0, selection_mask, level, NONE, 0, NONE, 0, true);
-    draw_light_source_pass(0, 1, true, true, 1, false);
-    draw_light_source_pass(0, 3, true, true, g_4858b8, false);
-    draw_light_source_pass(0, 8, false, false, g_4858b8, false);
-    draw_light_source_pass(0, 7, false, false, g_4858b8, false);
-    draw_light_source_pass(0, 2, false, true, g_4858b8, false);
-    draw_light_source_pass(0, 16, false, false, g_4858b8, false);
+    draw_render_mode(1);
+    draw_render_mode(3);
+    draw_render_mode(8);
+    draw_render_mode(7);
+    draw_render_mode(2);
+    draw_render_mode(16);
     draw_configured_pass_r18(15);
     draw_configured_pass_r18(21);
     group.first = 0;
@@ -7664,11 +7575,11 @@ void function_31170(long tag, s_view_camera *camera, long resource, s_view_sourc
         draw_configured_pass_r18(10);
     }
     if ((bool)((g_4ba014 >> 2) & 1) || (bool)((g_4ba014 >> 1) & 1) || (definition[0] & 0x20))
-        draw_light_source_pass(1, 11, false, false, g_4858b8, true);
+        draw_render_mode(11);
     if (g_510c50 && ((byte *)g_510c50)[5] && (bool)((g_4ba014 >> 2) & 1) && g_4ba134 > 0) function_30ed0();
-    draw_light_source_pass(1, 14, false, false, 1, false);
-    draw_light_source_pass(1, 12, false, false, g_4858b8, false);
-    if ((g_4ba014 & 1) && (bool)((g_4ba014 >> 1) & 1)) draw_light_source_pass(1, 13, false, false, g_4858b8, false);
+    draw_render_mode(14);
+    draw_render_mode(12);
+    if ((g_4ba014 & 1) && (bool)((g_4ba014 >> 1) & 1)) draw_render_mode(13);
     g_4858bc = 0;
     g_4b843c = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
@@ -7689,159 +7600,7 @@ PRIVATE __forceinline bool fog_pass_enabled_41cc0()
     return false;
 }
 
-// MiniMax A (11-20): no new form, no lower score (100): the 0x14b60 clear flag is pushed instead of passed in eax
-// MiniMax B (11-19): no new form tried this round, no lower score (100): 0x14b60's first argument still goes on the
-// stack here where retail passes it in eax, and the jump-table bytes it shifts still differ; that argument
-// convention belongs to the callee's own file: BLOCKED-BY 0x14b60.
-// MiniMax C (11-14): no new form, no lower score (100): 0x14b60's first argument still goes on the stack here
-// where retail passes it in eax, and the jump-table bytes it shifts still differ.
-// MiniMax I (11-20): no new form, no lower score (100): 0x14b60's first argument is pushed here, retail passes it in eax and the jump-table bytes it shifts differ: BLOCKED-BY 0x14b60.
-// score 100 (was 138): r136 lane 7: the shared pass helper now follows 0x44370's own body (the 2/8 gate taken by mode,
-// the shared helper's cull has retail's shape now; left: the clear call (retail passes its
-// flags in eax, BLOCKED-BY 0x14b60) and pass 3's cull test, which still comes from include/selected_source_pass.h
-// (off limits) with its `||` form.
-// r136 lane 7: the shared pass helper now follows 0x44370's own body (the 2/8 gate taken by mode,
-// the two 0x15680 calls for the cull, the late `case 3: case 16: enabled = true;`). With the cull test in a one-use
-// `bool stipple_enabled` (91; kept only with a match, coordinator 11-08) the five passes equal retail's inlined 0x44370 (dead g_485898 loads and pass 3's late stores included); only the 0x14b60
-// call differs (ours pushes the flags, retail passes them in eax): BLOCKED-BY 0x14b60, whose real body makes LTCG
-// pad matched 0x14ac0's frame (0x30 -> 0x34) and realign this function (`and esp,-8`, 268). Retail inlines 0x44370
-// itself for the first five passes and calls it for the rest (its per-caller inline budget runs out; 0x423c0 six,
-// 0x3fdf0 six, 0x2bcd0 five). Tried r136: mode table as a typed const array + `inline` on 0x44370 + every pass
-// through draw_configured_pass_r18 733 (the table folds but all ten passes inline), with 0x44370's body fixed
-// 727/761, 0x44370 moved without `inline` to an /O2 file (diagnostic, not kept) 761, the helper's stipple form alone
-// 207 (997 bytes).
-// MiniMax R (11-06): no new form, no lower score (138).
-// MiniMax D (11-06, run 49): no new form, no lower score (138); retail still calls function_14b60 with the flags in eax, still stores 1 into the slot after function_15680 in both arms of pass 3, and still loads g_485898 into a dead eax in the three passes with normal_cull false.
-// Earlier 138 (was 138): earlier 210; the passes now use draw_selected_source_pass (shared with 0x423c0), whose `enabled` is a separate
-// Earlier 138. MiniMax D (11-06, run 49): no new form, no lower score (138); retail still calls function_14b60 with the flags in eax, still stores 1 into the slot after function_15680 in both arms of pass 3, and still loads g_485898 into a dead eax in the three passes with normal_cull false.
-// the passes now use draw_selected_source_pass (shared with 0x423c0), whose `enabled` is a separate
-// variable so retail's `shr eax,N; and al,1; mov [esp+0x14],al` appears. Still different: retail
-// calls function_14b60 with flags in eax (the stub declares it __stdcall, 4 stack args), retail
-// stores 1 into the slot after function_15680 in both arms of pass 3, and the three passes with
-// normal_cull false still load g_485898 into a dead eax in retail. Tried: a gated helper that
-// keeps the raw g_4ba022 byte in the slot (removes the extra `mov [esp+0x1c],1` stores and matches
-// pass 8, 6 differing spots left, but 26 bytes short so the score is 193), the volatile spelling
-// from 0x423c0 (209), `enabled = enabled && extra` (213).
-// Round 186: LCS-aligned this body is only 12 instructions off (the positional count is the shifts):
-// the early `enabled = 1` stores, pass 3's late stores, pass 8's raw gate byte, the dead g_485898 loads
-// of the three no-cull passes and function_14b60's eax argument. A gate pointer (`byte const *gate`,
-// NULL for the ungated passes, `if (enabled && gate) enabled = *gate;`) leaves 6 (193 positional,
-// 958 bytes): the dead loads only appear when 0x44370 itself is inlined at link time (a file-local
-// copy folds them away), and 0x14b60's register argument needs its body (disabled in its owner's
-// file because it moves matched 0x14ac0's frame). Also tried: `enabled &= extra_enabled` 191,
-// `!(g_485898 >= 4 && g_485898 <= 7) && normal_cull` 138, 0x44370's `>= 4 && <= 7 ? 0 : cull`
-// 138 (cull arms reversed), `if (enabled && extra_enabled != 1)` 167.
-// Round 280: existing configured provider for culled/gated/both/unculled/culled plus
-// unculled/gated plus unculled/all five modes 482/280/540/340/636/435/722;
-// plain loop over the actual mode sequence 795. Provider stays out of line;
-// original whole body and call roles restored. Flag stores and stub convention remain.
-// Round 36 (fast, the shared pass helper changed for all three callers): the gate only for modes 2/8 with
-// `if (mode == 3 || mode == 16) enabled = true;` after the cull call and pass 8's raw byte 193 (958 bytes;
-// 0x423c0 201, 0x2bcd0 371), the same with the `!= 0` gate 186, with `g_485898 >= 4 && g_485898 <= 7 ? 0 :
-// cull` 193; the gate pointer with that late store 193, with the cull ternary 193. The late store is
-// threaded away in every form (pass 3 then has no store at all): retail keeps it because the value is
-// 0x44370's result, and its dead loads come from the cull mode read from 0x44370's mode table, which
-// retail folds late from .rdata; ours (g_render_modes_storage) is a non-const global in a contributor file.
-// P266: Disabled-return pass epilogue with byte/bool/short/long state 222/222/242/230;
-// exclusive enabled/disabled epilogues with those domains 209/209/239/216.
-// All shared users regress; original common epilogue, helper and complete caller restored.
-// Round 360: complete conditional gate results in byte/bool/long/dword, shifted-bit/native-mask,
-// 207/207/241/241/207/207/241/241. Every shared user also regresses; original helper restored.
-// Earlier starting score 210; flag-store timing, dead mode loads and clear-call convention remain.
-// Round 307: existing shared light-pass helper for culled/gated/unculled/both culled-gated/
-// Round 307: culled-unculled/gated-unculled/all families 179/198/192/183/189/210/186;
-// Round 307: first pass alone 171. Original caller and all shared helpers restored;
-// Round 307: late enabled stores, dead mode loads and the stub register convention remain.
-// F327: Existing light-pass producer for individual modes 3/20/7, then
-// 3+20/3+7/3+20+7/8+20/8+7: 200/186/174/206/206/211/205/205.
-// Original complete callback and all shared helpers restored; late enabled stores and mode loads remain.
-// Round 536: Shared cull call owned by nested result/explicit call arms/inside-range arms/normal-cull arms, then the same four with the raw caller gate: 214/138/138/138/217/191/191/191 fast.
-// Original helper and complete caller restored; enabled stores, mode loads and clear-call convention remain.
-// DH299: Complete branch-owned fog maximum crossed with raw mode-eight gate,
-// per-use source-group fields and native payload-byte count: 142/193/142/193/234/217/234/217.
-// Original maximum producer and callback restored; late enabled stores, dead mode loads and clear convention remain.
-// Y538: Existing selected-bit admission with completed enabled result before depth in
-// byte/bool/short/long 257/235/240/212; after depth 234/262/198/239. Every shared user
-// regresses. Original helper/caller restored; late pass bytes, dead mode loads and clear convention remain.
-// Round 55 (fast): group as a pointer 138; mask as a ternary 275 (998 bytes); raw pass-8 byte gate 191;
-// `(bool)g_4ba022` gate 138; byte level count 230. Retail 0x14b60 takes the flags in eax with three stack
-// arguments (ret 0xc); ours is a standard 4-argument stub, so its call setup stays different.
-// F340: Complementary rejection state in bool/byte/short/long, sequential selected-bit
-// then gate versus complete admission: 218/218/228/231/210/210/242/247.
-// Every shared user regresses; original helper and complete caller restored.
-// B409: Extra-gate-first pass state, initial-gate rejection and admitted-gate conditional
-// selection in byte/bool/short/long: 248/248/219/213/205/237/231/238. Both peer users regress;
-// original shared producer and complete caller restored; native late bytes/mode loads remain.
-// F366: Homogeneous unculled/configured/both mode-table traversals, then head-tested pair,
-// positive fixed-count pair and advancing cursors: 277/263/296/277/263/277/263/290.
-// All regress and shorten; original callback and shared helpers restored; late pass stores remain.
-// F370: Parameter-owned enabled result, rejection/conditional updates in
-// byte/word/long/dword: 248/221/215/215 and 207/232/255/255. NOT kept: every
-// form also regresses both other shared users. Original separate result, helper
-// contracts and callback restored; late pass bytes and mode loads remain.
-// DH345: Existing fog producer single-exit admission/rejection results in
-// bool/byte/short/long: eight at 138. Original maximum, helper, caller and pass
-// operations restored; late enabled bytes, mode loads and clear convention remain.
-// J252: Existing cull/depth/draw/setup inline contracts: 138/138/138/138/138/138/138/138.
-// NOT kept: no qualifying native-frame gain or byte equality; original full graph restored.
-// J252: Existing configured-provider inline and shared pass path 2137; NOT kept: no eligible native-shape gain; original provider and complete caller restored.
-// AC542: Normal-cull input owns its completed decision, complete/conditional production in
-// bool/byte/short/long: 251/251/258/254/200/200/211/216. NOT kept: target and both shared users regress;
-// original helper, input contracts and full callback restored. Late enabled/mode/clear gaps remain.
-// AC544: Original two-stage enabled result in bool/char/signed-char/short/word/long/dword,
-// then bool with the raw mode-eight gate: 138/138/138/187/187/222/222/138. NOT kept: target ties or
-// regresses; wide results also regress both shared users. Original helper and full caller restored.
-// AC546: Existing shared pass helper returns availability to all three draw callers in
-// bool/signed-char/byte/short/word/long/dword/int: eight at 138. NOT kept: no gain or
-// native publication repair; original shared helper and every complete caller restored.
-// DH366: Existing provider forced-inline contract, original caller then configured
-// culled/gated/both/unculled/culled-unculled/gated-unculled/all families:
-// 1445/1683/1635/1841/1772/1984/1937/2137. NOT kept: every graph expands and worsens shared users;
-// original full contract and caller restored. Late pass bytes and mode loads remain.
-// DH373: Existing shared-pass result, gate, cull, depth, filter, mode, group and target
-// lexical identities: eight at 138. NOT kept: no byte match or gain. Original helper and
-// complete callback restored; late enabled bytes, dead mode loads and clear convention remain.
-// AC546: Existing shared pass helper returns availability to all three draw callers in
-// bool/signed-char/byte/short/word/long/dword/int: eight at 138. NOT kept: no gain or
-// native publication repair; original shared helper and every complete caller restored.
-// N399: Shared selector formal in int/dword/unsigned int/short/word/char/signed char/byte,
-// unchanged representable literal modes and all shared users checked: fast 138/138/138/138/138/138/138/138.
-// NOT kept: no native publication/equality recovery; original helper/caller restored.
-// Y602: Existing bit-vector availability byte/bool/short/long, direct/repeated group receivers:
-// 138/138/213/222/138/138/213/222.
-// NOT kept: no byte match or qualifying native-shape repair; original complete body and helpers restored.
-// F397: Separate byte result with bool/char/signed-char/short/word/int/long/dword gate
-// formals: 138/138/138/138/138/138/138/138. NOT kept: target ties; bool changes shared
-// caller to 307 without repairing native raw-byte publication. Original helper/body restored.
-// Round 94 (lane 9, fast): 0x14b60 written in place of its stub (eax flags, three stack arguments) 268 (991 bytes:
-// 0x14b60 and 0x14ac0 get a 4-byte pad and this function realigns with `and esp,-8`; 0x14ac0, 0x31c80 lost); with
-// its depth parameter address-taken 268. Diagnostic: 0x14b60 without its 0x14ac0 call gives no pad and 132 here
-// (0x423c0 160), so the alignment demand comes through 0x14ac0, not D3DDevice_Clear. Shared pass helper: the clear
-// test nested under `mode == 1` 138; a `sources` pointer for the flags and g_467138 138; 0x44370's mask-gated
-// flag test 141. 0x44370 is retail-inlined here but lives in an /Ob1 file, so it stays out of line.
-// P603. Nested clear checks 100, paired clear-byte guard 100, named clear admission 100,
-// one mode read with the in-range cull branch 100, assigned short cull 223, ternary short
-// cull 172, upper range bound first 104, nested clear with the one-read range 100.
-// NOT kept: the clear guards tie and the shorter shared cull calls raise the peer scores.
-// The stub still passes the clear flags on the stack.
-// Round 615: the clear call still pushes its first argument, and the cull fallthroughs differ.
-// One-based payload 233; end cursor 198; separate index base 101; fog mask bit 100;
-// mask set in both arms 113; first record before flag reset 104; direct group fields 100;
-// flags restored before first-record reset 100.
-// MiniMax S (11-20): 100 -> 96. 0x14b60's first argument selects the clear mask (bit 0 the colour clear, bits 1-4
-// the buffer mask, bits 5-6 the stencil); the stub takes it on the stack where retail passes it in eax, so the call
-// block is shorter than retail's and every branch after it moves (BLOCKED-BY 0x14b60; passing -127, the same mask,
-// to fix the length is a device and was reverted at review). The cull in draw_light_source_pass is now
-// `if (g_485898 >= 4) { if (g_485898 > 7) cull; else 0; } else cull`, retail's shape (jl to the shared cull block,
-// jle to the zero block). Pass 3 still uses the header's helper, whose `||` cull form is off limits.
-// MiniMax A (11-20): no new form, no lower score (100); the five passes match retail's inlined 0x44370 apart from the clear call, which needs 0x14b60's real body (BLOCKED-BY 0x14b60).
-// MiniMax A (11-18): no new form, no lower score (100); the five passes equal retail's inlined 0x44370 apart from the clear
-// call, and that call needs 0x14b60's real body (BLOCKED-BY 0x14b60, whose body pads matched 0x14ac0's frame and realigns
-// this function), so its argument setup stays different.
-// MiniMax H (11-20): no new form, no lower score (96); the clear call's first argument is stacked where retail passes it in eax (BLOCKED-BY 0x14b60).
-// Other source-pass helper for mode 3, 3 and 8, 3 and 20, 3 and 7, 3 with 20
-// and 7, 3 with 8, 20 and 7, 8 and 20, or 8 and 7: 179/186/177/185/178/196/168/171.
-// NOT kept: all raise the score. The first-pass clear argument setup still differs.
+// MATCH (was 96): every pass is 0x44370's, expanded for a constant mode where retail expands it.
 // @retail 0x41cc0
 void __stdcall function_41cc0(void *payload)
 {
@@ -7857,11 +7616,11 @@ void __stdcall function_41cc0(void *payload)
     function_352e0(NONE, true);
     for (long i = 0; i < level_count; ++i)
         function_44c90(0, NONE, levels[i + 1], 0x11818e, mask, 0x8000, 0x40000, false);
-    draw_light_source_pass(0, 1, true, true, 1, false);
-    draw_light_source_pass(0, 3, true, true, g_4858b8, false);
-    draw_light_source_pass(0, 8, false, false, g_4858b8, false);
-    draw_light_source_pass(0, 20, false, false, g_4858b8, false);
-    draw_light_source_pass(0, 7, false, false, g_4858b8, false);
+    draw_render_mode(1);
+    draw_render_mode(3);
+    draw_render_mode(8);
+    draw_render_mode(20);
+    draw_render_mode(7);
     draw_configured_pass_r18(2);
     draw_configured_pass_r18(16);
     draw_configured_pass_r18(18);
@@ -8034,11 +7793,11 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
             }
             else
             {
-                draw_light_source_pass(0, 1, true, true, 1, false);
-                draw_selected_source_pass(0, 3, true, true, g_4858b8, false);
-                draw_selected_source_pass(0, 5, false, false, g_4858b8, false);
-                draw_selected_source_pass(0, 8, false, false, g_4858b8, false);
-                draw_selected_source_pass(0, 20, false, false, g_4858b8, false);
+                draw_render_mode(1);
+                draw_render_mode(3);
+                draw_render_mode(5);
+                draw_render_mode(8);
+                draw_render_mode(20);
                 function_2c370(0);
                 function_335e0(filter_mode);
                 draw_configured_pass_r18(7);
@@ -8453,7 +8212,7 @@ bool __stdcall function_32350(long index, real input_alpha)
                 {
                     draw_configured_pass_r18(10);
                     function_222a0();
-                    draw_light_source_pass(1, 11, false, false, g_4858b8, true);
+                    draw_render_mode(11);
                 }
                 function_4a780();
             }
