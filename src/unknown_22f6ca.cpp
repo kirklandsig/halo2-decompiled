@@ -461,6 +461,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // = 0;` above the pane lookup with the unsigned model counter 25 (model reset still `and`); the block-18 inner counter
 // `unsigned long` 25. Allocator view: the model loop's screen piece has priority 4 in the first pass (+10 over its three
 // referencing blocks, -6 over three blocks it lives through) and later stays uncoloured. Body unchanged.
+// Checked pane elements for models, texts, both or all five lists scored 163/61/73/170.
+// Advancing the ordinal in the element query scored 147/45/67/146. Selecting the text,
+// model or both tables in the loop condition scored 65/34/65, and selecting their pane
+// 60. Carrying the admitted screen for models or both passes scored 30/57,
+// the model pane alone 26. Selecting the model table recovered the direct animation push
+// and MOV reset, but introduced a table-pointer test and changed the loop back edge.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

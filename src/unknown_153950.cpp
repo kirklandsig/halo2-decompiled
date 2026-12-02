@@ -697,6 +697,10 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // use and the duration unnamed: best 4 (the rotation's sine and one facing value named: the dot's i term and the k
 // cross's first product left), then 6. The input copy as `{ direction->i, direction->j, 0.0f }` adds two symbols.
 // So with a named cosine retail's ranks need a net three fewer symbols than this body (four removals), not more.
+// The sampled roll as an equatorial direction after normalization or at the draw scored 137/152.
+// Reusing the incoming or view direction for it scored 136/135, with the heading also in those
+// workspaces 261/238. A planar roll at rotation or at the draw scored 87/148,
+// and both azimuths as planar directions scored 155. The i projection still differs.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

@@ -1436,6 +1436,9 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // 55, salt-first 54, reconstructing the dispatch key 74, with an independent equipment lookup 92.
 // A two-word key copy for admission and lookup scored 67, for lookup and dispatch 86, for
 // reconstructed admission and dispatch 58. Full-key admission with a saved header slot scored 48.
+// A lookup supplying the owning key and returning occupancy, weapon, slot or cell scored
+// 43/43/43/53. Returning the owner with a resolved unit, weapon or cell scored 66/43/38.
+// Returning the armed unit and supplying its key scored 51. The player-base add still differs.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

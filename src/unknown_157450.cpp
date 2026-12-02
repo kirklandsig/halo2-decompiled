@@ -1179,6 +1179,12 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // team's bit scored 120 with plain presence storage and 82 with the original storage. Publishing
 // completed same-team runs scored 232/234 with plain/original storage, the first eligible player
 // in each run 182, and intersecting run flags 350. The separate old-mask reloads remain.
+// Disjoint playing and inactive-only masks, maintained on arrival, at scan completion,
+// or until a team first plays, scored 109/118/113. Comparing the inactive-only set to
+// the saved masks' symmetric difference scored 110/117/114. Checking coverage of
+// playing and inactive teams separately scored 120/120. The original scan with symmetric differences, current
+// inactive-only membership, a saved inactive group, or an unchanged early exit scored
+// 108/122/122/122. The saved word's join reload remains.
 // @retail 0x158140
 void function_158140(void)
 {

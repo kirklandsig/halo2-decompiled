@@ -1298,6 +1298,10 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // object lookup with an immediate, uncancelled or carried update scored 72 each.
 // The existing entity-update method with a carried mask, accepted entity or
 // uncancelled mask scored 71/53/71. None recovered the second header lookup.
+// Merging the clear and reverse-link store using branch-selected destinations, a selected
+// pointer, or a conditional lvalue scored 70/70/70. Selecting the identity source
+// scored 49, carrying the reverse link or selecting its destination at the join
+// 66/77, resolving the reverse link or both destination and identity 72/49.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
