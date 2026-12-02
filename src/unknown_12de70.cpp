@@ -964,6 +964,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // address across task-count publication scored 78/51/84/86. Clearing an optional terminal
 // section with those forms scored 77/63/83/89. The entry reaches EDX on the 51 form, but
 // the linked flag is read before the count store.
+// Using each busy poll to supply a cache entry for the link test and release scored 89, also 89 with a
+// fresh installed-group read. Draining the last observed group or cache entry before the next poll scored
+// 85/69, carrying its first page, allocation, or completed base 92/94/92. Using the cache entry as the
+// polling cursor gave 85/69 for a pending group or entry, or 77 returning the terminal geometry. The
+// pending entry gives the ECX cleanup load but adds a null test before the release.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

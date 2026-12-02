@@ -1318,6 +1318,10 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // Resolving the header, flag address, nonempty header, or header array before publishing the
 // handle scored 73/80/78/70 with the association call, or 77/80/78/70 with the base entity
 // method and dispatch. All changed the entry saves before the virtual creation call.
+// Carrying the admitted pool or header array into association scored 37/71. Acquiring either for a
+// created handle and discarding it on rejection scored 70/74, or 64/69 when publishing the filtered
+// handle once. Guarding the optional update with the pool or array scored 37/71, returning on a missing
+// pool 66. The pool form reloads its data but keeps the scaled index and tests the pool for NULL.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
