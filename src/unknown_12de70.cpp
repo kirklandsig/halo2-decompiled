@@ -918,6 +918,13 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // and the base named in that order in the arm 14 (same code each: the arm's own load still follows the pool data load);
 // the roles reversed, the linked test through the wide read with the argument reading the field 27, with the block
 // local kept for the argument 27 (same code as the base).
+// M3 lane 4 r281 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the loop as
+// `for (;;)` with the busy test as a break 27 (same code); the release through a file-local inline taking the block
+// index and fetching the block again through the pool (the busy sibling's spelling), the test on the field, 115
+// (293 B); the arm's test and argument both through the cache-block getter 114 (291 B); an inline linked-test predicate
+// taking the cache block, for the arm and the tail, with the argument read from the field 27 (same code); the release
+// base named as a dword sum in the arm with the call on the field 27. No callee under this function is built outside
+// link-time code generation except library code. Still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

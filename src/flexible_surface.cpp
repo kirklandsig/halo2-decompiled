@@ -1093,6 +1093,15 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // magnitude test written `fabs(...) >= 0.0001f` 174 (890 B), the angle written oscillation first 125 (same code). A
 // forced-ranking search over 40 spill, pick and priority decisions gives 128 at best, every result keeping the 4-byte
 // frame gap. Body unchanged.
+// DL281: The integer draw still shares the sine slot. Publish direction validity 183, with ranged fraction 140.
+// Ranged fraction with both direction routines 154, normalized or rotated through either or both returned pointers 154.
+// Ranged fraction with one generator owner for all indexed draws 125 (NOT kept: gain five), with direction routines 154;
+// sine before the axis draw 152, double-precision output scale 154.
+// The unsigned draw and rotation sine still share a stack slot (frame 0x1c instead of 0x20).
+// Angle sampled from seed and time 154, fraction and time 154, seed and oscillator 203,
+// seed and phase 154. Separate sampled turn 550, turn and limit 562, supplied axis with
+// turn and limit 154, complete direction update 720. Forced inline turn and limit or
+// complete direction update 130 each.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

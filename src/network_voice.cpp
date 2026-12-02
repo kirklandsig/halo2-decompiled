@@ -3170,6 +3170,21 @@ finish:
 // initialised at its declaration ahead of the players lookup 201 (601 B); the shared players lookup written with
 // early returns (no result local) 157 in all four images, the shared mask lookup so 168 in all four. All restored:
 // no form at 2 or below is stable, and the own-locals forms are copies of the two inline lookups written out by hand.
+// M3 lane 6 r264 (fast screens in three reduced images: alone, with 0x8df50 and with 0x8e240 added; this body reads
+// 2, MATCH, 2 there; allocator traces in eight images). The six named values take candidate numbers 3, 4, 10, 11, 12
+// and 17: the mask lookup's session pointer is always 11, and the other five (the first loop's index, the players
+// result, the mask result, the identity pointer, the players lookup's session pointer, in that order) move together
+// one place along the ring of numbers 3, 4, 17, 10, 12 from one arrangement to the next: index 3, players result 4,
+// mask result 17 (alone, or with 0x7f070 or 0xb3de0: 2); index 4, players result 17, mask result 10 (with 0x8df50,
+// 0x193560 or 0x74aa0: MATCH); index 17, players result 10, mask result 12 (with 0x8e240 or 0x6b4a0: 2). So there
+// are five arrangements and two of them match (the mask result numbered under the players result). What moves the
+// arrangement: the image, and (diagnostics on the lone image, not kept) the players lookup's two locals renamed or
+// the two lookups' definitions exchanged, each two places on; nothing inside this body does. Forms, each in the
+// three images: the identity ternary written in the memcmp call (no identity local) 2/MATCH/2, the identity typed
+// `const long *` 2/MATCH/2, `changed` declared at the function's top 2/MATCH/2 (the same code each); the stored
+// identity addressed in the memcmp call (no `previous` local) 4/2/4, that with the ternary there too 4/2/4. No form
+// is independent of the arrangement, and a change picked to move it would only fit the current image (none was
+// tried in the full build). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

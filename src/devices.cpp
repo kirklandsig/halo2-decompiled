@@ -1911,7 +1911,19 @@ bool function_108530(long device_index, long name)
 // re-measured 95 (aligned 48/47/17, no better than the control: positional only); the inner stores in retail's
 // order (target, position, start, halves, the zero, the distance, the velocity, the zero) 169 (486 B: the ramp-down
 // time takes XMM6, callers 19/34); only the position store moved up beside the start 142 (509 B, callers lost);
-// only the velocity store moved to retail's place 142 (504 B, callers lost). Body unchanged.
+// only the velocity store moved to retail's place 142 (504 B, callers lost).
+// M3 lane GB r41 (22 fast trials with 0x108600 and 0x108670, both MATCH unless noted; control 116 at 523 B):
+// `remaining -= ramp_down_time;` 131 (528 B, callers lost), + separate-arm cruise_velocity stores 139 (534 B, callers
+// lost); `if/else if` for both pins or `position` alone, or copying `motion->position` into `position` before `PIN`,
+// 105 each (525 B, callers lost: duration takes XMM6); `if/else if` for `target` alone 116, reversed `0.0f >` PIN
+// sense 116, `2.0f *` on the left 116, outer reset stores `duration`-first or zeroes-first 116 each (swapped `start`/
+// `position` 115); `0.0001f <=` / `0.000001f <=` guards 134 (528 B); `velocity` first with retail inner store order
+// (target, position, start ahead of halves and accel/decel/cruise after denominator) 132 (510 B, callers lost), +
+// separate-arm cruise stores 134 (510 B, callers lost); separate-arm cruise stores + `deceleration_distance -=` 127
+// (528 B, mk 12, callers MATCH), + late `delta` 120 (528 B, callers MATCH); grouped numerator `delta - (up + down)`
+// 108 (callers lost) and 104 with separate-arm cruise stores (callers lost); grouped denominator `(duration - ru - rd)
+// + (half_down + half_up)` 129/134 (callers MATCH); `half_ramp_up_time` ahead of `target` store 124 (callers lost);
+// nested `ramp_up_time` clamp 135 (callers lost). Body unchanged.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)

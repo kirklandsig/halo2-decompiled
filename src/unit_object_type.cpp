@@ -643,8 +643,8 @@ bool function_1012c0(long weapon_index);
 long function_baf80(long object_index);
 struct s_location;
 #include "impacts.h"
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index, long variant,
-	c_type_47f957 material, long effect_value, s_location const *location, real scale);
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale,
 	long tag_index);
 
@@ -3326,8 +3326,8 @@ void __stdcall function_ceee0(long unit_index, long definition_index, short mate
 			{
 				byte *root = (byte *)UNIT_GET(function_baf80(weapon_index));
 
-				function_188180(point, forward, tag_index, unit_index, 0xf, 0, c_type_47f957(material_index), (long)(root + 0x70),
-					(s_location const *)(root + 0x28), 1.0f);
+				function_188180(tag_index, unit_index, 0xf, 0, c_type_47f957(material_index),
+					point, forward, (long)(root + 0x70), (s_location const *)(root + 0x28), 1.0f);
 			}
 			return;
 		}
@@ -5705,6 +5705,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // vector through this file's existing unit_vector_to_frame (declared ahead) 262 (684 B: it stays a call); the local's rows
 // reading the direction at each use, no component locals, 262 (682 B); the aim copied into forward member by member,
 // i, j, k 173 (767 B) and k, j, i 173 (767 B); the yaw minimum test as `yaw < limits[0]` 169 (same code). Restored.
+// M3 lane 4 r281 (fast screen with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169). Packer reading: frame objects are
+// packed by size ascending and then by references, so yaw and pitch as two 4-byte objects go first and take the two
+// dead argument homes; as one 8-byte object they cannot, `up` joins their slot and the local vector opens the slot
+// `forward` joins, which is retail's frame (the s_view_angles form listed above, same 169). Forms: yaw and pitch
+// declared ahead of the local vector 169, at the top of the enabled block 169, at function scope 169 (all the same
+// code); on the s_view_angles form: the clamped direction written back into the local vector 169, into the forward
+// basis vector 169, into the up basis vector 169; its components written out with the forward component's cosine
+// uncast 169, all three uncast 169, the forward product cast as a whole 169, as `cosine * cos(yaw)` 169 (all the same
+// code). Operand ranks of the final rows: each scale outranks its matrix component, so every product is (scale,
+// component); retail's forward term is (component, scale).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

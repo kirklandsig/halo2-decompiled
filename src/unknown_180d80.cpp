@@ -476,6 +476,9 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // passed twice) 210 (2668 B, aligned 205); the rows stay ours in every form. The count loop's index as a `word` 529 (first
 // difference +0x3c: the prologue becomes retail's, the rows and slots move), a `short` index against a `(word)` count 529
 // (same code). Body unchanged.
+// The early strip-record load and count-loop width still differ. Exclusive/inclusive length pointers
+// 567/561, last-strip ordinal 575, admitted length span 622, per-fan origin 406, absolute spoke indices
+// 433, length-range emission 398, four-vertex destination element 91.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

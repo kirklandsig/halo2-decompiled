@@ -1,17 +1,12 @@
 #include "unknown_11c920.h"
 #include "unknown_1cec30.h"
 #include "unknown_1da540.h"
+#include "object_tag_definitions.h"
 #include <float.h>
 #include <math.h>
 #include <new>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_1d96d7
-{
- byte field_0[2];
- word field_2 : 5;
- word field_3 : 1;
-};
 struct s_1d96d8
 {
  byte field_0[0x10a];
@@ -116,6 +111,11 @@ PRIVATE __forceinline long function_1d96d4()
 // named bool) 986 (3660 B), so the gain needs the one-use bool: a lead kept only with a match; both direct forms
 // 1012. The existing mass and keyframed members of the component are /Ob1 calls (retail expands both tests here).
 // Body unchanged; still BLOCKED-BY 0x20670.
+// The reduced image calls the constructor iterator, including with an empty array initializer (985). A damage
+// output cursor recovers the 0xc5c frame but saves EDI first (1085); a link output cursor 1088; retaining
+// the strongest contact by pointer 1001; the indexed rigid-body accessor 985; both late recency tests
+// through the existing predicate 1059; shared squared length 985; the typed object header 985.
+// The model field alone, both typed object tags, and removing the old flag view each give 985 in the reduced image.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
@@ -132,8 +132,8 @@ void function_1d96d0(long arg_0)
  }
  s_collision_damage_entry local_3[16];
  byte *local_4 = (byte *)havok_object_get(local_1);
- byte *local_5 = (byte *)g_4e3b44[*(long *)local_4 & 0xffff].data;
- bool local_6 = !TEST_FIELD_BIT(((s_1d96d7 *)local_5)->field_3);
+ s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)local_4 & 0xffff].data;
+ bool local_6 = (definition->flags & (1 << 5)) == 0;
  long local_8 = 0;
  s_1d96d1 local_9[16];
  real local_10 = function_1d96d3(&local_0->rigid_bodies.data[0].linear_velocity);
@@ -165,8 +165,8 @@ void function_1d96d0(long arg_0)
   if (local_18 != NONE)
   {
    byte *local_24 = (byte *)havok_object_get(local_18);
-   byte *local_25 = (byte *)g_4e3b44[*(long *)local_24 & 0xffff].data;
-   local_23 = !TEST_FIELD_BIT(((s_1d96d7 *)local_25)->field_3);
+   s_object_definition const *other_tag = (s_object_definition const *)g_4e3b44[*(long *)local_24 & 0xffff].data;
+   local_23 = (other_tag->flags & (1 << 5)) == 0;
   }
   if (!local_21 && local_23 && (local_15 == NONE || local_20 > local_14))
   {
@@ -230,7 +230,7 @@ void function_1d96d0(long arg_0)
  }
  if ((local_13 >= 0.001f || local_14 >= 0.0f) && !TEST_FIELD_BIT(((s_1d96d8 *)local_4)->field_10b))
  {
-  long local_36 = *(long *)(local_5 + 0x38);
+  long local_36 = definition->model_tag_index;
   if (local_36 != NONE && *(long *)((byte *)g_4e3b44[local_36 & 0xffff].data + 0x60) > 0)
   {
    long local_37 = NONE;
