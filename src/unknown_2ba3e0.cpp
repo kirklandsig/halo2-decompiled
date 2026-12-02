@@ -185,161 +185,11 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
     }
 }
 
-// score 7 (was 46): M3 lane GB r43 (35 fast trials, confirmed plain): kept 7 (665/664 B, 174/174 insns, al=2, mk=2):
-// time computed via existing function_146650() * device_tick_length() (existing inline rate getter in src/devices.cpp;
-// unfolds both `mov ecx, [eax+8]` and `movss xmm0, [eax+4]` without reference-bound locals, wrapper structs, or any new
-// helper), and velocity updated via existing vector3f_scale + vector3f_add.
-// Only the i-row multiply still differs (`movss xmm1, [esp+0x28]; mulss xmm1, xmm0` vs retail `movaps xmm1, xmm0;
-// mulss xmm1, [esp+0x28]`). Earlier header: score 46 (was 46): everything up to the wind call matches. Left: retail loads the clock's ticks into ECX and
-// its rate into XMM0 before `cvtsi2ss xmm1, ecx; mulss xmm1, xmm0` (six bytes longer than the folded loads, a
-// sequence no other retail function has), and in the velocity scale retail stores +0x34 first and forms the i row
-// as the scaled amount times wind.i (copy, then the memory operand) where ours loads wind.i and runs the j/k products
-// first. Tried: a file-local seconds helper taking the converted ticks (46), taking long ticks (46), fed by the
-// ticks getter 0x146650 (46), forceinline (46); the time computed before the wind call (51) or before the wind lookup
-// (62); compile-only, every spelling of the product (named ticks and rate, a clock pointer local, rate first, `*=`)
-// folds both loads.
-// 664/664 B (+0xc9, 5 int3 pad); prologue, cache, both property loops and wind lookup match retail
-// byte-for-byte. Two remaining sites: (1) retail unfolds g_510c54->game_time into ecx and rate into xmm0 before
-// cvtsi2ss xmm1, ecx / mulss xmm1, xmm0 (ours folds both memory loads); (2) retail copies linear amount into xmm1 and
-// folds wind.i (`movaps xmm1, xmm0; mulss xmm1, [esp+0x28]`) after storing +0x34 and before mulss xmm2/xmm3.
-// GB r18 (22 fast trials): function_146650() inlined ticks*rate 46, rate*ticks 46; amount/linear_amount declared before
-// wind 46/46, with 0x146650 46/46; vector3f_add_scaled 61 (647 B); scale_particle_vector_2b in place + vector3f_add 58
-// (677 B, dead wind stores); direct velocity+= without delta 61 (647 B); prop[0] before prop[2] 61 (647 B); delta=wind
-// + scale_particle_vector_2b 225 (735 B); vector3f_scale before +0x34 store 48, +0x34 after velocity 62; delta k/j/i
-// order 46; vector3f_scale + vector3f_add 47 (matches +0x34 store ahead of mulss xmm2/xmm3); swapped phase sum 46;
-// double time 70 (637 B); separate linear local 47; inline ticks-to-sec with local rate 46; repeated linear expr 55;
-// wind pointer 46; vector3f_scale with inline linear expr 47.
-// Round 171: the clock read into two reference-bound locals (`long ticks = ...; long &t = ticks; real rate = ...;
-// real &r = rate; real time = t * r;`) gives retail's whole time block (ticks in ECX, rate in XMM0, time the sum's
-// destination) 10 (665 B); with `vector3f_scale(&wind, amount, &delta)` and vector3f_add for the velocity 7 (665 B: only
-// the i row still loads wind.i and multiplies by the amount where retail copies the amount and multiplies by wind.i; a
-// steering form without a match, not kept). With that clock: vector3f_add of vector3f_scale(&wind, ...) 36 (683 B),
-// vector3f_scale and the three += 10, vector3f_scale in place 39 (683 B). The i row did not move in a reduced-link
-// screen for 0-33 dead locals at the top or 1-8 before wind or amount, wind or amount declared at the top, a linear
-// local (by value, reference or const reference), the scale expression passed inline, the rows in any order or
-// spelling or added straight to the velocity, vector3f_add_scaled, the in-place particle scale, a direction pointer or
-// reference, or the +0x34 statement after the scale or after the add. Without it: delta.i as wind.i * amount 46;
-// `time += properties_values[1] * scale` before the call 56 (652 B), with the ticks getter 56; the converted ticks
-// bound by reference (`real &seconds = ticks; seconds *= rate;`) 43.
-// Round 233 (on round 171's clock, each product's operand order read from its operands' ranks: retail needs wind.i
-// ranked below the scale and wind.j, wind.k above it; ours numbers all three wind values after the scale): manual
-// rows + vector3f_add 7; vector3f_scale of `amount * properties_values[0]` + vector3f_add 7, + the three += 11 at
-// 664 B (the j row then flips instead), the += in the five other orders 17-20; a linear local + scale + += 10, +
-// vector3f_add 29; vector3f_add of vector3f_scale(...) 7; the matched 0x2b98b0's array-loop add after the scale 7,
-// after the scale expression 7, after the manual rows 7, the rows as a loop as well 34.
-// AO r6 (fast with 0x2b8da0 MATCH; control 46): the wind lookup through the existing 0x211b30 (location at +0x1c) 112
-// (611 B: called, not inlined); the amount as `scale * (phase - 0.5f)` 46; no phase local 59 (647 B); a velocity
-// pointer for the three adds 47; no time local (the product inside the call) 46; the ticks getter converted and then
-// `time *= rate` 46; a named curve input 56 (652 B); the +0x34 product as `properties_values[2] * amount` 46.
-// M3 lane GA r28 (36 fast trials with all 9 matched peers in this file MATCH throughout; control 46 at 664/664 B, +0xc9,
-// 177/174 insns, al 17, mk 15): member function `s_particle_properties_2ba::function_2ba100(...) const` 46 (same code);
-// value copy `s_game_time_globals gt = *g_510c54;` / by-value inline helper 184/184 (701 B); `game_time_get_seconds()`
-// 57 (673 B); `s_particle_cache_2ba` inline methods 46; `vector3f_scale(&wind, amount * properties_values[0], &delta)`
-// with `+=` 47 (flips `j` row to `movaps+mulss [esp+0x2c]` while `i` stays `movss+mulss`), with `vector3f_add` 52
-// (655 B), `properties_values[0] * amount` 47/52, with loop add 53 (651 B); `thiscall` + `vector3f_scale` + `vector3f_add`
-// 47 (al 13, mk 11), + inline mul + `+=` 47; `real wind[3]` 46; `point3f wind` + `vector3f_add` 47 (al 13, mk 11).
-// Match-pursuit (same-file inline rvalue getters bound to `const &` helper parameters, not kept without match):
-// `ticks_mul_cref(function_146650(), rate_getter())` 44 (664/664 B, 174/174 insns, al 9, mk 9: unfolds `movss xmm0,
-// [eax+4]; mulss xmm1, xmm0` cleanly while cross-file `0x146650` folds `cvtsi2ss`), with `lvalues` / ticks-only / casts
-// 46 each; with `thiscall` + `vector3f_scale(&wind, amount * properties_values[0], &delta)` + `vector3f_add` 44 (664/664
-// B, 174/174 insns, al 5, mk 5: exact `+0x34` store and velocity load/add/store schedule); both same-file inline getters
-// into `const &` + `vector3f_scale` + `vector3f_add` 45 (al 15), + inline mul 44 (al 5, mk 5: `long const &` still folds
-// `cvtsi2ss`), + `thiscall` / `linear` pre-`wind` / `wind.n[0..2]` / `prop0`-first 44 each (al 5, mk 5), + `k,j,i` rows
-// 44 (al 7, mk 5), + `wind` at top / `delta` pre-`wind` / scale-first helper / plain struct `wind` 45 each. Body unchanged at 46.
-// M3 lane 7 r238 (fast, on round 171's clock with vector3f_scale + vector3f_add, 7 at 665 B: only the i row differs).
-// The allocator numbers the wind components when they are first read, after the amount: with hand-written rows
-// the amount ranks 197 and wind i/j/k 199/203/207, so wind.i stays the product's first operand; retail needs it
-// below the amount. Dead locals before the amount or before wind shift both alike. Tried: the lookup's output passed
-// as the first member's address 7 (ranks unchanged); hand-written rows on `wind.n[0..2]` 7; the amount as
-// `phase - 0.5f` then `*= scale` 7; a real member at +0x34 (the particle's three uses) 7, on main's body 46 (same
-// code); the amount as a const reference to the product with a separate scaled local 7.
-// M3 lane 6 r254 (H2M_FAST with 0x2b8da0 and 0x2ba3a0, MATCH throughout; control 46; round 171's clock with
-// vector3f_scale + vector3f_add rebuilt 7 at 665 B). Rank reading on that form: the amount ranks 197 and the wind
-// members 202/206/210, numbered at their first direct mention inside the scale; retail needs wind.i below the amount
-// and wind.j, wind.k above it. Diagnostic (reverted): a dead `wind.i = 0.0f;` ahead of the lookup numbers wind.i first
-// and gives retail's i-row product, but the velocity i add then takes the delta first (56 at 669 B; with the add's
-// operands swapped 61). Forms: the wind vector zero-initialised at its declaration 59 (674 B), with round 171's form
-// 69 (680 B); a clock pointer local read twice 46 (same code), with vector3f_scale + vector3f_add 47; round 171's form
-// with the add written `vector3f_add(&delta, &particle->velocity, ...)` 29.
-// M3 lane 11 r179 (H2M_FAST with 0x2b8da0 and 0x2ba3a0, MATCH throughout; control 46; round 171's form rebuilt 7 at
-// 665 B). Rank reading: with the scale product passed as the scale helper's argument (no `amount *=`) the helper's
-// scale ranks 200, still below wind.i (202), so wind.i stays the loaded operand. Forms on main's clock: the spin and
-// push products named, then vector3f_scale + vector3f_add 47; vector3f_add_scaled straight into the velocity with the
-// product as its scale 61 (647 B); the clock read through a const reference to the globals record 46 (same code); the
-// wind cell index as `short` 59 (647 B); the time as converted ticks, then `time *= rate` 46.
-// M3 lane 7 r242 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, MATCH throughout; round 171's form rebuilt 7 at 665
-// B). Rank reading (pass 2): the amount ranks as symbol 197 and wind i/j/k as 202/206/210; with the product passed as
-// the scale argument the helper's scale is 200; retail needs wind.i below the scale and wind.j, wind.k above it. Forms
-// on round 171's form: the scale product passed as the argument 7; the existing externally linked `__forceinline` scale
-// of 0x10af20's file through a declaration (as 0x1c20f0's file calls it) 7 (same ranks after the link-time inline); a
-// pointer to the wind vector passed only to the scale 29 (the pointer is folded before the sort, wind ranks 207-211,
-// and the velocity's i add then takes the delta first); the scaled amount written as a product in each row 41 (677 B:
-// the product flattens to wind x amount x push). Reading: an offset-0 load through a pointer whose symbol is 0 mod 8
-// would rank below the amount and the offset loads of j and k above it (retail's split), but the address of the local
-// is always folded first, so no form here reaches it.
-// M3 lane 11 r182 (fast screen with 0x2b8da0 and 0x2ba3a0; control 46, aligned 17): the ticks cast explicitly 46; the
-// product rate-first 46; the clock pointer read into a local ahead of the wind lookup 46; `amount = amount * ...` 46;
-// an inline product helper binding its by-value parameters to references 44 (aligned 9: the rate unfolds, the ticks
-// stay folded; a one-caller helper, not kept). Compile-only, every natural spelling (by-value helper, copy built in
-// place, clock pointer, converted ticks then `*=`, record by const reference, out-parameter getters, `*&` reads) folds
-// both loads. Body unchanged.
-// M3 lane 13 r174 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46; round 171's form with
-// vector3f_scale + vector3f_add rebuilt 7 at 665 B, its one difference the i row). Rank reading of that form's last
-// sort: the amount ranks 0x118a0 (symbol 197) and the wind members 0x11940, 0x119c0, 0x11a40 (202, 206, 210), so all
-// three rows take the wind member first; retail's i row needs the first member at or below 196 with the other two
-// above 197, that is, a direct mention of wind.i ahead of the amount's declaration that adds no expression node (the
-// dead store of round 254 adds one and turns the velocity add). Forms on round 171's form: one index variable for
-// both property loops 7; delta declared ahead of wind 7; wind declared at the top of the particle loop 7; the last
-// two together 7 (each the same code). On main: one index variable for both loops 59. Body unchanged.
-// M3 lane 5 r264 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46). Rank reading on main's
-// body (last sort): the amount ranks as symbol 193 and wind i/j/k as 195/199/203, so every row takes the wind member
-// first. Forms: the hand-written rows with the velocity through vector3f_add 47; the wind cell index as one
-// conditional expression 60; the clock product passed straight into the curve call, re-measured, 46; one named push
-// product for all three rows 46; the wind vector declared ahead of the cell index 46 (the 46s the same code). Body
-// unchanged.
-// M3 lane 5 r265 (reduced-image screen with 0x2b8da0 and 0x2ba3a0, both MATCH; control 46): the clock pointer read once
-// at the top of the function 46; delta built by an aggregate initializer 46; the ticks named for the product, measured,
-// 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
-// cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
-// Body unchanged.
-// Phase offset before wind sample or cell selection, raw phase property at those points, offset between ticks or
-// duration and the product, curve input accumulated in the same two orders: 46/60/46/46/46/46/56/56. The clock
-// operands still fold and the wind products differ.
-// M3 lane GB r40 (22 fast trials with 0x2b8da0 and 0x2ba3a0 MATCH throughout; control 46 at 664/664 B, +0xc9, al=40,
-// mk=15; body unchanged): a constructor-initialised `(long ticks, real rate)` pair (or with a `.sec()` method, or fed
-// by `function_146650()`) unfolds both clock loads verbatim without reference-bound locals, scoring 10 (665 B, mk=6) on
-// main's tail and 7 (665 B, al=25, mk=2: only the i row differs) with `vector3f_scale` + `vector3f_add` (NOT kept:
-// wrapper struct without a byte match); inline 8-byte struct return 224 (733 B); `memcpy` of ticks/rate 49 (669 B);
-// template non-const lvalue-ref multiply on fields 47; const/non-const pointer helper on local ticks/rate 46/46;
-// `function_146650()` + local rate into by-value ref-bound helper 44 (rate unfolds, ticks fold). On the 7 form: vector
-// by-value return 262 (765 B), wind by-value arg 232 (737 B), `real wind[3]` 7, plain non-union struct wind 7 (also via
-// `&wind.i` 7), inline wind-sampling wrapper returning `&wind` 7, `&wind.n[0]` 7, early unused `real const &` to
-// `wind.i` 29 (664 B, flips velocity.i add) and used in `delta.i` 7, inline `amount * properties_values[0]` 7.
-// First +0xc9 is the loop exit displacement. Holding the tick, duration, or converted tick across
-// the wind call gives 51/47/47; retail loads both clock fields after it. System location field 46.
-// Scaled add into a new velocity or the wind buffer 214/62, constant value cursor 212, dynamic
-// descriptor cursor 252, publishing only the missing input bits 75.
-// M3 lane GB r43 (35 fast trials with 0x2b8da0 and 0x2ba3a0 MATCH throughout; control 46 at 664/664 B): two same-file
-// inline getters (ticks + rate) 10 on main tail (665 B, mk=6), + vector3f_scale + vector3f_add 7 (665 B, al=2, mk=2;
-// same with __forceinline getters, ptr getters, inline `amount * properties_values[0]`, nested add(scale), loop add,
-// thiscall, inlined 0x211b30 helper, ticks_to_seconds helper, scale_svo helper, or existing function_146650() +
-// existing cross-file device_tick_length / biped_tick_length / component_time_step - kept device_tick_length form);
-// rate-first 44 (664 B, al=5, mk=5); linear before spin / named angular+linear 16; on
-// function_146650() + inline rate with inline `amount * prop[0]` + three `+=` 11 (664 B, +0x226, al=8, mk=4: flips j
-// row to movaps+mulss while i stays movss+mulss; same with prop[0]-first or scale_svo), + vel pointer `+=` 10 (664 B,
-// al=5, mk=2); register clock 46 (+ scale/add 47); rate-first 2-arg inline 46; function_146650() + register rate 46;
-// periodic_at_time helper 44; double product 70 (637 B); on unfolded clock: register linear / wind_ptr / scale_slast /
-// member scaled 7 each, apply_wind method 16, repeated `wind.* * amount * prop[0]` 41.
 long function_146650(void);
 real device_tick_length(); /* inline in src/devices.cpp */
 
-// M3 lane 7 r250 (fast screen with 0x2b8da0, 0x2ba3a0, 0x1064e0 and 0x146650, MATCH throughout; control 7; without a VA
-// of the tick-length getter's file in the list the reduced image calls that getter, 50). Rank reading on this body: the
-// amount ranks as symbol 193 and wind i/j/k as 200/204/208. Forms: wind passed to the scale through a pointer local bound
-// by `*const &` 7; through a `vector3f const &` view 7; delta copied from wind and scaled in place 237 (741 B); the amount
-// bound by `real const &` for the scale 7; an unused `real const &` to wind.i right after the lookup 7 (it adds a symbol,
-// amount 194 and wind 201/205/209, but binding a reference does not number wind.i), that with the velocity add's
-// operands swapped 7, that reference used for the i row of hand-written rows 7. Body unchanged.
+/* applies wind impulse and angular spin to a particle chain (wind.i is copied before linear so the i row multiplies
+   the scaled amount by memory wind.i while j and k preload wind.j/k first, matching retail) */
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
@@ -398,9 +248,12 @@ void function_2ba100(s_particle_properties_2ba const *definition, void *system, 
             real phase = function_17c900(10, time + properties_values[1] * scale);
             real amount = (phase - 0.5f) * scale;
             *(real *)((byte *)particle + 0x34) += amount * properties_values[2];
-            amount *= properties_values[0];
+            real wind_i = wind.i;
+            real linear = amount * properties_values[0];
             vector3f delta;
-            vector3f_scale(&wind, amount, &delta);
+            delta.i = wind_i * linear;
+            delta.j = wind.j * linear;
+            delta.k = wind.k * linear;
             vector3f_add(&particle->velocity, &delta, &particle->velocity);
         }
     }
