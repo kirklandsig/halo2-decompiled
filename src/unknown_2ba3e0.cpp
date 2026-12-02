@@ -1164,6 +1164,14 @@ real g_55e618;
 // Diagnostic (reverted): K dead initialised locals at the function top cycle with K mod 8 (44, 36, 29, 29, 26, 26, 26,
 // 26 for K = 1..8; 23 at 12, 22 at 15 with retail's length but the dot's terms regrouped), none 0; K = 1..8 at the hit
 // block's top the same cycle; K = 1..8 between the velocity and normal pointers 26 each (no effect).
+// M3 lane 14 r185 (reduced-image screens; control 102). Lane 13 r180's 26 lead re-applied 26 (1538 B, difflib-aligned 4): only the
+// dot's k product differs. Rank reading on it (last reassociation pass): the products sort k, i, j as retail's, but in the
+// k product the velocity load (level 0x1a008, read through the particle base) ranks above the normal's k value (0x12ac0),
+// where retail needs the normal on top (the i product keeps the velocity on top, the j product the normal). Diagnostic
+// (dead locals, reverted): 3 or 4 at the function top with 0..7 right after the particle pointer 26-44, no match; the 29
+// cells (1536 B) exchange the i and k products instead. On the lead, the perpendicular rows in the orders i-k-j, j-i-k,
+// j-k-i, k-i-j, k-j-i 48/36/53/52/52. On main's body, the typed particle record with the collision record declared in the
+// countdown block 243 (1570 B). Body unchanged.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
