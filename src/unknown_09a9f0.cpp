@@ -1315,6 +1315,9 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // entity, every read through the field, store and attach through 0xbb780) with early returns and no result local 69 (the
 // index is recomputed from EAX, the data pointer still shared in EDX); that form with the out value passed as `&d` 76
 // (first +0x0); that form with the store and the NONE test in one condition 67 (same code). Body unchanged.
+// Resolving the header, flag address, nonempty header, or header array before publishing the
+// handle scored 73/80/78/70 with the association call, or 77/80/78/70 with the base entity
+// method and dispatch. All changed the entry saves before the virtual creation call.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

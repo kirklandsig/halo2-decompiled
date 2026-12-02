@@ -1029,6 +1029,24 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // with `local_10` first 125, renames 125/151); `real arg_2` by value with `&local_9` 252 (`1724 B`); inline `double`
 // distance 188-209 (`fr=0x68`); `field_4` after `rot2d_sc` 434/425 (`1720 B`, `0x29a190` diff); ternary `cos` 434;
 // `rot2d_dir` 446/397/182 (`fr=0x68`, `0x29a190` diff); `s_298c46 *entry` 337/284/207 (`bad=[]`).
+// M3 lane GB r51 (78 fast trials across 6 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless noted;
+// control 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged, held as a match-only lead): drove GB r49's 4-VA lead
+// from 50 (`mk=10`) down to `18` (`1732/1732 B`, `+0x19b`, `431/431` insns, `fr=0x64`, `al=125`, `mk=0`, all
+// peers MATCH): (1) far-arm `if (local_7 == 0) rot2d_sc(..., sinf(-local_22), cosf(local_22), &local_32); else ...`
+// raises `local_22` to 5 pre-merge refs and lands `local_22` at retail's `[esp+0x14]` and `far_chain` at `[esp+0x18]`
+// (30, `mk=10`); (2) `sinf`/`cosf` in both near and far matches the exact near-arm x87/SSE interleaving (24, `mk=0`,
+// 44 without far `if`); (3) inline `{ real _c = cosf(...); real _s = sinf(...); point2f_set(..., _c * x - _s * y,
+// x * _s + y * _c); }` in both near `if/else` arms flips the near `y` row to retail's `movss xmm1, [edi+4]; movss
+// xmm0, [edi]` (`18`, `mk=0`), leaving ONLY 18 displacement bytes (`local_9`+near `_s` at `[esp+0x24]` vs `[esp+0x1c]`,
+// `value#1` at `+0x1c` vs `+0x20`, `value#2` at `+0x20` vs `+0x24`). Proved that last 18-byte diff is a 4-ref vs 5-ref
+// cell-sort boundary: moving `real _s` outside `if/else` (6/12 refs) jumps `local_9` to `[esp+0x14]` (`20` shared
+// `mk=0` putting `value#1`/`value#2` at exact `+0x20`/`+0x24`, `36` separate `mk=0`); returning `real` from `dist2d`
+// or `(local_9 = ...)` in `if` gives `local_9` 5 refs and exact `[+0x14..+0x30]` stack slots but emits `fstp; fld`
+// (191/193, `mk=6`). Other trials: `dot_product2d` at `local_4` 391, at `local_5` / `point2f_set` at `local_1` / drop
+// `local_31` / `local_22` `if/else` / `short local_20` / `real const *arg_7` / `local_9` renames & ref-out / `rot2d_sc`
+// y-orders all tie 50/24; `sin(ternary)` 179; `long local_20` 205; pointer loop 215; `local_27` inside emitter 70/90
+// (`fr=0x6c`); `local_0->velocity` direct 52; inline `double` / `float` dist 209..479; helper-free far `point2f_set`
+// 131 (`1734 B`, `fxch`); near `for` loop 484; clean subset without `dist2d`/`if`-dup 445-449 (`0x29a190` diff).
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

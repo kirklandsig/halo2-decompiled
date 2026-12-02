@@ -1367,6 +1367,16 @@ s_3c9a0_matrix g_4c1b68;
 // row-1 `(y+z)+x+t` fixes lines 232-243 verbatim but flips `corners[0..1].y`, 14 / al 5). Also tried: clean `for (r=0..2)`
 // matrix fill on HEAD 287 (al 196), `for (r=0..2)` 4-pt transform 230/223 (x87 reloads, mk 178), nested r/i loops 596/534,
 // `dot3f` rows 277, `point3f *pts` 212, `double tangent2` 250 (breaks 0x3c3c0), partial tanf/sqrtf mixes 26-35.
+// M3 lane 12 r217 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8 at
+// 1387 B, main 285). Reading of the last 8: in the y row the four-term sums of corners 2 and 3 sort the two shared
+// temporaries by their numbers, the far-x product (numbered after) ahead of the zero-z product; the x and z rows have the
+// same order and retail keeps it there, so only the y row's pair is the other way round. Dead initialised locals at the
+// top (a diagnostic, reverted) move that pair across the temporaries' numbering wrap between 754 locals (ours) and 758
+// (the x product drops below the zero product and the position term); 16 locals keep 8, 64 and more also move the
+// matrix-fill schedule. So the pair follows the body's whole IL size, not that row's spelling. Forms on the held 8 form:
+// the y loop counting down 105; all three loops counting down 225 (1358 B); the y loop ahead of the x loop 64; the y row
+// written y, z, x, t 140 (1395 B); the corner array declared after the camera copy 8 and the far x stored by one chained
+// assignment after the far y 8 (same code each). Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -2417,6 +2427,15 @@ void function_4d720(short, long);
 // shader only 354; with typed 12-byte bitmap ref still 298; texture first in arm 2 400; hoisted `data` 433; `short
 // part_index` 421; `short part_index` + `visible_entry_geometry` 407, al 146; definition first + `short part_index`
 // 413, al 185, mk 194). Not kept without a match (depends on match-only per-path `bitmap = NONE`).
+// M3 lane 12 r217 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0 and 0x4dc60, all MATCH; control 370, aligned
+// 246, masked 113). Retail's mask arms keep the mask in a register zeroed inside the arm (`xor ebx, ebx` ahead of the
+// buffer test) and store it to the outer mask unconditionally: each arm through a named local set under the buffer
+// test, written through twice and then assigned to the mask 402 (aligned 240, masked 109); with the 0x100000 test as
+// a shifted bool and the shader read inside the 0x1caa0 call as well 413 (aligned 216, masked 96); the top byte as a
+// 4-byte long 391; the geometry choice as one conditional expression 370 and the part index as a dword 370 (same code
+// each). Reading: the unread byte in packed's home (0 after the entry pointer is formed, 1 right after the palette
+// call inside the texture test) is a palette-set flag whose consumer retail no longer has; every callee that could
+// take it (0x4d640, 0x4d720) sits in a file another lane holds, and an unread parameter is a steering form. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
