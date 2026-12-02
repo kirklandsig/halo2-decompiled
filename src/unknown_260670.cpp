@@ -509,6 +509,16 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // with the return in the else 265 (same code); the owner store as one conditional expression 618; the history reset as a
 // forceinline helper shared by the count-0 and random paths 265 (same code). Diagnostic: the failed check setting
 // `selected = NONE` (a flag) with the shared test 252 fast.
+// M3 lane GA r52 (14 untried fast trials on the 266 base with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060 and 0x2600e0 MATCH; control 265 fast / 266 plain, al 154, mk 104, 3036/3077 B): random pick in a local
+// `random_selected` assigned to `selected` inside `if (0x260160)` 336 (3023 B, al 147, mk 100: drops the duplicate
+// epilogue, moves `selected` to retail's +0x1c, emits `je epilogue; jmp selected_check`, plus one `mov [esp+0x1c], edi`);
+// `return g_470fa0` on random failure 292 (3053 B, al 151, mk 109: also moves `selected` to +0x1c); flipped random/sorted
+// if/else 265; double-nested break ifs in sorted loop 316 (3033 B, site 2 still expands 0x2600a0); post-count0 body in
+// `else` 265, with `random_selected` local 336; shared `delta` across 0x618 and main range check 355; flipped
+// `within_limit` branch 527; renamed 4-byte locals 265; split break ifs + `continue` on !0x2600a0 265; `range` read
+// before `delta` 265; direct x*x+y*y+z*z in main loop 458 (3021 B); sorted loop as `while` 265; `long i` in index fill
+// 321. Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)

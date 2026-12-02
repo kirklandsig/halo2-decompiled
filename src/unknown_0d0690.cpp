@@ -1917,6 +1917,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 579 (2149 B; 0xd4080 457); direction0 written by vector3f_negate_ab from the normal 552 (2156 B; 0x3db00 8,
 // 0x3dfe0 35, 0xd4080 508). The aggregate copy and the negate helper change this function's argument registers
 // (they cost matched 0x3db00), so they belong with the held retail-order lead and not with main's order.
+// M3 lane 6 r269 (reduced-image screens with 0xd4080 378 and 0x3db00 MATCH unless noted; control 529; body unchanged): the selected
+// entry as a const pointer 529 and the adjusted colour brace-initialised from the biased lightmap 529 (same code each);
+// direction2 through the shared vector3f_negate_ab from direction1 591 (2150 B, 0x3db00 8, 0xd4080 508); the three
+// in-place negates through vector3f_negate_ab(v, v) in place of the file's forceinline twin 574 (2169 B); the block's
+// count read at each use with no count local 567 (2176 B); the first luminance pinned in its own statement 529.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

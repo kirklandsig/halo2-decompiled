@@ -2299,6 +2299,15 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // resized block's top 114, the checksum reference ahead of the 0x213800 call 114. Allocator reading: once the write
 // handle is a named candidate the close's argument copy becomes a coalescing temporary (it takes the tested value's
 // EAX and the `mov ecx, eax` copy goes). Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x213800, 0x2138f0, 0x213760 and 0x2149c0, all MATCH; control 33; body unchanged). The
+// held 5 form rebuilt (5 at 930 B: only the write's setup, flags zero in EAX ahead of the handle load). On it, a named
+// write-handle copy right before the write call 114 (917 B): every instruction then agrees with retail up to the close
+// call, where the by-value copy of the tested handle is pushed from EAX (retail `mov ecx, eax; push ecx`), and the loop
+// pads after it move. On that 114 form the close written as nested tests, its test through the record's HANDLE member,
+// its argument through the record's member, a named close-handle copy, and the test's operands exchanged 114 each (same
+// code). Reading the allocator's scratch-register order: the cursor reaches the write's flags at EAX here where
+// retail's is at ECX, and with the named write copy it reaches the close copy at EAX where retail's is at ECX: one
+// cursor step is missing either before the write or between the write and the close.
 // @retail 0x213970
 void function_213970(void)
 {

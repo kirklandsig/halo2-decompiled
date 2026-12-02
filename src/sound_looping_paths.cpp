@@ -1169,6 +1169,11 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // orders) 986 (+ `function_13cb40()` 986, + `-64.0f` 986, + fade iterator 980 at al 527/mk 386, + 2-use `fade_time`
 // and `slot` 969, + target `step` 988; with `u_loop_path_decibels` 968, + `!(fabs(-range)<0.0001f)` 958, +
 // `function_13cb40()` 964, + `loop_path_pin` 956).
+// M3 lane 15 r170 (fast screen with 0x18bb80 and nine callees, the eight matched ones MATCH each run; control 837):
+// the target loop's fraction as an if/else 837; the choice level defaults as three statements in retail's store order
+// 837; the default chain reversed 837; the muted flag first in the flags-8 arm 836; the choice stores in retail's
+// order (tag, source, decibels, cluster) 837. Reading: retail's frame has a 4-byte cell between the gains (+0xec) and
+// the indices (+0x1f0), the count of a count-first existing list sharing the gains' slot. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -1418,6 +1418,14 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // declaration: not kept); the bounds declared then assigned 290 (same code); the entry pointer and its clear ahead of the
 // bounds copy 305; the reference axis copied ahead of the up negate 340 (2831 B); the sphere depth stored after the two
 // false flags 352.
+// M3 lane 13 r181 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0, all MATCH; control 290): the cone plane pointer
+// (`plane3f *plane = &entry->plane;` for the normal copy and the distance) together with one symbol fewer elsewhere, so
+// the symbol count stays: with the radius field at each vertex use 591 (2801 B); with the x0..y1 locals dropped 543; with
+// y stored first 540; with the half extents written into the corners 514; with the cone scale local dropped (`width /
+// origin_offset * 0.5f`) 292 (2827 B): the distance is then stored through `[ecx + 0xc]` as retail and the sphere arm
+// keeps its code, the reciprocal is still hoisted. On that 292 form: the bounds stored after the corner points as x0,
+// y0, x1, y1 292; round 148's `entry` lead 292; both 292; y stored first 302 (2832 B); the plane pointer named ahead of
+// the plane point 292. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
