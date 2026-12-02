@@ -1130,6 +1130,14 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // On it the rotation's sine and cosine named just ahead of the call 154 (880 B, retail's length, but the global's j is
 // then read from memory and k first, against retail's j and k in XMM5/XMM4 ahead of the axis draw), cosine named
 // first 158 (880 B); the named sine and cosine without the random pointer 152 (880 B); on this body 152 (880 B).
+// M3 lane 2 r180 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH unless noted; control
+// 130; body unchanged). Frame packer reading: ours packs the time, the angle, one cross spill, the sine with the integer
+// draw's temporary, then the axis (0x1c); retail has one more 4-byte slot between the sine and the axis, a second spilled
+// cross term of the shared rotation, and the integer draw (one reference, packed last) joins that newest slot instead of
+// the sine's. Forms: the angle as `fraction * (oscillation * oscillation) * 0.15f` 202 (891 B); the squared oscillation
+// named once 202; the axis bound by const reference to the table entry 187 (848 B); the frame count read once into a
+// local for the test and the store 213 (895 B, matched 0x118140 53); the axis declared, then assigned 130 and the angle
+// written oscillation first 130 (same code each).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
