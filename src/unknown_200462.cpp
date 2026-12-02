@@ -530,6 +530,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // (846 B); the y pairs so with the x rows separate 31; both half extents declared bare at the draw loop's top 14; the
 // position's y read once into a named local for the four rows 14; the running x bound by reference for the step and
 // the corners 14 (the last three the same code). Body unchanged.
+// With direct bounds / a named first sprite, scaling the pulse in place in both passes
+// scored 111/109, a shared horizontal texture span 77/75, shared pixel size 79/77.
+// Reusing the row span for each occupied half step scored 125/123. Continuing it as
+// the horizontal anchor 60/58. Scaling the pulse before the final height halving
+// scored 87/85. The anchor preserved the length but changed the frame.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

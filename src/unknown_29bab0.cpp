@@ -1193,6 +1193,10 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // full ternaries 735 (`fr=0x8c`), `ymul`/`xsig` 659/719, direct `local_26` `point2f_set` 732; on GB49's 273 lead:
 // `(i*i+k*k)+j*j` norm 758 (`mk=54`), vel-first 3rd dot 273, `magnitude2d` / `dot_product2d` 281; clean HEAD `MIN` +
 // 1st axis-first dot + `dot79` 459 (`-3`, under keep bar).
+// M3 lane 6 r272 (reduced-image screen with GB15's companion list; control 462). The mode-2 steering vector filled through the
+// existing vector3f_assign(&local_6, 1.0f, 0.0f, k): k as a conditional expression 664 (3499 B, first +0x60), with
+// `MIN(1.0f, ratio)` 664; k in a local started at zero and scaled by an `if` 684 (3468 B), with both clamps as
+// `MIN(1.0f, ratio)` 683; k set by an if/else 676 (3476 B), with both clamps 675. Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

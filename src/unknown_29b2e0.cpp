@@ -1093,6 +1093,13 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // `flatten_normalize3d` + pin-both 160 (1706 B), + direct pools 217/214 (`fr=0x28`); `s1/c1` `sinf/cosf` locals + direct
 // pools 169 (1706 B); `normalize_inline` on `local_3`/`local_5` 397/389; register-param orders `(arg_1, arg_0, arg_2)`
 // and `(arg_2, arg_0, arg_1)` tie 130 (`0x29b990` MATCH).
+// M3 lane 6 r272 (reduced-image screen with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 162, masked 80). Symbol-count scan (dead initialised locals at the top, diagnostic): 1 local 222, 2-3 219, 4-11 126
+// (aligned 146, masked 76; the second rotation closer, the first rotation's dot still sums i last), 12-32 130, so the
+// source sits a few symbols short of a better state, not of a match. Forms: the half-pi limit as an `if` like the turn
+// limits 236 (1706 B); the two turn limits as conditional expressions like the half-pi one 210 (1711 B); both 239
+// (1712 B); a rotation taking a separate result (a second rotation spelling, diagnostic) for both turns 222 (1695 B),
+// for the first only 130. Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)
