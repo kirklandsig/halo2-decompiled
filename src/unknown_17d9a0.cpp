@@ -446,6 +446,18 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // buffer selection 315 (1813 B, the prologue's homes swapped); the buffer by `iteration % 2` 401 (1815 B); the buffer
 // selection after the first-vertex block 401 (1808 B); the vertex pointer after that block 409 (1808 B); one, two or
 // three float parentheses ahead of the loop 375/373/376 (the u product's order moves, the head does not). Body unchanged.
+// M3 lane GB r52 (28 untried fast trials across 2 batches with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490,
+// 0x17ed70, 0x14a300 and 0x11cf50, all 8 matched peers MATCH; control 387 at 1799/1799 B, +0x4a, al=131, mk=70; body
+// unchanged): 0x239b80's `vector2f *normal = &clip.n;` idiom (inside or outside `do`, i-first or j-first `clip.d`)
+// 388 (1799/1799 B, al 131 -> 118, mk 70 -> 62: aligns all 58 insns from current projection through `normalize2d_fast`
+// and `0x23a6f0`; + call-first 382 at al=114, mk=58; + `bool valid = false;` 406 at 1815 B al=105 mk=51, + call-first
+// 400 al=101 mk=47); `decal_plane2d_from_points2d` using `normal = &plane->n` 406 (1815 B, al=95, mk=51; + call-first
+// 400 al=91 mk=47; + `(iteration & 1) ? g_55ec10[1] : g_55ec10[0]` 427 at 1827 B); `short`/`long buffer_index`, `edge`
+// by ref, pre-scaled radius / `limits` ptr params to `decal_add_adjacent_17dd80`, `current`/`clip` outside `do`, and
+// `buffers` array ptr all 387 (same code; `short buffer_index` + call-first 381); `iteration <= 0` 387 (al=132);
+// `dword iteration` 386 (+0x12, al=136); `byte iteration` 395; passing `end`/`face` to adjacent helper 402 (1812 B);
+// ternary `count`/`other_count` 418; `texture.y` before `texture.x` 387 (al=140); direct `position.{x,y,z}` without
+// ptr 425 (1829 B); `short other_side` 408 (1814 B); `byte`/`short reverse` 411/441 (fr=0x58). Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
