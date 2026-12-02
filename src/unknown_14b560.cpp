@@ -2453,6 +2453,14 @@ static __forceinline long player_round_ticks(real value)
 // frame). The melee aggregate initialized with its type scored 800, with all fields 802. The grenade
 // aggregate with its type scored 800 and both aggregates 797 (2838 bytes). Typed melee with the argument-free
 // throw helper scored 725 (0x4c frame, 2698 bytes). The separate request homes still leave 8 bytes missing.
+// M3 lane 12 r209 (H2M_FAST with 0x151b80 (5) and 0x151aa0 (43), unchanged each run; control 703, difflib-aligned
+// 449, register-masked 186). Forms read from retail's later blocks: the last `else` reset as `idle = 0; rest = 0;`
+// (retail stores +0x17c first) 703; the armed-weapon bool started false and set from 0x101340's result under `weapon
+// != NONE` (retail's `mov byte [esp+0x12], 0`, then the result byte stored) 703; that with `moving` started false and
+// set under the three tests 703; the two slot tests on `*(signed char *)(current + 0x212) != NONE` (retail compares
+// each byte with an immediate, ours shares 0xff in DL) 701 (2743 B); the tick scale converted at each of its two uses
+// with the bool, moving and reset forms 702 (2741 B); all five 700 (2742 B, masked 178); slot tests with the bool 701.
+// Still BLOCKED-BY 0x151b80 (a file another lane holds this round), 0xccd20 and 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

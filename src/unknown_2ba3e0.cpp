@@ -1243,6 +1243,22 @@ real g_55e618;
 // tangent before/normal after placement, both after, both before, tangent after/normal before gave 190/188/211/238.
 // The i/k/j dot gave 191/188/210/237. Both after match the length but shrink the frame to 0x118. Both before match
 // the 0x124 frame and the sweep/collision homes (+0x44/+0xb0) but leave the body twelve bytes long.
+// M3 lane 12 r209 (H2M_FAST with 0x2ba3e0 and 0x2b8da0, both MATCH each run; control 102). Round 75's lead rebuilt with
+// new spellings, all match-only: the velocity pointer, normal locals, the position through real_point3d_set and the
+// dot written at each product 81 (1535 B, aligned 21); the collision word stored ahead of the start stores 78; the dot's
+// first term read as `particle->velocity.i` 58 (1537 B, retail's length, first +0x36a); the normal read from the
+// record's fields at each use (no locals, no pointer) 61 (aligned 16: the i term is then first, as retail), through
+// the normal pointer 73 (1538 B); on the field form the dot's terms written i, j, k 61 (aligned 10; j, i, k and the
+// other orders 61 at aligned 10 or 16), normal locals declared in the five other orders 57-58, 1-4 dead locals at the
+// block top 58 and 1-16 at the function top 58 (61 at 6): the dot order is not a symbol-count state here. With the
+// record typed (flags word at +2, reals at +8 and +0x34, no flags pointer; alone 99, with the early word 97) the field
+// form gives 44 with the setter, with named position sums and plain stores, and with named sums through the setter
+// (aligned 7-8, every home as retail): round 75's state. Every product operand order (eight) 44 (same code); the value
+// argument as a block-top local of the value type 208 (1545 B, it takes a stack home), as an explicit temporary 44 (same code).
+// Left at 44, all scheduling: retail loads v.i before n.k and n.i, loads the value argument at the block top, computes
+// the x sum first and stores the position after the argument set-up, which needs the stores through the particle not
+// to alias the record. The record reaches 0x244980's callback object (`callback.field_1c = result`) and 0x169510's
+// self call through 0x1697c0 (all three matched), so ours keeps the load behind the stores: BLOCKED-BY that capture.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
