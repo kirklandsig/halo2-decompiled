@@ -1761,6 +1761,15 @@ static __forceinline long real_to_long(real value);
 // preset false and set by the entry test, then `if (result)` around the body 529 (1914 B, frame 0x54); the result
 // preset false with no else arm 495 (frame 0x54: the result keeps its byte and reload, but false is loaded into al
 // ahead of the tests and the exit is shared), declared first 495. Body unchanged.
+// M3 lane 13 r182 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382, 21 calls as retail).
+// Re-measured on today's tree: the entry rejection as an early `return false;` with the body un-nested 508 keeps 0x25d740
+// out of line (21 calls, the same call set as this body), but the result then folds to a constant (frame 0x54, no byte
+// home) and the cloned false return is still laid out last, so the exit's place does not follow the return's place in
+// the source. Retail keeps the result in its byte home (stored 1 at the body's top, read at the end) with a separate
+// `xor al, al` return after the first goto arm's jump. Forms: the rejection held in a named bool and returned early 526
+// (1911 B); the prop block's goto replaced by a flag guarding the field_2c tail 468; the result initialised true at its
+// declaration with the else arm kept 397 (first +0xd); the actor declared ahead of the entry test and assigned in the body
+// 382 (same code); the result preset false and returned early 508. Still the false exit's place.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

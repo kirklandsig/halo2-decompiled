@@ -881,6 +881,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // case 0) 97 [13]; unsigned mask `(dword)& 0xffff` 136 [213]; datum union 95 [13]; enum type 89 [0]; switch(kind)
 // long/byte 97 [0] / 94 [0]; default:break long 128 [213]; forceinline rb+type helpers 141 [213]; rigid-body bit3 view
 // 89 [0]; kind-7 default return 89 [0]; header element pointer + long type 24 [0] (lea+movzx replaces missing mov esi,ecx).
+// M3 lane 7 r255 (fast screen with the caller 0x1d5bf0 in brackets and the file's three matched functions; control 96 [0]).
+// Lane 1 r102's keepable one-read form (object index, header array, rigid body, byte type, each used twice; case 0
+// through `headers[(word)object_index].object`) rebuilt 36 at 256 B [13]. A forced-ranking search on it (94 single
+// pick and priority decisions) gives no match: its best (the type kept out of EAX, or the level or the kind moved to
+// EBP) leaves 41 of 78 distance, so the incoming component/index pair is not one decision away there either. Its
+// declaration orders: o,r,h,t 98 [13]; r,o,h,t 100 [13]; h,o,r,t 100 (260 B) [171]; o,h,t,r 107 (264 B) [9]; h,o,t,r
+// 112 (268 B) [168]; r,h,o,t 100 [13]. Round 60's one-read form (o,a,r,h,t; main's case 0) rebuilt 28 [0]: a
+// forced-ranking search over pairs of decisions on it (120 evaluated) gives no match either, best 33 of 78 distance
+// (the level in EBP with the rigid body ranked one step lower). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
