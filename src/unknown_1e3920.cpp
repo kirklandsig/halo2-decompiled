@@ -1493,6 +1493,17 @@ void function_1e3b60(long actor_index);
 // swarm or empty swarm scored 62/60 by dispatch order, selecting the individual actor pointer 57.
 // Initializing the reset region by value scored 134, from static defaults 80, from a local record 152.
 // Each form still pushes the actor for 0x262ba0.
+// M3 lane 8 r262 (fast screen with 0x262ba0 (404), 0x263210 and 0x265680; control 25). Retail 0x262ba0 keeps the actor
+// index in EBX for its whole body, spills `maximum` as a plain short (dword spill store, word reads) and keeps the three
+// flags in stack bytes; ours gives EBX to the update flag inside the loop. In 0x262ba0: `maximum` a plain short 25
+// (0x262ba0 432), with a short prior state as well 25 (432); the current-target test named once for its two uses 25
+// (437); `view` declared in each block that uses it 25 (404); the sampling tests nested 25 (404). Still BLOCKED-BY
+// 0x262ba0.
+// The observation call still pushes the actor handle where retail passes it in EAX. Deferred
+// terminal actor 25, deferred individual 25, deferred swarm 40, separate swarm and individual
+// recipients 25, pool-relative reset record 62, reuse the record when the base is stable 80, pool-
+// relative reset field 74, slot and incoming generation for common calls 154, slot and generation
+// for the observation and reset 131.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2327,6 +2338,13 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // 258 with 9 aligned diffs when 0x259a0 stays `/GL-`; 189 when only `g_4e0300->data` is volatile; 300 without volatile on
 // block-1 `unit`). Not kept: the 224/238/246 forms use match-only one-use locals and grow past 1216 B, and the 0-diff
 // diagnostic needs `volatile` plus a cross-file flag change (BLOCKED-BY 0x259a0 and `g_4e0300->data` CSE). Body unchanged.
+// M3 lane 7 r253 (fast screens with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251, 183 rows differing when aligned): the weapon loop as `for (short i = 0; i < 2; i++)` 251 (same code); the
+// rounds pair initialised `= {0, 0}` in place of the memset 253 (first +0xa); the raised probability taken by
+// `if (increased > probability) probability = increased;` 253; the delay test negated with the drawn delay first 251
+// (same code); both halving tests through the existing function_2ac270_get(4) (0x4f55e0 is element 4 of that flag
+// array, and the accessor's range test folds) 251, through `g_4f55dc[4]` 251 (same code each). Still BLOCKED-BY 0x259a0
+// (its file's no-LTCG flag). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

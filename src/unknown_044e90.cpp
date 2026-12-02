@@ -734,6 +734,13 @@ struct s_visibility_bound_record
 // a named local for both of its tests 430 (same code); the entry pointer as `g_4ba138 + entry_index` 430 (same code).
 // The colouring still parks the zero constant in EBX from the head (retail's head compares use `test` and its zero for
 // the list counts is EDI inside the setup only), so the entry is not EBX. Body unchanged.
+// M3 lane 2 r177 (H2M_FAST with 0x458d0 and 0x45a80, both MATCH; control 430): an unread third parameter, or one
+// between the two (diagnostic for the parameter numbering; the link drops it even here) 430 each; the four list counts
+// cleared fourth first by four statements 430 (same code); the count test as `>= 1` 453 (1760 B); the part bit as
+// `(flags >> 12) & 1` 430 (same code); the view ranges formed inside the count arm 451 (a repeat of lane 2 r158's
+// form); the views pointer read ahead of the entry 458 (repeat). The zero constant still holds EBX from the head
+// (`cmp eax, ebx` where retail tests with `test`), so the entry is not EBX. The plane array declared at function
+// scope with the workspace 430 (same code). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

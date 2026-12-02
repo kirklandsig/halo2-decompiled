@@ -1153,6 +1153,17 @@ real g_55e618;
 // basis_dot_xzy at each product 31/31, a named dot 193 (frame changes), dot3f or basis_dot_xzy into vector3f_scale
 // 193/144, a named dot from basis_dot_xzy 194; the record typed as a plain record type that names the normal 644 (frame and
 // registers change from the entry). Body unchanged.
+// M3 lane 3 r336 (h2m fast with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH each run; control 102; all match-only, body
+// unchanged). Round 75's form rebuilt 44; with the value type grown to four bytes (a second short) and passed as an
+// explicit temporary 61 (the load moves to the block top but in EAX), as a block-top local of the value type 61, built
+// from the short field by the converting constructor 205 (1545 B), passed as before 44; that temporary with the normal
+// locals declared k, i, j 65. Lane 13 r180's 26 lead (held as a patch) re-applied 26: only the dot's k product differs
+// (ours loads v.k and multiplies it by n.k, retail copies n.k and multiplies it by v.k from memory) and the byte that
+// costs. On it: the dot's three terms in all six orders with either operand first in the j and k products (24 forms)
+// 26 each (same code); the k term read through the particle 39, the i term so 44; the velocity pointer const 26.
+// Diagnostic (reverted): K dead initialised locals at the function top cycle with K mod 8 (44, 36, 29, 29, 26, 26, 26,
+// 26 for K = 1..8; 23 at 12, 22 at 15 with retail's length but the dot's terms regrouped), none 0; K = 1..8 at the hit
+// block's top the same cycle; K = 1..8 between the velocity and normal pointers 26 each (no effect).
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
