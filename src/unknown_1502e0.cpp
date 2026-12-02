@@ -1439,6 +1439,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // A lookup supplying the owning key and returning occupancy, weapon, slot or cell scored
 // 43/43/43/53. Returning the owner with a resolved unit, weapon or cell scored 66/43/38.
 // Returning the armed unit and supplying its key scored 51. The player-base add still differs.
+// An optional unit header from the held player or the second player lookup scored 49/51.
+// An optional header slot scored 46/49, its byte displacement 50/53. Rebuilding the action
+// key from the generation and the header address, slot, or displacement scored 119/63/88.
+// The folded player-base add still differs.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
