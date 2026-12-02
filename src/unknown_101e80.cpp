@@ -440,6 +440,15 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // pointer 87; the duration's three reads through `tag->links[link_index]` with the tag link for the rest 29 (only the
 // child lookups move). A forced-ranking search on the link-pointer form: the search's best is the object index times
 // 12 in ESI, 24 (still folded); over split and pick decisions on main nothing below 31. Body unchanged.
+// M3 lane 4 r294 (fast screen with the six file peers, all MATCH, and 0xfdfb0; control 31). Allocator reading: main's
+// colouring already gives every candidate retail's register (tag link ECX, index x 12 ESI, link offset EDX, object EDI,
+// tag EBP, link index EBX); what differs is which product is made in place: ours copies the extended index into the
+// tag link for the 0xec product and makes the 0x34 one in place, retail the reverse, so the 0x34 product is formed
+// first there. Forms with the object's link pointer at every use (declaration orders): object, link, tag, result, tag
+// link, blocked 87 (707 B: the link index back in BX and the 0xec product in place, but the chain then shares the tag
+// link's ECX, so the links pointer still folds, and the 76/76 tie gives index x 12 EDX and the link offset ESI);
+// result first 87; the same without the tag local 87; blocked ahead of result 89; object, tag, link, tag link, result,
+// blocked 209 (713 B); object, link, tag, tag link, blocked, result 210 (714 B). Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

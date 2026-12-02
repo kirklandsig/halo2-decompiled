@@ -1514,6 +1514,11 @@ void function_1e3b60(long actor_index);
 // Clearing the paired target descriptors before the following state scored 108, with the actor
 // carried across observation 108, with the refreshed reset receiver 124. Clearing the state first
 // scored 101/101/118. The observation call still pushes the handle that retail passes in EAX.
+// M3 lane 3 r340 (fast screen with 0x262ba0, control 404 there; 0x262ba0's file was another lane's this round, so nothing
+// there): the listing again differs only at the 0x262ba0 call (`push ebx` for retail's `mov eax, ebx`). Forms here: the
+// second lookup typed as the actor view 25 (same code); the two NONE stores after the clear in the other order 27; the
+// inactive actor as an early exit clearing the global 75; the callee declared with a `long const` parameter 25; the
+// clear sized as 0x24 longs 25. Still BLOCKED-BY 0x262ba0 (stacked actor).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2365,6 +2370,16 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // failures. Forms: both slot queries through the existing unit_get_current_weapon and unit_weapon_in_slot 297
 // (1227 B); the current one alone 279; block 1's slot reads through the existing unit_weapon_view_get fields 251
 // (same code); both 297; the tick count stored through a fresh unit lookup 306 (1218 B). Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251, register-masked aligned 69). Reading: retail loads the pool global into EDI before the first lookup and
+// re-reads its data field at every lookup, so in retail the calls between the lookups may write memory but not the
+// global; ours keeps the data field in EBX across 0xcbd50 and re-reads the global instead. Diagnostic (reverted at
+// once): 0x1e53e0 storing its result back through a pointer to its own local (it still matches) 265 (1247 B, masked
+// 69 -> 48); on it the weapon loop as `for (long i = 0; i < 2; i++)` 288 (1225 B, masked 53), the rounds' lower
+// bound named once 265 (same code), block 2's two weapon queries in the 0xcbd50 sibling idiom 300 (1240 B, masked 58).
+// Form: the grenade query's unit argument through a fresh lookup 251 (same code). Re-measured listed forms: block 1's
+// slot queries through `unit` 361, the `for (long i ...)` loop alone 278. Still BLOCKED-BY 0x259a0 (its file's no-LTCG
+// flag) and by the summaries of 0x1e53e0 and contributor 0xcbd50. Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

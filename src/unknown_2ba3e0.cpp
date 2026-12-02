@@ -1172,6 +1172,14 @@ real g_55e618;
 // cells (1536 B) exchange the i and k products instead. On the lead, the perpendicular rows in the orders i-k-j, j-i-k,
 // j-k-i, k-i-j, k-j-i 48/36/53/52/52. On main's body, the typed particle record with the collision record declared in the
 // countdown block 243 (1570 B). Body unchanged.
+// M3 lane 7 r259 (fast screen with the file's ten other functions; control 102). Lane 13 r180's 26 lead re-applied 26
+// (1538 B, aligned 4). Rank reading on it: v.i 0x1a008 over n.i 0x12ac0 and n.j 0x12aa0 over v.j 0x10008 as retail,
+// but v.k 0x14008 over n.k 0x12a60 where retail needs the normal on top; the v.j and v.k loads take levels two apart,
+// so no symbol phase puts both under the normal's values near 0x2a60, and a forced-ranking search (24 decisions) found
+// nothing below 26. On the lead: the system parameter through a typed pointer local at its three calls 44; the dot's
+// first two products in a paren pair 138 (1543 B); perpendicular and tangent rows interleaved in retail's computation
+// order 68; the placement call taking the field's address instead of the pointer local 26 (same code). On main's
+// body the typed system pointer local 102 (same code). Body unchanged.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
