@@ -520,6 +520,12 @@ bool g_47f05b;
 // M3 lane 4 r288 (fast screen with 0x146b80 and 0x22c3e0, both MATCH; control 34): `void *const block`, `byte *block`,
 // `::new` for the fixed allocator or for both placements, and the shared abstract constructor's loop index `dword`
 // (header), 34 each (same code). Body unchanged.
+// M3 lane 2 r179 (fast screen with 0x146b80, 0x22c3e0 and 0x146e30; 0x146b80 and 0x22c3e0 MATCH throughout; control 34). A
+// forced-ranking search over 24 register decisions finds nothing below 34 and the function has no alias decision, so the
+// dropped base vtable store is not an allocation effect. Forms: the fixed result upcast by static_cast 34; the pool placed
+// at an integer sum `(void *)((dword)g_479888 + 0x15040)` 34; `block` held as a dword with integer sums for the placement
+// and the buffer 34; both results built into locals and published after the pool 35 (132 B); `block` reassigned to the
+// pool's address 34. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
