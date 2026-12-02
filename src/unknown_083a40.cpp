@@ -1198,6 +1198,10 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // both passes through one output cursor 346. Pre-reservation removal key 204, reserve the exact
 // transition span 333, keep the removal and arrival adjacent after the swap 338.
 // The post-swap resident needs a reload and a new stride multiply. The original swap setup and key sum still differ.
+// Excluding the incoming slot from the conflict mask scored 305. Shifting occupied candidates to
+// exhaustion scored 200. Maintaining a live mask after departures for conflicts or both tests scored
+// 361/362, collecting survivors in the departure pass 381/399. Walking through the highest live
+// slot with the maintained or collected mask scored 362/429. The swap and occupied-key setup still differ.
 // M3 lane 4 r284 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Retail's preheader keeps
 // the player cursor (watcher + 0xb0) and its negation as two invariant cells; its occupied key adds the two invariants
 // (collection + negated start) first and the cursor last, ours adds the negated start to the cursor first. Forms: the

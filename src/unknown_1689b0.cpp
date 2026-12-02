@@ -1584,6 +1584,12 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // A world bitfield read at both tests or retained as a dword 214/214. Named source fields 250, with the
 // object-type field normalized 250, with a retained dword or Boolean world bit 250/255. A raw byte bit
 // retains BL at 4. Word and signed-short bits score 235/235. Retail uses EBX across the hit query.
+// Finishing world-only misses before either collector scored 262, or 239 with hits handled first.
+// Finishing all world-only queries before leaf admission scored 213. Closing only the successful
+// surface arm scored 221 at the common exit, 231 with a direct count result. Separate miss and
+// surface-only completion scored 274. Leaf categories retained across the query scored 264/296.
+// Intersecting surface availability with the requested bit and finishing world-only queries on a
+// miss or after collection scored 277/202. The latter puts the bit in EBX but tests BL against AL.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2598,6 +2604,13 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // frame 0xb964, first +0x2e; masked aligned 39 against 238), held as a patch; a second lead with the distance as one
 // expression and both crosses through cross3f_staged 294 (masked 40). Left on the 184 lead: the first point's home
 // (+0x3c against +0x70), the side cross's operand sides and the inside byte's store placement. Body unchanged.
+// M3 lane 1 r191 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551, masked aligned-equal 487 of 629;
+// the reduced image builds 0x16a440 differently, as before). The prism loop as a `while` with the index stepped at
+// the body's end 551 (same code); the radius square declared at the prism loop's top 548 (2877 B, masked 491: the
+// head is then retail's up to the index home, 0x98 against 0xa4, and radius in XMM4 against XMM5; a declaration
+// move, under the bar); on it: the tallies declared face count, edge count, face radius, edge radius 548 (same
+// code), the index declared ahead of the query call 548 (same code), the plane distance as one expression 548
+// (2878 B, masked 504). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

@@ -2353,6 +2353,12 @@ struct s_item_flags_view_10b850
 // vector through the existing pointer cross product (no returned temporary) 924 (4029 B); the ray in a block of its own
 // around the collision call 814 (4096 B); both 943 (4011 B); the first flag test held in a named bool 813; one bool
 // reused for the first two flag tests 813 (same code). Body unchanged.
+// M3 lane 4 r287 (fast screen with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813). The second
+// collision-type switch as `case 4:` with an unreachable `default: __assume(0)` alone 813 (same code); with the four flag
+// tests through a local copy of the bool-result flag helper (diagnostic: a twin of another file's helper) the entry's
+// dead byte stores return, 877 (4070 B, frame 0x144). Forms on main's body: the tick length read from its global at
+// each use (no local) 888 (4127 B); the predicted position through the existing add-scaled helper 861; the settle test
+// with `slow` first 853; `slow` as `dot > -1.5f` 854. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

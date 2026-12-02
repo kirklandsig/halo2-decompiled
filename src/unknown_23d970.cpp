@@ -1119,6 +1119,11 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // into function_30bf0 45; command-taking inline wrapper (0xe3910 style) with cross3f_staged/function_1f087b/cross-only
 // 221/49/221; fog_direction_from_angles + k-acc k,j,i 54 (1264 B); diagnostic `/Ob1` 45 (function_1f087b) / 217 (staged).
 // Body unchanged.
+// M3 lane 1 r191 (fast screen with 0x1f0870 and 0x130f60; control 45): `right` initialised to zero at its declaration
+// (diagnostic) 219 (1261 B: the first product's loads and colours move, none retail's); the second product read through
+// a second view of the output (`((s_follow_output_23de50 *)output)->forward`): with cross3f_staged 55 (round 111's
+// form re-measured on this base), with function_1f087b 216 (1265 B), with cross3f 211 (1261 B); the first product
+// through that view with function_1f087b second 216 (1265 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

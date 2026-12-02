@@ -1027,6 +1027,11 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // pointer held in a local tested `!= NULL` 47; no index local, the dead copy and the update both fed the iterator's field
 // 47; the update call in a block of its own 47; the index bound by `long const &` to the iterator's field 47; the erase
 // helper taking the index by `long const &` 47. The product is still shared. Body unchanged.
+// M3 lane 4 r287 (fast screen with 0x274f30 and 0x2a55a0; control 47): `__assume(actor_index != NONE)` ahead of the
+// update with the dead copy 47 (same code), without the copy 59 (176 B); the update's two arms split into a value
+// if/else followed by a second `if (flag)` for the erase 60 (170 B; 0x274f30 115, 0x2a55a0 10); the erase called ahead
+// of the value reset 44 (0x274f30 112); the erase's lookup written as an array index into the pool 47 (same code). The
+// product is still shared. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {

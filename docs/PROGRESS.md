@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-02: 11068 functions match
+
+```
+matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1687: closer scores and notes, no new match.
+
+## 2026-12-02: 11068 functions match
+
+```
+matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1680: `0x31c940` match.
+
+## 2026-12-02: 11068 functions match
+
+```
+matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1686: closer scores and notes, no new match.
+
+## 2026-12-02: 11068 functions match
+
+```
+matched 11068 of 11326 game functions (2378782 of 2786206 bytes, 85.38%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 424 (#1685): `0x2ba100` match.
+
 ## 2026-12-02: 11067 functions match
 
 ```
