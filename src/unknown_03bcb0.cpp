@@ -1323,6 +1323,13 @@ s_3c9a0_matrix g_4c1b68;
 // + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
 // the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
 // [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
+// M3 lane 4 r284 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60,
+// aligned 187, register-masked 139). The forward and left columns scaled into two local vectors through the existing
+// vector3f_scale 270 (1335 B, frame 0x68, aligned 181, masked 145; not kept: the positional gain comes with a frame
+// further from retail's 0x4c and more masked rows), the left one scaled first 274 (aligned 184, masked 148), the left
+// column's scale folded into its call 271 (aligned 181, masked 145); the forward column alone through it 263 (1338 B,
+// frame 0x6c, aligned 170, masked 135; one of two parallel columns, match-only); the distance floor through the
+// file's FLOOR macro 285 (same code). All restored.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -2325,6 +2332,12 @@ void function_4d720(short, long);
 // (texture before bitmap). The twin, the unread parameter and the redundant store are steering forms under the project
 // rules, so the body stays at 370. Reading: retail's unread byte is a flag whose only consumer is an argument 0x4d720
 // no longer takes.
+// M3 lane 4 r284 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Only forms kept without a match,
+// combined: the existing visible_entry_geometry(index) alone 434 (1399 B); the definition read ahead of the packed
+// decode with it 433; that with the short part index 404 (1399 B); the definition first with the short part index
+// 413; those two with the 0x100000 test as a shifted bool and the shader read inside the 0x1caa0 call 415, and with
+// the geometry helper as well 405 (1399 B). Retail stores its unread byte (0, then 1 after 0x15c90) at the entry
+// pointer's formation, ahead of the 0x4000 early return. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
