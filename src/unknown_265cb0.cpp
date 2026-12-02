@@ -1305,6 +1305,17 @@ real function_30bf0(vector3f *vector);
 // and a selected occupant before the player test scored 150/166/166/180. Seeding two separate
 // seat maxima from the actor outputs with those admissions scored 221/228/228/243, growing the
 // frame to 0x358. All eight still store the initial result at ESP+0xc against retail's +8.
+// M3 lane 14 r177 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84, register- and
+// offset-masked 14, 12 of them in the seat-loop crosses): the not-facing secondary as `primary * 0.7f` 84 (same code);
+// the vehicle index read ahead of the facing query 146; the facing flag computed ahead of the posture scale 218, at the
+// join ahead of the squared distance 229; the facing if/else with the plain arm first 193 (1308 B). Dead-local scans
+// (diagnostic): the crosses follow the count of symbols declared ahead of the occupant's forward pointer, with the same
+// period-8 phase from the function top, the facing block's top, the seat-loop body or just ahead of the forward pointer
+// (cross region 12, 12, 14, 21, 21, 10, 10, 10 for K = 0..7); locals added between the forward pointer and `side, up`,
+// ahead of the second cross, or `side, up` declared first or swapped change nothing. Frame packer reading, as lane 16
+// r206: the maxima need 5 references (4 here), the squared distance 3 (2 here; the clip amount then joins it instead of
+// the seat count), the range 4 (5 here: a reload on the clipped path and one on the clip-failure paths ahead of the
+// join, while the no-endpoint path keeps the first load in XMM2). Body unchanged.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
