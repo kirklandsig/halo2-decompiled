@@ -534,6 +534,13 @@ static __forceinline long real_to_long(real value);
 // through vector_products.h's cross3f against an automatic `{0, 0, 1}` up vector 378, against a function-static const one 378;
 // through cross3f_staged (its rows have this body's operand order) automatic 378, static 378 (the include alone 373: the helpers'
 // temporaries move the products' operand order); the prop test as two nested ifs 373 (same code). Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Retail
+// loads the random-state pointer into ECX at the join after the 0x2104b0 call and again after 0x1fe410, so it treats
+// 0x2104b0 as writing that global; retail never takes the global's address (every reference in the image is a memory
+// operand), and 0x2104b0's two callees are leaves, so the reload is that call's link-time summary, not aliasing. Forms:
+// a copy of the third input at entry used at every read 415 (1852 B, the pointer keeps ESI, frame 0x4c); +0x1c named for
+// its two uses 437 (1866 B); the copy with the masked `> 0` sign test 410 (1855 B); the copy with +0x1c named 437; the
+// sign step's state pointer declared at the top and assigned at the sign step 373 (same code). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

@@ -1165,6 +1165,23 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // temp converted with `!= 0` re-measured 665 (3499 B, first +0x60); the mode-2 k scale as one conditional expression
 // 462 (same code, counts unchanged); both together 665; the steering sum `local_6 += local_7` through the existing
 // vector3f_add 664 (3499 B, +0x60), with the byte flip 664. Body unchanged.
+// M3 lane GB r49 (33 valid fast trials across 4 batches with GB15's 12-VA companion list, 8/8 matched peers MATCH
+// throughout; control 462 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged): combining the clean retail
+// blocks (both `MIN(1.0f, ratio)`, `local_26 = (local_26 * local_26) / local_25 * 0.5f;` with `local_24 *= local_26`,
+// early `local_27 = local_2->field_50`, mode-2 `local_6.i = 1.0f; local_6.j = 0.0f;` ahead of `if`, `byte same` +
+// `!= 0` flip, axis-first `frame_velocity` dots, `dot3f(&local_7, &local_9)`) with existing `point2f_set` taking the
+// y row as a full ternary and x as a signed-radius ternary (`local_22 ? local_8.y + local_17.i * local_23 : local_8.y +
+// local_17.i * (0.0f - local_23)`) drops 0x29bab0 from 462 to 273 (3507/3499 B, +0x123, exact 844/844 insns, fr=0x88,
+// `local_8` at retail's +0x80 and `local_2` at +0x20, al=299, mk=61; dot before or after square both 273; + `basis_dot_xzy`
+// 551, + `vector2d_from_points2d` 541; NOT kept: asymmetric x/y side-select ternary is match-only and still spills y to
+// `[esp+0x10]` via x87 `fsub`). Clean symmetric ablations on that bundle: main side select 674 (without `byte same` 673,
+// `mk=59`), symmetric `point2f_set` 670 (`mk=61`), `point2f_set` with two signed-radius ternaries 732 (on main 720, `0.0f -`
+// or commuted 720, + `vector2d_from_points2d` 701, + mk34/byte/xzy 715/695/693, direct `local_26` 712, both full ternaries
+// 718 at `fr=0x8c`, `y`-full/`x`-signed alone 682, brace-init `y`-full/`x`-signed 754 at `fr=0x8c`); on GB28's 456 base:
+// inline `(local_26 * local_26) / local_25` 456 (-6, under bar), `* 0.5f` 461 (+ `field_50` + `dot79` 461, `mk=93`),
+// moving `if (!(local_27 > 0.0f))` ahead of `local_26` 653 (with `perp` after `local_19` 664, `local_7 + local_6` 653,
+// 1-local `i/k/j` normalize 755, ternary flip 686, `MAX` + `field_50` 653, `y`-then-`s` 685 at `pos=+0x80`, drop `local_28`
+// 653).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

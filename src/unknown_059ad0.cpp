@@ -4829,6 +4829,15 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `result = false;` on the refused path 135 (the store stays and the byte homes rotate). Reading: retail's false edge
 // after the disconnect returns the byte it just tested without folding, so its two exits are different blocks in the
 // intermediate code (one shared with the state-8 return); none of these forms leaves such a pair.
+// M3 lane 2 r177 (H2M_FAST with 0x5e3f0, MATCH each run; control 295): one to four unread parameters more
+// (diagnostic for the parameter numbering) 295 each; both reason-2 exits as `goto done;` 289 (the state > 8 exit then
+// reads the result byte as retail, but the state <= 2 exit stays a block of its own with other registers where retail
+// jumps into the same block; a goto form, match-only); every `return result;` through `done` 313 (1280 B); one
+// `state <= 2 || state > 8` test for reason 2 with `return result;` 370 (1245 B), with `goto done;` 368 (1247 B); the
+// range test `state > 2 && state <= 8` with its else through `done` 368 (1247 B). Retail lays the acknowledgement block
+// out last; this build still places it after the reason-5 test. Body unchanged.
+// As a member of c_class_58d20 with the session as `this` (diagnostic, the header put back) 295 (same
+// code).
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

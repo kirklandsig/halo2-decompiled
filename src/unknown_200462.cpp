@@ -515,6 +515,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // 14, with the pulse first (`x += pulse * half width`) 14, the draw rectangle declared ahead of the sequence index read
 // 14, the half extents with the size conversion first 14 (the four the same code); the corners' y rows stored before
 // the x step and the x rows after it 37. Body unchanged.
+// Resolving the bitmap dimensions record after selection for drawing, measuring, or both scored
+// 156/209/194. Selecting the record in each sequence arm scored 146 for drawing with an index,
+// 234 for measuring, or 259 for both. Recovering the submission ordinal from the bitmap array
+// scored 180, with arm-selected or ordinal-selected measurement 258/232. The bounds copy and
+// the horizontal advance and half-height registers still differ.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
