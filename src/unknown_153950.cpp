@@ -668,6 +668,12 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // amplitude or both intervals 135/135. A vertical-axis transform for the heading 333, for both
 // turns 475. The angle-taking emission rotation scored 115. Planar
 // normalization of the incoming, facing, or both directions scored 339/309/379.
+// Two draws on a local seed scored 132 whether published together or after each draw,
+// or 199 when committed with the slot. An explicit equal-priority test scored 272.
+// Rejecting a lower-priority shorter request first scored 2 with the same reversed
+// projection product, separate tied-priority exits 272. Signed unit-error bands
+// scored 418, measuring absolute error at each normalization 64. Rejecting an
+// invalid incoming projection before view setup scored 265, or 414 with signed bands.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

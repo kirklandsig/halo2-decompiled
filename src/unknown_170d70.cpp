@@ -1445,6 +1445,10 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // portal_index 112 (424 B); unsigned long key + camera after volume 105; positive volume_index < 512 + camera between
 // count store and volume 13 (mk 7, plane lookup and mov edi,edi pad match verbatim, key=ECX/cameras=EDX still swapped).
 // Body unchanged.
+// M3 lane 14 r176 (fast screens with 0x1730a0 and 0x163db0, both MATCH each run; control 105): the entry pointer declared
+// ahead of the loop 105 and the volume index declared there 105 (same code each); the cluster's head and count read
+// through the collection at each use instead of the cluster pointer 161 (400 B); the portal table read into a named
+// pointer ahead of the portal test 105 and the portal field read at each use 105 (same code each). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

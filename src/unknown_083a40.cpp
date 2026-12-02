@@ -1193,6 +1193,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // 330, displaced key with the conflict scan's mask 323.
 // Native network player with its complete identity 28, copying its account and flags separately 153,
 // also reading the SDK machine address 28, native network row with the saved swap record 252.
+// Destination index from the completed swap 210, post-swap resident pointer 147. A joining player's
+// output cursor with per-record or final count publication 289/319. Incoming-pass count 237,
+// both passes through one output cursor 346. Pre-reservation removal key 204, reserve the exact
+// transition span 333, keep the removal and arrival adjacent after the swap 338.
+// The post-swap resident needs a reload and a new stride multiply. The original swap setup and key sum still differ.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

@@ -719,6 +719,17 @@ s_28580_view g_4b9a04[5];
 // speed * delta 155; the cross terms written in place 148 (846 bytes); the side terms named first (side * (0 - y),
 // x * side) 148, with keep = 1.0f - turn named 147 (855 bytes, retail's length), keep named first 147, the side terms
 // over the cross locals 147, the sums written side term first 147.
+// M3 GB r45 (37 fast trials + 3 diags, control 151 at 841/855 B, 0x2b400/0x2f970 MATCH; body unchanged): moving
+// changed_time = time between target_speed and duration matches all 46 insns of 0x287f4..0x28894 verbatim (160 alone
+// from the upstream 2-insn shift; after both 159; with t8 / dir.x-first turn 149 at 855 B); point2f perp with y = dir.x
+// first and keep = 1 - turn 145 (847 B, -6 under bar; with changed_time 153, without keep 155, with split speed lerp
+// 145; perp x-first 152); existing normalize2d_fast 151 (same code; init-zero length 151; diag removing noinline on
+// 0x2b400 still jump-threads at 151, removing inline too 166/161 and drops post-call 0/1 reload); direct definition->blend
+// speed lerp 162 (838 B), mul/add/keep/two-stmt/reuse-blend/split-s variants 151, expired-before-speed 153 (855 B);
+// dropping target ptr 196 or both dir/target 184 (recovers push/lea ebp after target.x via esi, loses [ebp+4]); target
+// after blend 205, blend add order 151, direct blend mul 184, staged bx/by 192; tail two-step out->i/j *= delta 143
+// (859 B, NOT kept: extra stores retail lacks), adjacent *= 151, delta-left/speed-left/vx-vy 151, point2f/vector3f
+// velocity 155, speed local 156; combined struct 167.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {

@@ -4342,6 +4342,11 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // statement 78 (the four the ND code); the first absolute index tested before the datum is formed (`if (first !=
 // NONE) index = datum`) 170, with the datum in a named local 170 (the datum is computed straight into the index,
 // which outranks the voice index); that guard on main 165. Body unchanged.
+// One shared stop call with branch-selected, readiness-selected and default acquisition reasons 94/160/124.
+// A nullable acquired voice 153. A replacement destination with the limited and full mode dispatch 153/153.
+// Walking absolute slots with handle or slot playback lookup 173/171. Finish unsuccessful outcomes first 147.
+// One eviction/playback reason 109. Callback using the installed voice owner, with either mode dispatch 169/169.
+// The branch-selected reason passes through EAX. The pool still reloads before the next-slot choice.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
