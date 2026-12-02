@@ -2723,6 +2723,19 @@ void function_2818e0(void)
 // (same code), as a two-element array 52 (the frame moves, the pair is still count first), `volatile` 366; the saved
 // frame fraction as a one-element array 2, `volatile` 21 (0x285750 21). A forced-ranking search (24 builds) again finds
 // only the two scheduler decisions of rounds 235 and 255.
+// M3 lane 13 r177 (whole-file one-object link-time harness scoring all 78 functions of the file in 2 s; it gives this
+// function's 2, 0x27dff0's 2 and the four matched walk users' 0; control 2). Diagnostics (restored): 1 to 24
+// referenced probe locals (a copy chain from the count) in function_288571 2 at every count here and in 0x27dff0, and
+// from 8 probes on matched 0x285750 falls to 17; the same chain inside function_288572, 1 to 16, 2 at every count
+// (0x285750 17 from 8, 0x289580 64 from 11): this pair does not follow the symbol count, the literal-bearing
+// 0x285750 does. Forms, alone: the apply index named once for both calls, node_destination_get single-exit, the
+// lookup result named, the saved frame index long, blend 2's scale named, the bit test as `!= 0`, the kind-2 clamp
+// as a ternary self-assignment, the counters as `+= 1`, the wrapper's index and cursor initialised, the group end
+// const, the flags read and the cursor step as two statements, the interpolation's rotation fraction named, the
+// in-place flag long, node_destination_get's count named: 2 each with every walk user unchanged; all 2048
+// combinations of eleven of them 2 each (0x27dff0 2, the four matched users 0 in every one); node_flags_test
+// returning its expression or naming its word 2 (one sampler outside the walk moves); interpolate_real's
+// difference named 2 (six samplers move); blend 2's rotation through a named pointer 318. All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

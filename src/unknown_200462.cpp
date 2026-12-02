@@ -481,6 +481,16 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // helper taking the advance, the half width and the half height as an expression argument (no half-height local) 12 on
 // the pointer, 14 on main; the same helper taking the half-height local 12; a corners-only helper called after the step
 // with the half height as an expression argument 18 (the after-the-step code); that helper taking the local 12.
+// M3 lane 13 r177 (fast screen, control 14; the sprite pointer form re-measured 12). Diagnostic: 1 to 16 referenced
+// probe locals (a copy chain from the parameter; the earlier scans used unreferenced locals) 14 at every count, 12 on
+// the pointer form (not a symbol-count tie). Forms (main / pointer form): the advance as a member beside the position
+// in one address-taken row record, assigned after the half height and used by both steps 55 / 53 (the pulse call
+// sinks), with the pulse bound by `real const &` 14 / 12 (same code: the stored advance is forwarded); the upper
+// edge named after the step with the lower edge formed in place in the half-height variable 32 / 30; a lower-edge
+// local copied from the half height after the step, the upper edge from it, then `+= y` 40 / 38; an upper-edge local
+// copied from the half height, the lower edge from it, then the upper edge in place 93 / 91 (846 B); the lower copy
+// with the upper edge from the half height 32 / 30; the lower copy with the half-height variable turned into the
+// upper edge 32 / 30; both edges named after the step 32 / 30. All restored.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
