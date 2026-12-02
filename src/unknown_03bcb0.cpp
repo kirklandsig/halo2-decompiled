@@ -921,6 +921,9 @@ struct s_41490_record
 // thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
 // only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
 // function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
+// M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
+// forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
+// early return for them, 72 each (same code, 0x40e10 still expanded).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1521,6 +1524,11 @@ long function_40de0(long index, bool first, bool second);
 // dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
 // stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
 // 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
+// M3 lane 4 r288 (fast screen with 0x40e30's callers and this function's four callers; control 189): 0x40e30's kind
+// parameter `word` (retail's movzx at both calls fits it too) 189, but 0x41640 24, 0x156b60 10 and 0x174420 12: retail
+// pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
+// main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
+// statements, 189 each (same code).
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,

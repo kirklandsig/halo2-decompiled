@@ -1941,6 +1941,11 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // (`unknown27c.unknown10`, `&unknown27c.point.point`) in place of the raw +0x28c and +0x27c offsets 569 (same code); the two side
 // endpoints through function_2994a1 with their z copied after 716 (3334 B), with the reverse distance negated in the call 716.
 // Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 12 r214 (fast screen with 0x29a190, 0x298c30 and 0x298d90, MATCH each run; control 569): the three side offsets
+// in both arms through planar_scale 708 (3334 B); lane 4 r286's side endpoints through function_2994a1 re-measured 716; both
+// 788 (3351 B); the first offset pair as one call taking `arg_1->field_0 ? arg_6 : -arg_6` 886 (3286 B); the NONE exit
+// returning the result flag 569 (same code). This function is 0x2108a0's only caller, so the held `inline` on that
+// definition touches no other body. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

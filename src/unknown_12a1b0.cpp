@@ -526,6 +526,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // to the sound's source for the audible test and both arguments 80 (same code); both index tests as `!= NONE` 83; a
 // `for` over the index with the inline step as its increment 88 (197 B). 0x11bed0 stays expanded in all five. Still
 // BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 12 r213 (fast with 0x11bed0, 0x16bc00, 0x219d90 and 0x125920, all MATCH; control 80): on round 88's datum walk
+// (161 re-measured) the source bound by reference for the test and both arguments 160; the sound bound by reference 161;
+// the slot index named for the sound and the latch's start 161; the walk as a `for` with the latch in its header 161
+// (281 B each, 0x11bed0 expanded); 0x125920's spelling of the walk (direct first scan, `sounds`/`sound_index`) 161.
+// Diagnostics, reverted at once: one implied test in the audible condition 162, two
+// a byte match, so the site still sits two frequency halvings colder in retail's link (a calibration, as for 0x25d740;
+// the remaining body is retail's). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

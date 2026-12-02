@@ -1890,6 +1890,14 @@ PRIVATE inline long projectile_object_root(long object_index)
 // and 17 through the existing bit_vector_set 294 (1191 B); the 0x100 clear as `flags.unknown8 = false` 280; the
 // 0x16c / 0x190 accesses through the declared members 280; the velocity add through vector3f_add_scaled 280; the
 // water byte through a cluster pointer 280 (the 280s the same code). BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 7 r253 (fast screens with 0xfaa60 in the image; control 280, 149 rows differing when the listings are
+// aligned): the water plane test through the existing plane_distance_to_point on the plane's four reals 280 (aligned
+// 148: the k and j products take retail's plane-first order, the i product turns centre-first); both speed products
+// written definition first 280 (same code); both together 280; the attachment count named for the loop bound 280; the
+// cluster index declared ahead of the under-water flag 280 (same code each). Past +0x5 every difference follows
+// retail's expansion of 0xfbfd0 after the 0xfbd40 call (index * 12 in EBP from entry, the pool global re-read into EDI
+// there, so the owner tail reads `[edi + 0x44]`; NONE as immediates); the owner tail matches instruction for
+// instruction 50 bytes on. BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -3579,6 +3587,16 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // NUMBEROF loop bounds 1146 (same count, both loops retail's unsigned `jb`); projectile_object_predicted as a bool
 // started false and set when the mode is 4, 1158 (retail's setne/sete at all three sites); all of these 1199 (closest
 // code, aligned rows 607 -> 574). Only two stretches align by position, so each closer form scores worse. Body unchanged.
+// M3 lane 7 r253 (fast screens with 0xf8eb0 and 0xf8200; control 1146, 750 rows differing when the listings are
+// aligned): the direction normalized through the header's normalize3d 1165 (4808 B, aligned 730): that block becomes
+// retail's (the length stored by `fst` straight into the speed's slot, the else arm's 0.0 into the same slot, the
+// reciprocal and the three scaled stores), left in it the direction's frame offset (+0x30 for retail's +0x38) and the
+// squared sum's order (k first, retail i first); normalize3d with scale_a and scale_b initialised between the direction
+// copy and the normalize 1187 (4792 B, aligned 708: the two scale stores are scheduled into the x87 sum as retail's
+// are); that with the speed declared and then assigned 1187 (same code); the falloff offset through the existing
+// vector3d_from_points3d 1146 (same code), with the 1187 form 1187. Most of the rest is frame layout (the sound and
+// effect arrays at +0x60 for retail's +0xe8, frame 0x21c for 0x218) and the definition kept in EDX and a stack copy
+// where retail keeps it in EDI. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

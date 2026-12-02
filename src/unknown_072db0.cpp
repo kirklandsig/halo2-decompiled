@@ -2563,6 +2563,13 @@ bool function_1900a5(long index);
 // `if (received != 6) failed = true;` 658 (2846 B); the identity pointer of the completion loop chosen once per player
 // ahead of the record loop 641 (2878 B); the property value as `value = 0; if (type) value = ...` 642; the received
 // test as one else-if chain 633; the request's state step as an if/else 633 (the same code each). Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633, aligned 488 of 772
+// retail rows, 569 with registers masked; the largest unaligned run is the request loop). Retail keeps `state == 1` in DL
+// ahead of the state-4 time test, which jumps straight into the body (DL is tested only when it fails), and re-reads the
+// state for the 2/5 step. Forms: the last write time in a two-use local ahead of the write test 637 (on this body), the
+// last read time likewise 636, both 640; `bool requested = player->state == 1;` set again by the state-4 time test and
+// tested with the getter (a flag set inside a test) 634, with the last read time 637; the flag named and tested first in
+// the original condition 633 (same code). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
