@@ -1607,6 +1607,14 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // instance or object leaf list through stamp release scored 262/258. Recognizing the unfiltered object
 // request from its combined bits scored 41, also 41 with a separately acquired first object. The world
 // bit took EDI.
+// Query admission by hit capacity, result buffer, or visibility row scored 214/222/244. Carrying the
+// common leaf list through admission and traversal scored 288, also 288 with its capacity. Selecting
+// both result and leaf buffers scored 309. The Boolean world bit with the leaf list or its capacity
+// scored 285/285. Capturing geometry before choosing the result buffer or visibility row scored
+// 228/242. Geometry across the count clear scored 42 (886 bytes, geometry in EBX, world bit in EDI).
+// Geometry and visibility inputs before or after the clear scored 244/243, visibility inputs alone
+// before the clear 245. World-first or leaf-first Boolean admission scored 234/244, with geometry
+// retained across the clear 250/245.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

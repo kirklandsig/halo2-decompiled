@@ -1402,6 +1402,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // used for the test and the property read 238; the component test as `component == component_index` 239; `other_index`
 // and `index` declared as two statements, other first, 237 (aligned 182, one point and a declaration order: not kept);
 // both indices set to NONE in each arm (an else for the entity test) 260 (1258 B). Body unchanged.
+// M3 lane 11 r197 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). A byte scan of
+// retail finds the register-held bounds of the 1..16 clamp (`mov ecx, 1; cmp ecx, edx; jg`, then 16) only here and in
+// three unwritten functions, so no matched body shows its source form. Forms: origin as three reals read z, y, x through a
+// position pointer 310; that with the hit published by aggregate assignment 350 (1243 B); the decode type named (`long
+// type = data >> 29; if (type != 1)`) 238 (same code: still the mask compare); the hit as three reals published through
+// real_point3d_set 322 (1262 B); both 360 (1260 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
