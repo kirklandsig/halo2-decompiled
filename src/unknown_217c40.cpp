@@ -362,6 +362,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // 328/530, the projected device span 563. With snap distances at use the two reciprocal forms
 // scored 583/583, signed-unit division 544, signed-quantum division 306. The quantum and span
 // divisions round at a different stage. The two original entry loads still differ.
+// The two entry constants still load in reverse order and the first offset is forwarded. Squared
+// angular windows 534, remaining margin for admission 360, attenuation from the remaining margin
+// 186, distance in falloff units 371, fraction of each snap window 457, strength at the window
+// boundary 449, branchwise device-quantum division 576, same division with per-use angular
+// distances 576, branchwise edge reciprocal on the quantum 576, same reciprocal with per-use
+// distances 576.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
