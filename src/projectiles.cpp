@@ -2988,6 +2988,15 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // +0xc2 field typed `short` 1017 (same code). The helper pair is held: one more function expanded in this file costs the
 // matched 0x1c4590 and 0x24cf66 in a full check, and the 0xfaa60 change that offsets that count has no gain of its own (see
 // its note). Body unchanged.
+// M3 lane 13 r179 (h2m fast; control 1013 at 4682 B): `inline` on 0xfaa30's definition 1107 (4792 B, all five sites
+// expand); 0xfaa60's collision count as `long` 1050 (4711 B: the call's `inc; movsx; push` becomes retail's, the later
+// rotation block reschedules); the speed curve's forward copy declared before the clamp (retail copies it inside the
+// clamp's first block) 1012; the clamp as `t = product; t = PIN(t, 0, 1)` (retail keeps the clamped value in the
+// product's register) 1028 (4694 B), with the forward copy first 1028; projectile_object_predicted as a bool started
+// false and set when the mode is 4 (retail's setne/test at both sites) 1014 (4696 B), with the forward copy first 1013;
+// all three 1047 (4708 B). The first 78 instructions align; the first 0xfaa30 site (expanded in retail) moves every
+// later block by three or more, so local fixes do not count. Retail also re-reads the target index after 0xbadc0, where
+// ours keeps it in EDI. Body unchanged; BLOCKED-BY 0xfaa30.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3506,6 +3515,18 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // 750 -> 744). Not kept: no gain of its own; the round used it only to offset 0xf8eb0's blend, which newly expands
 // vector3f_add_scaled here (one more function expanded in this file costs the whole-image ties 0x1c4590 and 0x24cf66),
 // and a form chosen for that count is not accepted. Body unchanged.
+// M3 lane 13 r179 (h2m fast; control 1146 at 4828 B): `inline` on 0xfaa30's definition 1159 (4852 B; all four sites
+// expand, retail calls at the 0.09 site; 0xf8eb0 1107). Retail's sound loop is 0x1895f0's body expanded (its store
+// order, the tag pushed between the NULL stores and the scale): calling 0x1895f0 there 1259 (4712 B, a call); with
+// `inline` on its definition 1120 (4832 B, its callers unchanged; its volatile tag read adds a store/reload retail
+// lacks), a lead. Collision count as `long` 1148 (0xf8eb0 1050); a pointer to the collision normal for the copy, the
+// impact dot and the angle call 1217, at every use 1215; the damage scale set in both arms 1202; `damage_scale *= ...`
+// then the clamp 1155; a named falloff fraction then the clamp of damage_scale * falloff 1167 (4808 B: retail's x87
+// store to a float slot and SSE multiply), with `*=` 1158, spelled falloff * damage_scale 1167; scale_a and scale_b
+// initialised before the direction copy 1166 (retail stores both inside the normalize block); falloff with those 1208;
+// NUMBEROF loop bounds 1146 (same count, both loops retail's unsigned `jb`); projectile_object_predicted as a bool
+// started false and set when the mode is 4, 1158 (retail's setne/sete at all three sites); all of these 1199 (closest
+// code, aligned rows 607 -> 574). Only two stretches align by position, so each closer form scores worse. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
