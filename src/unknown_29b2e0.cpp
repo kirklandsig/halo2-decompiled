@@ -1100,6 +1100,11 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // limits 236 (1706 B); the two turn limits as conditional expressions like the half-pi one 210 (1711 B); both 239
 // (1712 B); a rotation taking a separate result (a second rotation spelling, diagnostic) for both turns 222 (1695 B),
 // for the first only 130. Body unchanged.
+// M3 lane 4 r294 (reduced-image screen with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130,
+// register-masked aligned 80). Forms: the else arm's two angles cleared in one chained assignment 134; the second
+// normalization's failure test as `!normalize3d(&local_5)` 157 (1709 B, masked 74); the planar pair assigned member
+// by member 130 (same code); the planar pair declared after the depth clear 130 (same code: the J and depth stores
+// keep their order); one `limit` local for both turn limits 214 (1708 B). Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

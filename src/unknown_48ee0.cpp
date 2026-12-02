@@ -584,6 +584,12 @@ extern real g_4c9798[36];
 // limits set by one if over the 512 defaults 336 (1463 B, the entry changes at +0x3); the four stage clears as a loop
 // 180 (1491 B); the limits' product named once as a capacity for the test and both quotients 172 (same code). Body
 // unchanged.
+// M3 lane 1 r196 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172; 0x48e70's file is on this round's
+// avoid list, still BLOCKED-BY 0x48e70): `inline` on this file's own declaration of 0x48e70 (diagnostic) 172 (same code:
+// the caller still keeps size and aspect in XMM0/XMM1 across both calls, where retail keeps them in memory); the mode as
+// one nested conditional expression 172 (same code); the mode started at 2 with the other two cases nested under the
+// negated flag test 289; the inverse as an if/else 172 (same code); the reduced-size test held in a bool for both limits
+// 335 (1487 B); the size clamp as two separate ifs 256. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

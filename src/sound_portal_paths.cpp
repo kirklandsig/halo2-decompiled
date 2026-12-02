@@ -380,6 +380,16 @@ __forceinline long portal_path_gain(real distance, real range)
 // form is not retail's; a scratch link where the callee builds its offset through out-of-line helpers from another file
 // (inlined at link time) still leaves its caller hoisting the table load, so the summary does not come from those.
 // Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 14 r187 (fast screens with 0x18dc90, 0x14b240, 0x249d60 and 0x18ae50; control 287, twin 280): the gain helper's two
+// decibel constants built from their bits as `s_decibels(0xc2800000ul)` / `s_decibels(0ul)` (its header included, the
+// helper reading `.value`) 307 (1359 B, frame 0x424), twin 308; the helper taking the range by const reference and
+// clamping into a local 291 (1371 B), twin 284; the clamp at the call sites reading the field twice 291 / 284; here the
+// clamp through an element pointer local (the twin at its call site) 290 (1367 B) / 284; one function-scope counter for
+// the three loops 291; the seed and found bits through the existing bit_vector_set 287 (same code); the portal index
+// as a `short` 359 (1368 B). Reading: retail's gain block loads the range through the folded element address and only
+// then forms the element's address (`add eax, edi`, never used); ours forms the field's address when the field goes by
+// reference or is read twice, and the element's address ahead of the load with a pointer local. Still BLOCKED-BY
+// 0x14b240's write summary. Body unchanged.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

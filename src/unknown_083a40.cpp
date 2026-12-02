@@ -1242,6 +1242,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // unaligned address 32; the first pass written with the second pass's `continue` guards 32; the machine fill through a
 // file-local forceinline helper 32 (collection 0x10160, temporaries unchanged: inlined symbols do not move them). All
 // restored.
+// Treating an absent relocation as the current slot scored 28, treating the current slot as no
+// alternate 322. Carrying the optional removal index before or after the swap scored 272/329,
+// with the normalized resident or alternate 272/272. Following the displaced resident's index
+// through the swap scored 280, with a normalized source 310. Carrying its occupied bit across
+// the swap scored 197, also 197 with the normalized resident. The occupied-key sum still differs.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

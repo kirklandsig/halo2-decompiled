@@ -458,6 +458,15 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `dword iteration` 386 (+0x12, al=136); `byte iteration` 395; passing `end`/`face` to adjacent helper 402 (1812 B);
 // ternary `count`/`other_count` 418; `texture.y` before `texture.x` 387 (al=140); direct `position.{x,y,z}` without
 // ptr 425 (1829 B); `short other_side` 408 (1814 B); `byte`/`short reverse` 411/441 (fr=0x58). Body unchanged.
+// M3 lane 1 r196 (fast with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70, all MATCH; control 387). Lead (a
+// statement moved, kept only with a match): `++iteration` right after the first-vertex block 387 (first difference +0x4a
+// -> +0x91: the frame cells then run count, face, iteration, the mode temp, other_count as retail's), right after the
+// current vertex's projection or after the clip normal 386, the first of these with the 0x17d900 call first 381. On the
+// projection form: the buffer selection after the first-vertex block 370 (1792 B, positional only), `points =
+// polygon_points;` first at the latch 386. Allocator reading on it: the counter's loop-head piece ranks 110 (its two head
+// uses) and still takes EDX in a late pass, where retail reads its cell at the head; a forced-ranking search over 30
+// decisions on the call-first form gets no lower than 374. Also: `bool clipped` at the top of the loop body or beside
+// point_mask before the loop, the angle test as `angle <= ...`, 387 each (same code). Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1149,6 +1158,15 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // pointer, the bitmap group read back through the preparation's field and the up-row bounds 873 (3577 B, frame 0x64
 // against retail's 0x60, the closest frame so far; preparation still not in EBP from entry). Body unchanged; still
 // BLOCKED-BY 0x142570 (retail expands it, 0x142640 and 0x1427f0 here; their file is /Ob1 and another lane's this round).
+// M3 lane 13 r186 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; without 0x22bbca listed the reduced image builds 0x17d9a0 and 0x17ee20 differently and
+// this function at 841; control 837). Still BLOCKED-BY 0x142570 (its file is another lane's this round). With registers
+// and frame offsets masked, 384 aligned differences remain, the largest the oldest-slot loop's second fill and the
+// basis block's expanded transforms. Tried: the nearby radius (maximum radius times the nearby scale) named once for
+// the distance test and the fill 869 (3577 B; retail multiplies again at the fill); the first recent loop's entry test
+// as an early `continue` 850; the projection radius named for its five uses 871 (3560 B); the sequence count named for
+// its three uses 863 (3584 B); the chain state's reuse flag read once into a local for its three tests 851 (3616 B).
+// Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
