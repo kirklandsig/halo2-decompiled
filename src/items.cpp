@@ -2350,6 +2350,13 @@ struct s_item_flags_view_10b850
 // dead byte stores return, 877 (4070 B, frame 0x144). Forms on main's body: the tick length read from its global at
 // each use (no local) 888 (4127 B); the predicted position through the existing add-scaled helper 861; the settle test
 // with `slow` first 853; `slow` as `dot > -1.5f` 854. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813). Frame
+// reading: retail keeps the side vector in XMM1-XMM3 (no home), shares the ray's home with the flow vector's and
+// tests the side dot through a compare-and-negate absolute value; ours gives the side, the cross product's returned
+// copy and the ray their own 12-byte homes. Forms: `settled` declared right after the tick length 812; the collision
+// record and its NONE store ahead of the carrier call 812; both 813; the side through cross3f, its dot through dot3f
+// and the absolute value as a compare-and-negate 902 (4053 B, frame 0x13c); that with the ray in a block of its own
+// around the collision call 903 (4052 B, frame 0x130). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
