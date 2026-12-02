@@ -868,6 +868,18 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // 681 (4272 B); `response_fraction` declared inside the second limit block 736 (same code). Before it, on main: the
 // coefficients alone 763 (4233 B); the coefficients with the angular output 729; the loop head alone 692 (4272 B), with
 // the coefficients and the angular output 659 (4242 B).
+// M3 lane 1 r193 (fast screens with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 736). Both
+// angular coefficients read at each use 729 (4233 B, frame 0x1d4); with the object type in a `long` local tested by both
+// mask tests (`(1 << type) & 1`, `& 0x1000`, no mask local) 724 (4234 B, entry exact up to the loop head), not kept: the
+// mask is then computed at each test in place of a two-use local (match-only; lead). The type local with a mask local
+// 729 (it folds); the type local alone 734; on 724 the type through the object header element, `rate * field_28` and
+// `field_20 * rate` each spelled the other way 724 (same code each); lane 3 r321's loop head 722, with the bit-1 flag
+// declared first 709, the flag order alone 711 (match-only leads); on 729 the slot local at the angular block's three
+// reads 884, the shared vector3f_scale and dot3f for the private copies 729 (same code). Diagnostic, restored at once:
+// 0xbadc0 storing its result through a reference-bound local (a callee the link then counts as writing memory; 0xbadc0
+// and its file peers still match) gives retail's loop head shape (list in EBX from the field, element pointer formed by
+// `shl eax, 3; add` and spilled) but 919 (the element pointer takes EDI and field_4 EAX), so the loop head waits on
+// 0xbadc0's write summary. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
