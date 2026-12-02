@@ -2350,6 +2350,16 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // (same code); both halving tests through the existing function_2ac270_get(4) (0x4f55e0 is element 4 of that flag
 // array, and the accessor's range test folds) 251, through `g_4f55dc[4]` 251 (same code each). Still BLOCKED-BY 0x259a0
 // (its file's no-LTCG flag). Body unchanged.
+// M3 lane 11 r195 (fast screen with 0x1e5240, 0x1e5280, 0x1e53e0, 0x1e1f20, 0x1e1fd0, 0xcbd50 and 0x1e3b60, all MATCH;
+// control 251). GA51's byte-match diagnostic (the file's no-LTCG flag dropped on 0x259a0 plus volatile reads) rebuilt:
+// MATCH. Each of its three volatile groups is needed: block 2's second slot query plain 186, its first plain 235; the
+// first written through an out pointer into the pair with the second plain 186 (a store through a pointer does not
+// give retail's re-read). Reading: retail re-reads the actor's unit index and the pool's data field where nothing
+// is called or stored in between (block 1 between the unit lookup and the first slot query, block 2 between the two
+// slot queries), so these are reloads chosen by the allocator around the pool global it holds in EDI, not CSE
+// failures. Forms: both slot queries through the existing unit_get_current_weapon and unit_weapon_in_slot 297
+// (1227 B); the current one alone 279; block 1's slot reads through the existing unit_weapon_view_get fields 251
+// (same code); both 297; the tick count stored through a fresh unit lookup 306 (1218 B). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

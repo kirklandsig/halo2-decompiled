@@ -2421,6 +2421,15 @@ struct s_unit_motion
 // 0xc7840 takes `limits` in EBX (0x1faa20 then pushes four arguments), where retail's keeps it a stack argument (five
 // pushes; re-read from the stack at 0xc798c, 0xc7f03, 0xc7f58 and 0xc7f6a). BLOCKED-BY 0xc7840's register parameters.
 // Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). The accumulator form in
+// an /Ob1 file of its own (diagnostic) re-measured 28, with 0xc7840 668 and 0xc60c0 382, 0x1e5af0 42, 0x1faf80 228 and
+// 0x1faa20 309 lost. The allocator's first pass over 0xc7840 in that link colours limits and velocity to EBX/EBP
+// (priorities 17 and 19), so both become register parameters; on main the second call's three stack-argument
+// temporaries (priority 20) take EBX/EBP first and both stay on the stack, as in retail, whose call passes XMM
+// arguments and has no such temporaries. With that form: 0xc7840's velocity copy restored 648 (same losses); its speeds
+// zeroed in an else arm 670 (same losses); limits read into four named locals 616 in either link (0x1e5af0 MATCH,
+// 0x1faf80 16, 0x1faa20 259, 0xc60c0 311: velocity then becomes a register parameter, ret 0x10), with the velocity
+// copy as well 606. Still BLOCKED-BY 0xc7840's register parameters and the inliner's limit. Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -8862,6 +8871,14 @@ real function_50650(real cosine);
 // product through dot3f/cross3f 603; only the latter two 492; the to-frame helper's components read into locals bound by
 // reference (retail preloads them) 614 (2475 B), with 0x1e5af0 40, 0x1faf80 175 and 0x1faa20 287 lost; that plus
 // 0xc7750's accumulator form in an /Ob1 file of its own 657, the same three lost. Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 491): the velocity copy
+// restored (`vector3f angular_velocity = *velocity;`, retail copies it at 0xc7b5c) 560; the speeds left uninitialised
+// and zeroed in an else arm of the speed test (retail zeroes them at 0xc7dba, after the test; the entry then tests the
+// frame first as retail does, frame 0x88) 544, with the velocity copy as well 608; limits read into four named locals
+// 616 (0x1faf80 16, 0x1faa20 259 and 0xc60c0 311 lost: velocity becomes a register parameter). With 0xc7750's
+// accumulator form kept out of line (diagnostic, see its note) this body colours limits and velocity to EBX/EBP in the
+// first pass, so they become register parameters and all four callers lose; retail's needs both uncoloured there.
+// Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9189,6 +9206,17 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // reused for the subtraction); range named and reused, the others read 111; range for the test only 393; only the
 // maximum 393; range and minimum named with range re-read 132. A forced-ranking search from the 50 form found no single
 // decision. The lead is held as a patch.
+// M3 lane 16 r217 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xbc190, 0x10b4d0, 0x242660 (all MATCH in every
+// form), 0xfc330 29 and 0xfaa60 1146 (1212 with the `inline`); control 62). Lane 14 r182's lead re-measured: 52, and 50
+// with the type byte stored before the owner copy. On the 50 form the shake block: the range bound by reference
+// (`real const &range = *(real *)(definition + 0x58);`) 102 (the divisor is then read from memory as in retail, the
+// subtraction still reuses the test's load), the same reference declared inside the block for the computation only 102;
+// the minimum bound by reference 111 (`movss` +0x60, `subss` +0x5c, `addss` +0x5c as in retail); both references 386,
+// with the maximum too 386, the range reference and the minimum read at each use 386 (the definition then outranks
+// unit_index for EBX, first difference +0x7); the computation through a second lookup of the definition 363 (1590 B:
+// retail's unshared reloads through EAX, but a real lookup where retail copies EDX), with the range named for the test
+// 377, test and computation both through lookups 381 (the loads are shared again); a second pointer with the same
+// lookup initialiser at the top used for the computation 386 (propagated into the definition). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
