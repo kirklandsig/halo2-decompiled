@@ -1101,6 +1101,10 @@ extern "C" void _ReadWriteBarrier(void);
 // compare's operand EDX while the slot holds ECX, so the add's data operand gets ESI; on this body the compare's operand
 // takes ECX and the data base EDX. A slot read after the join loads it at the end of the entry block, after the compare,
 // in every form tried (with/without the barrier 68/75, on the split form 70), so retail's load is not a hoisted one.
+// A shared validity destination through the slot data block or whole slot scored 44/32. Publishing
+// mode and validity together by pointer or member pointer scored 49/52. Selecting active paths first
+// or the inactive fallback first scored 51/51, the latter with a data-block lookup 50. Dispatching
+// by validity destination scored 44, or 52 with the data block. The whole-slot load still follows the gate.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

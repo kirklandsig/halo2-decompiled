@@ -4152,6 +4152,18 @@ bool g_55e6bc;
 // ordinary mode through the existing plane setter 145. Scaling four shader vectors in place 176, sharing the
 // clip fraction 256. Shared, SDK and ordered dot products for the four components 140/157/140. Named shader
 // vector components 170, with vector scaling 223.
+// An effective clip interval 10. Caller output kept for the upload decision with scalar planes or the
+// interval 130/126. Scaling to the produced end with the existing buffer, explicit output ownership or
+// ownership and interval 244/235/235. Affine plane outputs, also preserving caller ownership, or with the
+// effective interval 170/136/129. Separate device plane arguments with a caller-owned output span 235.
+// Fixed coefficients from the camera fields, also using the SDK matrix or the matrix and clip interval
+// 21/23/8. The camera with separate plane arguments or the interval 8/8. The SDK matrix with the original
+// transform stream 21. Depth fraction before filling the far and near bounds or before scaling the raw
+// interval 129/131. The same fraction carried into coefficient scaling 142/142. Only adjusting the lower
+// bound on the scaled path 107. Complete projection record, also with effective bounds or with separate
+// camera and clip matrix views 17/10/8. Complete record with far-first or raw adjusted bounds 129/131. NOT
+// kept: one-use plane values and operand order. All four 8s keep retail length and load the far plane into
+// XMM2 after the near multiply, with three product orders still reversed.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
