@@ -850,6 +850,12 @@
 // with both crosses staged 536; r and s turned into the rows in place, each reciprocal just before its rows, k after both
 // and retail's store order 612 (687 rows for 679: r and s are stored and reloaded; aligned 319 / 305 / 101, and the entry
 // then loads -1.0 into XMM1 as retail).
+// M3 lane 7 r256 (fast screen with 0x4a1e0 (307 in the reduced image) and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536): on the 533 form (first cross staged into `w`, the second scaled add reading `w`), the mixed wave through
+// sinf and cosf 533 (same code); the plain wave as `sinf(x * 5.6f + y)` 532; `w` declared ahead of v1 533 (same code);
+// the reciprocal declared with its -1.0 start just ahead of the mode switch 676 (2626 B); the reciprocal uninitialised
+// with case 1 as a ternary 692 (2636 B). Diagnostic: the float-consistency compile option around the body 844
+// (2777 B), so retail's stored wave values do not come from it. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
