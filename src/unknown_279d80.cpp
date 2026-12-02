@@ -2376,6 +2376,12 @@ void function_27dd10(void)
 // 0x289580 78); the empty-group step after the output advance 2 (0x288570 10, 0x289580 9); the walk's index and flags
 // pointer as its own locals in place of the wrapper's two shared locals 44 (0x281b60 90, all four users lost). Body
 // unchanged.
+// A packet end shared with the empty skip scored 301, a limit from the remaining span 420.
+// Testing packet end and pass count separately scored 391, count first 365, an inclusive last
+// node 256, an inclusive end with a separate count test 364. Testing an intact packet by
+// absolute bit position scored 428, by packet-relative position 461, a shifted end bit 391.
+// Clipping only a short final packet scored 408. The inclusive-last form kept the 0x24 frame
+// and 1726 bytes but reloaded the count into ESI before the flags in ECX.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
