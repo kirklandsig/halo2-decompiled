@@ -991,7 +991,7 @@ void function_3d000(real const *state)
         direction[3] = 0.0f;
         D3DDevice_SetVertexShaderConstant(-72, direction, 1);
     }
-    D3DDevice_SetRenderState(D3DRS_TEXTUREFACTOR, pack_color3f((color3f const *)(state + 22)));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f((color3f const *)(state + 22)));
     real parameters[4];
     memcpy(parameters, state + 36, sizeof(parameters));
     if (parameters[2] > 0.0001f)

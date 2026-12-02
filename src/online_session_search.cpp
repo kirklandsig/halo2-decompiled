@@ -931,7 +931,7 @@ bool function_90880(s_session_search *arg_0, long arg_1, long arg_2, long arg_3,
 			local_10->count++;
 		arg_0->unknown90 = local_11;
 	}
-	arg_0->seen_capacity = g_network_configuration.value1f8;
+	arg_0->seen_capacity = g_network_configuration.value1b8;
 	arg_0->unknown9c = arg_0->seen_capacity * sizeof(XNKID);
 	{
 		long local_12 = arg_0->unknown9c;
