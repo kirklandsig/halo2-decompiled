@@ -1084,6 +1084,15 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // retail's line 283 at 165 / 163 planar (+ `up` ptr/ref 163, al=207; on `local_3` only 234, fr=0x28); `sin` before
 // `local_3 = *arg_2` 128 (same code); axis-by-value rotation 231 (1744 B); `local_3.n[2] = 0.0f` 128 on planar-first
 // (+ `up` + pin-both 207, fr=0x28).
+// M3 lane GB r51 (18 valid fast trials across 2 batches with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20, 0x1e5450 MATCH
+// throughout; control 130 at 1707/1706 B, +0x101, fr=0x2c; body unchanged): `sinf`/`cosf` on the `rotate_vector_170d70`
+// body scores 132 (1707 B, al=207; planar-first 130, + pin-both 127, rot1-only 215 at `fr=0x30`, + direct pools 131 /
+// + pin-both 128, + `flatten_normalize3d` 165 at 1706 B); direct pool lookups + planar-first + pin-both reaches 126
+// (`al=181, mk=102`, same with `axes = &local_1->forward`), + `up = g_4687b0` ptr 123 (`424/424` insns, `al=184, mk=100`:
+// all 269 insns through `mov eax, [g_4687b0]` including `j, i, k` copy match verbatim, only `axis->j` still outranks `v->j`);
+// `flatten_normalize3d` + pin-both 160 (1706 B), + direct pools 217/214 (`fr=0x28`); `s1/c1` `sinf/cosf` locals + direct
+// pools 169 (1706 B); `normalize_inline` on `local_3`/`local_5` 397/389; register-param orders `(arg_1, arg_0, arg_2)`
+// and `(arg_2, arg_0, arg_1)` tie 130 (`0x29b990` MATCH).
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

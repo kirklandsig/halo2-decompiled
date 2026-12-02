@@ -1164,6 +1164,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // updated list with late coverage 262, committed key cell at tail 258, key cell with late coverage
 // 265, append result with late coverage 182, admitted center 214, center with rejection exit 214,
 // admitted instance 109, instance with rejection exit 109, cancelled center on rejection 214.
+// M3 lane 5 r274 (H2M_FAST; control 11, the late store plus the named index rebuilt 70: the zero-extended index 216
+// against the centre 204, only EDI free when the index is coloured). The per-instance body (stamp test and both arms)
+// as a forceinline helper taking the item, the section and the instance index 52, on the late store 109; the stamped
+// arm alone as such a helper 54 / 112 (first +0x13f each: the cluster plane test's products flip); the duplicate
+// search's count named ahead of the loop 18 / 159; on the late store, the visible test in a named bool with the NONE
+// declared between it and its test 235 (1363 B), the instance bound by reference 70 (same code). Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
