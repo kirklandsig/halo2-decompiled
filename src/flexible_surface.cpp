@@ -1125,6 +1125,11 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // through the reference 125 (888 B, frame still 0x1c: the int draw and the sine keep sharing a cell); the cosine the
 // same way 157 (880 B); the random fraction 198 (893 B); the axis copy 151 (880 B); the angle 126 (887 B); the sine
 // form with both table draws through random_unit_vector 154 (880 B). Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130; body unchanged). Both
+// table draws through random_unit_vector with the random globals named first re-measured 126 (887 B, under the bar).
+// On it the rotation's sine and cosine named just ahead of the call 154 (880 B, retail's length, but the global's j is
+// then read from memory and k first, against retail's j and k in XMM5/XMM4 ahead of the axis draw), cosine named
+// first 158 (880 B); the named sine and cosine without the random pointer 152 (880 B); on this body 152 (880 B).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

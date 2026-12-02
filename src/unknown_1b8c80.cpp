@@ -2473,6 +2473,12 @@ void function_1f86a0(long actor_index);
 // mask read ahead of the element lookup 242 (864 B); `same` started false and set under `specified == 0x20` 240; the
 // element index named for the lookup 123 (same code); the loop ended by `joint_index == NONE` in its condition in place
 // of the break 257 (875 B); the mask with an explicit byte cast 123 (same code). Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Retail's found block
+// loads the selection flags once above the slot-flag test and tests that byte in both arms (`test al, 0x20`), re-reading
+// memory for the default arm's `or`. Forms: the found block's flags read into a byte local used only by the two 0x20
+// tests 140 (861 B); the 0x20 test named once as a bool there 236 (866 B), as the masked byte 232 (863 B); `same`
+// testing the mask as a plain truth value (the decline keeping `== 0x20`) 123; the slot flag at +0xc through the slot
+// record's member 123 (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
