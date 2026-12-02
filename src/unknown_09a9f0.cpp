@@ -1298,6 +1298,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // object lookup with an immediate, uncancelled or carried update scored 72 each.
 // The existing entity-update method with a carried mask, accepted entity or
 // uncancelled mask scored 71/53/71. None recovered the second header lookup.
+// M3 lane 14 r180 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): retail's shape (no second
+// store, plain index) as one exit with `goto done` from the NONE test and the flagged arm 75 (160 B); the value call
+// through the sibling `c_object_type_definition::v23(entity, value, e, f)` called directly 32 (179 B: its NONE retest of
+// the entity's field stays); this body flattened the same way with `goto done` 33; this body with `return true` after
+// the value call, `return false` at the end and no result local 66; the index declared ahead of `value` 8 (same code).
+// Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

@@ -2017,6 +2017,10 @@ long function_1e4a10(long index);
 // shield damage declared first (uninitialised) with real_to_long and 0 / 4 / 6 / 8 / 10 probes 7 / 7 / 7 / 4 / 4;
 // the vitality and 8 probes with word_flags_set 4, with bit_vector_set 6, with both 6; `short side_effect` read
 // once for its two tests 152 (225 instructions).
+// M3 lane 14 r180 (fast screen, control 8): the four flag tests on the bit-fields directly, without TEST_FIELD_BIT, 248
+// (857 B); the material's two armor handles through one `string_handle const *` used twice 8 (same code); the shield
+// default re-reading the accumulator's damage 220 (875 B); the stun time declared at the else-if block's top and
+// assigned in the stun block 8; the overflow declared there the same way 8 (both the same code). All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
