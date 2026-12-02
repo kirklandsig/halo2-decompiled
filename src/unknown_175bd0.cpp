@@ -2628,6 +2628,12 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // lookup first and both colours read after it, ahead of the queries 182 (568 B: the loads stay after both lookup calls,
 // they are not hoisted above them); the colours read between the 0x1751d0 and 0x137bd0 calls 183; colour B alone named
 // in a block of its own ahead of the location-index store, colour A read at the call 137 (552 B, the listed form).
+// M3 lane 5 r271 (reduced-image screens with 0x178eb0, 0x179020, 0x176f60 and 0x177040, MATCH each run; control 128,
+// aligned 85). With 0x177040's inline location step (the mode read through the definition) in the loop: colour A alone
+// named ahead of the spawn stores 180 (568 B, aligned 88); colour B alone there 180 (568 B, aligned 88); both queries as
+// the colour call's arguments, the colours read in the call 145 (552 B, aligned 72); the location index stored first of
+// the three spawn stores 133 (552 B, aligned 83). Without the step: the location index stored first 128 (same count,
+// aligned 85). Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

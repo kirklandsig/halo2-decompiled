@@ -1308,6 +1308,13 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // pointer, or a conditional lvalue scored 70/70/70. Selecting the identity source
 // scored 49, carrying the reverse link or selecting its destination at the join
 // 66/77, resolving the reverse link or both destination and identity 72/49.
+// M3 lane 11 r194 (H2M_FAST with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the second store made
+// conditional (`if (entity->object_index != object_index) entity->object_index = object_index;`) with the plain index 77
+// (160 B: the forwarded compare folds before the lookups are merged); the object read indexed `((dword)object_index << 16)
+// >> 16` with the second store kept 42 (folds to the mask and is shared); the field-read form (call result stored into the
+// entity, every read through the field, store and attach through 0xbb780) with early returns and no result local 69 (the
+// index is recomputed from EAX, the data pointer still shared in EDX); that form with the out value passed as `&d` 76
+// (first +0x0); that form with the store and the NONE test in one condition 67 (same code). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

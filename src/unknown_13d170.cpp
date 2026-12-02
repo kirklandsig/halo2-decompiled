@@ -1205,6 +1205,16 @@ struct s_physical_block_iterator
 // there, both together (the declarations alone do not move the walk's sum into the page count's register). The best
 // record copied member by member on the lead 356 (first difference +0x1). On main: both ages typed `dword` and both
 // clamped as `MAX(x, 0)` 209 (1228 B, the listed both-clamps code).
+// M3 lane 5 r271 (reduced-image screens with 0x13d320, 0x13d170, 0x13d230, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201, aligned 118). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356, aligned
+// 18). Retail's walk reads the salt ahead of the element add, builds the handle in ECX and copies it to EBX at the call,
+// keeps the page count in EBX for the sum and best.offset in EDI, copied to EDX for the second test (the copy a second
+// read of one value leaves after it is merged). On the lead, each 40 (aligned 18): best.offset read into two locals,
+// one of them summed with the pages afterwards (the copy diagnostic: no copy appears); the block and its handle
+// named ahead of the test; the handle alone named ahead of the test; the test written best-first (`best.offset + pages
+// > offset && best.offset < offset + pages`, aligned 23). The second insertion stage tested on the new entry's
+// predecessor link (`entry->previous == NONE`) with the first a direct test 93 (first difference +0x338). Body
+// unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

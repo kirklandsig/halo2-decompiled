@@ -1321,6 +1321,18 @@ real function_30bf0(vector3f *vector);
 // inverted with its out-of-range arm first 152 (1312 B); the actor lookup moved inside `if (settings)` 208 (1308 B);
 // the clip test as `!actor->unknown007 && endpoint` 88. Retail sets up 0xc8f60's arguments here as at its callers that
 // keep XMM values across it (0x274470, 0x200ee0, 0x9efa0), so nothing at the call explains the clobber. Body unchanged.
+// M3 lane 5 r272 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84, aligned 55 / 19 / 17
+// exact, offset-masked, fully masked): in both seat crosses retail keeps every forward component as the memory operand
+// (the first cross loads the world-up component, the second copies the side register), ours loads the forward component
+// in both, so one ordering state flips both crosses. On the clamp + split tier test + two-use seat pointer lead (70 at
+// 1310 B re-measured, aligned 43 / 9 / 9): the forward pointer formed right after the object lookup 82 (1308 B only
+// because the base is formed ahead of the first cross and its loads get short displacements; both crosses' operand
+// sides unchanged, aligned 53 / 19 / 19); the seat element bound
+// as a const reference for the pointer 70 (same code); the delta through vector3d_from_points3d 135 (1308 B); the b
+// maximum updated first 69 (one point); both 135. Diagnostic, measured and restored (0xc8f60 is a contributor's):
+// `inline` on 0xc8f60's one definition leaves main's body at 84 (same code) and the lead at 70 (same code; the clamp +
+// split pair 76 at 1308 B), while 0x274470 drops to 238, so the callee's register use blocks only the earlier direct
+// form, not main's remaining differences (homes, crosses). Body unchanged.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {

@@ -432,6 +432,20 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // body). Allocator reading on the 376 form: the counter's loop piece ranks 128 (loop head +96, latch +24, entry +14) and
 // is coloured late into EDX, the only free register; retail's head holds the edge table's base in EDX (loaded while the
 // index is still live), so its counter has no register there and is read from its slot. Body unchanged.
+// M3 lane 6 r270 (fast screen with 0x22bbca and 0x120790, both MATCH each run; control 387). Re-measured: the held lead
+// with the 0x17d900 call first 295 (1783 B); with the clip plane as a valid-flag block 375, with a forceinline
+// plane-from-points helper instead 376 (1799 B, 63 aligned rows, 42 with registers masked). Allocator reading on the 376
+// form: the head's edge-table base is coloured at priority 96 with EAX, EDX and ESI free and takes EAX; a forced decision
+// giving it EDX (retail's) leaves 363 with the instruction distance down from 91 to 62 and the head in retail's order,
+// and one giving the reverse flag ECX 276; one giving the other-side index EDX or ECX 215/216 (the counter then has no
+// free register), while raising or lowering that index's priority, or the counter's, changes nothing (374-376). The
+// rank sort puts the scaled edge index ahead of the base load in both walks, so the gather walk's retail order comes from
+// its registers. Tried on the 376 form: the reverse test through `mesh->edges[edge_index]` ahead of the edge pointer, with
+// the pointer as `mesh->edges + edge_index` or through a byte offset, `face_index == edge->faces[1]`, `edge->faces[0] !=
+// face_index` 376 (same code each); the buffer selection first in the body 360 (1813 B); the vertex pointer after the
+// buffer selection 315 (1813 B, the prologue's homes swapped); the buffer by `iteration % 2` 401 (1815 B); the buffer
+// selection after the first-vertex block 401 (1808 B); the vertex pointer after that block 409 (1808 B); one, two or
+// three float parentheses ahead of the loop 375/373/376 (the u product's order moves, the head does not). Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1107,6 +1121,13 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // registers from +0x20). Forms on the other blocks: the nearby count's step as its own statement 841; the oldest-slot
 // test with `!oldest` first 869 (3582 B); the direction length as `sqrt(a * a + b * b)` 841; the transformed position
 // written position first 841; the nearby distance written radius first 841. Body unchanged.
+// M3 lane 6 r270 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B). Still BLOCKED-BY 0x142570 (frame 0x90 against 0x60; the masked
+// rows past the transform block are its slots and the vector transforms kept in memory). Tried: the second recent loop
+// as a forceinline add helper whose empty-slot path calls a two-caller fill helper and returns, the oldest slot filled
+// after the loop 989 (3705 B); the free or oldest slot chosen through an entry pointer with one fill-helper call 838
+// (3603 B); the nearby scale as a conditional expression 876 (3570 B); the radius default as a named conditional 837
+// (same code); the cosine and sine set after the flag-0x20 block 974 (3686 B). Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
