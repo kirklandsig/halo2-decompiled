@@ -753,6 +753,24 @@ s_28580_view g_4b9a04[5];
 // its two member stores 95 (both side terms ranked as retail, 1 - turn scheduled early); scaled in place (`*= side`)
 // 13 / 100; the negation as `-y` 13; side as an unnamed parenthesized product 13; a forced-ranking search found no
 // single allocator decision below 13.
+// M3 lane 16 r216 (fast screen with 0x2b400; on the 13 form, 13 re-measured; main's body unchanged at 151). Reading:
+// the side term's product sorts `0.0f - direction->y` above `side` because a computed operand outranks every plain
+// local, and named scalars are always folded into their use (renamed, so `cross_x *= side`, a two-statement
+// negation, a reference-bound copy or another declaring scope change nothing); only a member of a two-member local
+// perpendicular stays a plain operand, which gives retail's operand order in both products. Forms on 13: side unnamed
+// in both products 13 (it becomes a shared temporary, still below the negation), `sign * turn * cross_x` 18, side
+// after the cross locals 13; cross_x through a const reference 18, assigned through a reference 18, in two steps 13;
+// cross_x declared in the enclosing block, its own block, ahead of turn, at the turn block's scope initialised, 13 each;
+// in-place scaling of the scalars (four orders) 13; a file-local `side * cross` helper in either parameter order,
+// `inline` or `__forceinline`, 97 (859 B: the product becomes `0 - y * side`). A point2f perpendicular: filled then
+// scaled in place 100 (847 B) or 96 (side first, 858 B), member-wise side terms 39, an initializer list 39, a real[2] 39, the y
+// member first 39, only the x member (scalar y) 13; side between the member stores 95 (both product orders as retail,
+// but the two direction->x loads merge into one and side is copied twice; the y member through the array element or
+// the x keep product through it, the same code); the y member assigned after the x row 97 (858 B: its load then
+// follows the target store), after the x side term 94 (855 B: both product orders and both direction->x loads as
+// retail, but the y side product and 1 - turn are scheduled ahead of the x side product); all 23 statement orders of
+// that form 94-96, none closer than 13 in the cross block (aligned 7 of 22 rows against 10); on it 1 - turn written in
+// both rows 99 (848 B), named first 95, the y side product written in its row 95.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
@@ -1142,6 +1160,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // the velocity's squared length through the existing length_sq3f and the position step through the existing
 // vector3f_add_scaled, in place of their bodies written out, 832 (same code; kept); the inverse lifetime applied with
 // `*=` 832 and the player clamp as an if/else chain 832 (same code each). Still the expanded 0x38390 call.
+// M3 lane 1 r192 (h2m fast with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, 305 of 856 rows equal once
+// aligned with stack offsets masked): one more test around the volume loop keeps 0x38390 a call as retail does:
+// `if (!inside && nearby_count > 0)` (match-only, it repeats the loop's own test) 985 at 3321 B (aligned 455, the same
+// code as the inline-level leads above); on the initialised index (`long k = 0; if (!inside && k < nearby_count)`) 990
+// (the index store still follows the entry test). The scan as a search loop (`while (k < nearby_count &&
+// !function_38390(...)) ++k; inside = k < nearby_count;`) 827 at retail's 3483 B but aligned 211 (a length coincidence,
+// the call still expands); with `k` declared ahead and `if (k < nearby_count) inside = true;` 883; a for loop with a bare
+// break and `inside = k < nearby_count;` 849; the search with `!inside && active <= limit` 839; the search with the three
+// jitter draws through random_real_range_28580(-1.0f, 1.0f) 829 (aligned 215), with all nine plus-or-minus-one draws 858,
+// with every draw through the file's helpers 891. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

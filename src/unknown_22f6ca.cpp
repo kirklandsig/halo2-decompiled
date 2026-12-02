@@ -472,6 +472,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // screen's animation record read by all five starts 23 (same code), that with `long i = 0;` above the pane lookup 25;
 // the block-18 inner loop bounded by a `long count` read once 89 (420 B); every loop test written count first
 // (`pane->..._count > i`) 33. All restored.
+// The text and model offset resets are reversed and model animation still copies the screen. Skip
+// failed models 74, skip failed texts 78, skip failures in both final lists 117, skip failed grid
+// children 92, skip failures in all lists 282, pending model 47, pending text 61, pending text and
+// model 74, pending grid child 87, pending child in all lists 167.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

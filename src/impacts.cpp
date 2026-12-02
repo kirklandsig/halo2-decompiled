@@ -937,6 +937,12 @@ struct s_227af0
 // for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
 // The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
 // 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
+// M3 lane 8 r264 (fast with 0x227810 MATCH; control 4): a new pass-through inline around the normalize call (zero to
+// three pointer locals) at the first normalize, the second or both, 24 forms, 4 each (same code: inline expansions between
+// the crosses do not move their ranks); the fallback as the empty then-arm of `!(length < 0.001f)` 4 (same code); a
+// `side` pointer local for the third cross's output 12; a `direction` pointer local for the third cross's forward 10, the
+// same declared at the top, ahead of `normal`, after it or at its use 10 each, with an `axis` local for the second cross
+// (any of those places) 20. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2631,6 +2637,13 @@ s_impact_component_iterator g_5021bc;
 // declared with its initialiser ahead of the break 151; not kept: retail reads the global at both uses and has no stack
 // cell for it. On it: the count ternary 157, the ternary with the impact pointer 161, the impact pointer alone 155.
 // That local as a `long const &` to the iterator field 162 (same code as main). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x226a60 and 0x226f80, MATCH each run; control 162). Ledger re-read on main: the
+// component 210 (72 in the iterator block, 72 in the impact-data block at nine candidates, less 114 live but unread),
+// the second component 180 (160 in its lookup block, less 36 across the first find). Forms, all the same code: a
+// redundant `0 < size` guard around the constraint loop 162; the second component named and read through a
+// `s_havok_component *const &` 162; the iterator's result named and the component read through a
+// `s_havok_component *const &` 162; the impact index initialised to NONE at its declaration 162; the constraint index
+// declared at function scope beside the count 162. Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

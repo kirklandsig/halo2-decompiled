@@ -1538,6 +1538,20 @@ long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
 	long total = 0;
 	if (channels->initialized && voice_channels_have_player(channels, player))
+// M3 lane 8 r264 (fast with 0x54990, 0x56160, 0x56380 MATCH): on lane 5 r268's lead (a bool inline owning the has-player
+// test and returning the contribution through `long *bandwidth`; flag, total, cursor in retail's order; 60 at 348 B): the
+// count named, `size * count`, `count *= size`, the steps through `*bandwidth`, a by-value count helper, 60 each (same
+// code); the size through an inline returning a ternary 60, `result = 11; if (flag) result = 13;` 128 (366 B, 0x54990 13),
+// as an if/else 81 (356 B: every product block is retail's, the value loaded into EBP before the size). On that if/else
+// size: the cursor stepped in the for statement or a count-down counter 81; `&channels->channels[i]`, an element pointer
+// local, `&base[i]`, a while loop, an unsigned or pre-incremented index, the element formed inside the inline from
+// (channels, index), 90 each (348 B: retail's fixed offsets and one 0x5c0 step, but the induction pointer anchored at
+// channel 1's mask, +0x17c, where retail anchors at channel 0, +4); a values pointer local 91 (anchor +0x134); the same
+// loop with no inline 140 / 117 / 116; the cursor taken by `channel++` in the call or at the body's top 112 / 130.
+// Diagnostics: a nested 4 x 4 group loop 90 (anchor +0x2ec); the cursor started one element early and stepped first 101
+// (358 B, fixed offsets from -0x16c). Reading: the unroller keeps the first copy on `i` and materialises `i + 1` for the
+// other three, so strength reduction anchors at the second copy; a pointer walk gets one combined step only when its
+// increment comes first in the body. Body unchanged.
 	{
 		total = 2;
 		s_voice_channel *channel = channels->channels;
@@ -2051,6 +2065,13 @@ static inline dword voice_get_player_mask_inlined(void);
 // inlined query's result-byte store is missing). `inline` on 0x53c30 loses 0x53de0 (97); `inline` on 0x53de0 changes
 // nothing (43 on the earlier lead).
 // @retail 0x55990
+// M3 lane 8 r264: a byte MATCH, HELD at review, body as on main: it needs a compiler barrier after 0x53be0's session lookup
+// (barriers are steering forms, not kept even on a match), together with 0x53b90's availability read as the two plain bytes
+// in place of voice_available() and the second port-flag query (0x53bb0's body) written out in the inner loop with its own
+// result local, tests in retail's order (muted-word bit, first port flag, second port flag). Without the barrier: 137 for the
+// barrier alone, 43 for the other two pieces (the whole inner loop is then retail's, result-byte stores included), 89 for the
+// plain reads alone. Left: retail's eager pair of availability bytes ahead of the muted mask, and the remote mask in ESI,
+// without a barrier.
 void function_55990(s_voice_player_values *values)
 {
 	if (values->enabled)
@@ -4330,6 +4351,12 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // the members word through a reference 164; the size test as `packet_size > size` 164 (same code each); on main the
 // channel through a const reference 139 (same code). The reference adds no reference count of its own, so the member
 // (20) still outranks the channel (14) for EBP. Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x564c0, MATCH each run; control 139; body unchanged). The packet-cursor form rebuilt 164
+// (478 B); the allocator's colouring order on it: the packet 133 takes EDI, the members word 70 EBX, the member 20 EBP, and the channel
+// is coloured only in pieces (ESI in the relay delivery blocks). On the cursor form, 164 each (same code): the member's
+// NONE and kind tests as two returns; the route declared at the relay arm's top; the plain arm as `else if (packet[0] <
+// 2)` with the return in a final else; the plain payload named at the plain arm's top; that with the relay payload
+// named at the relay arm's top for the submit and the route's packet.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

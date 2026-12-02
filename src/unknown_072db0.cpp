@@ -2570,6 +2570,12 @@ bool function_1900a5(long index);
 // last read time likewise 636, both 640; `bool requested = player->state == 1;` set again by the state-4 time test and
 // tested with the getter (a flag set inside a test) 634, with the last read time 637; the flag named and tested first in
 // the original condition 633 (same code). Body unchanged.
+// M3 lane 16 r216 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). The users
+// loop alone on main: a user record pointer for the flag, identity, slot, properties and the identity copy 741; the
+// team flag computed ahead of `valid = true` 633 (same code); the values identity copied from the local identity 741;
+// the slot test after the two identity-flag tests 728; the properties copied ahead of the identity read 635; the
+// variant loop index as long re-measured 714. Body unchanged; still gated by the slot test's cmovne (the SSE flag) and
+// the inlined session-user getters.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

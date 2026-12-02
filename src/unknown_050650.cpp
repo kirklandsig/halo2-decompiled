@@ -1263,6 +1263,13 @@ struct s_collision_result_buffer_1697c0
 // 4); best_fraction declared after the best vector (236, aligned 161) or after the pitch axis assignment (236): the zero
 // is then stored after the three best-vector stores as retail does, but it still takes XMM1 (match-only: a declaration
 // order). Body unchanged.
+// M3 lane 12 r216 (reduced-image screens with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH unless noted, 0x297d30
+// 23 throughout; control 239): best_fraction and the best vector declared after the pitch axis's normalisation, just
+// ahead of the loop, 339 (1423 B, first +0xa; 0x297660 4); `clear` initialised true once at its declaration with the
+// per-attempt reset dropped (the same results: the flag is rewritten by every collision test) 315 (1423 B, frame
+// 0xac, the pitch-axis length then comes from a magnitude3d call); the fraction test written `best_fraction <
+// fraction` 239 (same code); the ray copied from the candidate and scaled in place 355 (1438 B; 0x297660 1); the
+// collision buffer declared ahead of the ray 239 (same code). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2639,6 +2646,12 @@ struct s_actor_looking_structure_view
 // selection test 54; the loop's trace record declared in the loop body 144 (928 B); the best score declared ahead of
 // the best index 25 (re-measured). Rank reading: the candidate's three components, read through the loop's walking
 // pointer, share one rank above all three axis components, so every rotation product stays candidate-first.
+// Retail loads the axis j component before copying a candidate and ranks the horizontal and
+// vertical score products differently. Separate horizontal and projected headings 181, horizontal
+// fallback on failed projection 225, distinct winner output 146, winner fallback on conversion
+// failure 155, independent outputs at both conversions 158, weight on impact only 158, clamped
+// alignment through the query 246, optional impact distance 188, separate incumbent alignment and
+// clearance 200.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

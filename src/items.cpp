@@ -1630,6 +1630,15 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // 194/194 insns, al=109, mk=31..39, 1.0f drops out of xmm7), separate ci/cj/ck -> i,j,k scale 158 (+0x2b, mk=29, 1.0f
 // stays in xmm7 through subss, 4 B short in if-branch without retail's 3 movaps copies); single-expr/stepped projection,
 // scale-first, inline 1/root, named w2, up term reorder, vector3f side, forward ptr, and helper form 154..172.
+// M3 lane 7 r255 (fast screen with 0x10b4d0, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0, all MATCH; control 129; body
+// unchanged). Frame-packer reading: the axis keeps its 12-byte home only because its k component spills there (three
+// references: one store, two reloads); retail spills only the doubled half-root into the square's cell. Ours keeps the
+// marker forward's i in a register across the three output rows where retail reads it from memory at each use (it keeps
+// only forward j), which is the extra live value; a forced-ranking search (36 single decisions, that load ranked from top
+// to bottom among them) leaves the frame 12 bytes high in every case. Forms: the marker up and forward bound as const
+// references 129, `facing` bound to a const reference for the dot 129, both 129 (same code each); forward read through the
+// marker at each use with the up pointer kept 180 (856 B); the forward pointer declared in each arm 129; one pointer to
+// the marker's matrix for both vectors 129 (same code).
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -2359,6 +2368,13 @@ struct s_item_flags_view_10b850
 // dead byte stores return, 877 (4070 B, frame 0x144). Forms on main's body: the tick length read from its global at
 // each use (no local) 888 (4127 B); the predicted position through the existing add-scaled helper 861; the settle test
 // with `slow` first 853; `slow` as `dot > -1.5f` 854. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813). Frame
+// reading: retail keeps the side vector in XMM1-XMM3 (no home), shares the ray's home with the flow vector's and
+// tests the side dot through a compare-and-negate absolute value; ours gives the side, the cross product's returned
+// copy and the ray their own 12-byte homes. Forms: `settled` declared right after the tick length 812; the collision
+// record and its NONE store ahead of the carrier call 812; both 813; the side through cross3f, its dot through dot3f
+// and the absolute value as a compare-and-negate 902 (4053 B, frame 0x13c); that with the ray in a block of its own
+// around the collision call 903 (4052 B, frame 0x130). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

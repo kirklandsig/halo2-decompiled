@@ -712,6 +712,12 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // in place and copied before normalization scored 170/160, copied after it 339/330,
 // rotated there before scaling into the slot 287/276. Reusing the view workspace for
 // the vertical cross scored 329. The projection still exchanges the i operands.
+// M3 lane 15 r172 (fast screen with 0x170d70 and 0x11cc90, MATCH each run; control 2): retail's caller (0x153d10) sets
+// up direction, slot, bounds and index last to first, so the declared order, and with it the slot's weight, is
+// retail's. The rotate through the shared header rotation helper 69; through the existing cross-file forceinline
+// rotation that dots through dot3f 2 (the same tie; it needs that helper's file in the fast image, else it stays a call,
+// 343 at 883 B); the view angles bound by const reference 264 (1084 B); the view pointer const 2; `vector3f v, w;` 2;
+// the timer and the angle as const locals 2/2 (the 2s the same code). Body unchanged.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

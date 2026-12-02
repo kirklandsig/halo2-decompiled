@@ -1596,6 +1596,11 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // Boolean or full-width world exclusion scored 233/245. Omitted categories at admission
 // scored 230, used throughout 268, updated on a surface miss 282, also on empty instance
 // work 301. The requested bit still uses BL on the original body.
+// The requested world bit still occupies BL across the geometry query. Three query kinds 243, four
+// kinds from the surface bit 292, four kinds from leaf flags 244, remove missed surface work 313,
+// leaf-first classification with miss reduction 264, leaf admission by traversal kind 283, four
+// leaf kinds beside the world bit 308, leaf kind through marking and cleanup 379, combined
+// admission with surface promotion 244.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2617,6 +2622,11 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // move, under the bar); on it: the tallies declared face count, edge count, face radius, edge radius 548 (same
 // code), the index declared ahead of the query call 548 (same code), the plane distance as one expression 548
 // (2878 B, masked 504). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551): the tallies declared edge count,
+// edge radius, face count, face radius with the radius square at the prism loop's top 547 (declaration moves only); the
+// nearest distance declared where it is reset 551; closest at function scope 551; the nearest reset and `inside` right
+// after the plane distance 545; that with the tallies and the square 541, with closest at function scope too 541 (moves
+// only, so match-only: not kept). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

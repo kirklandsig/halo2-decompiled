@@ -1198,6 +1198,11 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // `*team_mask |= present_teams` 130. On the volatile body: the mask stored through `globals` 23 (same code: the
 // engine-index load stays below the stores and the volatile read); the update local computed and both fields stored
 // at the block's top 131 (374 B). All restored.
+// The playing-mask register and the separate presence-word reloads remain. Highest present team
+// 115, lowest present team 166, highest playing team 127, lowest playing team 178, highest new
+// playing team 148, lowest new playing team 185, both ends of new playing teams 204, trimmed
+// additions suffix 142, trimmed playing suffix 147, publish changed roster 141, publish roster
+// additions 160, publish changes to the stored word 140.
 // @retail 0x158140
 void function_158140(void)
 {
