@@ -3134,6 +3134,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // to the global 643 (2448 B; 0x258a00 7). Reading: retail reads case 18's +0x8 and +0x6 before any slot store and keeps
 // both references from before the calls, where ours reads them again after the slot stores; 0x25ab50 is a pure leaf in
 // both builds, so this is not a callee write-summary difference.
+// M3 lane GA r57 (18 fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, all matched
+// peers MATCH; control 429 at 2416/2396 B, +0x51, al 315, mk 125; body unchanged): tail `local_21` preset true or false
+// 429 each (same code); case 20 `if (ac || d0) local_3 = false;` 429 (with drop-13 and else-or 494, mk 92), two-use
+// `actor_pos` 429; case 12 `case 2` explicit `local_3 = true` 429; `long local_30` 429; direct `(s_258cf0 *)arg_2` casts
+// 431; case 2 `41c/420` before `vector3f_assign` 431; case 2 `memcpy` / `s_actor_cs_move_view` / `vector3f turn_dir` /
+// `41c/420` before aggregate copy 608 each (2404 B, +0x9: `41c/420` before aggregate copy matches retail's 10-insn
+// interleaved turn publish verbatim while keeping the actor/state exchange); case 18 nested `0x25ab50` checks with
+// scoped `ref_a`/`ref_b` (matching all 24 insns of case 18 up to `param`/`sel` order) 583 (with or without `param`/`sel`;
+// on drop-13+else-or 634, mk 103); case 5 `!0xe70e0` if/else + pub2 flag-first 592 (with drop-13/c20/9-11/iter 633).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
