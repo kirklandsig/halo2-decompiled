@@ -2308,6 +2308,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // code). Reading the allocator's scratch-register order: the cursor reaches the write's flags at EAX here where
 // retail's is at ECX, and with the named write copy it reaches the close copy at EAX where retail's is at ECX: one
 // cursor step is missing either before the write or between the write and the close.
+// M3 lane 2 r178 (reduced-image screens with 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's 5 form rebuilt
+// at 5, only the write's flags zero in EAX ahead of the handle load). The resize's success flag reused for the write's
+// result (`success = bytes_written == 0x800;` inside `if (success)`, no separate flag) 112 on this body and 165 on the 5
+// form: the flag is address-taken, so the result is stored (`sete al; mov [esp + 0x12], al`, frame 0x1140) where retail
+// stores nothing. On the 5 form, 5 each (same code): the header initialiser returning the header and passed as the
+// write's buffer; the close as nested tests; the write count declared ahead of the empty header. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

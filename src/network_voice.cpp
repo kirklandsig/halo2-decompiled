@@ -4351,6 +4351,12 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // the members word through a reference 164; the size test as `packet_size > size` 164 (same code each); on main the
 // channel through a const reference 139 (same code). The reference adds no reference count of its own, so the member
 // (20) still outranks the channel (14) for EBP. Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x564c0, MATCH each run; control 139; body unchanged). The packet-cursor form rebuilt 164
+// (478 B); the allocator's colouring order on it: the packet 133 takes EDI, the members word 70 EBX, the member 20 EBP, and the channel
+// is coloured only in pieces (ESI in the relay delivery blocks). On the cursor form, 164 each (same code): the member's
+// NONE and kind tests as two returns; the route declared at the relay arm's top; the plain arm as `else if (packet[0] <
+// 2)` with the return in a final else; the plain payload named at the plain arm's top; that with the relay payload
+// named at the relay arm's top for the submit and the route's packet.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

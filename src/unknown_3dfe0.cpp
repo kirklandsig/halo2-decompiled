@@ -429,6 +429,13 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // Retaining the parent tag to publication 186, evaluating both flag contributions 81. Unparented
 // publication first 74. Current query carried to both calls 221, with early update 222. The
 // direct parent publications retain the object/force spill difference or swap the timestamps.
+// The object pointer and force flag still exchange homes, and the object reload precedes the force
+// branch. Retail reloads only on the forced path. Pending query target 176, pending cache 21,
+// pending position destination 91, accepted object position 167, accepted cache 21, early refresh
+// with pending cache 216, early refresh with accepted cache 216, update age from sample age 235,
+// same interval with early refresh 67, sample age from update age 229, update-clock origin with
+// early refresh 183, update age from sample endpoint 67, retained start and endpoint 67, same-tick
+// test after both ages 229, raw timestamp comparison before endpoint recovery 241.
 // M3 lane 8 r262 (fast with 0x3d2c0 and 0xd1850, both MATCH; control 21). Frame reading: the frame is under 0x80, so
 // slots keep their creation order, and same-size homes are packed by reference count: here the object's home has 4
 // (first at the lookup) and the force flag's 3, so the object's slot is created first and sits lowest, where retail has
