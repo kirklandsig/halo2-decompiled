@@ -2378,6 +2378,27 @@ real function_30bf0(vector3f *vector);
 // squares run k, j, i (retail i, k, j), the tag table load retail hoists above the NONE test and the call's block
 // register, the angle load hoisted above the blend (retail loads it after the direction2 negate), the blend's row order
 // and the rotation's product operand order.
+// M3 lane 6 r271 (fast screen with 0xd37f0 529, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10 MATCH, and 0x170d70, 0x117c80 and
+// 0x30bf0 listed so rotate_vector_170d70 inlines; control 378; aligned rows 202). Reading: retail loads the tag table
+// base above the NONE test's jne because both arms index the table (the shared base load is hoisted, the masked index
+// and the load are merged at the join). Forms: the block looked up in both arms (`if (index != NONE) block =
+// table[index]; else block = table[fallback];`, or a ternary of the two lookups) 473 (1891 B, aligned 199; the base
+// load is retail's, the rest reschedules); the tag index as a ternary inside the subscript 394 (1882 B; `type` moves to
+// the stack, 0x3db00 12, 0x3dfe0 45). The keepable part of lane 16 r212's held lead (normalize3d, floor selects,
+// direction2 turned in place by rotate_vector_170d70, vector3f_negate_ab) 414, with both-arm lookups 412. On that
+// lead (287): both-arm lookups 214; plus the luminance before the mobile factor and the final pins per field through
+// lighting_pin 280 (aligned 75); plus colour1 reached through one `color3f *` to record->color1 for both its copy and
+// its scale (retail keeps that address in EDI from the copy to the scale) 103 (aligned 48, 1870 B); plus a named
+// brightness term in scale0 100 (aligned 44), held as a patch: match-only parts are the test-set mobile flag, the
+// moved square, luminance and scale declarations and the per-field pins. On 100: the mobile factor first again 145;
+// no input_normal local 282; no context local 500; the normal brace-initialised 455. Diagnostic: a file-scope pointer
+// to g_467494 (retail's script globals table holds its address, so the angle cannot load above the direction2 stores)
+// gives 58 (aligned 39) and retail's angle load; on it named sine and cosine 58 (same code), cosine first 72, the
+// axis named 73. Left on it: the normal copy's squares run k, j, i (retail i, k, j), the 0xd37f0 call's block and
+// query registers (BLOCKED-BY 0xd37f0's body), the rotation's j and k rows' operand order inside the shared helper,
+// and the luminance/brightness XMM names and colour0's scale order. A forced-ranking search over 30 decisions on 100
+// finds no match. On main: colour1 through that pointer for its copy and scale 467 (1888 B), and in the blend too
+// 381 (1882 B).
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
