@@ -1209,6 +1209,18 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // code as the lead one state on); without the zero 271, 264, 262. The helper's clamp result stored in its root local 442;
 // its product and clamp written out in the root local 347; the product assigned to the root local 76, 72 at 7 (same code);
 // the ratio and the root in one local 76, 72 (same code); the clamp result stored in the distance parameter 442.
+// M3 lane GB r44 (37 fast trials with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0=567; control 265 at 2889/2886 B,
+// body unchanged): on HEAD (265), early return local_0 / true 651 each (2875 B, al 190); separate tail world vector
+// on 2nd add_scaled or pingpong 263 each (-2, 2888 B, mk 89); manual k += 612 (2886 B); helper root in arg_0 448;
+// root-only helper 467; max_angle first 265 (same code); world_up pointer 654; separate up_part + vector3f_add 655
+// (al 179; manual 655; with ak local 618 at al 146, mk 68; reusing local_18 607); void 2-out helper 616; separate
+// up_part + vector3f_scale + vector3f_add 591 (2886 B); scalar ai/aj/ak sums 638. On the rebuilt 76 lead (76 at
+// 2888/2886 B, al 78, mk 35): separate world vector 74 (mk 33); separate up_part = local_11 * ak + vector3f_add
+// 444 (2887/2886 B, al 26, mk 22: matches all 63/63 rot1, all 57/57 rot2, and all 40/40 tail V insns verbatim,
+// leaving only 2nd cross state shift, local_9 reload order, rays 0/1 operand order, and 5-line up dot order; without
+// ak 199 at al 66; manual add 202; without k_real_max 590 at al 34; reusing local_18 454/573 at al 106/115; scale_vs
+// or vector3f_scale + vector3f_add 451 at al 55; + separate world 452; scalar ai/aj/ak 358; basis helper 437; void
+// 2-out helper 442 at 2886 B, +0x125; world_up ptr 589).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

@@ -389,6 +389,23 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // destination from input, or carried next buffer 415/422; initial endpoint before the walk 437;
 // projecting into the carried endpoint 387. Indexing the mask from its low bit 387, emitting a point
 // span 395, writing through one destination vertex 415, testing secondary capacity first 394.
+// M3 lane GB r44 (30 fast trials + 2 diag with 0x22bbca/0x120790/0x17d900/0x17d9a0/0x17e490/0x17ed70 MATCH; control
+// 387 at 1799/1799 B, al 131, mk 70; body unchanged): calling existing 0x120810 gives 371 at 1799 B only via 1-insn
+// positional shift from byte vs bool side (al rises 131 -> 134, mk 70 -> 75; retail shows bool side, not kept).
+// Structural finding: writing the 2D clip-plane setup with the matched 0x239b80 `bool valid` pattern (405 at 1815 B,
+// al 116, mk 55; + call-first 399 at al 112, mk 51; negated valid 387 at mk 65) or as a `plane2d_from_points2d`
+// forceinline helper (406 at 1815 B, al 93, mk 47; same with early return or i-first dot; + 0x120810 368 at al 95,
+// mk 50) moves the out-of-line adjacent-face-add block (0x17e192) to retail's exact position after the output
+// preheader and matches all 122 insns from current projection through normalize2d_fast, 0x23a6f0 and adjacent-face
+// add verbatim (+16 B padding only from 0x120790 XMM hoisting). Combined diagnostic with lane 16 r199's held `inline`
+// on 0x120790 + call-first reaches 376 at exact 1799/1799 B, 434/432 insns, al 63, mk 28 (0x16a8e0 unchanged at 551,
+// all 7 matched peers MATCH; without call-first 382 at al 67, mk 32), leaving only loop-head iteration/edges and u.
+// Other trials: direct mesh->edges[edge_index] in clip / both / +call-first 533/578/532 (fr 0x64); edge_index param
+// to adjacent helper 475 (fr 0x60); adjacent helper returning count 436; `if (face != NONE)` for-break 385; short
+// face 434; face_index param 440 (fr 0x58); `for (short iteration = 0;;)` 414; direct xy/yx projection 387/385
+// (breaks 0x17d9a0); dword edge_index, vector3f_add_scaled offset, first_face copy, vertex_index local,
+// vector2d_from_points2d + cross_product2d UV (u-first or v-first) all 387 (same code; reversed cross 395, direct
+// UV stores 387, point2f_set UV 400); clip.n.j before i 388; long reverse 434 (fr 0x58).
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

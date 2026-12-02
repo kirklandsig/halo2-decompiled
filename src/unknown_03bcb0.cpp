@@ -1314,6 +1314,15 @@ s_3c9a0_matrix g_4c1b68;
 // on the 207 form: retail keeps the matrix products in registers through the corner sums (each is used four times)
 // and reads the near corners back from g_4c1b08, where ours keeps the negated near y in a register and reads the
 // row's second product from memory.
+// M3 lane GB r42 (26 fast trials on the new FLOOR 285 base; 0x3c9a0/0x16a90/0x3bf00 MATCH and 0x3c3c0 61 throughout;
+// body unchanged): dropped tangent2 (CSE'd tan*scale) or inline edge_y helper 285 (mk 156 -> 149); real_point3d_set on
+// g_4c1b68.position before scale, z/x/y/scale, camera.x/y directly in g_4c1b38, real corners[4][3], and [1] before [0]
+// all 285; column-order g_4c1b38 286; named near_angle = fov * 0.04f 279 (1330 B, -6 under bar); existing vector3f_scale
+// 270 (1335 B, NOT kept: frame 0x68 moves away from retail 0x4c, al 290); scoped near/far blocks without tangent2 233
+// (1387 B, breaks fptan CSE, mk=221; 2-call edge setter 233), with tangent2 253; three axis loops 315 (fr=0x54, mk=121),
+// + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
+// the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
+// [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
