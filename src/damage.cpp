@@ -3050,6 +3050,10 @@ struct s_unit_event
 // update 420, 2-use region_index copy 420, flags18 ptr on L 523 (all same code as base/L); region_base byte ptr triggers
 // L's exact 523 (+0x5a, 1852 B); L without region local 560; L with DAMAGE_OBJECT body_vitality 524 (mk 102); calling
 // 0xe68c0 directly 628 (1696 B, stays out of line due to /Ob1).
+// M3 lane 4 r291 (fast screen with 0xdaaa0, 0xdae60, 0xdb760; control 420): reference-bound pointers: the permutation
+// pointer as `*const &` 420, the region pointer 420, the region state reached through a reference for the destroyed
+// update 420 (same code each); the object pointer as `*const &` 554 (1916 B); the permutation pointer defined after the
+// mode block 573 (1896 B; 0xdaaa0 92, 0xdae60 69, 0xdb760 4). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6105,6 +6109,15 @@ struct s_damage_object_creation
 // inverted `remaining_mask`, `while (detached_nodes > 0)`, and named object fields + typed records 224 each (792 B,
 // frame 0x13dc, `detached_nodes` still takes ESI); `detached_nodes &= ~piece_nodes` moved after 0xb7930 234 (783 B).
 // Body unchanged.
+// M3 lane 4 r291 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, MATCH each run; control 167): the
+// section bit named once for both tests and both ORs 222 (779 B); the bound bound by `long const &` to the info field 179
+// (811 B); `long const &` to the count local as the bound 167; the count declared in the `for` 167 (same code each); a
+// redundant `if (0 < section_count)` guard around the loop 163 (811 B, first +0x37); the one-use first-mask lead
+// re-measured 112, with the guard 163. Allocator reading: on main the bit (50) is coloured before info (48) and takes
+// EAX, so the count (-3, live unreferenced through the loop) gets EDI; on the 112 lead the extra value defined in the
+// count's block lifts info to 52, info takes EAX first, the count's preference for info's register then puts a penalty
+// on EAX for the bit, which takes EDX, and the count gets EAX. Retail's registers need info three points above the bit
+// (or the bit three lower) without the one-use local. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

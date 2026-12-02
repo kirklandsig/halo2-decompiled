@@ -408,7 +408,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 	slot->flags |= 1;
 }
 
-// score 2 (was 13): one product is left: the inlined rotation's projection dot multiplies v.i by axis.i where
+// Matches retail: the inlined rotation (rotate_vector_170d70) dots axis by v. The notes below are history.
 // retail multiplies axis.i by v.i. M3 lane 2 r161 (h2m fast with 0x170d70 and 0x11cc90, plain check agrees): the
 // dot, clamp, clamped arc-cosine and sign test are matched 0x11cc90's body, and with the update test written in the
 // `if` itself (no one-use bool) the link-time inliner expands the existing 0x11cc90 at this site as retail does; with
@@ -718,6 +718,13 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // rotation that dots through dot3f 2 (the same tie; it needs that helper's file in the fast image, else it stays a call,
 // 343 at 883 B); the view angles bound by const reference 264 (1084 B); the view pointer const 2; `vector3f v, w;` 2;
 // the timer and the angle as const locals 2/2 (the 2s the same code). Body unchanged.
+// One angle for the signed heading and roll scored 18, one floating tick count for the old and
+// replacement durations 6, both 28. The tick-count form loads heading.i first in the projection
+// but evaluates that term before the other two. An installed bounds pointer scored 67, following
+// the bounds parameter to the installed record 14, or 64/32 with both values reused. Naming the
+// roll cosine with the shared angle scored 34, with both values reused 40. Native timer reuse
+// scored 2. The tick-to-seconds call at the tied-priority test scored 2, at entry 41, also 2/41
+// with native timer reuse. The 2s retain the exchanged first-component load and multiply.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

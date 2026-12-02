@@ -1170,6 +1170,11 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // arm alone as such a helper 54 / 112 (first +0x13f each: the cluster plane test's products flip); the duplicate
 // search's count named ahead of the loop 18 / 159; on the late store, the visible test in a named bool with the NONE
 // declared between it and its test 235 (1363 B), the instance bound by reference 70 (same code). Body unchanged.
+// Carrying the culling bits across the plane test scored 171/148 with late coverage
+// and a named duplicate row / early coverage. Carrying only the section pair scored
+// 172/147, only containment 171/151. Reusing the culling outputs as plane sides
+// scored 261/249. Packing the plane sides before the light test scored 277/237,
+// or 229/230 with the query bits packed first. All changed the 0x3c-byte frame.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

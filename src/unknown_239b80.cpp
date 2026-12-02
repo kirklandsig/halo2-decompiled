@@ -1932,6 +1932,14 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // crossing point through a named output pointer on main's body 129 (same code); the kept point appended as
 // `output[result++] = *current` with the mask bit at `result - 1` 235 (873 B); the loop distance with the x term first
 // 129 (same code); the current side as `!(distance < 0.f)` 130. Body unchanged.
+// M3 lane 1 r194 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129). Allocator reading on main: the count's
+// candidate has three references (the previous point's stride at the join, the loop guard and `result = count` in the
+// tail), each weighing 2, and a weighted cost of 0, so it is not coloured and the previous side takes CL (priority 10).
+// Forms: the loop as `short i = 0; while (i < count) { ...; i++; }` 129, the alias copy buffer declared inside the alias
+// branch 129, the deltas as one `vector2f delta = { ... }` initializer read by the denominator and the outputs 129
+// (same code each); the side-presence flags declared negative first 131; a `long` loop index (as the matched 0x23a430
+// walks its points) 229; a `long point_count = count;` copy for the previous point and the loop 312 (841 B). Body
+// unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

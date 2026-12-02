@@ -1179,6 +1179,33 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // 567 (same code); `long counter = s->counter;` read at the top 735 (2861 B, 0x1eb6f0 31); the length-cap test named
 // once (`bool limited`) for len3 and `s->limited` 701 (2873 B); the three `< 0.f` floors (rem, rem2, lo) through the
 // file's MAX 570; the active block's alignment weight as one expression 567 (same code). Body unchanged.
+// M3 lane 1 r194 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567). A 524 set
+// (2869 B; full check of the 522 form lost nothing), HELD at review, body as on main: it needs the clamp helper inlined
+// through __forceinline with the factor read ahead of its `if` and qr as a whole-point copy (forms kept only on a byte
+// match); without them the rest (3)-(6) is 581, worse than main, and the helper left to the compiler is 881 (calls). The set,
+// each part from retail's code: (1) the three clamps as one three-call helper, ease_step, that reads the fast flag ahead of its `if`:
+// retail selects the 12/8 factor before 3/8 of the distance at all three, and at the second clamp that same read
+// serves `s->fast ? 7 : 1` (`neg cl` on the CL loaded at the clamp), so the read is not inside the `if` (inside it
+// 660); (2) the output's lo and hi as `0.5f * ((x - third3) * 3.f)`: retail multiplies by 3.0 and by 0.5 apart
+// (xmm7/xmm6), where `(x - third3) * 3.f * 0.5f` folds to one product by 1.5 (folded 672, `/ 2.f` 672; LEAD,
+// match-only: the two `* 3.f` parts named, then halved, 522); (3) s->limit read at each use (retail reloads
+// [esi + 0x48] three times; a limit local 706); (4) the impulse through vector3f_scale and vector3f_add (by hand 709
+// with the caller 0x1eb6f0 at 2); (5) a target pointer formed once for both arms and the refresh (retail's `lea eax,
+// [esi + 0x30]` ahead of the branch; without it 665); (6) both direction refreshes through vector3d_from_points3d
+// (by hand 531); (7) qr as `vector3f qr = counter == 0 ? *g_4687a4 : *q;` (retail copies it whole through EDX after
+// the cmove; main's reassigned q with a member copy 738/751, the caller 22). Still differs: d in EBX at entry where
+// retail keeps q (q's piece still starts at the output copy), the output head's float homes (retail holds 3.0 and
+// 0.5 in xmm7/xmm6 and spills third3, cnt and the inner MAX to the stack), the first arm's `+ 3.f + 0.5f` folded to
+// 3.5 (retail adds them apart) and the align arm's j, i, k store order. Forms: a ramp-distance helper
+// (`speed * ticks * 0.5f`; it folds after inlining) 733; a ticks helper for the two activation ramps 525 (written
+// out 522); the delta through vector3d_from_points3d 670 (with the limit local 708) and its scale through
+// vector3f_scale 522 (same score); the factor read after 3/8 529, after `result = 0.001f` 525; the third clamp
+// written out 592; qr through a pointer ternary 522 (same score); this update block with main's output stage 731
+// (caller 22), main's update block with this output stage 701. On 522: the first arm's ticks rounded from a named
+// sum 598, with `3.f - cnt` named 535, `3.f - cnt` named alone 616, cnt not volatile 621 (with the named sum 626,
+// with both 626), the qr scale through vector3f_scale 636, the step helper with an early `return 0.001f` 692 (factor
+// first 689), its cap through MIN 682. A forced-ranking search on the 670 form found no single decision that moves
+// the entry (best 666).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
