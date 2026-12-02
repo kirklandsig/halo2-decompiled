@@ -1189,6 +1189,15 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // block ahead of the call 2 (same code); `projection` declared ahead of the call and assigned after it 2 (same code);
 // the dot product taken ahead of the call 185 (1376 B); the offset vector formed ahead of the edge vector 49 (first
 // +0x2ba); the margin computed with the function's top locals 315 (1372 B). Body unchanged.
+// M3 lane 11 r199 (fast screens with 0x270930 and 0x270750, MATCH each run; control 286). Lane 16 r194's two-flag lead (held
+// as a patch) re-applied, 2 at 1388 B (first +0x51d). The allocator's split pass hands the steps piece the seventh of ten
+// free numbers and the scan index the eleventh (a fresh, higher one), so the latch reloads come out steps first; the
+// NONE constant alone takes three pieces ahead of them. On the lead: the fill as two loops (the edge indices first) 385
+// (1405 B); the edge indices cleared by memset ahead of the step loop 384 (1408 B); the step fields stored ahead of the
+// edge index in the fill loop 2 (same code); `previous` stored ahead of `previous_index` 4; the link flag computed
+// directly in its declaration 322; the surface flag computed directly in its declaration 130; the traversal written
+// as a `for` with the parent step as its increment 2 (same code); `count` declared with the other top locals 347.
+// Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

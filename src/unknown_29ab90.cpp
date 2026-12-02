@@ -744,6 +744,11 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // conditional expression 286; the 0x47c floor's last test (`local_18 > local_17 ? local_18 : local_17`) 286; the history
 // pointer declared after the sum vector 286; the blend's complement written in each row 286; the desired-velocity sums
 // written correction first 286 (the same code each). Still BLOCKED-BY 0x2b400 for site 1. Body unchanged.
+// M3 lane 11 r199 (fast screens with lane 2 r148's 18-callee set: 286 at 1865 B as the full build). Forms: the +0x50 scale
+// read into a named local after the 0x668 store, ahead of the third planar step, on today's body 339 (1889 B); the 0x2922b0
+// minimum (1.0f) declared at function scope 371 (1878 B, the frame moves: first difference +0x2); the 0.05 floor declared at
+// function scope 407 (1886 B, +0x2); the correction vector declared at function scope 286 (same code); the 0x1f9760 outputs
+// (two flags and the vector) declared at function scope 286 (same code). Still BLOCKED-BY 0x2b400 for site 1. Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
