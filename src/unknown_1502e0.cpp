@@ -1452,6 +1452,13 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // or unit-field pointer on rejection scored 28/32. Carrying the player only to the direct or numbered
 // action scored 37/28, or 66/65 with the unit field. The shared player lookup folds the base into EAX but
 // puts the unit key in ESI.
+// A pool-sized object header from the equipment lookup or the retained player scored 31/17, with the
+// weapon-slot accessor 71/79. The retained player folds the base into EAX but takes the unit key in EDX.
+// Its accepted unit field for dispatch or for lookup and dispatch scored 63/53, with the pool stride
+// 54, also using the slot accessor 96. Reading the hand through a pool-sized header and its weapon
+// through a fixed header scored 71, the reverse 93. Letting direct mode set success before its
+// call scored 66/66 with two or one player lookups. Choosing the action number before the player
+// and using it to select the hand scored 51/45, choosing it after unit admission 39/39.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

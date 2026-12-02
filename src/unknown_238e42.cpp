@@ -1508,6 +1508,14 @@ bool __stdcall function_2399da(long controller_index)
 // taken out of the bare block around the identity test 90 (same code); the dispatch tested `rank != NONE` first with the
 // over-rank refusal and the rank-3 confirmation as early returns and the removal last 95 (437 B); re-measured: a second
 // identity pointer for the test and the removal 90. Identity ECX / rank EAX remain.
+// M3 lane 8 r265 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90). Ranking
+// ledger: the identity's test-to-removal piece is made only in the third pass (6: its test blocks +12, four blocks it
+// spans unread -6) and the rank's dispatch piece in the second (15), so the rank is placed first and takes EAX with no
+// score against it; the identity's EAX preference then finds EAX taken. Forms: the member's new rank stored ahead of the
+// rank-3 confirmation 89 (not kept, one point); the identity bound to a const reference at its test, the removal
+// reading through it 90; the removal alone through such a reference 90; the requested rank bound to a const reference
+// for the whole dispatch 90; the rank store and the set-rank call through a small inline step taking the rank (so the
+// rank lives across the argument setup) 90 (the same code each where 90). Identity ECX / rank EAX remain.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

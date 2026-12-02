@@ -3649,6 +3649,12 @@ struct s_ammo_conversion_entry
 // through a pointer copy, through a local, through a copy taken ahead of the b7360 calls 51 each; the retained flag in
 // two statements 136 (741 B); the mode test's arms the other way round 118 (735 B). On main: the lead without its
 // match-only forms 207 (735 B), with the conversion-pointer scan 207. Body unchanged.
+// M3 lane 15 r173 (fast screen with 0xa88a0, MATCH; control 190; round 157's 51 lead rebuilt, 51 at 731 B). Ledger on the
+// lead: the offset 166 = loop head 128 (eight candidates) + same-definition arm 48 - 10; `source` 156 = 252 - 96 (live
+// as NULL over sixteen scan blocks). In the tail the rounds pointer's outer piece totals -3 (entry 32, the 0xa88a0
+// block 12, -47 live-only), so its load there stays a scratch temporary. Forms on the lead: `transfer` declared ahead of
+// `source` 51; the capacity test as an early `continue` 51; the other's definition index named once for both arms'
+// tests 51; the scan's count named in the conversion arm 51 (all the same code); `transfer` as a long 162. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
@@ -4449,6 +4455,11 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // (matches opening +0x0..+0x357, 1250), diagnostic 32-bit `WEAPON_BIT_AT` on `0x16c` + `ch_flags` + `req` 19 (5684 B,
 // aligned 19, masked 4; width mismatch across `0x16c..0x16f`, not kept).
 // Codex GA r50's reconstruction re-measured 1247 (5676 B). Body unchanged.
+// M3 lane 15 r173 (fast screen with 0xfdd50 and 0x101690, MATCH; control 1412). Retail starts `blocked` false at the
+// entry ([esp+0x16] = 0 right after the scale store) and sets it, the result and the 0x174 clear in one arm of the
+// three-part test. Forms: the blocked arm's result store ahead of the 0x174 clear 1412; `updated` and `blocked` ahead of
+// the pressed and released arrays 1410 (5684 B); the magazine loop as `result |=` 1412; `updated` ahead of the arrays
+// 1412; the released array ahead of the pressed one 1412. Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {

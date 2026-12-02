@@ -534,6 +534,13 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // source.unknown4c); reusing range at both tests 609 (3053 B, frame 0x8a4); normalize_inline in 0x55 loop 615 / main loop
 // 525 (3069 B); random pick local with else return result 343 (3023 B); long index in sorted loop 536 (3032 B). Body
 // unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 2 r181 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH;
+// control 265 fast, 266 plain): the main loop's test as `distance_squared < range * range` 265 and the squared distance
+// computed in the test without its local 265 (same code each: retail loads the range after the three squares, ours
+// before them); the sorted loop as a positive test around the evaluation with the break in its else 316 (3033 B, the
+// evaluator still expanded there). Diagnostics: a guard on the sorted loop's own count 302 (3053 B, the site stays
+// expanded, so it is not that site's frequency); `inline` on 0x262a30's definition on this base 626 (3182 B, 0x13e2d0
+// expands with it; 0x2623a0 and 0x261280 stay matched). Body unchanged; still BLOCKED-BY 0x262a30.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
