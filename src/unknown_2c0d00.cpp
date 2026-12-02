@@ -1251,6 +1251,10 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // (3713 B); `bool enabled = true;` declared at the top of the loop body 826 (3734 B); the existing `type` local in the
 // range-priority test 783 (3735 B) and in the vehicle block's `1 << type` test 664 (3732 B, positional only: aligned
 // 216, masked 71, and retail reads the type byte again there). Body unchanged.
+// M3 lane 1 r192 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): the actor's unit lookup after the facing test 909 (3745 B; 0x29a190 47, 0x2c41b0 709); the
+// target flag read ahead of the facing test 906; the unit's location copied through a const pointer to the source 847;
+// the actor's unit index named before the lookup 720; `if (!unit[0xaa])` 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
