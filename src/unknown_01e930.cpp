@@ -729,6 +729,10 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // as the masked dword (retail keeps flags & 0x100 in a stack dword and tests it at the movie open) 282 (1102 B); the
 // movie opened per arm (retail's two argument setups joining one call) 277 (1106 B); both 283 (1108 B); the volumes
 // declared ahead of the bins in both arms 272 (same code); the texture size and data declared bare at the top 272.
+// Common front bins with separate gains, or common front gains with separate bins, gave 283/287. Branch bin calls
+// with one gain call and optional rear channels, complete bins, complete gains or both complete arrays gave
+// 295/301/305/308. Filling the stereo pairs by side with branch bin calls or one bin call gave 309/322.
+// Sharing one buffer produced a 0x44 frame and sharing both produced 0x5c. Retail reserves 0x40.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
