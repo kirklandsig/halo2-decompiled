@@ -796,7 +796,7 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // bytes, the session in ESI, 0x6e500 69 and 0x72700 94). Every preset-pair / `for`-copy combination collapses to
 // 108, so the next round should skip that base.
 // Round 175 (m3 lane 5; real = fast with the inlined callees and both callers, control 22; screens on a compile-only
-// first-pass harness, build/r175/fp, that reproduces the session register and the mask fold, about 1700 forms). Reading:
+// first-pass harness that reproduces the session register and the mask fold, about 1700 forms). Reading:
 // retail's copy loop is the plain `for` (its count spill follows the two leas; the hand countdown spills first) and its
 // opening computes both stored addresses before testing them, so the body below is not retail's source in either place.
 // What blocks each: (1) with a `for` copy loop the player loop folds the mask read (`test [session + 0x111c], reg`)
@@ -868,7 +868,7 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // (session ESI, both callers lost); the stored pair through a new inline getter returning bool with the outputs set only
 // under the flag 46, with a `for` copy 108 (the preset pair's code in both); the variant through a new inline accessor
 // with the live-state test (0x6ec80's idiom) before the summary getter 22 (same code), with a `for` copy 100.
-// Compile-only screens (build/r198): the fold goes with the copy loop's scratch registers, not its spelling. Every copy
+// Compile-only screens showed the fold goes with the copy loop's scratch registers, not its spelling. Every copy
 // loop that ends with retail's registers (output EDX, source EAX, count ECX: `for`, `while`, the walked countdown above)
 // folds the player loop's mask read; the ones that end otherwise (the countdown on main with the output in ECX, the
 // walked countdown with `address++` before `member++` and the output in EAX, `*address++ = ...`) keep it unfolded; a
@@ -954,10 +954,10 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // plus one more parameter of 0x6e910 fed `session->player_mask` 8 at 483 B, 0x6e910 and both callers matched: the link
 // drops the unread argument, but the mask then has two uses in the loop body, so its read stays unfolded as in retail
 // (`mov eax, [ebx + 0x111c]` ... `test eax, edx`), and the call's temporaries and the last players lea follow; left are
-// the opening's second lea after the je and the summary lea / mask temp one scratch step off (build/r211/
-// lead-6e720-8.patch). (2) That with the NULL-preset stored pair 36: every instruction is retail's but for the
-// callee-saved permutation (ours session ESI, index EDI, player pointer EBX; retail EBX, ESI, EDI; both callers lost;
-// build/r211/lead-6e720-36.patch); without the tail's live block the same form keeps the session in EBX with everything
+// the opening's second lea after the je and the summary lea / mask temp one scratch step off (held as a patch).
+// (2) That with the NULL-preset stored pair 36: every instruction is retail's but for the
+// callee-saved permutation (ours session ESI, index EDI, player pointer EBX; retail EBX, ESI, EDI; both callers lost, held as a patch);
+// without the tail's live block the same form keeps the session in EBX with everything
 // up to the tail retail's (diagnostic, 321 B), so the session and the loop index are one use-count step apart.
 // On (1): the unread parameter fed the index 22 or the session 22 on main's countdown copy (a dropped argument does not
 // move the ranking); also fed `&session->data4f24`, `&session->data4f90` or both 8 (an address is not hoisted by a second
@@ -1190,6 +1190,18 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // payload separately from its mask 24, its unused suffix 188; clearing each player at its slot 164, passing
 // that clear result 142, building and committing a local record 223. Starting the summary and player clear
 // together after the address copy 136. The separate payload clear leaves the opening branch at +0x31.
+// M3 lane 8 r260 (fast screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). The NULL-preset stored pair
+// on main's body re-measured 46 (session ESI, both callers lost); ledger there: the session 95 (the pair's arm block +16
+// at four candidates, the latch -12, the copy loop's body -10) against the player index 86 (latch +48). Forms: the player
+// loop as `long i = 0; do ... while (++i < 16);` on the pair 212 and on main 218 (both 361 B, a different body); on the
+// pair, the players pointer formed as `machines + 1` 49; the flag read into a named bool with the machines pointer from a
+// ternary and players set under the bool 157 (499 B, callers kept); the pair through a file-local inline getter taking
+// two pointer references and returning the flag, no NULL presets, 46. Body unchanged.
+// Membership refreshed after each emitted player 73, with the indexed machine copy 65, with both stored
+// addresses 59 (both callers lose their session register). A snapshot through the first emitted record
+// 144. Testing the remaining slot suffix 114, with indexed copy and stored pair 108. Ending at the last
+// live bit with refresh after emission 133; clipping the suffix to sixteen slots 111; checking it before
+// each emission scan 153. The 59 form takes the session in ESI and grows to 485 bytes.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

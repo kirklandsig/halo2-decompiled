@@ -1578,6 +1578,12 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // the result test 250. Available category mask 285, independent world and leaf masks 226, removing
 // empty categories 248. Scanning the three counts after the returned clear 209, after initialization
 // 227. Native camera shape collection 4, full world bit 214, conditional hit list 250.
+// B545: Splitting category bits 0xd or the low nibble from filters scored 312 at the calls, 305 rejoined
+// before the walk. Separating object types at entry or leaf admission scored 288/284, isolating only the
+// world bit 255. Byte/dword visibility rows with a full world bit 214/214, collision flag setter 243.
+// A world bitfield read at both tests or retained as a dword 214/214. Named source fields 250, with the
+// object-type field normalized 250, with a retained dword or Boolean world bit 250/255. A raw byte bit
+// retains BL at 4. Word and signed-short bits score 235/235. Retail uses EBX across the hit query.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2568,6 +2574,30 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // as one expression in all six term orders 550 each (2878 B, the same code for every order); the side test's dot
 // product with its operands swapped 551, the perpendicular dot swapped 551, the point-count cap written
 // `point_count < 8 ? point_count : 8` 551 (same code each). Body unchanged.
+// M3 lane 13 r178 (one-object link-time screen of this file with the 0x120790 and 0x2469b0 objects, about 1 s a form;
+// it gives this body 540, the reduced-image screen 551, same code; about 10,000 combinations searched, best ones
+// confirmed on the reduced image with 0x120790 and 0x2469b0 MATCH). Forms singly, one-object counts (main 540,
+// aligned 363, registers and stack offsets masked 142): the direction, half, difference, relative, edge, relative
+// and edge through vector3d_from_points3d 574/546/543/551/571/589; the distance through plane_distance_to_point
+// 549, as one expression 540 (masked 129); the projection through vector3f_add_scaled 579, with a named three-use
+// `0.0f - distance` 549; the candidate through vector3f_add_scaled 571; the side or perpendicular cross through
+// cross3f_staged 543 each; the direction normalized by normalize3d 543, normalize_inline 545; `radius * radius` at
+// its one use 546; the opposite ray scale written into its call 543; the along value through a named offset and
+// dot3f 574; the zero-based loop with the modulo in the second call 598; the averages as divisions 563 and the normal
+// arm first 527 (both listed above). Best of accepted forms only
+// (existing helpers, the one-use square and opposite written in place, the three-use offset): relative and edge,
+// difference, half and direction through vector3d_from_points3d, the distance through plane_distance_to_point, the
+// named offset, normalize_inline, the square and opposite in place 524 on the reduced image (2885 B, frame 0xb954,
+// first +0x1; masked aligned 241 against main's 238), with the along sum as i, j, k 521: the count falls only in
+// combination (each form alone raises it) while the frame and the aligned distance move away from retail, so not
+// kept. Structural lead (match-only: moved declarations, the named successor, the arm swap): the tallies in retail's
+// store order, the square at the prism loop's top, the nearest reset and `inside` right after the distance, the
+// zero-based edge loop with the successor named at its top, first and second declared at prism scope, closest at
+// function scope, the edge vector first, the normal arm first, the averages as divisions, `-radius`, and the helper
+// forms above (projection through vector3f_add_scaled, the along sum as i, j, k) 184 on the reduced image (2879 B,
+// frame 0xb964, first +0x2e; masked aligned 39 against 238), held as a patch; a second lead with the distance as one
+// expression and both crosses through cross3f_staged 294 (masked 40). Left on the 184 lead: the first point's home
+// (+0x3c against +0x70), the side cross's operand sides and the inside byte's store placement. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

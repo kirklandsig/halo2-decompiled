@@ -2017,6 +2017,15 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // positive 5-term `&&` with `else { result = false; return result; }` 871 (all same code); nested 3+2 single-exit
 // 886 (2768 B); matched 0x193470/0x1934b0 predicates in team/add_mask arms 875 (2792 B). Still BLOCKED on top
 // 0x192e60 link-wide expansion.
+// M3 lane GA r49 (11 untried fast trials on faithful 11-VA fast list, control 871 at 2780/2828 B, fr 0xd0, jt 6, al 792,
+// mk 508, all 9 matched companions MATCH throughout; body unchanged): `adding_group = false` placed between `out->average
+// = NONE` and `out->player_count` 877 (2780 B); scoped `machine_ids` + `word histogram[16]` memset 892 (2764 B, fr 0xd0);
+// scoped `machine_ids` + `long histogram[16] = {0}` keeping countdown loops 911 (2748 B, fr 0xb0, al 754, mk 469);
+// `long adjusted = rating` 885 (2768 B, al 764); `out->first[i]` read back for `adjusted`/`rating` 886 (2768 B); excess
+// literal `return false` 895 (2752 B, al 788, mk 503), with `if` instead of ternary 893 (2752 B); combined scoped long
+// histogram + `adding_group` pos + `adjusted = rating` 915 (2732 B, fr 0xb0, al 722, mk 482); group inner `continue`,
+// 3-term + two separate capacity returns, and `add_mask` `count > available` `continue` all 871 (same code). Still
+// BLOCKED on the link-wide inlining split (`0x192e60` expanded at entry while `0x193300` and `0x631f0` stay calls).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

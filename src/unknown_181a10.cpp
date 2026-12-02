@@ -1389,6 +1389,10 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `fraction <= distance` 304; `valid` declared after the two indices 238 (same code); the hit copied after the fraction
 // test, beside `valid` 306; the root's entity chosen by `type == 1 ? entity : NULL` and tested once 238 (same code); the
 // material lookup writing straight into the result's field (no material local) 275. Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH each run; control 238; body
+// unchanged). The data word's zero test moved into the pointer classifier 346 (1260 B); the classifier's clamp spelled as
+// the existing integer pin macro 238 (same code); the root test as `!(root->type == 1 && root->entity)` 238 (same code);
+// origin set through real_point3d_set from the transform's x, y, z 318 (1257 B); origin and hit both that way 373 (1270 B).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

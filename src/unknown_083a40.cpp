@@ -1198,6 +1198,15 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // both passes through one output cursor 346. Pre-reservation removal key 204, reserve the exact
 // transition span 333, keep the removal and arrival adjacent after the swap 338.
 // The post-swap resident needs a reload and a new stride multiply. The original swap setup and key sum still differ.
+// M3 lane 4 r284 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Retail's preheader keeps
+// the player cursor (watcher + 0xb0) and its negation as two invariant cells; its occupied key adds the two invariants
+// (collection + negated start) first and the cursor last, ours adds the negated start to the cursor first. Forms: the
+// second loop's player from `&collection->players[i]` with the occupied key through `watcher->players.players[i]`
+// 308 (1093 B), on the swap order (collection, player, update, other) 304; `collection` declared at the top of the
+// else arm (the first arm's apply given `&watcher->players`) 28 (same code), on the swap order 32; that with the key
+// through `watcher->players.players[i]` 294 (1064 B), on the swap order 292. On the swap order the swap call is
+// retail's; left are the key sum and the last record, where retail loads `updates` ahead of the count increment and
+// reads unknown14 before the controller. All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

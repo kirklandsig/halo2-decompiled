@@ -291,6 +291,10 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // is a plain local); the angle pair through function_11df30 on a vector2f view 64; both 64; both with the transform as a
 // call to function_142700 347 (417 B: its /Ob1 file keeps it a call, caller 0x1132f0 52). BLOCKED-BY 0x142700 (retail
 // expands it here). Body unchanged.
+// M3 lane 3 r333 (fast with 0x1132f0, 0x11df30, 0x142a60, 0x141ce0, 0x1420f0; control 64): the zero branch as
+// `direction.i = direction.j = direction.k = 0.0f;` 82, as `direction.k = direction.j = direction.i = 0.0f;` 91; the
+// inverse initialised at its declaration 64; the existing inverse_sqrt_2b96 (include/reciprocal_normalize.h) in place
+// of this file's rsqrtss copy 64 (same code); the squared length through dot3f 64. BLOCKED-BY 0x142700 as above.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -2465,6 +2469,12 @@ bool __stdcall function_110ab0(long unit_index)
 // 503 / 257 (1765 B, 0x10ff40 217); the reused flag with a bool depleted 475 / 390 (1777 B). BLOCKED-BY 0xcbd50: our
 // build merges the second query's pool read with the entry's, retail's is a separate read through the kept pool
 // pointer, and that is what leaves `requested` in memory and the result in DL.
+// M3 lane 2 r174 (fast screens with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445, aligned
+// 337). Forms: both slot reads through the entry's unit pointer 445 (same code); `interruptible` set by retail's
+// `if (... & 0x10) interruptible = true;` at the top of the controlling block 453 (aligned 340); `bool result = true;`
+// at the declaration with the default arm kept 445 (same code); the slot reads through the unit pointer with that
+// interruptible form 453; that interruptible form with `result = true` 453. Still BLOCKED-BY 0xcbd50 (the two queries'
+// lookups merge with the entry's).
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3504,6 +3514,17 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // the tag output in the live request 76. After fallback: aggregate header with tag output 102, separate
 // tag output 83, entry field and tag output with priority supplied directly 78. Constructing the three-field
 // header after validation 110, complete default payload 86, aggregate header before fallback 116.
+// Separate header and optional payload clears, or an aggregate default payload 120/127. Explicit reserved
+// and permutation fields with a cleared or assigned extension 126/91. Preparing the extension before the
+// common fields 84. Keeping the admitted entry across priority rejection, across fallback as well, or with
+// a separately cleared extension 92/81/102. Carrying the admitted definition handle 88. Separately copying
+// the caller's event record, clearing the absent event, or both 95/118/162. EBX, ESI and EBP still carry
+// the entry, priority and sentinel in a different order from retail.
+// Selecting a writable request from validation 84, publishing the completed request 91, selecting it
+// after entry resolution and validation 22. One fill for adjacent absent sound and marker keys 88,
+// with an object-key fill 88. Clearing unused fixed fields and the absent event separately 120;
+// initializing its contiguous keys and flag/data tail 128. Prefix clear ending at the sound key
+// 120, with the adjacent-key fill 128. The 22 form keeps the frame and the original register roles.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4664,6 +4685,15 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // Roasted-Codes (#1598, 11-28): definition, and separately control, bound as a const reference to the pointer
 // (`* const &`) with the rest unchanged: 12 each at 668 B, the same code (only two constant-pool operands move); no
 // combined form tried, and the homes of definition and control stay swapped.
+// M3 lane 3 r333 (fast, ten-address set: 0xc98a0 and the seven callees MATCH, 0x1103a0 445; control 12): the frame view
+// shows definition and control with 3 references each (the store, two loads); the packer breaks the tie by who reaches
+// the count first, and definition's third (the soft-ping read) comes before control's third (the flag-7 set), so
+// definition gets the lower home. Retail's order needs one more control reference or a later definition one. A
+// forced-ranking search over the scheduler (40 of 1584) found nothing. Definition and control both bound `* const &`
+// 12; the flags cleared ahead of the lookup's branch, the overlay flag first 205 (682 B); both by one chained store there
+// 205; with both const bindings 205; with definition declared before control 205. In those early forms the two
+// clears lift the entry block's candidate count from 21 to 23, so control (entry cost 6) ranks 64 and takes EBX from
+// the animation, which retail keeps in EBX.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
