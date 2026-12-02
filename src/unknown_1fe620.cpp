@@ -530,6 +530,10 @@ static __forceinline long real_to_long(real value);
 // draws 438 (1856 B); that with a four-member limits record copied from +0x10 ahead of the draws 382 (1832 B: retail's entry,
 // the third input in ESI, the state in ECX and one seed store, but the record goes through the stack where retail reads four
 // scalars, and the frame stays 0x4c).
+// M3 lane 4 r286 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the side vector
+// through vector_products.h's cross3f against an automatic `{0, 0, 1}` up vector 378, against a function-static const one 378;
+// through cross3f_staged (its rows have this body's operand order) automatic 378, static 378 (the include alone 373: the helpers'
+// temporaries move the products' operand order); the prop test as two nested ifs 373 (same code). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
