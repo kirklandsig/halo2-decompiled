@@ -3210,17 +3210,24 @@ bool function_1caa0(long tag, byte const *selection, word const *kind, byte cons
     s_1c8c0_stream const *third, s_1c8c0_stream const *second, s_1c8c0_stream const *first)
 {
     word type = *kind;
-    word mode = *(word const *)(selection + 0x14);
-    signed char index;
+    long mode = *(word const *)(selection + 0x14);
+    bool primary;
     switch (type)
     {
-    case 1: index = (signed char)selection[0x10]; break;
-    case 2: index = (signed char)selection[0x10]; break;
-    case 3: index = (signed char)selection[0x10]; break;
-    case 4: index = (signed char)selection[0x11]; break;
-    case 5: index = (signed char)selection[0x11]; break;
-    default: index = (signed char)selection[0x10]; break;
+    case 1:
+    case 2:
+    case 3:
+        primary = true;
+        break;
+    case 4:
+    case 5:
+        primary = false;
+        break;
+    default:
+        primary = true;
+        break;
     }
+    signed char index = primary ? (signed char)selection[0x10] : (signed char)selection[0x11];
     long shader = function_1cb20(mode, index, tag);
     function_1c590((s_shader_cache *)g_51f0f0, tag, shader);
     dword mask = function_1cb70(tag, shader);
