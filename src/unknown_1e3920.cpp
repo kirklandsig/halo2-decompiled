@@ -1514,6 +1514,11 @@ void function_1e3b60(long actor_index);
 // Clearing the paired target descriptors before the following state scored 108, with the actor
 // carried across observation 108, with the refreshed reset receiver 124. Clearing the state first
 // scored 101/101/118. The observation call still pushes the handle that retail passes in EAX.
+// M3 lane 3 r340 (fast screen with 0x262ba0, control 404 there; 0x262ba0's file was another lane's this round, so nothing
+// there): the listing again differs only at the 0x262ba0 call (`push ebx` for retail's `mov eax, ebx`). Forms here: the
+// second lookup typed as the actor view 25 (same code); the two NONE stores after the clear in the other order 27; the
+// inactive actor as an early exit clearing the global 75; the callee declared with a `long const` parameter 25; the
+// clear sized as 0x24 longs 25. Still BLOCKED-BY 0x262ba0 (stacked actor).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
