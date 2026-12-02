@@ -1240,6 +1240,12 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // the collision record and its NONE store ahead of the clamped-distance array 265; the fraction output's 1.0 stored
 // ahead of the origin copy 266; the minimum's test as `local_4 < max` 265; the success flag declared after the object
 // lookup 265 (the 265s the same code). Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading:
+// the success flag as a whole ranks below zero and is split; its entry piece (2 references, priority 26) takes EBX
+// because nothing else holds EBX there, so ours pushes EBX at entry and returns `mov al, bl`; a forced-ranking search
+// (16 decisions) found nothing below 265. Forms: a second `local_0 = true;` at the top of the active block 266; the
+// flag declared just ahead of the active test 632 (2865 B); the range local `real const` 265; the flag renamed
+// `success` 265; the root output declared at function scope 265 (the 265s the same code). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
