@@ -655,6 +655,18 @@ const dword g_455978[81] = {
 // (same code each). Left: the first release (retail expands 0x279740's range test there, as 0x1d01c0's release helper
 // does; with that helper in the shared header the set was 78 but cost 0x24cf66), the normalizer's j row operand side, and
 // one scratch rotation from the 0x168f40 call setup to the 0x11bed0 setup.
+// M3 lane 14 r186 (fast screens with 0x11bed0, 0x14a280, 0x279740, 0x1d01c0, 0x1d43d0 and 0x1d5120, all MATCH; control
+// 246). The body moved into 0x1d01c0's file (src/unknown_1cec30.cpp, built with /Ob1) beside that file's own release
+// helper: alone 246 (the same code, so the caller's inline setting does not move 0x11bed0's expansion); with lane 2
+// r177's set and the first release through that file's existing component_body_release (no header or other file
+// changed) 78 at 2083 B (first difference +0x372, the held 78 without the header move), held as a patch: match-only (a
+// moved body and the ray-end copy); without the ray-end copy 267 (2056 B), the release alone 345 (2131 B), with the
+// per-axis bounds 308 (2057 B). Left on the 78: the normalizer's j row, one scratch rotation from the 0x168f40 setup
+// through the 0x182800 block and the position copy, and `this` loaded later before the 0x1d43d0 call. Operand ranks on
+// it (own words): the reciprocal sorts above both planar components (the blend's `+=` rows make them early front-end
+// symbols), where retail sorts j above it and i below; the blend through vector3f_add 230 (2087 B) or
+// vector3f_add_scaled 252 (2078 B) leaves both components unread by the caller, and both then sort above it (i just
+// above, j well above), so i and j both load first. Body unchanged.
 bool s_havok_component::function_1d48f0(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
  point3f const *arg_9, long arg_10)
