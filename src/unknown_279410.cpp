@@ -72,6 +72,22 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // then copied 178, the speed declared first 9; a forced-ranking search over scheduling and alias decisions moves
 // nothing (all 9). Other tails on the stack: a second record call 108/116, results stored as main 75/86, a flag for the
 // plain arm 204, the entity test repeated 72-88.
+// M3 lane GA r49 (63 untried fast trials across 6 batches with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90 all
+// MATCH; control 149 at 600/600 B, +0x28; body unchanged): on the match-only 9 lead, `other_part = opposite_slot != NONE
+// ? havok_component_get(slot) : NULL;` replaces the duplicate entity lookup and `do { ... break; } while (0);` replaces
+// `goto record;` for identical 600 B code (score 9; with main's real property helper 50 at 601 B, +0x55; main head +
+// `do/while(0)` 163); two-call tails without `goto` (5 variants, including shared/local `bool result = true` in the plain
+// arm) do not tail-merge 84/89/92/93/113 (630-647 B; main head + two-call 185); `speed = absolute_speed > relative_speed ?
+// relative_speed : absolute_speed` (or `else speed = absolute_speed` or `min_real`) flips `[esp+0x14]`/`[esp+0x18]` to
+// retail's exact layout (+0x145, 69 at 606 B, differing only by the extra `movss [esp+0x14], xmm1` store on `jbe`,
+// proving `speed` wins a 5==5 ref tie; `speed` self-ternary/else/cmp/uninit/init-zero/proj-approach/helper/addr all 9 or
+// 56-103); separate `long body_index` via forceinline/inline/opt pair helpers or non-POD copy-ctor/dtor property word
+// drops the dead 0x2002 stores (171-232, 551-605 B) while recovering `[esp+0x14]`/`[esp+0x18]` for `speed`/`absolute_speed`;
+// calling existing 0x1cf280/0x1cf300 stays out of line (286/300, 486-500 B); returning a POD struct `{ comp, body }` (8 B,
+// 90 at 600 B, +0x55, also with by-value `length3`/`distance3`, per-path out, body-first, temp expr, no slot local or
+// scoped block) or `{ comp, body, other }` (12 B, 87 at 600 B, +0x28) by value preserves the unused 0x2002 store without
+// casting `&absolute_speed` and recovers `speed`/`absolute_speed`/`relative_speed` at `[esp+0x14]/[esp+0x18]/[esp+0x1c]`,
+// though `body` overlays `[esp+0x20..0x2f]` (`[esp+0x24]`) and stores once via EDX; union out-ptr 9.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
