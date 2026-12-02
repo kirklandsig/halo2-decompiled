@@ -1237,6 +1237,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // the session rises to 118); the variant bound as an array reference 36. On the 8 form: the opening's address tests
 // through a file-local inline predicate taking both addresses 8 (the arguments sink into their own tests). Body
 // unchanged.
+// With counted copy versus stored address pair and indexed copy, skipping empty octets scored
+// 255/210, testing bits relative to the octet 289/289, consuming its active suffix 246/229,
+// jumping over it by absolute slot 221/213, and carrying its absent bits 333/333. The existing
+// bit-vector test with byte/native unsigned slots scored 146/111 or 139/91 with the pair.
+// With one flat scan, skipping the empty low/high/both octets scored 128/143/161, refreshing the
+// upper slot bound after each emitted player 190. Grouped scans with the pair can keep EBX
+// and the retail address tests, but add stack spills across the player loop.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
