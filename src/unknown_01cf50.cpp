@@ -4484,6 +4484,22 @@ void function_1eb00()
 // pair loads, but the copy spills and the frame grows to 0xbc); only the final narrowed height widened to a long 91
 // (763 B, +0x13d). LEAD, a diagnostic: a const reference bound to a converted temporary is a spelling chosen for its
 // code, so it is kept only with a full match; what is still open is retail's two dword loads.
+// M3 lane 15 r167 (fast screen with 0x15180, 0x1cc60, 0x16b10, 0x222d0 and 0x1bbd0, all matched; control 121, with the
+// SDK bind written directly 136). Allocator reading on the direct form: the constant 1 ranks 28 for its two blocks (the
+// flag byte and the alpha-blend value's two stores in the entry block, 3 uses times 7 candidates; the combiner count in
+// the last, 1 times 7) less 22 for the nine blocks it only crosses, 6, and takes EBX as the last free register. Retail
+// has the alpha-blend 1 in ESI for the entry block only and immediates elsewhere, which is that constant left
+// uncoloured as a whole and split; it needs the height block to reference more integer values (retail holds the
+// height's top operand in EDX there, ours folds it into the subtraction) or one use fewer. In retail's 0x52040 the same
+// top operand sits in EBX and in 0x35b90, where EBX is not yet saved at that point, it is folded, so the top operand
+// is an allocator candidate there, not an expression temporary. Forms, direct bind: a compiled-out statement after the
+// width ratio 136 and after the height ratio 136 (same code each); a local rectangle copied from the frame's four
+// bounds by assignment and read for both spans 94 (765 B, frame 0xbc: the constant is then split as retail's and
+// neither EBX nor ESI differs, but the copy is stored and the height read back from it); the bounds read as the frame
+// camera's signed shorts 136 (same code); `long` locals for the height's two operands 136 (same code). Wrapper kept:
+// the rectangle copy 118 (736 B, under the bar and the copy still spills); the camera's signed shorts 121; `long`,
+// `short` or `dword` locals for the height's two operands 121 each, the top operand declared first 121 (same code:
+// one-use operand locals fold back into the subtraction).
 // @retail 0x36580
 void function_36580()
 {
@@ -4949,8 +4965,10 @@ void function_13f10(long bitmap_value, long front_value)
 
 
 
+/* the scaled flag is the first parameter: retail's 0x132d0 loads the flag byte, forms both pointers and only
+   then pushes the flag (0x13311-0x13334), the setup of a flag declared ahead of the two pointers */
 // @retail 0x12fa0
-void function_12fa0(byte const *camera, real const *projection, bool scaled, long mode)
+void function_12fa0(bool scaled, byte const *camera, real const *projection, long mode)
 {
     real width = (real)(*(short const *)(camera + 0x36) - *(short const *)(camera + 0x32));
     real height = (real)(*(short const *)(camera + 0x34) - *(short const *)(camera + 0x30));
@@ -5287,29 +5305,10 @@ void function_40890(void)
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 void function_1cf50();
 
-// MiniMax I (11-15): no new form, no lower score (199): the permuter's only lower variant still swaps the third
-//   vertex's x and y, which contradicts retail's own stores at 0x48959/0x48964, and the declaration order of the
-//   four products was measured in all 24 orders in an earlier round. What still differs: retail multiplies
-//   ws, wc, hs, hc and reads the sine twice from the parameter slot where this build multiplies hc, wc, ws, hs;
-//   retail keeps the width in xmm5 and the height in xmm2 where this build keeps the cosine in xmm4 and the sine in
-//   xmm3; the body is 1586 bytes against retail's 1601, which moves every internal branch target.
-// Round 2 of #1066: score 199 (was 319): LOGIC WALK against retail found no behaviour
-// difference (clamps and constants 0x45dd40/0x45dbc0, slots 5/2/1/0, the 2f values, x1=screen0+a, y1=screen1-b,
-// x2/y2 from c/d, x3=screen0-a, y3=screen1+b, x4=screen0-c, y4=screen1+d, z/w kept in the dead point/depth slots);
-// what moved the score is WHERE the work sits. Retail computes c and d in the block after the (1,1) tex write, so
-// they are declared after that call (319 -> 289), and the product declaration order hs, hc, wc, ws (or hc, hs, wc, ws) gives 199
-// (the other 22 orders: 289..306). Still differs: retail loads width, height, cosine and screen[1] up front and reads
-// sine from its slot, we load screen[1] later and sine into a register. Tried, no change or worse: swapping the
-// operands of the four products (all 16 masks: no change), a/b or c/d declared in the other order (199), commuted
-// sums (199), x1/y1 as locals (368 before the move, 353 after), screen[1] or screen[0] hoisted into a local (412/504),
-// extent hoisted into locals (199), hs/hc before the colour write (344), c/d hoisted above the first vertex (391).
-// Permuter (25 min on #1066, about 610 variants): 195 only with vertex-data arguments swapped and float-to-int
-// truncations; not kept.
-// Roasted-Codes (returned 2026-11-28, #9; reduced checker, control reproduced at 199/1586 B): the rotated basis as two
-// point2f values (right = { width * cosine, width * sine }, up = { height * sine, height * cosine }) with a/b/c/d formed
-// from them, the four products' operand order and every call kept, 289 (1583 B, same first difference); screen and
-// extent as the two arrays of one owned record (extent first), every use qualified and nothing else changed, 199 with the
-// same 1600 native bytes. Neither gives retail's sine read twice from its parameter slot while the cosine stays live.
+// MATCH (was 199): as 0x480a0 below, each corner's rotated offset is written out in its two vertex calls with no
+// named products or offsets; the compiler shares them itself, which gives retail's multiply order, its loads and
+// retail's 1601 bytes. Named products or offsets follow the locals' declaration order instead (199 at best, 1586 B),
+// and named corner positions shrink the body (433 at 1465 B).
 // @retail 0x484b0
 void __stdcall function_484b0(point3f const *point, real depth, real width, real height, real cosine, real sine, dword color)
 {
@@ -5327,108 +5326,35 @@ void __stdcall function_484b0(point3f const *point, real depth, real width, real
         D3DDevice::Begin(D3DPT_TRIANGLEFAN);
         D3DDevice::SetVertexDataColor(5, color);
         D3DDevice::SetVertexData2f(2, 1.0f, 0.0f);
-        real hs = height * sine;
-        real hc = height * cosine;
-        real wc = width * cosine;
-        real ws = width * sine;
-        real a = (wc - hs) * extent[0];
-        real b = (ws + hc) * extent[1];
-        D3DDevice::SetVertexData2f(1, screen[0] + a, screen[1] - b);
-        D3DDevice::SetVertexData4f(0, screen[0] + a, screen[1] - b, z, w);
+        /* the four corners: the screen point plus and minus the half sizes rotated by (cosine, sine) */
+        D3DDevice::SetVertexData2f(1, screen[0] + (width * cosine - height * sine) * extent[0],
+            screen[1] - (width * sine + height * cosine) * extent[1]);
+        D3DDevice::SetVertexData4f(0, screen[0] + (width * cosine - height * sine) * extent[0],
+            screen[1] - (width * sine + height * cosine) * extent[1], z, w);
         D3DDevice::SetVertexData2f(2, 1.0f, 1.0f);
-        real c = (hs + wc) * extent[0];
-        real d = (ws - hc) * extent[1];
-        D3DDevice::SetVertexData2f(1, screen[0] + c, screen[1] - d);
-        D3DDevice::SetVertexData4f(0, screen[0] + c, screen[1] - d, z, w);
+        D3DDevice::SetVertexData2f(1, screen[0] + (width * cosine + height * sine) * extent[0],
+            screen[1] - (width * sine - height * cosine) * extent[1]);
+        D3DDevice::SetVertexData4f(0, screen[0] + (width * cosine + height * sine) * extent[0],
+            screen[1] - (width * sine - height * cosine) * extent[1], z, w);
         D3DDevice::SetVertexData2f(2, 0.0f, 1.0f);
-        D3DDevice::SetVertexData2f(1, screen[0] - a, screen[1] + b);
-        D3DDevice::SetVertexData4f(0, screen[0] - a, screen[1] + b, z, w);
+        D3DDevice::SetVertexData2f(1, screen[0] - (width * cosine - height * sine) * extent[0],
+            screen[1] + (width * sine + height * cosine) * extent[1]);
+        D3DDevice::SetVertexData4f(0, screen[0] - (width * cosine - height * sine) * extent[0],
+            screen[1] + (width * sine + height * cosine) * extent[1], z, w);
         D3DDevice::SetVertexData2f(2, 0.0f, 0.0f);
-        D3DDevice::SetVertexData2f(1, screen[0] - c, screen[1] + d);
-        D3DDevice::SetVertexData4f(0, screen[0] - c, screen[1] + d, z, w);
+        D3DDevice::SetVertexData2f(1, screen[0] - (width * cosine + height * sine) * extent[0],
+            screen[1] + (width * sine - height * cosine) * extent[1]);
+        D3DDevice::SetVertexData4f(0, screen[0] - (width * cosine + height * sine) * extent[0],
+            screen[1] + (width * sine - height * cosine) * extent[1], z, w);
         D3DDevice::End();
     }
 }
-// MiniMax I (11-16): no new form, no lower score (125): the body is still five bytes longer than retail's 1027, so the two early skips branch to a near block here and to the end of the body in retail, and the four screen values are loaded in another register order (ours xmm1/xmm3/xmm2/xmm5 against retail's xmm6/xmm3/xmm2/xmm7) and in another slot order; the permuter over 300 s made twenty-three tries and never beat its baseline of 121 differing instructions (the check's 125).
-// MiniMax S (11-15): no new form, no lower score (125).
-// MiniMax H (11-14, third pass): no new form, no lower score (199); the longer permuter run was stopped at its time
-//   limit after one variant at 184 on the reduced image, the same score as the variant of the second pass whose x
-//   and y swap contradicts retail's own stores (screen[0]-a in the first float and screen[1]+b in the second at
-//   0x48959/0x48964), so nothing new came out of it and the body stands.
-// MiniMax H (11-14, second pass): no new form, no lower score (199); the four products were re-measured from the
-// compiled side, and this build schedules them after the loads that feed them rather than in the order they are
-// written: the source order ws/wc/hs/hc compiles to wc, ws, hs, hc (306) and the committed hs/hc/wc/ws compiles to
-// hc, wc, ws, hs (199), so the written order does not pin the schedule and the products cannot be forced into
-// retail's ws, wc, hs, hc this way; moving the four products ahead of the calls gives 341 with a 1582-byte body.
-// Retail keeps the sine parameter in memory and folds it into both multiplies (mulss xmm0, [esp+0x48] and
-// mulss xmm2, [esp+0x48]) and holds the width in xmm5 and the height in xmm2, where this build keeps the sine in
-// xmm3 and the cosine in xmm4, so retail's products take one register operand and one memory operand each.
-// Both bodies hold 369 instructions, so retail's fifteen extra bytes are longer encodings (register numbers and
-// displacement sizes) and not more instructions.
-// MiniMax H (11-14): no new form, no lower score (199); all 24 declaration orders of the four products were measured
-// (199 to 306, retail's own order ws/wc/hs/hc gives 306 and the committed hs/hc/wc/ws is the best at 199), so the
-// declaration order is not the lever; naming the four positions instead of repeating the expressions (the V2 form) drops
-// the body to 1439 bytes and scores 462, and the inlined products (V1) score 462 as well, so the body stands.
-// The permuter (17 tries) found one lower-scoring variant, and it swaps the x and y of the third vertex's
-// SetVertexData2f call; retail's own stores put screen[0]-a in the first float and screen[1]+b in the second
-// (0x48959/0x48964), so the swap changes the geometry and was rejected (the variant's other two changes - the &&
-// split into a flag and the 16777215.0f constant in a local - measure 199 on their own).
-// What still differs: retail multiplies ws, wc, hs, hc (keeping wc in a frame slot and reading the sine twice from the
-// parameter slot) while this build multiplies hc, wc, ws, hs, retail computes a before b and this build computes b
-// before a, and retail keeps the width in xmm5 and the height in xmm2 where this build keeps the cosine in xmm4 and
-// the sine in xmm3; the body is 1586 bytes against retail's 1601, which moves every internal branch target.
-// MiniMax H (11-13): no new form, no lower score (125): the four products moved to the head of the block
-// (238), to the head of the block in retail's order (240) and before the block's test (238) all score worse,
-// so the body stands.
-// MiniMax I (11-11): no new form, no lower score (125): the four products taken in retail's order (the width's cosine product first, then the height's cosine, the width's sine and the height's sine) score 213 and grow the body to 1045 bytes, so the body keeps its own order; our body is still five bytes longer than retail's 1027, which is what moves the two early skips' branch targets and every later one.
-// MiniMax A (11-12): no new form, no lower score (125): our body is still five bytes longer than retail 1027, our four products reach the same stack slots in another register order (ours xmm1/xmm3/xmm2/xmm5 against retail xmm6/xmm3/xmm2/xmm7) and another multiply order, and our two early skips branch to a near block where retail branches to the end of the body; naming the four products in retail order scores 213, so the body stands.
 
-// MiniMax H (11-12): no new form, no lower score (125); our body is five bytes longer than retail's 1027, our four
-// products reach the same stack slots in another register order (ours xmm1/xmm3/xmm2/xmm5 against retail's
-// xmm6/xmm3/xmm2/xmm7) and another multiply order, and our two early skips branch to a near block where retail
-// branches to the end of the body.
-// MiniMax B (11-11): no new form, no lower score (125); our body is five bytes longer than retail's 1027, our four
-// products reach the same stack slots in another register order (ours xmm1/xmm3/xmm2/xmm5 against retail's
-// xmm6/xmm3/xmm2/xmm7) and another multiply order, and our two early skips branch to a near block where retail
-// branches to the end of the body.
-// MiniMax E (11-11, run 80): no new form, no lower score (125): retail multiplies width*cosine, height*cosine, width*sine and height*sine and loads the four screen values in another register order (ours xmm1/xmm3/xmm2/xmm5, retail xmm6/xmm3/xmm2/xmm7), our body is still five bytes longer than retail's 1027 so the two early skips branch to a near block here and to the end of the body in retail, and naming the four products in retail's order scores 213.
-// MiniMax E (11-10, run 73): no new form, no lower score (125); our four products reach the same stack slots in another register order and another multiply order than retail's (ours hc, ws, wc, hs against retail's wc, hc, ws, hs), and our two early skips branch to a near block where retail branches to the end of the body.
-// MiniMax D (11-11): no new form, no lower score (125): the two early skips still branch to a near block here and to the end of the body in retail, and the body is still five bytes longer than retail's 1027; the body's four products taken in retail's order (the width's cosine product first) score 213 instead of 125.
-// MiniMax G (11-11): no new form, no lower score (125): our body is five bytes longer than retail's 1027, so the two early skips branch elsewhere and the four screen values are loaded in another register order (ours xmm1/xmm3/xmm2/xmm5, retail xmm6/xmm3/xmm2/xmm7) and in another slot order; retail multiplies width*cosine, height*cosine, width*sine, height*sine.
-// MiniMax S (11-10): no new form, no lower score (125): the four screen values reach the same slots but in another register order (ours xmm1/xmm3/xmm2/xmm5, retail xmm6/xmm3/xmm2/xmm7), retail multiplies width*cosine, height*cosine, width*sine, height*sine where ours multiplies width*cosine, width*sine, height*cosine, height*sine (the two declaration orders that would match retail's order score 213 and 200), the two early skips branch to a near block here and to the end of the body in retail, our body is five bytes longer than retail's 1027, and the permuter (46 tries, 611 s) found nothing below its own baseline.
-// MiniMax D (11-10): no new form, no lower score (125): the two early skips branch to a near block here and to the end of the body in retail, and our body is five bytes longer than retail's 1027.
-// Round 2 of #1066: score 125 (was 152): LOGIC WALK against retail found no behaviour difference (slots 9/3,
-// the 2s values 0x1/0x10001/0x10000/0, x/y/z/w of the four corners, extent/screen offsets all agree). c and d are
-// computed in retail's block after the (1,1) tex write (0x48297), so they are declared after that call (213 with
-// the old product order), and the product order hc, ws, wc, hs then gives 125 (old order on the new c/d spot 213,
-// old order on the old spot 152; the next best on the new spot 130, the rest 162 and up). Still differs: retail loads cosine,
-// width, height, sine and screen[1] up front (we load screen[0] too and the others in another order), forms
-// x1 as a copy of a plus the screen[0] slot, and reloads six registers after the first slow path (we reload five).
-// Tried, no change: commuted sums (screen[0] + a vs a + screen[0], b + screen[1]), extent first, a/b swapped (197),
-// c/d swapped, operand swaps of the products.
-// Earlier rounds: MiniMax A (11-04): the four products' declaration order (six orders) 152/164/152/163/152/163, the
-// multiply operands swapped 152, the products inlined into a/b/c/d 166; the permuter's best (148) rewrites the
-// vertex calls and so draws something else, not kept. MiniMax D (11-01): no new form tried, no lower score.
-// Permuter (25 min on #1066, about 650 variants, on its own rendering that loses the round 2 order): best 142, above
-// this source's 125; nothing kept.
-// MiniMax I (11-14): no new form, no lower score (125): the body is still five bytes longer than retail's 1027, which moves the two early skips' branch targets, and the four screen values are still loaded in another register order (ours xmm1/xmm3/xmm2/xmm5 against retail's xmm6/xmm3/xmm2/xmm7); taking the four products in retail's machine order (width*cosine, height*cosine, width*sine, height*sine) scores 213 and grows the body to 1045 bytes, and the earlier permuter run over this body found nothing below 142.
-// MiniMax D (11-14): no new form, no lower score (125): the body is still five bytes longer than retail's 1027, so
-// the two early skips branch to a near block here and to the end of the body in retail, and the four screen values
-// are still loaded in another register order (ours xmm1/xmm3/xmm2/xmm5 against retail's xmm6/xmm3/xmm2/xmm7).
-// MiniMax R (11-15): no new form, no lower score (125): the body is still five bytes longer than retail's 1027, the two early skips branch to a near block here and to the end of the body in retail, and the four screen values are loaded in another register order.
-// MiniMax R (11-16): no new form, no lower score (125): the body is still five bytes longer than retail's 1027, so
-// the two early skips branch to a near block here and to the end of the body in retail, and the four screen values
-// are loaded in another register and another slot order.
-// MiniMax C (11-17): no new form, no lower score (125, was 125): our body is still five bytes longer than retail's 1027 (one extra screen[] load and a spill reload in the third vertex), the four products and the corner values still take other registers and other spill slots than retail's, and the two early skips still branch to a near block here and to the end of the body in retail.
-// score 125 (was 125): our body is five bytes longer than retail's 1027, so the two early skips branch to a near block
-// here and to the end of the body in retail, and the four screen values are loaded in another register order (ours
-// xmm1/xmm3/xmm2/xmm5 against retail's xmm6/xmm3/xmm2/xmm7) and in another slot order; retail multiplies
-// width*cosine, height*cosine, width*sine and height*sine.
-// MiniMax E (11-15): no new form, no lower score (125): our body is five bytes longer with one extra instruction (a second screen[] load and one more spill reload in the third vertex), the four products sit in other registers and other spill slots than retail's, and retail's own product order (wc, hc, ws, hs) measures 213 with a 1045 byte body.
-// MiniMax S (11-16): no new form, no lower score (125): the four products and the corner values take other
-// registers and other spill slots than retail's, and this body is five bytes longer, so the first difference is
-// a branch target.
-// MiniMax R (11-17): no new form, no lower score (125): the first difference is the branch after the first float compare, which lands in a different place in the two bodies, and the body is five bytes longer than retail's 1027.
+// MATCH (was 125): each corner's rotated offset is written out in its vertex call, with no named products or offsets;
+// the compiler shares the four products and the four offsets itself, and that gives retail's multiply order (the
+// width's cosine product first), its loads (cosine, width, height, sine, then the screen y) and the offset as the
+// loaded operand of each sum. With the products or the offsets as named locals the sums load the screen value first
+// and the products follow the locals' declaration order (125 at best, 1032 B).
 // @retail 0x480a0
 void __stdcall function_480a0(point3f const *point, real width, real height, real cosine, real sine, dword color)
 {
@@ -5438,22 +5364,19 @@ void __stdcall function_480a0(point3f const *point, real width, real height, rea
         function_1cf50();
         D3DDevice::Begin(D3DPT_TRIANGLEFAN);
         D3DDevice::SetVertexDataColor(9, color);
+        /* the four corners: the screen point plus and minus the half sizes rotated by (cosine, sine) */
         D3DDevice::SetVertexData2s(3, 1, 0);
-        real hc = height * cosine;
-        real ws = width * sine;
-        real wc = width * cosine;
-        real hs = height * sine;
-        real a = (wc - hs) * extent[0];
-        real b = (ws + hc) * extent[1];
-        D3DDevice::SetVertexData4f(0, screen[0] + a, screen[1] - b, screen[2], screen[3]);
+        D3DDevice::SetVertexData4f(0, screen[0] + (width * cosine - height * sine) * extent[0],
+            screen[1] - (width * sine + height * cosine) * extent[1], screen[2], screen[3]);
         D3DDevice::SetVertexData2s(3, 1, 1);
-        real c = (hs + wc) * extent[0];
-        real d = (ws - hc) * extent[1];
-        D3DDevice::SetVertexData4f(0, screen[0] + c, screen[1] - d, screen[2], screen[3]);
+        D3DDevice::SetVertexData4f(0, screen[0] + (width * cosine + height * sine) * extent[0],
+            screen[1] - (width * sine - height * cosine) * extent[1], screen[2], screen[3]);
         D3DDevice::SetVertexData2s(3, 0, 1);
-        D3DDevice::SetVertexData4f(0, screen[0] - a, screen[1] + b, screen[2], screen[3]);
+        D3DDevice::SetVertexData4f(0, screen[0] - (width * cosine - height * sine) * extent[0],
+            screen[1] + (width * sine + height * cosine) * extent[1], screen[2], screen[3]);
         D3DDevice::SetVertexData2s(3, 0, 0);
-        D3DDevice::SetVertexData4f(0, screen[0] - c, screen[1] + d, screen[2], screen[3]);
+        D3DDevice::SetVertexData4f(0, screen[0] - (width * cosine + height * sine) * extent[0],
+            screen[1] + (width * sine - height * cosine) * extent[1], screen[2], screen[3]);
         D3DDevice::End();
     }
 }
@@ -9991,31 +9914,33 @@ dword __cdecl pack_color3f(color3f const *color);
 void function_25a10(byte const *state, point3f const *position, vector3f const *direction);
 void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil);
 
-// score 95 (was 95): the 0x14b60 flags register (BLOCKED-BY 0x14b60) and register choices, see below.
-// b15E (11-17) walk against retail, fast build on r848: no logic difference (h2.py disasm, align.py): the 0xa6-dword
-// copy to 0x485600, the mode switch (0 and default store 0, 1 stores 0x12; 0x132e5-0x13305), 0x15370 with ebx = 0, the
-// 0x901/0x900 stores, the 0x12fa0 arguments, the 0x61 flags and packed 0x48560c colour unless [0x4670cd]
-// (0x13345-0x13367), the word-sized 0x14bc0 index, the push-buffer vertex write and the 0x25a10 copy all agree. What
-// differs: (1) ours hoists a zero (`xor ecx,ecx; sub eax,ecx`, `mov [g],ecx`) where retail has `sub eax, 0` (0x132e9)
-// and `mov [g], 0` (0x132fb); (2) retail loads the scaled byte into edx (0x13311) and forms `lea ecx` before the two
-// stores (0x1331d), ours uses ecx and forms it after; (3) the word index for 0x14bc0 goes through eax (0x13369) and ecx
-// (0x1338c) in retail, edx and eax here; (4) retail passes the 0x14b60 flags in eax (0x13383), the @stub pushes them.
-// Tried, all 95 unless noted: case 1 first, `case 0: default:` merged, if/else chain (103), the stores above 0x15370, a
-// `view` local, braces on the else arm, an index local shared by both calls (99).
+// MATCH (was 94): two pieces. The mode switch's default arm is a compiled-out statement that falls into `case 0`, so
+// the zero store exists once and the zero constant is not worth a register; with a zero store in each arm the allocator
+// ranks that constant 1 and hoists it (`xor ecx, ecx; sub eax, ecx`), and with `case 0:` and `default:` on one
+// statement the compiler drops the mode-0 test. 0x12fa0 takes its scaled flag first (see its comment): the first
+// pointer's `lea ecx` is then formed before the flag byte is pushed, so the flag takes EDX and every later scratch
+// register is retail's.
 // @retail 0x132d0
 void __stdcall function_132d0(s_frame_view_2c560 const *frame)
 {
     memcpy(g_frame_storage.data, frame, sizeof(*frame));
     switch (frame->mode)
     {
-    case 0: g_4858b8 = 0; break;
-    case 1: g_4858b8 = 18; break;
-    default: g_4858b8 = 0; break;
+    case 1:
+        g_4858b8 = 18;
+        break;
+    default:
+        /* a statement the release build compiles out: retail still tests mode 0 on its own (`sub eax, 0; je`,
+           0x132e9) and sends it to the one zero store the unlisted modes fall into */
+        do {} while (false);
+    case 0:
+        g_4858b8 = 0;
+        break;
     }
     function_15370(0);
     g_5093b4 = 0x901;
     g_5093b8 = 0x900;
-    function_12fa0(frame->view, (real const *)frame->projection, frame->scaled, frame->mode);
+    function_12fa0(frame->scaled, frame->view, (real const *)frame->projection, frame->mode);
     if (*(short *)(g_frame_storage.data + 8))
     {
         dword color = 0;
