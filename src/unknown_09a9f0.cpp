@@ -1298,12 +1298,6 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // object lookup with an immediate, uncancelled or carried update scored 72 each.
 // The existing entity-update method with a carried mask, accepted entity or
 // uncancelled mask scored 71/53/71. None recovered the second header lookup.
-// B545: With the shared attachment call, distinct missing/rejected/accepted outcomes scored 69, one
-// publication 72, dispatch after classification 72. Deferred rejected-entity cleanup scored 80, carrying
-// both rejected and attached entities 67. A pending virtual receiver scored 80, an attached receiver 67.
-// Deferred link-field cleanup scored 53, recording whether state was applied 80. Testing slot and salt
-// for NONE scored 70, checking the full key and indexing by slot 72, selecting the optional header 79,
-// checking salt first 72. The accepted path still lacks the independent table-data reload and index mask.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
