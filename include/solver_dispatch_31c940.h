@@ -17,12 +17,17 @@ struct solver_velocity_31c940
 	__m128 accumulated_linear, accumulated_angular;
 	unsigned char unknown60[32];
 };
+// The two bodies a constraint acts on, as its op-stream header hands them over.
+struct solver_body_pair_31c940
+{
+	solver_velocity_31c940 *a, *b;
+};
 struct solver_header_31c940
 {
 	unsigned long opcode;
 	__m128 *terms;
 	unsigned char *results;
-	solver_velocity_31c940 *a, *b;
+	solver_body_pair_31c940 bodies;
 	long result_stride;
 };
 
