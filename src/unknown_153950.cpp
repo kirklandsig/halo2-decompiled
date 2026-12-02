@@ -703,6 +703,10 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // k products are not ties. A vector pointer local (`&slot->vector`) for the rotate call only 4, for the scale only 30,
 // for the cross only 8, for the normalize only 6, for the cross and the normalize 8 (each moves v.i's weight up one
 // or two steps, the wrong way). Body unchanged.
+// The sampled roll as an equatorial direction after normalization or at the draw scored 137/152.
+// Reusing the incoming or view direction for it scored 136/135, with the heading also in those
+// workspaces 261/238. A planar roll at rotation or at the draw scored 87/148,
+// and both azimuths as planar directions scored 155. The i projection still differs.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

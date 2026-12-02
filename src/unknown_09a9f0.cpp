@@ -1304,6 +1304,10 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // the entity's field stays); this body flattened the same way with `goto done` 33; this body with `return true` after
 // the value call, `return false` at the end and no result local 66; the index declared ahead of `value` 8 (same code).
 // Body unchanged.
+// Merging the clear and reverse-link store using branch-selected destinations, a selected
+// pointer, or a conditional lvalue scored 70/70/70. Selecting the identity source
+// scored 49, carrying the reverse link or selecting its destination at the join
+// 66/77, resolving the reverse link or both destination and identity 72/49.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

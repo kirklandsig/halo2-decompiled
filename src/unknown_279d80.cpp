@@ -2360,6 +2360,10 @@ void function_27dd10(void)
 // `real const` 2 (same code); node_destination_get's output as a `long &` at all three calls 2 (same code); the
 // interpolation test written `if (!arg_3)` with the plain apply first 4 (0x281b60 4, 0x285750 184, 0x28aaa0 2); the
 // lookup's mapped index declared at node_destination_get's top 2 (same code). All restored.
+// The secondary clock held through decode and apply scored 55 with scoped or explicit restoration,
+// using supplied or global frame values, with the decode target restored separately or together.
+// Saving just the two endpoints, the next endpoint with fraction, or the current with fraction
+// scored 55/59/55. The code stays 1726 bytes but the reserved frame grows from 0x24 to 0x34.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2769,6 +2773,17 @@ void function_2818e0(void)
 // reversed component array 393. Packed product with an immediate or rotated sign 347/329,
 // direct input shuffles 341, scalar/vector composition through either shared cross 570.
 // The constant initializer preserves the original flag/count reload order.
+// Separating full flag bytes from the last partial byte by node boundary, packet ordinal, source
+// address or remaining byte count scored 407/561/544/533. A stop bit above the valid nodes scored
+// 447, stopping at the node's byte boundary 428, deriving the end from consumed flag bytes 309,
+// and carrying the next packet boundary 345. Each changed code before the two rotation reloads.
+// Inclusive packet bounds from the clipped end, last bit or remaining transitions scored
+// 332/159/395. The last source ordinal in the pass scored 469, only at its outer test 466.
+// Passing the last ordinal to all components scored 395, with remaining transitions 401,
+// or with an exclusive inner end 414. Clipping by final byte number scored 521/442.
+// Sharing the full and weighted overlay product, weighting inside or before dispatch, scored
+// 2/2 (0x285750 rose to 33). Staging each overlay operand scored 191/191, or 203 with unit weight.
+// The full overlay still reloads the node count before the rotation flags.
 // @retail 0x281b60
 void function_281b60(void)
 {
