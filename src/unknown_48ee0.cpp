@@ -571,6 +571,12 @@ extern real g_4c9798[36];
 // vector_products.h's vector3f_negate_ab 326 (1484 B); the second row through vector3f_negate_ab alone 327 (1484 B); the
 // second row stored ahead of the first row's distance term 183; the mode declared at the top beside the border 172
 // (same code). Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane 2 r177 (H2M_FAST; control 172): one to three unread parameters more, at the front, between the
+// pointers or at the end (diagnostic for the parameter numbering behind operand order) 172 each (same code); the
+// mode defaulted to 0 ahead of its two tests 178; the inverse defaulted to the negative maximum and set under the
+// distance test 313 (1481 B); the negated direction rows as unary minus 172 (same code); mode, size and extent
+// renamed to sort elsewhere 172 each (same homes). Still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// As a member of a record standing for the state, with the state as `this` (diagnostic) 172 (same code).
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
