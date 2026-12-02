@@ -9,6 +9,16 @@ matched 11058 of 11326 game functions (2368712 of 2786206 bytes, 85.02%)
 matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 ```
 
+0 new matches, none lost:
+- @NiceLikeTryce's #1660, #1662, #1663: Tests and tools only, no function changes: a test of the native Windows tool-timeout cleanup (#1660), a test of identical rel32 encodings that call different functions (#1662), and both claim-listing tools reading exports written by PowerShell (#1663).
+
+## 2026-12-01: 11058 functions match
+
+```
+matched 11058 of 11326 game functions (2368712 of 2786206 bytes, 85.02%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
 6 new matches, none lost:
 - @andrewnakas's #1655: `0x14b60`, `0x3c3c0`, `0x3fdf0`, `0x41cc0`, `0x423c0` and `0x44370` match (one shared render pass body; the build holds the addresses of two D3D library functions so the link no longer assumes an aligned stack for them; `0x14b60` enables the earlier draft by ccgman123).
 
