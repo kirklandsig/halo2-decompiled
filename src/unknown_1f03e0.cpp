@@ -801,6 +801,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // dot3f(v, n), shape_dot(*n, *v) or shape_dot(*v, *n) 271 each (1250 B, the same code); its statements written in place
 // with the projection through dot3f(&axis, &limited) 237 (1243 B, aligned 186), through shape_dot either way 234 (1243 B,
 // aligned 187). Body unchanged.
+// M3 lane 16 r213 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 209). Allocator reading:
+// up's three components are one candidate each, live from the copy to the forward crosses, and colour after every value of
+// the rotation block (priority 152 against 264-440 there); when they colour, XMM0-3 are held by values that overlap them
+// and XMM4 is not, so up takes XMM4-6 (retail XMM5-7). Forms: the rotation's cross through the existing cross3f_staged 235
+// (same code); that with the rows written i, j, k 233 (1239 B); through cross3f with rows i, j, k 233 (1239 B); the
+// staged rotation cross with the first forward pair's second cross through cross3f_staged 235 (same code); rows i, j, k
+// with that forward cross 233 (1239 B). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2413,6 +2420,14 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // well or ahead of it 530 (same code), with the bit-3 helper at both settings tests 549 (2108 B; 0x1f19c0 11); the
 // volatile count declared first 412 (2089 B, aligned 212; one point, not kept). Every plain-count placement is coloured as
 // one candidate and costs the matched caller. Body unchanged.
+// M3 lane 16 r213 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). Lane 2 r145's 279 lead
+// rebuilt on today's body: 279 at 2084 B, first +0x195, aligned 102. Allocator reading on it: desired's k outranks j and
+// i (72 against 61 and 61) only through the `< 0` test and `*= 30` blocks (+4 each, and no unreferenced-live penalty
+// there), so k takes XMM1 where retail gives it to j. Forms on the lead: the k test through a named `vertical` copy 279
+// (it coalesces with k); `desired.k = desired.k * 30.0f` 279 and `30.0f * desired.k` 279 (same code); the first loop's
+// negation through vector3f_scale(normal, -1.0f, &desired) 279; that with the named copy 277. A forced-ranking search
+// (20 single decisions) finds none below 279; the nearest register picks move the contact pointer (EDX to EDI, 365).
+// Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
