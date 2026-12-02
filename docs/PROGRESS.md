@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-01: 11052 functions match
+
+```
+matched 11052 of 11326 game functions (2364381 of 2786206 bytes, 84.86%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+3 new matches, one link-time loss: `0x41640` (score 4) no longer matches; its source is unchanged and it has flipped with link order before:
+- @andrewnakas's #1659: `0x113980`, `0x1db170` and `0x1dbc80` match (sorted_array.cpp drops /GL-); `0x41640` is lost to link order, its source unchanged.
+
 ## 2026-12-01: 11050 functions match
 
 ```
