@@ -2818,6 +2818,12 @@ void function_2818e0(void)
 // fraction `real const` 2; the walk's flags read as `*arg_6++ & 0xff` (diagnostic) 2; quaternion_multiply by reference
 // at all six calls 2; quaternion_blend and quaternion_multiply both by reference at all nine calls 2 (same code each).
 // All restored.
+// The rotation join still reloads the count before the packet flags. Skipping empty inherited
+// words, byte lanes, clipped lanes or encoded intersections scored 723/744/770/764. Counting
+// rejected bits sparsely or by shifting scored 715/720. Skipping unmapped suffixes scored
+// 580/673, skipped prefixes 792/749/846. Shifting the inherited word, alone or with the
+// destination word, scored 211/319. Eight-node lanes scored 389/470, positioning the bit
+// within its lane 394/439, and sixteen-node lanes 389/470.
 // @retail 0x281b60
 void function_281b60(void)
 {
