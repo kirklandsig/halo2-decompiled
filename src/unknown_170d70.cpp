@@ -1474,6 +1474,15 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // non-const reference to it 22; the rectangle through a non-const reference with the camera offset local 84, with the
 // camera pointer local 83 (re-measured), both through references 83. A forced-ranking search on the 83 form (30 builds):
 // best 31, by the collection's last-use reload, with the collection then in EDX from the top. Body unchanged.
+// M3 lane GB r51 (36 valid fast trials across 3 batches with 0x1730a0, 0x163db0, 0x1733e0, 0x441b0 and 0x172bb0, all 5
+// MATCH each run; control 105 at 434/434 B, +0x10; body unchanged): `cluster_map` parameter moved to positions 5, 6, 7
+// or 8 (updating `0x1730a0`) ties 105 on HEAD, 11 on the offset lead, and 22 on camera-after (completing the exhaustive
+// 1..8 check); typed `0x1bc`-byte `s_camera_row` parameter (`&cameras[entry->key]`) 105/22/13; `void const *cameras`
+// 22; `dword key` field in `s_pool_entry` 105/22; `long volume_index` on offset/camera-after/camera-between 15/24/17;
+// commuted `entry->key * 0x1bc + cameras` and `cameras + 0x1bc * entry->key` on camera-after/between 22/13; `+= 1`
+// 22/11; `pool->entries + entry_index` 11/13; `collection->volumes + volume_index` 11/13; loop-scope `camera` 13;
+// `collection` / `entry` references on camera-after/between 22/13; pre-entry `rect` pointer 22; `__forceinline` `rect`
+// accessor 22; `__forceinline` `project_entry(entry, cameras, volume)` wrapper with `camera` local 22.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
