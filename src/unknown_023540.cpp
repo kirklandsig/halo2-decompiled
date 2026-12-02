@@ -2895,6 +2895,15 @@ dword __cdecl function_131fc0(real alpha);
 // NOT kept: grouped dimension homes; both 4s still load the bottom coordinate first.
 // Separate forward and reverse column loops scored 269, with point dimensions 262.
 // Inverting both bitmap scales after or before Begin scored 77/129, with the loops 261/302.
+// Separate planar inputs for the destination half-size scored 28 from dimensions or default
+// edges, 20 with the bitmap size vector. Scaling row endpoints scored 454/453 with scalar/vector
+// dimensions, columns 443, both axes 470 separate or in place. Screen half-size with rows 454,
+// with both axes from bitmap dimensions 471. Preparing the row before the draw scored 449.
+// Sharing the width or height reciprocal for a square bitmap scored 118/126. Carrying raw or
+// clamped dimension equality scored 472/477. Unit-axis defaults with a shared square scale 143,
+// early reciprocal selection 424, sharing the square half-size 147, sharing both decisions 505.
+// A size vector and square scale scored 118. Unit fallback with reciprocals at bitmap lookup
+// scored 475. Both 118 forms grew to 1760 bytes and retained a dimension comparison after Begin.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

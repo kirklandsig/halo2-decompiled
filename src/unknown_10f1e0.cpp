@@ -2015,6 +2015,11 @@ long function_cbd50(long unit_index, short weapon_index);
 // Also: the 0xc70b0 result assigned to `result` and the name switch under `if (!result)` 332 (1277 B); the controlling
 // field tested in place (no local) 164 (same code); the overlay read at its switch (no local) 172 (1287 B). Still
 // BLOCKED-BY 0xcbd50's lookup spelling (contributor).
+// M3 lane 16 r219 (fast screen with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132): `long first, second;`
+// declared at the top 164; both slot reads through one `byte *` to the unit looked up inside the controlling block 164;
+// `depleted` typed byte 164 (the three the same code); the state name read just ahead of the 0xc70b0 test 341 (1301 B);
+// the overlay read just ahead of its switch 172 (1287 B). Diagnostic, restored: the 0xc70b0 argument as the plain
+// parameter (no address read) 322. Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2505,6 +2510,13 @@ bool __stdcall function_110ab0(long unit_index)
 // (1801 B); `controlling` read right after the unit pointer, ahead of control and state 464 (1797 B); the second query's
 // test nested (`if (second != NONE) { if (... > 0) ... }`) 445 (same code); the plain `interruptible` assignment at the top
 // of the controlling block 446. Still BLOCKED-BY 0xcbd50. Body unchanged.
+// M3 lane 16 r219 (fast screen with 0x110ab0/0x10ff40/0x111650/0xcbd50; control 445, aligned 336): the controlling field
+// tested in place at both tests (no local) 445; `byte overlay_interruptible` declared with the other flags at the top 500
+// (1765 B); `long first, second;` declared at the top 445; both slot reads through one `byte *` to the unit looked up
+// inside the controlling block 445; the overlay flag initialised directly, re-measured, 445; `result = interruptible;`
+// ahead of `if (!function_0c7070(unit_index))` with no else arm 519 (1737 B, aligned 259; 0x10ff40 12 -> 208). The 445s
+// are the same code. Retail returns the depletion and overlay bytes as `mov al, dl` with no `setne` (bool-typed in
+// retail); ours tests the byte flags. Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
