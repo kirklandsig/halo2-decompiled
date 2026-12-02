@@ -830,6 +830,7 @@ void function_402b0(long cache_index, long mode)
 // r136 lane 7 (plain): the four passes through draw_light_source_pass (moved into include/selected_source_pass.h,
 // with the stipple cull and case 11's `enabled = true`) 157 at 946/946 bytes (LCS-aligned 63 -> 20; the passes then
 // equal retail, but ours keeps the constant 1 in EBX where retail uses immediates); not kept (positional rise).
+// The four passes go through draw_render_mode (include/selected_source_pass.h), as in 0x44370/0x3fdf0: 243 -> 169 in a full build.
 // @retail 0x404b0
 bool function_404b0(long mode)
 {
@@ -856,51 +857,11 @@ bool function_404b0(long mode)
         if (g_485950.i > 0.0f || g_485950.j > 0.0f || g_485950.k > 0.0f) flags |= 2;
         else flags &= ~2UL;
         g_4ba014 = flags & ~0x3cUL;
-        long selected = (bool)((g_4c1a48[1].flags >> 11) & 1);
-        if (selected)
-        {
-            g_467130 = 11; g_467134 = (void *)1; g_467138 = &g_4c1a48[1];
-            g_4858b4 = g_4858b8;
-            function_14bc0((short)g_4858b8, 0, true);
-            function_15680(0);
-            function_0496f0();
-        }
-        else g_467130 = 0;
-        function_15370(0);
-        if (selected) { function_44550(); function_445d0(); }
-        selected = (bool)((g_4c1a48[1].flags >> 14) & 1);
-        if (selected)
-        {
-            g_467130 = 14; g_467134 = (void *)1; g_467138 = &g_4c1a48[1];
-            g_4858b4 = 1;
-            function_14bc0(1, 0, true); function_15680(0);
-        }
-        else g_467130 = 0;
-        function_15370(0);
-        if (selected) { function_44550(); function_445d0(); }
-        selected = (bool)((g_4c1a48[1].flags >> 12) & 1);
-        if (selected)
-        {
-            g_467130 = 12; g_467134 = (void *)1; g_467138 = &g_4c1a48[1];
-            g_4858b4 = g_4858b8;
-            function_14bc0((short)g_4858b8, 0, true); function_15680(0);
-        }
-        else g_467130 = 0;
-        function_15370(0);
-        if (selected) { function_44550(); function_445d0(); }
+        draw_render_mode(11);
+        draw_render_mode(14);
+        draw_render_mode(12);
         if ((g_4ba014 & 1) && ((g_4ba014 >> 1) & 1))
-        {
-            selected = (bool)((g_4c1a48[1].flags >> 13) & 1);
-            if (selected)
-            {
-                g_467130 = 13; g_467134 = (void *)1; g_467138 = &g_4c1a48[1];
-                g_4858b4 = g_4858b8;
-                function_14bc0((short)g_4858b8, 0, true); function_15680(0);
-            }
-            else g_467130 = 0;
-            function_15370(0);
-            if (selected) { function_44550(); function_445d0(); }
-        }
+            draw_render_mode(13);
         g_4858bc = false; g_4b843c = 0;
         D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
         D3DDevice_SetScissors(0, FALSE, 0);
