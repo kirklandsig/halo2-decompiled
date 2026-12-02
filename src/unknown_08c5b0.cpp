@@ -493,6 +493,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // 64-bit local given to the selector as a short 32, as a shift left and right by 16 32 (95 B each, folded compare); the
 // existing read through a signed or an unsigned 64-bit value 4 / 4, through a long 4, into a long local 4, the index
 // through a 64-bit value 4 (the five the same code: every conversion folds where it is written). All restored.
+// With ordinary request reads, the notifier's controller accessor scored 32. Copying the
+// operation/result/controller suffix scored 47 with either accessor. Comparing and copying
+// the selected setting as bytes scored 51, or 76 with the suffix copy. Copying the store
+// through the notifier's accessor scored 32. Decoding before flag validation scored 47 with
+// the suffix, 59 with byte comparison and publication, 32 with the notifier's accessor.
+// Recovering the ordinal from the controller scored 65 with the suffix and 49 with the accessor.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

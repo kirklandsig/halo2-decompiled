@@ -1480,6 +1480,10 @@ void function_1e3b60(long actor_index);
 // entry to exit and the link passes it in EAX. In the retail-shaped body (walk + expanded 0x2641c0) it is 126 against
 // -15. Still BLOCKED-BY 0x262ba0 (0x25c820 expanded at its release site; about 30 points between the prop index and
 // the actor index).
+// B537: the swarm leader and squad actor lookups each tie 25. Runtime pool stride for the initial actor,
+// reset target, or both 82/57/53; leader or squad dispatch with the runtime-stride reset 57/57.
+// Initial runtime-stride actor with a named reset span 82; leader or squad dispatch with that span 27/27.
+// All still push the handle for 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

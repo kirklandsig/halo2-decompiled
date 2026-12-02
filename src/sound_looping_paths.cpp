@@ -1144,6 +1144,20 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // pointer. Updating distance on discovery and levels after the scan also scored 841.
 // Using the full query count for the repair ordinal scored 917, or 898 for both walks.
 // Both full-width walks with the matched source retained scored 911. All diverge at +0x2.
+// M3 lane GA r48 (55+ fast trials + 4 plain checks with 0x18bb80, 0x16b840, 0x188f90, 0x18a5a0, 0x2195f0, 0x2197f0,
+// 0x219650, 0x2197b0, 0x18d730, 0x18dc90, 0x185be0, 0x1c4590, 0x24cf66; control 837, 3327 B, +0x2, LCS masked 247;
+// body unchanged): on main 837 base: 2-caller sound_inside_gain 908, nested type==0 scans 837, comma-if log 836, used
+// memset 841. On count-first POD lists (choices/targets/existing, exact 0x4e0 frame +0x27, single choices.count=0
+// after 0x18d730: retail's earlier mov [esp+0x34],esi before call 0x18d730 is count=0 at [esp+0x10] under 9 pushed
+// args, not a second clear): 2-caller sound_inside_gain matches repair movaps/movss verbatim, 2-caller loop_path_source
+// matches movsx source check in both scans verbatim, 2-caller loop_path_fade_time + approach_126660 + both scans via
+// data_iterator_next_inlined + in-place loop_path_linear without bit_vector.h scored 757 (3264 B, LCS masked 82, 0x18dc90
+// 295->280, held as a patch; diagnostic const-ref pin 751, 3305 B, mk 67; bitfield target flags 735/591 merge bit7/4
+// wrongly), but adding any new inline helper or new inline-helper use in this TU flips unrelated image-dependent 0x24cf66
+// to score 2 (+0x3bd). Dropping all new inline helpers and using loop_path_pin + the named u_loop_path_decibels union +
+// 2-use choice_count kept 0x24cf66 and all 10 other matched peers MATCH at 806 (3264 B, LCS masked 83; plain check 809),
+// but restoring HEAD's exact choice/target/muted statement orders returns to 837 (3219 B, +0x27; without the repair
+// flags 4|2 guard 889; real gains[64] breaks stack overlay with existing to 0x5e4, 858).
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
