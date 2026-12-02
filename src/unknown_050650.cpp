@@ -1223,6 +1223,16 @@ struct s_collision_result_buffer_1697c0
 // collision result (a header field at +4) 295 (1439 B, first +0x2); `result` declared last, after the pitch axis 266;
 // the header normalize3d at the success and fallback normalizations only 239 (same code); the rotation wrapper passing
 // the float overloads of sine and cosine 242 (0x297d30 145). Body unchanged.
+// M3 lane 4 r281 (fast screen with 0x297d30 (23), 0x297660, 0x297a50, 0x2980d0 and 0x24590 (MATCH unless noted);
+// control 239): the ten attempts as a do/while with the counter declared ahead 585 (1178 B; 0x297660 4); both draws
+// through a two-use file-local inline taking the bounds 239 (same code); the candidate copied from the forward vector
+// ahead of the two draws 278; the candidate copied member by member i, j, k on the 239 body 295 (1431 B). No game
+// callee under this function is built outside link-time code generation. Body unchanged.
+// P674: Separate normalized lateral vector and loop pitch axis, chosen by value 340, explicit
+// success/fallback copies 277, scoped scratch 340, default replaced on success 280. The selected
+// source copied through the three-component setter 332 or a component loop 317. Aggregate lateral
+// source with value selection 338 or default replacement 278. All keep frame 0xa8 but move the
+// first difference back to +0x19. The startup zero and rotation register assignments still differ.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2699,10 +2709,8 @@ struct s_actor_looking_turn_request
 
 // score 442 (was 442): Frame 0xcc versus retail 0xc8. The inlined combat test and actor-slot and animation-state homes differ.
 // MiniMax A (11-20): no new form, no lower score (442): the frame is still 0xcc against retail's 0xc8 and the first difference is at the entry, where retail loads the actor table into ECX, keeps the actor index in ESI and the scaled index in EAX (stored to a home at +0x30) and holds the animation state in DI, while this build loads the table into EDX, reloads it into EAX, keeps the actor index in EDI and the animation state in DX; that is the allocator's choice for the values live across the 0x297600 and 0x2973f0 calls, and 0x1fdd90 is still expanded here where retail calls it out of line.
-// Earlier score 442 (was 442): frame 0xcc versus retail's 0xc8; 0x1fdd90 is inlined here (retail calls it), and any test ahead
-// MiniMax A (11-20): no new form, no lower score (442): the frame is 0xd0 against retail's 0xc8
-// score 442 (was 442): frame 0xcc versus retail's 0xc8; 0x1fdd90 is inlined here (retail calls it), and any test ahead
-// of the call keeps it out of line (r131, below), which still leaves the valid flag's type and the per-path publications.
+// An earlier build reserved 0xd0. A test ahead of the combat call keeps it out of line
+// (r131, below), leaving the validity flag's type and the per-path output stores.
 // MiniMax B (11-19): no new form tried this round, no lower score (442): the frame is still 0xcc against retail's
 // 0xc8 and the local layout differs with it - this build keeps the animation state at [esp+0x28] and the four cosines
 // below it, where retail keeps the state at [esp+0x20] and the cosines above it, and the turn request's fields four
@@ -2944,6 +2952,11 @@ struct s_actor_looking_turn_request
 // store 442 (same code); the turn test with the angle test first 449; the three flags declared ahead of the animation
 // state 442 (same code). Retail calls 0x1fdd90 first and tests the +0x48a byte after it, so a test-first order is not
 // retail's. Body unchanged.
+// P674: Select the marker/combat vector source or defer its normalization 546/542; a shared
+// admission with separate or shared normalizations 527/563. Byte validity gives 565/561/546/586.
+// The shared turn-request type scores 442. Forward then aiming at the signed-angle call also
+// scores 442 and places the retail vectors in EDI/ESI. Held for behavior review. The 0xcc frame,
+// combat call boundary and animation-state home still differ.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

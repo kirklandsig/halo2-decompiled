@@ -2919,6 +2919,16 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // the cross and the forward-speed products flip, the SIB pair and the three reloads stay); the six overlays through
 // one `c_type_709360 *overlays` pointer at every find and arm 506 (2043 B); that pointer with the by-value inline 531
 // (2052 B). All restored.
+// M3 lane 6 r264 (h2m fast with caller 0xf0f50 MATCH each run, control 9). Rank reading with a forward pointer (the
+// 13 form): arm 3's i term is then retail's (the pointer's offset-0 read is a plain leaf under velocity.i) and the j
+// and k products rank by their velocity leaf alone (forward address plus twice the leaf's number), so (k + j) + i
+// needs velocity.k numbered after velocity.j; with overlay 1's own orders (velocity.i over left.i, left.j over
+// velocity.j, velocity.k over left.k, sum i, j, k) the six leaves would have to be first mentioned in the order
+// left.k, velocity.j, velocity.k, left.j, left.i, velocity.i, which no single spelled dot gives (left.k and
+// velocity.j ahead of it would). Forms: the forward pointer and a velocity pointer both declared in arm 3 15; a
+// function-scope velocity pointer for overlay 1's dot 310 (the pointer is kept in a register), with arm 3 through it
+// as well 312, with the function-scope forward pointer too 312; the overlay channel declared after the update block
+// 604 (2123 B). All restored.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
