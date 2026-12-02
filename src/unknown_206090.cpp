@@ -1137,6 +1137,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 6022 B, frame 0x590): the last magnitude through that helper 1566 (same code); the first normalizer as a
 // single-exit result 1605; its test inverted with the scaling inside 1605; the second normalizer through the first
 // one's helper 1591.
+// M3 lane 1 r191 (fast screen with 0x2056e0 MATCH each run; fast = full 1346 now; masked aligned-equal rows 894 of
+// 1455 on main). The magnitude helper reading its input in place re-measured 1624 (5990 B, frame 0x590; masked 884:
+// its x87 `fld [v]; fmul [v]` from the vector's own home is retail's, the rest of the body moves); with the products
+// in double (`(double)v.k * v.k + ...`) 1566 (6022 B, frame 0x590, masked 877: each component loaded once and squared
+// on the stack where retail loads it twice); as a double sum built k, j, i 1623 (5990 B, masked 886); the final test
+// as `if (...) return true; return false;` 1390 (6256 B: two exits, but the pops stay after the tests and the
+// constants are `mov al` where retail pops first and returns `mov eax, 1` / `xor eax, eax`); the magnitude through three
+// named components 1624 (the in-place code). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

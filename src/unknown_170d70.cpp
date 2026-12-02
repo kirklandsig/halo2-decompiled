@@ -1998,6 +1998,13 @@ static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, v
 // 345, scalar squares with the array and cross3f 343 (frame 0x58). A forced-ranking search of 24 single decisions
 // on the lead gives 258 at best. A local copy of the transform with its three terms written i, j, k / i, k, j /
 // k, j, i gives 259 each (the same code): the emitted sum order does not follow the written one. Body unchanged.
+// M3 lane 4 r287 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325). Retail
+// loads each axis component and squares it in place (`mulss xmm0, xmm0`) and keeps the three squares in XMM0/XMM2/XMM7;
+// ours squares copies and spills two. Forms: the builder's squares read into their locals and then squared in place
+// (`ii *= ii`) 345 (1466 B); the complement declared right after the cosine 336; the difference vector built by an
+// aggregate initialiser 325 (same code); the builder's parameters as (axis, angle, matrix) 325 (same code); the second
+// axis through the plain cross3f 326 (1468 B). The allocator ranks the first-rotation block's XMM candidates in one
+// long list (no single tie to flip). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

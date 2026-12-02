@@ -1475,6 +1475,10 @@ void function_143250(
 // in entries 23/25 1009 (10748 B); 1/14 factored in entries 23/25 1062 (10712 B); unfactored entry 24 773 (10784 B);
 // entry 23 1/14-last 447 (10773 B); entry 25 grouped 1028 (10736 B); both 1024 (10736 B). On main: unary negation in
 // bands 1 and 2 and 2D matrix[7][7] 939 each (same code).
+// M3 lane 15 r170 (fast screen with 0x143250 MATCH; control 939): one matrix per band (9, 25 and 49 reals, each in its
+// band's block) 1197 (10744 B); band one's matrix as its own 9-real array at function scope 1197, in its own block
+// 1197; bands one and two sharing a 25-real array with band three's 49 in its block 939 (same code); band two's roots
+// declared s5 first 939 (same code). Body unchanged.
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {
