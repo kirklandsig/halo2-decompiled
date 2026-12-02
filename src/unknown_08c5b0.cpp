@@ -512,6 +512,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // arm 32, publishing there 31, default classification with a notification request 60. Routing all
 // selected defaults through reset 77, applying only custom payloads 61, direct custom comparison 65.
 // The completion word still folds into the comparison in the controller-recipient form.
+// M3 lane 5 r270 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector's parameter `short const` 4; the selector taking `long` 4; no old-setting local (the stored setting
+// compared in place) 4; the selector's result bound by `long const &` 4 (the four the same code); the controller index
+// bound by `long const &` to the request's field 23 (99 B: re-read at the notify). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

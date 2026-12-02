@@ -511,6 +511,10 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // A separate optional region for measurement scored 146. Cropping full pixel dimensions scored
 // 130, delaying the bounds copy until submission 166, copying during the crop 144. Separate full
 // and cropped pixel extents scored 157; submitting the source rectangle directly scored 154.
+// M3 lane 5 r270 (H2M_FAST with 0x2008fc and 0x200891; control 14): both x steps written `x = half width * pulse + x`
+// 14, with the pulse first (`x += pulse * half width`) 14, the draw rectangle declared ahead of the sequence index read
+// 14, the half extents with the size conversion first 14 (the four the same code); the corners' y rows stored before
+// the x step and the x rows after it 37. Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
