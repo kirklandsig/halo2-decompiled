@@ -528,6 +528,11 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // The aligned request with explicit fields, shared defaults, aggregate zeroing, or setup before
 // collecting markers scored 12/230/231/253. The evaluator's full candidate record gave the
 // same four scores. Explicit setup kept both swapped stack pairs and the 0x163c frame.
+// Splitting candidate work at fallback, change timing, range updates, or the object lookup scored
+// 225/209/208/207. Carrying the selected output across timing or fallback scored 260/270, carrying the
+// actor across range updates 311. Handling the empty output first with a pending output or actor scored
+// 257/308/308. The three later splits put the entry spills in their retail homes but materialize the
+// found bit before dispatch.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
