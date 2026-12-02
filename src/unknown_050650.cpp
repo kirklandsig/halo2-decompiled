@@ -2590,6 +2590,13 @@ struct s_actor_looking_structure_view
 // axis load still late. Direct XY ranking alone or with rotation 148 each. Checking the winning angle
 // in the index assignment 249 or carrying the verdict in the result 192. The alignment and conditional
 // index recovered the early axis.j load into XMM0 but grew to 936 and 956 bytes.
+// Seeding all directions before the scan scored 210, rotating them before tracing 229.
+// Ranking saved clearances or complete traces scored 264/233. Weighting by world-space
+// clearance scored 143. Copying the winning bearing scored 221, reconstructing it from
+// the ordinal 532, or retaining its original heading as well 592. Fractional turns scored
+// 167, integer degrees 130, scaled revolutions 167, double half-turns 160, half-angle
+// steps for a doubled ordinal 130, a double radian product 150, and float degrees 167.
+// The integer degree form loads axis.j before the copy in XMM2 and steps by 45.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
