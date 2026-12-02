@@ -465,6 +465,13 @@ void function_254200(void)
 // vertices 3 and 4 only 150 (1132 B); the right edge named at the second vertex for vertices 2 and 3 only 118 (1101 B).
 // Reading from 0x2548f0's ids this round: the reload order follows the candidate ids of the values' parents, which
 // come from a reuse list, so a form has to change those ids without changing the code. All restored.
+// M3 lane 2 r171 (fast screen with 0x254200 MATCH and 0x2548f0 2 each run; control 4): a named `real const priority`
+// zero for the two readiness calls and the texture fetch 4; the two interface tag references as named enumerators 4; the
+// far depth as one named const declared after the colour call 4 (all three the same code); the chosen bitmap as a
+// default with an `if (arg_4 != false)` override 13 (the listed default-then-override code); the texture fetch named and
+// stored after the two dimension stores 51 (1110 B). Diagnostic (reverted): 1, 2, 3, 4 and 6 calls of the existing empty
+// function 0x175f40 ahead of the primitive start 4 each (same code: a consumer that emits no code has no weight in the
+// numbering). BLOCKED-BY 0x14390 for the expansion lead (its file was another lane's this round).
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {
@@ -1074,6 +1081,10 @@ void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, col
 // with `u = v` copies 394 (2283 B), reassigned from the expressions 417 (2296 B); the scale halved in place ahead of
 // the colour call 386 (2272 B), at the success block's top 501 (2268 B); the last quad's centre through one coordinate
 // pointer indexed 18 (pair unchanged). All restored.
+// M3 lane 2 r171 (fast screen with 0x254200 MATCH and 0x254490 4 each run; control 2): a named `real const priority`
+// zero for the two readiness calls and the two 0x14390 calls 2; the two interface tag references as named enumerators 2;
+// the view index passed to 0x14bc0 without its cast 2; the alpha as a named `long` ahead of its byte 2 (all four the
+// same code); the else arm's implied flag test dropped (plain `else`) 22 (first +0x83: retail tests the flag again).
 // @retail 0x2548f0
 void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 {
@@ -1107,8 +1118,8 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			function_1cc30(0xc);
 			function_1c710(g_51f0f0);
 			memset(&g_484f68, 0, sizeof(g_484f68));
-			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSTextureModes = 1;
+			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSRGBInputs[0] = 0x8040000;
 			g_484f68.PSRGBOutputs[0] = 0xc0;
 			g_484f68.PSAlphaInputs[0] = 0x18140000;
@@ -1120,23 +1131,24 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			function_1cf50();
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(5, color->red, color->green, color->blue, 1.f);
+			static point2f const corners[4] = { { 0.f, 0.f }, { 64.f, 0.f }, { 64.f, 64.f }, { 0.f, 64.f } };
 			D3DDevice::SetVertexData2f(1, arg_1 * 0.5f + 0.5f, 0.5f - arg_1 * 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, 16777215.f, 16777215.f);
 			D3DDevice::SetVertexData2f(1, 0.5f - arg_1 * 0.5f, 0.5f - arg_1 * 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, 16777215.f, 16777215.f);
 			#pragma inline_depth(0)
 			D3DDevice_SetVertexData2f(1, 0.5f - arg_1 * 0.5f, arg_1 * 0.5f + 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, arg_1 * 0.5f + 0.5f, arg_1 * 0.5f + 0.5f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, 16777215.f, 16777215.f);
 			D3DDevice_End();
 			function_14390(0, (s_type_7ba8e9 *)local_1, 0.f);
 			function_0222d0(D3DRS_SRCBLEND, 0);
 			function_0222d0(D3DRS_DESTBLEND, 0x302);
 #pragma inline_depth()
 			memset(&g_484f68, 0, sizeof(g_484f68));
-			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSTextureModes = 1;
+			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSFinalCombinerInputsABCD = 8;
 			g_484f68.PSFinalCombinerInputsEFG = 0x1800;
 			function_15180(&g_484f68);
@@ -1145,13 +1157,13 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(5, 0.4f, 0.8f, 0.4f, 1.f);
 			D3DDevice_SetVertexData2f(1, 1.f, 0.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, 0.f, 0.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 0.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, 0.f, 1.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 64.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, 16777215.f, 16777215.f);
 			D3DDevice_SetVertexData2f(1, 1.f, 1.f);
-			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, 0.f, 64.f, 16777215.f, 16777215.f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, 16777215.f, 16777215.f);
 			D3DDevice_End();
 			function_14bc0((short)g_4858b8, 0, true);
 			function_14f60(0, 0x1d);
@@ -1173,8 +1185,8 @@ void __stdcall function_2548f0(point2f const *arg_0, real arg_1)
 			byte local_6 = (byte)(long)(function_1392a9(g_4b9ed8) * 255.f);
 			memset(&g_484f68, 0, sizeof(g_484f68));
 			g_484f68.PSConstant0[0] = D3DCOLOR_ARGB(local_6, local_6, local_6, local_6);
-			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSTextureModes = 1;
+			g_484f68.PSCombinerCount = 1;
 			g_484f68.PSRGBInputs[0] = 0x8010000;
 			g_484f68.PSRGBOutputs[0] = 0x80;
 			g_484f68.PSAlphaInputs[0] = 0x18110000;

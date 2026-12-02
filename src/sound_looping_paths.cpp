@@ -1136,6 +1136,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // repair scan's two flag tests under one `& 6` gate with the other sound named 925 (3304 B, aligned 640), the gate as
 // `flags & 4 || flags & 2` 908 (3304 B); the planar fraction as a value divided in place with one shared pin 913
 // (3327 B); the flags-8 scale named once for the three products 904 (3327 B, aligned 645). Body unchanged.
+// DL281: The entry frame remains 0x4dc against 0x4e0. Indexed gain fields 837, counted copy 836,
+// counted defaults 911, counted scale 825 (NOT kept: length 3304 against 3327), library copy 923,
+// indexed selection 920, separate counted passes 1230, one combined pass 937.
+// Deferring the first-choice repair until the matching query row is found scored 925 by
+// ordinal, 841 with the source retained, 925 with a while search and 920 with an index
+// pointer. Updating distance on discovery and levels after the scan also scored 841.
+// Using the full query count for the repair ordinal scored 917, or 898 for both walks.
+// Both full-width walks with the matched source retained scored 911. All diverge at +0x2.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

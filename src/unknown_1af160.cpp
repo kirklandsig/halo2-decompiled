@@ -466,6 +466,22 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // their homes either way); on the callee chain, 0x260670's flag output as a reference parameter (its definition, both
 // declarations and both calls) 12, with 0x2605d0, 0x261280 and 0x260160 still matched and 0x260670 unchanged at 421.
 // Retail's 0x260670 reads the flag pointer from its stack slot at each use and writes through it as ours does.
+// M3 lane 14 r175 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Frame trace: the
+// packer lists the 4-byte objects by reference count and, on a tie, by which reached its count first; the offset
+// temporary reaches its second reference at the equal arm's clear, ahead of the bool output's at the 0x2626b0 argument,
+// and the density sort then leaves both tied pairs the other way round from retail. Forms: the equal test as three
+// arms in the order equal-and-unflagged, not equal, the clear (`if (equal && !unknown227) ... else if (!equal) ... else
+// { clear; local_5 = false; }`) 173 at 977 B: both home pairs are retail's (first difference +0x14b) and the clear's
+// own instructions too, but the clear block is laid out after the not-equal arm where retail has it right after the
+// unflagged arm; that with the third arm testing the flag again 173 (same code); the unflagged arm alone under the
+// equal test, then a second `equal && unknown227` test on local_15 after the if/else holding the clear 206; that
+// second test on an unmodified copy of the 0x261280 result taken right after the call 212, with the first test on the
+// copy as well 212, with the call's result unmodified and the not-equal arm working on its own copy 220 (the copy
+// takes a home, first difference +0x7); the bool output passed through an explicit bool conversion 12; read into a
+// block-local inside the not-found guard 12; the rounded delay through a named short 12; the marker pointer assigned
+// inside the record's store 12 (same code each). Re-measured: the equal arm's inner test positive with the clear
+// first 29; the result flag declared after the 0x261280 call 62. Lead: retail's order needs the clear's lookup after
+// the not-equal arm in statement order with the block still laid out ahead of that arm.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

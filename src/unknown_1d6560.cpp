@@ -835,6 +835,23 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // indexed, 96 [0]; both flag selections as ternaries 71 (260 B) [0]; case 0 through the header array at the object
 // index local 101 [0]; `result` declared ahead of the type 28 [0] (same code); the kind-7 route as one ternary return
 // 94 [0]. Body unchanged.
+// M3 lane 11 r188 (fast screen with the caller 0x1d5bf0 in brackets, 0 = still matched; 0x1d5940 reads 221 in the reduced
+// image for every body; control 96 [0]; round 118's one-read lead with main's case 0 re-measured 28 at 256 B [0]; body
+// unchanged). On main: the two type reads as an if / else pair of switches with one result and one return 100 (264
+// B) [0]; both reads through `component->object_index` with no object-index local 97 (264 B) [146]. On the 28 lead:
+// the rigid-body array named and the body formed at its two uses 95 (264 B) [14]; both flag selections written as
+// `((flags & 8) | 0x30) >> 2` and `>> 3` 70 (260 B) [0]; no absolute-index local with case 0 through
+// havok_object_get(object_index) 96 [13]; the header array first and the rigid body after the type (listed order h, o,
+// a, t, r) re-measured 106 (264 B) [11]; the kind-7 route as `if (type != 1) return 1; return 0xc;` re-measured 94
+// [0]; the absolute index straight from the component with no object-index local re-measured 101 [0]. Reading:
+// retail masks the object index twice (EAX at the type read, ECX again in case 0) with the index itself kept in
+// ECX, the same unshared index arithmetic as 0x24a691's three multiplies in src/unknown_24a2e7.cpp; here only a
+// second read of the component's field (the lead's one-use local) keeps the two apart.
+// Sharing the type-1 result across the special and ordinary kind routes: reject special non-primary types first
+// 132, primary first or joined at return 176/176, combined primary-or-special gate 179. Primary first with the shared
+// header array or its declared object flag 176/176, shared primary default 136, shared handle 175. All lose the caller
+// (213). With a separate absolute index and the object flag view, early non-primary rejection gives 102 at 260 bytes
+// and preserves the caller, while primary first and the joined return still give 176 and lose it.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

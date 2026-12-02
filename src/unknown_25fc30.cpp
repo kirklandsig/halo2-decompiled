@@ -1271,6 +1271,12 @@ void __stdcall function_25eea0(
 // ratio local with `factor = 1.f; factor -= ratio` 246; the context's range in a two-use local under a nested position
 // test 246. The factor as `(range - distance) / range` 306. BLOCKED-BY 0x1e5240: its call site here needs one more
 // written conditional level before the inline-depth pragma can go and the real helpers be used.
+// The weight and quotient still exchange XMM homes. Standard maximum at the weapon floor, position floor or both 398/394/455.
+// Floor-first weapon band with guarded/selected ramp 315/315. Separate eligibility exits with normalized distance, range, or both operands 242/246/242.
+// Bounded position pointers 330, enabled runs 417, qualifying-position search 372, weighted count 349,
+// weight in loop condition 325. Leader band width 272, squared query outputs separate from the radii
+// 109, common full weight 245, band-relative coordinates 272. The squared outputs fix the radii reload
+// order at 1306 bytes. The first weight and quotient registers still differ; the two-point gain was held.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

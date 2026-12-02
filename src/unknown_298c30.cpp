@@ -952,6 +952,29 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_7 != 0` 303 (1728 B); the facing dot written x term first 305; the far arm's delta and the target point each
 // set member by member instead of an aggregate initialiser 305 and 305 (same code each); the arccosine clamp's `else
 // if` as a second plain `if` 330 (1740 B). Body unchanged.
+// Initializing both fixed-turn candidates in one table loop leaves unity in XMM1. After the turns, weight
+// alone, weight with clear status, weight with both flags, and all metadata including ordinal score
+// 379/391/381/377. Before the turns the same groups score 389/388/375/369.
+// M3 lane GB r40 (38 fast trials across 4 batches with 0x298c30 and 0x29a190 MATCH unless noted; control 305 at
+// 1732/1732 B, +0x57; body unchanged): on main: `local_9 < (double)arg_2->field_24` 305 (same code), `function_29b32b`-style
+// scale in `function_298df3` 305 (same code), `cos`/`sin` declared inside per-quarter-turn `if/else` writing `field_c`
+// directly 382 (1692 B), emitter reading/incrementing `g_504938` directly 468 (1688 B, 0x29a190 diff), double-returning
+// distance out-param helper `dist_298d90_out` in `if` 348 (1726 B, frame 0x68). On lane 11 r183's 229 lead rebuilt
+// (229 at 1734 B, +0x194, mk 51; with `field_c` stores outside `if/else` 351/355 at 1718 B, +0x57, mk 76-79): emitter
+// reading/incrementing `g_504938` directly (`T12`) recovers retail's `field_18` store placement between the loop reloads
+// (235 at 1734 B, mk 51 -> 35); `dist_298d90_out` directly in `if` (`T08`, zero `double` locals in 0x298d90) recovers
+// retail's `fstp st(2); fstp st(0); fst` loop head on frame 0x64 (249 at 1722 B, +0x19b, mk 50); `T08` + `T12` together
+// 249 (1722 B, +0x19b, mk 34; 347/mk 56 with `field_c` outside `if/else`), + `vector2d_from_points2d` (with `function_298df3`
+// or `normalize2d_fast`) 166 (1734/1732 B, +0x19b, mk 33, 0x298c30/0x29a190 MATCH; match-only lead, not kept); on `T08` +
+// `T12`: staging only `ry` (no `rx`), `vector2f local_15` + `normalize2d_fast` + `dot_product2d`, inline 2nd normalize,
+// `local_22` outer decl, separate `local_11b` 249 each (same code); `cos` inside arms 255; `fy` local 240; `local_15.y`
+// first 258 (mk 40); `local_15 = local_1; -=` 279; far `double` trig 176 (1726 B, mk 42). Only 3 tiny masked diffs remain
+// on the 166/249 leads (`arg_3->y * cos` operand sides, 2nd normalize + tangent dot `y` rank, 1 `fxch` in far y row).
+// Stepping the ordinal after the fixed pair, tangent pair or both scored 354/410/440.
+// Reserving both pairs before emission scored 434. With a signed word ordinal, stepping
+// after or reserving before scored 368/458. Writing the fixed pair through its first table
+// entry scored 404, or 415 with a word ordinal and paired tangent emission. None recovered
+// the unity register at entry while preserving both the byte extent and the caller.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1837,6 +1860,13 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // every later use 569 (same code); the reversed direction formed after the NONE return 569 (same code); both sector
 // reads after both trace calls 568; the definition distance read after the NONE return 715 (3320 B); the sweep count
 // formed ahead of the scale arms 776 (3381 B). Body unchanged; still BLOCKED-BY 0x2108a0.
+// Normalizing the obstacle score in its producing arm leaves the entry radius in XMM5. Radial arm first:
+// divide the selected clearance 578, select two quotients 620, divide within both radial branches 620,
+// divide after explicit selection 578. Projected arm first: 594/619/619/594.
+// Computing the obstacle center only when its list is present, with two signed arms or a single
+// signed scale, scored 776/867 at entry, 834/865 after the sweep pivot and 834/866 after sector
+// admission. Capturing the input coordinates and side at entry and forming the center at the scan
+// scored 850/819 (0x120 frame). The entry forms still carry the radius across the lookup.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
