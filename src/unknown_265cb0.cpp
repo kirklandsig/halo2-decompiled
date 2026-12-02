@@ -277,8 +277,6 @@ struct s_distance_rates_view
 void function_263d70(long actor_index, real distance, real rate, real scale, real *secondary, real *primary)
 {
 	s_distance_rates_view *settings = (s_distance_rates_view *)actor_get_character_situation_entry(actor_index);
-	real *const *primary_reference = &primary;
-	real *const *secondary_reference = &secondary;
 	real a = 0.0f;
 	real b = 0.0f;
 	if (settings)
@@ -334,8 +332,8 @@ void function_263d70(long actor_index, real distance, real rate, real scale, rea
 			}
 		}
 	}
-	**primary_reference = a;
-	**secondary_reference = b;
+	*primary = a;
+	*secondary = b;
 }
 
 PRIVATE inline real basis_dot3f(vector3f const *a, vector3f const *b)
@@ -361,11 +359,15 @@ void function_263740(long actor_index, vector3f const *direction, vector3f const
 		function_263d70(actor_index, (real)fabs(atan2(components.j, components.i)), rate, scale, secondary, primary);
 }
 
+#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 short __stdcall function_c8b80(long object_index, s_object_seat *seats, short maximum_count);
 bool function_26d370(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
 real function_30bf0(vector3f *vector);
 
-// score 84 (was 84): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker); r216 unchanged (r200 unchanged); retail's block layout and registers but for the range's first load and two products, 1310 bytes against 1308, masked 20. Left: stack homes
+// score 2 (was 84): one product left: in the first seat cross retail loads the world-up i component and multiplies
+// the forward k from memory, this build the other way round (both loads rank alike in the second sort and the first
+// sort puts the offset load ahead). Forms and scores of this round are at the end of the note.
+// Earlier first line: score 84 (was 84): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker); r216 unchanged (r200 unchanged); retail's block layout and registers but for the range's first load and two products, 1310 bytes against 1308, masked 20. Left: stack homes
 // M3 lane 6 r223 (h2m fast with 0x263740/0x26d370, both MATCH; control 84): local renames, to test name order among
 // same-size homes: `a`/`b` as occupant_secondary/occupant_primary, the facing pair as secondary_reach/primary_reach,
 // the squared distance and clip amount as distance_sq/clip_fraction, range and scale as perception_range/range_scale,
@@ -1333,6 +1335,25 @@ real function_30bf0(vector3f *vector);
 // `inline` on 0xc8f60's one definition leaves main's body at 84 (same code) and the lead at 70 (same code; the clamp +
 // split pair 76 at 1308 B), while 0x274470 drops to 238, so the callee's register use blocks only the earlier direct
 // form, not main's remaining differences (homes, crosses). Body unchanged.
+// M3 lane 11 r195 (fast screen with 0x263740, 0x263d70, 0x26d370 and 0x25c9d0, all MATCH; plain check agrees, 0x264b50
+// MATCH): kept, 84 -> 2 at 1308 B. 0x263d70 now writes its two results through the pointers themselves (its
+// parameter-address reads are not needed for its match: same bytes). With that, the maxima written straight into
+// `secondary` / `primary` (no facing copies, no flag) give retail's seat loop in memory, its exits and the tier, so the
+// 0xc8f60 blocker above does not hold: that form is 183 with the old 0x263d70 and 115 with the new one. On it: the
+// occupant's forward read at each of its three uses as the object's field at 0x18c (no pointer local) 25; a two-use seat element pointer 2. Each part
+// is needed: without the PIN clamp 70, with 0x263d70's old reads 178, with the facing copies 157; main's body with only
+// the new 0x263d70 84 (same code); forward at each use on main 147, with the seat pointer 148.
+// Measured before that: 0x263740's components written through a pointer to its own local 84, through a new one-caller
+// helper 84, its outputs held in a two-pointer array 84 (on main and on the direct form 183, same code each); an opaque
+// call taking the maxima's addresses (diagnostic) gives retail's memory loop. Dead-local scans on the 115 form K = 1..8:
+// 117/117/119/111/111/115/115/115 (ahead of the forward pointer or at the top alike), on the 25 form 27/130/130/27/27/23/25/25.
+// Tried on the 2 form, 2 each unless given: the first cross through cross3f_staged or through a standard-spelled cross
+// (diagnostic copy), both crosses so 2; a world-up pointer local at the first cross 27, ahead of the loop 26, as a const
+// reference 118, as a vector copy 189; the seat element as a reference or non-const; a and b declared at the loop top;
+// side and up declared at the loop top; the object pointer const; the forward cast const, through `byte const *`, or by
+// subscript; the b maximum updated first 8; dead locals at the top K = 1..8 118/117/4/6/2/2/2/2 (the product never
+// flips). The forward k is an offset load and the world-up i an offset-zero load, so the first sort always puts the
+// forward k first and the second sort ties them.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -1358,9 +1379,9 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 					plane.n = *(vector3f *)((byte *)actor + 0x2c0);
 					plane.d = origin->y * plane.n.j + origin->z * plane.n.k + origin->x * plane.n.i;
 					real amount;
-					if (function_26d370(point, &motion, &plane, &amount) && !(0.0f > amount))
+					if (function_26d370(point, &motion, &plane, &amount))
 					{
-						if (amount > 1.0f) amount = 1.0f;
+						amount = PIN(amount, 0.0f, 1.0f);
 						if (amount > 0.0f)
 						{
 							point3f clipped;
@@ -1388,13 +1409,11 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 				if (scaled_range * scaled_range > distance_squared)
 				{
 					real secondary, primary;
-					real facing_secondary, facing_primary;
-					bool facing = !actor->unknown007 && use_facing;
-					if (facing)
+					if (!actor->unknown007 && use_facing)
 					{
 						function_263740(actor_index, &delta, (vector3f *)((byte *)actor + 0x2a8),
 							(vector3f *)((byte *)actor + 0x2b4), (vector3f *)((byte *)actor + 0x2c0),
-							range, scale, &facing_secondary, &facing_primary);
+							range, scale, &secondary, &primary);
 						long object_index = *(long *)((byte *)actor + 0x26c);
 						if (object_index != NONE)
 						{
@@ -1402,21 +1421,21 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 							short count = function_c8b80(object_index, seats, 64);
 							for (short i = 0; i < count; ++i)
 							{
-								long occupant = function_c8f60(seats[i].object_index, seats[i].seat_index);
+								s_object_seat const *seat = &seats[i];
+								long occupant = function_c8f60(seat->object_index, seat->seat_index);
 								if (occupant != NONE)
 								{
 									s_slot_object_view *object = object_get(occupant);
 									if (object->player_index != NONE)
 									{
-										vector3f const *forward = (vector3f *)((byte *)object + 0x18c);
 										vector3f side, up;
-										cross3f(g_4687b0, forward, &side);
+										cross3f(g_4687b0, &object->unknown18c, &side);
 										function_30bf0(&side);
-										cross3f(forward, &side, &up);
+										cross3f(&object->unknown18c, &side, &up);
 										real a, b;
-										function_263740(actor_index, &delta, forward, &side, &up, range, scale, &a, &b);
-										if (a > facing_secondary) facing_secondary = a;
-										if (b > facing_primary) facing_primary = b;
+										function_263740(actor_index, &delta, &object->unknown18c, &side, &up, range, scale, &a, &b);
+										if (a > secondary) secondary = a;
+										if (b > primary) primary = b;
 									}
 								}
 							}
@@ -1426,11 +1445,6 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 					{
 						primary = scaled_range;
 						secondary = scaled_range * 0.7f;
-					}
-					if (facing)
-					{
-						primary = facing_primary;
-						secondary = facing_secondary;
 					}
 					if (mode == 0 && secondary * secondary > distance_squared)
 					{

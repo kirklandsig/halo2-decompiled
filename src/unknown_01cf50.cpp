@@ -23,6 +23,7 @@
 #include "projection_storage.h"
 #include "view_context_storage.h"
 #include "unknown_11c920.h"
+#include "tag_links.h"
 #include "globals.h"
 #include "index_cache_storage.h"
 #include "depth_groups_storage.h"
@@ -131,6 +132,7 @@ void __stdcall function_1c710(void *state);
 // goes through edi where retail stores the immediate twice, and retail keeps three of the four SetVertexData2s
 // calls out of line where this build inlines them.
 // MiniMax R (11-17): no new form, no lower score (188): the body is 35 bytes longer than retail's 1422 and the first difference is at +0x335, where retail inlines only the first of the four vertex-data writes and calls the other three out of line; the only lever for that is an inline_depth pair, which may not be added.
+// M3 lane GA r55 (23 fast trials with 0x467c0 MATCH; control 188 at 1457/1422 B): D3DDevice:: wrappers keeping pragmas 188 / no pragmas 297; 32 explicit constants 188 / no pragmas 297; direct/member SetTextureStageState 316 (1422 B); 2-use bounds locals 204; function_1ccf0 164 (called out of line, 1432 B); IDirect3DDevice8_SetVertexData2s 297; 4-vertex loop 262 (1327 B); 2D constants[8][4] 188. Replacing ALPHABLENDENABLE=0 with function_142f0(10) plus function_0222d0/D3DDevice:: moves the LTCG inliner wall without pragmas (178 at 1387 B, 173 at 1446 B, 165 at 1400 B), but SetVertexData4f (95 B) stops inlining before SetVertexData2s (69 B), opposite to retail; not kept. Body unchanged.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -5457,6 +5459,7 @@ void function_48010(real const *color);
 // later where retail copies the mode into ebp and dispatches on it with a compare chain, and retail keeps six of
 // its eighteen calls out of line where this build inlines them.
 // MiniMax R (11-17): no new form, no lower score (244): the prologue differs - this build pushes esi where retail loads the stack parameter into ebp - and the register choices follow from that.
+// M3 lane GA r55 (56 fast trials with 0x4fe20 MATCH; control 244 at 1392/1392 B, +0xa, aligned 114): replacing the two shift expressions `((flags & 0x10) << 12) | 0xd0` and `((flags & 0x40) << 10) | 0xd0` with plain if/else-if drops the live `movzx ebp, bx`, putting mode in EBP and flags scratch in ESI in the prologue while keeping flags in EBX (0x4fe20 MATCH): alone on main 228 (1356 B, +0x135, aligned 80); with `if (mode != 0)` + if/else-if compare chain (dropping main's jump table, no format duplication) 233 (1347 B, aligned 55; all 18 states via function_0222d0 244 at 1339 B, aligned 54); with retail's `switch (format)` (separate case 0 and default) 179 (1369 B, +0x21e, aligned 42, 144 matching opening insns; all 18 states via function_0222d0 193 at 1361 B, aligned 41, 4 out-of-line 0x222d0 calls; `if (mode == 0)` first 211 at 1349 B, 5 out-of-line 0x222d0 calls); alpha output local matches all 27 insns of the 3/5/8 block (189 at 1360 B); 5-branch D3DDevice_SetPixelShaderProgram leaves 2 out-of-line calls (163-175), 5-branch function_15180/1ccf0 stay out of line (163-170), 5-branch D3DDevice::SetPixelShaderProgram inlines all 5 (188-195, 1357-1363 B) but keeps `&g_484f68` in EDX instead of 1; function_142f0 313-316. Held as a lead (non-matching forms move length away from 1392 B, and the 179/193 forms duplicate case 0 and default); body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6766,105 +6769,11 @@ void __stdcall function_4efa0(long tag, long context, long first, long second,
 {
     function_4ede0(tag, context, first, second, third, handle, material);
 }
-// MiniMax R (11-17): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without it the compiler rebuilds the body at 117), and the allocation still puts the handle in ebx where retail keeps it in edi.
-// MiniMax C (11-17): no new form, no lower score (54): the score rests on the load-bearing volatile tag local (the rules allow a volatile only with a byte match); retail reads the block base out of the table before the tag lookup and keeps the tag in a register where this build spills it and reloads it; this round took the volatile off and moved the block base ahead of the tag lookup together, which rebuilds the body (111), and taking the volatile off alone gives 117, so the body stands.
-// MiniMax E (11-16): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (which the
-// rules allow only for a byte match), and retail still reads the block base out of the table before the tag lookup and keeps the
-// tag in a register where this build spills it to a stack slot and reads it back; this round took the volatile off the tag and
-// moved the block base ahead of the tag lookup, which rebuilds the body (111), and taking the volatile off while loading the
-// block base before the record's short rebuilds it further (117), so the body stands.
-// MiniMax D (11-14): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without it the compiler rebuilds the body), and retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where this build spills it to a stack slot and reads it back.
-// MiniMax A (11-12): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without it the compiler rebuilds the body, 117), and retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where ours spills it to a stack slot and reads it back; inlining the tag into the index gives 117 and reading the block before the tag gives 101, both worse, so the body stands.
 
-// MiniMax C (11-15): no new form, no lower score (54): retail still reads the block base out of the table before the tag lookup and keeps the tag in a register, where this build reads the tag's byte first and reloads it through the load-bearing volatile local (without it the compiler rebuilds the body, 117); a volatile local is only allowed with a byte match.
-// MiniMax B (11-13): no new form, no lower score (54): retail adds the block base before the tag lookup and keeps the tag's table address in a register, while this build reads the tag's byte first, spills the tag through the volatile local and reloads it, so the two orderings differ; a volatile local is only allowed with a byte match.
-// MiniMax H (11-12): no new form, no lower score (54); the score still rests on the load-bearing volatile tag local
-// (without it the compiler rebuilds the body, 117), and retail still reads the block base out of the table before the
-// tag lookup and keeps the tag in a register where ours spills it to a stack slot and reads it back.
-// MiniMax G (11-11): no new form, no lower score (54); the score still rests on the load-bearing volatile tag
-// local: without it the compiler rebuilds the body (117), retail reads the block base out of the table before the
-// tag lookup and keeps the tag in a register where ours spills it to a stack slot and reads it back, and retail
-// adds the block base before the definition lookup where ours adds it after; this round re-read the diff and the
-// only routes to those shapes are the ones recorded below, so the body stands.
-// MiniMax H (11-11): no new form, no lower score (54); retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where ours spills and reloads it through the volatile local, and retail still adds the block base before the definition lookup where ours adds it after; this round inlining the tag into the index gives 117 and reading the block before the tag gives 101, both worse, so the body stands.
-// MiniMax C (11-11): no new form, no lower score (54); the tag is still spilled to a stack slot and reloaded through the volatile local where retail keeps it in a register, and the block base is still added in after the definition lookup.
-// MiniMax R (11-10): no new form, no lower score (54); the tag is still spilled to a stack slot and reloaded where retail keeps it in a register, and the block base is still added in after the definition lookup where retail reads it before the tag lookup.
-// MiniMax I (11-10): no new form, no lower score (54); the tag is still spilled to a stack slot and reloaded where retail keeps it in a register, and the block base is still added in after the definition lookup where retail reads it before the tag lookup; reading the block base first rebuilds the body (101).
-// MiniMax E (11-09): no new form, no lower score; the score still rests on the load-bearing
-// volatile tag local, and every other spelling of the tag lookup rebuilds the body.
-// MiniMax R (11-09): no new form, no lower score; the score still rests on the volatile tag local, and retail reads the block base out of the table before the tag lookup and keeps the tag in a register where ours spills it and reads it back.
-// MiniMax R (11-09): no new form, no lower score; the tag read through an eight-byte stride gives 54 with
-// the volatile and 117 without it, the same as the body, so the tag's spill stays.
-// MiniMax G (11-06): no new form, no lower score: the score still rests on the load-bearing volatile tag
-// local; without it the compiler rebuilds the body (117), computing the block before the tag gives 111 and
-// the two-element tag table gives 115, so the body is unchanged.
-// MiniMax C (11-08): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local, which the rules allow only for a byte match, and retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where this build spills it and reads it back; without the volatile the compiler rebuilds the body (117), so the body stands.
-// MiniMax D (11-15): no new form, no lower score (54): the score still rests on the volatile tag local, and retail
-// still reads the block base out of the table before the tag lookup where this build reads it after; without the local
-// the compiler rebuilds the body (117), so the body stands.
-// MiniMax I (11-15): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local, which the rules allow only for a byte match; retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where this build reads the tag's byte first and reloads it through that local.
-// MiniMax R (11-16): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without it the compiler rebuilds the body, 117), and retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where this build spills it and reads it back; a volatile local is only allowed with a byte match.
-// MiniMax S (11-16): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without it the compiler
-// rebuilds the body, 117), and retail still reads the block base out of the table before the tag lookup and keeps the tag in a register where this
-// build spills it and reads it back; a volatile local is only allowed with a byte match.
-// Earlier (54, was 54): this round found no gain - the score rests on the volatile tag local; without it the
-// compiler rebuilds the body (117), computing the block before the tag gives 111 and the two-element tag
-// table gives 115, so the body is unchanged.
-// MiniMax B (11-13): no new form, no lower score (54): the volatile tag local is load-bearing (the record's tag has to be read before the block base), so the order of the two reads still differs from retail's.
-// MiniMax G (11-13): no new form, no lower score (54): the score still rests on the volatile tag local, and
-// retail reads the block base out of the table before the tag lookup where this build reads it after; the
-// forms in the note below rebuild the body.
-// MiniMax D (11-17): no new form, no lower score (54): the score still rests on the load-bearing volatile tag local (without
-// it the compiler rebuilds the body at 117), and retail still reads the block base out of the table before the tag lookup where
-// this build reads it after; the body is left as it was.
-// b12F (11-17) walk against retail, fast build on r846: every statement, offset, callee argument (1bd50, 3f7230 0x35,
-// 1cdd0, 1c590, 1c620 edi/eax, 1bbf0 tag in edi, 3f59b0, 3faed0 8/5), constant (128/64/512/16/32/64, 1.0, 10000.0f) and
-// the draw if/else-if agree with retail; no float compare, so no behaviour difference. Retail loads the block base
-// (0x4ec75) before the tag (0x4ec78), but its block_offset multiply comes first (0x4ec72) and the add after the tag
-// (0x4ec82), so that is the scheduler's interleaving; block first with a plain tag is 111 and block first with the
-// volatile 101, so the body stays (54). What differs is allocation: retail keeps handle in edi (0x4ec56, used in place
-// at 0x4ecd7), geometry in ebx, the part in handle's home slot (0x4ecb7, read back 0x4ed9f), material re-read from its
-// slot (0x4ed2e, 0x4ed6d) and forms the tag pair address with lea (0x4ec90, 0x4ec93); plain builds put handle in ebx,
-// geometry in edi, material in ebx. Tried, fast r846: volatile on definition 78 (block first), block 89/91,
-// block_offset 95, part 106/112, table 107/109, record 116/144, byte *volatile material 126-147; inline pair helper
-// 117/111; vertex-buffer local 100; init-list constants 111; handle >> 30 local 112/119; switch (part[4]) 60-118
-// (dec/dec tail). The volatile tag local (lane code) is a match-only form in a function that does not match yet.
+// M3 lane GA r55 (diagnostic trial, applied by machine 3): byte MATCH. The record's tag reference is read through an
+// entry pointer bound to a const reference, and the definition is bound the same way (forms kept only on a byte
+// match); the block base is read before the tag lookup, and the volatile tag local is gone.
 // @retail 0x4ebd0
-// MiniMax A (11-11): no new form, no lower score (54); the difference is still the tag lookup: retail computes the
-// tag's table address with a lea and keeps the tag in a register, ours spills and reloads it through the volatile
-// local, and retail adds the block base before the tag lookup where ours adds it after the definition lookup. The
-// forms the earlier rounds tried (the pair read as an array of pairs, through a byte pointer local and through a
-// long pointer local, the block read before the tag, the volatile moved onto the part) all keep the same 54 or
-// score worse, so the body stands.
-// MiniMax D (11-06): no new form, no lower score; the tag lookup still differs: retail reads the pair
-// with a lea into a register and never spills the tag, ours reads it through the volatile local with a
-// spill and a reload; this round the pair read as a long array of pairs, through a byte pointer local and
-// through a long pointer local all fold to the same scaled load, the block read before the tag gives 101
-// to 111, and the volatile moved onto the part gives 110 to 117.
-// MiniMax H (11-05): no new form, no lower score; retail reads the block base out of the table
-// before the tag lookup and keeps the tag in a register, ours spills and reloads the tag through
-// the volatile local, and reading the block base first rebuilds the body (111); retail spills the
-// part pointer instead, and only moving the volatile local onto that pointer would do it, which
-// the rules do not allow.
-// MiniMax D (run 37): no new form, no lower score; the tag without the volatile gives 111 (in
-// the original order 117) and the reordered body gives 101, so the original body is kept even
-// though it keeps a volatile local that the coordinator's rules dislike.
-// score 54 (was 54): retail reads the block base out of the table before it
-// reads the record tag and keeps that tag in a register, ours spills the tag
-// to a stack slot and reloads it, and adds the table's base pointer in after
-// the definition lookup instead of before it
-// M3 lane 15 r158 (fast): retail forms the reference's address with a lea and reads the tag index at +4 (the
-// map's 8-byte tag reference, group then index). Lead, not kept (match-only forms): the block computed first, then
-// the reference as a `s_tag_reference const *const &` bound to `references + record[0]`, read `->tag_index`, with no
-// volatile 28 at 514 B (first +0xd7: the entry, block, reference and definition are retail's; left are the part's
-// two temporaries in the other order and the later scratch registers rotated by one, eax/ecx/edx), the block offset
-// folded into the block 28, the reference table in its own local first 28; the same reference bound after the part
-// (block last) 100 (509 B). Forms tried on it: the part written five ways (operands swapped, `20 *`, index cast to
-// dword or long, `&base[index * 20]`, a named offset) 28 each; file-local inline accessors for the part index and the
-// parts base 28. Without the bound reference (lea folded): a two-argument tag getter (group, index) 117; an inline
-// helper taking the reference by pointer 111, by const reference 111; the element bound as `s_tag_reference const &`
-// 111; a plain one-use pointer 111; the reference copied by value 99 (518 B); the typed element read in place 111.
 void __stdcall function_4ebd0(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
@@ -6884,11 +6793,12 @@ void __stdcall function_4ebd0(long tag, long context, long first, long second,
     }
     byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
-    long block_offset = *(short *)(record + 6) * 0x2c;
-    volatile long record_tag = (*(long **)((byte *)g_4e0350 + 0x37c))[(signed char)record[0] * 2 + 1];
-    byte *definition = g_4e3b44[record_tag & 0xffff].bytes;
-    byte *part = *(byte **)(definition + 0x14) + record[1] * 20;
-    byte *block = *(byte **)(table + 0x14) + block_offset;
+    byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
+    s_tag_reference const *entry = *(s_tag_reference const **)((byte *)g_4e0350 + 0x37c) + (signed char)record[0];
+    s_tag_reference const *const &reference = entry;
+    byte *definition = g_4e3b44[reference->tag_index & 0xffff].bytes;
+    byte *const &definition_ref = definition;
+    byte *part = *(byte **)(definition_ref + 0x14) + record[1] * 20;
     if (function_12de70((s_geometry_block_info *)block, 3))
     {
         byte *geometry = *(byte **)(block + 0x28);

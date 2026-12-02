@@ -368,6 +368,14 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // boundary 449, branchwise device-quantum division 576, same division with per-use angular
 // distances 576, branchwise edge reciprocal on the quantum 576, same reciprocal with per-use
 // distances 576.
+// Signed output and quadrant from raw, unboosted unit, or boosted unclamped coordinates scored
+// 656/614/556, also boosting the unit coordinates 577. Raw or unit quadrant alone scored 553/599,
+// unclamped or raw restored signs 493/590, unit polarity with per-use snap distances 615. Horizontal
+// sector before offsets, after headings, or before offsets with per-use distances scored 432/579/432.
+// Compact unit quadrants for the table, for restored signs too, or before the boundary division scored
+// 429/624/437. Keeping the selected center, keeping the offset at heading acquisition, or using the same
+// unit coordinates for the quadrant and the boosted products scored 594/428/561. Unboosted
+// unit-coordinate polarity gives the two retail entry loads but reserves 0x58 bytes.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

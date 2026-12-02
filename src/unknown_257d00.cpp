@@ -3127,6 +3127,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (local_20 500, local_6 498, all three 522); case 5 split check 676 (+0x9); case 20 player ptr / tail state_flags alone
 // 429 each; clean retail-shaped base with drop-13 + else-or + case 2 agg + case 4 dot3f + case 18 locals + tail state_flags
 // 606 (2372 B, +0x9, mk 72; + inline dz/dy/dx 592, mk 69).
+// M3 lane 4 r291 (fast screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0; control 429; body unchanged):
+// reference-bound reads: case 4's facing as `vector3f const &` with no copy 620 (2400 B, first +0x9: the actor/state
+// exchange); the tail's facing source through a `point2f const &` 429 (same code); case 18's two references as
+// `long const &` in a case block 431; case 21's 429 (same code); both 431; case 6's slot pointer bound by `byte *const &`
+// to the global 643 (2448 B; 0x258a00 7). Reading: retail reads case 18's +0x8 and +0x6 before any slot store and keeps
+// both references from before the calls, where ours reads them again after the slot stores; 0x25ab50 is a pure leaf in
+// both builds, so this is not a callee write-summary difference.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
