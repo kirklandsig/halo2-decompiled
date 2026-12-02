@@ -582,6 +582,13 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // read and up.j, up.k at or above every forward read, so up.i and up.k have to separate, which no uniform renumbering
 // does. On the lead: `left` declared at the function's top 6, ahead of the check 6, the time cursor writable 6 (same
 // code each); the forward length test through dot3f(v, v) 171 (1390 B), the up length test so 144, both 172.
+// M3 lane 5 r269 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64): the row size of the current and
+// target advance named once (`long size`) 143 (1413 B); the cursor advances in declaration order, constant first (the
+// listed reversed order re-measured) 241 (1415 B); the advance count typed `short` 78; the advance count read at the
+// loop's top 304 (1400 B); the group counter declared ahead of its loop 64 (same code); the orthogonality dot grouped
+// `k + (i + j)` 67 (1396 B); the group loop as a do-while on `++group < 6` 134 (1404 B). Frame reading: the counter and
+// the time-step pointer both have four references and the counter reaches its fourth first (its latch increment ahead
+// of the pointer's), so it packs lower. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {

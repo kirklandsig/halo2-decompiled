@@ -1619,6 +1619,9 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 // Reading: in the swapped-store lead the kept self-store has the index load scheduled between its load and store;
 // retail keeps it with nothing between, so retail's second material is a separate object that only shares the
 // parameter's cell.
+// M3 lane 5 r269 (fast screen with 0x2285d0 MATCH and 0x2294a0 495; control 81): the per-component helper returning
+// the bool `+0x58 entry != NONE` for both tests 81 (same code). First difference is still the impact's register (EAX
+// for retail's ECX), set by 0x2285d0's declared parameter order (contributor code): BLOCKED-BY 0x2285d0.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1797,6 +1800,18 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // earlier lead (the local with the pending ticks cleared through a pointer local) re-measured 68 at 2994 B; on it
 // the stop call's flag named (`bool stop_looping_sounds = !continuing;`) 68 (same code), on this body 495.
 // Diagnostic with the held 0x2285d0 reorder and 0x2284c0's swapped-store lead applied: this body 484, the 68 lead 57.
+// M3 lane 5 r269 (fast screen with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0 and 0x22a560; control
+// 495). New reading of the previous-type byte: the link keeps a value read before a call for a use after it only when
+// it knows the callee writes no memory, and 0x22a0e0 is a pure leaf here, so our build re-reads the field after the
+// two has-sounds calls; retail keeps the byte (+0xe) and reads it back, as for a callee summarised as writing memory.
+// Diagnostic (reverted): a dead store through a pointer to a local of 0x22a0e0's own (its bytes unchanged, MATCH;
+// 0x226f80 and 0x2268e0 MATCH) with the named previous type for the test and the continuing check 115 at 2992 B (alone,
+// without the named type, 499 at 2983 B); a bool result written through a pointer 115 (0x22a0e0 5: `mov al` returns).
+// Forms: 0x22a0e0 reading through a copy of its parameter, with the named type, 495 (same code); 0x22a0e0 as a loop
+// walking the four indices 185 (2997 B; 0x22a0e0 22, 0x226f80 150, 0x2268e0 57); the named type alone 495; with 0x22a0e0
+// defined after this function 495 (same code: the callee's summary is there either way). So retail's
+// 0x22a0e0 is summarised as writing memory although its bytes are a pure leaf; no natural spelling of it found yet.
+// Still BLOCKED-BY 0x2284c0 (and that by 0x2285d0's declared order, held).
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,

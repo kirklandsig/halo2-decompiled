@@ -2582,6 +2582,16 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // 399 (frame and registers move); on the store-order base, the scale as three compound products through a vector cast
 // with the add (child, centre) 4 (x and y both load the child: the x pair follows the scale's operand spelling, the y
 // pair does not). Body unchanged; still BLOCKED-BY 0x1ca690.
+// M3 lane 5 r269 (fast screen with 0xf8eb0 and 0x1ca690; control 29). Re-measured: 0x1ca690's 16-bit third and fourth
+// parameters 12 (0xf8eb0 1017 at 4683 B), with the three store orders and the centre scaled through vector3f_scale with
+// the add's inputs as (child, centre) 2 (the y add loads the child first). On that 2 base: the centre scaled per member
+// y, x, z 8 (the x add then loads the child too); the centre declared bare at the attached block's top and assigned 2
+// (same code); the centre reached through a `vector3f &` bound to it for the add and the scale 2, now with x and y
+// retail's and z loading the centre (every member of a reference-bound sum is loaded first, whatever the add's argument
+// order: (sum, child) 2 too); that bound sum with the scale through the centre's own cast 199, with the per-member scale
+// 201; the centre copied from the global through the bound reference 2 (z as before); the add on the casts with only
+// the scale through the bound reference 199 (y as before). Retail needs x and y in argument
+// order and z centre-first. Body unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
