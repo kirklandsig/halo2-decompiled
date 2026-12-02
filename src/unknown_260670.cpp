@@ -7,6 +7,7 @@
 #include "slot_handler.h"
 #include "unknown_0259a0.h"
 #include "unknown_0259d0.h"
+#include "vector_products.h"
 #include "normalize3d.h"
 #include "unknown_2626b0.h"
 #include <float.h>
@@ -40,7 +41,7 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 311 (was 421): frame 0x8a0 agrees (3061/3077 B, +0x3b); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
+// score 298 (was 311): frame 0x8a0 agrees (3061/3077 B, +0x3b); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
 // Earlier 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
 // M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
 // named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
@@ -486,6 +487,17 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // reorder; al 116, mk 76, exact `je epilogue; jmp cmp selected, -1`, NOT kept: 3039 B moves length further from retail
 // while 0x262a30 stays out of line); `chosen` pointer on HEAD 578, inline `dot3f` in `if` 434, diagnostic inlined owner
 // lookup on the single-exit form 531 (3101 B, al 104, mk 64; site 2 still inlines 0x2600a0).
+// GA45 (19 fast trials + 1 pragma diag + plain confirm with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/0x25f7b0/0x260160
+// and flippers 0x185be0/0x1c4590/0x24cf66 MATCH; control 311 plain / 310 fast): KEPT 311 -> 298 plain (297 fast, 3061/3077 B,
+// +0x3b, frame 0x8a0, al 135 -> 125, mk 90 -> 84) by calling existing `basis_dot_xzy(&delta, &delta)` (`include/vector_products.h`)
+// in the `parameters[0x618]` squared-distance block (matches all 15 retail x*x+z*z+y*y instructions verbatim). Other trials on 311/298
+// (fast): `length_sq3f` at 0x618 or both 310/310; `basis_dot_xzy` at both 440 (3078 B, breaks CSE with 0x11e000); direct range square
+// 509 (with `basis_dot_xzy` both 499, with `length_sq3f` inline 509); `chosen` pointer after `reported_entry` 595, across all three 790;
+// single return via `else` + `goto done` 811 (3030 B); `early_out` bool local for pass 1 543 (3078 B); diagnostic inlined owner lookup
+// via `0x13e2d0` 621 (3189 B, `0x13e2d0` expands too, confirms owner slot puts result/bools/selected/best_score at retail homes and
+// auto-tail-merges both early returns; + xzy + early `unknown4c` 611). On 297: `distance_squared < range * range` 297 (same code),
+// `< direct * direct` 511, split sorted breaks 297, nested sorted `if` 297, direct `positions[index]` 503, `unknown4c` before `0x270590`
+// 294 (-3, statement order, not kept), diag `#pragma inline_depth(1)` 297.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
@@ -606,7 +618,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 		{
 			vector3f delta;
 			vector3d_from_points3d((point3f *)(parameters + 0x620), &position->position, &delta);
-			position->unknown30 = dot3f(&delta, &delta);
+			position->unknown30 = basis_dot_xzy(&delta, &delta);
 		}
 		vector3f delta;
 		vector3d_from_points3d((point3f *)(actor + 0x238), &position->position, &delta);

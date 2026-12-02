@@ -1106,6 +1106,10 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // Storing the reference up in the output 366. Correcting the saved up and normalizing before/after
 // publication 262/261; correcting the displacement workspace and normalizing before/after publication
 // 254/253. The extra transfers leave the second cross scheduled differently.
+// M3 lane 1 r189 (fast screen with 0x1f0870 and 0x130f60; control 45). The saved up vector read in place from the player
+// state, no local copy: straight in the first product's call 285 (1238 B), through a `vector3f const *` 277 (1237 B),
+// through a `vector3f const &` 277 (1237 B); the first two with the else arm's forward pointer 287/279 (1236/1235 B).
+// Retail copies it (the copy's three loads and stores are in its listing). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

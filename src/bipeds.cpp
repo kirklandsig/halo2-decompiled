@@ -36,6 +36,14 @@ files; 0xdc370, at the start of the range, is c_a's destructor
 #define MIN(a,b) ((a)>(b)?(b):(a))
 #endif
 
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/unknown_1eb8a0.cpp */
+
+/* the length of one game tick in seconds */
+PRIVATE inline real biped_tick_length()
+{
+	return g_510c54->rate;
+}
+
 /* the biped (the unit fields, then the biped's own from +0x334; the fields
    read here) */
 struct s_biped_flags_348
@@ -1950,6 +1958,17 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // point 454, keeping its fallback origin 219, advancing it in place 455. Planar separation through the
 // shared two-point helper 158; reusing the first contact for the grab query after the distance or after
 // its square sum 197/256. Naming both vertical endpoints 176; biasing the selected shape base 630.
+// GA45 (28 untried fast trials with 13 matched peers MATCH throughout; control 158 at 2828/2828 B, +0x51):
+// case 1 through existing biped_tick_length() 158; derived-to-base shape-record ternary (cast to long or base ptr)
+// 158/158 (still 4 material stack refs); void const * ternary 158; tag-block element accessor 158; 5-use physics ptr
+// 654 (2832 B); field_bit_test on control_flags bit 3 (or both) 564/564; speed_scale split *= 0xdfa60 601, uninit
+// speed_scale 223, typed globals cast 158, 0xdfa60 first 158; direct rigid-body velocity stores 181, flipped fixed
+// check 174; case 6 fallback 0.3f local 158, unknown434/distance/velocity before vector3f_add_scaled(..., distance, ...)
+// 154, single-expr sqrt 166, in-place distance clamp 405, height > radius 160; case 4/5 before 6 458; inline turning
+// 158; 2-caller globals_134 accessor (with 0xe4770 MATCH) 587 (+0x84, fixes definition to +8; swapped / struct / *= /
+// 0xdfa60-first / + dist arg all 587; after call 590); 2-caller stun-scale inline left/right 587/588; 2-caller
+// apply_stun taking globals+offset or const-ref penalty first 139 (+0x84, 2828 B; by-val penalty 612, const-ref last
+// 596; match-only since const-ref/globals arg order steers preload across 0xdfa60). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4317,7 +4336,7 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // MiniMax I (11-19): no new form, no lower score (537): the frame is still 0x7c against retail's 0x78 - the definition's row pointer is taken into ebx where retail takes it into ebp - so the changed flag byte sits at [esp+0x12] against retail's [esp+0x11] and the flight threshold's home at +0x14 against +0x18.
 // MiniMax E (11-20): no new form, no lower score (537): the frame is 0x7c against retail's 0x78 - this build keeps the definition's row pointer in ebx and homes the index offset at [esp+0x1c] where retail keeps it in ebp; a single index local used at all three lookups measures 644 and both weapon reads taken from the biped local 670, so the body stands.
 // MiniMax G (11-20): no new form, no lower score (598): the changed byte is still at +0x12 where retail keeps it at +0x11, this build's frame is still 0x7c against retail's 0x78 because retail keeps the definition pointer in ecx with a home at +0x18 where this build keeps it in ebp with a home at +0x1c, and the flight call's arguments are still one register out; the listed three-part combination gives 590 in the full image, so the body stands.
-// score 569 (was 537; earlier 548): Full frame 0x78 agrees. The changed byte is at +0x12 against retail +0x11, and the flight scalar uses +0x14 against +0x18.
+// score 422 (was 569): Full frame 0x78 and 650/650 rows agree (2722 B, retail 2712). Changed byte (+0x12 vs +0x11), special long (+0x14 vs byte +0x12), wall cross/overshoot schedules, node count test, biped_rotate and pitch j row still differ.
 // Earlier detail: The 0x78 frame agrees. The changed byte is at +0x12 versus +0x11, then the flight
 // threshold uses +0x14 versus +0x18 and the vector schedules differ.
 // MiniMax E (11-17): no new form, no lower score (548): the frame is still 0x7c against retail's 0x78, and the definition's row pointer is still taken into ebx where retail takes it into ebp and pushes ebp as well, so the definition, biped and state homes sit four bytes apart and the flight call's arguments stay one register out.
@@ -4842,6 +4861,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // product, or shared final i with branch-local sign: 665/663/694/679 with length returned
 // inside each projection, 661/663/691/679 with normalization selected after projection.
 // The reduced control is 601. All eight shorten the extent below 2712 and miss the 0x78 frame.
+// GA45 (28 plain trials with 0xdd360/0xe1c40/0xe3910/0xe4770/0x185be0/0x1c4590/0x24cf66 MATCH and 0xdc5c0 158):
+// KEPT 569 -> 422 (2722/2712 B, 650/650 rows, al 462 -> 361, mk 271 -> 259, fr 0x78): turn angle and mode-6 limit
+// through existing biped_tick_length() (already in this file for 0xe3910; fixes all 15 turn-angle/trig rows), wall
+// turn through existing rotate_direction(), and mode-6 first weapon through existing unit_get_current_weapon() after
+// 0xe5d50 (fixes 83 consecutive mode-6 rows plus pitch i/k and the tail). Also tried (plain): biped_tick_length() alone
+// 526 (2724 B, angle only 526); + inline limit 527; + inline rate/limit 526; + field_bit_test bit 0 573 (2719 B, al 382)
+// or all 4 527; + cross_product2d/dot_product2d 577 (+ clamp cross3f 577, + all 4 cross3f 611); + unit_get_current_weapon
+// 581; + nested bool special 524 (2728 B, alone 567); + double pitch trig 583; biped_tick_length() + rotate_direction()
+// 540 (2719 B, al 386; + inline limit 540; + field_bit_test bit 0 446 at 2712 B, all 4 526); + vec2 + all 4 cross3f +
+// unit_get_current_weapon 626; on kept 422: + clamp cross3f 576 (2704 B, al 355, + inline limit 572 at 2712 B, al 338),
+// + vec2 568 (2713 B, al 343, + clamp cross3f 587), + field_bit_test bit 0 572 (+ clamp cross3f 586), + first two
+// cross3f 588 (2712 B, al 341), + all 4 cross3f 577 (2712 B, al 372); vec2 + weapon + inline limit 566 (2712 B).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -4923,7 +4954,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 			}
 			if (biped->unknown34a == 1 || (definition->biped.flags & 1))
 			{
-				real angle = g_510c54->rate * definition->biped.moving_turning_speed;
+				real angle = biped_tick_length() * definition->biped.moving_turning_speed;
 				real turn_cosine = (real)cos(angle);
 				real turn_sine = (real)sin(angle);
 				vector3f turned = biped->forward;
@@ -4935,17 +4966,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 				}
 				if (wall)
 				{
-					real along = dot3f(&turned, &biped->up) * (1.0f - turn_cosine);
-					real rotated_i = turned.i * turn_cosine + biped->up.i * along -
-						(turned.j * biped->up.k - turned.k * biped->up.j) * turn_sine;
-					real rotated_j = turned.j * turn_cosine + biped->up.j * along -
-						(biped->up.i * turned.k - turned.i * biped->up.k) * turn_sine;
-					real rotated_k = turned.k * turn_cosine + biped->up.k * along -
-						(turned.i * biped->up.j - biped->up.i * turned.j) * turn_sine;
-
-					turned.i = rotated_i;
-					turned.j = rotated_j;
-					turned.k = rotated_k;
+					rotate_direction(&turned, &biped->up, turn_sine, turn_cosine);
 					overshoot = (turned.j * facing.i - turned.i * facing.j) * biped->up.k +
 						(turned.i * facing.k - turned.k * facing.i) * biped->up.j +
 						(turned.k * facing.j - turned.j * facing.k) * biped->up.i;
@@ -5017,13 +5038,11 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 	}
 	if (biped->unknown390 != NONE && biped->physics_mode == 6)
 	{
-		real limit = g_510c54->rate * 9.424778f;
+		real limit = biped_tick_length() * 9.424778f;
 		vector3f aim;
-		char weapon = *((char *)BIPED_GET(arg_159e6d) + 0x212);
-		long weapon_index = weapon != NONE ? *(long *)((byte *)BIPED_GET(arg_159e6d) + 0x218 + weapon * 4) : NONE;
 
 		function_e5d50(arg_159e6d, biped->unknown390, &biped->unknown444, (point3f *)&aim);
-		if (function_e63b0(&aim, function_1012c0(weapon_index)))
+		if (function_e63b0(&aim, function_1012c0(unit_get_current_weapon(arg_159e6d))))
 		{
 			vector3f look;
 
@@ -6191,14 +6210,6 @@ void __stdcall function_e40d0(long arg_159e6d, long *names)
 		names[1] = 0x800001e;
 }
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/unknown_1eb8a0.cpp */
-
-/* the length of one game tick in seconds */
-PRIVATE inline real biped_tick_length()
-{
-	return g_510c54->rate;
-}
-
 /* sets the up vector square to the facing and the given side; when it
    vanishes the biped takes the default facing and up */
 PRIVATE inline void biped_set_up_from_side(s_biped *biped, vector3f const *side)
@@ -7315,6 +7326,18 @@ void __stdcall function_b8600(long object_index, long unknown);
 // typed position 625, selected timer result 619, timer subtraction 625. NOT kept: signed timer
 // field 615, including with all old expressions. Plain 608 with the signed update: the SETLE,
 // LEA and byte add match locally, but the isolated gain comes from the field type.
+// M3 lane GB r45 (fast control 625, plain 618; 23 fast trials across batches 1-2; plain confirmed with all 28 peers,
+// all 26 matched peers MATCH, 0xe0c70=63, 0x1e55d0=348): HELD, not kept: 618 -> 545 plain (2214/2190 B, +0x5e; fast 551) with
+// computing `grabbing` right after `current` (keeping arg_159e6d in ESI and definition in EDI across the crouch/settle/
+// velocity blocks instead of hoisting flags_134 into ESI; alone 560 fast) + existing `word_flags_set` for flags_348 bits
+// 13/14/11/1 (un-merging `or 0x20`/`or 0x40` and matching 1-insn `or byte [ebp+0x349], 8`) + existing `vector3f_add_scaled`
+// for position integration (loading g_510c54->rate once into xmm0). Also tried (fast): `(char)unknown3aa <= 0` 625,
+// crouch `||` 595 (with grabbing-first 577, with current->flags_134 573), `current->flags_134` writes 583 / read 562,
+// grabbing-first + locals inside crouch `if` 564, flipped crouch ternary 583 / bool toggle 585, `flags_348 |=` 562,
+// lean `else if` repeating both guards / signed-byte bit 7 653/653, `animation_id` init after store 632, `requested` in if
+// 625, `switch (physics_mode)` 4/5 625. Still left: tag/state/animation homes, early `still` byte, inlined 0x1c4a80 (0xb7430).
+// Review (machine 3): the `grabbing` move is statement order (match-only), and the two existing helpers alone give 622
+// fast (control 625), under the 8-point bar, so the body stays as it was.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

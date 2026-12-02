@@ -1069,6 +1069,11 @@ extern point2f *g_468778;
 // All three give a 0x4c frame. Publishing the selected mode at the join scores 375, or 373 with eligibility
 // tested on that mode. Using the request for angle-test scratch scores 335 and vector3f_assign for both
 // predictions 343. The prop still spills at the index test where retail clears EBX.
+// M3 lane 6 r265 (fast screen with 0x265d30 and 0x25d740, both MATCH; control 280): the absent-prop arm first 286
+// (1556 B); the prop pointer's NULL declared at function scope ahead of the outer test 262 (1561 B, but the first
+// difference moves to +0x9 and aligned rows rise 101 -> 133, the actor result taking EBX; positional only, and a moved
+// declaration); the distance test as `limit < prop->unknown28` 280 and `else if (local_3 != NULL)` 280 (same code
+// each); the prop lookup ahead of the clock and limit locals 285. Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1722,6 +1727,20 @@ static __forceinline long real_to_long(real value);
 // selection 516, pending or active state before planning 500. Returning the admission predicate
 // gives 525/514/525/525. The entry rejection still needs the early false return and the
 // planning block's two out-of-line prop lookups together.
+// M3 lane 12 r210 (H2M_FAST with 0x25d740, MATCH each run; control 382 at 1904 B, aligned exact/stack/register-masked
+// 127/109/58): main keeps 0x25d740 a call at the 3-test sites of 0x1b4560, 0x1b4680, 0x1b7b90 and 0x261510 with
+// `#pragma inline_depth(0)` around it; as this function's one compiler-setting diagnostic (not kept), that pragma under
+// the computed entry result gives 394 at 1904 B with the false exit in retail's place (first difference +0x147, aligned
+// 129/107/61); the pragma alone on this body 382 (same code). Source forms on that diagnostic base: no facing pointer,
+// the view's field read at each use, 433 (1938 B; the near arm and the first dot become retail's, but the prop state
+// takes ESI and the actor EDI from the entry); the pointer formed ahead of the second dot 426 (1933 B); at the top of the
+// far arm 479 (1914 B); straight from the getter call with no view local 392 (aligned 124/102/56, the closest); each of
+// these four with an AI object pointer for the velocity reads 416/435/415/429. The allocator ranks the prop state (152)
+// above a late facing pointer (99), so the state takes ESI; a pointer formed at the call ranks first (156) and holds ESI
+// across the far arm, where retail keeps the actor in ESI and the view in EAX. A forced-ranking search on the 392 form
+// finds no single decision better than 384, so several are still needed. The three call setups at the end (0x1a9d80,
+// 0x1f4280, 0x1a9e00) use scratch registers one step behind retail's eax/ecx/edx rotation in every form. Body unchanged;
+// still BLOCKED-BY 0x25d740's expansion at this site (or the ruling on the pragma).
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

@@ -1181,6 +1181,23 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // (1091 B), on the swap order 281; on the swap order the occupied key through a file-local inline key getter
 // (collection, index) 32 (same code), on main's order 28 (same code); on the swap order the occupied index named in
 // the block for the record's index and the key 32 (same code). All restored.
+// Live-player lookup in the two passes 296, also in the conflict scan 247. Shared key-only
+// record initialization 28, read-key-and-apply operation 309, initializer with live lookup 297.
+// Owner mask through the bit-vector reader 306, both masks 331. Return the conflicting record
+// 263, with shared keyed application 341. Join the final apply 184, join the configuration
+// copy and apply 269, shared configuration publisher at the two sites 28. Separate second
+// pass 286, per-slot reconciliation with the session row passed or looked up inside 301/301.
+// The swap setup and occupied-key address still differ. Collection live mask for departures 316, conflicts
+// 325, a complete incoming row 293, both passes 296. Displaced key from the swap update 140, copied before
+// the swap 307, selected from a saved swap record 252. Saved swap record with the incoming row's live mask
+// 330, displaced key with the conflict scan's mask 323.
+// Native network player with its complete identity 28, copying its account and flags separately 153,
+// also reading the SDK machine address 28, native network row with the saved swap record 252.
+// Destination index from the completed swap 210, post-swap resident pointer 147. A joining player's
+// output cursor with per-record or final count publication 289/319. Incoming-pass count 237,
+// both passes through one output cursor 346. Pre-reservation removal key 204, reserve the exact
+// transition span 333, keep the removal and arrival adjacent after the swap 338.
+// The post-swap resident needs a reload and a new stride multiply. The original swap setup and key sum still differ.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

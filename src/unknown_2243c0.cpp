@@ -1094,6 +1094,13 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // returned record's program field address 171. Geometry admitting the material/declaration 126/129.
 // The final walk using both cache bindings 113 (NOT kept: gain of four and length 548 vs 544).
 // Evaluating properties with the requested owners 138, using resolved owners for evaluation and walk 135.
+// M3 lane 7 r249 (variant screen with 0x2243c0, 0x224d90 and 0x173ba0; control 117). Looking for the one more head-block
+// candidate that keeps the table in EDI under the in-place fallback mask (152 re-measured): the stage and pass indices
+// named where they are summed 152, the shader tag's data pointer named ahead of its +0x5c read 152 (same code each: both
+// fold). The material tag named and used for the lookup and the 0x1c590 call 146 (first +0xe: the table moves to ESI;
+// retail re-reads +0x100 in the call arm, `mov esi, [esi+0x100]; mov eax, esi`), with the in-place mask 170; the four
+// cache zeros stored together at the first zero's place 148, with the mask 150, with the material tag local 169. Body
+// unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

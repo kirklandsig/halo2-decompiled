@@ -3609,6 +3609,21 @@ struct s_ammo_conversion_entry
 // count bound through a `long const &`, the clamp operand bound as `long const &`, the source's unloaded count named
 // for its clamp; the two debit stores swapped 148; the debit through a reference to the source magazine 188 (732 B).
 // Body unchanged.
+// M3 lane 8 r258 (fast screen with 0xa88a0 and 0x1896c0 MATCH; round 157's 51 lead rebuilt, 51 at 731 B; aligned, 53
+// rows: one ECX/EDX swap through the loop and the tail's scratch rotation from the 0xa88a0 setup on). Reading on the
+// lead: the magazine offset (166) is coloured ahead of `source` (156) and takes ECX, the first free register; the
+// scratch load of the definition's magazine array and the destination-magazine address then land in EDX. Candidates
+// referenced per block: loop head 8 (the extended counter, the offset, the definition, the magazine definition, the
+// weapon, the destination-address temporary, `available` and the shared zero constant), same-definition test block 5
+// (`source`, the other definition's index, the weapon, the other weapon, zero), debit block 6. The zero constant is one
+// candidate for the whole function (21 cost-free references) and counts in every block that compares with or stores
+// a zero. In the tail the rounds pointer's piece outside the loop (the entry store and the 0xa88a0 count) is not
+// coloured, so its load is a scratch temporary and moves the cursor one step where retail's does not. Forms on the
+// lead: `source` picked by one conditional with the arms on its value 219 (746 B); `transfer` cleared in the
+// conversion arm instead of at its declaration 51; the leftover-rounds test as two tests with a store each 51; the
+// scan's key in a named local in the `available > 0` block 51; the notification's count spelled `rounds[0]` 51; the
+// mode test nested under the transfer test 51 (the 51s the same code); the credit to the destination magazine ahead
+// of the debit 202 (738 B). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4360,6 +4375,15 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // across 0xd1490. Forms: `complement` declared in each of the two barrel arms 1436; the player default declared after
 // the flag-27 select 1437; both 1446; the player default declared first in the function 1422; the owner unit index
 // passed straight to 0xd1490 1412 (same code). Body unchanged.
+// M3 lane 8 r258 (fast screen alone; control 1412). The two listings aligned (targets masked) differ in 1451 rows in
+// 243 runs, most of it block order: retail lays a 291-row run of the trigger loop's state and action arms ahead of
+// code this build places after it, so the positional count sees no local fix past the first shifted row (row 102,
+// where retail loads the animation state's byte 0x11 once with `movzx`). Forms: control bit 7 read through an unsigned
+// word (`((word)weapon->value_16e >> 7) & 1`) 1412, aligned 1450 (retail's `shr al, 7` for this build's `sar al, 7`:
+// a lead for the field's type); the overheated flag as a shifted bit 1412 (same code); the effect's wanted state
+// started false and set by a test 1412 (aligned 1453); the trigger's input selector as a long 1416 (5680 B); the
+// overheated effect's tag read at each use 1412 (same code); the item flag tested where it is used, no local, 1473
+// (5652 B). Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
@@ -4770,6 +4794,7 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, vector
 bool function_1fddd0(long actor_index, point3f const *origin, vector3f *direction,
     long *out_index, real *spread, long *out_object);
 short function_15cca0(long player_index, byte code);
+bool function_138880();
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
@@ -4801,16 +4826,6 @@ PRIVATE __forceinline void weapon_emission_rotate(vector3f *direction, vector3f 
     result.j = direction->j * cosine + axis->j * amount - (direction->k * axis->i - direction->i * axis->k) * sine;
     result.k = direction->k * cosine + axis->k * amount - (direction->i * axis->j - direction->j * axis->i) * sine;
     *direction = result;
-}
-
-/* whether the game runs in mode 4 */
-static inline bool weapon_game_mode_is_4(void)
-{
-    bool result = false;
-
-    if (g_4e6948->mode == 4)
-        result = true;
-    return result;
 }
 
 /* what function_b7930 builds and function_b7b40 makes a projectile from */
@@ -5116,6 +5131,16 @@ struct s_weapon_projectile_creation
 // at different addresses (0x202370 and 0x2024c0, 169 bytes each, and nine other groups), so its link did not fold
 // identical functions and the call is not to a folded twin.
 // BLOCKED-BY 0xb7930: this call needs the callee's register use unknown here while 0x293130 keeps it known.
+// M3 lane 12 r210 (H2M_FAST with 0x1055b0 and 0x138880, MATCH each run; control 1121 at 5212 B, aligned exact/stack/
+// register-masked 771/501/305): the mode-4 test now calls the existing 0x138880, which this file had copied as a static
+// inline helper; the link expands it here as retail does (same code, 1121; the existing 0x138860, "mode is not 4", in
+// its place 1121, same code). Retail's expansion compares the caller's sign-extended mode (`cmp eax, 4`) where ours
+// shares a byte load and compares `al`. The mode test on the caller's local (`mode != 4`) 1146 (the read becomes
+// retail's `movsx eax, byte` / `cmp eax, 4`, but the result retail materialises with `sete` goes); the marker name and
+// object looked up into named locals first (retail's call order, re-measured) 1142 (5213 B), with the local mode test
+// 1152, with the 0x138880 call 1142. A scan of both listings finds retail keeping no XMM register across any call in this
+// function, while ours carries the zero in XMM7 across 0x101fb0 and 0xb7930 into the projectile loop. Body otherwise
+// unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5151,7 +5176,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         default:
             synchronize = true;
             network_projectile = true;
-            create_projectile = !weapon_game_mode_is_4();
+            create_projectile = !function_138880();
             break;
         }
     }

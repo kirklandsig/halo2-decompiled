@@ -925,6 +925,23 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // taking the cache block, for the arm and the tail, with the argument read from the field 27 (same code); the release
 // base named as a dword sum in the arm with the call on the field 27. No callee under this function is built outside
 // link-time code generation except library code. Still BLOCKED-BY 0x223e00.
+// Cleanup via the geometry section offset 27, via one geometry block 51. Whole cache entry
+// at release 115, also 115 with the typed offset. One entry for test and release 113. Entry
+// returned by value for release 115, for test and release 139. Typed section-clear operation
+// 51, with returned release entry 115. Linked group/base output query 41 with either offset
+// spelling. Wait returning the block for cleanup 51. The whole-entry copy allocates stack space.
+// The linked-group test still loads ESI directly. Salt-checked cache and physical lookups 145/208, physical
+// lookup by absolute slot 170. Resource base from the installed section root 101, with the group read at
+// each use 101, with a common section accessor for release and cleanup 101. Pool iterator for the cache
+// entry 72, also using its handle for the busy test and release 85. Salt-checked physical lookup by the
+// geometry handle 164.
+// The root with a fresh group read gives the EDX test, EDX-to-ESI copy and ECX cleanup load, but uses
+// the section offset for the base instead of the allocator's page offset (233 bytes).
+// Polling by the installed geometry handle or using it for all physical operations 99/85.
+// Polling the allocator callback with incoming or installed handle 64/104. Cache-salted release 100,
+// also polling that cache handle 97. Paired physical slot from the cache position 115.
+// Physical-pool salt at entry 119. Consume the installed handle at detach 73.
+// Detaching by the installed handle recovers the cleanup ECX test and EDX flag clear. The loop still loads ESI directly.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

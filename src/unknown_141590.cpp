@@ -1462,6 +1462,12 @@ void function_143250(
 // output or both and stepping at band entry scored 1755/1699/1722. Explicit advances
 // from both bases 1722. Consuming both on the opening declaration order also gave 1722,
 // with its 0x2fc frame. The fixed offsets keep the first call setup closer.
+// M3 lane 1 r189 (fast screen with 0x143250 MATCH, 0x22850 195 and 0x23690 354 each run; control 939, masked 120 rows).
+// Retail passes one matrix address (`[esp + 0x24c]`) to all three band calls. Each band's own matrix (3x3, 5x5, 7x7) in
+// its block 1197 (frame 0x320, 10744 B); the 3x3 at the function's scope and the other two in their blocks 1197 (same
+// code). The s35 * r2 product (its home read three times here, twice in retail) written out at one use: in entry 27's
+// first term 1155 (frame 0x2f8, 10784 B), in the r3 square's product 1417 (frame 0x300, 10795 B), in the r4 square's
+// product 1476 (frame 0x2fc, 10793 B; masked 105 rows). Body unchanged.
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {
