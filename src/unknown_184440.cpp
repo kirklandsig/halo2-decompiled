@@ -660,6 +660,12 @@ __forceinline bool function_184448(long arg_0)
 // worklist scan as a file-local inline helper returning on a hit (retail's scan jumps past the admission on a hit with no
 // index == count test) 964 (aligned 1022; one point, not kept); the edge side as a bool with the far face read right after
 // it 1012 (4618 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r273 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). The side
+// vector through the existing cross3f (plane normal, edge) 970 (4601 B), through cross3f_staged 970 (4601 B); the
+// two by-value copies of the edge and side vectors dropped (the dots and the projection loop reading the vectors
+// themselves) 1062 (4477 B), with cross3f as well 1061 (4461 B); the plane flip's normal through the existing
+// vector3f_negate_ab 965 (same code); the effect definition through the TAG_GET macro 965 (same code). 0x48e70's file is
+// another lane's this round. Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
