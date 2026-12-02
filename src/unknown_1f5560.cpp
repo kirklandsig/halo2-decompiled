@@ -2008,6 +2008,14 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // both 267; the type chain's last arm as `else return result;` 224 (1175 B); the sector and trace tests joined into one
 // condition around the cosine block, without the goto, 198 (same code). Radius still XMM4: the colouring follows the
 // two transforms' link-time summaries (the held `inline` lead above).
+// M3 lane 3 r339 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). The
+// allocator colours a direction candidate spanning the two transform calls (181, blocks 2..27, only XMM5..XMM7 free)
+// ahead of the radius (114), which then takes XMM4; retail's direction loads after the calls are new values, so its
+// direction fits XMM2/XMM3 and the radius keeps XMM5. Retail also merges the left type-zero arm's `+ target->y` into
+// the type-one arm's tail ahead of the side test. Forms: the type-one offset through the existing planar_scale 244
+// (1181 B); both type arms through planar_scale 251 (the type-zero arm alone re-measured 253); the type-zero arms
+// swapped on `!left` 197 (an arm swap, not kept); the type-one arm tested first 222 (1150 B); the negated radius
+// written `-radius` at every site 198 (same code). Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
