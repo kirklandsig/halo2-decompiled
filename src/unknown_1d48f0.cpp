@@ -607,6 +607,11 @@ const dword g_455978[81] = {
 // 309 [183]; with vector3f_scale for the arg_6 products 308 (same code); with local_15 declared ahead of the arg_6
 // test 308 (same code); normalize2d_fast kept with k cleared and scaled by the reciprocal 320 (2100 B). Lead: the
 // normalize3d form once 0x11bed0's expansion here is settled. Body unchanged.
+// M3 lane 3 r334 (fast with 0x11bed0, 0x14a280 and 0x279740, all MATCH; control 268): the exclusion index looked up
+// at the top of the bounds block (ahead of the bounds info) 336; the exclusion index as one conditional assignment 405
+// (2101 B); the transform volume added to the world inside the block that builds it 292; the direction count declared
+// just ahead of the presence object 373; the transform info's filter stored ahead of its shape 268 (same code). Body
+// unchanged; still BLOCKED-BY 0x11bed0's expansion here.
 // @retail 0x1d48f0
 bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,

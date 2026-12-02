@@ -1909,6 +1909,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the aggregate normal and the pointer rotation 531 (aligned 280/262/130, 0xd4080 498), with vector3f_negate_ab 592
 // (aligned 256/217/121, 0xd4080 500): the aligned counts fall with every natural form while the positional score
 // and 0xd4080 rise, so nothing here is kept.
+// M3 lane 13 r178 (fast screen with 0xd4080 378, 0x3db00 and 0xd1e10 MATCH, 0x3dfe0 21 on main; control 529; body
+// unchanged). Existing shared helpers on main's parameter order, one at a time: the first normalize through
+// normalize3d 540 (2174 B); both normalizes through it 544 (2174 B); the normal as an aggregate copy of the query's
+// vector 578 (2172 B; 0x3db00 8, 0x3dfe0 35, 0xd4080 508); that copy with normalize3d for the first normalize 550
+// (2189 B; the same three callers move); the length taken from normalize3d's result with no separate magnitude call
+// 579 (2149 B; 0xd4080 457); direction0 written by vector3f_negate_ab from the normal 552 (2156 B; 0x3db00 8,
+// 0x3dfe0 35, 0xd4080 508). The aggregate copy and the negate helper change this function's argument registers
+// (they cost matched 0x3db00), so they belong with the held retail-order lead and not with main's order.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2344,6 +2352,20 @@ real function_30bf0(vector3f *vector);
 // one-caller helper, not kept: lead); the nine fields clamped in place with lighting_pin and the bound locals 366 (the
 // helper's body written out, match-only: lead); the file's existing surface_pin_color 512 (1807 B: it stores only out of
 // range). Body unchanged.
+// M3 lane 16 r212 (fast screen with 0xd37f0 529, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10 MATCH, 0x117c80 and 0x170d70 each run;
+// control 378). Reading: retail's direction2 turn (copy of direction1, negate in place, then the rotation reading the axis
+// through g_4687b0 with the dot summed (k + i) + j) is the shape of the existing rotate_vector_170d70 (inline in
+// src/unknown_170d70.cpp, already called from other files), so the live axis no longer needs the shared lighting_rotate
+// changed (which moved 0xd37f0 and lost 0x3db00). Forms: direction2 copied, negated and turned in place by
+// rotate_vector_170d70 with a named angle 489 (1838 B, frame 0x40 as retail; aligned rows 202 -> 138, 119 -> 84 with
+// registers masked), with the angle written into both trig calls 493, turning the `turned` copy then storing it 478;
+// plus colour2's floors as selects 484; plus the first normalize through normalize3d 470; both 476; plus direction0
+// through the existing vector3f_negate_ab 414 (1870 B). Match-only on that 414 set: `real square` moved behind the
+// direction1 negate 304, plus the three scales computed and applied in turn 303, plus the mobile flag started false and
+// set by the test 287 (1870 B; 0xd37f0 and 0x3db00 unchanged); held as a patch. Left on 287: the first normalize's
+// squares run k, j, i (retail i, k, j), the tag table load retail hoists above the NONE test and the call's block
+// register, the angle load hoisted above the blend (retail loads it after the direction2 negate), the blend's row order
+// and the rotation's product operand order.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

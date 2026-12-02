@@ -942,6 +942,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // also polling that cache handle 97. Paired physical slot from the cache position 115.
 // Physical-pool salt at entry 119. Consume the installed handle at detach 73.
 // Detaching by the installed handle recovers the cleanup ECX test and EDX flag clear. The loop still loads ESI directly.
+// A linked-group pass that releases while busy and clears the root on the terminal poll 98. Deferring the
+// selected section clear 101. Draining only nonempty groups in the original or terminal-poll loop 49/112.
+// Scaling the page number by page size in the original, nonempty or terminal-poll loop 55/72/110.
+// Deferring the section owner or clearing the whole section pointer record on the final poll 102/95. All
+// still test the linked group in ESI. The shared terminal pass emits just one linked-flag read.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

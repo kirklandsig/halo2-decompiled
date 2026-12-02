@@ -1221,6 +1221,20 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // ak 199 at al 66; manual add 202; without k_real_max 590 at al 34; reusing local_18 454/573 at al 106/115; scale_vs
 // or vector3f_scale + vector3f_add 451 at al 55; + separate world 452; scalar ai/aj/ak 358; basis helper 437; void
 // 2-out helper 442 at 2886 B, +0x125; world_up ptr 589).
+// M3 lane GA r49 (34 valid fast trials across 5 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d; body unchanged): on HEAD (265), `local_19` default-then-if 543 (667/667), inline
+// rays updating `arg_3` before clamp 449, tail kji up dot 277/278, `ak` + manual `up_part` + `vector3f_add` 618, manual
+// `local_17 += local_11 * arg_3->k` 612, two returns + `OBJECT_DATUM_GET` + `k_real_max` without moving `local_13` 286
+// (667/667), reusing `local_11` for tail up 673. On the 76 lead (rebuilt 76 at 2888/2886 B, al 77, mk 35): GB44's `ak` +
+// manual `up_part` + `vector3f_add` rebuilt 444 (al 24, mk 23; with `vector3f_scale` 454 at al 71, mk 59; `up_part`
+// initializer 444; `local_19` hoisted before `local_17` or with `local_18` 444 each; reusing `local_7`/`local_8`
+// 453/463; staged kji 187; `local_19` default-then-if 186; inline rays 421; `ai`/`aj`/`ak` 459; no `OBJECT_DATUM_GET`
+// 556; manual `+=` 445; kji up dot without/with parens 445/66 at 667/667, mk 20; jki up dot 444); dropping `local_19`
+// and using `((vector3f const *)((byte *)local_1 + 0x7c))` directly 445 (al 17, mk 13: matches 74/76 tail insns verbatim
+// including all 35 dot-product, spill, store and epilogue insns; direct cross + `local_11` dot 445 at al 23); reusing
+// `local_11` for tail up drops the 2nd-cross phase shift and reaches 34 (2887/2886 B, 667/667, al 16, mk 10: leaves
+// only `local_9` reload order, rays 0/1 operand order, 1-byte rot2 fold and tail cross/up order; without `ak` 55; with
+// parenthesized kji up dot 218; on 76 lead without `up_part` 393; reusing `local_10`+`local_11` 445).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
