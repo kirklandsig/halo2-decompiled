@@ -2652,6 +2652,16 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // (568 B, the listed both-named code). A forced-ranking search on the both-named form (12 of 611 decisions) found none
 // below 175. Next: the lead with the local for the cluster test and set_location only (zone tests through the effect).
 // Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128). Lane 12 r216's
+// next step: the `s_location *` local for the cluster test and set_location only, the zone tests through
+// `&effect->location`, colour B then colour A named ahead of the spawn stores, both queries as the colour call's
+// arguments 185 (568 B: the effect is then whole in EBP as retail, but both colours go to the frame and the system
+// keeps EDI). Lane 12 r216's 148 lead (the local for the zone tests too) re-measured 148 at 552 B; ranking reading
+// on it: colour B (32) is placed in EDI as retail and colour A (32) takes EBP, because the effect is split (its entry
+// piece 41 is placed only after them); with the zone tests through the effect it ranks 44 whole and takes EBP, but
+// then neither colour is placed. On the 148 lead: the tint named with `multiplied()` as the argument 155; the local
+// declared ahead of the location index 146 (552 B, the same registers); the local typed const 148 (same code);
+// colour A named ahead of colour B 150 (552 B), with the local first as well 151. Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

@@ -909,6 +909,12 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // loop's `limit`) 280 and the output bound renamed 280 (same code each); in both twins the side bit as `((dword)encoded
 // >> 15) & 1` 281 (twin 308), as `(encoded & 0x8000) != 0` 281 (twin 308), the start cluster as `bsp->clusters +
 // cluster_index` 280 (same code). Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x18d730, 0x14b240, 0x249d60, 0x222150 and 0x18ae80; control 280). Colouring on
+// main (own words): the destination cluster 250 takes ESI, the widened portal index 210 EDI, the portal 144 EBP (EBX
+// carries a penalty for it), and the start cluster 130 gets the EBX left over; retail has the portal in EDI, the index
+// in EBX and the start cluster in EBP. Forms: the valid bits cleared by one chained assignment 365 (1350 B); the start
+// cluster's environment index in a named `long` for the seed block 333; the portal index as a `short` 353; the side
+// as `encoded < 0` 353; the flag and environment tests split, the second as a `continue` 280 (same code). Body unchanged.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

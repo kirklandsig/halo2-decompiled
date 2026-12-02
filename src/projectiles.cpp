@@ -2671,6 +2671,13 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // block-scope child index for both child loops 199; the stuck maximum named once as a `short` and used at all four
 // sites 492 (2205 B); the second loop's child pointer declared beside the centre 2 (same code). Body unchanged; still
 // BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 7 r258 (fast screen with 0x1ca690 and 0xf8eb0; control 29; the held 16-bit parameters with the three store
+// orders, the centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0xf8eb0 1017 at
+// 4683 B: its call's `movzx` becomes retail's two-byte-longer `xor` and 16-bit `mov`). On that 2 base: the centre and the
+// child both bound by `vector3f &` for the add 4 (x and y then load the child; with the inputs as (centre, child) 4, the
+// same code); only the child bound 201 (frame moves), with (centre, child) 201; the centre read through a
+// `vector3f const &` and written through the cast 199; the child read through a `vector3f const &` 201. Body unchanged;
+// still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

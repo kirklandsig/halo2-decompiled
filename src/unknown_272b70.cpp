@@ -1049,6 +1049,12 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // `union { long raw; struct { word index; short salt; }; }` in erase 43 (196 B, breaks 0x274f30 132) or update 15 (193
 // B, movzx, breaks 0x274f30 120); inline/forceinline 2-param `erase`, forceinline handle-struct / template / pool-param
 // `erase`, and single-helper two-lookup body all push `update` past `/Ob1` to 176 (64 B, break 0x274f30 / 0x2a55a0).
+// M3 lane 7 r258 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase taking a `short` absolute
+// index with the update `__forceinline` (so it still inlines) 43 (196 B, movzx at the call; 0x274f30 132), a `word`
+// index with both helpers `__forceinline` 43 (the same); the update written out here with the erase deferred behind a
+// NONE sentinel set in the flag arm 51 (jump-threaded, the product still shared; 0x2a55a0 10); the erase given
+// `flag ? actor_index : NONE` inside the helper 47; the erase's lookup through actor_get (the unsigned byte-offset
+// product 0x1e3240 uses) 47; the update's through actor_get 47. The product is still shared. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1839,6 +1845,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // bl, bl; push ecx`, leaving only `sete`/`mov ecx,0x1e; sub` vs `setne`/`add eax,0x1d; mov ecx,eax`; without the
 // aggregate 26 at 848 B, al=7, mk=7; NOT kept: non-retail arithmetic +2 B and forbidden aggregate without match).
 // Still blocked by contributor 0xe68c0's held `(unit_index, type)` parameter order.
+// M3 lane 7 r258 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32, aligned 31): on main's body
+// the leave type as `0x1d + load` 76 (first +0x11); the seat score as one if/else-if chain with the 0.1 arm ahead of
+// the 1.0 default 33; the two seat clears as one chained assignment 34; the best seat index declared ahead of the best
+// score 32 (same code); the seat loop indexing the array at each use, no seat pointer, 40. Body unchanged; the match
+// still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
