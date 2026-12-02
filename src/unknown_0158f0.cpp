@@ -391,6 +391,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // one result pointer and `return result != NULL;` 99 (96); the size read through a pointer to its table element 99
 // (77); the flag as a byte returned as `created != 0` 79 at 50 B (96: compare padding, not retail's code); `out` as a
 // const pointer parameter 99 (77); the table index as unsigned 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 16 r218 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60; control 99 (77)): a named flag from the compare,
+// then one plain store, 103 at 26 B (96); both arms returning, each with its own store, the size in a functional cast,
+// 99 (77); a const size local, result and flag preset, the pointer declared in the if condition 90 at 38 B (72); the
+// arms flag first with the test against 0, 99 (77); the flag preset false and set under the test, the call result as
+// the stored pointer, 98 at 31 B (77). The SDK call stays out of line in each: still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

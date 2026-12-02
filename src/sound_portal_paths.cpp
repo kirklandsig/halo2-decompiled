@@ -372,6 +372,14 @@ __forceinline long portal_path_gain(real distance, real range)
 // the nearest test with the NONE test first 292; the portal index as `encoded & 0x7fff` without the short cast 287
 // (same code); the path list read through the table at each use (no `paths` pointer) 358 (first +0x28); the distance
 // written travel first 287 (same code). Still BLOCKED-BY 0x14b240's write summary.
+// M3 lane 7 r256 (fast screens with 0x18dc90 (280 throughout), 0x14b240, 0x249d60, 0x18ae50 and 0x222150; control 287):
+// the output loop's index stores as `indices[i] = ...` 296 (1354 B); the output limit as an assignment and an
+// `if (limit > 64)` clamp 287 (same code); the starting-cluster pointer declared after the arrays 287 (same code); the
+// walk's validity test through the existing bit_vector_test 309. Diagnostic: 0x14b240's height accumulated through a
+// `real &` bound to it breaks 0x14b240 itself (22) and its matched callers 0x12e960, 0x18ab70 and 0x222150, so that
+// form is not retail's; a scratch link where the callee builds its offset through out-of-line helpers from another file
+// (inlined at link time) still leaves its caller hoisting the table load, so the summary does not come from those.
+// Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
