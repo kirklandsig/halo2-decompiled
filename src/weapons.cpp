@@ -5237,6 +5237,13 @@ struct s_weapon_projectile_creation
 // it is (no `(long *)` cast at the call) 1121 each and together. On that: the rotation helper plain `inline` 1121 and its
 // result declared ahead of the angles 1121 (same code each). Retail's call to 0xb7930 passes the record in ESI (a
 // custom convention, so 0xb7930 was compiled ahead of this function), yet no XMM value is kept across it here.
+// M3 lane 11 r198 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930 and 0x1fddd0, all MATCH; control 1121, 493 rows
+// differing with registers and stack offsets masked): the game mode read at both compares with no local 1157 (5197 B,
+// masked 478: the byte load and its sign extension become one load, but the loop pads move); the target pair cleared by
+// two member stores 1121 (same code); the two marker-count fallbacks as one `||` test 1182 (5184 B); the damage gate
+// through the existing 0x138880 1121 (same code); the delayed shots as `projectile_count *= delayed + 1` 1121 (same
+// code). Reading: both builds set the zero again after the cone call (0x146320 really writes XMM7); only retail also
+// sets it again after the 0xb7930 call, which writes XMM0 alone, so the open point is still that one call. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
