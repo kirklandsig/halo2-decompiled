@@ -735,6 +735,14 @@ long g_55e6c0;
 // the attachment loop scored 149. Reusing the result variable or the dimension pair for both
 // format calls scored 29/29 with identical listings. Keeping the full linear dimensions scored
 // 199. Selecting the format level by layout scored 164, with signed pitch 163.
+// M3 lane 2 r182 (whole-file screens, base: the round-51 signed pitch/packed form with round 185's `long levels`
+// stored after the packing, 29 at 483 B). A forced-ranking search gives a byte match with one forced decision on that
+// form: levels ranked below the height's top piece (36 against 24: levels takes 24 of its 36 from its one store in the
+// join block, where twelve candidates are referenced; the height piece is +12 at its store, +20 at the packing, -8
+// over the four clamp blocks), or levels given EDX. On main's folded packing one such decision still leaves 7. Forms:
+// levels clamped lower-first then `if (levels > 4) levels = 4;` 141; the linear byte stored before levels' store 29
+// (same code); the 0x40001 header word stored before the linear byte 31; the level loop bounded by levels 158 (frame
+// +8); the linear byte stored ahead of the packing 40.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
