@@ -1220,6 +1220,13 @@ void swarm_leader_detach(long actor_index);
 // callable slots 333/341 and bounding the slot address by the array end 208/157 (direct definition
 // test / counted byte with actor-first comparison). Absent definition as zero options 67, shifted
 // options 69; both still form the slot address before the stop test.
+// M3 lane 8 r259 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B,
+// aligned 6). On the 4 form: the slot loop as a `while` with the index declared ahead and stepped at the bottom 4; the
+// stop as a `t_slot_proc const` local 4; the type read as `(actor->slots + slot_index)->type` 4; `t_slot_proc stop;`
+// declared at function scope 4 (same code each); a guard `if (actor->current >= 0)` around the `for` 272 (980 B, first
+// +0x23); that guard around a `do ... while (++slot_index <= actor->current)` 4 (the guard folds). Scratch order on the
+// 4 form: the handler load is given EDX once the address has consumed the slot offset, which keeps the `lea` ahead of
+// it. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
