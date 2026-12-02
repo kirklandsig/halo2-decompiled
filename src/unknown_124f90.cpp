@@ -4716,6 +4716,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // at each use instead of its local 557 (2334 B); one fallback block after the branch behind a computed flag 584 (2228
 // B); the inactive listener handled first with `continue` 448 (2292 B, frame 0xe8, but the inactive stores then come
 // first where retail places them after the active code: the arms swapped, not kept). Body unchanged.
+// M3 lane 3 r342 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 259 rows unmatched when the
+// listings are aligned, 66 with registers and offsets masked). Forms: the listener record's four copies in retail's load
+// order (the two axes and the velocity rows ahead of the position) 472; the entry test as one guarded block 472; the five
+// per-listener outputs declared at the top of the loop body 472, or at function scope 472 (the same code each); the
+// blend factor passed to 0x11d950 as the field read instead of its one-use local 449 at 2314 B (frame slots repacked:
+// aligned 295, masked 102, so not a gain). A forced-ranking search over live-range cuts and priorities found nothing
+// below 472. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
