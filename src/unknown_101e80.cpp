@@ -417,6 +417,12 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // the pointer declared after `tag` 209 (713 B); the rate read through a fresh object lookup 29 (only the two child
 // lookups' operand order moves); a named rate scale ahead of the duration 31. A forced-ranking search with pairs of
 // decisions (30 of 627 compiled) found nothing below 31. Body unchanged.
+// M3 lane 11 r192 (fast screen with the six file peers, all MATCH; control 31): on main, the accumulator through a link
+// pointer formed in the rate test's block 31 (same code); the minimum arm clearing out_b before out_a 139 (713 B). On
+// the held lead (link pointer after `object`, `result` after the tag link; 211 at 714 B): without the tag local 211,
+// the accumulator through the object 211, the 0x40 flag test through the object 211. A forced-ranking search on the
+// lead without the tag local: the tag link moved from EAX to ECX is the search's best, 73 (707 B); left there the
+// index x 12 against link offset pair (ESI/EDX swapped) and the tail's child lookups. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

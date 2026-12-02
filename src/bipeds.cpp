@@ -4920,6 +4920,21 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // biped_rotate's cross through cross3f_staged 422 (same code); the wall side vector alone through cross3f 569 (2719 B);
 // the projected facing alone through cross3f 448; the planar facing copied member by member 610 (2728 B); its first two
 // members copied as a vector2f, then k = 0, 593 (2712 B). Body unchanged.
+// M3 lane GA r52 (24 fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 all MATCH; control 422 at 2722/2712 B,
+// 650/650 rows, fr 0x78, al 361, mk 259): on 422 base: anim switch (case 0x6000084: return changed; case 0x7000039: special = true)
+// 419 (2726 B, al 351, mk 243, changed/special +0x12/+0x11); nested `bool special = false; if (== 0x7000039) special = true;`
+// 419 (2726 B, al 351, mk 243, same code); direct `bool special` 602 (2718 B, +0x52, fixes changed +0x11 / special +0x12);
+// stationary limit if-override 506 (2724 B, al 360, mk 253); inline rate call 617 (2736 B); switch + limit-if 503 (2728 B,
+// al 350, mk 237); switch + clamp cross3f 562 (2712 B, al 349, mk 245); switch + 4x TEST_FIELD_BIT 561 (2713 B, mk 236);
+// 4x TEST_FIELD_BIT 567 (2712 B); nested mode tests 425 (2723 B); node count `(dword)short / sizeof(orientation)` with a/b
+// pointers before test 568 (2712 B, 648/650 rows, al 331, mk 233: node block byte-exact, -3 rows exposing a -3 deficit in
+// wall/2D turn blocks that shifts the tail), count alone 529 (2721 B); switch + limit-if + node 549 (2701 B, 644/650, al 328,
+// mk 231); direct bool + limit-if + node 613 (2693 B); biped_rotate via vector3f_scale/vector3f_add 422 (same code); pitch via
+// vector3f_scale/vector3f_add 569 (2719 B); 2D turn `turned_j` swap 628 (2742 B); wall sine/overshoot via cross3f+dot3f 635
+// (2749 B); wall turn via existing axis_rotation.h function_x84d9e8 alone 422 (2722 B), + nested bool special 419 (2726 B),
+// + anim switch with early return 413 (2726 B, +0x52: moves changed/special to +0x11/+0x12 via extra read of changed, not kept
+// since it grows away from 2712 B and jumps to epilogue rather than the mode-6 check), + nested bool + node 566 (2716 B, + limit-if
+// 549), + nested bool + clamp cross3f 562 (2712 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
