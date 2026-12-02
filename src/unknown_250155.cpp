@@ -2809,8 +2809,6 @@ static __forceinline long local_player_find(long const *local_list, long player)
 	return NONE;
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 /* fills the lobby's player list (players, count of them), with the local
    players' chosen teams; hides the slots past the count */
 // @retail 0x25042d
@@ -2962,9 +2960,6 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 
 			if (voice_port_flag0_only(players[i]))
 			{
-				/* retail's link treats the voice query above as writing
-				   memory: the player index is read again after it */
-				_ReadWriteBarrier();
 				state = !function_53750(players[i]);
 			}
 			else
@@ -2989,7 +2984,6 @@ void function_25042d(c_session_lobby_screen *screen, long valid, s_session_flags
 		screen->set_child_value6e(9, (short)j, false);
 	}
 }
-#pragma function(_ReadWriteBarrier)
 
 /* bitmap 10 shows the current session entry's bitmap group */
 // @retail 0x2520ff

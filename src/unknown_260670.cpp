@@ -526,6 +526,14 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 781 with the sorted-loop site still expanded, so a helper boundary does not explain retail's call there. 0x11e000 now
 // matches; its expansion here still subtracts and sums i, k, j where retail's goes j, k, i. Body unchanged; still
 // BLOCKED-BY 0x262a30.
+// M3 lane GA r55 (15 valid fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0
+// MATCH; control 265 fast / 266 plain, 3037/3077 B): length_sq3f at main loop only (keeping basis_dot_xzy at 0x618) 265;
+// renaming result/selected/best_score 265; s_actor_view local 265; typed context-> bools 588 (3046 B, frame grows to
+// 0x8a4 and unpacks flags); scoping sorted_indices + sorter in else 609 (3037 B); scoping settings in both path blocks
+// 265; `<` comparisons for within_limit/finite_distance 265; dropping one-use length local 265 (262 with early
+// source.unknown4c); reusing range at both tests 609 (3053 B, frame 0x8a4); normalize_inline in 0x55 loop 615 / main loop
+// 525 (3069 B); random pick local with else return result 343 (3023 B); long index in sorted loop 536 (3032 B). Body
+// unchanged; still BLOCKED-BY 0x262a30.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
