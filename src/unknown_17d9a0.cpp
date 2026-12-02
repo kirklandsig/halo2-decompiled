@@ -422,6 +422,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `long other_side`, unary `-` on `v`, `inverse_determinant` first, `edges[1].j * x`, output `point` ptr, `face` ref,
 // separated `polygon_count++`, latch `point_count > 0` first (al 127), `else if (gather) ... else return;`, whole-body
 // `if (face_index != NONE)`, `(dword)iteration % 2`.
+// M3 lane 12 r212 (fast screen with 0x22bbca, 0x120790, 0x1689b0, 0x17d900, 0x17d9a0, 0x17e490 and 0x17ed70, MATCH each
+// run; control 387): the held lead (`inline` on 0x120790, the 0x17d900 call first) re-measured 295 (1783 B); with the
+// clip plane as the 0x239b80-style valid flag 375 (1799 B, masked 36); with GA r49's plane-from-points __forceinline
+// helper instead 376 (1799 B, aligned 63, masked 28). On that 376 form: the reverse test read through
+// `mesh->edges[edge_index]` 376; the counter as `long` 373; the edge index declared after the counter 381; the
+// previous-point copy ahead of the step 376; u written `edges[1].j * x` 376; unused initialised locals ahead of the edge
+// index (diagnostic) 376. One edge index for both walks initialised after the face pointer 435 (1781 B; 393 on this
+// body). Allocator reading on the 376 form: the counter's loop piece ranks 128 (loop head +96, latch +24, entry +14) and
+// is coloured late into EDX, the only free register; retail's head holds the edge table's base in EDX (loaded while the
+// index is still live), so its counter has no register there and is read from its slot. Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1092,6 +1102,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // (same code); basis `dir_ptr` 876 (3572 B); `half_x`/`half_y` bounds 854 (3574 B); nested texture `if` 837 (same code);
 // `fabs >= 0.0001f` + `selected < 8` 852; `short k`/`selected` 866; 2-use `placement_position` ptr 837 (same code).
 // Frame stays 0x90 (vs retail 0x60) while `vector3f_scale` takes `&v` and the real transform helpers' file stays /Ob1.
+// M3 lane 12 r212 (reduced-image screen with 0x17e490, 0x17ed70 and 0x12ccf0, MATCH each run; control 841): BLOCKED-BY
+// 0x142570 (the transform helpers' file is /Ob1, so they stay calls; retail expands them here, scale test and rows in
+// registers from +0x20). Forms on the other blocks: the nearby count's step as its own statement 841; the oldest-slot
+// test with `!oldest` first 869 (3582 B); the direction length as `sqrt(a * a + b * b)` 841; the transformed position
+// written position first 841; the nearby distance written radius first 841. Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

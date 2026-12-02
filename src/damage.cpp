@@ -3034,6 +3034,11 @@ struct s_unit_event
 // state update's bit narrowed to a word 420 (same code each); the damage source written into its call 464; the seat's
 // eject test written into the `if` with no bool 515 (retail stores that bool to the region index's dead home). Body
 // unchanged.
+// M3 lane 12 r212 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860, 0xdaa50, 0xdb110 and
+// 0xd6800, MATCH each run; control 420, masked 51): the late object pointer lead re-measured 343 (1868 B) but masked 87
+// (its entry moves away from retail's); the region pointer `const` 420; the region index bound to a `long const &` 420;
+// the region and permutation pointers both `const` 420; the object pointer `*const` 420 (same code each); the region
+// pointer from the parameter directly 510 (re-measured). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6070,6 +6075,16 @@ struct s_damage_object_creation
 // (784 B); the mask update after the creation call 233 (784 B); the piece object pointer named for its two reads
 // 224 (792 B). On main's body: the section index zeroed at the top re-measured 161 (808 B; the index takes EDI
 // across the lookup call and the section loop is not retail's). Body unchanged.
+// M3 lane 12 r212 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0x1c4040, 0x146bf0 and 0x1c51c0, MATCH each run;
+// control 167). LEAD (a one-use local, match-only): `dword first_mask = (word)section_mask_a;` ahead of the section loop
+// 112 (811 B, retail's EAX count, EDI mask and EDX bit; left: the mask's zero-extension sits ahead of the count guard
+// where retail has it after, the search's NONE start, and scratch registers in the creation block and the last lookup);
+// the same local first in the info block 112; at function scope, used for the loop and the later mask test, 169
+// (811 B); at function scope for the loop only 145; as a `word` 167 (same code); with the NONE-start for/break search
+// 247 (777 B). The for/break search re-measured 223 (793 B, frame 0x13dc): the detached mask's whole-range candidate then
+// has a positive weighted cost and takes ESI in an earlier pass than the node count, where the while form leaves it
+// uncoloured with its home, as retail; with its own loop index 223, with both loops' indices declared in their `for`
+// 223 (same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
