@@ -950,6 +950,11 @@ struct s_227af0
 // flag scored 341/378/418. Fixed-size copies for the rigid axes, rigid transform, selected axes
 // or both transforms each scored 4. A read-only copied normal for the crosses scored 8 with
 // either rigid-copy form. At 4 the fallback normal.j/axis.i and final normal.i/forward.j still reverse.
+// M3 lane 14 r187 (fast screens with 0x227810 MATCH each run; control 4): axis pointer locals for the first cross
+// (`g_4687b0`) and the fallback (`g_4687a8`), placed first x fallback, all at 1708 B: none x block top 263, none x
+// inside the fallback 6, none x after `normal` 262, block top x none 18, block top x block top 265, block top x inside
+// the fallback 28, block top x after `normal` 264, after `normal` x none 16, after `normal` x block top 265, after
+// `normal` x inside the fallback 26, after `normal` x after `normal` 264. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
