@@ -419,6 +419,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // Full replacement carried as the copy destination 214 or its source 190; optional interpolation destination
 // 178 or target 235. Priority selected by age bracket 285, age/priority admission pairs 133. Wrapping update
 // age window 200; replacement initialized from freshness 244, freshness kept until the blend decision 257.
+// Separate parented and parentless lighting publication 76, with early update initialization 214.
+// Independent parent and tag flag contributions in the parent arm 77/227 on those two entries.
+// Retaining the parent tag to publication 186, evaluating both flag contributions 81. Unparented
+// publication first 74. Current query carried to both calls 221, with early update 222. The
+// direct parent publications retain the object/force spill difference or swap the timestamps.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

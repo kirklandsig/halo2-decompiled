@@ -2339,6 +2339,10 @@ void function_27dd10(void)
 // Packed quaternion blend with high-half sums 407, broadcast sign 408, hemisphere branch 428,
 // four-lane sums 407, packed reciprocal length 369 with either reduction. Channel advance from
 // the membership bit 452, Boolean membership 451, signed contribution 452. Flags still reload late.
+// Keeping the masked ordinal or recording a separately accepted ordinal 373/373. Membership held
+// through the lookup and channel advance 387; absent, skipped and decoded states 2 (same reloads, 0x288570 rose to 120).
+// Skipping a leading run of empty nodes with a span advance or individual output advances 490/490.
+// An output-only path for empty nodes 153; consuming the membership bit before that choice 387.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

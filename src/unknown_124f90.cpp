@@ -4347,6 +4347,10 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // Walking absolute slots with handle or slot playback lookup 173/171. Finish unsuccessful outcomes first 147.
 // One eviction/playback reason 109. Callback using the installed voice owner, with either mode dispatch 169/169.
 // The branch-selected reason passes through EAX. The pool still reloads before the next-slot choice.
+// Free, retained or occupied voice dispatch 152, with the full mode dispatch 167; separate eviction and
+// installation tests 150. Retaining the displaced handle 8, with both mode exits 78. Comparing the slot
+// then the generation 208, generation then slot 190, with both mode exits 202. Tracking availability from
+// acquisition through eviction 171. The displaced handle leaves the pool reload ahead of the slot choice.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
