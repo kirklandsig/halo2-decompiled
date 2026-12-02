@@ -4834,7 +4834,7 @@ bool function_106400(long object_index, bool flag);
 bool function_106320(s_entry_pair *pair);
 bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, vector3f *direction, point3f *point);
 bool function_1fddd0(long actor_index, point3f const *origin, vector3f *direction,
-    long *out_index, real *spread, long *out_object);
+    real *out_speed, real *spread, long *out_object);
 short function_15cca0(long player_index, byte code);
 bool function_138880();
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
@@ -4852,12 +4852,6 @@ long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index);
 void function_a7d50(long index, long group, long target, short node, point3f const *point);
 extern short g_47d8e0;
 extern short g_4686c4;
-
-PRIVATE __forceinline real weapon_emission_random(dword *seed)
-{
-    *seed = *seed * 0x19660d + 0x3c6ef35f;
-    return (real)(*seed >> 16) * 1.5259021893143654e-05f;
-}
 
 PRIVATE __forceinline void weapon_emission_rotate(vector3f *direction, vector3f const *axis, real angle)
 {
@@ -5203,6 +5197,12 @@ struct s_weapon_projectile_creation
 // block of its own 1121 (same code, the two cells stay apart). The shared in-place rotation re-measured 1190 (5150 B,
 // frame 0x1ea0, aligned 715 / 468 / 265): its 62 missing bytes are spread over about twenty places (argument pushes in
 // each arm of the aim call, index-addressed marker reads, the random draws), not one block. Body unchanged.
+// M3 lane 11 r195 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130 and 0x1fddd0, all MATCH; control
+// 1121). Kept, same code: the two angle draws through the existing function_x82e52f (the file's private copy of its
+// body removed), the special-marker draw through the existing _random, and 0x1fddd0's speed output typed as the real
+// it is (no `(long *)` cast at the call) 1121 each and together. On that: the rotation helper plain `inline` 1121 and its
+// result declared ahead of the angles 1121 (same code each). Retail's call to 0xb7930 passes the record in ESI (a
+// custom convention, so 0xb7930 was compiled ahead of this function), yet no XMM value is kept across it here.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5262,8 +5262,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
     }
     if (WEAPON_BYTE_AT(barrel, 4) & 0x20)
     {
-        seed = seed * 0x19660d + 0x3c6ef35f;
-        special_marker = (long)(seed >> 16) % marker_count;
+        special_marker = (long)_random(&seed, NULL, 0) % marker_count;
     }
     long projectile_tag = WEAPON_LONG_AT(barrel_definition, 0x90);
     if (projectile_tag != NONE && owner_index != NONE)
@@ -5352,7 +5351,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 {
                     bool aimed = function_1fddd0(actor_index,
                         WEAPON_BIT_AT(barrel_definition, 0, 8) ? &average : &origin, &direction,
-                        (long *)&actor_speed, &spread, &target.object_index);
+                        &actor_speed, &spread, &target.object_index);
                     if (WEAPON_BIT_AT(barrel_definition, 0, 13) && target.object_index != NONE)
                     {
                         byte *header = (byte *)g_4e0300->data + (target.object_index & 0xffff) * 12;
@@ -5368,8 +5367,8 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         {
             real lower = WEAPON_REAL_AT(barrel_definition, 0x40) * 0.01745329238474369f;
             real upper = WEAPON_REAL_AT(barrel_definition, 0x44) * 0.01745329238474369f;
-            real angle = lower + weapon_emission_random(&seed) * (upper - lower);
-            real turn = weapon_emission_random(&seed) * 6.2831854820251465f;
+            real angle = lower + function_x82e52f(&seed, NULL, 0) * (upper - lower);
+            real turn = function_x82e52f(&seed, NULL, 0) * 6.2831854820251465f;
             vector3f axis = marker->matrix.up;
             weapon_emission_rotate(&axis, &direction, turn);
             weapon_emission_rotate(&direction, &axis, angle);
