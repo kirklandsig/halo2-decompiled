@@ -6283,6 +6283,7 @@ struct s_filter_coordinates
     s_filter_vector offsets[4];
 };
 
+// score 656 (was 686): one note (the MiniMax lines here were stacked above the earlier header line, Round 1 below).
 // MiniMax I (11-15): no new form, no lower score (656): the four weights are copied into g_4c19b0..bc with four
 //   float stores here, retail moves four dwords; the same score (642) comes from a memcpy of each weight or from
 //   declaring the four globals as dwords, but both change how the shared globals are read or declared and were
@@ -6314,7 +6315,7 @@ struct s_filter_coordinates
 //   declared type). The body length now matches retail's 2652 bytes. What still differs: our frame is 0x9c
 //   against retail's 0x98 (one local too many), our four global stores are scheduled after `sub esp` while
 //   retail's are before it, and retail pushes ebp/ebx/edi/esi where we push ebx/ebp/esi/edi.
-// score 656 (was 686), 2664 bytes (retail 2652). Round 1 of #1066: first statement-by-statement logic walk.
+// Earlier 656 (was 686), 2664 bytes (retail 2652). Round 1 of #1066: first statement-by-statement logic walk.
 // Behaviour fixed: the filter-pass test compared the weights with 1.0f; retail compares with 0.0f (constant at
 // 0x45dbd8) and SKIPS the pass when the flag bit is set and that weight is 0 (the test was inverted); the pass
 // result was written back into `target`, but retail never writes [esp+0x1c] after the mode switch: every later
@@ -6338,6 +6339,17 @@ struct s_filter_coordinates
 //   until the inline state matches: weights alone 641, dims alone 642, both 663 on the old base.
 // - retail's position case 0 copies x/y with integer moves; ours uses movss. Retail counts the side/column loops
 //   up (inc, cmp, jle); ours counts down. A per-row pointer walk and `*entry & 4` re-read compile the same.
+// M3 lane 16 r214 (fast, plain and full checks; control 656; body unchanged). Held lead: the four weights as one
+// real[4] block (retail's adjacent g_4c19b0..bc, defined once beside 0x336f0's reads of its first two) copied with
+// one memcpy of the array 642 at retail's 2652 B (retail's four dword moves; 0x336f0 still MATCH), but the full
+// check loses the matched 0x24cf66 (a layout flipper), so main's four globals stand; held as a patch. On the block
+// form: the four surface sizes through texture_surface_dimensions into eight named locals 772 (2536 B, as before);
+// the three jump tables as switches with `default: __assume(0)` (the target switch with `/ 2` and `/ 4` and one
+// call per case, the attribute switch, the position switch with case 1 unscaled and cases 2 and 3 scaled) 756
+// (2728 B: all three tables then sit at retail's rows, but the primitive-end call is still expanded where retail
+// calls it, and the 642 form expands it too: its 2652 B only balance a shorter mode block); the target switch and
+// the attribute default alone 709 (2696 B); the three switches with a redundant `if (0 < rows - 1)` ahead of the
+// row loop (diagnostic for that call's site rate) 746 (2720 B, still expanded).
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -7739,6 +7751,7 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // MiniMax G (11-13): no new form, no lower score (576): the diff re-read this round shows retail summing the dot product's products in a rotated order and giving the two constants after the normalize call the other registers, with the call's result slot four bytes higher here than in retail, so the body stands.
 // MiniMax I (11-11): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14, so every slot above them is four bytes out) and the dot product's three products are still summed in a rotated order; retail keeps the second rounded screen coordinate on the x87 stack and narrows each bound through a temporary, and the double forms tried for that score 614, 586, 576, 614, 612 and 583; retail calls 0x224f0 out of line for the second group of ten stage states where our build inlines it, and the only lever for that (an in-body inline_depth pair) is not allowed.
 
+// score 576 (was 695): one note (the MiniMax lines here were stacked above the earlier header line, Round 1 below).
 // MiniMax E (11-15): no new form, no lower score (576): our body is still shorter than retail's, retail's second group of ten stage states and its three render-state calls stay out of line where ours inlines them, and the dot3f adds still take i, j, k where retail takes k, i, j.
 // MiniMax H (11-13), NOT kept (coordinator: `(real)(double)(...)` round-trip casts change no value and only steer the
 // compiler; not a form the source would have; a natural double context, such as a double literal `32.0` or bounds
@@ -7792,18 +7805,18 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // keeps it on the x87 stack, and the dot product's three products are still summed in the other order;
 // writing the rounded centre back into the screen array instead of a named local measures 576 again with
 // the same code, so the original body stands.
-// MiniMax C (11-16): score 576 (was 576): no new form, no lower score; the three direction components still
+// MiniMax C (11-16): 576 unchanged: no new form, no lower score; the three direction components still
 // sit four bytes higher in the frame than retail's (ours at frame+0x18 against retail's frame+0x14) because
 // this build keeps the rounded centre in a slot of its own where retail keeps it on the x87 stack, and the
 // dot product's three products are still summed in the other order; this build also inlines the second ten
 // stage states and the three render-state calls that retail calls out of line.
-// MiniMax D (11-16): score 558 (was 576): the four screen bounds are computed on the x87 stack with the float
+// MiniMax D (11-16): 558 (was 576), NOT kept (the last MiniMax D line): the four screen bounds are computed on the x87 stack with the float
 // 32.0 constant, as retail's bytes at 0x47001-0x47040 show. Still differs: the three direction components sit
 // four bytes higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14), retail's four
 // comparison temporaries are still missing (retail copies each bound through a temp into a slot that overlaps
 // the dead direction), the dot product's three products are still summed in the other order, and this build
 // still inlines the second ten stage states and the three render-state calls that retail calls out of line.
-// score 576 (was 695), Round 1 of #1066: 2436 bytes against retail 2507. Fixed: the 2nd quad and the
+// Earlier 576 (was 695), Round 1 of #1066: 2436 bytes against retail 2507. Fixed: the 2nd quad and the
 // loop begin with D3DDevice_Begin (retail calls it; ::Begin inlined it), the 1st quad uses the member
 // D3DDevice::SetVertexData4f (inlined, as retail), the first ten stage states go through
 // sampler_state_write (ten separate dirty-flag ORs), floor(screen[1] + 0.5f) stays unstored, bounds is a plain
@@ -7841,6 +7854,13 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // MiniMax D (11-16), NOT kept: the four bounds as (real)(double)(screen[0] - 32.0f) etc. scored 558 (main 576),
 // but a float taken to double and straight back changes no value and only steers code generation; the source form
 // that computes them in double, a double constant ((real)(screen[0] - 32.0)), measures 586. Body back to main.
+// M3 lane 16 r214 (fast; control 576; body unchanged). Retail's second render-state group (three 0x222d0 calls) and
+// second ten stage states (0x224f0) stay calls, so their sites run at a lower estimated rate in retail. Forms: the
+// two early returns as nested ifs around the rest of the body (single exit) 576 (same code, both groups still
+// expanded); the rounded centre y as a double local 603 (first difference +0x2); the strength clamp in the
+// nested-ternary form the opacity clamp uses 576 (same code as the if/else); the direction through
+// vector3d_from_points3d (camera position to the point) 590; the 16-pass loop as a plain `for (i = 0; i < 16; i++)`
+// with `strength / (i + 1)` 595 (2422 B, still `cmp esi, 16` where retail counts a second copy down in memory).
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -8382,19 +8402,20 @@ void function_1cf80();
 
 PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 
+// score 529 (was 624): one note (the MiniMax lines here were stacked above the earlier header line, b4A's walk below).
 // MiniMax I (11-15): no new form, no lower score (529): a second pair of inline-depth pragmas around the two
 //   ZWRITEENABLE/ZFUNC calls would need a new pragma line, which is not allowed, and it moves the stage loop out of
 //   line as well (653). What still differs: retail calls 0x222d0 out of line for ZWRITEENABLE and ZFUNC
 //   (0x380b7, 0x380c6) where this build expands it; retail re-reads input+0x98/0x9c/0xa0 at each use in the clamps
 //   (0x37cf9..0x37d67); depth, z and w sit in different slots (retail z 0x10, depth 0x14, w 0x18).
-// MiniMax H (11-14): score 519 (was 529) - the existing inline_depth pair now starts at function_1cf80 instead of
+// MiniMax H (11-14): 519 (was 529), NOT kept (the coordinator line below) - the existing inline_depth pair now starts at function_1cf80 instead of
 // at D3DDevice_Begin, so retail's out-of-line call to 0x1cbe0 (0x3816f) stays a call instead of being expanded
 // by the `inline` on its definition; the body is now retail's 2344 bytes and 0x1cbe0, 0x34a90 and 0x34d90 still
 // match. No new pragma line was added, the pair already in this file was moved. Still differs: retail calls
 // 0x222d0 out of line for ZWRITEENABLE/ZFUNC (0x380b7, 0x380c6) where ours expands it (a pair around those two
 // calls would need a second pragma and moves the stage loop out of line as well, 653); retail re-reads
 // input+0x98/0x9c/0xa0 at each use in the clamps; depth/z/w sit in different slots (retail z 0x10, depth 0x14, w 0x18).
-// score 529 (was 624), walked statement by statement against retail (b4A, 11-06). Behaviour/precision: no
+// Earlier 529 (was 624), walked statement by statement against retail (b4A, 11-06). Behaviour/precision: no
 // field, offset, condition direction, callee, argument or constant differs. Differences fixed: the stage-1..3
 // loop stored ADDRESSV twice (retail 0x3810d stores ADDRESSU, ADDRESSV, then the filters, ten dirty-flag
 // updates; ADDRESSW is not stored); the colour block zero-filled all 0x34 bytes (rep stos) where retail stores
@@ -8410,6 +8431,14 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // The one inline_depth pair around Begin..End replaces the volatile 0x3fb280 pointer and the four pairs
 // around SetVertexData4f (that form scores 710 on this body); with no pair at all 1400.
 // NOT kept (coordinator screen, MiniMax H 11-15): a new #pragma (reverted): `#pragma inline_depth(0)`; the body is main's again.
+// M3 lane 16 r214 (fast; control 529; body unchanged). Retail reads input+0x98/0x9c/0xa0 again at each step of
+// their clamps; this file's PIN macro on those three gives retail's exact clamp blocks but 584 (2394 B, the body is
+// then longer than retail's because 0x222d0 and 0x1cbe0 are still expanded); PIN on all six configuration clamps 584
+// (2394 B). On the PIN body: the depth-test value as an if/else into a local 584 (same code: the last two 0x222d0
+// sites are still expanded); a test of g_4670bc ahead of the tail from the depth-write state call to 0x1cbe0
+// (diagnostic, the test is not folded) 604 (2407 B, still expanded). The two per-stage tables through typed
+// pointers (offsets[stage].x, strengths[stage]) 544 (2317 B: no stepped pointers at all, where retail steps
+// input+0x48 in memory and view+0x120 in EBX; ours has them the other way).
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {

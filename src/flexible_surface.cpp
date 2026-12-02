@@ -1120,6 +1120,11 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // and the shared rotation's spills), after it 126; the named random globals on main ahead of or after the lookup 130
 // (same code); the rotation through 0x146320's existing in-place helper shape (dot summed k, j, i, every cross term
 // named) on main 171 (864 B). Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130). Values
+// bound to a const reference (the #1225 form, match-only): the rotation's sine named after the axis draw and passed
+// through the reference 125 (888 B, frame still 0x1c: the int draw and the sine keep sharing a cell); the cosine the
+// same way 157 (880 B); the random fraction 198 (893 B); the axis copy 151 (880 B); the angle 126 (887 B); the sine
+// form with both table draws through random_unit_vector 154 (880 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

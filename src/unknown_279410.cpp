@@ -88,6 +88,17 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // scoped block) or `{ comp, body, other }` (12 B, 87 at 600 B, +0x28) by value preserves the unused 0x2002 store without
 // casting `&absolute_speed` and recovers `speed`/`absolute_speed`/`relative_speed` at `[esp+0x14]/[esp+0x18]/[esp+0x1c]`,
 // though `body` overlays `[esp+0x20..0x2f]` (`[esp+0x24]`) and stores once via EDX; union out-ptr 9.
+// M3 lane GA r52 (31 fast trials with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0, 0x182b90 all MATCH; control 149 at 600/600 B):
+// separate 0x2002 local via pointer-out `{ comp, body }` / `{ body, comp }`, `s_havok_property_word` ptr/ref/thiscall/plain-inline,
+// 4B POD return, custom `operator=`, or by-value `length3` drops the dead 0x2002 stores (188/178 at 575/585 B; plain-inline
+// pair helpers stay out of line 259/264 at 520 B); `prop_out` storing outside the `for` loop (break/cond) 173 (600 B, abs still
+// at +0x14, proving no loop-depth weight); `{ body, comp }` return + `{ abs, rel }` struct 94 (600 B, overlays `mp.body` directly
+// onto `sp.abs` at +0x10 with `speed` at +0xc and `sp.rel` at +0x14); `bool plain = true` tail without `goto`/`do/while(0)`
+// eliminates the flag and merges `1cfd10` into 606 B (48 on the 9 lead, mk 8, only duplicating `mov bl, 1`; `bool result = true`
+// 136 at 613 B; on main head 86/152/156); on the 9 lead: by-value `distance3`, inline projected ternary, `relative_speed < absolute_speed`,
+// `void *` or `s_havok_property_word *` out-ptr, and projected `if/else` all 9 (600 B, mk 0); on main head: `other_part` + direct
+// `_mm_mul_ps` 110 (612 B), + split tail 89 (611 B, not kept: grows away from 600 B with duplicate component lookup); `speed`
+// declared first on main 149 (same code); `speed`/`absolute_speed` before `{ comp, body }` 90. Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

@@ -2601,6 +2601,14 @@ s_impact_component_iterator g_5021bc;
 // twice, adding the 6th candidate in that block) drops `al 41 -> 16` (`138`, 672 B, all 104 inner/tail insns verbatim:
 // `component` EBP, `component_b` ESI, `component_b` index EDX, `material_a` CX, `high_water` EDI; NOT kept: runtime
 // `imul [eax+0x24]` instead of retail's `*160` shift; same 138 with `1u` shift or direct `iterator.data` outer walk).
+// M3 lane 1 r191 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162). Ledger on main: the component
+// 210 (the impact-data block's nine candidates give it 72; the second component's lookup block takes 20 for its living
+// there unread), the second component 180 (160 of it in that lookup block at five candidates). The two-use component
+// index local (impact data and 0x226a60's argument) re-measured 151 (frame 0x50; the outer walk's three registers
+// become retail's, the datum index store moves to the join and spills; the component then ranks 254 against 176),
+// declared with its initialiser ahead of the break 151; not kept: retail reads the global at both uses and has no stack
+// cell for it. On it: the count ternary 157, the ternary with the impact pointer 161, the impact pointer alone 155.
+// That local as a `long const &` to the iterator field 162 (same code as main). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

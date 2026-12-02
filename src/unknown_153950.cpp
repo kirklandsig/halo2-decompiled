@@ -697,6 +697,12 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // use and the duration unnamed: best 4 (the rotation's sine and one facing value named: the dot's i term and the k
 // cross's first product left), then 6. The input copy as `{ direction->i, direction->j, 0.0f }` adds two symbols.
 // So with a named cosine retail's ranks need a net three fewer symbols than this body (four removals), not more.
+// M3 lane 11 r192 (fast screen with 0x170d70 and 0x11cc90, both MATCH each run; control 2). Rank reading: the dot's i
+// product is an exact tie (v.i through the rotation's vector argument and axis.i through the slot parameter weigh the
+// same), so the helper's text order (v first) stands; dead locals move only v.i's weight (one step each), and its j and
+// k products are not ties. A vector pointer local (`&slot->vector`) for the rotate call only 4, for the scale only 30,
+// for the cross only 8, for the normalize only 6, for the cross and the normalize 8 (each moves v.i's weight up one
+// or two steps, the wrong way). Body unchanged.
 // The sampled roll as an equatorial direction after normalization or at the draw scored 137/152.
 // Reusing the incoming or view direction for it scored 136/135, with the heading also in those
 // workspaces 261/238. A planar roll at rotation or at the draw scored 87/148,

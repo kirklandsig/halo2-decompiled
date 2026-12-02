@@ -790,6 +790,17 @@ void __stdcall function_508d0(void *payload_data)
 // the 36 form found none below 36. Left on 36: the level entry (word sum built in EDX where retail uses EAX and `lea
 // edx`, the square as `mulss b, a`), the cursor and index loads in the other order, the start weight computed early as
 // `mulss b, a`, and the left block's i and j product sides.
+// M3 lane 13 r181 (fast with 0x508d0 and 0x13bb90 listed; main 626). On main: without `__stdcall` 626 and declared
+// `__fastcall` 626 (same code: the link passes every argument on the stack, `ret 0x1c`); without `__stdcall` and with a
+// plain level counter 652; without `__stdcall` and the align declaration 713 (2488 B); the flag declared last (definition,
+// declaration and the 0x508d0 call) 625. On lane 12 r211's 36 lead (held as a patch, re-measured 36 at 2384 B, aligned
+// 23): the flag declared last 36 (the same code here; 0x508d0 then sets the flag in CL at the call as retail does,
+// 958 -> 955); the horizontal scale named and the vertical one passed straight 61; both passed straight with the
+// vertical product written `vertical * curve * amplitude` 61; the left vector as `&basis->left` 36 (same code). For the
+// two squares (retail copies the value and squares the copy in place later): a file-local square helper taking the value
+// by copy and squaring it in place (`x *= x; return x;`), `__forceinline`, at both sites 39, plain `inline` 39, squaring a
+// named result copy 39, at the phase site only 39, at the start weight only 39 (each square stays `mulss b, a`; the
+// helper's symbols move the forward block's first product). Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,

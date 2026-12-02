@@ -3356,6 +3356,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // form). The loop flag through word_flags_set and the swapped fade arms (503 without the arms, 506 without both)
 // are a respelling and a statement order that count only with a match; the bounds pointer gave nothing (506 either
 // way). GB's full 501 form is held as a lead. The register notes above describe the 501 form.
+// M3 lane 12 r212 (fast screen with the eleven callees of r162's list; control 506 at 2504 B, aligned 294): the three
+// alternate-state tests through one file-local __forceinline bool helper 631 (2496 B, aligned 287: retail's setne and
+// byte compares at all three; a one-caller helper, lead only); `created = true;` ahead of the creation call 505 (under
+// the bar); the lookup's arms as `if (index == NONE) { if (!((1 << state) & 3)) goto done; ... } else if (...)` 516;
+// `track_alternate` as one direct expression 615 (2518 B: retail stores `alternate` into the cell first and clears it
+// under the test, which is this if form); `track` declared ahead of `track_definition` 615 (2503 B). Allocator reading:
+// track_definition (priority 120, 29 references) is coloured when only EBP is free and the loop-wide track gets no
+// register; retail has the two the other way round. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -2355,6 +2355,11 @@ void function_27dd10(void)
 // through the lookup and channel advance 387; absent, skipped and decoded states 2 (same reloads, 0x288570 rose to 120).
 // Skipping a leading run of empty nodes with a span advance or individual output advances 490/490.
 // An output-only path for empty nodes 153; consuming the membership bit before that choice 387.
+// M3 lane 1 r191 (fast screen with 0x281b60 and the matched 0x27f530/0x285750/0x288570/0x289580/0x28aaa0/0x2898b0;
+// control 2): orientation_vector_blend with each row's difference named 123 (0x27f530 182); quaternion_blend's fraction
+// `real const` 2 (same code); node_destination_get's output as a `long &` at all three calls 2 (same code); the
+// interpolation test written `if (!arg_3)` with the plain apply first 4 (0x281b60 4, 0x285750 184, 0x28aaa0 2); the
+// lookup's mapped index declared at node_destination_get's top 2 (same code). All restored.
 // The secondary clock held through decode and apply scored 55 with scoped or explicit restoration,
 // using supplied or global frame values, with the decode target restored separately or together.
 // Saving just the two endpoints, the next endpoint with fraction, or the current with fraction
