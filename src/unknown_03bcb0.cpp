@@ -1314,6 +1314,15 @@ s_3c9a0_matrix g_4c1b68;
 // on the 207 form: retail keeps the matrix products in registers through the corner sums (each is used four times)
 // and reads the near corners back from g_4c1b08, where ours keeps the negated near y in a register and reads the
 // row's second product from memory.
+// M3 lane GB r42 (26 fast trials on the new FLOOR 285 base; 0x3c9a0/0x16a90/0x3bf00 MATCH and 0x3c3c0 61 throughout;
+// body unchanged): dropped tangent2 (CSE'd tan*scale) or inline edge_y helper 285 (mk 156 -> 149); real_point3d_set on
+// g_4c1b68.position before scale, z/x/y/scale, camera.x/y directly in g_4c1b38, real corners[4][3], and [1] before [0]
+// all 285; column-order g_4c1b38 286; named near_angle = fov * 0.04f 279 (1330 B, -6 under bar); existing vector3f_scale
+// 270 (1335 B, NOT kept: frame 0x68 moves away from retail 0x4c, al 290); scoped near/far blocks without tangent2 233
+// (1387 B, breaks fptan CSE, mk=221; 2-call edge setter 233), with tangent2 253; three axis loops 315 (fr=0x54, mk=121),
+// + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
+// the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
+// [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1448,6 +1457,19 @@ long function_40de0(long index, bool first, bool second);
 // also with 0x40e10 in an /Ob1 or explicit /arch:SSE file (126); an /O1 file breaks 0x40e10 (21). On main's build: the kind
 // through part 272, both existing helpers 201, the points helper alone 189 (same code), all three 282. BLOCKED-BY 0x40e10
 // (retail's callers neither inline it nor trust its register summary).
+// M3 GB r45 (10 main-build fast trials + 4 match-pursuit trials + 1 full check; control 189 at 1065/1089 B, all 10
+// matched peers MATCH; body unchanged). HELD EXACT BYTE MATCH (held as a patch; costs layout flipper 0x24cf66 at 2):
+// moving 0x40e10 as `inline long function_40e10(bool first, bool second)` into a `/O2 /Ob0 /Gr` LTCG file (retail's
+// 0x41040 at 0x41390-0x41428 and 0x41490 call 0x40e10 out of line and spill delta across it with no XMM summary, keeping
+// LTCG `(first, second)` `and cl, 1` before `and dl, 1`) + `long index` on 0x41040 (and callers 0x44ac0/0x44c90/0x402b0/
+// 0x3fdf0) + `long kind` on 0x40e30 (and callers 0x41640/0x174420 passing NONE) + `long kind = *(word const *)part` for
+// the 0/5 test only (`*(word const *)part` at both 0x40e30 calls) + `vector3d_from_points3d` + `dot3f(&delta, &forward)`
+// + `if (record->active)` + dropping BOTH parameter `volatile`s and all 7 `(void)&` statements hits 0 (MATCH, 1089/1089 B;
+// with clean non-volatile 0x41490 dropping 72 -> 18; full check: 0x41040 MATCH, 0x40e10/0x40e30/0x44ac0/0x44c90/0x402b0/
+// 0x41640/0x156b60/0x174420/0x73360 and all other 12,517 matched functions MATCH, losing only layout flipper 0x24cf66;
+// without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
+// record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
+// `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -2294,6 +2316,15 @@ void function_4d720(short, long);
 // 370 (same code: the stores fold away): the flag as the first member of a two-member record local set false after the
 // 0x4000 test and true after the palette call, the same record declared after the early return, element 0 of a
 // two-element bool array. Also the entry pointer to const 370 and the definition pointer to const 370 (same code).
+// M3 lane GA r47 (byte match, not kept at review; control 370): the body matches retail with all three of (a) the
+// geometry lookup of 0x449e0 copied into an __forceinline twin for this caller (0x449e0 stays out of line for its other
+// callers), (b) a third, never-read bool parameter on 0x4d720 carrying a flag set to true after the 0x15c90 palette call
+// (it keeps retail's two byte stores at [esp+0x58]), (c) a redundant `bitmap = NONE` after the first-arm 0x4dc60 call;
+// together with the definition read first, a short part_index, a long copy of the index for the entry lookup, both mask
+// arms through one two-site inline helper on typed primitive records, and the mappings read through a typed 4-byte record
+// (texture before bitmap). The twin, the unread parameter and the redundant store are steering forms under the project
+// rules, so the body stays at 370. Reading: retail's unread byte is a flag whose only consumer is an argument 0x4d720
+// no longer takes.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

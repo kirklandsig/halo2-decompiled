@@ -1213,6 +1213,18 @@ static inline bool teams_enabled_19e1c0()
 // the callee clearing its buffer parameter at its end 219. The held form's first step re-measured: 0x19ea60 as a
 // non-static member of a one-array record 176 (first difference +0x6b). So only an object argument is treated as lost
 // across the call; no callee under this function is built outside link-time code generation.
+// M3 lane GB r42 (24 valid fast trials across b1-b3 with 0x19de80, 0x19e0f0, 0x19e890, 0x19ea60 and 0x19eae0 all MATCH;
+// control 219 at 1446/1443 B, +0x2d, al=165, mk=22): inline/forceinline two-caller format_team_score(team, text) (no
+// varargs, called at #cause_team_score and #local_team_score) 260 (1433 B, al=159, mk=16: reproduces retail's exact
+// #cause_team_score `mov edi, eax; mov word [esp+0x14], 0` and single-read #local_team_score `add eax, edx; mov al,
+// [eax+0xc0]; cmp al, 0xff; je; movsx edi, al; jmp` without one-use locals; without player pointer 303 at 1420 B);
+// adding forceinline format_score(score, text) at #score_to_win + `best_score <=` 261 (1433 B, al=156, mk=13: fixes all
+// four score arms verbatim; + all four score sites 264, + spawn player ptr 331, + s_mp_globals * in #switch_side_time
+// 295 at 1430 B, + forceinline %s format wrapper 338 at 1470 B); forceinline %s format wrapper on main 321 (1456 B);
+// plain inline helpers containing varargs vsnprintf stayed out of line under /Ob1 (format_score 581, team_score 431,
+// team+win+opp 521, vsnprintf_str 504, all fr=0x208); copy-name helper 219; switch_side helper 219; else engine ptr
+// 219 / engine index 260 / direct count 252; clamps `<` 228 / `<=` 275; opp mode `||` 219 (mk=35) / switch 219 / direct
+// mode switch + `best_score <=` 219 (al=164, mk=21); const player ptr 219. Body unchanged.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {

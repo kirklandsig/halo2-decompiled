@@ -409,6 +409,16 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // of the body in a bare block that declares update 216; the update time read into the elapsed variable and subtracted
 // in place 216; both times as named dwords 216; the force block as a file-local inline taking update by reference, by
 // pointer, or the object by const reference as well: on the kept order 21, after the return 216, on the diagnostic 208.
+// A skip/track/refresh selection 221, from an eligibility query 221, carried to the update-time test 203.
+// Sampling and replacement decisions together 39; both filled at the visibility test 234, with the timestamp
+// decision included 301. Both ages measured at one tick 238, with the three-way eligibility query 230.
+// The shared squared point-distance call 21. Timestamping and publishing through a position-taking sample
+// operation 295. Returning cache validity from the stationary or sampled path 362. A visibility lookup
+// returning the eligible object 251, with shared squared distance 251. An optional previous position 192,
+// with a separate sample commit 289. Position-based interpolation 549, with validity-returning sampling 643.
+// Full replacement carried as the copy destination 214 or its source 190; optional interpolation destination
+// 178 or target 235. Priority selected by age bracket 285, age/priority admission pairs 133. Wrapping update
+// age window 200; replacement initialized from freshness 244, freshness kept until the blend decision 257.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

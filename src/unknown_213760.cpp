@@ -2280,6 +2280,16 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // 136/118, write-scoped count 116/135. A single retain/clear/close result gives
 // 158/119 and 138/155 respectively. The write-scoped count recovers the query's
 // +0x24 slot, but the cleanup branches and write flags still differ.
+// M3 lane 7 r249 (fast screen with 0x213800, 0x7fb50 and 0x2141f0, all MATCH; control 33; lane 9 r132's 5 form rebuilt at 5
+// in its no-goto spelling). Allocator reading on the 5 form: the write's flags zero is a candidate with every scratch
+// register free and no register scores, so it takes EAX; the unnamed handle then rotates onto EAX too and cannot be
+// lifted above the zero's push. A score against EAX needs a not-yet-coloured neighbour that wants EAX (a call result or
+// an EAX register argument live across the zero), and the write block has none: both register arguments are stack
+// addresses. On the 5 form, same code each (5): the empty header as a temporary of a derived type whose constructor
+// clears the strings, built inside the write's argument list; the flags as a temporary of a derived type with a default
+// constructor; the write's wait through the existing 0x120d50; the flags default-constructed and cleared by a set-bit
+// member (shared header, diagnostic). A user copy constructor on the flags type (diagnostic) 133, and it costs 0x7fb50
+// (33) and 0x2141f0 (359): the argument is then built in its stack slot. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

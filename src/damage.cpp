@@ -1994,6 +1994,29 @@ long function_1e4a10(long index);
 // the stun test only 8, at the vitality test only 8 (all the same code: the inlined parameters do not move the float
 // values' numbers); the predicate with the stun ticks through real_to_long 7, with the named clamped vitality 8, with
 // both 7; real_to_long with the named vitality 7 (re-measured, as listed). All restored.
+// M3 lane 13 r177. HELD LEAD, a byte match not kept (it costs layout flipper 0x24cf66): nine forms together give 0 in
+// the plain check of this file's 57 functions (0xd9110 MATCH, every other function as before): the named clamped
+// vitality (store and test), the named absorbed damage (accumulator store and subtraction), `real deficit = 0.0f -
+// vitality` and `real inverse_multiplier = 1.0f / multiplier` (one use each), the actor index in a local inside the
+// type test (test and lookup), the end lookup in a fresh `damaged` local, the shield-damaged flag through
+// word_flags_set, the accumulator's flag through bit_vector_set, and the stun ticks through slot_handler.h's
+// real_to_long. Any eight of the nine give 4 (6 without real_to_long); either one-use name can be swapped for a
+// block-local info pointer used twice (the shield-damaged block's threshold and effect, the stun block's threshold
+// and time) with the same bytes. In the full check the set gains this function and loses 0x24cf66 (2) and the
+// accepted 0x41640 (4): the three helper instances and the new include change what is created ahead of that file.
+// Held as a patch. How it was found: a one-file link-time harness (this file's generated unit plus the four callee
+// objects, 1 s a variant, exact here) over all 3072 subsets of twelve code-neutral forms (those nine, object_get,
+// actor_get, a named `seconds`): 8 subsets at 0 (the nine with any of the other three), 452 at 4, 52 at 6, 1932 at
+// 7, 628 at 8. Reading: the float pieces take the numbers of removed single-block byte and word temporaries from
+// the top down (seven here; word_flags_set adds an eighth), then fresh numbers upward, in candidate order; the
+// candidate order is the float locals plus one batch (the first global, 0.0f, 1.0f, 0.0001f) whose place among them
+// moves with the function's symbol count, and with the rounding inside an inlined helper the locals are listed by
+// first definition. Retail's three orders need the batch ahead of the damage locals with the scaled shield still
+// inside the removed numbers. Diagnostics (restored): the named vitality with 8 dead copy-chain probes 4; 3 / 4 / 6
+// / 8 probes after the shield default 8 / 8 / 4 / 7; real_to_long with the vitality and 6 or 8 probes 4 / 4; the
+// shield damage declared first (uninitialised) with real_to_long and 0 / 4 / 6 / 8 / 10 probes 7 / 7 / 7 / 4 / 4;
+// the vitality and 8 probes with word_flags_set 4, with bit_vector_set 6, with both 6; `short side_effect` read
+// once for its two tests 152 (225 instructions).
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
