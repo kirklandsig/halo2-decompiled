@@ -2,7 +2,8 @@
 #include "unknown_1da540.h"
 
 // @retail 0x1da540
-s_collision_damage_entry::s_collision_damage_entry()
+void *__fastcall function_1da540(void *entry)
 {
-	unknown7c = NONE;
+	((s_collision_damage_entry *)entry)->unknown7c = NONE;
+	return entry;
 }

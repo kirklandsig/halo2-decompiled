@@ -771,6 +771,20 @@ s_28580_view g_4b9a04[5];
 // retail, but the y side product and 1 - turn are scheduled ahead of the x side product); all 23 statement orders of
 // that form 94-96, none closer than 13 in the cross block (aligned 7 of 22 rows against 10); on it 1 - turn written in
 // both rows 99 (848 B), named first 95, the y side product written in its row 95.
+// M3 lane 3 r339 (fast screen with 0x2b400; 13 form re-measured 13, main 151). Rank reading of the 13 form: the y side
+// term stays a plain temporary because the target x store sits between its definition and its use, while cross_x,
+// cross_y and the x side term fold into their single uses, so the negation outranks side and the folded x side term
+// outranks the x keep product in the sum; retail needs cross_x plain with side above it, cross_y a direct load. Forms on
+// 13: a vector2f perpendicular `{ 0.0f - direction->y, direction->x }` ahead of side, scaled into an offset by the
+// existing planar_scale, 100 (847 B: the x product and the x sum as retail, but the keep row reuses the perpendicular's
+// direction->x load and the y product puts side first); scaled in place 100; the perpendicular after side 96 (858 B);
+// the scale argument written `sign * turn` 100; keep named ahead of the perpendicular 37 (855 B, loads still merged);
+// the keep row through planar_scale on direction 100, through the state element 100; only `cross.x` set ahead of side
+// 13, both members set and only .x read 13 (same code each); cross_x bound to a const reference 18; the side terms in a
+// point2f offset initialiser 19; the keep row scaled by planar_scale into its own vector2f ahead of the perpendicular
+// 21 (855 B: four separate direction loads and [side, cross.i] as retail, but both keep products ahead of the target x
+// store and the y product and x sum the other way); without the cross_y local 13 (same code). On main's body: the
+// planar_scale offset 148 (855 B), with keep named first 152 (842 B).
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {

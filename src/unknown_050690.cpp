@@ -798,6 +798,19 @@ void __stdcall function_508d0(void *payload_data)
 // after the coefficient table 36 (the same code each); one loop index declared once ahead of the level loop for both
 // loops 135 (first difference +0x8d); the inner weights in the order middle, start, end 368 (2368 B), start, end, middle
 // 65. Body unchanged.
+// M3 lane 6 r273 (H2M_FAST with 0x13bb90 listed; main 626 unchanged). On lane 12 r211's 36 lead (held as a patch, ported
+// onto today's main: only this body, the MIN/FLOOR/PIN macros and the 0x13bb90 declaration; re-measured 36 at 2384 B):
+// the start weight as `(remaining - 0.0f) * (remaining - 0.0f)` (0x1c9290's dead-temporary square) 27 (2384 B, first
+// difference +0xbb; LEAD, match-only, held as a patch); the phase square that way 39; both 103. Diagnostic grid on the
+// 27 form, 0-7 unused initialised longs at the top x 0-3 paren pairs on the final loop's fraction: four to six longs
+// and no parens 18 (the final loop's forward and left products then take retail's sides; the other cells 23 to 108),
+// so a natural edit worth four to six symbols (or two to four fewer) ahead of the final loop is the open step. On the
+// 18 cell: the window shift ahead of the right index 18; the centre cells ahead of it 37; the phase square idiom 102;
+// the level seed as `seed + words + level * 3` 18, `level * 3 + words + seed` 18, or built then `+= seed` 18 (the same
+// code each). A forced-ranking search (30 single decisions) on the 18 cell found nothing lower. Left on 18: the level
+// entry (word sum built in EDX with the seed loaded early into EAX, where retail builds it in EAX and forms EDX with
+// `lea`, and the phase square as `mulss b, a`) and the cursor and index loads at the window loop's top in the other
+// order. Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
