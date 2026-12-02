@@ -641,6 +641,20 @@ const dword g_455978[81] = {
 // through normalize_inline 288 (2078 B), the scale-then-add blend 248 (2090 B), the first release with the header
 // helper's statements in place (diagnostic) 246 (same code).
 // @retail 0x1d48f0
+// M3 lane 1 r193 (fast screens with 0x11bed0, 0x14a280, 0x279740, 0x1d01c0, 0xc5460, 0x1d5120 and 0x1d43d0, all MATCH;
+// control 246). A 182 set (2036 B, first difference +0x372), HELD at review, body as on main: it needs the ray end as a
+// whole-point copy (kept only on a byte match; without it the set is 309, worse than main). The set is lane 2 r177's held set without the release helper moved
+// into the shared header (the full set with that move lost 0x24cf66): the bounds clipped per axis through the bounds
+// vectors' element accessor (no casts), the planar part as the k-cleared table entry made unit length by the shared
+// normalize_inline and scaled by vector3f_scale, the blend as vector3f_scale of the direction by the ratio plus the planar
+// part per component, and the ray end as a copy of the result offset by the direction; 0x11bed0 is then a call as at all
+// of retail's sites. Without the ray-end copy 309 (2010 B, 0x11bed0 expands again), without the per-axis bounds 241; the
+// ray end through vector3f_add 309; main's bounds loop with the accessor 241; the blend's adds through vector3f_add 267;
+// on 182: the adds as `x = x + y` rows 269, the blend ratio computed once ahead of the loop 314, normalize3d for
+// normalize_inline 294, the sample position through vector3f_add_scaled 182 and the ray end declared with its copy 182
+// (same code each). Left: the first release (retail expands 0x279740's range test there, as 0x1d01c0's release helper
+// does; with that helper in the shared header the set was 78 but cost 0x24cf66), the normalizer's j row operand side, and
+// one scratch rotation from the 0x168f40 call setup to the 0x11bed0 setup.
 bool s_havok_component::function_1d48f0(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
  point3f const *arg_9, long arg_10)

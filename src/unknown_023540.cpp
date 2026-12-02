@@ -3521,6 +3521,12 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // both trig pairs declared const 54 (same code); the corner helper's parameters output first, then cosine, sine, scale,
 // x, y 54 (same code); the corner constants as two named const locals 266 (2001 B); the helper's u row written
 // `-(y * sine) + x * cosine` 179 (2008 B). Body unchanged.
+// M3 lane 14 r184 (fast with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the first trig pair computed between
+// the bounds and the zero-scale fixes 180 (1999 B); each set's coordinates as `real[4][2]` with the helper given the
+// corner row 54 (same code); each angle's cosine and sine as one point2f passed to the corner helper by const reference
+// 165 (2010 B); the coordinate arrays declared second-first (re-measured on this base) 54 and declared with the bounds 54
+// (same code each). Read: the two sets lag in opposite directions (first set: our coordinate-3 x87 store ahead of the
+// SSE subtract; second set: retail's sine store ahead of the -1 multiply, ours after it). Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

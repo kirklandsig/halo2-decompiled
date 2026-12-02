@@ -1116,6 +1116,18 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // parameters 117; local_1 declared ahead of local_0 117; both aggregates declared after the definition, tag, instance and
 // result locals 117 (the same code each); the material definition kept without its `+ 0x1c`, the offset added at the
 // vertex search 149; that with the in-place fallback mask 161 (first +0x0). Body unchanged.
+// M3 lane 7 r255 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117, aligned 59 / masked 24). Allocator
+// reading of the in-place fallback mask (`g_4e3b44[local_tag & 0xffff]`, 152): the head's tag-table value ranks 105
+// (head +20, fallback +8, the not-taken compare -1, the chain block +78 at 13 referenced candidates) against local_6's
+// 104 (the chain block only, 8 x 13), so the table is coloured first and takes ECX; with the word cast (main) it ranks
+// 101 and keeps EDI. One more candidate referenced in the chain block (14) puts local_6 first (112 against 111). Forms on
+// the mask: the geometry-info pointer named for the 0x12de70 call 152, its result in a named bool 152 (same code each);
+// no instance local (the group read straight from `g_4e3b44[(short)local_tag]`) 135 (first +0xe: table EDI and the
+// in-place mask, but the group read folds into `[eax+edi]` where retail adds, then loads); the stage element bound to a
+// `void const *const &` 130, the stage and pass elements both so bound 129 (aligned 57 / masked 21, first +0x34: retail's
+// whole head, the table in EDI and the in-place mask; then arg_3 in EBP and arg_4 in EDX where retail has ESI and EBP,
+// and no dead pass `lea`). A forced-ranking search on that 129 form: best single decision 99 (the fallback's scratch in
+// EDX), no match. Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
