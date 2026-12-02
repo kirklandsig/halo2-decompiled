@@ -3655,6 +3655,13 @@ struct s_ammo_conversion_entry
 // block 12, -47 live-only), so its load there stays a scratch temporary. Forms on the lead: `transfer` declared ahead of
 // `source` 51; the capacity test as an early `continue` 51; the other's definition index named once for both arms'
 // tests 51; the scan's count named in the conversion arm 51 (all the same code); `transfer` as a long 162. Body unchanged.
+// M3 lane 15 r174 (fast screen with 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190; round 157's 51 lead rebuilt,
+// 51 at 731 B). Reading of the tail on the lead: from the 0xa88a0 setup on, every scratch register is retail's one step
+// later round EAX, ECX, EDX, and the sound block before it leaves the same registers in both, so retail's rounds pointer
+// load there is a coloured piece (EAX, first free) where this build's is a scratch load. Forms on the lead: the mode-4 arm
+// as an early `return false` (retail's own second exit) 229 (715 B); `*rounds = 0` ahead of the two flags 55; `source`
+// declared at the loop body's top 155; the debit's first clamp as `transfer < unloaded` 51 (same code); the not-acquired
+// case as an early `return false` 219. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
@@ -4460,6 +4467,16 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // three-part test. Forms: the blocked arm's result store ahead of the 0x174 clear 1412; `updated` and `blocked` ahead of
 // the pressed and released arrays 1410 (5684 B); the magazine loop as `result |=` 1412; `updated` ahead of the arrays
 // 1412; the released array ahead of the pressed one 1412. Body unchanged.
+// M3 lane 15 r174 (fast screen with 0xfdd50, 0x101690 and 0x105fa0, all MATCH; control 1412). Codex GA r54's 19 diagnostic
+// rebuilt on today's main (both its header-lookup spellings, 19 at 5684 B). Its two left causes: (1) the heat test's
+// bit-1 read: retail loads the byte and shifts it, then ORs the byte in memory; a word read (field, bitfield, or a bool
+// accessor) gives the byte shift but then either shares one word load with a word OR (`xor eax, eax; mov ax, ...; or eax,
+// 2`, 1247-1251, 5684-5688 B) or, with a byte OR, splits that OR into load, or, store (1246); a byte read folds the test
+// into `test byte ptr [ebp + 0x16c], 2` (1246); only the 32-bit read keeps the OR in memory, at the wrong width; (2) the
+// two model-owner lookups add the header offset to the pool base the other way round: 1-8 unused locals and one to three
+// redundant parentheses ahead of them (diagnostics) leave both sites unchanged, the base-plus-offset spelling 117, the
+// `||` test 1742 (5932 B), the helper's const-reference or named-test forms 207 (5676 B, the header flag then tested in
+// memory). Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
