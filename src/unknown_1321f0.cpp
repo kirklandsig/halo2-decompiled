@@ -1135,6 +1135,11 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // 385, stamped path before instance lookup 229, plane center snapshot 236, visibility center snapshot 264,
 // signed stamp slot 246, plane sphere snapshot 454, shared coverage index 124, shared signed slot index 109,
 // shared index at stamp test 143, shared index at query 67, cluster-scoped coverage index 124.
+// Filter-pool list selection 230, with admission-scoped coverage 231, at the query 213, after
+// geometry admission 253. Duplicate key cursor 173/126 with early/late coverage, last-key
+// fallback 141/132, fallback row index 111 or 201 with typed lists. Cluster membership by column
+// 276, both column searches 309. Coverage between query and override 24, with named row 64,
+// refined visibility 160, rejection by continue 64, selected bit vector 65. The early store remains.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

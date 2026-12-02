@@ -1428,6 +1428,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // getter 68, per-hand slot to weapon lookup 69, two named weapon paths 68, completed weapon handle 55, eligible
 // unit handle 48, completed slot getter 55, completed named-hand lookup 71, named hand on refreshed unit 69,
 // player snapshot 89, snapshot for object lookup 127, object header snapshot 75, snapshot for dispatch 133.
+// The shared player datum for dispatch, equipment, or both 5/5/5. Its unit field through the
+// held player pointer 17. Runtime player stride for all reads, dispatch, or equipment 48/59/69.
+// Optional inventory cell 37, from the shared player view 42. Carrying that cell to dispatch
+// through the tail, shared, or pool-sized player record 49/49/48. The first add still uses EDX.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

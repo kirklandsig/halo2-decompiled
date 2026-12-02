@@ -500,6 +500,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // size at both steps 12, pixel conversion before component halving 32, pixel extents before half-size vector 16,
 // vertical measurement after horizontal step 18.
 // NOT kept: the one-use sprite record fixes the bounds-copy address at 12, with XMM3 and XMM4 still exchanged.
+// Deferred sprite or region before bitmap admission 147/147, after admission 142/142.
+// Bounds copy from sprite-block presence before or after admission 101/170. Signed top, left,
+// or both texture offsets 35/87/135, both pixel offsets 109, deferred sprite with top offset 147.
+// Previous half-step carried to admission or to centering 144/144. Axis intervals at submission
+// or admission 177/149, opposing UV corners at submission or measured at admission 176/141.
+// Double half or division by 2.0 for the pixel and row spans 138/138. The XMM pair still differs.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

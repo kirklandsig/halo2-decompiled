@@ -2336,6 +2336,9 @@ void function_27dd10(void)
 // second-frame blend's fraction argument 2; on interpolate_real's result 2 (0x281b60 39, 0x288570 3, 0x289580 78).
 // The pair is the same in all ten: the conversion is gone before the split pass. The hand-out needs two more entries
 // ahead of the count's piece for retail's order. Body unchanged.
+// Packed quaternion blend with high-half sums 407, broadcast sign 408, hemisphere branch 428,
+// four-lane sums 407, packed reciprocal length 369 with either reduction. Channel advance from
+// the membership bit 452, Boolean membership 451, signed contribution 452. Flags still reload late.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2741,6 +2744,10 @@ void function_2818e0(void)
 // Skipping the empty suffix at loop entry or inside the walk 351/454. Advancing the packet cursor after
 // consumption or indexing packets by node 404/410. The rotation flags and count still reload in the
 // opposite order.
+// Product sign from the blend constant 2, rotated 289, unpacked into the high lanes 263,
+// reversed component array 393. Packed product with an immediate or rotated sign 347/329,
+// direct input shuffles 341, scalar/vector composition through either shared cross 570.
+// The constant initializer preserves the original flag/count reload order.
 // @retail 0x281b60
 void function_281b60(void)
 {
