@@ -2364,6 +2364,11 @@ void function_27dd10(void)
 // using supplied or global frame values, with the decode target restored separately or together.
 // Saving just the two endpoints, the next endpoint with fraction, or the current with fraction
 // scored 55/59/55. The code stays 1726 bytes but the reserved frame grows from 0x24 to 0x34.
+// The packet flags still reload after the node count in the rotation pass. Consumed channels
+// accumulated per packet 468, skipped channels per packet 538, consumed channels per pass 495,
+// skipped channels per pass 564, selected output record 392, selected record installed in the
+// cursor 409, bounded mapping cell 387, cell with captured bound 387, lowest unconsumed channel
+// bit 527.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
