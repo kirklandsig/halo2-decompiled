@@ -2289,6 +2289,15 @@ void function_4d720(short, long);
 // 370 (same code: the stores fold away): the flag as the first member of a two-member record local set false after the
 // 0x4000 test and true after the palette call, the same record declared after the early return, element 0 of a
 // two-element bool array. Also the entry pointer to const 370 and the definition pointer to const 370 (same code).
+// M3 lane GA r47 (byte match, not kept at review; control 370): the body matches retail with all three of (a) the
+// geometry lookup of 0x449e0 copied into an __forceinline twin for this caller (0x449e0 stays out of line for its other
+// callers), (b) a third, never-read bool parameter on 0x4d720 carrying a flag set to true after the 0x15c90 palette call
+// (it keeps retail's two byte stores at [esp+0x58]), (c) a redundant `bitmap = NONE` after the first-arm 0x4dc60 call;
+// together with the definition read first, a short part_index, a long copy of the index for the entry lookup, both mask
+// arms through one two-site inline helper on typed primitive records, and the mappings read through a typed 4-byte record
+// (texture before bitmap). The twin, the unread parameter and the redundant store are steering forms under the project
+// rules, so the body stays at 370. Reading: retail's unread byte is a flag whose only consumer is an argument 0x4d720
+// no longer takes.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
