@@ -1067,6 +1067,10 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // built with `|=` (1, 2, 4, 8) 675 (the same code each); the pathfinding pointer read just ahead of the step loop 710
 // (first difference +0xa); `bool result` re-measured 754 (retail's byte store of 1 at entry and NONE in EBX, but the
 // state pointer then takes ESI and object_index EDX, where retail keeps the state in EDX and object_index in ESI).
+// M3 lane 12 r211 (H2M_FAST with 0x270930, 0x2c4030 and 0x29a190 MATCH, 0x2c0d60 and 0x29cbb0 listed; control 675):
+// the radius as one conditional initialiser 708 (first difference +0x11); the maximum height set by a conditional
+// expression 675 and the cache clear as nested tests 675 (same code each); the 20.0 height set in the later actor
+// block's NONE test 750; `final_complete` read just ahead of the step loop 704. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

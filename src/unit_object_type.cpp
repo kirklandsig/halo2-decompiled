@@ -5742,6 +5742,12 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // the helper in five statement orders 186 each (776 B), the helper copying the aim 169, left as an out parameter 169,
 // the normalization fallback inside the helper 169 (all aligned 20, masked 1). NOT kept: a reused scalar, written-out
 // helper bodies and a one-caller helper are match-only. Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with 0xc8290, 0xde190, 0x1fe120 and 0xc60c0; control 169, aligned 63, masked 12): the
+// clamped direction declared with up and forward 169; the fallback as two statements (`function_11d000(&forward,
+// &up); function_30bf0(&up);`) 169; `left` and both crosses in their own block after the aim copy 169, with the
+// clamped direction declared with the basis vectors 169; that block with yaw and pitch as s_view_angles 169 (aligned
+// 41); all the same cross-product code. Retail 0xf8eb0 (the same two crosses and fallback, written out) loads all six
+// components first, so it is no evidence for a shared helper. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7734,6 +7740,12 @@ public:
 // 470 (aligned 351); the second-hand flags read from the same weapon definition 537 (1735 B); the hand loop's held
 // index through the existing function_cbd50 with the weapon first 498 (aligned 292; the call alone is 511 on this
 // body); the hand loop reading the entry `unit` 533 (1825 B). Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): retail
+// looks the unit up first (data-first) and the weapon second, as here. Combinations: the unit looked up just ahead of
+// the slot loop with the weapon alone at the top 531 (1763 B), with the magazine count read at each use 531, with
+// empty/loaded declared beside the weapon too 531; the weapon looked up first with the count read at each use 467
+// (aligned 376, masked 133), with empty/loaded declared beside it 469 (aligned 376): positional gains only, the head
+// further from retail's, not kept. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10056,6 +10068,21 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // (all up-first, all across-first, i across-first, j and k across-first): nothing below the body (127 / 40; j and k
 // across-first is the same code); i or all across-first 132 / 47; named halves 511 / 71 to 86; `*=` with named halves
 // 509 / 76; `*=` reading the field 636 / 118 (2331 B); the written-out cross 527 to 629 / 194 to 256.
+// M3 lane 2 r174 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Forms: the
+// damage direction assigned ahead of the origin and position copies 123 (aligned 36: retail's tail store order
+// exactly; statement order, under the bar); `normal` declared after the NONE locals 127 (36: retail's placement of the
+// normal's last two stores), between hit_seat and self_damage_index 127 (40), point and normal both after the NONE
+// locals 127 (36); the nested block for center, across and up re-measured 127 (34); that block + the direction first
+// + normal after the NONE locals 123 (26: what is left is the entry, the two loop pads, the i row's sum order and the
+// three third products); the direction first + normal after the NONE locals 123 (32); an aim pointer formed ahead of
+// 0x11d000 and used by 0x11d000, cross3f and all three rows 517, used by the two calls only 127 (same code); both on
+// the 123/26 combination 514/123; the weapon through unit_get_current_weapon on that combination 528 (2235 B).
+// Diagnostics (restored): with one entry lookup (390, 2217 B) the pool's data pointer stays in ECX up to the weapon
+// lookup even when the point's, the normal's or the material's address is stored through a heap pointer at the end
+// (396/396/383) or into a global ahead of their initialising stores (522; the point only 405), so stores to those
+// locals never end that read in this build; an opaque call after the material store gives retail's slot read through
+// the unit (EBX) but reloads the pool global as well (551, 2257 B). A forced-ranking search over 12 decisions on the
+// one-lookup form found nothing lower.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

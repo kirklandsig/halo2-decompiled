@@ -1067,6 +1067,12 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // `basis_dot_xzy` (include/vector_products.h) + `cross_j/k/i` rot helper 221 (1695 B, fr=0x28; + planar 221, + pin-both
 // 218, angle arg 200 at 1706 B, inline cross_i 213 at 1741 B, copy-in 643 losing 0x29b990); `actor_looking_rotate_in_place`
 // shape or axis-first param rot helper + planar 128 (+0x179, same code as `rotate_vector_170d70` + planar, -2 under bar).
+// M3 lane 16 r211 (reduced-image screen with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 162, masked 80). Retail copies the input for the first rotation with its loads j, i, k (ours j, k, i) and reads the
+// up axis's i twice. Forms: that copy as three member assignments i, j, k 399 (1691 B, first +0x68), j, i, k 410 (1691
+// B, +0x42), j, i, k on the planar-first order 411, plus the yaw clamp's pin in both arms 408 (1694 B); the half range
+// as a default plus an `if` like the two turn limits 236 (1706 B), on the planar-first order 234 (1706 B, +0x179).
+// Body unchanged.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

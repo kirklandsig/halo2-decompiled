@@ -1282,6 +1282,13 @@ void __stdcall function_25eea0(
 // (1322 B); the leader distance kept as the unrounded double root for the band test, rounded only in the bonus, 254;
 // the weapon fetched through `unknown618 ? call : NULL` 245 (1322 B); the weight loop's product stored into the factor
 // before the add 246 (1322 B). Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Colouring reading: the weight (ranked 57, blocks 1-16) takes XMM1 with no score on any register; in
+// retail the loop's quotient is the same block temporary, so XMM1 is free for it only because the weight sits in XMM2.
+// Forms: the range band written positive-first (`if (range > 1.5 max) weight = 4.f; else if (range > max) ...`) 246
+// (1322 B); the weapon pointer const 111; the 4.0 floor moved after the weapon block (no weapon leaves 12) 111; the
+// weight loop reading `positions[i].geometry` directly without the geometry pointer 111 (the same code each); the
+// weapon fetched into a pointer preset to NULL ahead of the 0x618 test 246 (1322 B). Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

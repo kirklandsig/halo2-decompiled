@@ -1387,6 +1387,16 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // early return 220 (breaks `0x12c990` 16); `0x12c960` guard return 268 (`0x12c960` 32), `else result = NULL` 230
 // (`0x12c960` 30), direct `hardware_common` 220. On HEAD / HEAD+P+S: `while` post-inc 206/193, `dword i` 193, `priority`
 // before `level` 200, `default` first 191, nested `mode` 225. Body unchanged.
+// M3 lane 16 r211 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all MATCH;
+// control 193). Frame reading: the frame is under 0x80 bytes, so slots keep creation order (size, then references, then
+// whichever reaches its count first); with the result in memory it has 7-10 references and packs ahead of the
+// restricted flag (4), and only when the result is coloured ESI (4 memory references, tied) can the flag sort first
+// as in retail, so the homes follow the allocation. Which pieces of the 116-118 form matter: the getter assigning
+// its result ahead of the build call, the fallback switch setting `failed` for the single exit, and the restricted
+// flag cleared ahead of the g_468841 block; with the flag cleared right after the result 117, right before the
+// g_468841 test 116, with `failed` also cleared there 118; `failed` cleared first and the flag in place 220; without
+// the repeated priority arm 128 (656 B); without the switch form 211; the early flag alone on main 201. Retail clears
+// the flag after the g_468841 block, so every one of these is a moved store. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
