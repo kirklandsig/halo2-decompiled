@@ -475,6 +475,8 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 	return 0.f;
 }
 
+void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_146240.cpp */
+
 static inline void actor_looking_rotate_in_place(vector3f *vector, vector3f const *axis, real sine, real cosine)
 {
 	real projection = (vector->i * axis->i + vector->j * axis->j + vector->k * axis->k) * (1.f - cosine);
@@ -500,7 +502,13 @@ struct s_collision_result_buffer_1697c0
 	s_collision_result_1697c0 result;
 	byte unknown4c[0x5c - 0x4c];
 };
-// score 239 (was 270): Frame 0xa8 agrees. The startup zero register (XMM1 for retail's XMM2), the pitch axis j register,
+// score 24 (was 239): Exact 1423/1423 B, 345/345 rows, frame 0xa8, first +0x40 (al=19, mk=13): calling existing
+// `rotate_vector_146320` directly in `0x296e60` recovers startup zero XMM2, pitch_axis.j XMM1, retail's exact
+// `{magnitude, draws, pitch_sine, yaw_cosine}` / `{pitch_cosine, yaw_sine}` transfer slots, the entire pitch rotation,
+// and the yaw/loop/tail bodies (plain-confirmed with all 32 matched file/callee/flipper peers MATCH and 0x297d30 at 23).
+// Still differs: best_fraction vs best_direction store order (4 rows), collision NONE vs ray store order (4 rows), yaw
+// dot j/k order (i+k+j vs retail i+j+k, 12 rows), and clear-path candidate magnitude j/k order (j^2+k^2+i^2 vs retail
+// k^2+j^2+i^2, 4 rows). Earlier 239 (was 270): Frame 0xa8 agrees. The startup zero register (XMM1 for retail's XMM2), the pitch axis j register,
 // the magnitude/random/trig transfer homes and the two rotations' registers still differ. The 239 form (r157, below: the
 // sine and cosine passed straight to the in-place helper, the pitch axis through vector3f_assign) is back since round 166:
 // on that day's tree it keeps 0x1c4590, 0x24cf66, 0xc2d00 and 0x185be0 matched.
@@ -1270,6 +1278,24 @@ struct s_collision_result_buffer_1697c0
 // 0xac, the pitch-axis length then comes from a magnitude3d call); the fraction test written `best_fraction <
 // fraction` 239 (same code); the ray copied from the candidate and scaled in place 355 (1438 B; 0x297660 1); the
 // collision buffer declared ahead of the ray 239 (same code). Body unchanged.
+// M3 lane GB r53 (63 fast trials across 6 batches + 1 plain check across 36 file/callee/flipper VAs; control 239 at
+// 1427/1423 B, fr=0xa8, +0x31, al=156, mk=58, 0x297d30 23): KEPT calling existing `rotate_vector_146320` directly in
+// `0x296e60` (`rotate_vector_146320(&candidate, ..., (real)sin(...), (real)cos(...))`): 239 -> 24 plain (-215, exact
+// 1423/1423 B, 345/345 rows, fr=0xa8, +0x40, al=19, mk=13; all 32 matched peers incl. 0x297660, 0x146320, 0x24590,
+// 0xc2d00, 0x185be0, 0x1c4590, 0x24cf66 MATCH; 0x297d30 unchanged at 23). Match-pursuit lead on 24 (not kept: declaration
+// and statement order without a byte match): `best_direction` before `best_fraction` + `collision.result.unknown24 = NONE`
+// before `ray` reaches 16 (+0x282, al=9, mk=9; identical with header `normalize3d`, `candidate` at function scope,
+// `j*j+k*k+i*i` norm, or file-local direct `k+j+i`/`i+k+j`/`k+i+j` dot + `dot` or `versine`; `k*k+j*j+i*i`/`i*i+k*k+j*j`/
+// `k*k+i*i+j*j` norm 20; `normalize_inline` 266/252; early-return norm 252; `candidate` via `vector3f_assign` 290;
+// `cross_k` before `cross_j` 43; row store `i,k,j` 264; right-associated parenthesized or `+=` dot 260-271; direct `k+j+i`
+// with no dot/versine local 66; diagnostic pitch 146320 + yaw local `i+j+k` still 16, proving the remaining yaw dot and
+// clear-path norm j/k swap comes from the pitch rotation's output rank). Other untried trials on 239: `rotate_vector_146320`
+// via wrapper 252 (`1423 B`, `mk=36`; + best/none 253) or on both funcs 24 (`0x297d30 136`); `rotate_vector_170d70`
+// wrapper/direct 295/256; `rotate_direction` wrapper/direct 295/251; `cross_i` or `cross_i,j` before `projection` 295/274
+// (`0x297d30 153`); direct `function_x82e52f` range draws 274 (with `(real)` cast 281, `mk=43`, cross-pairs trig transfer
+// slots; left-mul/best+none/early-norm/header-norm 281; with local `u` 239); `vector3f *axis = &pitch_axis` (4 uses,
+// match-only) 229 (`1423 B`, `+0x3f`, startup zero XMM2; + best/none 227; + GA38 124 lead 273); `vector3f *cand` 318;
+// ray via `direction_scale` 261; `__forceinline` or `(axis, vector)` on `actor_looking_rotate_in_place` 239/239.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -1288,8 +1314,8 @@ PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, boo
 		real yaw = function_259d0(&g_4e7408->unknown0, NULL, 0, yaw_lower, yaw_upper);
 		real pitch = function_259d0(&g_4e7408->unknown0, NULL, 0, pitch_lower, pitch_upper);
 		vector3f candidate = *forward;
-		actor_looking_rotate(&candidate, &pitch_axis, pitch);
-		actor_looking_rotate(&candidate, g_4687b0, yaw);
+		rotate_vector_146320(&candidate, &pitch_axis, (real)sin(pitch), (real)cos(pitch));
+		rotate_vector_146320(&candidate, g_4687b0, (real)sin(yaw), (real)cos(yaw));
 		if (test_collision)
 		{
 			vector3f ray;
