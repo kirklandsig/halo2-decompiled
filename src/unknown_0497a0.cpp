@@ -842,6 +842,14 @@
 // written ahead of the plain sine 533, both wave values declared at function scope and assigned in the block 533 (the
 // same code each); on main the plain sine alone ahead of the first cross 536 (same code: the compiler still sinks it
 // to its add and folds both scales into the x87 code).
+// M3 lane 5 r272 (fast with 0x4a1e0; control 536 at 2622 B, aligned 420 / 367 / 104 exact, offset-masked, fully masked;
+// body unchanged): retail's perspective arm forms both crosses in k, j, i order, then sx and the r rows, then sy and the
+// s rows, then inv * 0.5 and the stores v20.k, v20.i, v20.j, v30.i, v30.k, v30.j, loading -1.0 afresh for each divide
+// where ours copies one load. The six stores in retail's order 536 (the screen's own aligned count 593 -> 565, masked
+// 183 -> 173); that with both crosses staged 536 (same code); every row spelled `k * (row * scale + v2)` 536 (same code),
+// with both crosses staged 536; r and s turned into the rows in place, each reciprocal just before its rows, k after both
+// and retail's store order 612 (687 rows for 679: r and s are stored and reloaded; aligned 319 / 305 / 101, and the entry
+// then loads -1.0 into XMM1 as retail).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
