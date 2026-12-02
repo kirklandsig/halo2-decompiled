@@ -4180,6 +4180,10 @@ bool g_55e6bc;
 // with effective clip bounds. Walking the axis span scored 229/227 without/with bounds. Reading
 // the three basis vectors scored 31, writing by shader row 170, writing the span to a moving
 // output 192, and writing basis vectors by row with effective bounds 170. The far load stays late.
+// M3 lane 4 r289 (fast screens with 0x15720 and 0x13630, MATCH each; control 17): the row counter as `short i` 27; a
+// `destination` local (`output ? output : constants`) for the rows, the 0.15 loop and the upload test 130 (598 B); the
+// 0.15 loop through a walking `value` pointer 108 (559 B); the depth scale ahead of the output default 21; the last
+// column's position term added through `*next` before `row = ++next` 114 (572 B). Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
