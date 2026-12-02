@@ -1032,6 +1032,12 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // if/else followed by a second `if (flag)` for the erase 60 (170 B; 0x274f30 115, 0x2a55a0 10); the erase called ahead
 // of the value reset 44 (0x274f30 112); the erase's lookup written as an array index into the pool 47 (same code). The
 // product is still shared. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47), the update step written out
+// here only: the erase given `(word)(actor_index & 0xffff)` 43 (196 B: the two products split, but the zero-extend
+// stays); given `actor_index & 0xffff` 47 and `flag ? actor_index : NONE` 47 (both fold before the product is
+// shared); given `flag ? (actor_index & 0xffff) : 0` (diagnostic) 38 (197 B: retail's two products, but the erase's
+// own mask stays as a second `and`); the arms swapped under `if (!flag)` 53 (176 B); the update called with
+// `flag != false` 47. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1797,6 +1803,13 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // code); the leave type from a two-entry constant table indexed by the flag 81; the load request filled in place
 // without the helper, the request still at the outer scope 72 (first +0x11); the unit pointer const 32; the leave
 // test split into two nested ifs 32. Body unchanged; the match still needs the held callee order.
+// M3 lane GA r53 (14 fast trials with 0x274a10/0x274da0/0x274470 MATCH; control 32 at 846/846 B; body unchanged): on
+// main's 32-base, the {slot, iterator} aggregate alone 32, + 0x274470 slot order 41, 0x274da0-style do/while iterator
+// 32; on r209's clean {slot, iterator} + inline-request + peer-slot 65-base (without touching contributor 0xe68c0),
+// hoisted long exit_type / early continue / 0x1d+(load?1:0) / (load!=false)+0x1d / do/while iterator / indexed
+// candidates[candidate_index] 65 each, swapped !load arm 72, request inside the aggregate 72, exit_type++ 77, and
+// short exit_type 18 (847/846 B, al=3, mk=4: only dl/bl and movsx ecx,ax vs mov ecx,eax; not kept: width cast without
+// match). Still BLOCKED-BY contributor 0xe68c0's held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

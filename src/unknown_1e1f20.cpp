@@ -1233,6 +1233,16 @@ void swarm_leader_detach(long actor_index);
 // stop = ...)`) 4; the table entry bound by `s_slot_handler *const &` and its stop read through it 4 (same code each);
 // the NULL-or-slot argument computed into a slot pointer ahead of the stop read 298 (996 B, the whole-allocation flip).
 // Body unchanged (59).
+// M3 lane 12 r213 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59, the listed 4 form 4, the handler-named
+// form 297, all re-measured). Allocator ranking on the handler-named form: the actor ranks 18 (entry block +72 over nine
+// values, slot-loop test block +24 over six, 31 live-but-unreferenced blocks -170), the memory walk's stepped pointer 15
+// (+16, +8, +16, then -3 and -22 in the walk body); the walk body's count moves both alike, so only the entry block, the
+// slot-loop blocks, the walk's test and latch blocks or the later blocks where only the actor is live can part them. On the
+// 4 form: the memory walk as a `do ... while (++memory_index < 4)` 4 (same code); a base pointer to the memory array for
+// the walk's test 278 (964 B). On the handler-named form: the same `do` walk 297; the base pointer 278 (964 B); the handler
+// declared at function scope and assigned in the loop 297. Diagnostics, reverted at once: `value` read once (counter test
+// on another value) 292, `value` passed as a constant 277 (980 B), so the parameter's entry count is not the lever; the
+// handler-named loop calling the stop untested 275 (980 B, still flipped). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

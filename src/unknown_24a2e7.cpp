@@ -654,6 +654,15 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // terminator, `and [ebx + 0x246]`); lane 15 r101's per-iteration pointer used through the arm re-measured 75 (196 B:
 // prologue, spill and frame retail's, the pointer kept in ESI across the loop), declared at function scope 75 (same
 // code); a pointer stepped beside i in the for increment with the arm through it 83 (196 B). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x24a64d, MATCH each run; control 67). Reading: main's arm already forms the entry
+// from i after the append test as retail does (`mov edx, ecx; imul edx, edx, 0x248`); retail differs only in
+// multiplying again for the terminator and the plain name. Lane 1 r191's pointer stepped beside i (the arm through it,
+// the terminator and the plain name indexed) re-measured 83 at 196 B: frame 0x28, the base spill, the terminator and
+// the plain name are then retail's, and only the stepped cursor stays live in ESI into the found block, where retail
+// lets a scratch cursor die and forms the entry again from i. On it: the pointer stepped at the loop body's end 83,
+// with `result` declared ahead of the items call 83, i and the pointer stepped in a `while` 83 (the same code each);
+// the stepped pointer for the index test only with the found block indexed 84 (the indexed-terminator code); an entry
+// pointer `entries + i` named at the found block's top for the arm 90 (184 B). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

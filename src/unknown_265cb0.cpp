@@ -1321,6 +1321,18 @@ real function_30bf0(vector3f *vector);
 // inverted with its out-of-range arm first 152 (1312 B); the actor lookup moved inside `if (settings)` 208 (1308 B);
 // the clip test as `!actor->unknown007 && endpoint` 88. Retail sets up 0xc8f60's arguments here as at its callers that
 // keep XMM values across it (0x274470, 0x200ee0, 0x9efa0), so nothing at the call explains the clobber. Body unchanged.
+// M3 lane 5 r272 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84, aligned 55 / 19 / 17
+// exact, offset-masked, fully masked): in both seat crosses retail keeps every forward component as the memory operand
+// (the first cross loads the world-up component, the second copies the side register), ours loads the forward component
+// in both, so one ordering state flips both crosses. On the clamp + split tier test + two-use seat pointer lead (70 at
+// 1310 B re-measured, aligned 43 / 9 / 9): the forward pointer formed right after the object lookup 82 (1308 B only
+// because the base is formed ahead of the first cross and its loads get short displacements; both crosses' operand
+// sides unchanged, aligned 53 / 19 / 19); the seat element bound
+// as a const reference for the pointer 70 (same code); the delta through vector3d_from_points3d 135 (1308 B); the b
+// maximum updated first 69 (one point); both 135. Diagnostic, measured and restored (0xc8f60 is a contributor's):
+// `inline` on 0xc8f60's one definition leaves main's body at 84 (same code) and the lead at 70 (same code; the clamp +
+// split pair 76 at 1308 B), while 0x274470 drops to 238, so the callee's register use blocks only the earlier direct
+// form, not main's remaining differences (homes, crosses). Body unchanged.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -3443,6 +3455,12 @@ real function_2683f0(long actor_index, long node_index, short type)
 // On that last form everything is retail's but the players table's register (ECX for EAX, which also moves the loop-top
 // pad), the scratch rotation from the threshold's game-time load to the unit's forward copy (one step on), and the
 // positive arm's NONE-case stores (retail keeps them after the arm's closing jump). Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740 and 0x25d810, all MATCH each run; control 158,
+// aligned masked diff rows 70): the visibility held in one named bool from the reference test (`reference == NONE ||
+// ... >= 1`) 415 (2880 B, first difference +0x0); the first search's store cast `(short)p` 158 (same code); the
+// threshold computed ahead of the score 163; the far-and-slow test written as `distance <= 3.5f || approach >= 0.5f`
+// (diagnostic: it differs for NaN) 158; the decrease arm's count through a `short &` to the field 158 (same code).
+// Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

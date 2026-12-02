@@ -467,6 +467,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // 60. Carrying the admitted screen for models or both passes scored 30/57,
 // the model pane alone 26. Selecting the model table recovered the direct animation push
 // and MOV reset, but introduced a table-pointer test and changed the loop back edge.
+// M3 lane 3 r336 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the pane assigned inside its test
+// (`if ((pane = screen->get_current_pane()) != NULL)`) 25 (first difference +0xb); one `s_type_0cfb31 const *` to the
+// screen's animation record read by all five starts 23 (same code), that with `long i = 0;` above the pane lookup 25;
+// the block-18 inner loop bounded by a `long count` read once 89 (420 B); every loop test written count first
+// (`pane->..._count > i`) 33. All restored.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

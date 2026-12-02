@@ -955,6 +955,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // a terminal owner, field-based aging, a clock snapshot or field aging and a terminal owner scored
 // 50/83/54/80. Returning the group and base recovers the EDX test and EDX-to-ESI copy, but swaps
 // the cache and page-offset register homes and delays the copy until after the shift.
+// Accessing the installed header as geometry or as a fixup group scored 27, with the same views
+// in cleanup 51. Returning the owner and linked flag together scored 94, also in cleanup 107.
+// A boolean owner query scored 27, in both phases 51, returning only a linked owner 51.
+// The two header views in the returned link state scored 94/107. Returning the group and
+// installed section for the two phases scored 134. The owner and flag return adds an eight-byte frame.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

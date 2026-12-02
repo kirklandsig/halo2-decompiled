@@ -932,6 +932,11 @@ struct s_227af0
 // projected points with empty rectangles 45, or with reused spans 169. Staging both reference axes
 // in one vector scored 430, also staging forward 473. A normal snapshot at each cross scored 550,
 // paired normal and reference snapshots 647. The fallback and final products still load in reverse order.
+// Walking contacts to an end pointer scored 257. Rejecting unrelated contacts first scored 4.
+// Separate scans per basis scored 2452. A shared projected-interval expansion, scaled additions
+// for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
+// The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
+// 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -1634,6 +1639,13 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 // M3 lane 5 r269 (fast screen with 0x2285d0 MATCH and 0x2294a0 495; control 81): the per-component helper returning
 // the bool `+0x58 entry != NONE` for both tests 81 (same code). First difference is still the impact's register (EAX
 // for retail's ECX), set by 0x2285d0's declared parameter order (contributor code): BLOCKED-BY 0x2285d0.
+// GA53 (16 fast trials with 0x2285d0 MATCH and 0x2294a0 487; control 81 at 275/267 B; body unchanged): still
+// BLOCKED-BY contributor 0x2285d0's declared parameter order. Even as a const/non-const s_impact member (__thiscall),
+// LTCG still assigns impact to EAX (81 each, same code); impact as last param 86 (2294a0 521); writing material_b in
+// place 80 (267/267 B, drops self-store, impact still EAX); use-b defaults with single overriding if 96 (279 B);
+// s_havok_component pointer locals 94 (280 B); nested if with tag_a/def locals, two-if use_b bool, member-wise or
+// constructed material copies, inline component-select helper, late call-arg locals, impact const ref, and swapped
+// use-b or else material stores all 81 (same code).
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1824,6 +1836,21 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // defined after this function 495 (same code: the callee's summary is there either way). So retail's
 // 0x22a0e0 is summarised as writing memory although its bytes are a pure leaf; no natural spelling of it found yet.
 // Still BLOCKED-BY 0x2284c0 (and that by 0x2285d0's declared order, held).
+// GA53 (29 fast trials + 1 plain check with all matched impacts.cpp peers and 0x185be0/0x1c4590/0x24cf66 MATCH; body
+// unchanged at 495): a 487 lead (2987/2994 B, +0x95, aligned 41 -> 18, masked 32 -> 12) rests on match-only forms, so it
+// counts only if it completes a byte match: impact_effect_data_initialize in the store order of the matched
+// projectile_effect_parameters_reset_fd0e0 (src/projectiles.cpp) with unknown00 = 0 moved inside and the five call-site
+// stores dropped (489, fixes all five effect fills); scale = impact_level_get(...) moved ahead of the four continuous
+// NONE outputs (489, aligned 26); impact_sounds_stop (0x22a060) as (impact, stop_effects, stop_looping_sounds) and
+// impact_orientation_get (0x227af0) as (..., position, up), following retail's argument setup order (489, aligned 20;
+// 0x22a060 still MATCH, 0x227af0 still 4); and impact->type read directly in the else block in place of the type local
+// (487, fixes the two 0x22999f jump targets). On 487 what remains is BLOCKED-BY 0x2284c0 (EAX/ECX + sound_position
+// store order), effect_location.unknown18 vs normal (+0x95, 2 insns), and the 7-byte previous_type spill to [esp+0xe].
+// Also tried on that base: scale declared per arm 487; impact_has_sounds_or_effects const param 489; sound_position
+// location first 495; previous_type hoisted to else top 151 (2995 B, aligned worsens 41 -> 49, still re-reads
+// [ebx+0x1d]); value-returning tick/enum operator= or void tick reset() 487-489; reference-returning operator= on
+// unknown1d/1f (68, 2994 B, breaks 0x2264a0), unknown1c/1e/20 (70, breaks 0x2264a0), unknown1f only (58, 2996 B,
+// 0x2264a0 MATCH), active/pending 2-byte state reset (57/55 at 2994 B, one-caller/synthetic).
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,
@@ -2604,6 +2631,13 @@ s_impact_component_iterator g_5021bc;
 // declared with its initialiser ahead of the break 151; not kept: retail reads the global at both uses and has no stack
 // cell for it. On it: the count ternary 157, the ternary with the impact pointer 161, the impact pointer alone 155.
 // That local as a `long const &` to the iterator field 162 (same code as main). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x226a60 and 0x226f80, MATCH each run; control 162). Ledger re-read on main: the
+// component 210 (72 in the iterator block, 72 in the impact-data block at nine candidates, less 114 live but unread),
+// the second component 180 (160 in its lookup block, less 36 across the first find). Forms, all the same code: a
+// redundant `0 < size` guard around the constraint loop 162; the second component named and read through a
+// `s_havok_component *const &` 162; the iterator's result named and the component read through a
+// `s_havok_component *const &` 162; the impact index initialised to NONE at its declaration 162; the constraint index
+// declared at function scope beside the count 162. Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

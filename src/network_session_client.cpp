@@ -1202,6 +1202,21 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // 144. Testing the remaining slot suffix 114, with indexed copy and stored pair 108. Ending at the last
 // live bit with refresh after emission 133; clipping the suffix to sixteen slots 111; checking it before
 // each emission scan 153. The 59 form takes the session in ESI and grows to 485 bytes.
+// M3 lane 8 r262 (fast reduced-image screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36
+// forms rebuilt 8 / 36). Retail's only other reader of the stored pair, 0x6ec80, presets both pointers NULL and sets them
+// under the flag, so the pair is retail's opening; on the 8 form a forced-ranking search over 60 decisions moves nothing
+// (the first difference is a scheduling one: the second lea needs both addresses in one block). Ledger on the 36 form:
+// the session 99 (pair arm +16, the variant and summary block +16, the call block +24) against the player index 90
+// (latch +48). Forms on the 36 form: the players address unconditional with only the machines pointer under the flag
+// 39; on the pair with a plain mask test (no reference-bound copy): the copy loop as `if (n > 0) for (i != n)` 108, as
+// a `while` 108, with its own index and the player loop's index copied from a separate counter 108, the slot test ahead
+// of the mask test 108 (each 477 B: the mask read folds; callers 69/94). Body unchanged.
+// The player address still forms after the machine-address branch, and the summary and copy
+// registers rotate. Source member range 172, destination address range 158, reverse member index
+// 116, reverse address range 166, clear through each occupied slot 283, clear gaps separately 296,
+// stored pair with source range 170, stored pair with destination range 152, stored pair with
+// reverse copy 117, input player range 142, stored pair with input player range 144, output player
+// range 136, stored pair with output player range 131.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

@@ -1109,6 +1109,11 @@ extern "C" void _ReadWriteBarrier(void);
 // through the whole slot. An unavailable kind for a busy actor scored 49/42 (whole/data), distinct
 // positive, zero and unavailable paths 31/39. A common decoded-kind store scored 56/66. Returning
 // early on the unavailable kind scored 55. The data-block form loads the slot early into EDX.
+// Selecting a mode, kind and optional point as one request scored 62 from the slot data block,
+// 58 from the whole slot, or 57 with the actor fallback selected first. Returning the request
+// by value scored 96, fallback first 91, data block 100, ordinary actor lookup 100. Selecting
+// the fallback mode or kind before the point scored 51 each, mode through the data block 52.
+// The fallback selectors retain the 205-byte length but change the actor tests.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2457,6 +2462,12 @@ void function_1f86a0(long actor_index);
 // mask read ahead of the element lookup 242 (864 B); `same` started false and set under `specified == 0x20` 240; the
 // element index named for the lookup 123 (same code); the loop ended by `joint_index == NONE` in its condition in place
 // of the break 257 (875 B); the mask with an explicit byte cast 123 (same code). Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Retail's found block
+// loads the selection flags once above the slot-flag test and tests that byte in both arms (`test al, 0x20`), re-reading
+// memory for the default arm's `or`. Forms: the found block's flags read into a byte local used only by the two 0x20
+// tests 140 (861 B); the 0x20 test named once as a bool there 236 (866 B), as the masked byte 232 (863 B); `same`
+// testing the mask as a plain truth value (the decline keeping `== 0x20`) 123; the slot flag at +0xc through the slot
+// record's member 123 (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

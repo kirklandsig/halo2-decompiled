@@ -1426,6 +1426,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // keeps its code, the reciprocal is still hoisted. On that 292 form: the bounds stored after the corner points as x0,
 // y0, x1, y1 292; round 148's `entry` lead 292; both 292; y stored first 302 (2832 B); the plane pointer named ahead of
 // the plane point 292. Body unchanged.
+// M3 lane 14 r183 (fast screen with 0xc1a80/0x141590/0x163db0/0x11f5f0, all MATCH; control 290, aligned masked diff rows 196):
+// the cone corners as two point2f locals (minimum, maximum) 484 (2809 B); the cone bounds assigned from a box2f local
+// built from the four edges 579 (2840 B, first difference +0x2: the frame grows); the cone up negate ahead of the
+// forward and left copies 356 (2840 B, but against retail's store order; aligned 214 rows); the cone plane point in a
+// block of its own 290 and the cone scale in a block of its own 290 (the same code each). Re-measured: `i == 3 || i ==
+// 1` 565; the face row named for the four projections 481. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

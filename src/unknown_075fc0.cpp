@@ -601,6 +601,11 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // sum is formed in the step's registers, and three later blocks rotate their scratch registers); the same helper with the
 // sum named inside it 219, with a 64-bit step 185, with the second sum written step first 185, with the counter by
 // reference 185. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). On this body: the has-host flag started false and set in the call's arm 402 (1376 B); the send flag
+// assigned directly from the pending-send test (`local_7 = local_16;`) 416 (1356 B, first difference +0x5); both 402
+// (1369 B); the reliable-window base as one conditional initialiser 397 (1369 B); the tick read as an if/else 356 (same
+// code). Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
