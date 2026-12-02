@@ -2736,6 +2736,11 @@ void function_2818e0(void)
 // combinations of eleven of them 2 each (0x27dff0 2, the four matched users 0 in every one); node_flags_test
 // returning its expression or naming its word 2 (one sampler outside the walk moves); interpolate_real's
 // difference named 2 (six samplers move); blend 2's rotation through a named pointer 318. All restored.
+// Intact packet bits by absolute or relative node 403/449. Unclipped packet end with a separate node
+// bound, shifted or intact bits 379/399. End from the remaining node span, shifted or intact bits 393/423.
+// Skipping the empty suffix at loop entry or inside the walk 351/454. Advancing the packet cursor after
+// consumption or indexing packets by node 404/410. The rotation flags and count still reload in the
+// opposite order.
 // @retail 0x281b60
 void function_281b60(void)
 {

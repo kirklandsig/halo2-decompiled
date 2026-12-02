@@ -920,6 +920,13 @@ struct s_227af0
 // two local basis axes 491, and a local normalized side 315. The incoming normal and point
 // through their setters scored 399/385/415 separately or together. Two constant-size
 // contact copies scored 4 with the same two reversed products.
+// Staged scalars published through the vector setter, or determinants supplied directly 4/4. A complete
+// perpendicular aggregate, or a vector filled in reverse component order 432/432. The direct cross into a
+// separate result 432. Staged positive products, or two cyclic product vectors 431/51. Capturing both
+// inputs, or staging only on output overlap 643/627. Separate scalar determinant accumulators, or the
+// basis normalizer products as vector differences or accumulations 20/432/431. Component publication from
+// the staged vector or from a direct cross into a temporary 8/32. The fallback and final cross each retain
+// one reversed product.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

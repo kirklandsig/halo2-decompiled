@@ -3196,6 +3196,10 @@ finish:
 // with whole input records; staged per-record comparison 456. Using the player account as the prefix
 // address still gives the two reversed reloads (2). Selecting comparison records from the cached mask
 // scores 178 with either prefix address.
+// Membership changes as a bitwise difference 5. Comparison with the live identity first 5. Membership
+// extracted by ordinal shift, cached or live identity first 175/176. Walking by three-word cache offsets
+// for comparison, publication or both 194/353/345. Collecting differing player bits or counting matching
+// identities 195/65. The player-array and membership-mask reloads after formatting still exchange order.
 // @retail 0x54590
 void function_54590(void)
 {
