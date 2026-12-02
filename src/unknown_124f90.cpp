@@ -2024,6 +2024,15 @@ long function_2197f0(real gain);
 // class's current gain read again from the table (the gain is still unmodified there) 76 (same code). Reading on the 76
 // lead: its extra frame dword is the by-value operand copied from EDI (the gain's integer copy) into a new slot, where
 // retail loads the gain's home into XMM1. Body unchanged.
+// M3 lane 7 r256 (H2M_FAST with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: the float colouring is
+// the product/time chain XMM0, the inverse XMM1, elapsed XMM2 and 1.0 XMM3, with no value for the fade-out time past the
+// window test. Forms: arm 1 in the division form (no inverse; `(elapsed - hold) / fade_in` and the clamp
+// `1.0f > time / fade_in ? time / fade_in : 1.0f`) 124 (678 B); on it every sum as `+=` 155 (666 B), arm 1's sum as
+// `+=` 124, the clamp written `time / fade_in < 1.0f ? ...` 124, the product `fade_out * (elapsed - hold) / fade_in`
+// 125, the time sum product first 124, the clamp as if/else 124; the interpolation helper taking its records by const
+// reference 179 (644 B), on the division form 182 (638 B); the helper's return written `a.value + (b.value - a.value)
+// * t` 87, with a named result 87 (same code each); the same-ambience branch ending in its own return 182 (660 B).
+// Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {

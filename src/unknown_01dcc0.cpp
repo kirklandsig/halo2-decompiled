@@ -723,6 +723,11 @@ long g_55e6c0;
 // 29 (same code); `bool result;` set true at the top of the work arm and in the absent-data arm 88 (483 B, the prologue
 // moves); `long levels = count > 4 ? 4 : count; if (levels < 0) levels = 0;` 32; an upper-first if / else-if / else
 // chain into levels 153 (495 B); the select as `if (!linear) packed = 0;` then the plain store 117 (480 B). All restored.
+// Pixel-rectangle dimensions or a parent surface description each scored 29. Carrying the
+// rectangle's base byte span scored 96, the description's byte size 149. With sibling pitch
+// packing and a deferred count store these scored 29/138 and 29/148 respectively. Publishing
+// the count from the inclusive last surface scored 148, walking to that last index 175,
+// or 147/175 with sibling packing. The dimension-only forms retain the count/height swap.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
