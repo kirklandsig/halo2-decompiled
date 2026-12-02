@@ -116,6 +116,15 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // `||` assignment or an if/else 56 (609 B), `result = !0x2792c0(...)` under the speed test 51 (612 B), the record test
 // returning literals 66. A forced-ranking search over allocation costs and reload cuts (207 single decisions) finds none
 // with retail's code, and the permuter on the lead (113 variants) none below 9. Body unchanged.
+// M3 lane GA r55 (28 fast trials with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90 MATCH except the SIMD scalar trial;
+// control 149 at 600/600 B): thiscall hkVector4::length3 / dot3(*this) 155 at 600 B (emits retail's dead `add eax, 0x40`
+// via direct `_mm_mul_ps(m_quad, m_quad)`); a SIMD scalar struct return propagates 16-byte alignment and breaks 0x182b90,
+// 0x1cfd10 and 0x277ec0; clean no-goto `bool result = true` tail 164 (591 B on main, 172 at 617 B with other_part +
+// thiscall, 168 at 621 B on lead head); `min_real_ref` taking `real const &` 164/168/181; 2-call and 3-call tails with
+// `result = true` before/after 0x1cfd10 do not tail-merge (180-186, 621-650 B, slots stay swapped); `{ long body; long
+// comp; }` return without `{ abs, rel }` struct 174 (615 B with clean tail) / 114 (611 B on do-while lead); split break
+// on lead 149 (610 B); ternary projected on lead 100 (615 B); `if (opposite_slot != NONE)` other_part + direct length3
+// on main 172 (624 B). Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
