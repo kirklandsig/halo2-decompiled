@@ -2600,6 +2600,13 @@ struct s_actor_looking_structure_view
 // axis load still late. Direct XY ranking alone or with rotation 148 each. Checking the winning angle
 // in the index assignment 249 or carrying the verdict in the result 192. The alignment and conditional
 // index recovered the early axis.j load into XMM0 but grew to 936 and 956 bytes.
+// Seeding all directions before the scan scored 210, rotating them before tracing 229.
+// Ranking saved clearances or complete traces scored 264/233. Weighting by world-space
+// clearance scored 143. Copying the winning bearing scored 221, reconstructing it from
+// the ordinal 532, or retaining its original heading as well 592. Fractional turns scored
+// 167, integer degrees 130, scaled revolutions 167, double half-turns 160, half-angle
+// steps for a doubled ordinal 130, a double radian product 150, and float degrees 167.
+// The integer degree form loads axis.j before the copy in XMM2 and steps by 45.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2977,6 +2984,12 @@ struct s_actor_looking_turn_request
 // The shared turn-request type scores 442. Forward then aiming at the signed-angle call also
 // scores 442 and places the retail vectors in EDI/ESI. Held for behavior review. The 0xcc frame,
 // combat call boundary and animation-state home still differ.
+// M3 lane 14 r176 (plain checks; the reduced image builds this function differently, 548 for the control; 0x1fdd90
+// MATCH each run; control 442): `bool valid` alone 543 (2000 B); the forward vector through a named pointer for the two
+// opening copies 442 (same code); the aiming publication as a ternary with `aiming = valid != false` 548 (2040 B);
+// the four cosines declared at the top 442 and the direction declared at function scope 442 (same code each). Retail
+// threads the aiming arms' validity through jumps to one shared test (the combat arm jumps back to it from its
+// normalize) and keeps it in BL only in the marker arm. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

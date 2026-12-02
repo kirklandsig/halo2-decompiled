@@ -4794,6 +4794,7 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, vector
 bool function_1fddd0(long actor_index, point3f const *origin, vector3f *direction,
     long *out_index, real *spread, long *out_object);
 short function_15cca0(long player_index, byte code);
+bool function_138880();
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
@@ -4825,16 +4826,6 @@ PRIVATE __forceinline void weapon_emission_rotate(vector3f *direction, vector3f 
     result.j = direction->j * cosine + axis->j * amount - (direction->k * axis->i - direction->i * axis->k) * sine;
     result.k = direction->k * cosine + axis->k * amount - (direction->i * axis->j - direction->j * axis->i) * sine;
     *direction = result;
-}
-
-/* whether the game runs in mode 4 */
-static inline bool weapon_game_mode_is_4(void)
-{
-    bool result = false;
-
-    if (g_4e6948->mode == 4)
-        result = true;
-    return result;
 }
 
 /* what function_b7930 builds and function_b7b40 makes a projectile from */
@@ -5140,6 +5131,16 @@ struct s_weapon_projectile_creation
 // at different addresses (0x202370 and 0x2024c0, 169 bytes each, and nine other groups), so its link did not fold
 // identical functions and the call is not to a folded twin.
 // BLOCKED-BY 0xb7930: this call needs the callee's register use unknown here while 0x293130 keeps it known.
+// M3 lane 12 r210 (H2M_FAST with 0x1055b0 and 0x138880, MATCH each run; control 1121 at 5212 B, aligned exact/stack/
+// register-masked 771/501/305): the mode-4 test now calls the existing 0x138880, which this file had copied as a static
+// inline helper; the link expands it here as retail does (same code, 1121; the existing 0x138860, "mode is not 4", in
+// its place 1121, same code). Retail's expansion compares the caller's sign-extended mode (`cmp eax, 4`) where ours
+// shares a byte load and compares `al`. The mode test on the caller's local (`mode != 4`) 1146 (the read becomes
+// retail's `movsx eax, byte` / `cmp eax, 4`, but the result retail materialises with `sete` goes); the marker name and
+// object looked up into named locals first (retail's call order, re-measured) 1142 (5213 B), with the local mode test
+// 1152, with the 0x138880 call 1142. A scan of both listings finds retail keeping no XMM register across any call in this
+// function, while ours carries the zero in XMM7 across 0x101fb0 and 0xb7930 into the projectile loop. Body otherwise
+// unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5175,7 +5176,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         default:
             synchronize = true;
             network_projectile = true;
-            create_projectile = !weapon_game_mode_is_4();
+            create_projectile = !function_138880();
             break;
         }
     }

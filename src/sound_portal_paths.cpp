@@ -354,6 +354,11 @@ __forceinline long portal_path_gain(real distance, real range)
 // EBP and move the first difference to +0x28, where the cluster-table load still differs.
 // Prefilling distances, sort ordinals, or both scored 642, 686 and 662. Filling missing
 // distances and sort ordinals in separate passes after the walk scored 337.
+// M3 lane GB r45 (plain confirmed with 0x18dc90, 0x18ae80, 0x18bb80 and callees; 0x18ae80 stays 837, all 6 matched peers stay MATCH):
+// HELD, not kept: 287 -> 156 (1365/1364 B, +0x16) with 2-caller long-bits portal_path_decibels_pin (0x2195f0 idiom) + `!(fabs(range) < 0.0001f)` +
+// sound element range clamp at the call site + `for (long i = 0, limit = ...)` + indexed `indices[i]` + if/else gain stores
+// which align the decibel-gain and output-loop tail with retail. Walk-loop BSP base reloads and cluster EBX remain open.
+// Review (machine 3): see 0x18dc90's r45 note; the body stays as it was.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -854,6 +859,20 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // slot 349/367, two slots 334/364. With only the destination slot pending, source update
 // before/after selection 346/367. The 346 form gets EBP, the 0x428 frame and 1363 bytes,
 // but still saves the cluster-table base and differs at +0x28.
+// M3 lane GB r45 (fast control 280; 59 trials across batches 1-7; plain confirmed with 0x18d730, 0x18ae80, 0x18bb80 and callees;
+// 0x18ae80 stays 837, all 6 matched peers stay MATCH): HELD, not kept: 280 -> 148 (1364/1363 B, +0x16; twin 287 -> 156): 2-caller long-bits
+// portal_path_decibels_pin(-64.0f) (0x2195f0 idiom) + `!(fabs(range) < 0.0001f)` + environment element range clamp at the
+// call site + `for (long i = 0, limit = ...)` + indexed `indices[i]` + if/else gain stores match retail's `lea` element address,
+// hoisted zero, `decibels_pin` tail and gain-based output-loop topology (102/120 tail insns identical). Adding unknown_21e230.h
+// (s_decibels) gave 147/155 but pulling <xtl.h> into this TU flipped 0x41640, 0xc2d00 and 0x24cf66 in full check, so the lead
+// uses the long-bits form with no header change. Also tried: linear_gain(long) with -64.0f 308, flip eps alone 285, indices[i] alone
+// 291, inline ternary bound 288, compound loop bounds 301/316, function_2197b0(3, 0.0f, t) 485 (out-of-line call), long-bits pin +
+// output loop without call-site clamp 254 (twin 307), g_44a0b4 in pin 253 (hoists g_44a0b4 into xmm7), `fabs(range) >= 0.0001f` /
+// `> 0.0001f` 255 (`fxch` / reg shift), `long i` inside `for` 285. Still left: walk-loop starting cluster in EBX and cached BSP
+// table bases (0x14b240 write summary).
+// Review (machine 3): the long-bits pin is fed constant bit patterns and reads its parameter back through a float
+// cast, which steers the code, and the other forms are match-only (the for-init declaration, indexed stores, the if/else
+// respelling, a one-use element pointer, the inverted range test, the clamp moved to the call sites). Bodies unchanged.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
