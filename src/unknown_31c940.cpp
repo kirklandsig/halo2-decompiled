@@ -113,17 +113,17 @@ static __forceinline void ang_apply(float impulse, solver_angular_row_31e7b0 con
 static __forceinline void update_residual_pair(__m128 *const &cursor, solver_velocity_31c940 *const &a, solver_velocity_31c940 *const &b)
 {
 	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)cursor;
-	solver_vec v1 = CV(a->angular), r1, r0, v0, w0;
+	solver_vec v1 = CV(a->angular), r1, v0, w0, w1;
 	v0.set_mul(v1, CV(row[0].a));
 	v1.mul(CV(row[1].a));
 	r1.set_sub(CV(a->linear), CV(b->linear));
-	solver_vec w1 = CV(b->angular);
-	w0.set_mul(w1, CV(row[0].b));
-	w1.mul(CV(row[1].b));
-	r0 = r1;
+	solver_vec t = CV(b->angular);
+	w0.set_mul(t, CV(row[0].b));
+	w1.set_mul(t, CV(row[1].b));
+	t = r1;
 	v0.add(w0);
-	r0.mul(CV(row[0].linear));
-	v0.add(r0);
+	t.mul(CV(row[0].linear));
+	v0.add(t);
 	v1.add(w1);
 	r1.mul(CV(row[1].linear));
 	v1.add(r1);
@@ -187,12 +187,13 @@ static __forceinline float const &capture_writeback_time(solver_step_31c940 *con
 	return step->inverse_time;
 }
 // Not yet a match (object build, missing/extra/stack/register-differing instructions against retail):
-// 22 / 88 / 0 / 0 at retail's frame (0xb4) and length (7669); 72 of the extra are the jump
-// table after the code. Left: the x87 operand order in op3's first pair and op8's spin factor
-// (one fxch each), the SSE order in update_residual_pair (retail computes b.angular * row1.b as
-// its own step) and loop alignment pads that follow from those lengths. Main was 711/718/110/556.
-// The gotos back into the switches and the named mass/target/velocity locals are retail's
-// layout and load order; they stand only if the function matches.
+// 7 / 75 / 0 / 0 at retail's frame (0xb4) and length (7669); 72 of the extra are the jump table
+// after the code. Left: a 6-byte alignment pad retail has inside case 5's loop (before the
+// `fmul st(1)` of bounded_error_impulse) and the pads after it that move with it. Main was
+// 711/718/110/556. The gotos back into the switches, the named mass/target/velocity locals, the
+// function-scope error_1/mass_1 and the switch-scope impulses (with their initialisers) and case
+// 8's factor give retail's layout, load order and x87 operand order; they stand only if the
+// function matches.
 // @retail 0x31c940
 long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *operations,
 	solver_velocity_31c940 *bodies, float *impulses)
@@ -203,6 +204,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 	float spin_limit, linear_limit, angular_limit;
 	long written_stride;
 	int written_kind;
+	float error_1 = 0.0f, mass_1 = 0.0f;
 
 	if (!g_480c60)
 	{
@@ -233,6 +235,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			dispatch:
 			switch (*(signed char *)op)
 			{
+				float impulse_0, impulse_1;
 			case 0:
 				goto solved;
 			case 1:
@@ -263,11 +266,11 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 						float velocity_0 = lin_vel_axes(*terms, normal_axes - 4, a, b);
 						float velocity_1 = lin_vel_axes(normal_axes[-2], normal_axes - 1, a, b);
 						float error_0 = target_0 * step->error_scale - velocity_0 * step->velocity_scale;
-						float error_1 = normal_axes[-2].m128_f32[3] * step->error_scale - velocity_1 * step->velocity_scale;
+						error_1 = normal_axes[-2].m128_f32[3] * step->error_scale - velocity_1 * step->velocity_scale;
 						float mass_0 = normal_axes[-3].m128_f32[3];
-						float impulse_0 = mass_0 * error_0 + error_1 * operation_float(op, 4);
-						float mass_1 = normal_axes[0].m128_f32[3];
-						float impulse_1 = mass_1 * error_1 + error_0 * operation_float(op, 4);
+						impulse_0 = mass_0 * error_0 + error_1 * operation_float(op, 4);
+						mass_1 = normal_axes[0].m128_f32[3];
+						impulse_1 = mass_1 * error_1 + error_0 * operation_float(op, 4);
 						if (impulse_0 > 0.0f)
 						{
 							if (impulse_1 > 0.0f)
@@ -345,6 +348,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
 				solver_angular_row_31e7b0 *spin = (solver_angular_row_31e7b0 *)(row + 2);
+				float factor = 1.0f;
 				float spin_mass = spin->a.m128_f32[3];
 				float spin_target = spin->b.m128_f32[3];
 				float velocity_0 = lin_vel(row, a, b);
@@ -353,12 +357,12 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 				float error_0 = row[0].linear.m128_f32[3] * step->friction_scale - velocity_0 * step->velocity_scale;
 				float error_1 = row[1].linear.m128_f32[3] * step->friction_scale - velocity_1 * step->velocity_scale;
 				spin_limit = operation_float(op, 12);
-				float impulse_0 = error_0 * row[0].b.m128_f32[3] + error_1 * operation_float(op, 8);
-				float impulse_1 = error_1 * row[1].b.m128_f32[3] + error_0 * operation_float(op, 8);
+				impulse_0 = error_0 * row[0].b.m128_f32[3] + error_1 * operation_float(op, 8);
+				impulse_1 = error_1 * row[1].b.m128_f32[3] + error_0 * operation_float(op, 8);
 				double norm = (double)(spin_impulse * spin_impulse) + impulse_1 * impulse_1 + impulse_0 * impulse_0;
 				if (norm > spin_limit * spin_limit)
 				{
-					float factor = operation_float(op, 12) / sqrtf(norm);
+					factor = operation_float(op, 12) / sqrtf(norm);
 					impulse_0 *= factor;
 					impulse_1 *= factor;
 					spin_impulse *= factor;
@@ -671,7 +675,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 				{
 					update_residual_pair(terms, a, b);
 					solver_angular_row_31e7b0 *spin = (solver_angular_row_31e7b0 *)(terms + 6);
-					spin->b.m128_f32[3] -= ang_vel(spin, a, b);
+					VV(spin->b).w() -= ang_vel(spin, a, b);
 					terms += 8;
 					result += 3;
 					op += op[1];
@@ -692,7 +696,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 					w.set_mul(CV(b->angular), CV(row->b));
 					v.add(w);
 					v.add(r);
-					row->linear.m128_f32[3] -= v.sum3();
+					VV(row->linear).w() -= v.sum3();
 					++row; ++result; op += op[1];
 				} while (op[2] == 3);
 				terms = (__m128 *)row;
@@ -703,7 +707,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 				solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
 				do
 				{
-					row->b.m128_f32[3] -= ang_vel(row, a, b);
+					VV(row->b).w() -= ang_vel(row, a, b);
 					++row; ++result; op += op[1];
 				} while (op[2] == 4);
 				terms = (__m128 *)row;
