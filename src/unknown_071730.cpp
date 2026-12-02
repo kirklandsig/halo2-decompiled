@@ -586,6 +586,13 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // publishing the result after both mode calls 419, accumulating timeout at the property join 438,
 // joining missing inputs and failed ratings 412, and resolving indefinite or timed waiting in a flag 435.
 // The secondary state still occupies ESI across the variant lookup for the expanded data getter.
+// M3 lane 11 r189 (fast screen with 0x5b080, 0x58d20, 0x71e00 and 0x706f0; control 376; all restored, body unchanged): the
+// second state's ESI comes from the expanded data getter 0x5b080, which keeps the state live across the surface lookup call;
+// retail calls it there and still expands the value getter beside it, so the site's expansion limit lies between the two
+// getters. Diagnostic: the main arm under one more test the live-state test already implies (`state > 2 && state <= 8`) makes
+// both getters calls and gives retail's EAX state and store order 470 (1553 B), one two-way level too many. Forms: the two
+// live-state tests held in named bools 455; both written out as four-way tests on named states 423; the second through the
+// file's live-state predicate 433 (1573 B), both 488 (1548 B).
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

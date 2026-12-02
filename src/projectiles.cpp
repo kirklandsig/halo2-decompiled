@@ -2605,6 +2605,19 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // (not kept; each moves the frame, first +0x37): `centre = child + centre` per member 188; `+=` per member 188; `+=` for x
 // and y with z as `child + centre` 188; `child + centre` for x and y with z as `centre + child` 186; `centre + child` per
 // member 190. Still BLOCKED-BY 0x1ca690 (its held 16-bit parameters, which cost 0xf8eb0 four positional rows).
+// M3 lane 15 r167 (fast screen with 0x1ca690, 0xf8eb0 and the six matched peers; control 29; the held 16-bit parameters
+// re-measured 12, with the three store orders 4, with the centre scaled through vector3f_scale and the add's inputs as
+// (child, centre) 2, 0xf8eb0 1017 throughout). Rank reading on that 2 form: the add and the scale share one number per
+// (vector, member), centre 0xa2c/0xa30/0xa34 and child 0xa2b/0xa31/0xa35 for x/y/z, and the higher number is the loaded
+// operand. Diagnostics (a private copy of the add with its statements reordered, not keepable): j, i, k 6 and k, i, j
+// 9, the y add still loading the child first and the x add the centre in both, so the odd member is the one at offset 0
+// (read as a plain leaf: its pair is numbered in argument order), not the first statement; the members reached through
+// an address sum number the centre first whatever the argument order. Retail numbers x and y in argument order and
+// only z centre-first. Forms on the 2 base: the centre's initial copy through vector casts 2 (same code); the child
+// position declared ahead of the centre in the outer block 2 (same code); the add as a loop over the three components
+// 399 (frame and registers move); on the store-order base, the scale as three compound products through a vector cast
+// with the add (child, centre) 4 (x and y both load the child: the x pair follows the scale's operand spelling, the y
+// pair does not). Body unchanged; still BLOCKED-BY 0x1ca690.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

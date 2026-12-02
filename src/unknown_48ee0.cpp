@@ -3,6 +3,7 @@
    keeps sqrt and tan inline (src/unknown_0494b0.cpp is /Op) */
 
 #include "unknown_11c920.h"
+#include "reset_storage.h"
 #include "globals.h"
 #include "render_source_storage.h"
 #include "texture_stage_storage.h"
@@ -13,9 +14,7 @@
 void function_1cf50(void);
 void function_01ddd0(long index, dword width, dword height);
 long function_48e70(real value);
-extern real g_485a34, g_485a40;
 extern byte g_485a47;
-extern real g_485a0c[8];
 extern real g_4c9798[36];
 
 // MiniMax E (11-20): no new form, no lower score (174): the mode bit still loads the flags into EDX where retail shifts
