@@ -739,6 +739,11 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // the speed index at the end 292; the two zero products written constant first 286; the correction's square-root term
 // added to local_22.i first 286; the velocity dot in i, j, k order 286 (the same code each at 286); the 0x6d1 flag
 // cleared ahead of the settings lookup 295 (+0x23). Still BLOCKED-BY 0x2b400. Body unchanged.
+// M3 lane 3 r339 (fast with lane 2 r148's 19-address set: 286 at 1865 B). The two global-copy vectors' names swapped
+// (declarations in place) 286, so these cells follow reference weight, not names. Forms: the 0x4c floor as a
+// conditional expression 286; the 0x47c floor's last test (`local_18 > local_17 ? local_18 : local_17`) 286; the history
+// pointer declared after the sum vector 286; the blend's complement written in each row 286; the desired-velocity sums
+// written correction first 286 (the same code each). Still BLOCKED-BY 0x2b400 for site 1. Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

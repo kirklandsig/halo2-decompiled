@@ -1779,6 +1779,11 @@ static __forceinline long real_to_long(real value);
 // (1911 B); the prop block's goto replaced by a flag guarding the field_2c tail 468; the result initialised true at its
 // declaration with the else arm kept 397 (first +0xd); the actor declared ahead of the entry test and assigned in the body
 // 382 (same code); the result preset false and returned early 508. Still the false exit's place.
+// M3 lane 3 r339 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382). Retail's false exit is
+// the early-return copy of the epilogue (only EBP pushed yet) laid out right after the first `goto local_7` jump.
+// Forms: the alignment weight as a conditional expression 384; the speed count rounded without the product local 382
+// (same code); the last call's tests in the first call's order 385; the field_13 store as an if/else of true and
+// false 469; the 0.8 test as `local_4->unknown28 < 0.8f` 382 (same code). Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

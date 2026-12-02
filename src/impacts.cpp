@@ -2656,6 +2656,16 @@ s_impact_component_iterator g_5021bc;
 // `s_havok_component *const &` 162; the iterator's result named and the component read through a
 // `s_havok_component *const &` 162; the impact index initialised to NONE at its declaration 162; the constraint index
 // declared at function scope beside the count 162. Body unchanged.
+// M3 lane 14 r186 (fast screen with 0x226a60 and 0x226f80, MATCH each run; control 162). Ledger on main: the component
+// 210 (72 of it in the data-set and first-find block, nine candidates), the second component 180. Forms: the second
+// component's lookup through the pool data bound to a `s_havok_component *const &` (0xb9b90's form) 162 (the data load
+// hoists above the NONE test and adds no candidate to the lookup block); its index bound by `long const &` for the test,
+// the lookup and the data's second index 162; the constraint as a reference to the element 162 (same code each).
+// Lead (a global read at one use while the local serves the rest, match-only): the first find handed the global's
+// component field 151 (676 B): the component then takes EBP and the second component ESI as in retail; with the count
+// ternary and the impact pointer ahead of the store 42 (675 B). Left on that 42: the outer walk's pool in ESI where
+// retail has EDX, the second component's index in ECX where retail has EDX, and the extra global load itself (retail
+// hands the first find the component's register). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

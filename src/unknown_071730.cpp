@@ -613,6 +613,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // value brace-initialised at its present place 387 (1597 B); brace-initialised ahead of the player-count test 402; the
 // owner and the two sessions declared at function scope 376; `if (type != 11) return false;` with the body un-nested
 // 457 (1594 B).
+// M3 lane 3 r339 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). Retail calls 0x5b080
+// from this function only (every other caller expands it), and reads the +0xa68 and +0xa70 start times into ESI ahead of
+// each clock read (by-value elapsed shape, listed above). Forms: the deadline test as `local_21 > local_17 || local_21
+// == 0x7fffffff` 422 (1595 B); the member count test as `local_19 < local_18` 448 (1579 B); the member scan stopping at
+// the first missing member 435; the transition flag declared ahead of local_12 376 and the data test as `else if` 376
+// (the same code each). Body unchanged; still BLOCKED-BY 0x5b080's call at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
