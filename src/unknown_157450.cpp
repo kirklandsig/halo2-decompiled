@@ -1150,6 +1150,21 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // first, the OR on `low`, one statement or in place; the mask read through a file-local inline getter of the field
 // pointer, with present first or at its usual place; the store inside a file-local inline helper taking (field, mask,
 // teams) or (teams, mask, field). Body unchanged.
+// M3 lane 13 r177 (one-file link-time harness with 0xb58c0's and 0x196780's objects; it reproduces this body, its 18
+// positional lines being this body's 23, and the plain present with the one-expression store at 49 for the listed
+// 63). Operand-rank trace of that plain form: the change block's OR sorts its two leaves by symbol number, present's
+// 16-bit copy (numbered where the store statement stands, 30) ahead of the saved mask (20, read at entry), so no
+// declaration order can put the mask first. Diagnostics, harness counts (restored): 1 to 16 referenced probe locals
+// (a copy chain from the globals pointer; unreferenced locals do not count) 18 at every count, on the plain form 49 at
+// every count (not a symbol-count tie); a plain present whose address goes to a call added at the end, with the
+// saved mask declared after or before it, 63 / 63 (121 instructions: present is still held in a register through the
+// loop and stored only ahead of that call); the saved mask as a two-width overlay (word written at entry, dword read
+// in the OR) with a plain present 45 (present takes EBP and stays the OR's destination), with the volatile present
+// 85. Form: a plain present with the mask and its pointer declared after both accumulators 49 (the listed code).
+// B537: native player byte flags 23, with ordinary mask storage 63. Separate playing/excluded sets 107,
+// indexed by exclusion 108, from native flags 107, or selected by destination pointer 112. Full roster
+// then filtered roster 160, filtered then full 189, filtered plus excluded 207. Testing added/absent
+// membership bits after merging the two classes 115.
 // @retail 0x158140
 void function_158140(void)
 {

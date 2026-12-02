@@ -975,6 +975,27 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // after or reserving before scored 368/458. Writing the fixed pair through its first table
 // entry scored 404, or 415 with a word ordinal and paired tangent emission. None recovered
 // the unity register at entry while preserving both the byte extent and the caller.
+// M3 lane GB r43 (140 fast trials + 1 plain check, control 305 at 1732/1732 B, +0x57, fr=0x64; 0x298c30 and 0x29a190
+// MATCH unless noted; body unchanged, held as match-only lead): drove GB r40's 166 lead down to 50 on 3-VA (1732/1732 B,
+// +0x19b, 431/431 insns, fr=0x64, al=48, mk=8) and 54 on 4-VA (with 0x22bbca, full-LTCG-faithful frame, 1732/1732 B,
+// +0x19b, 431/431 insns, fr=0x64, al=52, mk=8; 0x298c30/0x29a190/0x22bbca MATCH), plain-confirmed 121 with inline
+// double dist_d (1732/1732 B, 431/431 insns, fr=0x68, 0x298c30/0x29a190 MATCH, 0x299460 569). Key findings:
+// (1) existing same-file `function_2994a1` for `local_3[0..1]` flips near-arm `arg_3->y * cos` to retail's `movss xmm1,
+// [edi+4]; movss xmm0, [edi]; mulss xmm1, [cos]` without any `fy` copy; (2) existing `planar_scale((vector2f *)arg_0,
+// 1.0f / local_0, (vector2f *)arg_0)` inside `function_298df3` fixes the 2nd normalization to exact `movaps xmm2, xmm0;
+// mulss xmm2, [esp+0x3c]` and recovers retail's `jmp; lea ebx, [ebx]` alignment; (3) a 3-site `(in, c, s, out)` rotate
+// helper calling existing `point2f_set` (with `rot2d_cs(arg_3, (real)cos(local_22), local_7 == 0 ? (real)sin(-local_22)
+// : (real)sin(local_22), &local_32)` in the far arm) drops the last far-arm `fxch st(1)`, matching all 259 far-arm
+// instructions op-for-op and register-for-register (`mk 16 -> 11 -> 8`) and eliminating one-use `rx`/`ry` locals;
+// (4) inline `double dx/dy/dist_d` keeps `fr=0x64` on 3-VA (113 without `planar_scale`, 50 with `rot2d_cs` +
+// `planar_scale`) but grows to `fr=0x68` under full LTCG / 4-VA (121 plain, 147 without `real const &arg_2`), whereas
+// an out-ref/out-ptr/bool distance helper keeps `fr=0x64` on 4-VA (54, `al=52, mk=8`; `dist2d` returning without
+// `dist_d` recovers exact `[esp+0x1c/+0x20/+0x24/+0x28]` spill slots at 193, `al=45`, differing only by `fstp; fld`).
+// Left on the 50/54 lead: 4+4 near-arm schedule swap (`fld c; mulss; fmul; addss; fld s; fmul`) and 4 spill-slot swaps
+// (`+0x14/+0x18/+0x1c/+0x20/+0x24/+0x28`). Not kept without a byte match (`real const &arg_2`, `local_19[local_20]`
+// rereads, duplicated near `if/else`, emitter/condition order, one-caller distance helper); without `real const &` 116
+// (3-VA) / 147 (4-VA), keeping `local_21` 201 (3-VA) / 232 (4-VA), non-duplicated near `point2f_set` / `turned_y` /
+// `emit_near_turn` 345..452 (`0x29a190` 684), `rot2d` by-value `point2f` return 517/519 (`fr=0x8c`).
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

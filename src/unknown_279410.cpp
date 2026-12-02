@@ -47,6 +47,31 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
     _mm_store_ss(length, sum);
 }
 
+// score 149 (was 149): retail copies the 0x2002 property into the absolute-speed slot as integer bits on each path
+// (zero as an immediate), branches for the second entity and re-reads the component's object index where ours folds it
+// into a cmov, squares the velocity straight from memory, and returns a literal false from the early exit and the plain
+// speed test but the result from the projected arm.
+// M3 lane 1 r189 (fast screen with 0x1cfd10, 0x2792c0 and the Havok caller 0x2daae0, all MATCH; without 0x2daae0 the
+// screen reads 162). Property forms: its bits stored through a long cast of the speed local 155; read into a named long
+// or an overlay of a long and a real, then as a real 198 each; kept in the property word type 155; returned by value and
+// read as a real 198; returned by value and never read 193 (lookup dropped); constructed in the speed slot 155; an
+// out-pointer helper storing per path (property word or long) 173 (zero then shared in EBX); mixed real and long
+// per-path stores 159/159/175; a real out-pointer helper 149 (same code, merged through XMM0), zero stored first 176;
+// length helpers returning the value 193 (the lookup dropped). Second entity: computed before the entity 175, as a
+// ternary or if/else 153, the entity through a second component lookup 175 (aligned 153 rows of 191 against 131), with
+// the if/else 153, the accessor at every use 184. Stacked: the second lookup + if/else + the long out-pointer helper
+// 115; + the length helper's product as `_mm_mul_ps(v.m_quad, v.m_quad)` 72 (alone 155); + the projected arm as
+// `result = projected > limit; if (!result && speed > limit && !...) result = true;` and the plain arms as `else if
+// (speed > limit) result = true; else return false;` 51-53 (the two plain arms stay two copies); + the plain test
+// written once after the projected arm with a goto to the record test 9 at 600 bytes (all instructions retail's but
+// the speed and absolute-speed homes, 0x14/0x18 swapped). That stack is all match-only forms (a second lookup, a pointer
+// cast, a goto, a result set inside a test) and is recorded here as a lead. The swapped homes: under 0x80 bytes the
+// slots keep creation order, and the absolute speed (two property stores, the address, two loads: 5 refs) founds the
+// lowest slot before the speed (its spill code: 4 refs); retail needs it at 3 or fewer, or the speed at 6. Renaming
+// either local (two schemes) 72, the relative test on `speed` 72/9 (copy-propagated), the property in its own object
+// then copied 178, the speed declared first 9; a forced-ranking search over scheduling and alias decisions moves
+// nothing (all 9). Other tails on the stack: a second record call 108/116, results stored as main 75/86, a flag for the
+// plain arm 204, the entity test repeated 72-88.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

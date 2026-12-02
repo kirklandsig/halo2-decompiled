@@ -1141,6 +1141,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // common reset/age publication 432, aged priority supplying the maximum 431, priority carried
 // through admission 427. Target-selected increment 434, target-selected aged value 433, combined
 // increment with age-only maximum 435. The retail-length forms still use a 0xa4 frame and stack actor.
+// M3 lane 3 r331 (fast with 0x1e34e0 25 each time and 0x263210 MATCH; control 404): the walk through the file's existing
+// 0x26be00/0x26be30 calls (as 0x263210 writes it) 443 at retail's 1616 B, the same code as a file-local copy of the step;
+// on it, the release pair placed after case 3 inside the switch 443, the prop index read from the iterator at each
+// use 443, the sample and update flags declared once at function scope 443 (the same code each). A forced-ranking
+// search on the walk form (40 forced compiles) found only scratch-register picks (best 441); the actor index stays a
+// stack argument while the index value keeps EBX in the loop pass. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

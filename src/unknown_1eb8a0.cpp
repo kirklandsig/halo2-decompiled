@@ -1145,6 +1145,21 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // A common failed-step reset 662, ticks alone as the failure result 726 (frame 0x20), reset and completion in the
 // same exit 586. Failure assigned from the settling test after/before velocity publication 588/614, one velocity
 // adjustment for both settling paths 662, settling outcome with the common reset 657. The sample still lacks EBX.
+// M3 lane GB r44 (26 fast trials across 3 batches with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all matched peers MATCH unless
+// noted; control 567 at 2877/2881 B, +0x9, fr=0x24, al=698, mk=419; body unchanged): on main's 567 body, both ramp halves
+// formed before subtraction (`up = (e * 4.f) * 0.5f; down = ((e - third) * 3.f) * 0.5f; rem = step - up - down;`) 579
+// (mk 270), coalesced `e = 0.001f; if (!(0.001f > t)) { e = rate * k; if (!(t > e)) e = t; }` 578 (mk 266), both halves +
+// unfolded lo/hi + est 682 (al 574), `&out->position` at all three vector3f_scale calls 569 (2884 B, al 627, mk 254; with
+// both halves 579). On the 3-call step + 2-call ramp structural lead (no vector3f_add, 0x1eb6f0 MATCH): coalesced `e`
+// reproduces retail's exact 7-insn clamp and memory 0.001f compare (711, +0x5, al 439, mk 150; with `&out->position`
+// scaling 716 at 2884 B, mk 133; early-ret step 723/721 at +0x28, al 375, mk 135; with `0.001f >= e3` and dot3f 723-731);
+// existing `basis_dot_xzy` (vector_products.h) for both activation lengths recovers retail's exact i/k/j x87 sqrt order and
+// in-place delta scaling with no `movaps` copies, dropping ternary-cap + unfolded lo/hi/est + `&out->position` scaling from
+// 717 to 588 (2879/2881 B, +0x1d, al 344, mk 141, 125 consecutive byte-identical insns and no hoisted xorps), and with
+// coalesced `e` + `rem_cnt` reaching exact 734/734 insns and mk 116 (590 raw at 2867 B, +0x5, al 392; no `rem_cnt` 676;
+// early-ret + `rem_cnt` 693, mk 122). Clean forms on `basis_dot_xzy` without match-only forms (`vector3f qr = counter == 0
+// ? *g_4687a4 : *q;`, `position` scaling, plain lo/hi and `e3 > 0.001f`) keep 0x1eb6f0 MATCH and all three entry homes at
+// 702-727 (al 380-409, mk 161-168; mutating `q` loses 0x1eb6f0 at 745).
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

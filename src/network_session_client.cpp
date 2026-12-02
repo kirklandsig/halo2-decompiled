@@ -1176,6 +1176,20 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // for-increment 40; the loop bound as `i != 16` 37, as `i <= 15` 37; both loop arrays as pointer sums 36; the tail's
 // live test on a named state 36; the bit named ahead of the mask read 36 (the three the same code); the bit bound by
 // reference as well as the mask 108. Body unchanged.
+// Shared bit-vector test 111, indexed machine copy 99, published pair 103, pair and indexed copy 91
+// (the mask word selection adds sar). Selecting an output slot by its bit 122, indexed copy 111;
+// next-present-slot walk 333, with the pair 328. The live-membership query for count and members 100,
+// with players 102, with the published pair 109, with the original counted copy 23. Querying each
+// slot's mask 128, mask and players 143, mask and players with the pair 137.
+// The SDK hardware-address copy and the controller-or-NONE selection each score 22, together 22.
+// Publishing from the matching ranges of session options scores 164, clearing that range once 147,
+// with the SDK address 164. Returning an eligible participant scores 109. Scanning directly for the
+// next assigned participant scores 217, with the options destination 225. The player address still
+// follows the machine branch on the 22 forms.
+// Publishing the machine/player/both destinations returned by the clears 145/170/165. Clearing the machine
+// payload separately from its mask 24, its unused suffix 188; clearing each player at its slot 164, passing
+// that clear result 142, building and committing a local record 223. Starting the summary and player clear
+// together after the address copy 136. The separate payload clear leaves the opening branch at +0x31.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

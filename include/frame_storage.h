@@ -58,6 +58,7 @@ struct s_frame_storage
         struct { byte unknown00[0x1d8]; real value; } field_1d8;
         struct { byte unknown00[0x1dc]; real value; } field_1dc;
         struct { byte unknown00[0x1e0]; real value; } field_1e0;
+        struct { byte unknown00[0x1dc]; real_bounds value; } field_1dc_bounds;
         struct { byte unknown00[0x1ec]; vector3f value; } field_1ec;
         struct { byte unknown00[0x1f8]; real value; } field_1f8;
         struct { byte unknown00[0x258]; real value; } field_258;
