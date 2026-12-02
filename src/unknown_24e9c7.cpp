@@ -894,6 +894,15 @@ struct s_24e9c7_points
 // right after it. Forms: size and both across products declared ahead of the bitmap pointer 125 (same code); the same
 // three right after the tag group 181 (738 B); ahead of the first-bitmap test 187 (731 B); the size alone ahead of the
 // bitmap pointer 125; across j computed before across i 125 (same code each). Body unchanged.
+// M3 lane 11 r197 (H2M_FAST with 0x22a664 and 0x24e59f, both MATCH; control 125). Frame packer reading: the 4-byte homes
+// are packed first (refs descending, ties by which object reached the count first), then the 8-byte ones; retail's
+// 8-byte second home above the result fits a 4-byte object with three refs that reaches that count before the result
+// (the side's j as a scalar: one store, two loads) joined by an object whose j is spilled early (an across pair), which
+// needs the across products emitted right after the size as retail does (retail also loads forward_i once and reuses it
+// for `result * forward_i`). Forms: the across pair as a point local (`size * -forward_j`, `size * forward_i`) with the
+// side from it 144 (746 B); with `0.0f - forward_j` 139 (742 B: across j is then emitted at the head of the block); the
+// across point with the side as two scalars 148 (746 B), with `0.0f -` 143 (742 B); across j assigned first 139 (same
+// code). Re-measured: the side set in place and scaled by `*= (real)half_width` 139 (742 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
