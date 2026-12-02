@@ -3565,6 +3565,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // retiring the receiver scored 33. Admitting the receiver on the first advance with direct selection,
 // selection after mismatches or a refreshed receiver scored 48/51/57. NOT kept: the 27 form grew past
 // retail and still loaded the preference into EBX.
+// M3 lane 5 r276 (fast screens with 0x2c9a58 and 0x2c9ac4, matched in each; control 30): the id read through a
+// `(dword)` conversion 30; `if (field != NONE) map_id = field; else return;` ahead of the walk 30 (one definition,
+// propagated into the EBX load); the guard written `(dword)map_id != (dword)NONE` 30; the if/else two-definition id
+// re-measured 36 (87 B), with `do {} while (false);` between it and the guard 36 (NONE in ECX, the NONE arm's guard
+// kept); that id with its arms swapped (`== NONE` first, no default) 13 (80 B: folded to one definition, NONE in EAX,
+// the known NONE-default code). Body unchanged.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
