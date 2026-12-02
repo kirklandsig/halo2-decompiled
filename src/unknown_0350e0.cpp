@@ -669,6 +669,21 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // 0x137ed0 MATCH). NOT kept: raises the score, and no form with retail's spills is a real form. Lead: retail's 0x90
 // frame needs the first matrix's values to live in memory, which only the transform locals in the notes above have
 // reproduced.
+// coldspear (12-02, second walk) fast build on r1131, stays 334. Not kept, a statement order under the 8-point bar:
+// 332 with the builder forming the complement `1 - cosine` first, ahead of the squares (1782 B, retail 1779; 0x137ed0 MATCH; the first difference stays at
+// +0x10 and the frame is retail's 0x90). Same score with the complement after xx 332, after yy 332, the diagonals
+// written square first 332, the axis-square written through a one-use accessor 332 (with the complement first); the
+// complement first plus rows built up, left, forward 332. Every other form was run with 0x137ed0 and kept it MATCH. On
+// the old builder: each angle in its own block 333 (1779 B), the second angle declared after the first builder 333,
+// only the first or only the second angle in a block 333/333, with the diagonals square first 333, with up, left,
+// forward rows 333; the builder in the 332 form with either angle block 336; second turn built first 367 (1813 B), with
+// blocks 369; each turn (matrix, builder and its three rows) in its own scope 465 (1651 B, frame changes); the builder
+// returning the matrix by value 378; the axis through a const reference 394 (1825 B), with the complement first 405;
+// the axis square through an accessor on x alone or on all three 334/334; (sine, cosine) parameter order 335; the
+// squares in z, y, x order with the complement first 344; rows in up, left, forward order alone 334. NOT kept: the
+// angle-scope forms (333) are one point and a spelling of where the angle is declared, and no tried form changes the
+// first difference at +0x10 (retail loads the axis i, j, k into XMM0, XMM7, XMM3; ours loads j, k, i) or the spilled
+// squares.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
