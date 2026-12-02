@@ -41,7 +41,7 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 298 (was 311): frame 0x8a0 agrees (3061/3077 B, +0x3b); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
+// score 266 (was 298): frame 0x8a0 agrees (3036/3077 B, +0x2a); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
 // Earlier 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
 // M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
 // named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
@@ -498,6 +498,17 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // auto-tail-merges both early returns; + xzy + early `unknown4c` 611). On 297: `distance_squared < range * range` 297 (same code),
 // `< direct * direct` 511, split sorted breaks 297, nested sorted `if` 297, direct `positions[index]` 503, `unknown4c` before `0x270590`
 // 294 (-3, statement order, not kept), diag `#pragma inline_depth(1)` 297.
+// M3 lane 7 r250 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x25f7b0 and
+// 0x260160; control 297 fast, 298 plain). Retail has two epilogues (the count-0 exit and one shared by every other exit),
+// and its random path jumps on success to a `selected == NONE` test shared with the sorted path. Kept: the sorted path's
+// NONE return replaced by one `if (selected != NONE)` block around the tail after the if/else, 298 -> 266 plain (3036 B,
+// first difference +0x2a); the shared test written as an early return there 289 (3041 B). Still differing: the random
+// failure keeps an epilogue of its own because our final result sits in EBX where retail's lives in memory (0x262a30
+// expanded, its key's address taken), so the two returns do not merge, and the frame homes follow from that. Tried on the
+// kept form: the squared range named 609; the range read twice in the test 527; the 0x260160 test as an empty success arm
+// with the return in the else 265 (same code); the owner store as one conditional expression 618; the history reset as a
+// forceinline helper shared by the count-0 and random paths 265 (same code). Diagnostic: the failed check setting
+// `selected = NONE` (a flag) with the shared test 252 fast.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
@@ -693,29 +704,30 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 				best_score = position->score;
 			}
 		}
-		if (selected == NONE)
-			return result;
 	}
-	if (reported_entry)
-		memcpy((void *)reported_entry, &positions[selected], sizeof(s_type_b36ac5));
-	result = positions[selected].reference;
-	if (reported_owner)
+	if (selected != NONE)
 	{
-		long owner = function_262a30(result);
-		if (owner != actor_index)
-			*(long *)reported_owner = owner;
-		else
-			*(long *)reported_owner = NONE;
-	}
-	if (actor[0x3f2] && !actor[0x220] && !positions[selected].unknown5b)
-		actor[0x3f2] = false;
-	if (parameters[0x56])
-	{
-		function_1f90f0(actor_index, &source);
-		s_type_f17a25 *path = (s_type_f17a25 *)scratch;
-		function_271300(path, NULL, NULL, &source, 0);
-		memcpy(path->unknown140d4, parameters + 0x6a0, 0xb6);
-		*has_path = true;
+		if (reported_entry)
+			memcpy((void *)reported_entry, &positions[selected], sizeof(s_type_b36ac5));
+		result = positions[selected].reference;
+		if (reported_owner)
+		{
+			long owner = function_262a30(result);
+			if (owner != actor_index)
+				*(long *)reported_owner = owner;
+			else
+				*(long *)reported_owner = NONE;
+		}
+		if (actor[0x3f2] && !actor[0x220] && !positions[selected].unknown5b)
+			actor[0x3f2] = false;
+		if (parameters[0x56])
+		{
+			function_1f90f0(actor_index, &source);
+			s_type_f17a25 *path = (s_type_f17a25 *)scratch;
+			function_271300(path, NULL, NULL, &source, 0);
+			memcpy(path->unknown140d4, parameters + 0x6a0, 0xb6);
+			*has_path = true;
+		}
 	}
 	return result;
 }

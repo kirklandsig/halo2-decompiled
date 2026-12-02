@@ -333,6 +333,13 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 long function_146650(void);
 real device_tick_length(); /* inline in src/devices.cpp */
 
+// M3 lane 7 r250 (fast screen with 0x2b8da0, 0x2ba3a0, 0x1064e0 and 0x146650, MATCH throughout; control 7; without a VA
+// of the tick-length getter's file in the list the reduced image calls that getter, 50). Rank reading on this body: the
+// amount ranks as symbol 193 and wind i/j/k as 200/204/208. Forms: wind passed to the scale through a pointer local bound
+// by `*const &` 7; through a `vector3f const &` view 7; delta copied from wind and scaled in place 237 (741 B); the amount
+// bound by `real const &` for the scale 7; an unused `real const &` to wind.i right after the lookup 7 (it adds a symbol,
+// amount 194 and wind 201/205/209, but binding a reference does not number wind.i), that with the velocity add's
+// operands swapped 7, that reference used for the i row of hand-written rows 7. Body unchanged.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
