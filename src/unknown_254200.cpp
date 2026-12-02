@@ -480,6 +480,12 @@ void function_254200(void)
 // Per-corner device positions after/before their texture coordinates 268/282. A bitmap pair 276, checked
 // in a loop 332, with the typed early-return lookup 203. Homogeneous center 105. Diffuse RGB scaled by
 // the shared vector routine, a device vector, or a device color 36 each. All three kept the edge reload first.
+// SDK planar corner addition and subtraction before setup or at submission scored
+// 248/195, with the extent scaled on both axes 239. Two diagonal offsets scored
+// 316. Four-channel color modulation scored 36 at retail length with a 24-byte
+// frame. Signed extents shared by both axes scored 178, planar corners with color
+// modulation 198. Native axis bounds at submission or before setup scored
+// 173/223. The shared planar difference for the near corner scored 173.
 // @retail 0x254490
 void __stdcall function_254490(point2f const *arg_0, real arg_1, real arg_2, color3f const *arg_3, bool arg_4)
 {

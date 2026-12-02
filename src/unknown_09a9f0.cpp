@@ -1292,6 +1292,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // NONE through the salted reader 90. The unchecked pool-stride reader for the flag, object,
 // both through one header, or dispatch flag plus fixed-stride object scored 48/49/79/48.
 // Its runtime stride multiply survives where retail scales the index by the header size.
+// Single handle publication and the association helper with the update mask cleared
+// on failure, carried past attachment, or cleared by a compound rejection scored
+// 75 each. Selecting an accepted entity for both calls scored 52. The all-type
+// object lookup with an immediate, uncancelled or carried update scored 72 each.
+// The existing entity-update method with a carried mask, accepted entity or
+// uncancelled mask scored 71/53/71. None recovered the second header lookup.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

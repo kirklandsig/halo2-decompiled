@@ -1101,6 +1101,11 @@ extern "C" void _ReadWriteBarrier(void);
 // reaches ECX early but the actor data load folds into the add. Active and fallback kinds
 // published separately 43, also 43 through the data block without the barrier. Final mode
 // chosen in the payload arms and published once 47.
+// Movement-actor tests with indexed slot data 29, with the full slot 6.
+// Ordinary movement lookups without the barrier 50/44. Squad-member idle
+// and rank tests with the full slot 6, with slot data 29, ordinary lookup
+// 44. Pool-stride actor lookup with the full slot 8, slot data 35, or
+// without the barrier 42. The full-slot ties still delay the slot load.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
