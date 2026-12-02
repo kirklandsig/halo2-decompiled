@@ -1128,6 +1128,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // about twenty dword cells under its first vector at +0x60; so what is left on that form is the reference counts of
 // the spilled dwords against the vectors, not the instructions (1458 against 1455). Both builds read all three
 // argument homes to the end, so no local takes an argument's home in either.
+// M3 lane 13 r178 (fast screen, control 1345 there at 6238 B, masked aligned 931 of 1455; body unchanged). Frame view of
+// this body: the five expanded copies of the magnitude helper's snapshot take five 12-byte slots of their own (60 of
+// the 0x40 excess), each first referenced in a different block, so none joins another. Masked alignment against
+// retail gives the same count for the snapshot body (931) and the direct double read (949), so neither is nearer in
+// structure; the largest unequal blocks are retail's 35 instructions ahead of the second normalizer and 30 in the
+// impact loop's head. On the direct read with `(double)k * k + (double)j * j + (double)i * i` (re-measured 1566,
+// 6022 B, frame 0x590): the last magnitude through that helper 1566 (same code); the first normalizer as a
+// single-exit result 1605; its test inverted with the scaling inside 1605; the second normalizer through the first
+// one's helper 1591.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

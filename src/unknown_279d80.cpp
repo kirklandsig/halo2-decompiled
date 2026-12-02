@@ -2336,6 +2336,18 @@ void function_27dd10(void)
 // second-frame blend's fraction argument 2; on interpolate_real's result 2 (0x281b60 39, 0x288570 3, 0x289580 78).
 // The pair is the same in all ten: the conversion is gone before the split pass. The hand-out needs two more entries
 // ahead of the count's piece for retail's order. Body unchanged.
+// M3 lane 13 r178 (one-object link-time screen over all 78 functions of the file; control 2, 0x281b60 2). The pair is
+// one scheduler tie: in pass 0's counter block the count's reload and the flags' reload have the same height and come
+// out in the order they were inserted (a forced-ranking search still gives a byte match with either one a step
+// higher or lower). Retail's siblings have both orders (0x285750 flags first, 0x2898b0 and 0x28aaa0 count first), so
+// the order is neither the register number nor the home's offset. Forms: function_288572's eight locals declared at
+// its top in 128 sampled subsets and orders, crossed with the wrapper's three declarations in all six orders, 2 in
+// every one (0x281b60 2, nothing else moves: declaration order is not an input of the tie); orientation_vector_blend's
+// fraction by value 139 (eleven samplers lost); orientation_scale_blend's fraction by value 2 (0x288570 110, three
+// more lost); interpolate_real's three parameters by const reference 2 (same code everywhere);
+// component_interpolate's translation arm through orientation_vector_blend 2 (thirteen samplers lost), its scale arm
+// through interpolate_real 2 (twelve lost); quaternion_blend's fraction by const reference with a value local for the
+// asm 4 (0x281b60 4, 0x285750 and 0x28aaa0 2). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
