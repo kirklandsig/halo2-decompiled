@@ -453,6 +453,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // elapsed computed after force 232, written at its only test 263 (802 B); `if (!force && flag) return;` then
 // `bool update = force;` after the clamp 246 (804 B); the object pointer to const 21; the object's header entry
 // through a pointer local 21 (the last two the same code). Body unchanged.
+// Rebinding the child object pointer, handle, both, or a local handle to the parent
+// scored 21 with the original update timing and 216 with update initialized after the
+// elapsed guard. Rebinding the header, alone or with the object, also scored 21/216.
+// Reusing the native header ordinal scored 231/236. A nullable parent header or object
+// cell scored 169/195 each. The child spill and the taken arm's reload still differ.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
