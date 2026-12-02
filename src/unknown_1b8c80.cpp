@@ -1105,6 +1105,10 @@ extern "C" void _ReadWriteBarrier(void);
 // mode and validity together by pointer or member pointer scored 49/52. Selecting active paths first
 // or the inactive fallback first scored 51/51, the latter with a data-block lookup 50. Dispatching
 // by validity destination scored 44, or 52 with the data block. The whole-slot load still follows the gate.
+// Using the masked slot bit as the installed target kind scored 41 through the data block and 42
+// through the whole slot. An unavailable kind for a busy actor scored 49/42 (whole/data), distinct
+// positive, zero and unavailable paths 31/39. A common decoded-kind store scored 56/66. Returning
+// early on the unavailable kind scored 55. The data-block form loads the slot early into EDX.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

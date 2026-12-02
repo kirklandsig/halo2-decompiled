@@ -2878,6 +2878,10 @@ dword __cdecl function_131fc0(real alpha);
 // with scalar or point dimensions 175/116. Early screen-point capture with point dimensions, or advancing
 // only its changing edge 213/470. Width and height still trade stack slots, and both bottom products load
 // the coordinate first.
+// C++ device methods for texture coordinates or the complete fan scored 707/700, and 697/690
+// with paired bitmap dimensions. Sharing the raw texture corner, screen corner or both between
+// coincident rectangles scored 756/364/699. The texture corner with paired dimensions and device
+// methods scored 718, the screen corner with paired dimensions 362. Both dimension homes still differ.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

@@ -759,7 +759,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the page-shift load (0x12e330) and the tail reads ECX with no copy. This is the wanted second use of round 177.
 // 0x223e00 keeps its bytes (group ESI, base EAX). The unread parameter declared first instead of last matches as well;
 // with main's block local for the test and both arguments 27 (same code as main: a local's two uses do not split).
-// Patch: build/r211/held-12e290.patch (definition, header declaration and this call). Code left as on main.
+// Held as a patch (definition, header declaration and this call). Code left as on main.
 // M3 lane 1 r145 (h2m fast with 0x12e210, which stays matched; control 27): the guard as an early return for an empty
 // cache block 103 (279 B, the release duplicated); the arm's physical object named once for its block table and page
 // shift 27 (same code); that with the field read at each use and a tail block local read through the geometry block's
@@ -947,6 +947,14 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // Scaling the page number by page size in the original, nonempty or terminal-poll loop 55/72/110.
 // Deferring the section owner or clearing the whole section pointer record on the final poll 102/95. All
 // still test the linked group in ESI. The shared terminal pass emits just one linked-flag read.
+// Returning the group with its base, first page or allocation after the linked test scored
+// 54/53/56. Moving the linked test into those lookups scored 55/90/64. Resolving the base or
+// allocation from the cache entry in the arm scored 54/56, the optional base with a terminal owner 64.
+// Forming the three pairs at the call scored 41/41/35. Inlining the optional base or page lookup
+// scored 55/90. Returning the base or allocation before the group scored 54/56. The base pair with
+// a terminal owner, field-based aging, a clock snapshot or field aging and a terminal owner scored
+// 50/83/54/80. Returning the group and base recovers the EDX test and EDX-to-ESI copy, but swaps
+// the cache and page-offset register homes and delays the copy until after the shift.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

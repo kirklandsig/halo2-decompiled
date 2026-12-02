@@ -927,6 +927,11 @@ struct s_227af0
 // basis normalizer products as vector differences or accumulations 20/432/431. Component publication from
 // the staged vector or from a direct cross into a temporary 8/32. The fallback and final cross each retain
 // one reversed product.
+// One shared or two per-basis projected points scored 14/14. Two rectangles, four scalar intervals
+// or empty rectangle initializers scored 36 each. Reusing rectangle spans scored 160, separate
+// projected points with empty rectangles 45, or with reused spans 169. Staging both reference axes
+// in one vector scored 430, also staging forward 473. A normal snapshot at each cross scored 550,
+// paired normal and reference snapshots 647. The fallback and final products still load in reverse order.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
