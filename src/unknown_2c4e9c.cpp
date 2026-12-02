@@ -3558,6 +3558,13 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // stores move ahead of the load, the id still straight into EBX). Allocator reading: the id ranks 16 (B1 def and test,
 // the loop compare), `this` 5, all blocks weight 1, so the id takes EBX whole; retail's EAX head needs a second value
 // in the source, as earlier rounds found. All restored.
+// Using the list admitted by the saved key scored 37. Carrying the matched list, alone or with its
+// handle, scored 30/30. Retiring the key on exhaustion scored 33. Consuming the list on a hit scored 41,
+// clearing it on exhaustion 27 at 86 bytes. Skipping mismatches with a live key scored 67. Guarded
+// advances with the receiver, the admitted receiver or its key scored 66/70/74. Guarding setup before
+// retiring the receiver scored 33. Admitting the receiver on the first advance with direct selection,
+// selection after mismatches or a refreshed receiver scored 48/51/57. NOT kept: the 27 form grew past
+// retail and still loaded the preference into EBX.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

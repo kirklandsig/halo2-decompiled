@@ -1038,6 +1038,17 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // shared); given `flag ? (actor_index & 0xffff) : 0` (diagnostic) 38 (197 B: retail's two products, but the erase's
 // own mask stays as a second `and`); the arms swapped under `if (!flag)` 53 (176 B); the update called with
 // `flag != false` 47. Body unchanged.
+// M3 lane GB r52 (20 valid fast trials across 2 batches with 0x274f30/0x272d90/0x272e20/0x290040/0x1e31b0/0x2a55a0/
+// 0x2a55f0/0x1dee80 MATCH unless noted; control 47 at 192/192 B, +0x8; body unchanged): `erase` checking `actor_index ==
+// NONE` 40 (53/51 insns, product still shared, breaks 0x274f30 123); `!flag && value084 == 0` before `if (flag)` 53
+// (breaks 0x274f30 117); `actor_274f30_set_state(actor_index, 0)` helper 47 (breaks 0x274f30 161); `bool const &flag`
+// 47; direct `iterator.actor_index` in both update and erase without volatile 59 (176 B); work-struct `iterator` in
+// update + `work.actor_index` in erase 47; local in update + `iterator` in erase with volatile 47; macro update on
+// `work.iterator.actor_index` 47; `do/while` with `actor` pointer and work struct 47; `dword` unsigned erase param 47;
+// shift-mask in update 47; ternary `value084` before `if (flag)` erase 42 (breaks 0x274f30 135 / 0x2a55a0 10);
+// `union { long raw; struct { word index; short salt; }; }` in erase 43 (196 B, breaks 0x274f30 132) or update 15 (193
+// B, movzx, breaks 0x274f30 120); inline/forceinline 2-param `erase`, forceinline handle-struct / template / pool-param
+// `erase`, and single-helper two-lookup body all push `update` past `/Ob1` to 176 (64 B, break 0x274f30 / 0x2a55a0).
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1814,6 +1825,20 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // into nested ifs 32 (same code); the count bound written as 64 33 (first +0x9d); the candidates array declared ahead
 // of the seats 32; the position declared after both arrays 32; qsort's element size as `sizeof(candidates[0])` 32.
 // Body unchanged; the match still needs the held callee order.
+// M3 lane GB r52 (23 compiled untried fast trials across 2 batches with 0x274a10, 0x274da0, 0x274470 and the four
+// callers, all 7 matched peers MATCH; control 32 at 846/846 B, +0x9f; body unchanged): on main's 32-base, `unknownb`
+// before `unknowna` in `function_274a51` 34, literal `64` in both bounds + `sizeof(candidates[0])` 33 (+0x9d), z-y-x
+// scalar distance 36 (+0x84), reordered leave parent clauses 37, `seat_index` before `object_index` 38, `!load` arm
+// first 60 (+0x11), `best_score`/`best_seat_index` ahead of `candidate` 34. On r209's `{slot, iterator}` + inline
+// request + `0x274470` slot order 65-base (without touching contributor 0xe68c0): 2-use `candidate_unit`, inline
+// `leave_unit_274a50` helper, `0x1d + !!load`, `0x1d + (load != 0)`, `0x1d - -(load ? 1 : 0)`, `delta` local /
+// hoisted `delta` / `exit_code += load ? 1 : 0` 65 each (al=33, mk=9: MSVC folds every additive `0x1d + ...` directly
+// into `ecx` after `push ecx` under `(type, unit_index)` order); `0x1d + (load == true)` 64; 3-use `candidate_unit`
+// 75; `0x1d + (int)load` 75; reversed `{iterator, slot}` 199 (856 B); non-commutative `0x1e - (!load ? 1 : 0)` /
+// `0x1e - (load == false)` 19 (848/846 B, 222/222 insns, al=3, mk=3: recovers retail's `mov bl; xor eax, eax; test
+// bl, bl; push ecx`, leaving only `sete`/`mov ecx,0x1e; sub` vs `setne`/`add eax,0x1d; mov ecx,eax`; without the
+// aggregate 26 at 848 B, al=7, mk=7; NOT kept: non-retail arithmetic +2 B and forbidden aggregate without match).
+// Still blocked by contributor 0xe68c0's held `(unit_index, type)` parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
