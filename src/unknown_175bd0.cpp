@@ -2634,6 +2634,24 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // the colour call's arguments, the colours read in the call 145 (552 B, aligned 72); the location index stored first of
 // the three spawn stores 133 (552 B, aligned 83). Without the step: the location index stored first 128 (same count,
 // aligned 85). Body unchanged.
+// M3 lane 12 r216 (fast screen with 0x178eb0, 0x179020, 0x176f60 and 0x177040, MATCH each run; control 128). Base:
+// round 84's `s_location *` local for the cluster test, set_location and both zone tests, re-measured 142 at 552 B.
+// On it: colour A alone named ahead of the spawn stores (0x173b90's own colour-then-spawn order) 147 (556 B: colour A
+// takes EBX, tinted and multiplied go to the frame); colour B alone named there, colour A read at the call, 151 at
+// 552 B (the system in ESI up to the 0x1751d0 call and reloaded into ESI for the colour call, colour B in EDI and the
+// tint in BL, all retail's; left: colour A read at the call where retail reads it early and spills it to frame+0x00,
+// so the frame is 0x40, and multiplied goes through a stack byte); both colours named, A first, 178 (568 B); colour B
+// named with both queries as the colour call's arguments 161 (552 B); LEAD: colour B then colour A named ahead of the
+// spawn stores with both queries as the call's arguments 148 at 552 B (frame 0x44, first +0x8): the 0x1751d0 to colour
+// call stretch is retail's (colour B EDI, tint BL, multiplied pushed straight, the system reloaded into ESI) except
+// that colour A takes EBP, so the effect moves to ESI and the loop's effect/definition/zone registers rotate (EBP/EDI/ESI
+// in retail). Ranking reading: colour A, colour B and the tint each rank 36 (one block, two references) and colour in
+// the first pass, while the effect pointer ranks -10 there with the zone tests on the local (40 when they read
+// `&effect->location`, its loop references), so it is cut and placed after colour A has taken EBP; retail needs the
+// effect whole in EBP ahead of colour A. Main's shape with colour B then colour A named and the queries as arguments 187
+// (568 B, the listed both-named code). A forced-ranking search on the both-named form (12 of 611 decisions) found none
+// below 175. Next: the lead with the local for the cluster test and set_location only (zone tests through the effect).
+// Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

@@ -1176,6 +1176,13 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // link count written out before `complete` 10; the start node in its own pointer for the fill count, with the walk's node
 // declared in the loop 210; the usable flag started from the type test (`usable = type != NONE; if (!usable && ...)`) 319
 // (1391 B). Body unchanged.
+// M3 lane 12 r216 (fast screen with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH each run; control 286).
+// Lane 16 r194's two-flag lead (held as a patch) re-applied, 2 at 1388 B (first +0x51d, the latch's scan-index and
+// steps reloads swapped). On it: the truncation test written `j < count - 1 && distance > 1600.0f` 16 (first +0x4dd);
+// `j + 1 < count` 5 (the count's load and decrement become the index's increment, the latch pair unchanged); the edge
+// guard testing `!= 0xffff` first 9 (first +0x2c7); `0 <= edge_index` 2 (same code); the explicit `origin` pointer
+// dropped (start point read through the input at each use) 370 (1408 B); re-measured `margin * 2.0f` named before the
+// scan loop 89 (1392 B). Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
