@@ -295,6 +295,13 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // `direction.i = direction.j = direction.k = 0.0f;` 82, as `direction.k = direction.j = direction.i = 0.0f;` 91; the
 // inverse initialised at its declaration 64; the existing inverse_sqrt_2b96 (include/reciprocal_normalize.h) in place
 // of this file's rsqrtss copy 64 (same code); the squared length through dot3f 64. BLOCKED-BY 0x142700 as above.
+// M3 lane 5 r271 (reduced-image screens with 0x1132f0, 0x11df30, 0x142a60, 0x141ce0 and 0x1420f0, MATCH each run;
+// control 64, aligned 9): the zero branch through the existing vector3f_assign 91 (aligned 39); the direction
+// zero-initialised at its declaration with no else arm 166 (654 B); the normalisation test as `squared > 0.0f` 68 at
+// retail's 627 B (comiss/jbe where retail has ucomiss/lahf/jnp: retail tests inequality); the squared length summed
+// i, j, k 64 (same code); the scale factor declared at the top ahead of the direction 64 (same code). Retail multiplies
+// i into a copy of the factor and j and k in place, the operand order the inlined 0x142700 body leaves; 0x142700's file
+// is held by another lane this round, so still BLOCKED-BY 0x142700. Body unchanged.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -2475,6 +2482,12 @@ bool __stdcall function_110ab0(long unit_index)
 // at the declaration with the default arm kept 445 (same code); the slot reads through the unit pointer with that
 // interruptible form 453; that interruptible form with `result = true` 453. Still BLOCKED-BY 0xcbd50 (the two queries'
 // lookups merge with the entry's).
+// M3 lane 5 r271 (reduced-image screens with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445,
+// aligned 351). Retail re-derives the unit once per seat query and reads both the seat's slot and the weapon through it.
+// Forms: `depleted` alone declared ahead of the unit pointer 445 (same code); `interruptible` alone declared there 469
+// (1801 B); `controlling` read right after the unit pointer, ahead of control and state 464 (1797 B); the second query's
+// test nested (`if (second != NONE) { if (... > 0) ... }`) 445 (same code); the plain `interruptible` assignment at the top
+// of the controlling block 446. Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -4702,6 +4715,16 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // 205; with both const bindings 205; with definition declared before control 205. In those early forms the two
 // clears lift the entry block's candidate count from 21 to 23, so control (entry cost 6) ranks 64 and takes EBX from
 // the animation, which retail keeps in EBX.
+// M3 lane 5 r271 (reduced-image screens with 0xc98a0 and the seven callees, MATCH each run, 0x1103a0 445; control 12,
+// aligned 10). Frame view on main: definition and control have 3 references each and definition reaches its third (the
+// soft-ping read) first, so it gets the lower home; retail has the same three references to each home, so its order
+// does not come from these counts alone. Allocator reading of the early-clear forms: the two clears add two candidates
+// to the entry block, and the lookup (84 on main, 92 there) then finds only the animation's register free and takes it
+// (main: EAX), so the animation is split. Forms: the overlay flag and the result cleared right after the lookup read,
+// the overlay flag first 205 (682 B); at the function's top 205; that with control formed after the lookup read 202;
+// the animation's NONE ahead of `*flag = false` with the clears after the lookup read 203; the animation's NONE ahead
+// of the lookup read 203 (all 682 B); the lookup table read at each use with no lookup local 12 (same code), that with
+// the clears early 182 (688 B). Body unchanged.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

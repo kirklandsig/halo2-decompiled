@@ -1255,6 +1255,14 @@ struct s_collision_result_buffer_1697c0
 // `axis->i * projection` and the cross terms in j, k, i order 239 and 124 (the same code). A forced-ranking search of
 // 24 single decisions on main: one XMM pick (a 17-reference rotation temporary moved from XMM0 to XMM6) gives 128 but
 // a longer instruction distance; nothing else below 236. Body unchanged.
+// M3 lane 5 r271 (reduced-image screens with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH unless noted, 0x297d30 23
+// unless noted; control 239, aligned 164). In the in-place rotation helper: the axis components read into three named
+// locals 283 (1443 B, 0x297d30 233); the axis copied into a local vector 352 (0x297660 4, 0x297d30 210); the input
+// vector copied into a local with the cross terms written in the three rows 408 (1517 B); the cross product as a local
+// vector 221 (1427 B, aligned 273, 0x297d30 62). In this body: one seed pointer for both draws 376 (1391 B, 0x297660
+// 4); best_fraction declared after the best vector (236, aligned 161) or after the pitch axis assignment (236): the zero
+// is then stored after the three best-vector stores as retail does, but it still takes XMM1 (match-only: a declaration
+// order). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
