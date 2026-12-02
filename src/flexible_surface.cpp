@@ -1102,6 +1102,17 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // seed and phase 154. Separate sampled turn 550, turn and limit 562, supplied axis with
 // turn and limit 154, complete direction update 720. Forced inline turn and limit or
 // complete direction update 130 each.
+// M3 lane GA r48 (18 untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x2551f0,
+// 0x1ff360, 0x26d570, 0x1e5bb0, 0x1161f0; control 130 at 889/880 B, +0x2, fr 0x1c, al 93, mk 69; body and
+// axis_rotation.h unchanged): on random_unit_vector base: local g_55ecd4 copy around rotation 201 (916 B, fr 0x28,
+// same on main), passed to 0x117c80 168 (889 B, fr 0x28, mk 54); definition after angle or at use 156/215;
+// s_random_globals *random = g_4e7408 after/before definition 126/126 (887 B, fr 0x1c, al 91, mk 40, recovers retail's
+// (j+k)+i dot order without touching axis_rotation.h, all 7 matched peers MATCH, -4 below keep bar; on main 130);
+// random first + fraction before time 199 (884 B, mk 38); angle/wind mul orders 125; vector3f *direction = &g_55ecd4
+// on ruv/main 238/238 (846 B, fr 0x18, 0x118140 53). Shared axis_rotation.h trials on ruv base: dot3f 114 (al 77,
+// mk 47, breaks 0x2551f0/0x1ff360/0x26d570), one_minus_cosine local 154 (880 B, all 7 peers MATCH, same with random
+// ptr), projection-first sum 125 (all peers MATCH), all three vector_{i,j,k} copies 163 (880 B, breaks 3 peers),
+// dot3f + cross3f 142 (880 B, breaks 3 peers).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

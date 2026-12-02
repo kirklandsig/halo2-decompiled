@@ -560,6 +560,13 @@ extern real g_4c9798[36];
 // by index scored 180, by chained assignment 174, and by an advancing texture pointer 173.
 // A provisional mode 1 scored 174, using the tag comparison as the mode 285, and writing
 // the border constants in separate mode arms 340. The rounding calls still keep the size live.
+// M3 lane 3 r331 (fast; control 174, aligned 89): the far plane's dot taken on the stored plane normal 343 (frame and
+// register parameters change: state arrives in EAX and the matrix on the stack); the far normal copied straight from
+// the direction 343 (same); the near normal through vector_products.h's vector3f_negate_ab 174 (same code); both
+// planes through src/unknown_17d9a0.cpp's plane-through-point helper (copied in for the trial) 343; the size clamp as
+// two separate tests 258; the height limit a long (retail's dword slot and cvtsi2ss from it) 250 (aligned 80). The
+// flags load is the ninth scratch temporary: it meets ECX busy with the rotation cursor there and takes EDX, where
+// retail's cursor stood at EAX. Still BLOCKED-BY 0x48e70 for the size reloads and homes. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

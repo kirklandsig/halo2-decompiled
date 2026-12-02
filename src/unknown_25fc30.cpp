@@ -1277,6 +1277,11 @@ void __stdcall function_25eea0(
 // weight in loop condition 325. Leader band width 272, squared query outputs separate from the radii
 // 109, common full weight 245, band-relative coordinates 272. The squared outputs fix the radii reload
 // order at 1306 bytes. The first weight and quotient registers still differ; the two-point gain was held.
+// M3 lane 6 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111): the range weight as `weight * (1.f - ...)` 111 (same code); the weight floor as `if (4.f > weight)` 315
+// (1322 B); the leader distance kept as the unrounded double root for the band test, rounded only in the bonus, 254;
+// the weapon fetched through `unknown618 ? call : NULL` 245 (1322 B); the weight loop's product stored into the factor
+// before the add 246 (1322 B). Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

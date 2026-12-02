@@ -1899,6 +1899,11 @@ PRIVATE inline long score_string_list_1608e0()
 // Translating a copy of the title rectangle 758, translating the rectangle in
 // place 774. With whole-point origin transfer, shared caption edges 784,
 // translated title rectangle 741. The separate origin and panel homes still differ.
+// M3 lane 7 r249 (variant screen with 0x161420 and 0x1600f0; control 679). The scroll clamp reads the volatile height twice
+// through PIN's upper bound (two conversions; retail converts once, after the zero test): an integer limit named in the
+// clamp's arm 740; the clamp as `if (scroll < 0) ... else if (scroll > limit)` through a reference to the scroll cell
+// 708; PIN through a forceinline real helper taking its bounds by value 734. The score width as `0` then set under the
+// score test 679 (same code); both widths that way 680. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

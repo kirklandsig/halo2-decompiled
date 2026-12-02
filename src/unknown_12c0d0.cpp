@@ -1368,6 +1368,25 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // each case with `g_4e647a = true` 208 (631 B); negated shared-return single exit (`if (restricted) priority = 2` +
 // `failed = true` switch) 190 (663 B, al 121; + E1 + `shared` 216); `!loaded` first 198, + `priority`/`failed` 189
 // (664 B, al 127; + E1 + `throttle` 222); E1 + `priority`/`failed` + split `!loaded` 220. Body unchanged.
+// GA46 (58 fast trials across 4 batches with 7/8 peers MATCH unless noted; control 193, 645/658 B): diagnostic
+// direct-return `0x12c960` (`return texture; else return NULL;`) with `if (restricted) priority = 2` and `failed = true`
+// switch hits 85 (656/658 B, +0x38, al 83: snaps `bitmap=EBP`, `result=ESI`, `g_4e6470=ECX`, `g_4e6474=EAX`, `pri=ECX`
+// with `mov ebx, ecx`, retail's late `restricted = false` and exact loop registers, without mixed reads; without inner
+// `else return NULL;` 124; breaks `0x12c960` 30/26, omits retail's `xor edi, edi` getter block, and still lacks `zero=EBX`
+// after `0x12c990`, 2xAND and switch `mov esi, eax`). On clean E1 + priority + `failed = true` switch + `for`-loop calling
+// `0x12c990` (220): `0x12ccf0`-style `if (unscaled) result = NULL; else` / `else result = NULL;` / uninit `result` in both
+// arms 232/231/231 (`pri=ECX`, all peers MATCH; on HEAD+P+S 232/231/231, HEAD 214); nested `long mode = g_4e6474` 225
+// (`g_4e6470=ECX, g_4e6474=EAX, pri=ECX`; + `result = bitmap->texture` early return 225, ternary fallback 226, `!loaded`
+// first 226; non-dup `!restricted` 221, HEAD+P+S 192; `0x12de70` split `restricted`/`wait` 220, + `mode` 221; `restricted =`
+// assign 232 `pri=ECX`); `result = bitmap->texture` early return, loop `result = candidate ? candidate : result`, nested
+// `if (wait)/if (!result)`, 3-bool shifts, nested `if (result) return`, `wait = false` first, `dword`/`short` `i`, `if`-init
+// `candidate`, `default` first, 1-stmt `scale`, `result` first, `waited` early, and `s_physical_object::touch_block`
+// (`local_4` / direct) all 219-221 (ternary fallback 221, `result` late 224 `pri=ECX`, `priority` before `level` 232,
+// `while` post-inc `i++` 216, `unscaled` as `arg_2` 301 breaking `0x12c450` 12); `long *block_indices` in `0x12c990` `else`
+// 208 (658 B, IV `0..0xc`, `0x12c990` MATCH; + `if (unscaled) result = NULL` 211; on HEAD 235, HEAD+P+S 208); `0x12c990`
+// early return 220 (breaks `0x12c990` 16); `0x12c960` guard return 268 (`0x12c960` 32), `else result = NULL` 230
+// (`0x12c960` 30), direct `hardware_common` 220. On HEAD / HEAD+P+S: `while` post-inc 206/193, `dword i` 193, `priority`
+// before `level` 200, `default` first 191, nested `mode` 225. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
