@@ -1605,6 +1605,20 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 // and the call's flag 81 (same code); the condition negated with the arms exchanged 81 (same code); the use-a values
 // assigned first with a single overriding if 96 (277 B); the normal's address taken into a pointer at the top 91
 // (277 B); component_index initialised to NONE 81 (same code). Body unchanged.
+// M3 lane 5 r267 (fast screen with 0x2285d0 MATCH each run; control 81). Why the held reorder works (colouring order
+// read on both forms): the ranking is the same either way (the impact 104 = 22 + 16 + 4 + 72 less 10, each lookup
+// temporary 80), but with the normal as 0x2285d0's third parameter its EAX argument is formed before the impact's
+// last read (unknownd), so EAX is not free for the impact and it takes ECX; with the normal first it is formed last
+// and the impact keeps EAX. No form of this body can move that, so this stays BLOCKED-BY 0x2285d0's declared order.
+// Re-measured on the held reorder: 50 (267 B; only the use-b arm's self-store missing, its load is left dead), the
+// use-b arm's stores swapped 6. New on the held reorder, for the self-store: the second material written back into
+// the material_b parameter with no second local (the use-b arm then copies only the first) 41, the same with an
+// explicit `material_b = material_b;` 41 (same code: load and store both go); the test in a named bool with a
+// ternary for each material and the index 48 (271 B), the same writing material_b in place 48; the callee called in
+// each arm with the materials exchanged 136 (297 B, the two calls are not merged), on this body 146 (305 B).
+// Reading: in the swapped-store lead the kept self-store has the index load scheduled between its load and store;
+// retail keeps it with nothing between, so retail's second material is a separate object that only shares the
+// parameter's cell.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1775,6 +1789,14 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // On this base: a named previous continuous type for its two reads 495 (same code); the location's tag stored ahead
 // of its normal 493 (statement order, two points); the else block's type read at each use 493, with the named previous
 // type 493; the contact time named once for its two tests 513.
+// M3 lane 5 r267 (fast screen with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0 and 0x22a560; control
+// 495). The chain: this function is BLOCKED-BY 0x2284c0, which is BLOCKED-BY 0x2285d0's declared parameter order
+// (held, see its note). For the previous-type local that retail keeps in a stack byte: the local alone 495 (same code,
+// re-measured); with `inline` on the has-sounds helper's definition 495 (the helper's calls are not what ends the
+// cached read), `inline` alone 495; the local read through a `char const &` bound to it 495 (folds back); the
+// earlier lead (the local with the pending ticks cleared through a pointer local) re-measured 68 at 2994 B; on it
+// the stop call's flag named (`bool stop_looping_sounds = !continuing;`) 68 (same code), on this body 495.
+// Diagnostic with the held 0x2285d0 reorder and 0x2284c0's swapped-store lead applied: this body 484, the 68 lead 57.
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,
@@ -2522,6 +2544,19 @@ s_impact_component_iterator g_5021bc;
 // registers masked, all from the rotations). Lead: on that 164 form the component ranked 208 -> 179 alone gives 18,
 // with the bitmap pointer 32 -> 25 as well 9 (two forced decisions); the 9 left are the second component's index in
 // ECX where retail has EDX (a third decision). No source form found for any of the three.
+// M3 lane 5 r267 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162, the count ternary with the impact
+// pointer re-measured 164). Ledger arithmetic on that 164 form: component_b 180 = 216 less 36 for living unread
+// across the data-set and first-find block (nine candidates), the component 210, the second component's index 152
+// against 144 for each of the two material words of that block. One read of component_b in that block (ten
+// candidates) would give component_b 296 over the component's 218 and tie the index with the material words at 160
+// (the later-created words then colour first and the index takes EDX): two of the three decisions from one count;
+// no natural read found. Forms: the data's second index as `component_b ? constraint->component_b : NONE` 181
+// (686 B, an extra test); the matched sibling 0x277b80's spellings on the 164 form: `== NONE ? NULL : lookup` 165,
+// that with the second find compared with NONE 165, that with the distance named and the make-room test nested
+// 165, the nested named-distance form alone 164, with `== impact_index` 165; the reversed lookup with the nested
+// form on this body 163. Diagnostic (four files, restored at once): an unread fourth parameter on 0x1d5460 handed
+// the other component at every call 162, on the 164 form 164 (the same code: the argument is dropped before
+// colouring, and 0x1d5460, 0x226a60, 0x277b80 and 0x2078f0 keep their match).
 // @retail 0x226ce0
 void function_226ce0(void)
 {

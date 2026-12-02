@@ -1177,6 +1177,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // Departure at emission 245, initial coincident prefix length 250, first outside vertex 279.
 // Closure length computed on exit 216, inclusive emitted length 282, extending a seeded open
 // prefix 228. The coincident prefix reaches 0x14 and 784 bytes but changes the matched caller.
+// M3 lane 1 r189 (fast screen with 0x239d50, 0x239b80 and 0x239cb0, all MATCH unless given; control 144). The allocator
+// splits the count: one piece keeps EBX over the pass loop and the rest goes uncoloured, where retail keeps it in a
+// register only through the lowest-point scan. Forms: the lowest-point scan index `long` 645 (1095 B); the candidate
+// scan index `long` 251 (0x239d50 34); both 651 (1095 B); the current point named once for its four uses 144, the
+// candidate point named once for its four uses 144 (same code each). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

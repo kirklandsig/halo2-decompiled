@@ -2552,6 +2552,11 @@ bool function_1900a5(long index);
 // to the record end 660, naming both capacities 640, stopping on the fourth append 659, allocating the
 // property span with a cursor 643, and computing each property ordinal from its address 639.
 // Committing each group's count after the scan and measuring quota from the group's start both score 664.
+// M3 lane 6 r265 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633): the
+// completion loop without the player pointer (the group's player read at each use) 633 and the request loop the same
+// way 633 (same code each); both type compares written variant-first 641; the type-5 identity read into its own key,
+// scanned by that key and then copied 654 (2878 B); the completion loop nested on the two states with the variant test
+// inside it, the player pointer kept, 671 (2894 B). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

@@ -1385,6 +1385,10 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // with number-first or direct-record-first selection 360/362. Embedded mesh
 // addressing with separate calls, for the instance alone or both meshes, 308/308.
 // All six single-call forms gave the 0x44 frame but changed the earlier spills.
+// M3 lane 7 r249 (variant screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670; control 238). The fraction test as
+// `fraction <= distance` 304; `valid` declared after the two indices 238 (same code); the hit copied after the fraction
+// test, beside `valid` 306; the root's entity chosen by `type == 1 ? entity : NULL` and tested once 238 (same code); the
+// material lookup writing straight into the result's field (no material local) 275. Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

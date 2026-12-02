@@ -3086,6 +3086,21 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // query and subtraction filling a displacement scored 653 with either the stack point or
 // the returned pointer. Returning the displacement by value scored 735. A shared squared-
 // distance query in both tracking paths with the direct projection scored 728.
+// M3 lane GA r48 (67 fast trials across 6 batches + plain check across all 30 file functions, 0x110ab0, 0x185be0,
+// 0x1c4590, 0x24cf66; control 429 at 2416/2396 B, +0x51, al 165, mk 135): a 413 lead, not kept, (2404/2396 B, +0x51, al 166,
+// mk 115; all 32 matched peers MATCH) by combining: case 4 existing dot3f(&displacement, &local_2->field_c) dropping the
+// facing copy, case 7/8 ternary `arg_1 == local_0->unknown018 ? local_0->unknown264 : true` (verbatim case 7/8), removing
+// `case 13: return 1;` so local_31 is the sole return, passing local_0->unknown018 in cases 5/9/11 to keep act=ebx,
+// testing `!local_1->unknownac` first in case 20 with `{ local_30 = 1; goto local_31; }` (places `if (local_3) return 1;`
+// at retail's 0x2597ee right after case 0, matching 21 insns across case 7/8/0/return-1 and 36 insns across cases 9/10/12
+// verbatim), and `? 1 : 0` in case 1's tail (verbatim 64-insn tail with `mov eax, 1; xor eax, eax`). Also tried (not kept):
+// with cs_dist_sq_kji + kji case 4 dot 411 (2404 B, al 155, mk 106; inline kji 412); case 2 whole-vector copy 608 (flips act/st);
+// case 4 kji direct/disp alone 613/611 (flips act/st); case 7/8 ternary alone 489 (mk 109); drop case 13 / case 13 break
+// 477; direct returns 483 (mov ax, 1); case 5 if/else 592; case 18 cached refs 583/486; case 20 kji alone 431 (al 149);
+// case 20 early ret alone 498; case 20 both goto 536 / + u18 + c4disp 437; case 20 unknownac first with else-goto 453/455
+// (2396 B, dot3f 472 al 137 mk 96); u18 only in case 5 or 5+9 638/635; GA33 lead combinations 477-638.
+// Review: the 413 needs match-only forms (the goto, `? 1 : 0` on a comparison, the operand swaps, case 20's reorder)
+// and each ordinary part alone scores worse, so the body stays as it was (lead only, kept as a note).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

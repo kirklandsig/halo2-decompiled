@@ -4265,6 +4265,14 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // (479 B); consumed, `size -= consumed`, stride, cursor 162; consumed, `size -= consumed`, cursor, stride 164; that
 // with the cursor from `data + consumed` 162; size, cursor, stride, consumed 141 (478 B, the cursor half folded back
 // into an indexed read, member spilled but the channel still reloaded in the arm).
+// M3 lane 5 r267 (fast screen with 0x564c0, MATCH each run; control 139; body unchanged). The cursor form in retail's
+// setup order (consumed, `size -= consumed`, `packet = data + 2`, the stride) re-measured 164 (478 B), with the
+// stride first 164. Ledger on it: the channel 14 (two reads in each delivery block at four candidates: packet,
+// channel and the two pushed constants; -90 over 19 blocks), the member 20; a fifth candidate read in either
+// delivery block is worth +8 to the channel (and -2 to the member in the relay one), enough to give the channel EBP.
+// Forms for that fifth candidate: the relay payload named once (`byte *payload = packet + 3;` after the members
+// load, or at the arm's top) for the submit and the route's packet 149 (479 B: the pointer takes a frame cell, frame
+// 0x14), on this body 139 (same code); the member clear through word_flags_set 164 (same code).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

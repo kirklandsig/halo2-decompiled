@@ -3271,6 +3271,10 @@ void __stdcall function_22cf0(s_light_sample_source const *source, real *red, re
 // (1596 B); the level clamp compared limit first 356; the cache slot index read once into a named local and written
 // back at the end 427 (1605 B); the stride computed ahead of the coefficient base 403 (1608 B); a short bucket counter
 // 362 (1587 B). Body unchanged; both 0x235a0 copies still expand here.
+// M3 lane 3 r331 (fast; control 354 at 1595 B): the second sample behind `if (available_samples < 2) continue;` in
+// place of its `if` block; the level record read as `layout->levels[level].offset`; each sample's determinant in its
+// own local declared where it is computed; the matrix and rotation workspaces declared once ahead of the bucket loop;
+// the admission exit split into a found exit and a full-table exit: 354 each (same code, both 0x235a0 copies expanded).
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
     s_137801 const *vertices, long count, byte const *indices, long tag)
@@ -3416,7 +3420,7 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // chains one slot earlier among the SSE ones than retail does (first difference +0x527); the helper's spellings and the
 // corner-call orders the earlier rounds measured all give 54 or worse.
 // MiniMax S (11-20): no new form, no lower score (54): the two corner blocks still differ in the x87 and SSE order, ours storing the x87 coordinate before the subtract where retail subtracts first, and the four scale products land in other XMM registers.
-// score 54 (was 54): r139 unchanged; r200 unchanged; earlier 54, 94. Both trig pairs through the float library cosf/sinf (was (real)cos/(real)sin) 54 (94
+// score 54 (was 54): r139 unchanged; r200 unchanged; r331 unchanged; earlier 54, 94. Both trig pairs through the float library cosf/sinf (was (real)cos/(real)sin) 54 (94
 // before; frame, bounds block, both trig sequences and every home retail's). Left: inside both corner sets
 // the scheduler places the x87 coordinate chains one slot earlier among the SSE ones than retail does
 // (first difference +0x527). Round 176 (m3 lane 5, fast = plain): the hand-written slot-12 shader call
@@ -3735,6 +3739,9 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // corner helper taking the angle and computing its own cosf/sinf 270 (2054 B); the four bounds after both corner sets
 // 253; both coordinate buffers as one two-row array 54 (same code); the second set's calls in reverse order 166 (the
 // first set's schedule moves with it, so the two sets share one scheduling region). Body unchanged.
+// M3 lane 3 r331 (fast): the first trig pair computed ahead of the half extents and bounds 180 (1999 B); both zero-scale
+// fixes moved up to right after the normalisation 155 (2033 B); the first pair through (real)cos/(real)sin with the
+// second on cosf/sinf 84, the reverse 84; each coordinate array declared just ahead of its own set 54 (same code).
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
