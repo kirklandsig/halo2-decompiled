@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-02: 11076 functions match
+
+```
+matched 11076 of 11326 game functions (2383665 of 2786206 bytes, 85.55%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1699: `0x1caa0` match.
+
+## 2026-12-02: 11075 functions match
+
+```
+matched 11075 of 11326 game functions (2383545 of 2786206 bytes, 85.55%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1696: `0x154df0` match.
+
 ## 2026-12-02: 11074 functions match
 
 ```

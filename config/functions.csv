@@ -122,7 +122,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0001c810,137,game,unknown,a16,,,0013d170,src/unknown_01cf50.cpp,matched
 0001c8a0,30,game,speed,a16 pad,,,0001cf50 003fafa0,src/unknown_01cf50.cpp,matched
 0001c8c0,476,game,speed,a16 pad,,,0001c620 0001c710,src/unknown_01cf50.cpp,matched
-0001caa0,120,game,speed,a16 pad,,,0001c590 0001c8c0 0001cb20 0001cb70,src/unknown_01cf50.cpp,todo
+0001caa0,120,game,speed,a16 pad,,,0001c590 0001c8c0 0001cb20 0001cb70,src/unknown_01cf50.cpp,matched
 0001cb20,80,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 0001cb70,59,game,unknown,a16,,,,src/unknown_01cf50.cpp,matched
 0001cbb0,43,game,speed,a16 pad,,,0001c590 0001cb20 0001cb70,src/unknown_01cf50.cpp,matched
@@ -4750,7 +4750,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001544e0,522,game,speed,a16 pad,,,,src/unknown_153950.cpp,matched
 001546f0,1659,game,speed,a16 pad,,,00141ce0 00142a60 001544e0 0017c900 0017ca10,src/unknown_153950.cpp,matched
 00154d70,125,game,speed,a16 pad,,,,src/unknown_153950.cpp,matched
-00154df0,1102,game,speed,a16 pad,,,00030bf0 00322bd8,src/unknown_153950.cpp,near
+00154df0,1102,game,speed,a16 pad,,,00030bf0 00322bd8,src/unknown_153950.cpp,matched
 00155240,154,game,speed,a16 pad,,,,src/unknown_153950.cpp,matched
 001552e0,124,game,speed,a16 pad,,,00163ba0,src/unknown_1552e0.cpp,matched
 00155360,23,game,speed,a16 pad,,,00155380 00155a30,src/unknown_03d380.cpp,matched
