@@ -1989,6 +1989,13 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // result held in a `long` 716; the obstacle distance as magnitude2d of vector2d_from_points2d(centre, pivot) 574. Retail
 // loads the radius from its argument cell inside each pivot arm (XMM1 in the first, a memory operand in the second);
 // ours loads it into XMM5 ahead of the prologue's pushes. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 11 r198 (H2M_FAST with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569, 172 rows
+// differing with registers and stack offsets masked): the sweep angle's side flip written `local_28 = -local_28` 570
+// (3332 B); the sweep angle formed first and negated under the `field_4 < 0` test 811 (3318 B); the obstacle bound's terms
+// written radius first 569 (same code); the stored angle as if/else arms 569 (same code); the three rotation outputs
+// declared inside the sweep loop 569 (same code). Reading: retail lays the NONE exit's `return true` epilogue out last
+// (`je` to it from the sector test) where ours falls into it in place; retail and ours both re-read nothing XMM across a
+// call inside one block, so the radius held over the 0x2108a0 / 0x210770 calls is still the open point. Body unchanged.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

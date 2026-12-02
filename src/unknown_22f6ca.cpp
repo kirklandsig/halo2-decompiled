@@ -488,6 +488,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // text loop's animation start removed 63 (395 B); neither moves the text reset to `and` or the model reset to `mov`. The
 // allocator's cost pass gives the text and model preheaders the same code (the offset assigned the function-wide zero),
 // so the swap is made after colouring. Body unchanged.
+// A before-first ordinal advanced at the live count test scored 23 for models, texts, both,
+// grid children, grids with children, or both grouped lists. Bitmaps alone or every list
+// scored 66: model animation pushes from ESI, but the preceding lists share EBX for zero.
+// Using the appended model for animation and its ordinal scored 42, for animation alone 83,
+// using the appended bitmap and model for both 192. Before-first final lists with the
+// appended model for animation scored 83. The appended-child lookup adds a sibling walk.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

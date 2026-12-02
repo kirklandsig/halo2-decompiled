@@ -2044,6 +2044,16 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // constant first 871 (same code); re-measured the summary read ahead of the lookup 858 (2796 B; 0x73530 -> 8). The top
 // lookup sits after the accessor's join at the lowest site frequency, so its expansion is the link's calibration. Body
 // unchanged.
+// M3 lane GA r57 (13 untried fast trials + 1 re-measure with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0,
+// 0x193250, 0x631f0 and 0x91e30 all MATCH, 0x91f00 34 throughout; control 871 at 2780/2828 B, fr 0xd0, al 1211, mk 508;
+// body unchanged): 2+3 early-return split 871, with `result = false; return result;` 871, 1+1+3 early-return split 871,
+// nested positive 2+3 split 871 (all same code: unlike GA r46's 2-term result-flag split, early-return splits keep
+// 0x193300 a call and 0x73530 MATCH); `add_mask` minimum via 2-case switch (`case 4`/`case 5`/`default: 1`) 873 (2784 B)
+// and via if/else-if/else 871; extrema stores in struct order 871; two-use `dst_id` pointer in player loop 896 (2768 B);
+// swapped min/max ternaries 871; group inner `continue` 871; `rated_count <= 0` 871; cached party min/max in eligible
+// scan 927 (2732 B, fr 0xd4, al 1029, mk 470); re-measured cached `allowed` imbalance 975 (2648 B, fr 0xd4); combo 2+3
+// split + 2-case switch min + `memcmp == 0` 873 (2784 B). Still BLOCKED on the link-wide inlining split (`0x192e60` vs
+// `0x193300`/`0x631f0`).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
