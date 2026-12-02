@@ -7315,6 +7315,18 @@ void __stdcall function_b8600(long object_index, long unknown);
 // typed position 625, selected timer result 619, timer subtraction 625. NOT kept: signed timer
 // field 615, including with all old expressions. Plain 608 with the signed update: the SETLE,
 // LEA and byte add match locally, but the isolated gain comes from the field type.
+// M3 lane GB r45 (fast control 625, plain 618; 23 fast trials across batches 1-2; plain confirmed with all 28 peers,
+// all 26 matched peers MATCH, 0xe0c70=63, 0x1e55d0=348): HELD, not kept: 618 -> 545 plain (2214/2190 B, +0x5e; fast 551) with
+// computing `grabbing` right after `current` (keeping arg_159e6d in ESI and definition in EDI across the crouch/settle/
+// velocity blocks instead of hoisting flags_134 into ESI; alone 560 fast) + existing `word_flags_set` for flags_348 bits
+// 13/14/11/1 (un-merging `or 0x20`/`or 0x40` and matching 1-insn `or byte [ebp+0x349], 8`) + existing `vector3f_add_scaled`
+// for position integration (loading g_510c54->rate once into xmm0). Also tried (fast): `(char)unknown3aa <= 0` 625,
+// crouch `||` 595 (with grabbing-first 577, with current->flags_134 573), `current->flags_134` writes 583 / read 562,
+// grabbing-first + locals inside crouch `if` 564, flipped crouch ternary 583 / bool toggle 585, `flags_348 |=` 562,
+// lean `else if` repeating both guards / signed-byte bit 7 653/653, `animation_id` init after store 632, `requested` in if
+// 625, `switch (physics_mode)` 4/5 625. Still left: tag/state/animation homes, early `still` byte, inlined 0x1c4a80 (0xb7430).
+// Review (machine 3): the `grabbing` move is statement order (match-only), and the two existing helpers alone give 622
+// fast (control 625), under the 8-point bar, so the body stays as it was.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
