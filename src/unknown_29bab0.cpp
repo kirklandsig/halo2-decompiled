@@ -1197,6 +1197,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // existing vector3f_assign(&local_6, 1.0f, 0.0f, k): k as a conditional expression 664 (3499 B, first +0x60), with
 // `MIN(1.0f, ratio)` 664; k in a local started at zero and scaled by an `if` 684 (3468 B), with both clamps as
 // `MIN(1.0f, ratio)` 683; k set by an if/else 676 (3476 B), with both clamps 675. Body unchanged.
+// M3 lane 4 r294 (reduced-image screen with GB15's companion list; control 462, register-masked aligned 66 of 844).
+// Forms: the mode-2 clamp as `MIN(1.0f, ratio)` 462 (same code); both clamps 461 (masked 62); the mode-2 i and j set
+// ahead of the `field_1c` test 676 (3475 B, masked 53: the whole mode-2 block and its `xorps` zero are then retail's,
+// and the body is five instructions short: the flip's `setne`, the side row computed in each arm, the turn weight's
+// squares and the `field_50` read are what is left); that with both clamps 675 (masked 48); with the side point
+// through point2f_set as well 675 (masked 51). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

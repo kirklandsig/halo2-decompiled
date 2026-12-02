@@ -388,6 +388,20 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // for heading alone 544. With distances at use, endpoint correction and full-span gain scored
 // 541/562 for the products and 551/552 for heading and products. The product-only gain loaded 1/32768 and -1.
 // Sharing those fractions with the headings restored both retail entry constants but added a 32768 load.
+// Lower signed boundary before or after selection scored 557/561. Positive and negative supporting edges,
+// signed edge division, negative edge distances or signed component carried to division scored 604/593/621/680.
+// Float or double power inverses scored 683/683, integer powers on float or double 619/692,
+// with the branch choosing the power or with snap distances evaluated at use 619/619.
+// Calibrated full travel in the gain, saturation and output scored 25/25/25. At-use distances with
+// the calibrated gain or saturation scored 2/2. Lower or signed supporting edges with at-use distances scored 556/592.
+// Scalar SSE boundary division, device multiplication, both, shared operands, or a scalar maximum scored 569/593/600/598/558.
+// SSE division or shared operands with at-use distances scored 571/599.
+// Degree-derived windows with a divisor or a rounded reciprocal scored 25/25. Table-based sector bounds alone,
+// with that divisor, or with at-use distances scored 25/25/2. Wide degree gates using absolute error,
+// signed error, or signed error and degree sectors scored 349/346/359.
+// Full angular span for gate and response, response only, signed gate, or gate only scored 340/344/547/344.
+// Signed error divided by the common window, or division with at-use distances, scored 481/2.
+// The 2-point forms still load unity before the device step. NOT kept: repeated angular-distance calculation.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
