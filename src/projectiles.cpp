@@ -1381,6 +1381,14 @@ extern vector3f *g_4687ac;
 // the first query vector and the side's delta through the existing vector3d_from_points3d in place of two hand-written
 // copies of its body. Same code as well: the side through the existing cross3f(up, &delta, &side) 163 (left out: this
 // file does not expand that helper yet), with both differences 163; the first query's result named 163.
+// M3 lane 6 r274 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0 and 0x1697c0; control 163 at 757 B, aligned rows 150).
+// Retail reads the radius field twice (the 0.0001 test against [definition + 0xc8] with the definition in EBP, then
+// once after the side's normalise) and lays the first query's return-true block right after its call. Forms: the
+// first offset vector computed ahead of the opposite pair 184 (740 B, aligned 120); `end` in a block of its own around
+// the first offset query 182 (741 B); `origin` as a pointer to const 163 (same code); the radius field read at each
+// use with no local 188 (737 B); the first query negated with the radius block inside it and `return true` last 164
+// (757 B, aligned 119; the return-true block still goes last). BLOCKED-BY 0x16a040 (retail expands it here; its
+// noinline declaration stays for 0x1c8df0's calls at this link's inline threshold).
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2297,6 +2305,16 @@ real function_17c900(short function_type, real input);
 // copy written component by component 387 (1492 B); the lead update as `lead * target_velocity.i` 348 (same code). Retail
 // reads the index again from its stack home for the wander arm's salt (`mov eax, [esp + 0x40]; sar eax, 0x10`). Body
 // unchanged.
+// M3 lane 6 r274 (fast screen with 0xf8eb0 1013, 0xfaa60 1146, 0xfa580, 0xfbd40, 0xf86f0 and 0xf8db0 MATCH; control
+// 348 at 1467 B, aligned rows 209). Combinations of the forms kept without a match (main's entry salt): the header's
+// normalize3d in place of the file's normaliser 344 (1454 B, -4); with the output written in each arm (point setters
+// on aim_point, the copy in a final else) 358 (1464 B, aligned 196); with the lead field read at each use 357; all
+// three 344 at retail's 1463 B (aligned 198, the index still in EAX and the salt in ESI from the entry); the arms'
+// output and the lead field without normalize3d 387; normalize3d, the arms' output and vector3d_from_points3d for the
+// target vector 374. On the match-only salt placement (named just ahead of the wander clock) with normalize3d and the
+// arms' output 345 (the index then goes to EBX through a copy and the output to EBP: retail's convention needs the
+// salt as the wander arm's first statement, r165's 332 lead), with the lead field as well 367. 0xf8eb0 1013 in every
+// form. Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3081,6 +3099,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // point); `collision_count` as `long` 1004, not kept: retail compares it as a word (`cmp word ptr [esp + 0x44], 0xa` and
 // `, 0`) and widens it only for 0xfaa60's push (`inc eax; movsx edx, ax`), so the local is retail's `short`; the arming
 // test as `!(... < 1.0f)` 1029 (4695 B). Body unchanged.
+// M3 lane 6 r274 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xfaa60; control
+// 1013 at 4682 B, aligned rows 667): the closing velocity test through the existing length_sq3f 1013 (same code); the
+// local-player loop index as `short` 1055 (4714 B); the step counter as a pre-increment 1013 (same code); the unarmed
+// case-1 exit as `break` (single exit) 1013 (same code); both turns' incoming components as one aggregate copy
+// (`vector3f incoming = velocity;` / `= up;`) 1136 (4829 B). Body unchanged; BLOCKED-BY 0xfaa30 (contributor code:
+// retail expands it at two of its five sites here).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
