@@ -1468,6 +1468,12 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // on offset lead) but flips `0x1733e0`'s `lea ecx`/`push eax` (`2`/`16`); the other three (`cam,rect,res,id`,
 // `cam,res,rect,id`, `res,cam,rect,id`) tie 105/11 and also lose 0x1733e0 (`m=2..3/4`), confirming `(camera, rectangle,
 // identifier, result)` is retail's order. Body unchanged.
+// M3 lane 11 r193 (fast screens with 0x1730a0 and 0x163db0, both MATCH each run; control 105): a rectangle pointer local
+// at the admitted block's top with the one-use camera offset 11 (folds to the offset lead); the camera argument as an
+// element of a view of the table as 0x1bc-byte rows 105 (same code); the camera pointer local assigned through a
+// non-const reference to it 22; the rectangle through a non-const reference with the camera offset local 84, with the
+// camera pointer local 83 (re-measured), both through references 83. A forced-ranking search on the 83 form (30 builds):
+// best 31, by the collection's last-use reload, with the collection then in EDX from the top. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
