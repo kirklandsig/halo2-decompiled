@@ -693,6 +693,11 @@ long g_55e6c0;
 // Walking the surface range 160, counting installed levels as they are attached 156, range with the
 // data/lock copy 202. Clamping the end of the surface range and publishing its count before or after
 // the walk 221/206; sibling pitch packing with those ranges 220/206. The 40 still swaps height/count.
+// Mip bytes from the previous length with original/sibling packing 167/152. Current child dimensions
+// with those packings 180/196. Shrink the input dimensions after registration 117. Surface address
+// from the preceding extent with original/sibling packing 180/182. Separate surface address or format pass 139/169.
+// Publish the complete parent before or after registration 177/144, the latter with sibling packing 143.
+// Registering the local parent preserves length but needs a 0x18 frame. The count and height still exchange registers.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

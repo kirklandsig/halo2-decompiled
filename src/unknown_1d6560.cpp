@@ -852,6 +852,18 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // header array or its declared object flag 176/176, shared primary default 136, shared handle 175. All lose the caller
 // (213). With a separate absolute index and the object flag view, early non-primary rejection gives 102 at 260 bytes
 // and preserves the caller, while primary first and the joined return still give 176 and lose it.
+// M3 lane 2 r172 (reduced-image screens, caller 0x1d5bf0 in brackets, 0 = still matched; control 96 [0]; body
+// unchanged). The one-read lead (object index, absolute index, rigid body, header array, byte type; case 0 through
+// havok_object_get(component->object_index) and the word-bit view) rebuilt 28 at 256 B [0], with a long type 89 [0].
+// Ledger of the lead's entry block (eleven values): the rigid body's three address steps (the times-nine `lea`, the
+// shift and the base add) are all written to the rigid body itself, cost 8, against 4 for the object index and 4 for
+// the header array, so it is placed second and keeps the incoming ECX. Retail's rigid body sits behind both (it
+// takes ESI, the third free register, after a `mov esi, ecx` copy), which is what one definition from a finished
+// address gives (cost 2 to 4). Forms with a long type: the rigid body from a named byte offset (`index *
+// sizeof`) added to the array 93 [0] (the offset then scales in ECX and the body takes EDX); from a named array
+// base, `rigid_bodies + index`, 95 [0]; the header array declared first with no absolute-index local 93 [13]; the
+// type through a plain (not inline) file function of the object index, which the link expands, with case 0 through
+// havok_object_get(object_index) 136 at 216 B [213] (the masked index is then shared, as in the listed shared forms).
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
