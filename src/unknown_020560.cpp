@@ -1684,6 +1684,15 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // source->entries, first ahead, plain delta; 554): scan 2 skipping the nearest by a pointer compare 593 (2066 B);
 // nearest declared at the top of the function 554; scan 1's update written index first 554; both scans' updates index
 // first 554. On main: both updates index first 428; scan 1's alone 428.
+// M3 lane GB r54 (13 fast trials with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x3ea30, all MATCH each run; control 418
+// at 2094/2122 B, fr=0x1c, al=256, mk=255; body unchanged): cross-TU existing `subtract_points3f` on `samples` for delta
+// 418, offset 418, both 418, chained into `dot3f` 418 (all same code as `vector3d_from_points3d`); with `first` ahead
+// and nested `if (opposite != NONE)` 440 (2088 B, mk=253); on `source->entries` + `first` ahead for delta 554, both 554,
+// chained into `dot3f` 554, with nested `second` 554 (all 2112 B, fr=0x20, mk=115), with `length_sq3f(&offset)` 635
+// (2051 B, mk=97); on `vector3f_add_scaled(-1.0f)` delta lead with `subtract_points3f` offset + nested `second` 401
+// (2124 B, fr=0x2c, mk=75); direction lerp through `vector3d_from_points3d` + `vector3f_add_scaled` 418 (al=274);
+// direction lerp through `scaled_difference3f` + `vector3f_add` 407 (2106 B, NOT kept: adds 3 loop insns that worsen
+// aligned/masked distance 256->277 / 255->270).
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

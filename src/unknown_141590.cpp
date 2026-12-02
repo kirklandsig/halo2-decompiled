@@ -1498,6 +1498,19 @@ void function_143250(
 // (10768 B), roots as before 1028 (10736 B). Diagnostic (reverted): 1-32 unused initialised locals at the function's top
 // on the 442 form 1028/1028/675/1018/1018/1323, 1018 for 7-18, 1360/1315/1018/1031/1023, 1018 for 24-31, 442 at 32 (675
 // is 10773 B with the same first difference): the 442 form already sits at its best symbol phase. Body unchanged.
+// M3 lane GB r54 (fast screen with 0x143250 and 0x23690 MATCH and 0x22850 195 each run; control 939 at 10777 B, fr=0x2fc;
+// lane 4 r279's held 442 form rebuilt 442 at 10773 B, 1769/1768 insns, fr=0x300, +0x117, al=321, mk=132, 34 multiset diffs).
+// Remaining expression-tree groupings and out-of-order stores on main: band-two entry 14 `r2 * r2 * s5_s15` 1053 (10773 B),
+// band-three entry 28 first paren / second paren / both 940/939/940, entries 29+43 `(r3_r1_r7 + r4_r1_r6)` 1216, entry 34
+// factored sum 939 (same code), all combined 1248; band-two entry 17 before 16 1002; band-three entry 36 before 35 1033;
+// bands two and three extracted as forceinline helpers 1226 (10744 B). On the 442 form (none kept): band-two entry 14 806;
+// entry 28 first paren (either sum order) 451 at 1768/1768 insns (10776 B; 456 without helper param order; puts entry 28's
+// accumulator in XMM5, evicting 0.021428572f from XMM5), second paren alone 442 (same code), both 451; entries 29+43 1092;
+// entry 34 442 (same code); all combined 1069; entry 17 before 16 529; entry 36 before 35 599; preamble `r6_r4` ahead of
+// `r6_r5` 1464, `r8_r7` ahead of `s21_r5_r6_r6` / `s21_r5` 1315/1317 (mk 131, repacks frame); on 442 + entry 28 first paren:
+// entry 25 pair/middle groupings 1024/1118, term swaps 451/451, running accumulator 686 (al=311), entry 23 pairs 1063,
+// band-two entries 10+11 factor order 451; `matrix3x3 const *` cast 1028; forceinline band helpers 1018 (10736 B). Body
+// unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

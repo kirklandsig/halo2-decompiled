@@ -1172,6 +1172,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // update flag as a `long` 404 (same code: it still takes EBX), both flags as `long` 425 (1628 B); the motion and context
 // records declared at function scope 404, with the case-2 position there too 404, at the top of the loop body 404 (same
 // code each). Body unchanged.
+// M3 lane 1 r196 (H2M_FAST with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, MATCH;
+// control 404, aligned 317, masked 251). Allocator reading: the update flag takes EBX in the loop at priority 30 before
+// any piece of the actor index (split in five) is coloured. Lead (case order from retail's block layout, match-only):
+// the cases in retail's order 0/4/2/1/3 with the release pair closing case 3, 412 (1628 B) but aligned 214, masked 125;
+// with a `short` prior state 416, with the flags declared separately 414. Forms: the two per-pass flags declared
+// separately, update first, 402 (1620 B); the release pair at the end of case 3 in main's case order 404 (same code).
+// Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

@@ -1198,6 +1198,14 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // random fraction helper plain `inline` 832 (same code: its fifteen sites spend no inline budget); 0x38390's definition
 // placed below this function 832 (same code); the exclusion distance through the existing vector3d_from_points3d and
 // length_sq3f 833. The 0x38390 call still expands in every form. Body unchanged.
+// M3 lane 7 r259 (fast screen with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, aligned 745). Ranking:
+// the hoisted seed pointer 1272, the particle 682, the vertex 492, the state 185 (EBP, so it stays on the stack); the
+// zero constant (12) loses XMM2 to the duration (16) because retail loads the definition pointer in the entry block.
+// Forms: the volume test as `z*z + y*y + x*x < combined * combined` 853 (aligned 686: the volume block then loads and
+// orders as retail's); the scan as an inline search helper returning true on a hit 846 (3483 B); the exclusion test
+// and the scan in one inline helper with early returns 1186 (the helper stays out of line); `!inside` in the scan's
+// loop condition with no outer test 839; the duration read ahead of the remaining test 832 (same code). The 0x38390
+// call still expands in every form. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

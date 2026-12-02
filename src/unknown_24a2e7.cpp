@@ -671,6 +671,14 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // append test for the test and the conversion 90 (184 B); the append test held in a named bool 84 (same code); the
 // search loop alone, then `if (i >= count) return result;` and the found block after it 81 (198 B: the exhaustion
 // test is threaded for the loop's own exit only, the break path still compares again). Body unchanged.
+// M3 lane GA r58 (12 untried fast trials + 1 pragma diag with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b all MATCH;
+// control 67; body unchanged): on plain locals, `long found = NONE` after loop 72 (206 B), non-static inline entry
+// getter mixed with direct terminator 84 (197 B), `wchar_t suffix[16] = L""` 84, inline wcsncat wrapper 84, inline
+// terminator wrapper 84, direct returns with no result local 83 (193 B), all-indexed copy/wcsncat without buffer local
+// 84 (197 B); on the r274 37 lead (fr=0x28), non-static inline getter at arm or terminator 37/37 (still imuls=2),
+// `bool built` moving terminator after loop 48 (201 B, imuls=2), duplicated plain else under nested `if (append)` 78
+// (201 B, imuls=1, hoisted above append test), `found = NONE` after loop 76 (215 B, imuls=2). Diag `#pragma optimize
+// ("g", off)` gives 220 (332 B, fr=0x38, imuls=7), confirming `/Og` is active in retail.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

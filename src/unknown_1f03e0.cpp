@@ -1911,6 +1911,13 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // form's 37). Diagnostic (reverted): 1-32 unused initialised locals at the function's top on the 52 form 339/331/375/
 // 390/553/472/379/550/550/548/375/394/553/507/379/550, then from 17 on repeating every eight 56/255/269/255/476/501/245/52:
 // none below 52, so the 52 form already sits at its best symbol phase. Body unchanged.
+// M3 lane 7 r259 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198, aligned 153;
+// the held 52 form rebuilt 52 at 3048 B, aligned 37: both speed bands' products take the second-written factor as the
+// destination where retail takes the first, and the d2 dot's operand sides differ). On main: the damping rows through
+// the existing planar_scale on the planar part of `limited` 547 (the header include alone 198); the low-normal arm
+// reading state->normal with no `normal` pointer 549; the history copy from `state->input` 198 (same code); the general
+// arm's step declared ahead of the `limited` copy 208; the low-normal arm's first cross from the `forward` copy 379
+// (3053 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

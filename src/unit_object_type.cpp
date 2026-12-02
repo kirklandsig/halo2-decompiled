@@ -7798,6 +7798,15 @@ public:
 // extra rows and the slot loop's 15 come from 0x106030's expansion at the slot loop (its `state == 2` read hoisted into a
 // frame cell, an extra guard and spills), where retail calls it out of line as its four callers in src/weapons.cpp do:
 // BLOCKED-BY 0x106030 (that file was another lane's this round). Body unchanged.
+// M3 lane 12 r219 (fast with 0xa3420, 0xcd0c0, 0xe5470, 0xe9000, 0x106030, 0x1008f0 and 0x100b40; control 508, aligned
+// 331): the slot loop's per-magazine body is matched 0x1008f0 with its own-weapon flag set (retail looks the weapon up
+// before the 0x106030 call and steps both magazine strides as 0x1008f0 does); written as that call 532 (1815 B, aligned
+// 321): the call is expanded and its 0x106030 is then expanded inside it, so the slot loop is no closer; the held-hand
+// loop through it as well 589, that loop alone 588 (both 1870 B, and 0x1008f0 itself goes 0 -> 26). A guard on the
+// magazine count around the slot loop's magazine loop (diagnostic) 526 (1815 B; 0x106030 stays expanded). The unit
+// lookup's index read into a named absolute index first, or both lookups through one header-array local, 508 each
+// (same code: the pool data temporary still ranks under both index temporaries, where retail's unit lookup is
+// data-first). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
