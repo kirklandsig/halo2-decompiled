@@ -10031,6 +10031,21 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // (all up-first, all across-first, i across-first, j and k across-first): nothing below the body (127 / 40; j and k
 // across-first is the same code); i or all across-first 132 / 47; named halves 511 / 71 to 86; `*=` with named halves
 // 509 / 76; `*=` reading the field 636 / 118 (2331 B); the written-out cross 527 to 629 / 194 to 256.
+// M3 lane 2 r174 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Forms: the
+// damage direction assigned ahead of the origin and position copies 123 (aligned 36: retail's tail store order
+// exactly; statement order, under the bar); `normal` declared after the NONE locals 127 (36: retail's placement of the
+// normal's last two stores), between hit_seat and self_damage_index 127 (40), point and normal both after the NONE
+// locals 127 (36); the nested block for center, across and up re-measured 127 (34); that block + the direction first
+// + normal after the NONE locals 123 (26: what is left is the entry, the two loop pads, the i row's sum order and the
+// three third products); the direction first + normal after the NONE locals 123 (32); an aim pointer formed ahead of
+// 0x11d000 and used by 0x11d000, cross3f and all three rows 517, used by the two calls only 127 (same code); both on
+// the 123/26 combination 514/123; the weapon through unit_get_current_weapon on that combination 528 (2235 B).
+// Diagnostics (restored): with one entry lookup (390, 2217 B) the pool's data pointer stays in ECX up to the weapon
+// lookup even when the point's, the normal's or the material's address is stored through a heap pointer at the end
+// (396/396/383) or into a global ahead of their initialising stores (522; the point only 405), so stores to those
+// locals never end that read in this build; an opaque call after the material store gives retail's slot read through
+// the unit (EBX) but reloads the pool global as well (551, 2257 B). A forced-ranking search over 12 decisions on the
+// one-lookup form found nothing lower.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

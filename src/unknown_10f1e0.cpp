@@ -2459,6 +2459,12 @@ bool __stdcall function_110ab0(long unit_index)
 // 503 / 257 (1765 B, 0x10ff40 217); the reused flag with a bool depleted 475 / 390 (1777 B). BLOCKED-BY 0xcbd50: our
 // build merges the second query's pool read with the entry's, retail's is a separate read through the kept pool
 // pointer, and that is what leaves `requested` in memory and the result in DL.
+// M3 lane 2 r174 (fast screens with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445, aligned
+// 337). Forms: both slot reads through the entry's unit pointer 445 (same code); `interruptible` set by retail's
+// `if (... & 0x10) interruptible = true;` at the top of the controlling block 453 (aligned 340); `bool result = true;`
+// at the declaration with the default arm kept 445 (same code); the slot reads through the unit pointer with that
+// interruptible form 453; that interruptible form with `result = true` 453. Still BLOCKED-BY 0xcbd50 (the two queries'
+// lookups merge with the entry's).
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
