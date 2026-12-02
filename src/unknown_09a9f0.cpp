@@ -1322,6 +1322,11 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // created handle and discarding it on rejection scored 70/74, or 64/69 when publishing the filtered
 // handle once. Guarding the optional update with the pool or array scored 37/71, returning on a missing
 // pool 66. The pool form reloads its data but keeps the scaled index and tests the pool for NULL.
+// M3 lane 5 r276 (fast screens with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, re-measured 77 at 160 B). On R: `do {} while (false);` at the top of the unflagged arm 77,
+// ahead of the header test 77 (an empty block ends no reach); the deleted test bound to `bool const &` 64 (176 B: the
+// flag is built with shr/and and stored to the stack, f in EBP); the table's data field bound as `void *const &` for
+// both lookups 78 (160 B); the masked index bound as `long const &` for both lookups 77 (160 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

@@ -4402,9 +4402,8 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 	vector3f cross;
 
 	cross3f(axis, v, &cross);
-	v->i = v->i * cosine + cross.i * sine;
-	v->j = v->j * cosine + cross.j * sine;
-	v->k = v->k * cosine + cross.k * sine;
+	vector3f_scale(&cross, sine, &cross);
+	vector3f_add_scaled(&cross, v, cosine, v);
 }
 
 /* turns the biped toward its desired facing: flying ones by their flight
@@ -4414,7 +4413,7 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // MiniMax I (11-19): no new form, no lower score (537): the frame is still 0x7c against retail's 0x78 - the definition's row pointer is taken into ebx where retail takes it into ebp - so the changed flag byte sits at [esp+0x12] against retail's [esp+0x11] and the flight threshold's home at +0x14 against +0x18.
 // MiniMax E (11-20): no new form, no lower score (537): the frame is 0x7c against retail's 0x78 - this build keeps the definition's row pointer in ebx and homes the index offset at [esp+0x1c] where retail keeps it in ebp; a single index local used at all three lookups measures 644 and both weapon reads taken from the biped local 670, so the body stands.
 // MiniMax G (11-20): no new form, no lower score (598): the changed byte is still at +0x12 where retail keeps it at +0x11, this build's frame is still 0x7c against retail's 0x78 because retail keeps the definition pointer in ecx with a home at +0x18 where this build keeps it in ebp with a home at +0x1c, and the flight call's arguments are still one register out; the listed three-part combination gives 590 in the full image, so the body stands.
-// score 422 (was 569): Full frame 0x78 and 650/650 rows agree (2722 B, retail 2712). Changed byte (+0x12 vs +0x11), special long (+0x14 vs byte +0x12), wall cross/overshoot schedules, node count test, biped_rotate and pitch j row still differ.
+// score 408 (was 422): Full frame 0x78 and 650/650 rows agree (2722 B, retail 2712). biped_rotate now uses existing vector3f_scale + vector3f_add_scaled (fixing its cross registers, addss operand order, and v.j/v.i/v.k store order). Changed byte (+0x12 vs +0x11), special long (+0x14 vs byte +0x12), wall cross/overshoot schedules, node count test, and pitch j row still differ.
 // Earlier detail: The 0x78 frame agrees. The changed byte is at +0x12 versus +0x11, then the flight
 // threshold uses +0x14 versus +0x18 and the vector schedules differ.
 // MiniMax E (11-17): no new form, no lower score (548): the frame is still 0x7c against retail's 0x78, and the definition's row pointer is still taken into ebx where retail takes it into ebp and pushes ebp as well, so the definition, biped and state homes sit four bytes apart and the flight call's arguments stay one register out.
@@ -4977,6 +4976,19 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // pointers ahead of its test 560 (2697 B); the planar cosine through dot_product2d 575 (2721 B). Reading: retail's
 // stationary limit is a 0.99 default and an override (`movss xmm1, 0.99; jne; movss; addss`) where ours is a two-arm
 // ternary with a `jmp`; retail keeps the turn-sine negation's zero live in xmm5 (`movaps xmm1, xmm5`). Body unchanged.
+// M3 lane GB r53 (26 fast trials across 2 batches + plain check of all 65 bipeds.cpp functions, callees and layout
+// flippers 0x185be0/0x1c4590/0x24cf66/0xc2d00, all matched peers MATCH and unmatched peers unchanged): KEPT 422 -> 408
+// (2722/2712 B, 650/650 rows, fr 0x78, al 439 -> 425, mk 149 -> 146): biped_rotate via existing vector3f_scale(&cross,
+// sine, &cross) + vector3f_add_scaled(&cross, v, cosine, v) (matches cross xmm2/3, all three v*cos+cross*sin adds, and
+// v.j/v.i/v.k store order). Also tried on 422: switch(physics_mode) 528 (2748 B); dual switch 532 (2752 B); single-exit
+// changed = true + nested bool special 413 (2726 B, +0x52, changed +0x11 / special +0x12, NOT kept: flag-in-test/+4 B);
+// biped_rotate taking angle 519 (+ add_scaled 521); mode-6 top heading pointer 581 (fr 0x84); vec2 + clamp cross3f +
+// node count 583 (+ turned_j 597, + anim switch/limit-if 595, + flight-if/rot 626, + all 4 cross3f 521); diagnostic
+// rotate2d helper 530 / 620. On kept 408: cross3f_staged 408 (same code); scale v + add_scaled cross 545 (fr 0x7c);
+// single-exit changed = true alone 408 (same code); + nested bool special or anim switch 399 (2726 B, +0x52, al 414,
+// mk 139, NOT kept: flag-in-test/+4 B); pitch via vector3f_scale + vector3f_add_scaled 652 (fr 0x84); node_count
+// division 566 (2712 B, mk 123); vec2 products 569 (2716 B); clamp cross3f 576 (2704 B); cross*=sine + add_scaled 408;
+// pitch heading-first 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
