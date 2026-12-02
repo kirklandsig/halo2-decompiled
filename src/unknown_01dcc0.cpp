@@ -705,6 +705,10 @@ long g_55e6c0;
 // then takes EAX as in retail, but the packing runs ahead of the clamp's branch and the clamp takes EAX after it); the
 // pitch alone there 159 (493 B). On main: the busy test inverted with the setup in the first arm and `result = false`
 // in the else 29 (same code). All restored.
+// Attachment bounded by the request and surface array 102 with either packing. Publishing
+// the finished attachment count 161, or 158 with signed pitch. Signed capacity-limited loop
+// end 161/185 with original/signed packing. Walking physical slots to the first unrequested
+// slot 145/147. Raw request with an array-capacity exit and signed pitch 102.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
