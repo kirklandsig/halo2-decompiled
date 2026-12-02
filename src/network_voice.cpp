@@ -3190,6 +3190,12 @@ finish:
 // Constructing the empty user ID with voice_xuid 208, with branch comparisons and a clear 377.
 // Using the recorded reason to admit publication 128, copying from the first changed entry 327.
 // The shared bit test retains both reversed reloads after the formatting call.
+// Copy selection from the published mask 188; comparison of account and flags 196, or with the account
+// comparison helper 370. Publishing the two identity fields 160, selecting each separately 400, both
+// field comparison and publication 208. A staged array compared and copied whole scores 479, or 474
+// with whole input records; staged per-record comparison 456. Using the player account as the prefix
+// address still gives the two reversed reloads (2). Selecting comparison records from the cached mask
+// scores 178 with either prefix address.
 // @retail 0x54590
 void function_54590(void)
 {

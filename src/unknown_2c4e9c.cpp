@@ -3522,6 +3522,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // its success scores 29 (80 bytes; the sentinel stores precede the register saves), 56 with selection after
 // skipping mismatches, or 60 carrying the current typed entry. NOT kept: the one-point gain moved the first
 // difference to +0x6 and still loaded the saved id into EBX.
+// The widget item iterator scores 33; the record iterator, its occupied-slot search form and its bitmap
+// walk score 34/34/34. Occupied handles with the salted lookup or its inline form 43/41. Searching absolute
+// slots and converting the selected slot to a handle scores 32 at 81 bytes, but the id loads into EBP.
+// Resolving the saved map first scores 44 for definition identity or 60 for its key; with the widget
+// iterator and definition identity 40, or the record iterator and definition key 57. The identity
+// comparison tests the saved id in EAX, but EBX receives the lookup result.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

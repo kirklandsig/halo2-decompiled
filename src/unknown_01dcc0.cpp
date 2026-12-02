@@ -687,6 +687,12 @@ long g_55e6c0;
 // before the clamp. Computing both pitches together scores 154, the full storage size there 89 or before the clamp
 // 157. Base-resource registration of the native parent still scores 165. Texture registration alone scores 29.
 // Sibling packing with native surfaces and the original parent scores 36.
+// Inheriting the parent pixel header by memcpy or pixel-container assignment 177/177; copying just
+// the registered data and lock together 40. Taking the parent's SDK reference 192, or through the
+// installed surface parent 234. A running registered address 149, with a parent header copy 166.
+// Walking the surface range 160, counting installed levels as they are attached 156, range with the
+// data/lock copy 202. Clamping the end of the surface range and publishing its count before or after
+// the walk 221/206; sibling pitch packing with those ranges 220/206. The 40 still swaps height/count.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
