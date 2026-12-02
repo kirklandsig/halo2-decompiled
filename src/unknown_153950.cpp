@@ -653,6 +653,21 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // its workspace and scaling into the slot 299, copying the normalized slot vector before rotating 86,
 // and publishing after scaling 275. With a constructed heading the same four forms scored 318, 304,
 // 231 and 334. The in-place rotation still differs only in the load and multiply for the i projection.
+// Shared horizontal flatten/normalize operation 14, shared unit-length predicate 60, both 68.
+// Returning horizontal directions by value 356, writing through an output parameter with the
+// view in place 14 or separate 283, consuming returned pointers 395, returning validity 314.
+// The in-place and output forms retain the reversed i product and change the unit-test loads.
+// Native planar values for both angle inputs 21, also 21 after rejecting invalid axes separately.
+// Sampling a real bounds interval 116. Publishing a record with converted duration 179, using its
+// stored interval for the amplitude draw 137. Reusing the facing workspace as the axis 219, the
+// incoming workspace as the perpendicular 293, both 311, both with planar angle values 303,
+// both with converted bounds 258. The planar forms change the angle inputs at +0x13e.
+// The vertical/heading frame builder for the perpendicular scored 160, rotating in its frame 355.
+// Yaw-transform heading 191, used for both later axis reads 207. Building the spin transform and
+// applying it inline or with the matrix-vector call scored 230/157. Normalized random draws for
+// amplitude or both intervals 135/135. A vertical-axis transform for the heading 333, for both
+// turns 475. The angle-taking emission rotation scored 115. Planar
+// normalization of the incoming, facing, or both directions scored 339/309/379.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

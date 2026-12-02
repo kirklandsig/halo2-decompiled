@@ -1056,6 +1056,16 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // 863/860. Both signed table entries read once give 821 at 3598 bytes (retail 3591), still with the 0x90 frame.
 // In-place position followed by point setter 837, available-slot countdown 874, oldest record retained by pointer 876,
 // staged crosses 837, two-dimensional projection and normalized dot 844. Indexed normal bounds 836 at retail length.
+// GA45 (18 fast trials across 2 batches on faithful 12-VA fast list, control 837 at 3592/3591 B, all 8 matched peers
+// MATCH throughout; body unchanged): `basis_dot_xzy` in loop 1 850 (exact 3591 B, al 667 -> 646; + `real angle` +
+// `preparation->sequence` before `+0x38` 852 at 3591 B, al 644), in facing test 895 (3560 B); `cross3f_staged` in both
+// arms or perpendicular only 837/837; alias-free `decal_vector_17ef10` (split `if/else` calling existing `vector3f_scale`
+// and `decal_rotate_vector_17fd20`) 1063 (3762 B, frame still 0x90), + direct `placement->position` and `vector3f_add`
+// 898 (3642 B, + `basis_dot_xzy` 915), + non-aliasing `basis` `vector3f_scale` 921 (+ `real angle` + xzy 897, + direct
+// `preparation->field_104_2`/`matrix` 979 at al 605, + xzy + angle 972 at al 601); non-aliasing `basis` `vector3f_scale`
+// alone 835 (-2 under bar; + `real angle` + seq store 835 at exact 3591 B); `matrix->left` via `vector3f_scale` +
+// `vector3f_add_scaled` 872 (3609 B); `planar_normalize` + `dot_product2d` in 8-dir loop 844 (3583 B, frame 0x8c);
+// `selected == 8` arm swap 884 (3564 B); explicit De Morgan texture guard 837.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1403,6 +1413,19 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // replacing it 402, three component-wise origin loops 1133, the point setter at all three origins 363, a separate
 // scaled neighbour ray 368, an axis pointer walk 388, skipping a degenerate neighbour 363, initial-hit scratch
 // scoped apart from the neighbour direction 399, a raw mode byte 383, and choosing the record before the query 411.
+// GA45 (24 fast trials across 2 batches on faithful 12-VA fast list, control 363 at 1787/1787 B, all 8 matched peers
+// MATCH throughout; body unchanged): on HEAD, head `{ ... }` block 397 (1776 B), mesh without +0x70 384 (1769 B), both
+// 384, existing `vector3d_from_points3d` + `vector3f_add_scaled` + `vector3f_scale` 357 (1787 B, -6 under bar). On the
+// 245 lead (control 245, al 55, mk 33): `vector3f_add_scaled` for neighbour and axes origins 245 (al 50, mk 28), plus
+// `world` declared at top of axes loop 245 (al 48, mk 26; fixes `world.unknown24=-1` placement; only 4 hunks remain);
+// with `vector3f_scale` for axes ray 245 (al 63, mk 39); neighbour `vector3d_from_points3d` + `vector3f_scale` 247 (al 75);
+// neighbour `length` before `origin` 244 (al 68), `length * dir` 245 (al 50); `length` before `axes` 245 (al 89; + `world`
+// top 245, al 87), inline `search_radius * 2.0f` in axes 246 (al 65), manual axes origin + `vector3f_scale` 246 (al 61);
+// `excluded`/`cluster`/`world_hit` before `if (!g_46dd48) return;` 256 (al 54, mk 32; keeps `vector` in EBP without `-1`
+// CSE into `0x1697c0` pushes, confirming why `-1` beats `vector` when initialized after the guard), after guard before
+// `definition` 388 (1796 B), after `saved_seed` 353 (with ternary `placement` 352), `short cluster` before seed 409,
+// `direction = *vector` before seed 385; ternary `placement` from `source` 357; `if (placement == &collision) ; else`
+// 245 (al 50); only `collision` in head block 245 (al 55).
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

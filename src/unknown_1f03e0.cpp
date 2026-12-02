@@ -1835,6 +1835,21 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // length named ahead of the tolerance 83. None moves the history spot. On main: the input length through the float
 // entry by name 305 (3036 B), through the double root 540; the history root by name 198 (other code, aligned
 // worse), double 196 (3050 B); both by name 313, both double 530. Main's body unchanged.
+// M3 lane GA r46 (48 untried fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0
+// all MATCH throughout; control 198 at 3047/3047 B; body unchanged). Tested clean rule-compliant three-object
+// limiting forms (no one-use `length` local, main flag order) with multi-use locals and existing helpers: without
+// `planar_scale` 465 (`length_sq3f(input)` 474, `dot3f` 474, `shape_dot` 466, 6-use `slope = desired.k` 458,
+// `normal_k` 467, 4-use direct `facing` 456, 10-use ground `settings` 465, `vector3f_add_scaled` in low-normal 567,
+// `vector3d_from_points3d` on general delta 310, 2-use history `game_time` 417, `slope`+`length_sq3f` 467,
+// `normal_k`+`length_sq3f` 471, direct `facing`+`shape_dot` 457, direct/general `dt` 380/540, `vector3f_add` in
+// history/general 465/465); with `planar_scale` on both rotated and limited 538 (`shape_dot` 539, `slope` 572,
+// `slope`+`shape_dot` 573, `vector2d_from_points2d` 570, `vector3d_from_points3d` 575, +`shape_dot` 576, both 538,
+// `game_time` 574/+`shape_dot` 575, direct `facing`+`shape_dot`/`slope` 573/557); with `speed` local + `planar_scale`
+// on limited only 550 (`shape_dot` 551, `slope` 329, `vector3d_from_points3d` 328, +`shape_dot` 329, `game_time`+
+// `shape_dot` 340, swapped `<=` arms 550, `vector2f` types 550, `step` before `direction` 555/+`<=` 555). Confirmed
+// omitting the direct arm's one-use `length` drops `movaps xmm1, xmm0` after `0x2b400`, shifting lines 108-627 by 1.
+// On main: `slope` 485, `normal_k` 482, ground `settings` 465, `vector3d_from_points3d` 500, low-normal
+// `vector3f_add_scaled` 479, direct `facing` 494, `planar_scale`+`vector3f_scale` 198, `vector3f_scale` alone 198.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

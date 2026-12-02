@@ -453,6 +453,18 @@ static inline void *function_xc5914d(long thread_index, short size)
 // compared: volatile-free, the merged pointer/result value starts at the allocation's lea, overlaps the first frame and
 // scores EAX 2 against it, so the frame takes ESI; in the kept body the result starts after the frame's last use (the
 // size store) and the frame takes EAX as in retail.
+// Without the volatile home: destination selected by count and type 94, by count before the type check 111;
+// optional expected type 85, optional expression node 86. A pending expression/destination returned by value
+// 137, filled only on success 95, passed by value to a step returning the completed array 137; a typed
+// destination lookup returning the slot or NULL 94.
+// Ordinary argument storage with pool-stride lookup of threads 81, nodes 90, both 90. Frame-relative
+// reservations on each owning frame 92 or one current frame 130. A typed frame allocator for script values
+// and cursor slots 127. Counting outstanding parameters 94. Evaluation returning the next live link 95,
+// with typed frame reservations 127. None retained the initial array spill and register copy together.
+// Reserving the trailing cursors together 127, the values and ordinal together 116, one full payload 144.
+// Array base from the ordinal boundary 85, pending value relative to it 93. End-returning reservations 93,
+// byte extent and offset 101, signature position for the destination 99, both arrays from their ends 93.
+// The ordinal-boundary return spills the ordinary array from EBX, then loses EBX to the second reservation.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
