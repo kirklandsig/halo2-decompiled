@@ -1432,6 +1432,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // forward and left copies 356 (2840 B, but against retail's store order; aligned 214 rows); the cone plane point in a
 // block of its own 290 and the cone scale in a block of its own 290 (the same code each). Re-measured: `i == 3 || i ==
 // 1` 565; the face row named for the four projections 481. Body unchanged.
+// M3 lane 6 r273 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0, all MATCH; control 290). Node-count probes for the
+// sphere arm's product ranks: the first vertex's `-radius` in one, two or three paren pairs 562 / 600 / 554 (the table
+// stores change); the depth copy in one to three paren pairs 290 each (a parenthesised leaf adds no node); the depth
+// from the radius local re-measured 531 (2831 B). Forms: the projection's scale test written `1.0f != matrix->scale`
+// 479 (2815 B); the sphere arm's matrix scale stored ahead of the position copy 306. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
