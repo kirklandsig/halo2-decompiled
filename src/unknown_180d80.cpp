@@ -514,6 +514,11 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // file-local copy dropped) 283 (2662 B: the draws are retail's, the four transform copies shorten), with the short index
 // 294; on the short index: the luminance in red, green, blue order 102, the strip loops' three shorts declared ahead of
 // them 102 (same code each), the entry guard's two count tests as `< 1` 107. Body unchanged.
+// M3 lane 1 r196 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91): the count loop's bound read into a named
+// long just before it 166; the short count-loop index re-measured 102; on it the six bound fields read through a `real
+// const *` to the first (range tests and sums) 175, the same pointer on the long index 166; the polygon sizes through a
+// `short const *` to their array 179; the count sum declared just ahead of its loop 128, ahead of the centre vector 102
+// (same code). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
