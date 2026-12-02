@@ -822,6 +822,20 @@
 // the wave/displacement block, 716/646. Reciprocal selection there 705/684, both selections
 // 732/668, shape selection with both 702/699. The 646 form keeps the length and starts
 // with fsin, but the 0x58 frame and mixed wave's x87 operand lifetimes still differ.
+// M3 lane 2 r172 (reduced-image screens with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B; body unchanged). Reading of the mixed wave: retail evaluates x * 8.2 first, then sin x,
+// cos 7.8y and cos 7.75y in full, then takes the sine of the first with `fxch st(3); fsin`, multiplies and adds with
+// the non-popping `fmul st(1)`, `fmul st(2)`, `fadd st(3)`, stores the half-scaled wave as a real, multiplies it by
+// 0.03 in XMM0 and only then pops the three kept values. This build keeps nothing: it consumes each value with a
+// popping operation, leaves two `fst dword` copies in a frame cell and multiplies by 0.03 on the x87 stack ahead of
+// the one store. The four calls are the float forms of sine and cosine in both builds: with explicit double arguments
+// the body is 46 bytes shorter (665 at 2576 B), so retail's three kept values are those calls' float results held on
+// the x87 stack to the end of the statement, where ours copies them to the frame. Forms: a second, unread wave value
+// sharing the three sub-terms 536 (same code: it is removed before the x87 stack is laid out); the mixed wave
+// through a file-local inline taking (phase, sine, cosine, cosine) as doubles, in either parameter order, 586; the
+// four inputs as named doubles 600 (2625 B), as named reals 535; both waves as real parameters of one inline that
+// does the two scaled adds 535 (the 0.03 product is still formed on the x87 stack); the half written as a double
+// constant 535. The three 535 forms are one point each and were not kept.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

@@ -1183,6 +1183,22 @@ struct s_physical_block_iterator
 // three-way page tie scored 247/247. A weight per candidate and an age per candidate each scored 209. Comparing
 // the page/age ratios scored 201, returning the earlier record 256, and reporting equality separately from the
 // timestamp comparison 201. Both ties kept the first branch difference at +0x1cc.
+// M3 lane 2 r172 (reduced-image screens with the file's six other functions and 0x13d320, all MATCH each run; control
+// 201; lane 1 r124's 40 lead rebuilt 40 at 1213 B, first difference +0x356; body unchanged). Reading of the lead's
+// walk: `best.offset + pages` is one three-operand sum whose two inputs are both reloaded, and the reload that is not
+// read again gives the sum its register. Here best.offset is not read again in its block (the second test is a new
+// block and reads memory), so the sum takes its copy and the page count sits in EDI; retail keeps best.offset's
+// reload (EDI) across both tests (`mov edx, edi`), so its sum takes the page count's register (EBX), and the handle,
+// which has EBX here only by the delete call's preference, is built in ECX. The operand sort does not explain it
+// (the page count is the function's lowest-ranked local, best.offset a late one); one forced decision on the
+// handle's register gives 92 and one on the block offset's 90 with fewer differing rows, so more than one is needed.
+// On the lead: the page count as an unsigned operand of the sum 40 (same code); the two overlap tests in the other
+// order 108; the delete call's handle through the existing data_datum_index lookup 398 (1233 B: its NONE guard
+// stays); the head flag held as its negation (`best.previous != NONE`, tested with `!`) 39 (`setne dl; test dl, dl;
+// jne`: the branch lines up, the materialised flag stays); both stages tested directly 93 (re-measure: the scan's
+// count and bit, and the result and NONE, swap EBX and EDI, and NONE's register starts ahead of the allocation test);
+// that direct form with the new block's absolute index named ahead of the entry pointer 93, with the pool pointer
+// named for the block array 93 (a named one-use value there does not lift the result's rank as the flag does).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

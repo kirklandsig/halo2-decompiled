@@ -503,6 +503,13 @@ bool g_47f05b;
 // 36 each (146 bytes, immediate ones and an arena reload at the join). Array placement from the global
 // scored 38 and recovering the fixed header from the payload scored 41. Endpoint capacity scored 60,
 // also 60 with a placed array and 59 with global header placement. The intermediate vtable store still drops.
+// M3 lane 11 r189 (fast screen with 0x146ac0, 0x146b80, 0x146bf0, 0x146de0, 0x146e30, 0x22c3e0, 0x22c0a0, 0x22c0d0, 0x2d6fe0,
+// 0x1470f0 and 0x147110; control 34; header and body restored each time). Diagnostic, the one compiler-setting trial: the file
+// built with C++ exception handling 76 (175 B: an exception frame, the store still dropped; 0x146e30 148). On the size-only
+// constructor (buffer `this + 1`, the fixed base without a vtable of its own, placed through g_479888, no barrier: 35, only the
+// store missing): a zero-trip loop clearing the allocation table 35; an empty-constructor buffer header constructed in place
+// at `m_buffer` or at `this + 1` 35 each (same code); a header whose constructor clears one word 43 (the store and its null
+// test stay in the code). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
