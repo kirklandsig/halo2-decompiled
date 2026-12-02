@@ -1504,6 +1504,11 @@ void function_1e3b60(long actor_index);
 // recipients 25, pool-relative reset record 62, reuse the record when the base is stable 80, pool-
 // relative reset field 74, slot and incoming generation for common calls 154, slot and generation
 // for the observation and reset 131.
+// The observation call still pushes the actor handle where retail moves it to EAX. Saved swarm-
+// flag address 25, saved handle field 25, both terminal addresses at admission 25, optional swarm
+// handle field 50, individual first through that field 51, adjacent sentinel fill 47, two state
+// blocks with their own sentinels 67, clear prefix then handle-bearing suffix 70, saved handle
+// field with paired fill 47.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

@@ -1078,6 +1078,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `last` (retail forms both before it) 675 (aligned 598); `ignored` declared after the out-count test (retail stores its
 // NONE there) 675 (same code). Reading of retail's exits: the out-count and truncation exits clear `*complete` and return
 // the result byte from its home, the failure exit returns a literal false after the flag loop. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x270930 and 0x2c4030, both MATCH each run; control 675). The two five-store list
+// resets through one shared inline list-clear helper (the same reset appears in 0x29cbb0 and 0x29a190) 675 (same
+// code); the two obstacle-centre transform loops through one inline per-list helper 1099 (2632 B), with the clear
+// helper as well 1099; `bool result` declared after the pathfinding pointer 754 (as declared first); the failure exit
+// as `return false;` with the long result 776 and with a bool result 776 (first difference +0x1). Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
