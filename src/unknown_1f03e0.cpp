@@ -1879,6 +1879,17 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // declared after the flags 214; the first arm's gravity cleared at the arm's start 197; `direct` first with that early
 // clear 193, with the first arm's speed named ahead of the cross 193, with it named just before the input scale 194.
 // Body unchanged.
+// M3 lane 12 r215 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198; the held
+// 52 form rebuilt 52 at 3048 B; lead figures in brackets). Rank reading of the speed bands on the 52 form: each band's
+// product takes the operand of higher weight as its destination, and the weights come from the band's own reload of the
+// settings pointer (temporaries numbered 0x358 and 0x39a), wrapped at 0x10000: (k - s58) 0x9ede over (s4c - 1)
+// 0x6c14, and (s50 - 1) 0x745c over (k - s60) 0x1ede; retail needs the reverse in both. Forms: the settings block typed
+// as a record with named fields at +0x4c..+0x64 and the flag word at +0, in this function and 0x1f1460, 198 [52] (same
+// code, 0x1f1460 unchanged at 235); the output typed as a record parameter (the call in 0x1f0450 cast) 198 [52] (same
+// code); the same record through a cast pointer local (diagnostic) 494 [350]. On the 52 form: the first arm's speed
+// declared at the arm's top and assigned after the cross 55 (its load then sits in retail's slot, but three cross
+// products flip back: their order follows the speed's first reference, not its declaration); the speed declared after
+// `left` 52 (same code). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
