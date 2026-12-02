@@ -1430,6 +1430,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // the repeated priority arm 220, with the switch and the arm 191, with the arm alone 190 (646 B), with the getter order
 // and the arm 209 (651 B); the loop's result kept in `loaded` with those arguments 193 (same code), with the switch and
 // the arm 191; the call passing `wait, restricted, 0` 193 (same code), with the getter order 220. Body unchanged.
+// M3 lane 4 r294 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and
+// 0x12cb80, all MATCH; control 193). Ledger reading: in the first cost pass the bitmap stands at -37 (14 references,
+// but live and unreferenced through the fallback loop's weight-2 blocks, where its reads became the strength-reduced
+// index pointer), so it is skipped and only coloured after the later recounts with ESI left; the getter block's result
+// (8) takes EBP because ESI scores 1 and EDX crosses a call. Forms: the three request bits as `(bool)(flags & n)`, or
+// assigned straight from `flags & n`, 193 each; the not-cached test as `== 0`; the minimum-scale test with the field
+// first; the throttle test as `0 < g_4e6470`: 193 each (all the same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

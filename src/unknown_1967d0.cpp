@@ -1242,6 +1242,12 @@ static inline long team_score_195ed0(long team)
 // with a `team_count > 0` guard around the rank loop 209 (1245 B); the ternary alone re-measured 95 (aligned 67). The
 // flag order is an alias fact: the record pointer is known to address g_511000, so the flag read is hoisted above the
 // copy; retail's reads stay behind it because the flag, records and team entries are one object there. Body unchanged.
+// M3 lane 4 r294 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100,
+// register-masked aligned 45). Forms: the team-rank loop as a `while` with the increment at the end 163 (1213 B); its test
+// written count-first 100; the machine player declared in the `if` condition 100; the address index cleared with a
+// `(byte)NONE` 100 (the 100s the same code); the team test reading the record's team index again 301. Diagnostic
+// (removed): the player loop's flag read through the results block's address 333: the load is still hoisted above
+// the copy, so an indirect spelling of the flag on a known base does not give retail's order. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
