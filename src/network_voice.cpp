@@ -3229,6 +3229,10 @@ finish:
 // with whole input records; staged per-record comparison 456. Using the player account as the prefix
 // address still gives the two reversed reloads (2). Selecting comparison records from the cached mask
 // scores 178 with either prefix address.
+// Membership changes as a bitwise difference 5. Comparison with the live identity first 5. Membership
+// extracted by ordinal shift, cached or live identity first 175/176. Walking by three-word cache offsets
+// for comparison, publication or both 194/353/345. Collecting differing player bits or counting matching
+// identities 195/65. The player-array and membership-mask reloads after formatting still exchange order.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -4306,6 +4310,11 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // Forms for that fifth candidate: the relay payload named once (`byte *payload = packet + 3;` after the members
 // load, or at the arm's top) for the submit and the route's packet 149 (479 B: the pointer takes a frame cell, frame
 // 0x14), on this body 139 (same code); the member clear through word_flags_set 164 (same code).
+// M3 lane 6 r267 (h2m fast with 0x564c0, MATCH each run; control 139; body unchanged). The packet-cursor form re-measured
+// 164 (478 B); a colouring trace of it gives the member (priority 20) EBP while the channel is split into pieces in ESI.
+// On it: `long const packet_size` 164, the stride chosen by `relay != false` 164, the member in a block of its own that
+// ends after the clear (the members word declared before it) 164 (same code each); on main `long const packet_size` 139
+// and the member block 139 (same code each).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

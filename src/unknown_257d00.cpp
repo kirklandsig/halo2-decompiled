@@ -3101,6 +3101,14 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (2396 B, dot3f 472 al 137 mk 96); u18 only in case 5 or 5+9 638/635; GA33 lead combinations 477-638.
 // Review: the 413 needs match-only forms (the goto, `? 1 : 0` on a comparison, the operand swaps, case 20's reorder)
 // and each ordinary part alone scores worse, so the body stays as it was (lead only, kept as a note).
+// M3 lane 8 r260 (plain checks; the reduced image builds this function differently, 476 there; control 429 at 2416 B):
+// case 4 as `dot3f(&local_2->field_c, &displacement)` with no facing copy 611 (2400 B, first difference +0x9: the actor
+// EDI / state EBX exchange); that with case 5's closing compare read through the state parameter (`((s_258cf0
+// *)arg_2)->field_0`, where retail reloads the parameter's home) 611 (same code: the parameter and the local merge),
+// with case 21's `|= 0x20` so 611 (same code); those three with case 2's aggregate copy 623 (2384 B); case 2's
+// aggregate copy with the two parameter reads and no case 4 change 608 (2404 B). Allocator reading on the first form
+// (reduced image): the datum ranks 227 (EBP), the state 192 (the only free register then EBX), the actor 179 (EDI).
+// Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

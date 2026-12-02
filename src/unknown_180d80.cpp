@@ -490,6 +490,15 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // helper in 0x142570's own text (`x = scale * x`, one expression per row) against 0 to 7 unused locals and 0 to 3 paren
 // pairs on the distance terms: best 100 at 2683 B (no locals, one pair), 314 at 2647 B with no pair; its rows are never
 // retail's in any cell.
+// M3 lane 1 r190 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91; body unchanged). Rank reading on lane 7
+// r226's short-index 51 form (own words): each centre sum is ordered by the ranks of its two field addresses, which are
+// shared values numbered with the rest of the function; the long index leaves the high field's rank group above the low
+// field's (2 against 1), the short index lifts the low field's to 3 while the high field's stays 2, so the low field is
+// loaded first. Forms: on the 51 form, pairs round one, two or three of the entry guard's comparisons 51 each (same
+// code: comparisons take no number); a pair round the first range test's difference 289 (2663 B); the guard pairs with
+// one, two or three pairs in the vertex loop's distance terms 293/98/298 (the distance pairs move the prologue too); the
+// definition pointer declared after the centre block 637 (long index), 143 (short index), 93 (51 form: the definition
+// load goes late, the sums stay turned); the luminance condition as two nested tests 91 (short index 102, same code).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

@@ -1199,6 +1199,12 @@ struct s_physical_block_iterator
 // count and bit, and the result and NONE, swap EBX and EDI, and NONE's register starts ahead of the allocation test);
 // that direct form with the new block's absolute index named ahead of the entry pointer 93, with the pool pointer
 // named for the block array 93 (a named one-use value there does not lift the result's rank as the flag does).
+// M3 lane 6 r268 (fast screen with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run; control 201; body
+// unchanged). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356, aligned 18). On it, each 40 (same
+// code): the best record declared at the function's top ahead of the page count, the block walk's iterator declared
+// there, both together (the declarations alone do not move the walk's sum into the page count's register). The best
+// record copied member by member on the lead 356 (first difference +0x1). On main: both ages typed `dword` and both
+// clamped as `MAX(x, 0)` 209 (1228 B, the listed both-clamps code).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

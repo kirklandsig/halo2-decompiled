@@ -728,6 +728,12 @@ struct s_visibility_bound_record
 // view ranges computed inside the views arm 451; the query workspace declared in each arm 430 (same code); the part
 // loop's contained flag declared ahead of the part bit 430 (same code); the tag table read once at entry into a local
 // used by the bottom arm 430 (same code). Body unchanged.
+// M3 lane 3 r334 (fast with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH; control 430 at 1751 B): each list set up
+// as indices, count and capacity in turn (0x44720's matched sibling's order), first to fourth 459 (1760 B), second first
+// 457 (1760 B); the plane query's two fields stored separately 430 (same code); the geometry's query count read once into
+// a named local for both of its tests 430 (same code); the entry pointer as `g_4ba138 + entry_index` 430 (same code).
+// The colouring still parks the zero constant in EBX from the head (retail's head compares use `test` and its zero for
+// the list counts is EDI inside the setup only), so the entry is not EBX. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

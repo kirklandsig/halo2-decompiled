@@ -836,6 +836,12 @@
 // four inputs as named doubles 600 (2625 B), as named reals 535; both waves as real parameters of one inline that
 // does the two scaled adds 535 (the 0.03 product is still formed on the x87 stack); the half written as a double
 // constant 535. The three 535 forms are one point each and were not kept.
+// M3 lane 6 r268 (fast screen with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740
+// MATCH; control 536 at 2622 B; body unchanged). The first cross written into `w` with the second scaled add reading `w`
+// re-measured 533 (three points, under the bar); on it the plain sine computed ahead of the cross 533, the mixed wave
+// written ahead of the plain sine 533, both wave values declared at function scope and assigned in the block 533 (the
+// same code each); on main the plain sine alone ahead of the first cross 536 (same code: the compiler still sinks it
+// to its add and folds both scales into the x87 code).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1841,6 +1847,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
 // edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
 // retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
+// M3 lane 11 r190 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217): both vertex
+// positions stored as aggregate copies of the edge points 656 (2724 B), only vertex 0's 593 (2628 B); the alpha clamp
+// as an if/else-if pair 217 (same code); the state index clamp as one if/else-if/else chain on the point's state 222;
+// the colour scale as a ternary 503 (2600 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
