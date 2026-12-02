@@ -4764,6 +4764,16 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // lookup 190, provisional key with decisions initialized first 200, absent key from failed arm
 // 174, absent key with decisions initialized first 174, optional key cell at lookup only 226,
 // optional key cell with decisions initialized first 226.
+// Definition and control homes still exchange, and the decision bytes clear after the lookup.
+// Independent probe result 12, overlay decision from missing set 179, presence from slot/key 248/242,
+// common output/result reset 205, three-way reset 205, positive/negative playback guard 105/105.
+// Missing key on unsupported remap 12, separate probe/playback keys 197, dispatch key snapshot 12,
+// early clears with split/dispatch keys 219/205, overlay until base admission 212, early clears
+// with missing-key remap 205, four-name request at dispatch 12. Current overlay checked before
+// destination selection 208, nullable current overlay 218, current set compared to requested
+// set/key 197/31, key comparison with early clears 207, four-name request from entry 36,
+// base-first dispatch with alternate overlay guard 121. Saved tag index resolved after the unit
+// blocks 22, with early clears 205, at both time checks 165, after the request table reads 178.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
