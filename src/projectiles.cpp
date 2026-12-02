@@ -2263,6 +2263,22 @@ real function_17c900(short function_type, real input);
 // vector3d_from_points3d on the normalize3d lead 318 at 1463 B (aligned 196, masked 124: the rows move further from
 // retail's). On main's body: vector3d_from_points3d and normalize3d together 365, vector3d_from_points3d alone 368.
 // Body unchanged.
+// M3 lane GB r49 (23 fast trials across 3 batches with 0xf8eb0 1013, 0xfaa60 1146, and 0xfa580/0xfbd40/0xf86f0/0xf8db0
+// all MATCH; control 348 at 1467/1463 B, +0x4; body unchanged, held as a match-only lead): on 3-exit `normalize3d` +
+// `projectile_index >> 16` at both uses + lead field re-read at both uses (which shrinks the frame to `0x2c` with
+// `double cosine_pitch` + wander `vector3f direction` + drift `vector3f rotated`, matching all 24 wander-tail and 14
+// drift-tail instructions op-for-op at `323`, `1480 B`, `mk=99`; + `vector3d_from_points3d` `356`, `1473 B`, `mk=87`;
+// with inline `cos(pitch)` `323`, `1474 B`; retail cross order `323`; drift vector only `313`, `1463 B`), holding
+// `{ yaw, pitch }` in a `point2f angles` struct restores retail's exact `sub esp, 0x30` frame (`[esp+0x14]` pitch
+// slot and `pop edi/esi/ebp` at `fcos`, matching all 36 wander-tail + else-exit instructions op-for-op with only
+// `angles.x` at `+0x10` vs `+0x40`) and reaches `306` (`+0x51`, `1474 B`, `al=199`, `mk=117`, `0xf8eb0` 1027; with
+// `double cosine_pitch` `306`, `mk=99`; without drift vector `304`, `1472 B`, `al=207`; + `vector3d_from_points3d`
+// `337`, `1467 B`, `mk=105`). NOT kept: requires `>> 16` at both uses and raises `0xf8eb0` (`1013 -> 1027`). With
+// wander-top `salt` instead of `>> 16` at both uses: `drift_vec` alone `331` (`1463 B`, `+0x51`), `double cosine_pitch`
+// `344`, both vectors `346` (`+0x51`, `mk=110`; with `salt2` `345`, `mk=108`; + `vector3d_from_points3d` `333`; +
+// `distance3d` `346`; + `axis_rotation.h` `343`), + lead re-read `390` (with target local `390`, with `angles` `381`,
+// `0xf8eb0` 1013). On clean `HEAD` (entry `salt`, single exit): `double cosine_pitch` + wander vector `365`; `normalize3d`
+// + both vectors `348` (`mk=143`; + lead re-read `350`; + `angles` `350`, `fr=0x34`).
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

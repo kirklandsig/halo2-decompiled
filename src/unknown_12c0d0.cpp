@@ -1397,6 +1397,19 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // g_468841 test 116, with `failed` also cleared there 118; `failed` cleared first and the flag in place 220; without
 // the repeated priority arm 128 (656 B); without the switch form 211; the early flag alone on main 201. Retail clears
 // the flag after the g_468841 block, so every one of these is a moved store. Body unchanged.
+// M3 lane GB r49 (20 fast trials across 2 batches with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and
+// 0x12ccb0, all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): on E1 (`0x12c960` `result =
+// texture` before build call) + `if (restricted) priority = 2` + `failed = true` switch + `for`-loop calling
+// `0x12c990` (220), testing signed/unsigned mask splits inside `0x12c990` (`dword` physical-block helper in `else if`
+// or both arms, `dword` entry helper in `else if`, `dword local_4`, non-volatile `resident` + `dword` physical-block
+// helper, and `dword` physical-block helper on `HEAD`+`P`+`S` 191) all stay 1xAND at 220/191 (all 7 peers MATCH);
+// combined `if (g_4e6468 && (hardware_common || hardware_lock > 0))` in `0x12c960` 220 (`0x12c960` MATCH), early
+// `if (!g_4e6468) return NULL` in `0x12c960` 167 (`659 B`, `+0x38`, `mk=49`, breaks `0x12c960`), `return result` early
+// 268 (`610 B`, stops inlining `0x12c960`), `> 0` split in `0x12c960` 229 (breaks `0x12c960`); `restricted`/`failed`
+// after `g_46883c` 224 or between `g_46883d`/`g_46883c` 220; pre-assigned default before switch 213 (`654 B`); switch
+// inline helper 220; `if (unscaled) level = 0; else` 220; `level = 0; if (!unscaled)` 214 (`663 B`); `!loaded` first
+// 222; `if/else` `wait` 220; initialized loop-local `&loop_waited`/`&loop_failed` 220 (and 167 on early-return
+// `0x12c960`). `ZeroReg EBX` and clean `2xAND` remain absent.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
