@@ -1480,7 +1480,7 @@ void function_143250(
 // 1197; bands one and two sharing a 25-real array with band three's 49 in its block 939 (same code); band two's roots
 // declared s5 first 939 (same code). Body unchanged.
 // @retail 0x143600
-real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
+real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
 	real matrix[49];
 	real r0 = rotation[0];
