@@ -545,6 +545,10 @@ void function_2232a0(void)
 // loop as a for loop with its counter 161; the terminal record indexed `local_2 + 1` with the count kept 183 (583 B); the
 // terminal record as `&g_47f0f8[1] + local_2` 183 (583 B); the source pointer declared without its first clear 47 (same
 // code). Still BLOCKED-BY 0x2b5d0 (stub; its disabled body needs unmatched callees). Body unchanged.
+// The terminal base addition still precedes the six stores. Last ordinal from the player settings 166,
+// inclusive clamped ordinal 157, inclusive last-record pointer 172, terminal sentinel with completed count 195,
+// reserving the next slot at initialization 163, saved scan restart slot 128, submission span from layout 184,
+// and consuming the selected slot at lookup 153.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

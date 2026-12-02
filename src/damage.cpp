@@ -2991,6 +2991,15 @@ struct s_unit_event
 // reads through const 420; the seat scan's seats pointer read ahead of the count 460 (1880 B); the child walk's unit
 // definition pointer to const 420; that walk's seat as the typed element address of the seat array 420 (same code
 // each but the third). Body unchanged.
+// GA r42 (17 fast trials with 0xdaaa0/0xdae60/0xdb760/0xd9d60/0xd9e70/0xd9ff0/0xd6800/0xdaa50/0xda860 MATCH; control
+// 420 at 1868/1868 B, +0xc, al 326, mk 32): on baseline, single-body destroy via `bool destroy = false;` 524 (1900 B)
+// or ternary if-chain 523 (1900 B); `*(dword *)object->unknown18 |= 0x100..0x800` 433 (1868 B); uniform word vehicle
+// flags 420, conditional barrel_index 420, local type_bit in 0x60/0x300 420, local attachment in notifications 420
+// (same code each); vehicle word pointer 480 (1848 B); mode-4 bit0 via TEST_FIELD_BIT 483 (1852 B). On named
+// region_states L (523, 1852 B, +0x5a, al 234, mk 33; object takes ESI through +0x19 then accumulator takes ESI through
+// the drop/destroy blocks): `bool destroy = false;` 495 (1884 B; + DAMAGE_OBJECT body_vitality 495), ternary if-chain
+// 524 (1884 B), local type_bit / local attachment 523 each; + dword +0x18 + indexed scans 571 (1900 B, fr 0x40, breaks
+// callers) and diag datum->type at unknown22 552 (1900 B, fr 0x40, breaks callers). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6008,6 +6017,10 @@ struct s_damage_object_creation
 // at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
 // NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
 // node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
+// Testing the request's word width in the loop scored 195, testing either mask at entry 218,
+// stopping at the highest requested bit 221, and capping the count at 16 before the loop 201.
+// A full-word update with a partial scan scored 218, a count-derived prefix 245, a walked
+// prefix 205, and separate scans for nonempty requests 227. The count still misses EAX.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

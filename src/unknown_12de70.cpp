@@ -905,6 +905,26 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // first (`pointer_offset + (byte *)block`) 27, as `&((byte *)block)[pointer_offset]` 27 (same code each); the loop's
 // release address named at the top of the loop body ahead of the count's store 90 (271 B: the address is held across
 // the busy calls); re-measured: a group local inside the tail's arm 27, a physical block local inside the release arm 27.
+// M3 lane 1 r188 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH; control 27). Allocator reading: retail's
+// tested block is a one-block scratch value in rotation (EDX) and the argument a second load that a late pass turns
+// into `mov esi, edx`; here every second read the optimiser can see through joins the tested value before allocation
+// (one candidate with three references, ESI by its argument preference). Forms for the release call's group, the test
+// keeping the block local: a 64-bit read of the field truncated back to a pointer (the form that matched 0xbd090's
+// index) at the field's address 27, at the cache block's byte offset 27, through a byte-pointer cast of the field's
+// address 27, named in a long first 27, with the test reading the field 27 (all the same code as the base); a 64-bit
+// read of the job and block fields shifted down 32 bits, signed or unsigned, 126 (298 B: a real 64-bit shift), with
+// the test reading the field 126; a 4-byte `memcpy` of the field into a group local 27 (same code); round 85's field
+// pointer taken before the loop re-measured 14 (266 B), with the wide read through that pointer 14, with the group
+// and the base named in that order in the arm 14 (same code each: the arm's own load still follows the pool data load);
+// the roles reversed, the linked test through the wide read with the argument reading the field 27, with the block
+// local kept for the argument 27 (same code as the base).
+// M3 lane 4 r281 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the loop as
+// `for (;;)` with the busy test as a break 27 (same code); the release through a file-local inline taking the block
+// index and fetching the block again through the pool (the busy sibling's spelling), the test on the field, 115
+// (293 B); the arm's test and argument both through the cache-block getter 114 (291 B); an inline linked-test predicate
+// taking the cache block, for the arm and the tail, with the argument read from the field 27 (same code); the release
+// base named as a dword sum in the arm with the call on the field 27. No callee under this function is built outside
+// link-time code generation except library code. Still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

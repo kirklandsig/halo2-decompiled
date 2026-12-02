@@ -550,6 +550,11 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // file's spelling (result, channel_index, channel) 356 (same code); 0x75910 returning bool (`return owner && owner->active;`,
 // still matching) re-measured 355; on that, the window-size flag test as `TEST_FIELD_BIT((flags >> 3) & 1)` 432 (1387 B).
 // Body unchanged.
+// Computing the channel-probe predicate once scores 473, selecting the rate and both budgets together 410,
+// the declared configuration rate table 356, and selecting its index before the load 416. Starting with
+// the unlimited payload scores 402 at 1369 bytes with the same 0x38 frame. Validating wire capacity first
+// scores 403, publishing the next tick once 365, naming the queued byte total inside the pending arm 356,
+// and carrying the header-inclusive budget to the payload calculation 406.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,

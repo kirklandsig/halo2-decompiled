@@ -1885,6 +1885,30 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // hand-ordered products turn the other way, so the lead's operand orders fit one symbol count and retail's another.
 // The lead with the rotation through the existing dot3f and cross3f on the live axis and normalize3d for the first
 // normalize 374 (0xd4080 290), with 1 to 7 initialised unused locals 374, 373, 373, 374, 375, 377, 374.
+// M3 lane 15 r166 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80 and 0x13b390 MATCH on
+// main; control 529, aligned 365 / 335 with stack offsets masked / 176 with registers masked too; body unchanged).
+// Lane GA r35's lead rebuilt on today's tree: 145 at 2189 B, aligned 63/63/47, 0xd4080 180, 0x3db00 MATCH; every row
+// left on it is an operand order or the register it decides (the scan test, the blend's four registers, the rotation's
+// dot and cross products, the three colour scalings' `field * scale` sides). Two-phase diagnostic on the lead (0 to
+// 7 unused initialised locals at the top by 0 to 3 redundant parenthesis pairs on the first channel sum, 32 builds):
+// no cell below 145 (zero pairs 145, 157, 167, 159, 156, 161, 161, 159; one pair 351 to 360; two 233 to 365; three
+// 228 to 280), best aligned 52 at one local and one pair. The same grid with the rotation written naturally in the
+// CC0 Halo CE helper's structure (the existing dot3f on the live axis, the three cross components named, each row
+// `cosine * input + projection * axis - sine * cross`): 145 at no locals and two pairs (aligned 61/61/43, 0xd4080
+// 196), 232 with none, 155 at one local and two pairs, best aligned 48 at one local and three pairs; so the
+// hand-ordered products of the lead are one expression-count phase away from the natural helper, and the pockets
+// (scan, blend, rotation, scalings) do not share one phase. Clean subsets on main's body (accepted forms only: the
+// parameters as (type, query, block) with the call updated, the plain scan loop with `result` started false and set
+// last): the mask declared ahead of the loop 585 (2160 B, 0x3db00 8, 0xd4080 503), inside it or written into the
+// test 589 / 589 (0x3db00 8); the mask ahead with the existing normalize3d at both normalizes 575 (2171 B, 0x3db00
+// MATCH, 0xd4080 379), with the normal as an aggregate copy 583 (0x3db00 8), with the rotation through the axis
+// pointer, the existing cross3f and dot3f 589 (0x3db00 8), through dot3f on the axis copy 586, with direction0
+// through vector3f_negate_ab 604 (2133 B). With the three colour scalings through an in-place helper (which keeps
+// 0x3db00 matched in every form): the helper alone 524 (2191 B), with the parameter order alone 524 (0xd4080 455);
+// with the mask ahead of the loop 574 (0xd4080 380), inside it 554 (aligned 332/307/167), with normalize3d 557, with
+// the aggregate normal and the pointer rotation 531 (aligned 280/262/130, 0xd4080 498), with vector3f_negate_ab 592
+// (aligned 256/217/121, 0xd4080 500): the aligned counts fall with every natural form while the positional score
+// and 0xd4080 rise, so nothing here is kept.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
