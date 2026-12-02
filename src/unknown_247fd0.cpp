@@ -1257,6 +1257,15 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // EDI and reloads the definition), the scale rows as `arg_7 * field` with the memory operand, field_10 copied through
 // XMM0, the 0x173ba0 setup's register rotation, the blend's field_34-first loads and the blended rows kept in XMM2-4.
 // Held as a patch. Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x247fd0, 0x248cc0 and 0x247470, all MATCH; control 334; body unchanged). Lane 6 r269's
+// gate lead rebuilt 308 (1670 B) and with main's cache order 226 (1655 B, 223 rows). Reading: retail's frame leaves
+// +0x78..+0x88 unreferenced between the collision result (+0x2c) and the placement (+0x88); a 16-byte local record of
+// the blend point and a real (the age copied through it) gives retail's `movss` copy of field_10, so that gap may be such
+// a record whose stores were all forwarded. Forms: on the 226 lead the blend and age in a function-scope 16-byte record
+// with the plain 0x4c collision result 367 (1629 B, frame 0x78: the collision and placement then share cells), with the
+// 0x5c collision kept 307 (1654 B, `movss` copy as retail); on the 308 lead a 16-byte blend record in the motion arm with
+// the plain collision 304 (1645 B, first +0x0); on main all four draws through `last_sample` 392, the blend and age in a
+// 16-byte record beside the grouping record 391 (1617 B).
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

@@ -1124,6 +1124,17 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // a second view of the output (`((s_follow_output_23de50 *)output)->forward`): with cross3f_staged 55 (round 111's
 // form re-measured on this base), with function_1f087b 216 (1265 B), with cross3f 211 (1261 B); the first product
 // through that view with function_1f087b second 216 (1265 B). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x23dda0, 0x1f03e0, 0x30bf0 and 0x11d090: with 0x1f03e0's file in the reduced image
+// this body builds 45 at 1262 B like the full check, without it 255 at 1224 B). The allocator ranks the first product's
+// right.i 144 over right.j 108 (right.i is the one consumed in place by the second product), so right.i takes XMM1
+// where retail has XMM2. Forms: the first product through cross3f_staged 49, through function_1f087b 49 (1264 B each,
+// the pair unchanged); re-measured: the second product through cross3f_staged 217 (1270 B), through function_1f087b
+// reading forward through the output parameter's view 216, through cross3f_staged that way 55, the first product
+// from the direction local 43. LEAD: the else arm's forward vector through a named `vector3f *forward` for its three
+// stores and the 0x11d090 argument 43 (the else arm is then retail's; under the bar, not kept); on it the second
+// product through cross3f_staged 217, through the view 53, the first product through cross3f_staged or function_1f087b
+// 47 each, from the direction local 41. A forced-ranking search on the lead: right.i ranked under right.j alone gives
+// 42, the only one of 24 colouring decisions that moves it; 30 scheduler decisions move nothing. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
