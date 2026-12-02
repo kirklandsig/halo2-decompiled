@@ -2638,6 +2638,23 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // pointer `const` 551 (same code); the shapes buffer declared inside the radius test 551 (same code); the side test
 // written `>= 0.0f` with the edge arm first and `inside = false` in the else 550 (2878 B, an arm swap, not kept). Body
 // unchanged.
+// M3 lane GB r54 (fast screen with 0x120790, 0x2469b0, 0x3ea30 and 0x24590 all MATCH; control 551 at 2877 B, fr=0xb964,
+// +0x2e, al=598, mk=235): clean forms on main: `magnitude3d(&half)` 551 (same code); `normalize_inline(&direction)` +
+// `magnitude3d(&half)` 554 (2879 B, al=586); cross-TU `subtract_points3f` across all five / + norm+mag / rel+edge /
+// dir+half+norm+mag 606/606/599/581 (fr=0xb954 on the first three). Match-pursuit on lane 13 r178's structural lead
+// (none kept, held as patches): adding `vector3f_add_scaled` on `candidate` restores fr=0xb964 (`307`, 2879 B, al=330,
+// mk=72); changing distance to one expression (`x*i + y*j + k*z - d`), projection to a named `offset = 0.0f - distance`,
+// and `bool inside = true;` ahead of `distance` reaches `209` (2884 B, 629/629 insns, al=246, mk=25; zero masked diffs
+// in lines 0..168 and 462..629, but `first.z` is read twice so `first` has 13 refs and jumps to +0x3c); computing
+// `relative` ahead of `edge` on that form loads `first.z` once into XMM7 (12 refs, density 1000) and puts ALL 27 stack
+// homes at retail's exact offsets (`first` +0x70, `projected` +0x3c, `negative` +0x48, `face_sum` +0x54, `nearest` +0x60,
+// `edge_sum` +0x64), `497` (2886 B, 630/629 insns, al=210, mk=35: 319 tail insns match except three tiny operand/schedule
+// pairs, and one extra `plane.i` load in `perpendicular` shifts the middle). Also tried on that lead: `subtract_points3f`
+// (same code as vector3d_from_points3d), plain/named/point_along projection or candidate, sequential distance (`257` at
+// 2882 B), `along` as i+k+j, `cross3f_staged` (mk=31/33), `function_30bf0` (655), manual/inline norm, `distance3d`,
+// `vector3f_add` ray fallbacks, `opposite` local, prism-scope `nearest`/`closest`/endpoints, and a 1..7 diagnostic
+// dead-local sweep (k=2 on the all-slots-exact form drops to `171` at 2882 B, al=188, mk=62, still leaving `xmm1`/`xmm2`,
+// `ebx`/`ebp`, and the `side` spill slot). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
