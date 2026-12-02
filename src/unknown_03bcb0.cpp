@@ -1337,6 +1337,14 @@ s_3c9a0_matrix g_4c1b68;
 // column's scale folded into its call 271 (aligned 181, masked 145); the forward column alone through it 263 (1338 B,
 // frame 0x6c, aligned 170, masked 135; one of two parallel columns, match-only); the distance floor through the
 // file's FLOOR macro 285 (same code). All restored.
+// M3 lane 4 r287 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60). The
+// matrix filled and read through a row pointer to g_4c1b38 (`real (*matrix)[4]`) 234 at 1396 B with retail's 0x4c frame,
+// but the corner sums then reload matrix elements through the x87 stack (retail keeps them in XMM registers and reloads
+// the near corners instead): a pointer that only changes reloads, match-only; with the reused corner pair as well 330
+// (1482 B). The reused corner pair alone re-measured 228 (1376 B). The corner's three components named once per loop
+// pass 251 (1331 B, frame 0x64, further from retail's: positional only); the corner copied as a whole 512 (1642 B); the
+// loop index short 491 (1111 B, the loop stays rolled); the forward column scaled by the stored scale field 285 (same
+// code). All restored.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -2359,6 +2367,14 @@ void function_4d720(short, long);
 // 413; those two with the 0x100000 test as a shifted bool and the shader read inside the 0x1caa0 call 415, and with
 // the geometry helper as well 405 (1399 B). Retail stores its unread byte (0, then 1 after 0x15c90) at the entry
 // pointer's formation, ahead of the 0x4000 early return. All restored.
+// M3 lane 4 r287 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Retail keeps the mode-3 bitmap in EBX
+// with NONE written again (`mov ebx, -1`) after the first arm's 0x4dc60 call, where ours spills it to a stack cell for
+// the whole block. LEAD (match-only: the initialiser moved into the branches): no initialiser on bitmap, NONE assigned
+// on each path that leaves it unset (after the first arm, and in a closing else) 348 at 1418 B with retail's EBX use
+// and post-call reload; the same with texture's per-path assignments as well 348; with bitmap short 360. Forms: extra,
+// mask and stream declared together ahead of the mode-5 block 425 (1429 B); the two texture mappings read through a
+// typed 4-byte record (bitmap, texture, pad) 370 (same code). Also seen: retail reloads mode into EDI from its home
+// before the 0x4d720 call, ours keeps it in EDI across 0x4daa0. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

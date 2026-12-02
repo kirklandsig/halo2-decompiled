@@ -1584,6 +1584,12 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // A world bitfield read at both tests or retained as a dword 214/214. Named source fields 250, with the
 // object-type field normalized 250, with a retained dword or Boolean world bit 250/255. A raw byte bit
 // retains BL at 4. Word and signed-short bits score 235/235. Retail uses EBX across the hit query.
+// Finishing world-only misses before either collector scored 262, or 239 with hits handled first.
+// Finishing all world-only queries before leaf admission scored 213. Closing only the successful
+// surface arm scored 221 at the common exit, 231 with a direct count result. Separate miss and
+// surface-only completion scored 274. Leaf categories retained across the query scored 264/296.
+// Intersecting surface availability with the requested bit and finishing world-only queries on a
+// miss or after collection scored 277/202. The latter puts the bit in EBX but tests BL against AL.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
