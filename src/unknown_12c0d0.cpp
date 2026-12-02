@@ -1410,6 +1410,18 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // inline helper 220; `if (unscaled) level = 0; else` 220; `level = 0; if (!unscaled)` 214 (`663 B`); `!loaded` first
 // 222; `if/else` `wait` 220; initialized loop-local `&loop_waited`/`&loop_failed` 220 (and 167 on early-return
 // `0x12c960`). `ZeroReg EBX` and clean `2xAND` remain absent.
+// M3 lane GB r51 (24 valid fast trials across 2 batches with 8 peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820,
+// 0x12cb10, 0x12ccb0 and 0x12cb80, all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): on E1 +
+// `if (restricted) priority = 2` + `failed = true` switch + `for`-loop calling `0x12c990` (220), `0x12c960` without
+// `texture` local (`bitmap->hardware_common` directly) or `!((long)texture->Common > 0)` 220 (all 8 peers MATCH);
+// `texture` declared before `if (g_4e6468)` 224, inside `if` 221, or `<= 0` split 230 (all break `0x12c960`);
+// `0x12c990` `else if` byte-offset entry lookup without `local_4` 219 (all 8 peers MATCH, stays `1xAND`), separate
+// `texture_cache_touch_block` helper 219 (breaks `0x12c990`), explicit `else local_0 = NULL` 301 (on HEAD 311, with
+// GA46 `0x12c960` 305: stops inlining `0x12c990`, breaks `0x12c990`/`0x12c450`), uninit top `local_0` with `else NULL`
+// 220 (breaks `0x12c990`); `0x12c990` param orders `priority` last or `request` after `restricted` (updated in `0x12cb80`
+// too) tie 220 (all 8 peers MATCH); `result` first in early-return test 234; shift-extracted bools 220; `else result =
+// NULL` 231; uninit `priority` with `else priority = 2` 223 (on HEAD 214); `short`/`long` switch type 220; `D3DResource
+// *result` 220; 5-bool `(flags & 8/16)` 249 (breaks `0x12c450`); `result = NULL` after `0x200` 224.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
