@@ -2889,6 +2889,12 @@ dword __cdecl function_131fc0(real alpha);
 // Forms on the 4 form: source[3] as `(&source[2])[1]` 4; the rows read through a real_bounds view 4; the second or
 // the third vertex's u named ahead of its call 4 / 4 (same code); every v by division 77 (1725 B: source[2] then at
 // level 0 and source[3] at 2, both reciprocals above every load). Body unchanged.
+// Pairing live texture and screen addresses for all edges scored 825, advancing a paired
+// row 85, advancing rows and columns 85. Axis ranges carrying the divisor/reciprocal or two
+// reciprocals scored 132/211. With point dimensions those five forms scored 877/4/4/71/90.
+// NOT kept: grouped dimension homes; both 4s still load the bottom coordinate first.
+// Separate forward and reverse column loops scored 269, with point dimensions 262.
+// Inverting both bitmap scales after or before Begin scored 77/129, with the loops 261/302.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
