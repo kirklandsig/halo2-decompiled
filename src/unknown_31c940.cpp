@@ -55,9 +55,9 @@ struct solver_vec
 #define VV(x) (*(solver_vec *)&(x))
 #define CV(x) (*(solver_vec const *)&(x))
 
-static __forceinline float bounded_error_impulse(float target, float velocity, solver_step_31c940 *const &step, unsigned char *op, float mass)
+static __forceinline float bounded_error_impulse(float error, solver_step_31c940 *const &step, unsigned char *op, float mass)
 {
-	mass = (target - velocity) * mass * step->error_scale;
+	mass = error * mass * step->error_scale;
 	if (mass > operation_float(op, 4))
 		mass = mass * (operation_float(op, 4) / mass);
 	else if (mass < operation_float(op, 8))
@@ -186,14 +186,9 @@ static __forceinline float const &capture_writeback_time(solver_step_31c940 *con
 {
 	return step->inverse_time;
 }
-// Not yet a match (object build, missing/extra/stack/register-differing instructions against retail):
-// 7 / 75 / 0 / 0 at retail's frame (0xb4) and length (7669); 72 of the extra are the jump table
-// after the code. Left: a 6-byte alignment pad retail has inside case 5's loop (before the
-// `fmul st(1)` of bounded_error_impulse) and the pads after it that move with it. Main was
-// 711/718/110/556. The gotos back into the switches, the named mass/target/velocity locals, the
-// function-scope error_1/mass_1 and the switch-scope impulses (with their initialisers) and case
-// 8's factor give retail's layout, load order and x87 operand order; they stand only if the
-// function matches.
+// Matches retail. Pair 1's error/mass and the impulses shared by op3 and op8 are declared
+// once, case 8 names its factor, and the gotos back into the switches and case 5's goto loop
+// give retail's block layout (case 5's loop label is what aligns its multiply).
 // @retail 0x31c940
 long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *operations,
 	solver_velocity_31c940 *bodies, float *impulses)
@@ -471,7 +466,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 					solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
 					float velocity = ang_vel(row, a, b);
 					float target = row->b.m128_f32[3];
-					float impulse = bounded_error_impulse(target, velocity, step, op, row->a.m128_f32[3]);
+					float impulse = bounded_error_impulse(target - velocity, step, op, row->a.m128_f32[3]);
 					ang_apply(impulse, row, pair);
 					*result += impulse;
 					terms += 2; ++result; op += 16;
@@ -560,17 +555,19 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			// A bounded linear impulse.
 			case 5:
 			{
-				do
+			next_bounded_linear:
 				{
 					solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
 					float velocity = lin_vel(row, a, b);
 					float target = row->linear.m128_f32[3];
-					float impulse = bounded_error_impulse(target, velocity, step, op, row->a.m128_f32[3]);
+					float impulse = bounded_error_impulse(target - velocity, step, op, row->a.m128_f32[3]);
 					lin_apply(impulse, row, pair);
 					*result += impulse;
 					terms = (__m128 *)((s_linear_term_31c530 *)terms)->offset(1);
 					++result; op += 16;
-				} while (*op == 5);
+				}
+				if (*op == 5)
+					goto next_bounded_linear;
 				break;
 			}
 			case 15:
