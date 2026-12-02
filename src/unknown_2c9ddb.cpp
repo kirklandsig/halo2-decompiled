@@ -595,6 +595,15 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // the variant copy written in each arm with the one load 167 (576 B, first +0x1: the frame flips as in the two-arm
 // forms). Retail's default arm calls 0x13fac0 out of line (count 0x20 in ESI, reused with EDI for the request) where
 // our link expands it at the same nesting depth, the calibration case other functions show.
+// M3 lane 12 r211 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61): two load
+// arms re-measured 174 (595 B). Allocator reading on it: the variant-address constant is referenced only in the two
+// success blocks (default arm 12 x 6 candidates = 72, selected arm 8 x 4 = 32, total 104) and is coloured ahead of every
+// variable, into EBX (the only register free across the copies), so `this` ranks 48 and takes EDI; the same holds with
+// the default arm's count named (0x13fac0 then out of line): 104 against `this` 63. On this one-load body `this` ranks 72
+// and takes EBX, the address 28 (EAX). Forms: a named `s_game_variant *edited = &g_54e4a0;` in each arm 179 (580 B); one
+// success block after `create_default ? load(saved) : load(selected)` 178 (574 B); two arms with the variant declared
+// per half 174 (595 B) or in each second-half arm 172 (600 B). Diagnostic: two arms on a file-local copy of the storage
+// record 174 (where the record is defined does not move the hoist). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

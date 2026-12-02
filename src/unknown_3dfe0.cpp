@@ -419,6 +419,16 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // Full replacement carried as the copy destination 214 or its source 190; optional interpolation destination
 // 178 or target 235. Priority selected by age bracket 285, age/priority admission pairs 133. Wrapping update
 // age window 200; replacement initialized from freshness 244, freshness kept until the blend decision 257.
+// M3 lane 8 r260 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): both elapsed times through a file-local
+// inline `time_since(stamp)` returning the global time minus the stamp 21 (same code), with `bool update = false;` ahead
+// of force 218; the priority ladder as a file-local inline returning the interval (3, 6, 9, 15, 45, 60) compared once
+// with the elapsed time 303 (758 B: the shared `setg` tail becomes a compare per arm); force from a file-local inline
+// reset test on the cache 21 (same code), with update ahead of it 218. Body unchanged.
+// Separate parented and parentless lighting publication 76, with early update initialization 214.
+// Independent parent and tag flag contributions in the parent arm 77/227 on those two entries.
+// Retaining the parent tag to publication 186, evaluating both flag contributions 81. Unparented
+// publication first 74. Current query carried to both calls 221, with early update 222. The
+// direct parent publications retain the object/force spill difference or swap the timestamps.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

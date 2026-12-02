@@ -1243,6 +1243,18 @@ struct s_collision_result_buffer_1697c0
 // j/k/i dot order, 0.f - forward->j, and clear = false all 239 (same code); staged i/j/k outputs 265 (0x297d30 153);
 // attempt < 10 && !result (no break) 336 (breaks 0x297660); if (hit) clear=false else break 342 / +sc/se 362 (breaks
 // 0x297660).
+// M3 lane 2 r173 (reduced-image screens with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH, 0x297d30 23 throughout; control 239).
+// Slot packing reading: the 4-byte homes are packed in order of reference count (the cosines, 4 each, first, then
+// the pitch sine 3, the yaw sine 2), each joining the most recently made slot it does not overlap, so ours pairs the
+// two cosines and the two sines; retail's {pitch sine, yaw cosine} / {pitch cosine, yaw sine} needs the pitch pair
+// packed first and the yaw cosine ahead of the yaw sine. Forms: lane GA r38's lead rebuilt (one sine/cosine pair at
+// the call site, the header normalizer, the best vector first, the collision index before the ray) 124 at 1423 B;
+// on it separate pitch and yaw pairs, sine or cosine first in each, 153/154/158/158 (1427 B); one pair of neutral
+// locals reused crosswise for the yaw call (its sine in the pitch cosine's home) 146, cosine computed first 149
+// (1427 B; diagnostic). In the in-place helper: the complement named first 295 on main (1439 B), 124 on the lead;
+// `axis->i * projection` and the cross terms in j, k, i order 239 and 124 (the same code). A forced-ranking search of
+// 24 single decisions on main: one XMM pick (a 17-reference rotation temporary moved from XMM0 to XMM6) gives 128 but
+// a longer instruction distance; nothing else below 236. Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2607,6 +2619,12 @@ struct s_actor_looking_structure_view
 // 167, integer degrees 130, scaled revolutions 167, double half-turns 160, half-angle
 // steps for a doubled ordinal 130, a double radian product 150, and float degrees 167.
 // The integer degree form loads axis.j before the copy in XMM2 and steps by 45.
+// Forming the axial or cosine-scaled contribution first, or separately scaling and adding
+// both vectors, scored 157/141/170. With a staged cross, cosine or axial first scored 150/151.
+// Preparing the whole sine contribution 159. Opposite cross accumulated by scaled or plain
+// vector addition 150/156. Publishing through the vector setter 150. Only the axial or cosine
+// term staged before per-component publication 146/147, both staged 164. The complete sums
+// recover the early axis.j load but change the trace setup and raise the other rotation score.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2990,6 +3008,14 @@ struct s_actor_looking_turn_request
 // the four cosines declared at the top 442 and the direction declared at function scope 442 (same code each). Retail
 // threads the aiming arms' validity through jumps to one shared test (the combat arm jumps back to it from its
 // normalize) and keeps it in BL only in the marker arm. Body unchanged.
+// M3 lane 7 r251 (h2m fast with all nineteen callees, which reads 442 like the full check; control 442, aligned 356):
+// 0x1fdd90's expansion here does not follow the caller's size: two or six extra field copies at the end (diagnostic,
+// 2052 / 2144 B) leave it expanded (538 / 666), so what keeps retail's call out of line is the site's shape. The combat
+// test as `function_1fdd90(...) ? !actor->unknown48a : false` 531 (2024 B, still expanded); as `== true && == false`
+// 442 and as `!(!function_1fdd90(...) || actor->unknown48a)` 442 (same code each); the aiming chain under
+// `switch (animation_state)` with case 6 and a default 531 (2028 B, still expanded); the combat test in a file-local
+// inline bool helper 607 (1936 B: the helper itself stays out of line with 0x1fdd90 expanded inside it).
+// BLOCKED-BY 0x1fdd90 stands. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

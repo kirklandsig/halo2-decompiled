@@ -451,6 +451,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // Ordinal from the retained model/bitmap/group/grid definition 180/177/129/107, all four 245. Looking up
 // the owning screen for model animation 29, text 53, every child 153. Text ordinal from its selected tag
 // element 72. Consuming the ordinal at definition fetch for text/model/both 59/41/70, all five passes 208.
+// M3 lane 8 r260 (fast screen with 0x22facd, MATCH each run; control 23): the model loop on its own `unsigned long` counter
+// 23 (the compares become `jbe`/`jb`, the reset stays `and` and the EAX copy stays); the text loop so 25; both 25; `long i
+// = 0;` above the pane lookup with the unsigned model counter 25 (model reset still `and`); the block-18 inner counter
+// `unsigned long` 25. Allocator view: the model loop's screen piece has priority 4 in the first pass (+10 over its three
+// referencing blocks, -6 over three blocks it lives through) and later stays uncoloured. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

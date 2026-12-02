@@ -1022,6 +1022,11 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // in else arm 47; flag == true with size_t slot in erase 58 (174 B, breaks 0x274f30 87 / 0x2a55a0 10); negated empty
 // value084 branch 47; s_actor_datum in update with work struct (no volatile) 47; diag #pragma inline_depth(2) 47. Pass-A
 // CSE still merges imul in every valid form.
+// M3 lane 7 r250 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47; the allocator listing shows the shared
+// product as one candidate spanning the update and erase blocks, made before allocation): the iterator's returned actor
+// pointer held in a local tested `!= NULL` 47; no index local, the dead copy and the update both fed the iterator's field
+// 47; the update call in a block of its own 47; the index bound by `long const &` to the iterator's field 47; the erase
+// helper taking the index by `long const &` 47. The product is still shared. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {

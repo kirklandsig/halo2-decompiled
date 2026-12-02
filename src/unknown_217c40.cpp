@@ -346,6 +346,10 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // before the test 335, signed product kept across it 504, weight by side of the diagonal 491. Clamping
 // in device units 573, direct saturated endpoints 180, device clamp with snap distances at use 573.
 // Angular distance by ordered subtraction 550, upper minus lower 460, oriented by side of center 537.
+// Vertical or horizontal center banks 390/394. Selected value, reflected center or 2D sign table
+// 512/492/404. Per-stick subtraction using the vertical or horizontal bank 399/401. Adding the positive
+// center below the horizontal axis 504. Reusing quadrant bits for the signed magnitudes 679. The vertical
+// bank keeps retail length but puts the first angle at ESP+0x28. The entry scale still loads second.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

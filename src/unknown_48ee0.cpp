@@ -566,6 +566,11 @@ extern real g_4c9798[36];
 // two separate tests 258; the height limit a long (retail's dword slot and cvtsi2ss from it) 250 (aligned 80). The
 // flags load is the ninth scratch temporary: it meets ECX busy with the rotation cursor there and takes EDX, where
 // retail's cursor stood at EAX. Still BLOCKED-BY 0x48e70 for the size reloads and homes. Body unchanged.
+// M3 lane 3 r334 (fast with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172): the first plane's normal through
+// normalize3d.h's vector3f_scale 322 (1479 B, first +0x2: the entry convention moves); that with the second row through
+// vector_products.h's vector3f_negate_ab 326 (1484 B); the second row through vector3f_negate_ab alone 327 (1484 B); the
+// second row stored ahead of the first row's distance term 183; the mode declared at the top beside the border 172
+// (same code). Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

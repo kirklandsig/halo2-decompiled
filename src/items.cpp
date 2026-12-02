@@ -8,6 +8,8 @@
 #include "object_iterator.h"
 #include "sound_sources.h"
 #include "vector_products.h"
+#include "bit_vector.h"
+#include "normalize3d.h"
 #include "object_tag_definitions.h"
 
 /* the item (the object data) */
@@ -38,6 +40,7 @@ struct s_item
 	union
 	{
 		byte flags_12c;
+		word flags_word;
 		struct
 		{
 			word flag0 : 1;
@@ -1396,7 +1399,7 @@ void function_10ca80(long object_index, long owner_index)
 void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
 
-// score 130 (was 130): frame 0xc0 versus 0xb4 and initial product ranks differ. Shared scale 130; inline
+// score 129 (was 130): frame 0xc0 versus 0xb4 and initial product ranks differ. Shared scale 130; inline
 // depth one 130; size preference 277; complete rotated vector 207; fallback vector initializer 130.
 // MiniMax E (11-20): no new form, no lower score (130): our frame is 0xc0 against retail's 0xb4, the dot product associates as i, k, j where retail has j, i, k, and retail keeps the cross product in a register where ours has a stack home; the alignment dot as its own statement gives retail's j, i, k order (175) and writing the cross out in place also gives retail's frame and 848 bytes but scores 173.
 // MiniMax E (11-20): no new form, no lower score: our frame is 0xc0 against retail's 0xb4, the dot product associates as i, k, j where retail has j, i, k, and retail keeps the cross product in a register where ours has a stack home; the inverted threshold test with a split dot scores 199.
@@ -1612,13 +1615,14 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // through normalize3d.h's vector3f_scale 130 (same code); the marker up and forward pointers non-const 130; the axis
 // declared ahead of the square 130; the item test as an early return 130; the square as a double 190 (853 B).
 // M3 lane 13 r180 (fast screens): the parameters as (object index, facing, origin, position), the definition and both
-// calls, 129 (retail's call in 0x10b4d0 sets up the facing register before it pushes the object index; part of that
-// function's held match, so not kept here). On it: the cross through the file's item_cross_product 129 (same code); both
-// default tests after the dot 184 (862 B); the dot doubled as `2.0f * (...)` 129 (same code); a named alignment dot
-// with the axis written address-free (a named reciprocal, rows j, i, k) 170 at 848 B and frame 0xb4 (the dot is then
-// j, i, k but facing->k is folded into the product where retail loads it); the axis scaled through vector3f_scale 129.
+// calls, kept: retail's call in 0x10b4d0 sets up the facing register before it pushes the object index, which only this
+// order gives (that call then matches), and this body falls 130 -> 129. On it: the cross through the file's
+// item_cross_product 129 (same code); both default tests after the dot 184 (862 B); the dot doubled as `2.0f * (...)` 129
+// (same code); a named alignment dot with the axis written address-free (a named reciprocal, rows j, i, k) 170 at 848 B
+// and frame 0xb4 (the dot is then j, i, k but facing->k is folded into the product where retail loads it); the axis
+// scaled through vector3f_scale 129 (same code).
 // @retail 0x10d710
-void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
+void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
     s_item *item = ITEM_GET(object_index);
     if (item->parent_index == NONE && !(item->flags_12c & 1))
@@ -2334,6 +2338,12 @@ struct s_item_flags_view_10b850
 // vector3d_from_points3d + settle-first/if-else correction/single-store value_13a + bit_vector_test gives 891 (4061 B,
 // fr=0x13c, al=584, mk=193; without bit_vector_test 892/893, mk 314/321), matching the flags_12c RMW, flag4 shift-test and
 // spin tail while still blocked on the entry dead-byte stores, double gravity reload and noinline 0x16a040.
+// M3 lane 7 r250 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 and 0x170d70, MATCH throughout; control 813).
+// Frame packer reading: our extra 0x28 bytes come from separate 12-byte slots for the ray, the cross product's returned
+// temporary and the carrier delta (none shares one), with the bytes and 4-byte cells in eight more slots. Forms: the side
+// vector through the existing pointer cross product (no returned temporary) 924 (4029 B); the ray in a block of its own
+// around the collision call 814 (4096 B); both 943 (4011 B); the first flag test held in a named bool 813; one bool
+// reused for the first two flag tests 813 (same code). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
@@ -2396,7 +2406,7 @@ void __stdcall function_10b850(long object_index)
             {
                 position = point;
                 item->value_13a = 0;
-                function_10d710(&normal, object_index, &point, &position);
+                function_10d710(object_index, &normal, &point, &position);
                 velocity = *g_4687a4;
                 real dot = item_dot(angular, normal);
                 angular.i = normal.i*dot; angular.j = normal.j*dot; angular.k = normal.k*dot;
@@ -2542,7 +2552,7 @@ struct s_type_1e6529
 	byte unknown69[3];
 	vector3f cone_direction;
 	real unknown78;
-	short unknown7c;
+	c_type_47f957 unknown7c;
 	short unknown7e;
 	byte unknown80[4];
 	bool unknown84;
@@ -2560,479 +2570,8 @@ void function_bba20(long);
 long function_184000(long index, long bit);
 void __stdcall function_b8540(long);
 
-static __forceinline void item_release_impulse_10b4d0(long object_index)
-{
-	vector3f const *direction = g_4687bc;
-	real scale = g_510c54->rate * g_51e9c4->unknown0;
-	vector3f velocity = {direction->i*scale, direction->j*scale, direction->k*scale};
-	function_10cf80(&velocity, object_index, false);
-}
-// MiniMax A (11-20): no new form, no lower score (140): the release flag is still cleared with a load, an and and a
-// store where retail masks the byte in place, the returned byte still sits at esp+0xe where retail keeps it at esp+0xf,
-// and the release impulse is still one shared copy where retail keeps two that differ in where the flag clear sits;
-// splitting the impulse so that the flag-5 path clears the flag before the velocity is computed and the flag-6 path
-// clears it after measures 223, and clearing through the flag bits themselves measures 257, so the body stands.
-// MiniMax B (11-18, round 2): no new form, no lower score (140): the permuter over this body (17 tries, 301 s) found
-// nothing below the 140, and the one new form - the spin flag's local lifted to the function's scope so that it
-// takes a frame slot of its own - compiles to the same code (140 at 892 bytes, the first difference still at
-// +0x4c), so the body stands; the result byte still sits at [esp+0xe] where retail has [esp+0xf], the release flag
-// is still cleared by a load, an and and a store where retail masks the byte in place, and the impulse helper is
-// still shared here where retail has two inlined copies, and the callee 0xba300's parameter order is fixed in a file
-// this lane may not edit: BLOCKED-BY 0xba300's file.
-// MiniMax B (11-18): no new form, no lower score (140): the frame 0xac agrees with retail's, but the returned byte
-// still sits at +0xe where retail keeps it at +0xf, retail clears the release flag with one byte read-modify-write where
-// this build splits it into a load, an and and a store, and the event and point homes and the location call's setup
-// still differ; no form of the return value's home or the flag clear lowered the score.
-// MiniMax H (11-18): no new form, no lower score (140): the release byte is still cleared with a load, an and and a
-// store where retail masks the byte in place, the release impulse is still one shared copy where retail keeps two, and
-// the returned byte still sits at esp+0xe where retail keeps it at esp+0xf; the flag clear moved into the impulse
-// helper (a mask argument) measures 198, the flag-4 test without its own local measures 192, and the direct success in
-// the damping branch measures 190, so the body stands.
-// MiniMax R (11-16): no new form, no lower score (140): the release scale's two factors swapped in the source leave the
-// bytes unchanged (the compiler picks the operand order), retail clears the release flag with one byte read-modify-write
-// where this build splits it into a load, an and and a store, retail keeps two copies of the release impulse (the flag-5
-// path computing the first two components and the flag-6 path its own) where the shared helper here gives one copy that
-// both paths jump to, and the returned byte still sits at esp+0xe where retail keeps it at esp+0xf. This round's battery
-// on the flag clear (the byte-bitfield view, a byte pointer local, the plain assignment and the inverted mask) leaves all
-// four at 140 with the same bytes: this build always splits the byte mask into a load, an and and a store.
-// MiniMax H (11-11): no new form, no lower score (140); the release flag is still cleared by a load and a store where retail clears it with one byte read-modify-write, the return byte still sits at esp+0xe where retail puts it at esp+0xf, and the damage data block and the position local still sit twelve bytes below retail's.
-// MiniMax A (11-06, run 52): no new form, no lower score (140) - retail keeps the two release
-// impulse paths apart with the flag clear at a different point in each, so splitting ours that way
-// (223) and giving the clear a byte-unit bit field (206) both score worse.
-
-// MiniMax I (11-20): no new form, no lower score (140): the frame 0xac agrees and the differences are still the return byte's slot (esp+0xe here, esp+0xf in retail) and the release flag's clearing (a load and a store here, one byte read-modify-write in retail, which needs a narrower cast of the field's own address); retail also keeps two copies of the release impulse where a shared helper gives one copy.
-// MiniMax B (11-19): no new form tried this round, no lower score (140): the frame 0xac agrees and the remaining
-// differences are the return byte's slot (esp+0xe here, esp+0xf in retail) and the release flag's clearing (a load
-// and a store here, one byte read-modify-write in retail, which needs a narrower cast of the field's own address - a
-// form the rules bar). The clear written through the union's own bitfields (flag5 = 0 and flag6 = 0, 257 and 257)
-// gives a word read-modify-write, a byte-unit bitfield member added to the union gives 192, and folding the spinning
-// flag into the result instead of OR-ing it later gives 190, so the byte member stays a byte member.
-// MiniMax E (11-15): no new form, no lower score (140): the return byte still sits at esp+0xe where retail keeps it at esp+0xf, and the release flag is still cleared with a load and a store where retail masks the byte in place.
-// MiniMax B (11-13): no new form, no lower score (140): retail clears the release flag with one byte read-modify-write (a narrower cast of the field's own address, a banned form) and keeps two separate copies of the release impulse, one clearing the flag before it and one after it, where a shared helper gives one copy and the two calls then merge.
-// MiniMax G (11-12): no new form, no lower score (140): nothing new this round; frame 0xac agrees; the return bytes +0xe/+0xf,
-// the release-byte read-modify-write and the tail still differ.
-// MiniMax G (11-12): no new form, no lower score (140): frame 0xac agrees; the return bytes +0xe/+0xf, the
-// release-byte read-modify-write and the tail still differ.
-// MiniMax H (11-12): no new form, no lower score (140): the return byte still sits at esp+0xe where retail has esp+0xf, the release byte is still cleared with a load, an and and a store where retail masks the byte in place, and the transform helper is still called out of line.
-// MiniMax G (11-11): no new form, no lower score (140); the return byte sits at esp+0xe where retail puts it at esp+0xf, the
-// release flag is cleared by a load, an and and a store where retail masks the byte in place, and retail expands the transform
-// helper into the call site while this build calls it out of line from a file this lane may not edit.
-// MiniMax S (11-10): no new form, no lower score (140): the return byte sits at esp+0xe where retail puts it at esp+0xf, the release flag is still cleared by a load and a store where retail clears it with one byte read-modify-write, our frame carries an extra byte local at 0x12, and the damage data block sits twelve bytes below retail's.
-// MiniMax I (11-10): no new form, no lower score (140); the release flag is still cleared by a load and a store where retail clears it with one byte read-modify-write, and the return byte still sits at esp+0xe where retail puts it at esp+0xf.
-// MiniMax D (11-05): no new form, no lower score.
-// MiniMax S (11-14): no new form, no lower score (140): the release helper was respelled so that the rate is
-// loaded into a local of its own before the direction pointer, which compiles to the same code; retail's spin
-// branch writes the flag byte directly and keeps no home of its own for the spin bit, and retail keeps two
-// separate copies of the release impulse where this build merges them into one.
-// MiniMax I (11-15): no new form, no lower score (140): the release byte is still cleared by a load, an and and a store
-// where retail clears it with one byte read-modify-write - neither the raw byte mask nor the byte-bitfield view
-// (s_item_flags_view_10b850) makes this build emit the memory form; dropping the spin local so that the returned byte
-// could sit at esp+0xf costs eighteen bytes of body length (874 against 892) and raises the score to 190, so the body stands.
-// MiniMax S (11-16): no new form, no lower score (140): the release byte is still cleared by a load, an and and a store where retail
-// clears it with one byte read-modify-write, and the return bytes, the event-point homes and the location-call setup remain; that call
-// setup follows the allocation callee 0xba300's own convention (retail takes the object in ecx and the location in eax), whose body is
-// in another file: BLOCKED-BY 0xba300; the permuter (annealing, 420 s, 15 tries) found no variant below 140.
-// score 140 (was 140): frame 0xac agrees; the returned byte sits at +0xe and the result byte at +0x12 where retail has
-// +0xf and +0x13, the release byte is cleared by a load, an and and a store where retail clears it with one memory
-// read-modify-write, and our one shared release call stands where retail computes the impulse twice and shares a tail.
-// event/point homes and location-call setup remain. Paired existing point setters kept.
-// Earlier: the frame 0xac agrees; the release byte's read-modify-write,
-// the tail, the event-point homes and the location-call setup are unchanged, and
-// this round's trials in this file left them where they are
-// the frame 0xac agrees; the release byte's read-modify-write,
-// the tail, the event-point homes and the location-call setup remain, and this
-// round's trials in this file left them where they are
-// Frame 0xac agrees; release-byte RMW/tail, event-point homes and location-call setup remain.
-// Frame 0xac agrees; release-byte RMW/tail, event-point homes and location-call setup remain.
-// Frame 0xac agrees; return byte +0xe versus +0xf, release-byte RMW/tail and event/location homes remain.
-// Earlier: the frame 0xac agrees; the release byte's read-modify-write,
-// Earlier: Frame 0xac agrees; release-byte RMW/tail, event-point homes and location-call setup remain.
-// Frame 0xac agrees; release-byte RMW/tail, event-point homes and location-call setup remain.
-// Earlier: Frame 0xac agrees; release-byte RMW/tail, event homes and protected location-call setup remain.
-// Earlier 154 (was 154): frame 0xac agrees; release RMW/tail, event homes and location-call setup remain.
-// Frame 0xac agrees; release-byte RMW/tail and event/location homes remain.
-// frame 0xac agrees; release RMW/tail, event homes and location-call setup remain.
-// Earlier 182 (was 182): frame 0xac agrees; release-byte clears, vector-tail sharing
-// and event-point homes differ; impulse loop 182; damping loop 182; both loops 182;
-// source-vector reference 182; owner/request at entry 184.
-// release-byte RMW, impulse sharing and event-point homes differ;
-// scale-first 204; shared release with current carriers 182; shared damping 182; both scales 183;
-// detached arm first 199; expiry guard first 181; event point function scope 184.
-// impulse output name 182; contact output name 182.
-// both output names 182; immutable damage key 182.
-// read-only event result 182; ordinary release inline 290.
-// immutable release scale 182; angular input value 191.
-// rate input snapshot 182; gain input snapshot 182; both input snapshots 182; direction input 204.
-// external direction reference input 204; rate input formal 182; scale input formal 204; separate impulse noinline 182.
-// Earlier 163 (was 182): frame 0xac agrees; release RMW/tail, event-point homes and location-output call setup remain.
-// Event-point value 174; origin/position publication copies 163/163; item/angular references 182/182;
-// integrated expiry 181; owner entry/impulse output lifetimes 182/182. Origin publication copy retained.
-// Known-set XOR removals on flag 5/6/both 182/182/182; subtractive removals
-// on flag 5/6/both 182/182/182; XOR/subtract mixed both ways 182/182.
-// Earlier 154 (was 163): Release RMW/tail and event homes remain; idle/count results 166/169;
-// earlier damage key 185; event-first/key plus event-first 196/196; early complete point/origin
-// publication 198/157; initializer-owned sentinel 154 kept, combined origin 176.
-// Earlier 154 (was 154): release-byte RMW/tail, event homes and location-call setup remain.
-// Native byte clears 5/6/both 154/154/154; native guard/clear 5/6/both 192/167/207;
-// all native guards/clears 216; native guards with original byte stores 216.
-// release-byte RMW/tail and event-point homes remain.
-// Scalar/component factor orders, eight forms 154; direct output 207; native
-// point value 176; owner/origin/position/pair/all library copies 154; direct
-// output with library copies 207. Retained origin reuse and initializer unchanged.
-// Earlier 154 from 154: release-byte RMW/tail and event homes remain.
-// Returned vector/output buffer 274/274; output with shared scaler 200;
-// native attachment handle/node plus point/all fields 154/154/154;
-// all fields with output buffer/returned vector 274/274.
-// release-byte RMW/tail, event homes and location-call setup remain.
-// Earlier 154 (was 154): release-byte RMW/tail, event homes and location-call setup remain.
-// Surface and parent queries inline/noinline 154 each; contact noinline 154;
-// event initializer inline/noinline 154 each; final update noinline 154.
-// release-byte RMW/tail and event/location homes remain;
-// signed/word update results 155/188; release-byte reference/pointer 200/200;
-// native category 154, with byte reference/signed result 200/155; unsigned attachment 154.
-// Native tag flags/child block/damage/effect/all fields 154 each;
-// common contact/event point at entry or active scope 201;
-// native tag plus common point 201. Complete tag, helper and body restored.
-// Native state-byte/countdown/both field references 200/200/200; damage-key reference 154; state/key, countdown/key and all three 200 each; surface-contact expression 200. Original release and event code restored.
-// Complete scalar release-product lifetimes before ijk vector publication, all six
-// computation orders 200 each; immutable products 200; genuine output declaration
-// before inputs with full product staging 200. Frame 0xac remains; original producer restored.
-// Round 140: eight caller-only declaration/canonical-call forms tie 154 and are excluded diagnostics. Eight
-// coordinated callee declarations (point, matrix, owner, parent, effect and combinations) all 154; owner forms
-// lose a reduced control. Every caller/provider declaration and executable body restored.
-// Round 134: native direction value alone/with rate/with scale/with separate factors,
-// index first 194/194/205/194; index last 194/194/205/194.
-// Direction global at every use with bool/long/short update result 229/243/242; bool/byte/short/long idle result 223/223/243/244; entry bool idle 224 (fast). All restored; release RMW/tail and event/location homes remain.
-// Release-vector publication ikj/jik/jki/kij/kji 157/160/208/162/208;
-// angular damping jki/kij/kji 155/155/155. Original release helper and body
-// restored; byte RMW/tail and event/location homes remain.
-// Round 376: Predicate-produced surface/attachment/both results 244/228/185; both with signed-
-// byte/byte/short/word/long carriers 183/183/196/196/196. Original release and event code
-// restored.
-// Event owner/category/magnitude publication permutations 154/154/154/154/154; location first, owner last and location between owner/scalars 154/154/154. Original event and release code restored.
-// Whole flags byte as unsigned/signed/plain-char full-byte bitfields 154/154/154;
-// plain/signed-char scalars 154/154; full-byte bitfields with byte-unit named
-// flags 216/216/216. Original record declaration, masks and entire body restored.
-// Round 221: current event graph with object roots live, normal/entry result
-// 414/414; tag roots live 228/228; both roots 388; both with byte/long/short
-// result 395/387/388. Original root snapshots, result and body restored.
-// Round 248: Shared release state-mask/updated-byte inputs, publication before
-// inputs/after coefficient/after vector 200/203/204 each; reacquired item
-// before inputs/after vector 200/204. Original helper and byte stores restored.
-// Existing scaler return consumed by impulse call, direct/native-copy/library-copy/early-output forms 200/246/246/200; each with shared damping 200/246/246/200. Original release helper, includes and damping restored.
-// DH round 189: Native/const/library attachment matrix values 151/151/151; native/const offsets
-// 183/183; native/const/library paired values 190/190/190. All one-use snapshots restored; matrix
-// gain only three, despite retail length. Original helper, contact/event code and includes
-// retained.
-// Round 259: Complete contact/event/owner/impulse workspace-name families, eight
-// lexical home orders 154 each. Original helper and all workspaces restored; release
-// byte RMW/tail and event-point homes remain.
-// Round 205: immutable addressed impulse output, with none/rate/gain/both/
-// direction/direction-rate/direction-gain/all input snapshots 154/200/200/200/194/194/194/194.
-// Original mutable output and input graph restored; release-byte RMW/tail and event homes remain.
-// Round 223: unsigned/signed word and dword full-byte bitfields, each with word/byte named-bit units,
-// 185/213/185/213/185/213/185/213. Actual record layout and complete body restored.
-// Round 237: Two-use spinning predicate feeds accumulated result, bool/byte/short/long after damping and before damping: 158/191/191/195/190/239/188/193.
-// Keep the bool spin predicate for damping admission and result accumulation after damping; it is observed once and used twice. All other variants restored; frame 0xac, return-byte home +0xe versus +0xf and release/event/location differences remain.
-// Round 210: On the retained twice-used spin graph, spin entry declaration, spin name, both,
-// result name, result plus entry, both names, and both names plus entry 158 each; that complete
-// home graph with byte accumulator 159 (873 bytes). Names do not move the +0xe return byte to
-// +0xf; frame 0xac, release tail and event homes remain. Original names, declarations, Boolean
-// accumulator, impulse helper and complete body restored.
-// Round 46: Captured-spin logical OR previous-first/spin-first/conditional 185/188/202; byte bitwise/logical accumulation 159/182; long bitwise/logical 178/205; entry bool with logical OR 186. Original body restored.
-// Direct native event origin/position getter output, native/library parallel copy,
-// owner/scalar publication before/after getter: all eight 227 (921 bytes, frame 0xa0).
-// Original separate point, returned receiver, initializer order and complete body restored.
-// Round 465: uninitialized owner/event/point entry-declaration subsets 1..7, then all three
-// at active-object scope, 158 each on the two-Boolean graph. Original workspaces and full body restored.
-// Round 267: Conditional success publication after damping with bool/byte/short/long accumulator
-// 202/197/212/213; before damping 202/197/212/213. All exact-match-only forms restored;
-// original twice-used spin snapshot and bitwise result accumulation retained.
-// Round 269: Native two-use spin byte/char/short/long 191/190/191/195; exhaustive branch-owned
-// result defaults with those carriers 191/190/191/195. Frame/return-byte/release homes remain;
-// original spin Boolean, default, helper and complete body restored.
-// N271: full spin-byte capture, byte/signed-byte/word/dword with mask decoding 191/194/189/190;
-// with shift decoding 158/158/185/189. Original twice-used Boolean and complete body restored;
-// result byte +0xe/+0xf, release-byte RMW/early impulse sharing and event homes remain.
-// Round N274: Existing scalar setters at release/damping/event boundaries, masks 1..7,
-// 171/159/180/140/140/141/141; all with entry contact point 141. Paired point setters with
-// direct filled-buffer inputs 158; with entry event record 158. Minimal paired setters
-// retained, plain 140 at 892/892 bytes; other graphs and original impulse helper restored.
-// Round 297: Merged spin-success arm, bool/byte/short/long accumulator, completion 190/185/202/203 and entry 190/185/202/203. Bool recovers return-byte +0xf but shrinks to 874/892 bytes. Original two-use spin result, paired point setters and full body restored; release RMW/tail and event/location homes remain.
-// Round 288: Native Boolean flag allocation units, with branch-spin/release-setter/damping-setter
-// masks 0..7, 242/233/242/233/242/234/242/234. Native Boolean units move the frame to 0xa8 and disrupt
-// entry allocation; original word units, shared release helper, paired point setters and full body
-// restored.
-// Round 453: Final other-update/spin reduction, bool/long and bool/byte carriers with
-// bitwise/logical joins, masks 0..7 (exact-only): 195/207/193/207/209/206/209/206.
-// Original executable body restored.
-// Round 242: On the paired-setter/two-use-spin graph, native short/long countdown values
-// captured before admission or after the positive test, with spin consumed after damping,
-// 140/176/140/144; before damping 173/178/173/173. Original timer reads, spin consumption,
-// paired event setters and full body restored; frame 0xac, return-byte +0xe/+0xf and
-// release/event homes remain. Earlier terminal-only short work preceded this graph.
-// Round 506: native event category/location/both on paired setters 140/140/140; each
-// with actual filled-point consumption 158/158/158; signed category/location 140;
-// complete graph with accumulated spin arm 189. Original types and full body restored.
-// Round 306: Joint contact and owner/event/position entry declarations in seven subsets, then the
-// complete reverse declaration order: 140 each. Original body and all workspaces restored; return byte
-// +0xe/+0xf, release RMW/tail and event/location homes remain. Both existing point setters and the
-// two-use spin capture are preserved.
-// Round 311: Current paired-setter/two-use-spin graph with inverse idle outcome,
-// bool/byte/short/long and bitwise/logical spin reduction 179/189/179/189/186/182/187/184.
-// Original result, spin capture, helper, setters and full body restored; return-byte and release/event homes remain.
-// Round 296: Standard native-array release/damping multiplication and paired event-transfer
-// subsets 1..7 289/231/260/181/278/247/249; all with backward paired event transfer 247. Original
-// helper, setters, body and includes restored; return-byte, release RMW/tail and event homes remain.
-// N304: Spin field read at both uses before damping, bool/byte/short/long results
-// with bitwise/logical accumulation: 173/173/168/174/198/191/185/190. Bool/byte
-// recover return byte +0xf but regress; original two-use spin snapshot retained.
-// Round 466: Complete independent direction-component inputs in the existing two-site
-// release helper, all six acquisition orders and scale before/among captures: 171 each,
-// 901 bytes. Exact-only input captures restored with the complete helper and body;
-// return-byte, release-tail and event/location homes remain.
-// Round 257: Surface-clause/timer-admission evaluation priority and adjacent parent
-// declaration, seven subsets, then failed-attachment arm first: 139/142/140/141/139/142/141/207.
-// One-point forms rejected; original paired setters, spin capture, release helper and
-// complete body restored. Return byte +0xe/+0xf and release/event homes remain.
-// P261: shared contact/event point at entry/active scope 137/137 (three-point gain, rejected);
-// with sentinel before/after point query 157/160 in either scope; separate points with
-// sentinel before/after 160/161. Paired setters, spin capture and complete body restored.
-// P264: constant accumulator before object acquisition, bool/byte/short/long
-// 143/144/160/160; between object/tag acquisition 143/144/160/160.
-// Original result lifetime, paired point setters, two-use spin and body restored.
-// P269: shared contact/event point with owner memcpy/memmove at initialization, magnitude,
-// location joins 137/137/140/165/165/164; complete object/team/player publication at the
-// latter two joins 132/138; the magnitude-join field publication with the common active-scope
-// point reached 132 plain at 892/892. Not kept (coordinator): the same form as N315 (owner copy
-// written out as three field stores, the contact and event points folded into one local), a
-// steering form at exactly the keep bar. Body restored.
-// N315: Complete owner-field publication (P/O/T: player/object/team)
-// POT/PTO/OPT/OTP/TPO/TOP
-// 138/138/137/136/138/137; metadata/location joins 138/139. OTP and OPT
-// with a common contact/event output point, entry/active scope, 132/132/133/133.
-// Plain 132 at 892/892 with the shared point and OTP: not kept (coordinator: the owner struct
-// copy written out field by field in an order picked from six by score). Shared point alone not
-// measured. Return-byte +0xe/+0xf and release/event loads remain.
-// N319: Inactive-parent default with late active overwrite, long/dword parent and bool/byte/short/long accumulator: 196/192/200/202/196/192/200/202. Original parent join and full body restored; return-byte/release/event homes remain.
-// AC491: Independent contact/activation/expiry outcome results, masks 1/2/4/3/5/6/7, then direct spin
-// arm: 190/196/196/174/174/212/202/202. NOT kept: conditional outcome flags require an exact match.
-// Original accumulator, spin capture and body restored.
-// N333: One captured object-activation predicate drives admission and parent selection,
-// bool/byte/short/long with conditional/branch parent producer: 193/193/195/194 in each graph.
-// Original parent join and full body restored; return-byte/release/event homes remain.
-// NOT kept: extra predicate/width-selected graphs remained unmatched and regressed.
-// N335: Exhaustive active/inactive result construction, bool/byte/short/long: 140/141/160/162;
-// exhaustive inner-state construction: 140/141/160/162. No gain; complete original body
-// restored. Return-byte, release tail and event/location homes remain.
-// N337: Late selected-parent presence/missing predicates, bool/byte/short/long,
-// 146/146/151/150 in each polarity. NOT kept: conditional predicates remain unmatched;
-// original parent handle, return byte, release helper and complete body restored.
-// AC501: Completed spin/expiry-owner/item-tag phase scopes, masks 1/2/4/3/5/6/7,
-// then all with active-phase spin declaration: 140/140/143/140/143/143/143/143.
-// Original complete body restored; return-byte, release and event homes remain.
-// N339: Staged release rate-to-scale accumulator with native aggregate/setter/array/
-// copied-vector outputs, receiver before then between factors:
-// 140/140/171/237/140/140/140/237. Original helper and full body restored.
-// NOT kept: no gain; copied-value and input-order forms remain unmatched.
-// Return byte, release RMW/tail and event/location homes remain.
-// N341: genuine source-point/matrix input pointers and native node byte, seven independent/joint
-// input graphs 140/140/140/140/140/140/141; complete matrix-before-address graph 141.
-// NOT kept: all one-use input carriers remain unmatched. Original helper, two-use spin,
-// paired point setters and body restored; return-byte, contact/event and release homes remain.
-// N346: Immutable positive twice-used spin bool/byte/short/long, direct/conditional:
-// 140/140/173/173/177/177/176/176. Original mutable spin, paired setters and full body restored;
-// NOT kept: unmatched predicate/representation forms. Return-byte and release/event homes remain.
-// AC503: Existing two-site release producer owns the actual item receiver and byte/dword mask,
-// entry/direction/scale/vector clear boundaries 140/140/182/183/140/140/182/183. Original helper and complete body
-// restored; return byte, release RMW/tail and event homes remain. NOT kept: unmatched producer forms.
-// N350: Complete update counts in byte/short/long/dword 143/173/176/176;
-// category-bit aggregation 182/181/181/181 on the paired-setter graph. NOT kept:
-// numeric return representations regress; original Boolean accumulator and full body restored.
-// B395: Captured-spin logical OR on paired point setters, result/spin-first with
-// bool/byte/short/long accumulators: 179/176/186/183/185/179/186/179. NOT kept: all
-// regress; original bitwise join, two-use spin value, helper and complete body restored.
-// B401: Complete unchanged-state conjunction accumulator, positive/negative spin truth,
-// bool/byte/short/long: 179/179/186/187/176/176/179/181. NOT kept: unmatched result
-// representations regress; original success accumulator, helper, paired setters and full body restored.
-// B403: Completion-owned damping result after the call, bool/byte/short/long,
-// default-zero 131/129/175/170 and exhaustive outcomes 176/176/180/176.
-// NOT kept: branch-set outcome flags require equality; 129 recovers the return-byte
-// home at retail length but remains unmatched. Original two-use spin and full body restored.
-// B407: Native addressed contact/event/owner/payload identities on the paired-setter graph,
-// four isolated and four complete role-name families: 140 each. Original names, helper,
-// workspaces and complete body restored; return-byte, release and event homes remain.
-// DH333: Typed owner/origin/position record-range copies, seven subsets
-// 167/165/171/164/171/181/187; complete backward ranges 189. Unlike scalar-coordinate ranges,
-// these copy complete records. NOT kept: regressions/shorter extent; full original body restored.
-// N352: Eight return/spin lexical home pairs on the paired-setter graph: 140 each.
-// NOT kept: return byte stays +0xe/+0xf and release/event homes remain; original
-// names, declaration sites, helper, paired setters and complete body restored.
-// N356: Pre-admission countdown truth, bool/byte/short/long with post/pre-processing accumulation:
-// 184/191/298/293/177/180/186/181. NOT kept: unmatched storage/result-lifetime forms.
-// Original executable source restored; Return byte, release RMW/tail and event/location homes remain.
-// N358: Complementary two-consumer damping admission, bool/byte/char/signed-char/short/word/long/dword, original positive return:
-// 177/177/177/177/176/176/176/176. NOT kept: unmatched source/representation forms; original executable body restored.
-// Return byte, release RMW/tail and contact/event homes remain.
-// N360: Native conditional spin-result selection, result-first/spin-first, bool/byte/short/long:
-// 172/181/179/138/176/194/179/195. NOT kept: unmatched selection/representation forms;
-// 138 gains only two and moves the frame. Original complete body restored; return-byte and release/event homes remain.
-// N362: Existing impulse/contact/damage-dispatch/damping inline call visibility, four
-// individuals, three impulse pairs and all four: 140/140/140/140/140/140/140/140. Original
-// declarations and complete body restored; return-byte, release-tail and event homes remain.
-// N364: Complete native 16-bit motion flags captured once, word/short/dword/long,
-// mask then shift decoding at both consumers: 172/172/172/172/272/272/171/171.
-// NOT kept: no equality; temporary external word view and original full body restored.
-// Return-byte +0xe/+0xf and release/event homes remain.
-// N366: Complete damping result copy/compound, interleaved/staged scalar, setter and native vector
-// publication regress; return byte, release RMW/tail and event homes remain. Original damping and body
-// restored. Scores 141/141/141/141/143/143/196/141. NOT kept: unmatched result-ownership forms.
-// N375: Complete post-decrement mode/count expiry admission in positive/complementary
-// native truth domains, eight valid forms 140 each; original full body restored.
-// NOT kept: no byte match or frame/home gain; return byte and release/event homes remain.
-// MiniMax C (11-06): no new form, no lower score - retail still emits the release impulse once per clear
-// branch and still clears the flag byte with a read-modify-write on both paths; the callee 0xba300's
-// convention lives in src/unknown_0b8bd0.cpp, which this lane may not edit.
-// Earlier note: the return byte and the release-byte read-modify-write still sit in other homes,
-// and the callee's parameter order is fixed in a file this lane may not edit.
-// N377: Existing release producer time/gain root pointers, both and native references,
-// then release-completion success at first/second/both sites and accumulated completion:
-// 140/140/171/171/140/140/140/140. NOT kept: no equality or gain; full helper and body restored.
-// Return byte +0xe/+0xf, release RMW/tail and event/contact homes remain.
-// N382: Actual function return channel byte/signed-char/char/word/short/int/unsigned-int/long,
-// with original Boolean accumulator and twice-used spin: 140/140/140/138/138/139/139/139. NOT kept: unmatched ABI
-// forms; one/two-point gains fail the bar. Original signature and full body restored.
-// Return byte +0xe/+0xf and release/contact/event homes remain.
-// N384: Caller-owned release output at branch/physics/function/entry scopes, with
-// submission in the existing producer or its returned output: 169/140/140/140/140/171/171/171.
-// NOT kept: ties/regressions; original private producer and full body restored. Return byte,
-// release-byte RMW/tail and contact/event homes remain.
-// MiniMax A (11-11): no new form, no lower score (140); the return byte still sits at esp+0xe where retail puts it at esp+0xf, and the release flag is still cleared by a load and a store where retail clears it with one byte read-modify-write (the flag is a bitfield in a header-owned struct); the callee 0xba300's parameter order is fixed in src/unknown_0b8bd0.cpp, which this lane may not edit.
-// MiniMax E (11-08): no new form, no lower score: the return byte sits at esp+0xe here and at esp+0xf in retail, and retail clears the release flag with a read-modify-write that we split into a load and a store.
-// MiniMax E (11-09): no new form, no lower score: the return byte sits at esp+0xe here and at esp+0xf in retail, and retail clears the release flag with a read-modify-write that we split into a load and a store.
-// P402: Complete definition-flag input at original gate, dword/long/unsigned-int/int/word/short/byte/signed-
-// byte domains:
-// 140/141/140/141/142/142/195/195. NOT kept: one-use field inputs require equality; original direct flag
-// expression, two-use spin, release helper and full body restored. Return byte and release/contact/event homes
-// remain.
-// MiniMax R (11-10): no new form, no lower score; the release flag is still cleared by a load and a store where retail clears it with one byte read-modify-write (a byte pointer cast, a masked assignment and a narrowed mask all leave the code as it was), the return byte still sits at esp+0xe where retail puts it at esp+0xf, and the callee 0xba300's parameter order is fixed in a file this lane may not edit.
-// MiniMax B (11-11): no new form, no lower score (140); the return flag still lands on esp+0xe where retail keeps
-// it on esp+0xf, the release byte is still cleared with a load, an and and a store where retail masks the byte
-// in place, and retail expands the transform helper into the call site while this build calls it out of line
-// (its declaration is in src/unknown_09b910.cpp).
-// MiniMax A (11-13): no new form, no lower score (140): retail clears the release flag with one byte read-modify-write (a narrower
-// cast of the field's own address, a banned form), keeps two separate copies of the release impulse, one clearing the flag before it
-// and one after it (a shared helper gives one copy and the two calls then merge), and returns the byte at esp+0xf with the flag byte at
-// esp+0x13; dropping the spin flag's own local and setting the flag inside that branch moves the returned byte to esp+0xf but leaves
-// the body 874 bytes long (190), and giving the flag6 path its own copy of the impulse makes it 936 bytes (227).
-// P442: Actual activity-derived accumulated result, bool/byte/short/long, positive then
-// complementary outcomes: 273/277/232/239/197/196/194/196. NOT kept: no exact result-home repair;
-// original parent, spin, release, event and full body restored. Return/release/contact homes remain.
-// P478 m3: Standard damping transform, origin/position/both coordinate copies,
-// complementary/logical Boolean spin joins, parent predicates and countdown predicates:
-// 231/165/164/181/212/170/195/195. NOT kept: no native return/release/event home repair;
-// original complete body and helpers restored. Unsupported bitwise-OR functor did not compile, uncredited.
-// P480 m3: Point lifetime through origin/pair publication, damage/expiry event storage,
-// mutable/readonly returned receiver: 140/140/140/140/140/140/140/140. NOT kept: no native
-// return-byte or event-home repair; original full body, helpers and interfaces restored.
-// P486: Actual last surface/attachment/spin/activation/timer update ordinal,
-// byte/char/signed-char/short/word/int/long/dword: 251/251/251/252/252/251/251/251.
-// NOT kept: no return-byte/release/event-home repair and larger extents;
-// original Boolean result, spin capture, helpers and entire body restored.
-// T104: Returned contact-transform/origin-setter chains, mutable/readonly and actual filled
-// point-query outputs: 178/171/180/171/180/157/176/176. NOT kept: all regress; original
-// two-use spin, release helper, paired setters and full body restored. Return/release/event homes remain.
-// MiniMax H (11-14): no new form, no lower score (140): the release flag is still cleared with a load, an and and a store where retail clears the byte in place, and the return byte still sits at esp+0xe where retail puts it at esp+0xf.
-// T108: Ordinary inline metadata at existing node-transform/point/owner/point-transform providers, four isolated, three pairs and all:
-// 140/140/140/138/138/138/140/138. NOT kept: no qualifying native-shape gain or equality; original complete source
-// and every provider declaration restored. Native frame and first storage/scheduling gap remain.
-// P509: Two-consumer isolated spin-bit mask across damping, char/signed-char/byte/short/
-// word/int/long/dword: 174/174/174/169/169/173/173/173.
-// NOT kept: all regress at 892 bytes; original Boolean capture, helper and body restored.
-// Return-byte, release RMW/tail and contact/event homes remain.
-// P523: Actual object activation bit 8, dword/long/word/short/byte/signed-char/char/bool
-// allocation units: 140/201/205/203/205/205/205/205. NOT kept: no exact activation/return-
-// byte or release/event recovery; original record overlay, entry test and full body restored.
-// P527: Native coordinate-array impulse/damping/both for loops, then while loops;
-// independent fixed-three do loops on the current spin/paired-setter graph:
-// 171/140/140/171/140/140/256/208. NOT kept: no exact return-byte/release/event-home recovery; original
-// shared impulse producer, damping statements and complete body restored.
-// P540: Eight coordinated contact-provider orders at its definition and both callers, 140 each. NOT kept: no return-byte/release/event-home recovery; original contracts, calls, helper and entire body restored.
-// MiniMax C (11-16): no new form, no lower score (140): retail still clears the release flag with one byte read-modify-write where this build splits it into a load, an and and a store, and retail still keeps two copies of the release impulse where this build shares one: BLOCKED-BY the transform helper's own file.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (140): the release flag is still cleared with a load, an and and a store where
-// retail masks the byte in place, the returned byte still sits at esp+0xe where retail keeps it at esp+0xf, and retail still
-// keeps two copies of the release impulse where this build shares one: BLOCKED-BY the transform helper's own file.
-// P604: Existing item scaler and shared in-place scaler, each with captured-bit OR,
-// direct success after/before damping, and logical accumulation: 140/190/190/179/140/190/190/179.
-// NOT kept: both captured-bit OR forms tie. Direct success restores +0xf and
-// shortens the body by 18 bytes. The logical join still spills the return byte at +0xe.
-// MiniMax R (11-17): no new form, no lower score (140): the result byte sits at [esp+0xe] where retail has [esp+0xf], the flag clear is a load, an and and a store where retail has a byte read-modify-write, and the impulse helper is shared here where retail has two inlined copies; a permuter run over the body (17 tries, 308 s) found nothing below the 140.
-// MiniMax A (11-19): no new form, no lower score (140): the three differences that are left are all frame or width
-// ones. The returned flag lives one byte lower here (ours [esp+0xe], retail [esp+0xf] in the same 0xac frame), and
-// retail keeps the event buffer at [esp+0x28] with the damage record at [esp+0x38] where this build keeps the buffer
-// at [esp+0xb0] and the record at [esp+0x2c]. The release flag is a byte inside a union with word bitfields, and this
-// compiler writes that union member through memory (a load, an `and` and a store) where retail masks the byte in
-// place (`and byte ptr [ebp+0x12c], 0xdf`); a narrower view of the field's own address would give retail's
-// instruction, but that is a cast of the field's own address. Retail computes the release impulse twice, once in
-// each branch, with the two flag clears around the two copies, where this build shares one copy - BLOCKED-BY the
-// transform helper's own file.
-// Direct spin with separate active/inactive defaults 190, separate
-// active result 206, release success before the queries 180, countdown success
-// after decrement 190, returned contact point 191, center workspace used directly
-// 189, returned center for both event points 171, and owner copied after flag and
-// scale 190. The shared center form reaches the retail return-byte slot and length
-// with the release-byte clear and impulse branches still differing.
-// MiniMax G (11-20): no new form, no lower score (140): the returned flag still sits one byte lower in the
-// frame than retail's, retail still clears the release flag with one byte read-modify-write where this build
-// loads it, masks it and stores it back, and retail still keeps two copies of the release impulse where this
-// build shares one: BLOCKED-BY the transform helper's own file.
-// MiniMax R (11-20): re-checked, no new form and no lower score (140): the three flag arguments to the 0xe2d80 call are written to different stack slots than retail uses, and the flag byte is cleared with a load, an and and a store where retail clears it in place with an and against [ebp + 0x12c].
-// Direct spin publication after/before the damping call with saved short countdown 190/190,
-// saved long countdown 194/194, short terminal count 190/190, or long terminal count 190/190.
-// NOT kept: the +0xf byte home returns, but the body shortens to 870–874 bytes against retail's 892
-// and the release-flag operations still differ.
-// Paired event-point coordinate passes, ascending/descending, with separate buffers with returned
-// point 140/140 or filled point 171/171, common buffer with returned point 171/171 or filled
-// point 158/158. The return byte, release mask and point homes still differ.
-// Select or branch on one contact predicate, with success in the guarded update or with
-// the complete predicate published: 238/205 for each with captured spin, 261/228 for
-// each with direct damping success. NOT kept: publication with captured spin reaches
-// 892 bytes with different entry registers, and direct damping shrinks the frame.
-// Roasted-Codes (#1602, 11-28): the damage point, the event pointer from 0xb9dd0 and the event data as one local
-// struct inside the damage_index != NONE arm 154 (892 B, frame 0xb0); with the owner in the same struct at its
-// declaration 165 (898 B, frame 0xbc). Retail's frame is 0xac, and both still copy the point with movss where retail
-// moves integer words. NOT kept.
-// M3 lane 14 r176 (fast screens with 0x10b850, 0x10d710 and the four matched peers; control 140; register-masked
-// aligned rows in brackets, control 55). Lead: retail stores NONE into the event's +0x7c word ahead of the 0xb9dd0
-// call, which is the constructor of the material type that src/damage.cpp gives that member (include/impacts.h); with
-// that member type and the origin and position copied as whole points from the position local (0xb9dd0's result
-// unused) the event block's homes and integer copies are retail's: 135 (880 B, [36]); the member type alone 160
-// ([48]), the copies alone 167 ([44]); the copies from the returned pointer 166 / origin then position from it 170.
-// Not kept (5 below the bar). On that lead, the release written out per path (the flag-5 path clearing before the
-// velocity, the flag-6 path after it, as retail's two copies with a shared tail) with the spin result set in its
-// branch: 200 (914 B, [19]); either part alone 217 / 171. The flag clears stay a load, an and and a store in every
-// spelling (the byte member, a raw byte through the item, byte tests ahead of them, no call or no flag-4 test after
-// them); as the word bitfields the flags word stays in EBX across the 0x184000 and 0xbadc0 calls (both read only)
-// and is stored as a word, 252 ([42]). Diagnostic only: a compiler barrier ahead of each bitfield clear (the pragma
-// scope 0x10c850 uses) gives retail's two byte read-modify-writes, 183 (908 B, [17]); left then: the z product of
-// each release stays in its path where retail computes it in the shared tail, and the scratch rotation.
-// M3 lane 13 r180: HELD, a byte match (fast and plain checks, every file peer and callee kept) that costs the layout
-// flipper 0x24cf66 in the full check, so main's body stays; held as a patch. The cause of the read-modify-write: the
-// flag clear's load is merged with the word the flag tests loaded (only read-only calls lie between), so a bit-field
-// clear keeps the word in EBX (951 B) and a byte mask splits; a clear through a pointer is not merged. The match, all
-// together: a `word` member added to the flags at +0x12c and both clears through the existing word_flags_set; the
-// gravity release written in each path through the existing vector3f_scale and the call (the flag-5 path clearing
-// first, the flag-6 path after the velocity: the two copies and the shared tail), the one-caller release helper
-// dropped; the spin damping through vector3f_scale with the result set in its branch; the event record's +0x7c member
-// typed as the material class (its constructor is the NONE store ahead of the fill call) and origin and position
-// copied from the position local; the event's byte 4 stored ahead of the owner copy; 0x10d710's parameters as (object
-// index, facing, origin, position) with both calls; the final test written in each arm (no `parent` local). Steps:
-// per-path release and direct spin 206 (920 B); bit-field clears 258; byte tests with bit-field clears 182; a clear
-// through a word pointer 82; through word_flags_set 86; the gravity scale first 66, through vector3f_scale 50; the
-// member type alone 91, with the whole copies 9; spin through vector3f_scale 7; byte 4 first 7, both 5; the parameter
-// order 3; the joined `parent` local declared at the top, as dword, renamed, the block pointer named 3 each; a 600 s
-// permuter run 3.
+/* updates an item each tick: drops it when what it rests on goes away, damps its spin and counts down
+   its timer (a damage event at zero); returns whether it is still active */
 // @retail 0x10b4d0
 bool __stdcall function_10b4d0(long object_index)
 {
@@ -3041,7 +2580,6 @@ bool __stdcall function_10b4d0(long object_index)
     item = ITEM_GET(object_index);
     definition = g_4e3b44[item->definition_index & 0xffff].bytes;
     bool result = false;
-    long parent;
     if ((bool)((item->object_flags >> 8) & 1))
     {
         if (item->flags_c1 & 1)
@@ -3054,8 +2592,11 @@ bool __stdcall function_10b4d0(long object_index)
                     {
                         if (!(byte)function_184000(item->surface_index, item->value_137))
                         {
-                            item->flags_12c &= 0xdf;
-                            item_release_impulse_10b4d0(object_index);
+                            vector3f velocity;
+
+                            word_flags_set(&item->flags_word, 5, false);
+                            vector3f_scale(g_4687bc, g_510c54->rate * g_51e9c4->unknown0, &velocity);
+                            function_10cf80(&velocity, object_index, false);
                         }
                         result = true;
                     }
@@ -3068,25 +2609,25 @@ bool __stdcall function_10b4d0(long object_index)
                         point3f point;
                         transform4x3f_apply_point(function_b8bd0(other, *((byte *)item + 0x13b)),
                             (point3f *)((byte *)item + 0x140), &point);
-                        function_10d710(&item->spin_axis, object_index, &point, NULL);
+                        function_10d710(object_index, &item->spin_axis, &point, NULL);
                     }
                     else
                     {
-                        item->flags_12c &= 0xbf;
-                        item_release_impulse_10b4d0(object_index);
+                        vector3f velocity;
+
+                        vector3f_scale(g_4687bc, g_510c54->rate * g_51e9c4->unknown0, &velocity);
+                        word_flags_set(&item->flags_word, 6, false);
+                        function_10cf80(&velocity, object_index, false);
                     }
                     result = true;
                 }
             }
-            bool spinning = TEST_FIELD_BIT(item->flag4);
-            if (spinning)
+            if (TEST_FIELD_BIT(item->flag4))
             {
-                item->angular_velocity.i *= 0.9f;
-                item->angular_velocity.j *= 0.9f;
-                item->angular_velocity.k *= 0.9f;
+                vector3f_scale(&item->angular_velocity, 0.9f, &item->angular_velocity);
                 function_10d5f0(object_index);
+                result = true;
             }
-            result |= spinning;
         }
         if (!(item->flags_c1 & 1))
         {
@@ -3105,14 +2646,14 @@ bool __stdcall function_10b4d0(long object_index)
                 {
                     point3f position;
                     s_type_1e6529 data;
-                    point3f *event_point = function_b9dd0(object_index, &position);
+                    function_b9dd0(object_index, &position);
                     function_d6660(&data, damage_index);
-                    data.owner = owner;
                     *(byte *)&data.unknown84 = 4;
+                    data.owner = owner;
                     data.unknown54 = 1.0f;
                     object_get_root_location(object_index, (s_location *)&data.unknown1c);
-                    real_point3d_set(&data.origin, event_point->x, event_point->y, event_point->z);
-                    real_point3d_set(&data.position, data.origin.x, data.origin.y, data.origin.z);
+                    data.origin = position;
+                    data.position = position;
                     function_d6c80(&data, NONE);
                 }
                 function_176780(object_index, (s_effect_owner const *)&owner, 0.0f, *(long *)(definition + 0x128), 0.0f, NULL, NULL);
@@ -3120,14 +2661,14 @@ bool __stdcall function_10b4d0(long object_index)
             }
             result = true;
         }
-        parent = item->location_c8;
+        if (item->location_c8 != NONE && *(long *)(definition + 0x104) > 0)
+            function_16eb20((s_16eb20_block *)(definition + 0x104));
     }
     else
     {
-        parent = item->parent_index;
+        if (item->parent_index != NONE && *(long *)(definition + 0x104) > 0)
+            function_16eb20((s_16eb20_block *)(definition + 0x104));
     }
-    if (parent != NONE && *(long *)(definition + 0x104) > 0)
-        function_16eb20((s_16eb20_block *)(definition + 0x104));
     function_10b850(object_index);
     return result;
 }

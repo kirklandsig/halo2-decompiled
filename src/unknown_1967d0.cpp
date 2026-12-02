@@ -1213,6 +1213,16 @@ static inline long team_score_195ed0(long team)
 // (al 69, mk 46); `short` team_is_active + statborg local + native arm 3 198 (1241 B, al 107). Diagnostics:
 // `#pragma inline_depth(2)` on inline/native 100/192 (same code). Still blocked on g_510cb0 vs 0x196470 and arm 3
 // LTCG inline threshold.
+// M3 lane GB r46 (19 untried fast trials + 1 diag across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030 and
+// 0x199310 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al 71, mk 50; body unchanged): ternary
+// `team_score_195ed0` 95 (1211 B, al 63, mk 50: matches `bl` for `function_x340af0()` and `test edx, eax` in arm 1,
+// under keep bar; same with `statborg` local, negated `||`, split early-return `team_is_active_195ed0`, or diag
+// `#pragma inline_depth(3)`; with both ternary 113 at 1210 B; with native arm 3 191); `rank <= ranking.player_count
+// - 1` 90 (1210 B, length coincidence via `dec esi; js`, al 74/mk 53, NOT kept); `rank <= ranking.team_count - 1`
+// 168 (both 168); nested early-return `team_score_195ed0` 163 (1210 B); split early-return or unsigned-shift
+// `team_is_active_195ed0` 100 (same code); upper-first clamp (`> 0x7fff` before `< 0`) inline/native-3rd 248/263;
+// `!= 16` loop bounds 749 (773 B, unrolling lost); swapped `memcmp` args 101; direct `connected = ...` 165;
+// `team_is_active_195ed0` tested first 180; extra `engine` check in `team_score_195ed0` 234.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

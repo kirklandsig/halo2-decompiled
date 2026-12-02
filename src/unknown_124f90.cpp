@@ -2005,6 +2005,14 @@ long function_2197f0(real gain);
 // the allocator: the fade-out value is coloured last (XMM4, the window sum then loading the hold time first) and
 // elapsed, the inverse and 1.0 stay in XMM2, XMM1 and XMM3. Retail's XMM1 holder behaves like an expression temporary
 // that stays live from the window test into the arm, which is what moves the three named values one register up.
+// M3 lane 2 r174 (fast screens with 0x1251e0, 0x221810 and 0x1295e0 MATCH; control 87, aligned 54). Reading: our first arm
+// gives the reciprocal XMM1 (`movaps xmm1, xmm3; divss xmm1, [eax+4]`), the register that still holds the window
+// test's fade-out load, so the product reads the field again; retail's reciprocal is in XMM2 because its time chain is
+// coloured into XMM1 first. Here the product and the composite time are one allocator value (priority 102, XMM0) and
+// the reciprocal (50) takes XMM1. Forms (the same code unless given): the time sum in two statements, the ambience
+// difference first and then `time += fade_out * ((elapsed - hold) * inverse)` 87; the same with the product in
+// retail's order 87 (aligned 52); the ambience fade read into a local declared after the reciprocal 87; the ambience
+// difference named after the reciprocal 87; each of these three with the ternary clamp 143/144/143 (681 B).
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4347,6 +4355,16 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // Walking absolute slots with handle or slot playback lookup 173/171. Finish unsuccessful outcomes first 147.
 // One eviction/playback reason 109. Callback using the installed voice owner, with either mode dispatch 169/169.
 // The branch-selected reason passes through EAX. The pool still reloads before the next-slot choice.
+// M3 lane 4 r284 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8):
+// `case 1: break;` in place of `continue` 49; case 0 ending in `continue` 8 (same code); the waiting test as a plain
+// else with `if (sound->value_ac != NONE) continue;` at its top 8 (same code); `case 1:` sharing a reachable
+// `default: continue;` 49; no default label with the mode's two values stated by a range assumption ahead of the
+// switch 78 (the no-default code). Reading: on the waiting-test path no call runs, so ours keeps the pool in EBP
+// there and reloads it only on the paths that clobber EBP; retail loads it at the join on every path. All restored.
+// Free, retained or occupied voice dispatch 152, with the full mode dispatch 167; separate eviction and
+// installation tests 150. Retaining the displaced handle 8, with both mode exits 78. Comparing the slot
+// then the generation 208, generation then slot 190, with both mode exits 202. Tracking availability from
+// acquisition through eviction 171. The displaced handle leaves the pool reload ahead of the slot choice.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
@@ -5121,6 +5139,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // 353, masked 279; frame 0xe8, scale test kept, the result still spilled); with the state pointer ahead of the unit
 // fetch 529 (aligned 352, masked 257); with the left row in 0x1420f0's own statement form 543, or stored k, j, i 441
 // (2315 B, aligned 337, masked 291). Body unchanged.
+// M3 lane 6 r268 (fast screen with 0x220790 and 0x125b40, MATCH each run; control 484; body unchanged). The listener
+// pointer is a reduced induction pointer: retail starts it at the listener's +0x20 (`lea ebp, [edx + 0xa8]`), this
+// build at +0x30 (+0xb8), so every listener displacement differs by 0x10; dropping the dead position clears (a
+// diagnostic only, retail keeps them) moves the start to +0x14 (478), and the left row stored k, j, i (the listed 432
+// lead, re-measured 432 at 2312 B) leaves it at +0x30. Forms: the state pointer through the existing 0x16f3a0 getter in
+// both arms 541 (2286 B: the getter stays a call); the fallback's two NONE stores chained 484 (same code); the up copy
+// after the position stores 484 (same code); the zone test through the existing 0x11c120 function 583 (2186 B, called).
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

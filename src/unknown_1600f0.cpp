@@ -1904,6 +1904,20 @@ PRIVATE inline long score_string_list_1608e0()
 // clamp's arm 740; the clamp as `if (scroll < 0) ... else if (scroll > limit)` through a reference to the scroll cell
 // 708; PIN through a forceinline real helper taking its bounds by value 734. The score width as `0` then set under the
 // score test 679 (same code); both widths that way 680. Body unchanged.
+// M3 lane GB r47 (72 fast trials across b1-b5 with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 all MATCH; plain
+// check confirmed 579 at 2879/2879 B with 0x1603f0 and 0x24cf66 also MATCH): held form (579, not kept; see the review below): plain `long height` (removed volatile),
+// `s_short_point_1608e0` origin/row_position whole copy with `screen_height` ahead of `origin.x`, `row_position.y = origin.y + 0x18`
+// right after `title.initialize`, `(real)total_rows` at each fade (real `divss` in both loops), direct `name_width`/`score_width`/`time_width`
+// expressions (zero new functions; 2-caller panel methods hit the same 579 but flipped 0x24cf66), early `team`/`++row_number`/`row_player`/`player`,
+// `panel->team_count` gap test and `long team_row` inner search (679 -> 579, frame 0x79c, first +0x20, aligned 714 -> 544, masked 262 -> 148).
+// Not kept: single-caller `min_real` + `row_fade` helper 567 (first +0x45, panel in EBP, al 534, mk 128); `0.5f * ((real)row++ / (real)total_rows)`
+// 692/687/669 (4 true `divss` without `/Op`, `al=511, mk=126`); `bool show_icon` 601/683 (frame 0x7a0); single plain `score_width` on the
+// `0x79c` form 700/709 (2860 B); shared 2-caller free `name_width` with 0x1600f0 695; slot renames on `582` 582 (same code);
+// `player_score` pointer 600; diagnostic `/Op` 679 on main / 699 (`al=580, mk=179`) on point form (duplicates 1.0f in clamp).
+// Machine 3 review of GB r47: the 579 rests on match-only forms (the origin/row_position whole copy, the
+// declaration and statement order, the re-read of panel->team_count). The ordinary forms alone (plain height,
+// `(real)total_rows`, long team_row, with or without a short point struct) give 752, so main's body stays at 679
+// and the 579 form is held as a lead. The height volatile predates the volatile rule; take it out with a real gain.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
