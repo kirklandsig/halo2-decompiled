@@ -1975,6 +1975,12 @@ long function_cbd50(long unit_index, short weapon_index);
 // +0x0); `state` declared ahead of `control` 164; the name switch and the overlay switch each with the depleted group
 // listed first 164 each; the second seat byte read through the entry `unit` (the first still through the lookup) 164
 // (the 164s the same code). Body unchanged.
+// M3 lane 3 r332 (fast with 0x1103a0 and 0xcbd50; control 164, aligned 132, masked 50): whether a re-read unit index
+// makes the two queries re-derive the unit (diagnostics through the parameter's re-read, reverted): index and slot
+// reads both 403 (1349 B), with 0x1103a0's set/clear depletion 417 (1359 B), the 0xcbd50 index only 341 (aligned 207),
+// the slot reads only 377 (1330 B); none re-derives the unit as retail does. The first seat byte read through the
+// entry unit (as 0x82b70 reads its first seat) 164 (same code), with the set/clear depletion 330 (1292 B). Body
+// unchanged; BLOCKED-BY 0xcbd50's lookup spelling (contributor), as before.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -3014,6 +3020,12 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // decide which calls stay out of line. Diagnostic: the body as a forceinline helper taking the model-tag chain as
 // an extra parameter whose address is taken (the wrapper computing the chain) 776 (same code: the expanded
 // parameter's home and the chain are still dropped). Body unchanged.
+// M3 lane 3 r332 (fast; control 776, aligned 587): retail reads the definition index before the state and stores the
+// tag bytes of the definition's +0x38 tag's +4 tag into the slot the overlay loop's id reuses later, never reading
+// it (a dead chain); the overlay loop's channel_play is expanded here under the same enclosing tests where retail
+// calls it, which reads as the inliner's limit rather than a call-site shape. Entry orders: definition, state, graph,
+// control 781; state, definition, graph, control 781; state, control, definition, graph 781; definition, state,
+// control, graph 781 (aligned 586 each); the channel declared ahead of the pointers 787 (aligned 608). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4075,6 +4087,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // (2579 B). Left: frame 0x80 (local_30's flag byte), the 0xe6a20 word arguments (BLOCKED-BY 0xe6a20), the bit owner's
 // lea, local_28's position, NONE in ESI for the request guard and the weapon loop, and the unit index in EBX with
 // control re-read across the channel blocks.
+// M3 lane 3 r332 (fast; control 557, aligned 204, masked 78): retail keeps the flags test of the inlined
+// channel_update (`cmp [state + 0x68]`, `test byte [state + 0x6c], 1`) inside each channel block where ours folds it
+// into the block's own guard. The three guards as `!TEST_FIELD_BIT(local_2->flags & 1)` bring that test back in all
+// three blocks 634 (2591 B, aligned 200, masked 74; a cast that steers, not kept: a lead); `(local_2->flags & 1) == 0`
+// 557 (same code); one guard around the three blocks 609 (2559 B); validity computed first with the decision byte
+// cleared beside the change flag and set by an `if` 704 (2603 B), with the TEST_FIELD_BIT guards 729 (2621 B).
+// Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

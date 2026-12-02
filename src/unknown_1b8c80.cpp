@@ -2433,6 +2433,11 @@ void function_1f86a0(long actor_index);
 // 247/252, producing it on equal roots 247/252, clearing a conflicting bit on equality 243/247,
 // producing the conflict on inequality 252/257. Six forms recover frame 0x14, but spill the
 // derived bit at +0x13 while BL still holds the requested bit. The entry and mask homes differ.
+// M3 lane 4 r282 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123; body unchanged). Retail
+// re-checked: the mask is computed every pass (`and al, 0x20` then spilled to +0x13 inside the loop), so a mask hoisted
+// ahead of the loop is not retail's. Forms: `byte const specified` 123; `bool const same` 123; the join attempt given
+// `state` in place of `slot` 123; the iterator declared at the function's top (its stores unmoved) 123 (same code each);
+// both slot views declared after the parent test 234 (862 B).
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
