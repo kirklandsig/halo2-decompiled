@@ -1590,6 +1590,12 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // surface-only completion scored 274. Leaf categories retained across the query scored 264/296.
 // Intersecting surface availability with the requested bit and finishing world-only queries on a
 // miss or after collection scored 277/202. The latter puts the bit in EBX but tests BL against AL.
+// Observing occupancy per phase, cluster, or collector scored 310/229/318; retaining the
+// occupied count bits per phase or cluster 229/241, retaining the last populated source
+// 282/286/314. Deferring the output test with a destination per phase or call scored 223/248.
+// Boolean or full-width world exclusion scored 233/245. Omitted categories at admission
+// scored 230, used throughout 268, updated on a surface miss 282, also on empty instance
+// work 301. The requested bit still uses BL on the original body.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

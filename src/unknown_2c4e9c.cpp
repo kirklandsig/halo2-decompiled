@@ -3387,7 +3387,7 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // the bool is built with setne and tested). Reading: retail's copy ahead of the branch is what two definitions of equal
 // value on the two paths give once they are merged; retail's three immediate NONE uses mean its source tests the id
 // once, so the second definition comes without a second NONE test.
-// HELD (not kept, a ruled-out form; build/r226/held-2c9a73.patch): the same two definitions selected by a test that
+// HELD (not kept, a ruled-out form held as a patch): the same two definitions selected by a test that
 // has nothing to do with the id, `long saved = field; if (coop) map_id = saved; else map_id = field;` with the walk
 // under `if (saved != NONE)` and compared against map_id, MATCH (fast and plain; the caller 0x2c9a58 and the file's
 // other functions still match). The selecting test and its branch leave no code once both arms are the same copy,
@@ -3544,6 +3544,11 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // id in the source, not an allocator choice. On the NONE-default id (re-measured 13, 80 B, match-only): the loop compare
 // written id first 14; the iterator's stores ordered datum index, index, pool 13; `return` at the hit 13; the id typed
 // dword 13; the pool stored first 15 (the id still loaded straight into EBX, NONE in EAX). Body unchanged.
+// Optional pool for the datum walk 39, guarding its pool member 33. Optional first occupied
+// handle 39, first absolute position 59, bounded absolute range 54, counted live handles 63.
+// Publishing the optional pool's hit after the scan 47, retaining an absolute slot through
+// publication 60. Optional pool with record iterator 18 at 81 bytes. NOT kept: the iterator
+// frame shrinks to 0xc and its pointer-returning step replaces the retail boolean call.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

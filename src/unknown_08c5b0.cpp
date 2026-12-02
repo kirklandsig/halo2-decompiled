@@ -516,6 +516,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // the selector's parameter `short const` 4; the selector taking `long` 4; no old-setting local (the stored setting
 // compared in place) 4; the selector's result bound by `long const &` 4 (the four the same code); the controller index
 // bound by `long const &` to the request's field 23 (99 B: re-read at the notify). All restored.
+// Plain completion reads: combining the two eligibility predicates 41, with a word copy 45.
+// Accumulating fallback causes 48. Invalidating the result when the block is unavailable
+// 16 with either word read. Cancelling availability after a failed receive 43/43. Resolving
+// the available setting before overriding it on failure 34/34. The 16 tests the header first.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

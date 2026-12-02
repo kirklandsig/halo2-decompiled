@@ -545,6 +545,16 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `byte *const &` to the parameter 302 (same code), with the shape local 315; case 6 ahead of cases 4 and 5 alone 296
 // (statement order, under the bar); the object index read again for the position part (on the 312 form) 317, the
 // state still in ESI. BLOCKED-BY 0xb7430 (its matching body is held back for the call cycle that costs 0xb75a0).
+// M3 lane 3 r335 (fast screens with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0xb7740 and 0x118700, all MATCH;
+// control 302). With 0x1ec690 written the output is in EBX and the input in EDI as retail; the first difference is the
+// state pointer, held in ESI through the switch where retail loads it into EAX for the countdown and the cases and reads
+// the parameter again for 0x1e5b50. A forced-ranking search moving the state's priority (down, to the bottom, up) leaves
+// 300 each time, so its register is not decided by its ranking. Forms: 0x1fc4b0 as (tracked, output, tracking state) and
+// 0x1e5b50 as (output, contact, state), from retail's register setup at both calls, re-measured 300 (both callees
+// MATCH; two points, not kept); on that, the state local declared just before the countdown with 0x1e5b50 and the object
+// index reading the parameter 300 (same code); the input shape in a local for the null test and the two compares 315
+// (1192 B); the countdown through a `byte &` 312 (1196 B); case 6 ahead of cases 4 and 5 re-measured 296 (1192 B,
+// a statement order). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

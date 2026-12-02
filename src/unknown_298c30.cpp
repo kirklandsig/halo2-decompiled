@@ -1013,6 +1013,22 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // only: two unused initialised locals anywhere ahead of the near arm flip its y row to retail's registers (y in XMM1,
 // x in XMM0; the sine product then follows the cosine's x product, a schedule tie), so that row follows the symbol
 // count (one or eight such locals 193, four 364). Body unchanged.
+// M3 lane GB r49 (43 valid fast trials across 4 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless noted;
+// control 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged, held as a match-only lead): drove GB r43's 4-VA lead
+// from 54 down to 50 (1732/1732 B, +0x19b, 431/431 insns, fr=0x64, al=155, mk=10, all peers MATCH) and eliminated its
+// reference-bound-to-local (`real const &arg_2` -> clean `real const *arg_2` ties 54 on `rot2d_cs` and hits 50 on
+// `rot2d_sc`). Passing `(real)cos(...)` directly inside both near `if/else` arms to a `(in, s, c, out)` helper
+// (`rot2d_sc`, right-to-left args keep `fcos` before `fsin`, giving 3 refs per cosine and 4 per sine) solves lane 15
+// r168's cell grouping: near cosine lands in retail's `[esp+0x28]` counter cell and near sine shares the `local_9`
+// distance cell (50 with far `locals` or `s_local`, with outer `local_9`/`local_22`, with `local_9`/`local_22` renames,
+// or with local `y`/`x,y` stores inside `rot2d_sc`; `rot2d_cs` with direct `cos` 83, `fsin` before `fcos`). Remaining on
+// the 50 lead: near-arm `y` row `xmm0`/`xmm1` schedule tie and 5-cell permutation (`local_9` at `+0x24` vs `+0x1c`,
+// `local_22`/`far_chain` swapped `+0x18`/`+0x14`; `cmp_dbl` 193 puts `[+0x1c/+0x20/+0x24/+0x28]` in retail's places but
+// emits `fstp; fld`). Other trials: direct `out->x/y` or `out->y` first 392/389 (`1668 B`, all-SSE); `ix`/`iy` locals
+// 404 (`fr=0x6c`); `double d` return without `&local_9` 125 (`fr=0x68`, `0x29a190` 45; with `real arg_2` by value 151,
+// with `local_10` first 125, renames 125/151); `real arg_2` by value with `&local_9` 252 (`1724 B`); inline `double`
+// distance 188-209 (`fr=0x68`); `field_4` after `rot2d_sc` 434/425 (`1720 B`, `0x29a190` diff); ternary `cos` 434;
+// `rot2d_dir` 446/397/182 (`fr=0x68`, `0x29a190` diff); `s_298c46 *entry` 337/284/207 (`bad=[]`).
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1925,6 +1941,11 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // (`unknown27c.unknown10`, `&unknown27c.point.point`) in place of the raw +0x28c and +0x27c offsets 569 (same code); the two side
 // endpoints through function_2994a1 with their z copied after 716 (3334 B), with the reverse distance negated in the call 716.
 // Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 12 r214 (fast screen with 0x29a190, 0x298c30 and 0x298d90, MATCH each run; control 569): the three side offsets
+// in both arms through planar_scale 708 (3334 B); lane 4 r286's side endpoints through function_2994a1 re-measured 716; both
+// 788 (3351 B); the first offset pair as one call taking `arg_1->field_0 ? arg_6 : -arg_6` 886 (3286 B); the NONE exit
+// returning the result flag 569 (same code). This function is 0x2108a0's only caller, so the held `inline` on that
+// definition touches no other body. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
