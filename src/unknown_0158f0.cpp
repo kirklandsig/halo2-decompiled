@@ -396,6 +396,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // 99 (77); a const size local, result and flag preset, the pointer declared in the if condition 90 at 38 B (72); the
 // arms flag first with the test against 0, 99 (77); the flag preset false and set under the test, the call result as
 // the stored pointer, 98 at 31 B (77). The SDK call stays out of line in each: still BLOCKED by the link-wide threshold.
+// M3 lane GA r57 (12 untried fast trials + 1 diag with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5
+// peers MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `created` declared ahead of `result` 99
+// (77); all three locals declared uninitialized at top 99 (77); `out[0] = result` 99 (77); unary `if (!palette)` 2-arm
+// tail 99 (77); `*out = NULL` after call with success early return 99 (77); single `result` local with 2-arm `if/else`
+// 99 (77); `static long g_43e8d8[6]` 99 (77); asymmetric arm order (fail arm flag-first, success arm result-first) 99
+// (77); `D3DDevice::CreatePalette(..., &palette) == S_OK` 2-arm tail 99 (77); `IDirect3DDevice8_CreatePalette(..., out)
+// == S_OK` direct return 99 (96); `static_cast<D3DPALETTESIZE>` + typedef pointer param 99 (77); `int created` returned
+// as `created != 0` 76 at 53 B (96: spurious `test ecx, ecx; setne al; ret 4` compare padding, `CreatePalette2` still a
+// call, NOT kept); diag `#pragma inline_recursion(on)` 99 (77). Still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

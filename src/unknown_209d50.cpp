@@ -500,6 +500,11 @@ static inline void *function_xc5914d(long thread_index, short size)
 // the ordinal only for the empty result scored 122/121 with ordinary/saved storage. Sharing
 // the resolved return base with evaluation scored 129, using it directly for the first value
 // 141, publishing it after initialization 100. The 87 and 88 omit the entry stack slot.
+// Copying the declared type at word width scored 88/98 with ordinary/saved argument storage,
+// the expression type 94/100, both types 88/98. Comparing the two stored words with memcmp
+// scored 95/19, as did returning on exhaustion or mismatch; selecting the destination first
+// scored 95/100. With the return pointer taken straight from the allocation, the same four
+// comparisons scored 57/72/67/71. The last reached 277 bytes but spilled EAX instead of EBX.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

@@ -545,6 +545,14 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // a file-local inline helper returning the result 203 (980 B: expanded before the blocks are numbered, homes
 // unchanged); the equal arm releasing the scratch buffer and returning early, the else arm unnested, 196; the equal
 // arm's two sub-arms swapped 29 (re-measured). Body unchanged.
+// Comparing the saved and resolved records by bytes scored 184, copying their four-byte keys 12.
+// Byte comparisons at the first empty test, both empty tests, or all three comparisons scored 225/246/252.
+// With the actor clear deferred, the first empty test, saved record, and saved key scored 225/186/31.
+// A selected-first dispatch with the first or all record comparisons scored 230/257. Capturing path
+// availability by short circuit, absence by short circuit, or a guarded assignment scored 234/274/207.
+// Explicit fallback calls for the two path outcomes scored 193/193. A by-value empty record, native
+// key copies, and keys packed from the two components scored 129/129/247 at the opening test or
+// 124/124/243 with the clear deferred. The actor and offset still exchange slots, as do the node and path byte.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
