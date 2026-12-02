@@ -1767,14 +1767,15 @@ s_cache_record *function_1e2d0(void)
 	return result;
 }
 
-/* 0x1e2d0's work written out where a record builder inlines it */
+/* 0x1e2d0's work written out where a record builder inlines it: the
+   count is cleared with memset */
 static __forceinline s_cache_record *cache_record_new(void)
 {
 	s_cache_record *result = 0;
 	if (g_4b6280.count < 1024)
 	{
-		g_4b6280.records[g_4b6280.count].count = 0;
 		result = &g_4b6280.records[g_4b6280.count];
+		memset(&result->count, 0, sizeof(result->count));
 		g_4b6280.count++;
 		result->active = 0;
 	}
@@ -2581,78 +2582,9 @@ void function_1e370(void)
 	}
 }
 
-// MiniMax E (11-16): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp, and the base comes out of the shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax D (11-14): no new form, no lower score (8): two more forms of the shared helper cache_record_new measured
-// this round: the record table in a local of its own gives 21 and the record pointer taken before the count's store
-// gives the same 8, both with the base still in edi where retail keeps it in ebp; both were restored and the helper
-// keeps its body.
-// MiniMax D (11-14): no new form, no lower score (8): the record pool's base still rides in edi here and in ebp in
-// retail, and the payload copy then saves the register that choice leaves free; the base comes from the shared helper
-// cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax E (11-14): no new form, no lower score (8): the record table's base still rides in EDI here and in EBP in
-// retail, and the payload copy then saves the other register. This round: calling the matched 0x1e2d0 is not inlined
-// under this file's /Ob1 and the helper's base and count as locals are both worse, so the shared helper
-// cache_record_new keeps its body and the base stays in EDI.
-// MiniMax B (11-13): no new form, no lower score (8): the record table's base still rides in EDI here and in EBP in retail, and the payload copy then saves the other register; the base comes from the shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax H (11-12): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp, and the payload copy still needs the other register; the base comes from the shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax H (11-11): no new form, no lower score (8): the body is retail's length and the only difference is the pair of saved registers: the record pool's base rides in edi here and in ebp in retail, and the payload copy then needs the other register; the base comes from the shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax I (11-11): no new form, no lower score (8): the record pool's base still rides in edi here and in ebp in retail, and the payload copy's count then needs a register of its own; the base comes from the shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax D (11-11): no new form, no lower score (8): the pool's base still lands in edi where retail keeps it in ebp; this round the index in a local in the allocator (8), the count's store before the pointer (8) and the payload copy before the delta (33) all leave the base in edi.
-// MiniMax S (11-10): no new form, no lower score (8): retail holds the record pool's base in ebp and pushes it around the payload copy where ours keeps it in edi; the base comes from the shared one-caller helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax A (11-10): no new form, no lower score (8): retail's parameter order is (size, position,
-// callback, data) - the size arrives in ecx, the position in edx and the callback and the data follow
-// on the stack; our declaration and the only caller, in src/unknown_173b90.cpp, use another order,
-// which the rules forbid changing. Retail also keeps the record pool's base in ebp.
-// MiniMax E (11-10): no new form, no lower score: the record pool's base is held in edi here and in
-// ebp in retail, and the copy's count then needs a register of its own.
-// MiniMax R (11-10): no new form, no lower score (8): retail holds the record pool's base in ebp and pushes and pops it around the payload copy, ours keeps it in edi; the base comes from the shared one-caller helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax H (11-05): no new form, no lower score; the record pool's base is held in edi here and in ebp in retail, and moving the two address-taken parameters to the end of the body only ties at 8; the allocator's store order (the active store before the count increment) ties at 8 as well, so the committed index form of the count store stays.
-// MiniMax H (11-04): no new form, no lower score; the record pool's base is held in edi here and in ebp in retail, and the allocator helper's own choice decides that.
-// MiniMax D (11-01): the permute run on this function was stopped at its time limit without a
-// measured variant.
-// MiniMax D (11-01): the allocator's statement order, an early count store and a records local in
-// the allocator all tie or regress at 8 differences; no lower score.
-// MiniMax A (11-03): the allocation from the shared helper scores 60 and the permute run was stopped; no lower score.
-// MiniMax G (11-12): no new form tried this round, no lower score (8): the record pool's base is still in edi
-// where retail keeps it in ebp, and the base comes from the shared helper, whose body the rules forbid rewriting.
-// MiniMax H (11-13): no new form, no lower score (8); the record table's base rides in EDI here and in EBP in retail, and the payload copy then saves the other register; this function's only caller is in another file.
-// MiniMax S (11-14): no new form, no lower score (8): the record pool's base lands in edi because the
-// file-local allocator keeps it there, and that allocator is shared with the payload copier, so moving
-// the base to ebp would move it in the other caller's code too.
-// MiniMax D (11-14, run 90): no new form, no lower score (8): the record pool's base still rides in edi where
-// retail keeps it in ebp, and the payload copy then saves the other register; the base comes from the shared
-// helper cache_record_new, whose body the rules forbid writing out by hand; re-measured at 8 (241 bytes, as
-// retail's).
-// MiniMax R (11-15): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp, and the payload copy then saves the register that choice leaves free; the base comes out of the shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// score 8 (was 8): the record table base is held in edi here and in ebp in retail, and the
-// copy of the payload saves and restores the register that choice leaves free.
-// MiniMax D (11-06): no new form, no lower score: the payload copy before the delta (33), the records
-// pointer in a local in the allocator (17) and the address-taken parameters left out (8) all keep the
-// pool's base in edi.
-// MiniMax E (11-08): no new form, no lower score: the record pool's base is held in edi here and in ebp in retail, and copying the payload after the callback's store makes it worse (57).
-// MiniMax E (11-09): no new form, no lower score: the record pool's base is held in edi here and in ebp in retail, and the copy's count then needs a register of its own.
-// MiniMax D (11-09): no new form, no lower score: the record pool's base and the fold of the record
-// into eax are fixed by the shared one-caller helpers cache_record_new and cache_record_take, whose
-// bodies the rules forbid writing out by hand, so the edi/ebp difference stays.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 8 (241 bytes, as retail's); the record pool's base is held in edi here and in ebp in retail, and the payload copy's count then needs a register of its own, so the two choices cannot be made at once from this source.
-// MiniMax R (11-09): no new form, no lower score (8): the record pool's base is held in edi here and in ebp in retail, and the copy of the payload saves and restores the register that choice leaves free; the allocator's store order and the records pointer in the allocator were measured and all tie at 8.
-// MiniMax A (11-13): no new form tried this round, no lower score (8): the record table's base still rides in
-// EDI here and in EBP in retail, and the payload copy then saves the other register; the base comes from the
-// shared helper cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax C (11-15): no new form, no lower score (8): the shared helper cannot be swapped either - taking
-// cache_record_take instead of cache_record_new measures 60 (238 bytes against retail's 241) - so the pool's base
-// still rides in edi where retail keeps it in ebp.
-// MiniMax S (11-15): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it
-// in ebp, and the payload copy then saves the other register; the base comes out of the shared helper
-// cache_record_new, whose body the rules forbid writing out by hand.
-// MiniMax C (11-16): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp; this round
-// MiniMax C (11-16): changed the one-caller helper cache_record_new twice (the base in a local of its own, and the active store before the
-// MiniMax C (11-16): count's increment) and those forms measure 21 and 60, so the helper keeps its body.
-// MiniMax R (11-17): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp; changing the one-caller helper cache_record_new twice (the base in a local of its own, and the active store before the count's increment) measures 21 and 60, so the helper keeps its body.
+// Matches retail: with cache_record_new's memset the record pool's base stays in ebp, as in retail.
 // Parameter order (size, position, callback, data): retail's one caller, 0x174420, loads EDX with the position (0x1748c3)
 // before ECX with the size (0x1748c7), and the body reads them there.
-// MiniMax S (11-17): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp; this round's reorder of the shared helper cache_record_take's own stores leaves both this function and 0x429a0 unchanged, dropping the (void)& lines on the two parameters changes nothing, and the helper keeps its body.
-// MiniMax C (11-17): no new form, no lower score (8): the record pool's base still rides in edi where retail keeps it in ebp; moving the helper's active store after the count's increment leaves the bytes unchanged, and the base comes out of the shared helper cache_record_new, whose body the rules forbid writing out by hand.
 // @retail 0x1e4e0
 bool function_1e4e0(long size, point3f const *position, t_1e4e0_callback callback, void const *data)
 {
@@ -3163,79 +3095,13 @@ struct s_429a0_payload
     vector3f first, second;
 };
 
-// MiniMax E (11-16): no new form, no lower score (16): retail still folds the record base into the payload pointer one store earlier, and the base comes out of the shared helper cache_record_take, whose other caller 0x1e5e0 matches retail byte for byte.
-// MiniMax D (11-14): no new form, no lower score (16): the fold of the record base into the payload pointer comes out
-// of the shared helper cache_record_take, whose other caller 0x1e5e0 matches retail byte for byte, so the helper's
-// shape is pinned by that match and the fold cannot be moved from here. BLOCKED-BY 0x1e5e0 (matched).
-// MiniMax D (11-14): no new form, no lower score (16): retail folds the record's base into eax before the store at
-// +0x28 where this build stores through [eax + ebx + 0x28] and adds ebx one store later, so this build's store is a
-// byte longer and the body 379 bytes against retail's 378; the base comes from the shared two caller helper
-// cache_record_take, whose body the rules forbid writing out by hand.
-// MiniMax E (11-14): no new form, no lower score (16): retail still folds the record base into the payload pointer one
-// store earlier than this build does; the base comes from the shared helper cache_record_take, whose body the rules
-// forbid writing out by hand and whose two callers keep it as it is.
-// MiniMax B (11-13): no new form, no lower score (16): retail still folds the record base into the payload pointer one store earlier than this build does; the base comes from the shared helper cache_record_take, whose body the rules forbid writing out by hand.
-// MiniMax H (11-12): no new form, no lower score (16): retail still folds the record base into the payload pointer before the store at +0x28 where we store through [eax + ebx + 0x28] and add ebx afterwards, and the count's store still comes after the index's move; the fold comes from the shared helper cache_record_take, whose two callers keep it as it is.
-// MiniMax H (11-11): no new form, no lower score (16): retail folds the record base into the payload pointer before the store at +0x28 where ours stores through [eax + ebx + 0x28] and adds ebx afterwards, and the count's store comes after the index's move where retail has it before; the fold comes from the shared helper cache_record_take, whose two callers keep it as it is.
-// MiniMax I (11-11): no new form, no lower score (16): retail folds the record base into eax after the payload's type byte and we fold it after the payload's first long; three new forms (the longs through the payload pointer, the type byte through the record's payload array and the longs through a long view of the payload) score 19, 16 and 19.
-// MiniMax D (11-11): no new form, no lower score (16): retail folds the record base into the payload pointer before the store at +0x28 where we store through [eax + ebx + 0x28] and add ebx afterwards; this round the first two payload stores swapped (18) and the type byte stored through the record's payload array (16) both keep the fold after the second store.
-// MiniMax S (11-10): no new form, no lower score (16): retail folds the record's address into EAX before the dword store at +0x28 where ours stores through [eax+ebx+0x28] and adds EBX afterwards; the permuter was stopped at its 600 s time limit without a measured variant.
-// MiniMax A (11-10): no new form, no lower score (16): retail folds the record base into the payload
-// pointer one store earlier than we do; that fold comes from the shared helper cache_record_take,
-// which has two callers (0x1e5e0 and 0x429a0), so its body cannot be specialised for this one.
-// MiniMax G (11-12): no new form tried this round, no lower score (16): retail still folds the record base into
-// the payload pointer one store earlier, and that fold comes from the shared helper, which has two callers.
-// MiniMax H (11-13): no new form, no lower score (16); retail folds the record base into the payload pointer one store earlier than this build does.
-// MiniMax S (11-14): no new form, no lower score (16): the payload copy goes through the same file-local
-// record helper as the copier, so folding the base into the pointer one store earlier is not reachable
-// from this function alone; the body stands as it was after re-measurement.
-// MiniMax D (11-14, run 90): no new form, no lower score (16): retail folds the record base into the payload pointer
-// one store earlier than this build does; the base comes out of the shared helper cache_record_take, whose body the
-// rules forbid writing out by hand, and the other caller of that helper (0x1e5e0) already matches retail, so the
-// helper cannot change; re-measured at 16 (379 bytes, against retail's 378). BLOCKED-BY the shared helper.
-// MiniMax R (11-15): no new form, no lower score (16): retail still folds the record base into the payload pointer one store earlier than this build does, and the body is still one byte longer than retail's; the base comes out of the shared helper cache_record_take, whose other caller 0x1e5e0 matches retail byte for byte.
-// score 16 (was 16): retail folds the record base into the payload pointer one store earlier than we
-// do, the body is one byte longer than retail's, and the callback's address is a build address the
-// comparison cannot map.
-// MiniMax E (11-10): no new form, no lower score: retail folds the record base into the payload
-// pointer one store earlier than we do, and the callback's address is a build address the
-// comparison cannot map.
-// MiniMax R (11-10): no new form, no lower score (16): retail folds the record base into the payload pointer one store earlier than we do; that fold comes from the shared one-caller helper cache_record_take, whose body the rules forbid writing out by hand.
-// MiniMax H (11-05): no new form, no lower score; the record base is still folded into the payload pointer one store later than retail does (the type byte stored after the longs, the type byte written through the payload array, the longs written through a long view and a struct that holds the payload's fields in place all score 16); the type byte written through the payload array gives byte-identical code, and the permuter's 26 tries leave the same difference.
-// MiniMax H (11-04): no new form, no lower score; retail folds the record base into the payload pointer one store before ours does (three variants: 16 each).
-// MiniMax A (11-03): the allocation from 0x1e4e0's helper scores 97; no lower score.
-// MiniMax D (run 37): no new form, no lower score; the only real difference is that retail
-// folds the record base into the payload pointer one store earlier than we do, the rest of
-// the fast differences are the reduced image's addresses for the globals and the constant.
-// MiniMax D (11-06): no new form, no lower score: retail folds the record base into the payload
-// pointer one store earlier than we do, and the address the record's callback holds is a build
-// address that the comparison cannot map.
-// MiniMax E (11-08): no new form, no lower score: retail folds the record base into the payload pointer one store earlier than we do, and the callback's address is a build address the comparison cannot map.
-// MiniMax E (11-09): no new form, no lower score: retail folds the record base into eax one store earlier than we do, and the callback's address is a build address the comparison cannot map.
-// MiniMax D (11-09): no new form, no lower score: the fold of the record's base into eax is fixed by
-// the shared one-caller helper cache_record_take, whose body the rules forbid writing out by hand;
-// the 16-scoring body stays.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 16 (379 bytes against retail's 378); the only real difference is the fold of the record's base into eax, which retail takes after the payload's type byte and we take after the payload's first long, one store later; the rest of the difference is the reduced image's addresses for the globals and the callback.
-// MiniMax R (11-09): no new form, no lower score (16): retail folds the record base into the payload pointer one store earlier than we do, our body is a byte longer than retail's so the relocation mask stops applying, and the callback's address is a build address the comparison cannot map; the three variants that move that fold were measured and all tie at 16.
-// MiniMax A (11-13): no new form tried this round, no lower score (16): retail still folds the record base into
-// the payload pointer one store earlier than this build does; the base comes from the shared helper
-// cache_record_take, whose body the rules forbid writing out by hand. The body is also one byte longer than
-// retail's (379 against 378), so the linker's fixup mask stops applying near the end and the callback's
-// address (0x4b7890 here, 0x508d0 in retail) is counted in the score.
-// MiniMax C (11-15): no new form, no lower score (16).
-// MiniMax S (11-15): no new form, no lower score (16): retail still folds the record base into the payload pointer
-// one store earlier than this build does, and the body stays one byte longer than retail's; the base comes out of
-// the shared helper cache_record_take, whose other caller 0x1e5e0 matches retail byte for byte.
-// MiniMax C (11-16): no new form, no lower score (16): the globals are still loaded once and kept in registers where retail reloads each of
-// MiniMax C (11-16): them at its use and keeps the constant 1 in ecx across the block.
-// MiniMax R (11-17): no new form, no lower score (16): the globals are still loaded once and kept in registers where retail reloads each of them at its use and keeps the constant 1 in ecx across the block.
-// MiniMax S (11-17): no new form, no lower score (16): retail still folds the record base into eax before the store at +0x28 where this build stores through [eax + ebx + 0x28] and adds ebx one store later, so the body stays 379 bytes against retail's 378 and the fixup mask never applies; the three long stores through a pointer into the payload measure 19 (all three stores unfold), the type byte moved after them measures 21 (the store order follows the source), and the shared helper cache_record_take with its count's increment after the active store measures 16 and leaves 0x1e5e0 matching.
-// MiniMax C (11-17): no new form, no lower score (16): retail still folds the record base into the payload pointer one store earlier where this build stores through [eax + ebx + 0x28], so the body stays 379 bytes against retail's 378; the base comes out of the shared helper cache_record_take, whose other caller 0x1e5e0 matches retail byte for byte.
+// Matches retail: cache_record_new clears the record's count with memset, so that store is ordered
+// with the record's other stores and the record base is folded into the payload pointer where retail does it.
 // @retail 0x429a0
 void function_429a0(byte type, long a, long b, long c, point3f const *position,
     point3f const *endpoint, vector3f const *first, vector3f const *second, real opacity)
 {
-    s_1e4e0_record *record = (s_1e4e0_record *)cache_record_take();
+    s_1e4e0_record *record = (s_1e4e0_record *)cache_record_new();
     if (record)
     {
         s_429a0_payload *payload = (s_429a0_payload *)record->payload;
