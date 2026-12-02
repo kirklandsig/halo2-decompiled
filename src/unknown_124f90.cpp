@@ -4365,6 +4365,13 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // installation tests 150. Retaining the displaced handle 8, with both mode exits 78. Comparing the slot
 // then the generation 208, generation then slot 190, with both mode exits 202. Tracking availability from
 // acquisition through eviction 171. The displaced handle leaves the pool reload ahead of the slot choice.
+// M3 lane 8 r262 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8; ND = no
+// default label, re-measured 78: the voice 60 against the sound index 59; the index loses 7 in the loop preheader, which
+// holds seven hoisted candidates, and 99 over the 21 blocks it only crosses). Retail's 0x128020 has the identical latch,
+// the pool loaded after the next-index ternary. Forms: the callback's source pointer named for its three uses 12, on ND
+// 82; a named absolute index set at the loop top and used by the loop-top reads and the latch 176 (572 B), on ND 191 (578
+// B); the previous owner named for its three uses 8 (same code); the start test written time first 15; the readiness
+// result held in a bool 159 (572 B). Body unchanged.
 // @retail 0x1282d0
 void function_1282d0(void)
 {

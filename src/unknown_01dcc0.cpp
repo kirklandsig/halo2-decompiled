@@ -705,6 +705,11 @@ long g_55e6c0;
 // then takes EAX as in retail, but the packing runs ahead of the clamp's branch and the clamp takes EAX after it); the
 // pitch alone there 159 (493 B). On main: the busy test inverted with the setup in the first arm and `result = false`
 // in the else 29 (same code). All restored.
+// M3 lane 8 r262 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; the round-51 signed pitch/packed form
+// with round 185's named clamp stored after the packing re-measured 29 at 484 B). On that form: the packed word built in
+// three statements on the long 29 (same code); the clamp as 0 then `if (count >= 0) n = count > 4 ? 4 : count;` 43; the
+// packing reading the stored height and width 29, the pitch from the stored width 29 (same code: the stores are
+// forwarded); the element count stored after the linear select 132 (496 B). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
