@@ -729,6 +729,12 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // `*(vector2f const *)arg_2` 286 (same code); the second as `*(vector2f const *)local_3` 286; both 286; the third as
 // `*(vector2f const *)&local_27` 310 (1864 B); the 0x47c override named once as a `real const`, tested and assigned 286.
 // Still BLOCKED-BY 0x2b400. Body unchanged.
+// M3 lane 7 r252 (fast with lane 2 r148's 18-callee set: 286 at 1865 B as the full build; aligned 234, masked 73): the
+// blend's complement computed ahead of the history pointer and the sums 316 at retail's 1863 B (aligned 256, masked 84);
+// the velocity dot read from the object's field at each use (no velocity pointer) 286 (masked 75); the speed output's zero
+// written ahead of the stores, inside the branch's end 293; the sign set by an if (`long sign = 1; if (x < 0) sign = -1;`)
+// 286 (same code); the magnitude taken ahead of the position query 406 (1880 B). Still BLOCKED-BY 0x2b400 (its file is
+// another lane's this round). Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
