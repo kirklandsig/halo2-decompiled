@@ -1468,6 +1468,13 @@ void function_143250(
 // code). The s35 * r2 product (its home read three times here, twice in retail) written out at one use: in entry 27's
 // first term 1155 (frame 0x2f8, 10784 B), in the r3 square's product 1417 (frame 0x300, 10795 B), in the r4 square's
 // product 1476 (frame 0x2fc, 10793 B; masked 105 rows). Body unchanged.
+// M3 lane GA r50 (18 valid fast trials with 0x143250 MATCH; control 939, rebuilt r279 442 lead at 10773 B, fr=0x300,
+// +0x117, 21 multiset diffs of 1768 insns; body unchanged). On the 442 lead: unary negation in band 1, unary -(a*b) in
+// band 2, 2D matrix[7][7], 1.0f/14.0f and 1.0f/28.0f ratios, and commuted entry 24 each 442 (same code); -(a*b+c*d) in
+// band 2 927 (10757 B); swapped negated band 2 products 914 (10765 B); double s15/s5 1630 (10768 B); 1/14 placed first
+// in entries 23/25 1009 (10748 B); 1/14 factored in entries 23/25 1062 (10712 B); unfactored entry 24 773 (10784 B);
+// entry 23 1/14-last 447 (10773 B); entry 25 grouped 1028 (10736 B); both 1024 (10736 B). On main: unary negation in
+// bands 1 and 2 and 2D matrix[7][7] 939 each (same code).
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {

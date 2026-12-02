@@ -582,6 +582,13 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // read and up.j, up.k at or above every forward read, so up.i and up.k have to separate, which no uniform renumbering
 // does. On the lead: `left` declared at the function's top 6, ahead of the check 6, the time cursor writable 6 (same
 // code each); the forward length test through dot3f(v, v) 171 (1390 B), the up length test so 144, both 172.
+// M3 lane 5 r269 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64): the row size of the current and
+// target advance named once (`long size`) 143 (1413 B); the cursor advances in declaration order, constant first (the
+// listed reversed order re-measured) 241 (1415 B); the advance count typed `short` 78; the advance count read at the
+// loop's top 304 (1400 B); the group counter declared ahead of its loop 64 (same code); the orthogonality dot grouped
+// `k + (i + j)` 67 (1396 B); the group loop as a do-while on `++group < 6` 134 (1404 B). Frame reading: the counter and
+// the time-step pointer both have four references and the counter reaches its fourth first (its latch increment ahead
+// of the pointer's), so it packs lower. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1964,6 +1971,27 @@ static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, v
 // vector3f squares + scalar si/sj/sk + function_2477b1 302-356 (fr 0x4c); existing decal_matrix3x3_rotation_17fd20 +
 // function_2477b1 + magnitude3d/float sqrt/double dev/projected_half/distance3d 363/396/389/357/341 (fr 0x54; distance3d
 // hits 1464 B and mk 158); vector3f_scale sine_axis + function_2477b1 + magnitude3d 345 (1464 B, fr 0x50).
+// M3 lane 2 r173 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325). Frame
+// reading from the allocator's slot packing: retail's 0x50 frame keeps one 12-byte slot at +0x8 that the second
+// rotation's sine products, the deviation difference and the stored second angle (+0xc) share, and the second
+// rotation's squares at +4/+8 of the copies' slot (+0x20). Ours puts the difference in the original's slot and the
+// squares in 4-byte cells. Forms: the builder in the matched 0x1544e0 order (sine and cosine first) 286 (1478 B,
+// frame 0x4c); with the squares as a vector 315 (frame 0x54); with distance3d on the original scaled in place 354,
+// on a scaled copy 340, both with vector squares 337; the difference declared at the top 286 (same code); vector
+// squares plus the two angles as one two-element array 306 at 1464 B with retail's frame 0x50 (as a vector2f 310),
+// scalar squares with the array 335 (frame 0x54). LEAD (held as a patch, match-only: the builder order, the vector
+// squares and the angle pair only move homes): that form with cross3f for the second axis 259 (1471 B, frame 0x50,
+// aligned 236 against 311): the opening and first rotation are retail's but for the ratio store scheduled ahead
+// of the original copy, the half-angle fmul one slot late and the sine-k/cosine registers swapped (XMM4/XMM6), and
+// the tail's differences land in retail's +0x8 cells. Still different: each transform's sum order (ours (k, j), i
+// in all four), the cross product's operand order, the tail reading forward.j/k through ESI where retail uses the
+// forward pointer in EAX. On the lead: the dot through dot3f either way round 325/324; the differences written
+// k, j, i 261, with dot3f 325; distance3d tails 352/344/335; a forward pointer for the tail 332, for the whole body
+// 376 (both callers then differ); the ratio stored ahead of the copy 260; the angle array declared at the top 259
+// (same code); the matrix builder squares-first with vector squares and the array 347 (frame 0x5c), plus cross3f
+// 345, scalar squares with the array and cross3f 343 (frame 0x58). A forced-ranking search of 24 single decisions
+// on the lead gives 258 at best. A local copy of the transform with its three terms written i, j, k / i, k, j /
+// k, j, i gives 259 each (the same code): the emitted sum order does not follow the written one. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

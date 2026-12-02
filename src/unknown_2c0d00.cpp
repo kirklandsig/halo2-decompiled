@@ -1235,6 +1235,16 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // -4 under bar), + direct `object+0x248` & x-z-y dot 856 (3713 B). Match-pursuit with `else straight = true;` on the
 // clean bundle (keeping direct type-7 flags): 380 (3731 B, +0x91, al=152, mk=40), + x-z-y vehicle dot 382 (mk=38), +
 // `(j+k)+i` sphere dot 389 (mk=36), + direct `object+0x248` 521 / 523 (3713 B, local-count phase).
+// M3 lane 8 r260 (plain checks; the reduced image builds this function differently, 844 there; control 718 at 3731 B):
+// `bool enabled = true;` declared with the loop body's other flag/zero initialisers, ahead of the settings/object test,
+// 717 (the `mov dl, 1` ahead of the je and the compare's operand loads become retail's; the 5-byte shift from the missing
+// no-actor store hides it); diagnostic, `else straight = true;` on the actor test alone 544 (first difference +0x91), with
+// the early `enabled` 377 (the lowest stack so far; match-only: the store repeats the initialiser's value); on that 377,
+// `object_radius` ahead of `offset` 383, plus the entry dot's arguments exchanged 385. Left on the 377: the entry dot's
+// two offset products, the scratch rotation of the location copy and of the object query's argument setup, the loop
+// head's pool load placed ahead of the index arithmetic, the object-distance terms (radius first in ours), the first
+// marker loop's alignment (retail jumps over a 3-byte pad) with position/direction in EBP/EBX (retail EBX/EBP), and the
+// actor/object registers from the vehicle block on. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

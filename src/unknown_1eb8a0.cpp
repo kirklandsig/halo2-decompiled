@@ -1891,6 +1891,7 @@ counters_done:
 #include "unknown_1efac0.h"
 #include "unknown_1eb550.h"
 #include "unknown_1cec30.h"
+#include "unknown_11cc90.h"
 #include <xmmintrin.h>
 extern real g_47f05c;
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
@@ -1941,7 +1942,7 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
-// score 524 (was 601): the frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
+// score 323 (was 524): the frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
 // 566), and the rigid-body indices come through the existing inline getter at both sites, which retail expands there
 // (566 -> 524). Left: the moving-object arm now sits below the join where retail keeps it in place (with the first
 // index in a long it stays in place, 515, but retail compares the index in 16 bits: lead, a type picked by score);
@@ -1960,6 +1961,30 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // magnitude2d 516; `sqrt(x * x + y * y)` 516; the field_50 differences through a pointer local 515; length_sq3f 516;
 // the second getter's result in a long 509; vector3f_scale for the disabled arm 502 (2140 B, the scaled velocity then
 // stays in XMM5); the scratch aggregate split into plain locals 531.
+// M3 lane 15 r169 (fast screen with 0x1ed340, 0x1c4b00, 0x2901e0, 0xfa100, 0x119020, 0xb77d0, 0x118700 and 0x1c5210,
+// all MATCH; control 524). Kept: the second rigid-body index in a long (retail extends it and compares in 32 bits), the
+// acceleration chosen by value (retail branches and loads one field or the other), the planar delta as a vector2f
+// through magnitude2d (retail computes it in SSE and converts it through two float temps), the scratch aggregate split
+// into three vector locals, the source velocity local pointing at the vector it reads (retail's dead `add eax, 0x30`)
+// and the field_50 square through length_sq3f (i, j, k): 323 at 2140 B, with retail's entry registers (velocity in
+// EBX, state in ESI, the component spilled). Ablations on 323: the index short 400, the acceleration by address select
+// 472 (2156 B), scalar x and y with the double root 447 (2105 B, frame 0xc8), the aggregate kept 402, the source
+// velocity as a byte pointer 464. Steps: the contact loop's exit as `i >= count` 474 on the old body (the entry
+// allocation flips); the found flag 519, then the vector2f delta 507, the value select 469, the split 441, `changed`
+// declared ahead of the velocity copy 400 (all with the flag); the direct exits on that body 460 (`==`) / 459 (`>=`);
+// the source vector 411; length_sq3f alone 398; with vector3d_from_points3d for the change as well 320, but without
+// the moved `changed` (a declaration moved above a pointer: match-only) that is 395, and without both helpers 336.
+// Leads (match-only) on 323: a found flag set in the contact scan and tested after it 315 (retail's break jumps
+// straight to the counter clear); `changed` declared ahead of the velocity copy 398. Also on 323: field_50 through a
+// pointer local for all its uses 394; vector3d_from_points3d for the change with the plain square 323. Not kept:
+// vector3f_scale in the disabled arm 513 (2159 B); the delta used directly without x and y 480 (2121 B); scalar x and y with a vector built
+// for magnitude2d 432 (2105 B, frame 0xc8, x87 again); the target read from the input fields 395; the moving object's
+// component through havok_component_get, length_sq3f on the target and velocity tests, the probe's translation
+// written through a reference, the closing adds through vector3f_add (either operand order) and the facing read
+// through a vector2f pointer 320 each on the 320 body (the same code each); the planar speed without the double locals
+// 395, through magnitude2d 436 (2153 B). Left: the probe loop's hoisted matrix stores and 1.0, the disabled arm's
+// velocity.i store order, the moving object's component register, the target products' operand order (retail
+// f4*ti, f8*tj, f4*tj, ti*f8), the x87 pops after the planar root and the closing adds' j and k operand order.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
@@ -1970,15 +1995,14 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  vector3f *velocity = (vector3f *)(output + 0xc);
  *velocity = *(vector3f *)(input + 0x124);
  bool changed = false;
- struct { vector3f change, inherited, current; } scratch;
- vector3f &change = scratch.change;
- vector3f &inherited = scratch.inherited;
+ vector3f change;
+ vector3f inherited;
  if (disabled)
  {
-  byte *source_velocity = *(byte **)(component + 0x70);
-  inherited.i = *(real *)(source_velocity + 0x30);
-  inherited.j = *(real *)(source_velocity + 0x34);
-  inherited.k = *(real *)(source_velocity + 0x38);
+  vector3f const *source_velocity = (vector3f const *)(*(byte **)(component + 0x70) + 0x30);
+  inherited.i = source_velocity->i;
+  inherited.j = source_velocity->j;
+  inherited.k = source_velocity->k;
   inherited.i *= 0.4f;
   inherited.j *= 0.4f;
   inherited.k *= 0.4f;
@@ -1998,12 +2022,12 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   short rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)other_component);
   if (rigid_body_index != NONE)
   {
-   vector3f &current = scratch.current;
+   vector3f current;
    havok_component_rigid_body_point_velocity_get(&current, rigid_body_index, (s_havok_component *)other_component, (point3f *)(input + 0xe8));
    change.i = current.i - state->field_50.i;
    change.j = current.j - state->field_50.j;
    change.k = current.k - state->field_50.k;
-   changed = state->field_50.i * state->field_50.i + state->field_50.j * state->field_50.j + state->field_50.k * state->field_50.k > 0.0f;
+   changed = length_sq3f(&state->field_50) > 0.0f;
    state->field_50 = current;
   }
  }
@@ -2027,10 +2051,13 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  {
   if (*(dword *)output & 1) *(dword *)output |= 1;
   else *(dword *)output &= ~1;
-  real x = *(real *)(input + 0xf4) * target->i - *(real *)(input + 0xf8) * target->j - *(real *)(input + 0x124);
-  real y = target->i * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * target->j - *(real *)(input + 0x128);
-  real length = (real)sqrt((double)y * y + (double)x * x);
-  real acceleration = *(real *)(input + ((input[0x14] & 4) ? 0x148 : 0x144));
+  vector2f delta;
+  delta.i = *(real *)(input + 0xf4) * target->i - *(real *)(input + 0xf8) * target->j - *(real *)(input + 0x124);
+  delta.j = target->i * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * target->j - *(real *)(input + 0x128);
+  real length = magnitude2d(&delta);
+  real x = delta.i;
+  real y = delta.j;
+  real acceleration = (input[0x14] & 4) ? *(real *)(input + 0x148) : *(real *)(input + 0x144);
   real maximum = g_510c54->rate * acceleration;
   if (length > maximum) { real scale = maximum / length; x *= scale; y *= scale; }
   velocity->i += x;
@@ -2060,7 +2087,7 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  long count = *(long *)(component + 0x8c);
  if (count)
  {
-  short rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)component);
+  long rigid_body_index = havok_component_main_rigid_body_index_get((s_havok_component *)component);
   s_movement_contact_1ed4a0 *contacts = *(s_movement_contact_1ed4a0 **)(component + 0x88);
   long i;
   for (i = 0; i < count; i++)

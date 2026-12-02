@@ -3624,6 +3624,14 @@ struct s_ammo_conversion_entry
 // scan's key in a named local in the `available > 0` block 51; the notification's count spelled `rounds[0]` 51; the
 // mode test nested under the transfer test 51 (the 51s the same code); the credit to the destination magazine ahead
 // of the debit 202 (738 B). Body unchanged.
+// M3 lane GA r50 (26 fast trials with 0x150e30, 0xa88a0, 0x1896c0 all MATCH; control 190, rebuilt r157 51 lead at
+// 731 B, +0xa1; body unchanged). On the 51 lead: named capacity local, both definition indices named in the same-def
+// test, while conversion scan, if-form unloaded clamp, and copied rounds pointer 51 each (same code); both debits long
+// 53; magazine lookup inlined without loop-head local 214 (737 B); conversion table hoisted above the same-def test
+// 160 (736 B); without a separate transfer local (goto match + continue on miss) 165 (731 B, +0x8b: puts i*16 into
+// retail's EDX, swapping available/source ECX/ESI), with source declared outside if(available>0) 155 (731 B), with
+// if-clamps 166, with transfer copy 228 (753 B), early mode-4 return 216, unloaded pointer local 199 (733 B), hoisted
+// magazine definitions 223 (744 B).
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4384,6 +4392,18 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // started false and set by a test 1412 (aligned 1453); the trigger's input selector as a long 1416 (5680 B); the
 // overheated effect's tag read at each use 1412 (same code); the item flag tested where it is used, no local, 1473
 // (5652 B). Body unchanged.
+// M3 lane GA r50 (97 fast trials across 11 batches; control 1412 at 5684 B, fr=0x34, al=1176, mk=900; body unchanged).
+// Full structural reconstruction matching retail's case orders (triggers 0,1,2,3/7,5,6,4; behaviors 0,1,4,5,2,3; press/
+// hold 0,3,1,2), bool result + entry bool blocked=false, signed char trigger/barrel state, long trigger input selector,
+// scoped target/target_entry locals per 0x106280/0x1061c0 site, split behaviors 4/5 with else-if secondary check, direct
+// barrel flag0 sets, weapon_clear_trigger without trigger local, cooling/ramp/double-clamp/active-first barrel loop,
+// bool has_effect, reversed cooling ticks compare, and 0x101ec0's const-ref definition binding in weapon_visible_model_owner
+// drops diffs to 1247 (5676/5684 B, 1465/1466 insns, fr=0x38, +0x23, al=70, mk=21; with header-flags const ref 1272,
+// 5680/5684 B, 1467/1466 insns, al=87, mk=18; 1050 consecutive instructions 232..1282 exact modulo 3 SIB orders; held as
+// a patch, match-only due to const-ref binding and single-use animation flags local). Without the const-ref binding in
+// weapon_visible_model_owner the reconstructed body sits at 1444..1776 (plain header 1642/1776, model_index local 1649,
+// direct call to 0x101ec0 stays out-of-line 1524 at 5592 B). Left on the held patch: 0x101ec0 header-flags register load,
+// three SIB base/index orders, and two 0x16c byte RMW folds.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
@@ -5141,6 +5161,17 @@ struct s_weapon_projectile_creation
 // 1152, with the 0x138880 call 1142. A scan of both listings finds retail keeping no XMM register across any call in this
 // function, while ours carries the zero in XMM7 across 0x101fb0 and 0xb7930 into the projectile loop. Body otherwise
 // unchanged.
+// M3 lane 2 r176 (H2M_FAST, control 1121): the projectile owner filled in if/else arms with NONE in every field of the
+// else arm (retail stores the index in each arm inside the loop where ours hoists it) 1122 (5199 B); the game mode as a
+// char local 1126 (every mode compare narrows to a byte, retail's are 32-bit); the rotation helper in place with the j and
+// k cross terms named ahead of the first store and the dot summed i, k, j 1207 (5150 B, frame 0x1ea0); that with the
+// owner arms, the projectile index and count in if/else arms and the actor call written in both arms of the bit-8 test
+// 1181 (5155 B); the index/count arms with the actor call in both arms 1159 (5245 B); the actor call in both arms alone
+// 1152 (5246 B: the call is shared as in retail, but the actor block stays after the projectile-loop head). Reading:
+// call-anchored offsets on the in-place form put ours 26 bytes longer from the actor call to the projectile owner lookup
+// and retail longer after it (+25 to the creation call, then +14, +9, +9), so main's 5212 bytes come from a rotation
+// about 116 bytes larger than retail's; the rows drift +6..+12 behind retail after row 186, and 1014 of 1198 rows differ
+// even with stack offsets and registers masked. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

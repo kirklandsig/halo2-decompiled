@@ -725,6 +725,10 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // `al=162`, `mk=50`, 452/454 insns, all 27 epilogue insns exact; `+=` / `j`-first dot 299; turn ternary 301; without early
 // `local_30` 322 at `+0x54`). Changing `include/vector2f_normalize.h`'s `planar_normalize` to single-exit keeps 0x1f9e70
 // and 0xc98a0 MATCH but breaks 0x1ff360 (score 96), so site 1 remains BLOCKED-BY 0x2b400. Body unchanged.
+// M3 lane 6 r266 (fast with lane 2 r148's 19-address set; control 286 at 1865 B): the first planar vector as
+// `*(vector2f const *)arg_2` 286 (same code); the second as `*(vector2f const *)local_3` 286; both 286; the third as
+// `*(vector2f const *)&local_27` 310 (1864 B); the 0x47c override named once as a `real const`, tested and assigned 286.
+// Still BLOCKED-BY 0x2b400. Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

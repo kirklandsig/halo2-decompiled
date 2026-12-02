@@ -3533,6 +3533,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // slot inline or through the shared conversion 38/39. Recover the slot from the matched item 45.
 // Resolve each iterated candidate by its salted handle or by its occupied absolute slot 37/37.
 // The observed-key scan keeps the saved id in EBX and changes the caller. Resolving each iterated item adds a lookup.
+// M3 lane 4 r284 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id as a `for`
+// variable reset to NONE in the increment (a second definition, threaded away) 30; the id in its own block with
+// `if (map_id == NONE) return;` and the iterator at function scope 30; the id assigned by a comma expression in the
+// guard 30; the guard also testing the list's pool 33 (84 B); a NONE arm that assigns NONE again with the walk in the
+// else 30 (the 30s the same direct EBX load). Re-measured: the iterator declared first 30, the NONE-default id 13,
+// `map_id = NONE;` after the selection 30, `continue` on a mismatch with `return` at the hit 33. All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
