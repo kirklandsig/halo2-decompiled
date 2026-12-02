@@ -350,6 +350,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // 512/492/404. Per-stick subtraction using the vertical or horizontal bank 399/401. Adding the positive
 // center below the horizontal axis 504. Reusing quadrant bits for the signed magnitudes 679. The vertical
 // bank keeps retail length but puts the first angle at ESP+0x28. The entry scale still loads second.
+// Choosing the near axis from the quadrant and signed offset scored 576, from the two signs 602,
+// or against the selected center 567. Orienting the subtraction toward horizontal scored 562. Reflecting opposite-sign offsets
+// scored 619. Absolute heading and center spans gave 531, retaining
+// both spans for the test 539, orienting the spans 535. Clipping unsigned device magnitudes
+// before restoring their signs scored 577, or 568 with magnitudes prepared ahead of the gain.
+// Per-use snap absolutes gave the same scores. The latter keeps the frame but loses the scale load.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

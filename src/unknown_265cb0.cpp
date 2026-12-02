@@ -3435,6 +3435,14 @@ real function_2683f0(long actor_index, long node_index, short type)
 // `approach >= 0.5f` 185; the positive assignment as one `&&` expression 183, with `else positive = false` alone 180;
 // the NONE case first 92 (86 form) / 81 (75 form), as an else-if chain 92, with the slot store in both arms 167 (2894 B),
 // written on separate lines, the count read into a short, the two NONE-case stores swapped 75 each (same code).
+// M3 lane 13 r181 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810 and the eleven retail callers of
+// 0x1c8150/0x1c8180, all MATCH; control 158): lane 1 r190's 75 lead re-measured 75 (aligned 32); on it round 65's search
+// recipe (both searches through ai_player_get/ai_player_index_get, `inline` on 0x1c8180's definition, a forceinline
+// object_get_forward declaration) 363 at 2880 B (aligned 28); diagnostics, reverted: 256 unused initialised longs at the
+// top on the lead 91 (head order now retail's, aligned 59), on the lead with the recipe 362 (aligned 27), 300 there 362.
+// On that last form everything is retail's but the players table's register (ECX for EAX, which also moves the loop-top
+// pad), the scratch rotation from the threshold's game-time load to the unit's forward copy (one step on), and the
+// positive arm's NONE-case stores (retail keeps them after the arm's closing jump). Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

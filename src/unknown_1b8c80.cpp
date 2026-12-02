@@ -1105,6 +1105,10 @@ extern "C" void _ReadWriteBarrier(void);
 // mode and validity together by pointer or member pointer scored 49/52. Selecting active paths first
 // or the inactive fallback first scored 51/51, the latter with a data-block lookup 50. Dispatching
 // by validity destination scored 44, or 52 with the data block. The whole-slot load still follows the gate.
+// Using the masked slot bit as the installed target kind scored 41 through the data block and 42
+// through the whole slot. An unavailable kind for a busy actor scored 49/42 (whole/data), distinct
+// positive, zero and unavailable paths 31/39. A common decoded-kind store scored 56/66. Returning
+// early on the unavailable kind scored 55. The data-block form loads the slot early into EDX.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2449,6 +2453,10 @@ void function_1f86a0(long actor_index);
 // ahead of the loop is not retail's. Forms: `byte const specified` 123; `bool const same` 123; the join attempt given
 // `state` in place of `slot` 123; the iterator declared at the function's top (its stores unmoved) 123 (same code each);
 // both slot views declared after the parent test 234 (862 B).
+// M3 lane 14 r181 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123, aligned 105): the
+// mask read ahead of the element lookup 242 (864 B); `same` started false and set under `specified == 0x20` 240; the
+// element index named for the lookup 123 (same code); the loop ended by `joint_index == NONE` in its condition in place
+// of the break 257 (875 B); the mask with an explicit byte cast 123 (same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

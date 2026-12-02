@@ -1144,6 +1144,10 @@ void __stdcall function_1160c0(real dt)
 // ahead of the rotation call 135 (1373 B); same code (95): the offset renamed `rotated` with the predicted rows
 // position-first, the axis through the existing cross3f_staged, the rotation's locals in a block of their own (the low
 // cells do not move). Body unchanged.
+// M3 lane 13 r181 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95): locals renamed to move
+// same-size slots by name: the axis as `rotation_axis` 95 and as `bend` 95, the offset as `rest` 95, the position as
+// `current` 95, the segment pointer as `link` 95 (same code each: over 0x80 bytes the frame does not order by name, the
+// segment/sine cell and the axis stay swapped). Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {
