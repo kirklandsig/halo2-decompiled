@@ -447,6 +447,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // flag from a named readiness bool 211; the force flag testing valid before initialized 229 (829 B), with update first
 // 187; the force arm braced with the hidden test through a char read 21 (same code); update first and initialised from
 // the update-time test, the force arm setting it 267 (799 B). Body unchanged.
+// M3 lane 5 r274 (H2M_FAST; control 21): re-measured `bool update = false;` ahead of force 218; on it a forced-ranking
+// search's best single decision is the update timestamp taking EDI (210); its other gaps are the object's home store
+// ahead of the false store and retail's EBX reload of the object in the force arm. Forms: on that order the update
+// elapsed computed after force 232, written at its only test 263 (802 B); `if (!force && flag) return;` then
+// `bool update = force;` after the clamp 246 (804 B); the object pointer to const 21; the object's header entry
+// through a pointer local 21 (the last two the same code). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
