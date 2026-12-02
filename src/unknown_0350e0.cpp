@@ -670,7 +670,8 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // frame needs the first matrix's values to live in memory, which only the transform locals in the notes above have
 // reproduced.
 // coldspear (12-02, second walk) fast build on r1131, stays 334. Not kept, a statement order under the 8-point bar:
-// 332 with the builder forming the complement `1 - cosine` first, ahead of the squares (1782 B, retail 1779; 0x137ed0 MATCH; the first difference stays at
+// 332 with the builder forming the complement `1 - cosine` first, ahead of the squares (1782 B, retail 1779;
+// 0x137ed0 MATCH; the first difference stays at
 // +0x10 and the frame is retail's 0x90). Same score with the complement after xx 332, after yy 332, the diagonals
 // written square first 332, the axis-square written through a one-use accessor 332 (with the complement first); the
 // complement first plus rows built up, left, forward 332. Every other form was run with 0x137ed0 and kept it MATCH. On
