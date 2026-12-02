@@ -1158,6 +1158,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // geometry 115 or an inclusive last row 117. Instance-column cursor 309 with either geometry
 // view. Selecting the section header directly 70. From the geometry array: ordinal for the
 // duplicate compare 263, for all list keys 423, for the stamps too 409; address identity 310.
+// The coverage default precedes the visibility call, and the duplicate-row load exchanges the base
+// and index registers. Inserted key at the loop tail 242, inserted key with late coverage 249,
+// stamp from committed row 251, committed row with late coverage 258, updated list at tail 255,
+// updated list with late coverage 262, committed key cell at tail 258, key cell with late coverage
+// 265, append result with late coverage 182, admitted center 214, center with rejection exit 214,
+// admitted instance 109, instance with rejection exit 109, cancelled center on rejection 214.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

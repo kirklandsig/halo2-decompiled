@@ -1489,7 +1489,7 @@ void function_143250(
 // r4 * r0 or after r3 * r1 1464 each (10759 B, the frame repacks); band two's r6 * r4 named ahead of entry 0 or of entry
 // 1 1028 each (10736 B). Body unchanged.
 // @retail 0x143600
-real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
+real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
 	real matrix[49];
 	real r0 = rotation[0];

@@ -2472,6 +2472,11 @@ static __forceinline long player_round_ticks(real value)
 // 702 (2732 B); with the idle clamp's `long limit = first + second` too 705 (2729 B); the decay and lunge forms alone 702;
 // the decay and clamp forms 704. They do not add up (each moves the length). Still BLOCKED-BY 0xccd20, 0xe68c0's file
 // flags and 0x151b80.
+// M3 lane 14 r183 (fast screen with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703):
+// the armed-weapon bool given a plain name 703; the lunge offset as one local vector, k, j, i 703; idle and rest as the
+// two shorts behind one pointer 703; the three target references declared in reverse 703; the unit pointer declared
+// ahead of the player pointer 703 (the same code each). Still BLOCKED-BY 0xccd20 (its site is expanded one level
+// deeper than retail's), 0xe68c0's file flags and 0x151b80 (its constant-argument call expands).
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

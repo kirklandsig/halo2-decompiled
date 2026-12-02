@@ -1922,6 +1922,19 @@ PRIVATE inline long score_string_list_1608e0()
 // (`!flag1128` first) 682; x written left edge first 679 (same code); the team gap as `+= team_count ? 0x15 : 0` 679;
 // the title foreground's alpha stored after its colour 679; the player colour passed as `&colors[0]` with no copy 721
 // (2842 B). Body unchanged.
+// M3 lane GB r50 (25 fast trials across b1-b2 with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 all MATCH; control 679,
+// al 575, mk 270): on HEAD, header `bounds.bottom = row_position[1] + 0x14` (all four) + `place.right = row_position[0] + 0x19`
+// 679 (same code); typed `s_game_engine_player *` row lookup 679 (same code); `char team` + `bool show_icon` 734 (fr 0x7a4;
+// with plain height + `player_score` + `long team_row` 789); `bool show_icon` + `byte *player_score` after `show_icon` 707
+// (fr 0x79c, al 563, mk 265; + plain height 753, al 539, mk 260); `long masked_player = row_player & 0xffff` + `player_score`
+// 685 (fr 0x794, al 543); `masked_player` + `bool show_icon` 705 (fr 0x798, al 517; + `player_score` 705). On GB r47's held
+// 579 lead (match pursuit, held as a patch): `long masked_player` + `bool show_icon` + `byte *player_score` reaches 556 at
+// exact frame 0x79c (2880/2879 B, +0x20, al 399, mk 152: `place` spills as retail and `bool show_icon` fits in 0x79c,
+// though `masked_player` still keeps EBX ahead of `offset`); without `player_score` 565 (2881 B, fr 0x79c); `bool show_icon`
+// + `player_score` 589 (fr 0x7a0, al 348, mk 124; same with `player_offset`); `masked_player` + `long show_icon` + `player_score`
+// 613 (fr 0x798, mk 145); `bool show_icon` + `char team` 610 (fr 0x7a8; + ternary seconds 610, + `player_score` 621);
+// header `bounds.bottom` from `row_position.y` 579 (same code); `player_offset` + `bool show_icon` 602; `0.5f * (row / total)`
+// on the 556/589 forms 695/709. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
