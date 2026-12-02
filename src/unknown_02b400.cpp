@@ -719,6 +719,17 @@ s_28580_view g_4b9a04[5];
 // speed * delta 155; the cross terms written in place 148 (846 bytes); the side terms named first (side * (0 - y),
 // x * side) 148, with keep = 1.0f - turn named 147 (855 bytes, retail's length), keep named first 147, the side terms
 // over the cross locals 147, the sums written side term first 147.
+// M3 GB r45 (37 fast trials + 3 diags, control 151 at 841/855 B, 0x2b400/0x2f970 MATCH; body unchanged): moving
+// changed_time = time between target_speed and duration matches all 46 insns of 0x287f4..0x28894 verbatim (160 alone
+// from the upstream 2-insn shift; after both 159; with t8 / dir.x-first turn 149 at 855 B); point2f perp with y = dir.x
+// first and keep = 1 - turn 145 (847 B, -6 under bar; with changed_time 153, without keep 155, with split speed lerp
+// 145; perp x-first 152); existing normalize2d_fast 151 (same code; init-zero length 151; diag removing noinline on
+// 0x2b400 still jump-threads at 151, removing inline too 166/161 and drops post-call 0/1 reload); direct definition->blend
+// speed lerp 162 (838 B), mul/add/keep/two-stmt/reuse-blend/split-s variants 151, expired-before-speed 153 (855 B);
+// dropping target ptr 196 or both dir/target 184 (recovers push/lea ebp after target.x via esi, loses [ebp+4]); target
+// after blend 205, blend add order 151, direct blend mul 184, staged bx/by 192; tail two-step out->i/j *= delta 143
+// (859 B, NOT kept: extra stores retail lacks), adjacent *= 151, delta-left/speed-left/vx-vy 151, point2f/vector3f
+// velocity 155, speed local 156; combined struct 167.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
@@ -975,6 +986,13 @@ inline void point2f_set(point2f *point, real x, real y);
 // real conversion ahead of or after the negation 511 (the turn then subtracts from the angle field as retail, three
 // instructions shorter, aligned 131), the whole turned angle in a real conversion 476 (same code); that turn form with
 // round 185's diagnostic span mix 436. No four-real setter exists in the headers for the weights and coordinates rows.
+// M3 lane GB r42 (fast trials, plain check 222; 0x27520, 0x25a10 and the flippers MATCH): the near and far depths read
+// as one real_bounds through frame storage +0x1dc (field_1dc_bounds) 476 -> 345 through a cast pointer, then with the
+// header field and the sample point set through real_point3d_set 222 (the subtractions stay apart as retail). A probe
+// reached 2 at retail's 2782 bytes only with an assignment inside the floor value's expression, the weight product
+// split into its own statement, a hand-written clamp in place of PIN and several operand and declaration order changes;
+// not kept (order changes are kept only on a byte match; the assignment form imitates the compiler). The last two
+// instructions left there were a stack adjust swapped with a 1.0f load.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -1015,14 +1033,13 @@ void function_27aa0(void)
     function_142a60(&identity, &relative, &relative);
     function_142a60((transform4x3f *)g_48568c, &relative, &relative);
     *previous = *(transform4x3f *)g_48568c;
-    real far_distance = g_4857e0;
-    real near_distance = g_4857dc;
-    if (!(far_distance > near_distance)) return;
-    real step = (far_distance - near_distance) * 0.25f;
-    real inverse_span = 1.0f / (0.0001f > far_distance - near_distance ? 0.0001f : far_distance - near_distance);
+    real_bounds const *bounds = &g_frame_storage.field_1dc_bounds.value;
+    if (!(bounds->hi > bounds->lo)) return;
+    real step = (bounds->hi - bounds->lo) * 0.25f;
+    real inverse_span = 1.0f / (0.0001f > bounds->hi - bounds->lo ? 0.0001f : bounds->hi - bounds->lo);
     real aspect = ((real)(short)g_48564c - (real)(short)g_485648) /
         ((real)(short)g_48564e - (real)(short)g_48564a);
-    real largest_distance = 0.0001f > far_distance ? 0.0001f : far_distance;
+    real largest_distance = 0.0001f > bounds->hi ? 0.0001f : bounds->hi;
     real radius = (real)(*(real *)(definition + 0x10) * 0.5f /
         (tan(g_485640 * 0.5f) * largest_distance * aspect));
     vector3f forward_axis = { 1.0f, 0.0f, 0.0f };
@@ -1071,14 +1088,16 @@ void function_27aa0(void)
     for (long j = 0; j < 4; ++j)
     {
         long index = (*ring + j) % 4;
-        real distance = (j + state->phase) * step + g_4857dc;
-        real fraction = (distance - g_4857dc) * inverse_span;
+        real distance = (j + state->phase) * step + bounds->lo;
+        real fraction = (distance - bounds->lo) * inverse_span;
         real centered = fraction * 2.0f - 1.0f;
         real offset_from_center = centered >= 0.0f ? centered : 0.0f - centered;
         real cubed_offset = (real)pow((double)offset_from_center, 3.0);
         real weight = (real)(pow((double)(1.0f - cubed_offset), 2.0) * g_4b9d98);
-        real size = *(real *)(definition + 0x10) / (g_4857e0 < 0.0001f ? 0.0001f : g_4857e0) * distance;
-        real x = 0.0f, y = 0.0f, z = 0.0f - distance;
+        real size = *(real *)(definition + 0x10) / (bounds->hi < 0.0001f ? 0.0001f : bounds->hi) * distance;
+        point3f pt;
+        real_point3d_set(&pt, 0.0f, 0.0f, 0.0f - distance);
+        real x = pt.x, y = pt.y, z = pt.z;
         if (relative.scale != 1.0f) { x *= relative.scale; y *= relative.scale; z *= relative.scale; }
         real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
         real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
@@ -1239,6 +1258,17 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // aligned 365); plus the body under the geometry test 956 (3353 B, aligned 362); plus the player divisor as the
 // matched 0x391f0 writes it 916 (3369 B, aligned 352; the held patch); plus the plain `j < start + count` loop 923
 // (aligned 367); plus the volume scan reading g_4e0348 directly 927 (3402 B, aligned 383). Body unchanged.
+// M3 lane GA r47 (22 fast trials across 3 batches with 0x38390, 0x391f0, 0x25a10, 0x12de70 and 0x22bbca MATCH; control
+// 832 at 3491/3483 B; body unchanged). In-place without /Ob1 (8 trials): (dword) alpha pack 832; (byte) alpha pack 845;
+// distance / (0.2f * 0.2f) * fade * 256.0f 851 (3507 B); vector3f_add_scaled + vector3f_rotate_into_axes on transform 1
+// 937; !wrapped + (dword) color 857; vector3f_rotate_into_axes on transform 2 849; guarded direct volume scan 926; full
+// clean body without /Ob1 980. Under /Ob1 (14 trials, NOT kept: flag without byte match): writing the alpha product as
+// `(distance / (0.2f * 0.2f)) * fade * 256.0f` stops MSVC from folding 25.0f * 256.0f and matches retail's x87 alpha
+// block (0x38d4a..0x38d81: fld, fmul 24.999998f, fmul fade, fmul 256.0f, call __ftol2) instruction-for-instruction;
+// separate `rotated_pos` output in transform 1 restores the 0xd0 frame (in-place grew it to 0xe8: 806..851); adding a
+// local `volume_count > 0` guard fixes the late `push edi`, `camera` at [esp+0x3c..0x44], `fade` at [esp+0x1c] and
+// `[esp+0x10]=0` (830 at 3433 B, aligned 354; with transform 2 through `vector3f_rotate_into_axes` 829, aligned 337;
+// through `transform4x3f const *` 838 at 3420 B, aligned 328, masked 194).
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

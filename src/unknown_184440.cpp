@@ -644,6 +644,12 @@ __forceinline bool function_184448(long arg_0)
 // Gathering world bounds with each transformed vertex, just after the edge ring, before
 // the projection scan, or after it gives 1027/1006/975/991. A coordinate loop at the same
 // four points gives 991/997/974/979. All retain the 0x11d4 frame against retail's 0x11cc.
+// M3 lane 12 r209 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Home trials
+// on the frame: the axes read from g_440b94 at each use re-measured 974 (4595 B, frame 0x11cc); on it the start point
+// declared at the face-loop top beside the plane 974, the sample point declared once ahead of the row loop 974, the
+// face plane declared at function scope 974 (same code each: block scope does not move these homes); on this body the
+// face plane at function scope 965 (same code) and the per-face projected bounds pair declared at function scope and
+// set by four statements 969 (4595 B). Still BLOCKED-BY 0x48e70 (its file is another lane's this round).
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

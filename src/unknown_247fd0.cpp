@@ -1216,6 +1216,18 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // Detached, attached and suppressed effect states 445; a live handle field or owning system for
 // inherited velocity 412/383. An admitted system, list head or emitter 351/464/417. Selecting the
 // contact record 369 or its normal 334; the latter preserves the folded gate load and both stack homes.
+// M3 lane 7 r249 (fast screen with 0x247fd0, 0x248cc0 and 0x247470, all MATCH; control 334). The sibling 0x247fd0's forms
+// one at a time: the in-loop lookup through particle_object_for_tag 371, its cache test and store order 346, the bit-4
+// test as TEST_FIELD_BIT 352, the if/else reciprocal 334, the `(short)` ordinal 334, the datum written in the link call
+// 335; all six together 392. On the six-form body: the gate's datum through a named effect pointer 392, one effect
+// pointer shared by the gate and the velocity choice 392 (same code each: the base+index still folds). With no grouping
+// record (blend point3f, probe point and direction, the collision as a 0x5c buffer around the shared result type, the
+// placement declared where its word is set) 402; that with the placement in its own block 381: the frame is then
+// retail's for every aggregate (probe point +0x14, direction +0x20, collision +0x2c, placement +0x88; only the gate byte
+// and the definition pointer swap at +0xb/+0xc), but the scale step and the else arm still reload; that with the scale
+// step through the existing vector3f_scale 380; the four truncations as plain `(long)` casts 428 (first +0x9: the entry
+// registers change), through a forceinline cast helper 428, with named scaled reals 428. The no-record locals on main's
+// body 447, with the placement block 457, with the 0x4c result type 449 (frame -0x10). Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

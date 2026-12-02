@@ -333,6 +333,19 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // forceinline unit helper returning `raw * scale` with the products as `boost * unit(raw)`; the boosted product stored
 // into the axis and then scaled and clamped from the axis; the boosted product rounded to real ahead of the scale; a
 // forceinline scaled-clamp helper with the scale as a defaulted second parameter. Still BLOCKED-BY the link's inputs.
+// Signed snap windows for first/second/both sticks 512/479/546, center-minus-angle 546,
+// shared window predicate 546, weights alongside signed tests 486. Weight-output queries
+// using absolute/signed tests 458/485. Existing gamepad-state getter 578, with per-use
+// absolutes 578, with native stick and trigger fields 578. Two-axis conversion loop 577,
+// also 577 with per-use absolutes. The getter stays a call and the loop grows the frame to 0x50.
+// The entry constant loads and first angular subtraction still differ. Heading-vector conversion 570.
+// Shared planar scale for the boundary gain 324, device units 521, and both 516. Restoring the signed snap
+// direction's magnitude 651, with absolute offsets at use 651, with planar device conversion 576. Heading
+// conversion with planar boundary gain 588, with snap absolutes at use 570.
+// Magnitude of the signed attenuation at use 481, weighted once on acceptance 463, magnitude prepared
+// before the test 335, signed product kept across it 504, weight by side of the diagonal 491. Clamping
+// in device units 573, direct saturated endpoints 180, device clamp with snap distances at use 573.
+// Angular distance by ordered subtraction 550, upper minus lower 460, oriented by side of center 537.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

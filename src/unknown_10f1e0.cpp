@@ -2449,6 +2449,20 @@ bool __stdcall function_110ab0(long unit_index)
 // (unit index, hand) helper over 0xcbd50 445 (same code: the expanded helper's lookups still merge with the entry's);
 // `interruptible` without an initialiser, set false in an else arm of the controlling test 464 (1789 B; 0x10ff40 217);
 // the 0x400076c group as `requested == 0x600008c || interruptible` 475 (1773 B). Body unchanged.
+// M3 lane 8 r258 (fast screen with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445,
+// 337 rows when the two listings are aligned; counts below are positional / aligned rows). Reading of retail's two
+// seat queries: the caller's own lookups (entry unit, both weapon objects) share one read of the pool's data in ESI;
+// the first expanded 0xcbd50 lookup copies it (`mov eax, esi`) and re-derives the unit, the second re-reads the data
+// through the pool pointer kept in ECX and re-derives the unit again; the slot takes BX in the first query, so the
+// base flag is homed at +0x13 and reloaded into BL. Retail clears BL again for the overlay flag. Forms: the base flag
+// reused for the overlay phase (no separate overlay local) 455 / 390; that with the base flag set by an `if` 458 / 385
+// (1789 B); that with `bool result = true;` and no default arm in the state switch 487 / 259 (1781 B; the unit index
+// becomes a register argument, 0x10ff40 217, 0x111650 540); the reused flag with `bool result = true;` and no default
+// arm 498 / 220 (1833 B: frame 0xc and the true byte in the unit index's home as retail, callers unchanged, but
+// every result is stored to that byte where retail keeps DL); the if-form, entry-true result and a bool depleted
+// 503 / 257 (1765 B, 0x10ff40 217); the reused flag with a bool depleted 475 / 390 (1777 B). BLOCKED-BY 0xcbd50: our
+// build merges the second query's pool read with the entry's, retail's is a separate read through the kept pool
+// pointer, and that is what leaves `requested` in memory and the result in DL.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3478,6 +3492,10 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
 // tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
 // Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
+// B537: validating with priority in the request 85, resolving the entry in the request 79, both inputs and
+// the tag output in the live request 76. After fallback: aggregate header with tag output 102, separate
+// tag output 83, entry field and tag output with priority supplied directly 78. Constructing the three-field
+// header after validation 110, complete default payload 86, aggregate header before fallback 116.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

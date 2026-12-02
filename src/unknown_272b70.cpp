@@ -1015,6 +1015,13 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
 // helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
 // 47s the same code). Body unchanged.
+// M3 lane GA r47 (10 untried fast trials + 1 diag with 0x274f30, 0x2a55a0 and 6 peers MATCH unless noted; control 47 at
+// 192/192 B; body unchanged): actor_index declared at outer block scope 47; erase taking (s_record_pool *, actor_index)
+// 176 (64 B, breaks 0x274f30 238 / 0x2a55a0 12); forceinline step helper taking iterator * 47; erase re-fetching actor
+// in else arm 46 (breaks 0x274f30 87); update returning bool 47; erase raw byte-offset data load 47; switch on value084
+// in else arm 47; flag == true with size_t slot in erase 58 (174 B, breaks 0x274f30 87 / 0x2a55a0 10); negated empty
+// value084 branch 47; s_actor_datum in update with work struct (no volatile) 47; diag #pragma inline_depth(2) 47. Pass-A
+// CSE still merges imul in every valid form.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1771,6 +1778,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // char/byte 70, short or word 34 (the leave block is then retail's but for movsx in place of mov), the argument cast to
 // short 34, wrappers in both parameter orders 74, the unit index named 74; slot orders 68 to 73; request and slot in inner
 // scopes 191 to 198, with the iterator declared at the top 194. The helper with scalar parameters in three orders 32 each.
+// M3 lane 1 r189 (fast screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32): the count
+// stepped in the append's last store (`candidates[candidate_count++].busy = ...`) 32 (same code); the unit's three fields
+// read through object_get at each use, no unit local 32 (same code); the candidate's unit index named once for its four
+// uses in place of the actor pointer 150 (830 B); the unit looked up before the chosen seat is named 42; the slot's two
+// far limits set before its seat and vehicle 32 (same code). Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

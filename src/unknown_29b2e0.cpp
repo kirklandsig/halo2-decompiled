@@ -1058,6 +1058,15 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // degrees or radians scored 290/228, selecting the scaled step from the common radian rate 243.
 // Converting both deflection endpoints scored 212, or 245 with that common step (1706 bytes).
 // The last form reaches retail length but still diverges at the branch displacement at +0x179.
+// M3 lane GB r43 (22 fast trials with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20, 0x1e5450 and 0x1ecf50 MATCH unless noted;
+// control 130 at 1707/1706 B, +0x101, al=162, mk=80; body unchanged): existing cross-file `rotate_direction`
+// (src/unknown_1eb8a0.cpp) both/1st/both+planar 222/222/222 (1695 B, fr=0x28), 2nd alone 130 (same code); existing
+// `cross3f(&local_1->forward, local_17, &local_18)` (with or without `local_17` ptr) 222 (1715 B, fr=0x30), + planar +
+// pin-both 219; separate `vector3f result;` 227 (1694 B, fr=0x28; + planar 227, + `rotate_direction` 227, + pin-both
+// 224, + `function_x84d9e8` 234, + `up_axis` ptr 216 at 1706 B); `function_x84d9e8` + planar + pin-both 253 (fr=0x30);
+// `basis_dot_xzy` (include/vector_products.h) + `cross_j/k/i` rot helper 221 (1695 B, fr=0x28; + planar 221, + pin-both
+// 218, angle arg 200 at 1706 B, inline cross_i 213 at 1741 B, copy-in 643 losing 0x29b990); `actor_looking_rotate_in_place`
+// shape or axis-first param rot helper + planar 128 (+0x179, same code as `rotate_vector_170d70` + planar, -2 under bar).
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)
