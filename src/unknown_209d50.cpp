@@ -470,6 +470,10 @@ static inline void *function_xc5914d(long thread_index, short size)
 // returned at the end (no result local), volatile-free 95 (266 B), with the volatile home 89 (277 B); that with the thread
 // lookup after the three allocations 67 (279 B: the argument-index slot spills instead); the evaluation nested under the
 // type test with one return of the block at the end 90 (277 B); the block pointer `long *const` 95. Body unchanged.
+// With ordinary array storage, carrying the initial or resumed ordinal scored 91, the expression
+// 92, the pending destination 118, and the expected type entry 118. Per-phase readiness scored
+// 154, a per-phase typed destination 153, the signature tail and count 140, separate count exits
+// 96, and both resumed cursors 90. The latter lost the argument-array spill at entry.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

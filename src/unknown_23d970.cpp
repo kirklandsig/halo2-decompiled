@@ -1110,6 +1110,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // state, no local copy: straight in the first product's call 285 (1238 B), through a `vector3f const *` 277 (1237 B),
 // through a `vector3f const &` 277 (1237 B); the first two with the else arm's forward pointer 287/279 (1236/1235 B).
 // Retail copies it (the copy's three loads and stores are in its listing). Body unchanged.
+// M3 lane GB r47 (26 fast trials with 0x1f0870, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400; control 45 at 1262/1261 B,
+// 0x1f0870 198, all 5 matched peers MATCH): second cross with `right` by value (ijk/kji) 289/301, `forward` by value (kji)
+// 333, both by value 433, first cross with `previous_up` by value + function_1f087b/cross3f_staged 290/253; nested
+// pointer-returning crosses passed straight into function_30bf0 (plain+staged ijk/kji) 45/217; vector3f `n[0..2]` array
+// indexing in second/both crosses 217/217; k,j,i with b*a operand sides and k/i/j accumulated 55/217/217 (ijk i-acc 45),
+// split k product temps 217, partial staged i-direct stored ijk/kji 217/216, unary-negated k/i 225/223; vsub returning ptr
+// into function_30bf0 45; command-taking inline wrapper (0xe3910 style) with cross3f_staged/function_1f087b/cross-only
+// 221/49/221; fog_direction_from_angles + k-acc k,j,i 54 (1264 B); diagnostic `/Ob1` 45 (function_1f087b) / 217 (staged).
+// Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
