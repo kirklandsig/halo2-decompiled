@@ -1225,6 +1225,12 @@ static inline bool teams_enabled_19e1c0()
 // team+win+opp 521, vsnprintf_str 504, all fr=0x208); copy-name helper 219; switch_side helper 219; else engine ptr
 // 219 / engine index 260 / direct count 252; clamps `<` 228 / `<=` 275; opp mode `||` 219 (mk=35) / switch 219 / direct
 // mode switch + `best_score <=` 219 (al=164, mk=21); const player ptr 219. Body unchanged.
+// M3 lane 14 r180 (fast screen with 0x19e0f0, 0x19ea60 and 0x19eae0, MATCH unless noted; control 219): `wcslen(&text[0])` in
+// the four name arms 219; the length, clamp and copy of the four name arms through one four-caller file-local inline
+// returning the count 219; a `word *name = text` pointer in each of the four name arms for the fill, the length and the
+// copy 219 (the three the same code: the address is still copied back from ESI); the two fills called through const
+// function-pointer locals (the file's token idiom) 288 (1457 B; 0x19ea60 40 and 0x19eae0 25 as well); the name clamps on
+// `count` itself (`count = wcslen(text); if (count > remaining) count = remaining;`) 276 (1449 B). Body unchanged.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {

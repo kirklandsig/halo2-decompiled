@@ -1450,6 +1450,10 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // six flag updates through the existing bit_vector_set 361 (1400 B); the component's bit test through the existing
 // bit_vector_test 111; the velocity rows spelled `scale * movement.i` 111; `scale` as `real const` 111; the trig calls
 // through the float overloads without the `(real)` casts 111 (same code each).
+// M3 lane 14 r181 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73): the turn
+// angle written rate first 111 (same code); the sine and cosine named ahead of the rotation call 150 (retail's 1382 B,
+// aligned 163); the rotated copy taken from the forward parameter instead of the stored forward 191 (1399 B); the angle
+// test as `fabs(angle) >= 0.0001f` 211 (1395 B); the alignment dot with the forward first 113. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

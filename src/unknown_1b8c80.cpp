@@ -2449,6 +2449,10 @@ void function_1f86a0(long actor_index);
 // ahead of the loop is not retail's. Forms: `byte const specified` 123; `bool const same` 123; the join attempt given
 // `state` in place of `slot` 123; the iterator declared at the function's top (its stores unmoved) 123 (same code each);
 // both slot views declared after the parent test 234 (862 B).
+// M3 lane 14 r181 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123, aligned 105): the
+// mask read ahead of the element lookup 242 (864 B); `same` started false and set under `specified == 0x20` 240; the
+// element index named for the lookup 123 (same code); the loop ended by `joint_index == NONE` in its condition in place
+// of the break 257 (875 B); the mask with an explicit byte cast 123 (same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

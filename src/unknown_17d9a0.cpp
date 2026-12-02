@@ -1467,6 +1467,19 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // `definition` 388 (1796 B), after `saved_seed` 353 (with ternary `placement` 352), `short cluster` before seed 409,
 // `direction = *vector` before seed 385; ternary `placement` from `source` 357; `if (placement == &collision) ; else`
 // 245 (al 50); only `collision` in head block 245 (al 55).
+// M3 lane 14 r180 (fast screen with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0; control 363, the matched ones
+// MATCH unless noted). Reading from the allocator: the placement pointer (priority 165) takes EBX because 0x17ee20
+// takes it in EBX, and the sixth argument as a `bool` parameter gets no register candidate (its four uses are
+// memory operands, cost 0), where retail loads it whole into EBX at entry, tests BL and pushes EBX at the first
+// 0x17ee20 call, then re-reads the stack byte; a forced-ranking search on the bool shape lists eight register
+// moves, best single decision the placement EBX -> ESI. Forms: the bool parameter (callers' declarations too) with
+// the neighbour direction through vector3d_from_points3d, both origins through vector3f_add_scaled and both scalings
+// through vector3f_scale 387 (1774 B); the bool parameter with the two mesh pointers as the 0xc8-byte records and
+// + 0x70 at the 0x17ee20 calls 396 (1787 B); the bool parameter with the tail guard in retail's order (radius,
+// parameter, hit or excluded) 409 (0x17a8a0 6 and 0x23aad0 32: both lost); the bool parameter with the query under
+// `placement && placement->unknown00 != 4 || query` and the missing-or-type-4 test repeated inside to pick the
+// collision record 368 (1771 B). Lead, match-only forms (the repeated test and the guard's operand order): those
+// two with the bool parameter and the mesh records 282 (1766 B, first difference +0x21, callers MATCH). Restored.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
