@@ -167,7 +167,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0001e2d0,57,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 0001e310,83,game,speed,a16 pad,,,002d1d3e 003312fa,src/unknown_01cf50.cpp,matched
 0001e370,359,game,speed,a16 pad,,,00035aa0 0013df80 003f5cf0 003faae0,src/unknown_01cf50.cpp,near
-0001e4e0,241,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,todo
+0001e4e0,241,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 0001e5e0,287,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 0001e700,448,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 0001e8c0,44,game,unknown,a16,,,,src/unknown_01cf50.cpp,matched
@@ -474,7 +474,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000423c0,916,game,speed,a16 pad,,,00014b60 00014bc0 00015370 00015680 000352e0 00044370 00044550 000445d0 00044c90,src/unknown_0350e0.cpp,matched
 00042760,234,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 00042850,331,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
-000429a0,378,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,todo
+000429a0,378,game,speed,a16 pad,,,,src/unknown_01cf50.cpp,matched
 00042b20,304,game,speed,a16 pad,,,00043740 0016bc00,src/unknown_0497a0.cpp,matched
 00042c50,145,game,unknown,a16,,,0017ca10,src/unknown_0497a0.cpp,matched
 00042cf0,2596,game,speed,a16 pad,,,00042c50 000bad50,src/unknown_0497a0.cpp,todo
@@ -12969,7 +12969,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0031c530,15,third:havok,speed,a16 pad,,,,src/unknown_31c520.cpp,matched
 0031c540,642,third:havok,speed,a16 pad,,,,src/unknown_31c540.cpp,matched
 0031c7d0,365,third:havok,speed,a16 pad,,,002d97d0 0031c540 003724f0,src/unknown_31c7d0.cpp,matched
-0031c940,7669,third:havok,speed,a16 pad ebp,,,0031c520 0031c530 0031c7d0,src/unknown_31c940.cpp,todo
+0031c940,7669,third:havok,speed,a16 pad ebp,,,0031c520 0031c530 0031c7d0,src/unknown_31c940.cpp,matched
 0031e740,33,third:havok,speed,a16 pad,,,,src/unknown_31c520.cpp,matched
 0031e770,58,third:havok,speed,a16 pad,,,,src/unknown_31c520.cpp,matched
 0031e7b0,327,third:havok,speed,a16 pad ebp,,,,src/unknown_31e7b0.cpp,matched
