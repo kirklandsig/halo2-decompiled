@@ -1246,6 +1246,21 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // (16 decisions) found nothing below 265. Forms: a second `local_0 = true;` at the top of the active block 266; the
 // flag declared just ahead of the active test 632 (2865 B); the range local `real const` 265; the flag renamed
 // `success` 265; the root output declared at function scope 265 (the 265s the same code). Body unchanged.
+// M3 lane GB r52 (40 valid fast trials across 4 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d; body unchanged): on the rebuilt GA49 `34` lead (667/667, al 24, mk 18), `vector3f_add`
+// of chained `vector3f_scale` 96 (with `ak` 96, on HEAD 277); `cross3f` at cross 3/1/4/1+3+4 36/36/34/46 (on HEAD cross 3
+// 448); `up` v-first dot 34; inline `steering_max_angle` helper 442 (2886 B; with inline rays 423 at 2886 B, flipping all
+// 4 rays to `angle * root` and matching rays 0/1 and rot2 verbatim); `if/else` angle limit or `local_9` first 34 each;
+// `k,j,i` up dot 218; per-ray `local_20` 57 (2886 B, +0x297, fixes 1-byte rot2 fold). Direct `((vector3f const *)((byte
+// *)local_1 + 0x7c))` + `ak`/`up_part` without `k_real_max`/macro/both 590 each, + `if/else` angle / `vector3f_assign` zero
+// / split `local_12` 445 (al 21, mk 17), + per-ray `local_20` 443 (2886 B, +0x125; + tail `cross3f` 443), + `ai/aj/ak` 444,
+// + `vector3f_add_scaled` 250 (on HEAD 417), + `world` copy 192, + `local_17` first 443; `tail_fwd`/`tail_up` pointers 442
+// (per-ray 443); reusing `local_10` for `&local_1->forward` with direct `up` drops the lead to 26 (`2887/2886 B`, `667/667`,
+// `al 23`, `mk 12`; per-ray 111; `local_10+local_11` per-ray 466), and reusing `local_10` in the tail cross only (keeping
+// `local_1->forward` in the dot) reaches new record 22 (`2887/2886 B`, `667/667`, `al 14`, `mk 10`, matching all 45 final
+// insns verbatim; `cross3f` 22, no `ak` 41, `local_10` dot-only 445, `k,j,i` fwd 167; on HEAD 214, NOT kept: match-only
+// manual `up_part` and mixed pointer/direct forward reads). Left on the 22 lead: `local_9.i` reload order, rays 0/1 `angle
+// * root`, 1-byte rot2 fold, and 2 tail-cross operand pairs.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
