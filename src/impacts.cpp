@@ -932,6 +932,11 @@ struct s_227af0
 // projected points with empty rectangles 45, or with reused spans 169. Staging both reference axes
 // in one vector scored 430, also staging forward 473. A normal snapshot at each cross scored 550,
 // paired normal and reference snapshots 647. The fallback and final products still load in reverse order.
+// Walking contacts to an end pointer scored 257. Rejecting unrelated contacts first scored 4.
+// Separate scans per basis scored 2452. A shared projected-interval expansion, scaled additions
+// for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
+// The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
+// 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2626,6 +2631,13 @@ s_impact_component_iterator g_5021bc;
 // declared with its initialiser ahead of the break 151; not kept: retail reads the global at both uses and has no stack
 // cell for it. On it: the count ternary 157, the ternary with the impact pointer 161, the impact pointer alone 155.
 // That local as a `long const &` to the iterator field 162 (same code as main). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x226a60 and 0x226f80, MATCH each run; control 162). Ledger re-read on main: the
+// component 210 (72 in the iterator block, 72 in the impact-data block at nine candidates, less 114 live but unread),
+// the second component 180 (160 in its lookup block, less 36 across the first find). Forms, all the same code: a
+// redundant `0 < size` guard around the constraint loop 162; the second component named and read through a
+// `s_havok_component *const &` 162; the iterator's result named and the component read through a
+// `s_havok_component *const &` 162; the impact index initialised to NONE at its declaration 162; the constraint index
+// declared at function scope beside the count 162. Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

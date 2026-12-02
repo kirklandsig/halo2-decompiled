@@ -921,6 +921,9 @@ struct s_41490_record
 // thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
 // only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
 // function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
+// M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
+// forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
+// early return for them, 72 each (same code, 0x40e10 still expanded).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1345,6 +1348,21 @@ s_3c9a0_matrix g_4c1b68;
 // pass 251 (1331 B, frame 0x64, further from retail's: positional only); the corner copied as a whole 512 (1642 B); the
 // loop index short 491 (1111 B, the loop stays rolled); the forward column scaled by the stored scale field 285 (same
 // code). All restored.
+// M3 lane GB r50 (110+ fast trials across 10 batches + 5-min permuter; 0x3c9a0/0x16a90/0x3bf00/0x3c3c0 MATCH throughout;
+// control 285 at 1324 B, frame 0x60; body unchanged). LEAD (held as a patch, plain-confirmed 8 at exact 1387/1387 B,
+// frame 0x4c, 280/280 insns, first diff +0x476, aligned 8, masked 3, 100% exact global targets): combining 0x3c9a0's
+// retail param order `(matrix, forward, up)`, `g_4c1b68.position.{x,y,z}` ahead of `scale`, `MAX(..., 1.0f)` + `1.0f <
+// width_scale`, filling `g_4c1b38` row-by-row through `real (*matrix)[4] = g_4c1b38;` (or `s_material_constants_storage *`,
+// `real *m`, or an unrolled helper; inline direct `g_4c1b38` forwards `position.z` in XMM6, 212; `for (r=0..2)` reads
+// `g_4c1b38[r][2]` instead of `g_4c1b68.up`, 8/40), reused `corner_x`/`corner_y` with `-12.0f * (fov * 0.04f)` and
+// float math entries `tanf`/`sqrtf` (whose inline float conversions align the 81-insn scheduler window and collapse 40 -> 8,
+// fixing the matrix-fill schedule, near .x/.z stores, `fstp st(0)`, row-1 prologue and row-2 tail verbatim), and three
+// natural x,y,z corner loops (or 12 unrolled statements) matches 272/280 insns verbatim; only `corners[2..3].y` adding
+// `m10*far_x` before `m12*0` instead of `m12*0` before `m10*far_x` remains (all 8 dead-local phases, swapped mul, single
+// `long i`, viewport locals, xzy/zxy/txyz, `real_point3d_set`, unary `-corner_y`, and a 26-try permuter pass stay 8;
+// row-1 `(y+z)+x+t` fixes lines 232-243 verbatim but flips `corners[0..1].y`, 14 / al 5). Also tried: clean `for (r=0..2)`
+// matrix fill on HEAD 287 (al 196), `for (r=0..2)` 4-pt transform 230/223 (x87 reloads, mk 178), nested r/i loops 596/534,
+// `dot3f` rows 277, `point3f *pts` 212, `double tangent2` 250 (breaks 0x3c3c0), partial tanf/sqrtf mixes 26-35.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1506,6 +1524,11 @@ long function_40de0(long index, bool first, bool second);
 // dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
 // stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
 // 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
+// M3 lane 4 r288 (fast screen with 0x40e30's callers and this function's four callers; control 189): 0x40e30's kind
+// parameter `word` (retail's movzx at both calls fits it too) 189, but 0x41640 24, 0x156b60 10 and 0x174420 12: retail
+// pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
+// main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
+// statements, 189 each (same code).
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -2375,6 +2398,15 @@ void function_4d720(short, long);
 // mask and stream declared together ahead of the mode-5 block 425 (1429 B); the two texture mappings read through a
 // typed 4-byte record (bitmap, texture, pad) 370 (same code). Also seen: retail reloads mode into EDI from its home
 // before the 0x4d720 call, ours keeps it in EDI across 0x4daa0. All restored.
+// M3 lane GB r50 (17 fast trials across 2 batches with 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60, all MATCH; control
+// 370 at 1418/1418 B, aligned 325, masked 333; body unchanged). On HEAD: hoisted `data` inside mode==3 412; `entry->tag
+// != NONE` outer in mode==3 423 (1431 B); `0x4daa0` flags inlined 370 (same code); both TEST_FIELD_BIT 376; both plain
+// `&` 393; pointer prefetch loop 451 (1385 B); typed 12-byte bitmap ref + `(bool)((... >> 20) & 1)` + direct shader 394
+// (al 276, mk 311). On lane 4 r287's match-only per-path `bitmap = NONE` (no initializer, 348): adding `(bool)((... >>
+// 20) & 1)` + direct shader in 0x1caa0 drops 348 -> 298 at exact 1418/1418 B (al 252, mk 324; bit20 only 319, direct
+// shader only 354; with typed 12-byte bitmap ref still 298; texture first in arm 2 400; hoisted `data` 433; `short
+// part_index` 421; `short part_index` + `visible_entry_geometry` 407, al 146; definition first + `short part_index`
+// 413, al 185, mk 194). Not kept without a match (depends on match-only per-path `bitmap = NONE`).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

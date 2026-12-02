@@ -2364,6 +2364,11 @@ void function_27dd10(void)
 // using supplied or global frame values, with the decode target restored separately or together.
 // Saving just the two endpoints, the next endpoint with fraction, or the current with fraction
 // scored 55/59/55. The code stays 1726 bytes but the reserved frame grows from 0x24 to 0x34.
+// The packet flags still reload after the node count in the rotation pass. Consumed channels
+// accumulated per packet 468, skipped channels per packet 538, consumed channels per pass 495,
+// skipped channels per pass 564, selected output record 392, selected record installed in the
+// cursor 409, bounded mapping cell 387, cell with captured bound 387, lowest unconsumed channel
+// bit 527.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2784,6 +2789,11 @@ void function_2818e0(void)
 // Sharing the full and weighted overlay product, weighting inside or before dispatch, scored
 // 2/2 (0x285750 rose to 33). Staging each overlay operand scored 191/191, or 203 with unit weight.
 // The full overlay still reloads the node count before the rotation flags.
+// M3 lane 3 r336 (h2m fast with 0x27dff0 and the five matched walk users; control 2): in function_288572 the inner
+// node loop as a do-while (it always runs once) 399 (1637 B, every walk user regresses); the bit-flags pointer chosen
+// by an if / else-if chain 2; in function_288573's method-2 rotation arm a two-operand in-place multiply whose asm
+// stores through its first operand (diagnostic: one inline parameter symbol fewer) 2; in node_destination_get the
+// inheritance map and its flag words through named pointers 2 / 2 (each the same code). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

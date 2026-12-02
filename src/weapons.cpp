@@ -5217,6 +5217,15 @@ struct s_weapon_projectile_creation
 // and retail longer after it (+25 to the creation call, then +14, +9, +9), so main's 5212 bytes come from a rotation
 // about 116 bytes larger than retail's; the rows drift +6..+12 behind retail after row 186, and 1014 of 1198 rows differ
 // even with stack offsets and registers masked. Body unchanged.
+// M3 lane 5 r272 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930 and 0x293130, all MATCH; control 1121 at 5212 B,
+// aligned 771 / 501 / 306 exact, offset-masked, fully masked). Packer reading: the 12-byte excess is the two rotation
+// results, which take two 12-byte cells (each refuses the other's cell as interfering, though their references do not
+// overlap) where retail keeps three single floats. Forms: the marker read by index at its three uses with no marker
+// pointer 1123 (masked 302); the rotation result copied back member by member 1229 (5123 B); the axis copy declared
+// ahead of the two bounds 1121 (masked 302); both index reads and member copies 1195 (5138 B); each rotation call in a
+// block of its own 1121 (same code, the two cells stay apart). The shared in-place rotation re-measured 1190 (5150 B,
+// frame 0x1ea0, aligned 715 / 468 / 265): its 62 missing bytes are spread over about twenty places (argument pushes in
+// each arm of the aim call, index-addressed marker reads, the random draws), not one block. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

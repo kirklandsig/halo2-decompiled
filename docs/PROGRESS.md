@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-02: 11072 functions match
+
+```
+matched 11072 of 11326 game functions (2381502 of 2786206 bytes, 85.47%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 427 (#1692): `0x23690` match.
+
+## 2026-12-02: 11071 functions match
+
+```
+matched 11071 of 11326 game functions (2379959 of 2786206 bytes, 85.42%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1689: the 0x0c40f0 file built with /Ob1 (0x508d0 834 to 809), no new match.
+
+## 2026-12-02: 11071 functions match
+
+```
+matched 11071 of 11326 game functions (2379959 of 2786206 bytes, 85.42%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 425 (#1690): `0x1282d0` match.
+
+## 2026-12-02: 11070 functions match
+
+```
+matched 11070 of 11326 game functions (2379401 of 2786206 bytes, 85.40%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @andrewnakas's #1688: `0x1e4e0` and `0x429a0` match.
+
 ## 2026-12-02: 11068 functions match
 
 ```

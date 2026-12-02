@@ -735,6 +735,24 @@ s_28580_view g_4b9a04[5];
 // `if (!(magnitude != 0.0f))` 151 (same code each: the zero arm still jumps straight to the (1, 0) stores);
 // `if (fabs(magnitude) == 0.0f)` keeps the test at the join but runs it on x87 with a stored copy, 163 (858 B).
 // Body unchanged.
+// M3 lane 4 r288 (fast screen; control 151). The join: `length` normalized in place (`else length = 0.0f;`) and tested
+// through `real magnitude = length;` gives retail's join (the zero arm copies 0.0f into the result register, the test at
+// the join) 100 (846 B); a separate result set in both arms, the zero arm first, and `do {} while (false);` at the join
+// or in the zero arm 151 each (same code). On 100: `target` declared after the x, y or keep read 82 at 855 B (the x
+// blend row and the tail products in retail's order); after the stores or blend, or between the blend rows, 193. On 82:
+// the side terms named (`side_x = side * cross_x; side_y = cross_y * side;`) 67 (retail's second direction->x load);
+// speed lerp through definition->blend at both uses 110, the old speed named 99, product spellings 82; a point2f
+// perpendicular, direct or through a new inline helper, 82; cross locals ahead of side 129; keep named 124. On 67: a
+// paren pair around the x blend row's product (`(target->x * blend) + x`) ranks speed_blend above the target_speed load
+// (retail's speed lerp) 91; with keep = 1.0f - turn named after the side terms 29; with changed_time stored after
+// target_speed 13 at 855 B (lead held as a patch; every piece is a match-only form: the copy at the join, the
+// declaration move, the paren pair, the statement move). Left at 13: retail forms side * cross_x with side ranked
+// above the negation (a negation outranks any plain local, so retail's cross_x is a local not folded into its use)
+// and schedules 1 - turn after the side terms. On 13 (none below): cross values ahead of the sign's branch 52 / 116;
+// the perpendicular through the existing point2f_set, 20 statement orders 32-101; a perpendicular with side between
+// its two member stores 95 (both side terms ranked as retail, 1 - turn scheduled early); scaled in place (`*= side`)
+// 13 / 100; the negation as `-y` 13; side as an unnamed parenthesized product 13; a forced-ranking search found no
+// single allocator decision below 13.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
@@ -1124,6 +1142,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // the velocity's squared length through the existing length_sq3f and the position step through the existing
 // vector3f_add_scaled, in place of their bodies written out, 832 (same code; kept); the inverse lifetime applied with
 // `*=` 832 and the player clamp as an if/else chain 832 (same code each). Still the expanded 0x38390 call.
+// M3 lane 1 r192 (h2m fast with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, 305 of 856 rows equal once
+// aligned with stack offsets masked): one more test around the volume loop keeps 0x38390 a call as retail does:
+// `if (!inside && nearby_count > 0)` (match-only, it repeats the loop's own test) 985 at 3321 B (aligned 455, the same
+// code as the inline-level leads above); on the initialised index (`long k = 0; if (!inside && k < nearby_count)`) 990
+// (the index store still follows the entry test). The scan as a search loop (`while (k < nearby_count &&
+// !function_38390(...)) ++k; inside = k < nearby_count;`) 827 at retail's 3483 B but aligned 211 (a length coincidence,
+// the call still expands); with `k` declared ahead and `if (k < nearby_count) inside = true;` 883; a for loop with a bare
+// break and `inside = k < nearby_count;` 849; the search with `!inside && active <= limit` 839; the search with the three
+// jitter draws through random_real_range_28580(-1.0f, 1.0f) 829 (aligned 215), with all nine plus-or-minus-one draws 858,
+// with every draw through the file's helpers 891. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
