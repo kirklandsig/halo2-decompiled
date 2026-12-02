@@ -9,6 +9,16 @@ matched 11071 of 11326 game functions (2379959 of 2786206 bytes, 85.42%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @NiceLikeTryce's #1689: the 0x0c40f0 file built with /Ob1 (0x508d0 834 to 809), no new match.
+
+## 2026-12-02: 11071 functions match
+
+```
+matched 11071 of 11326 game functions (2379959 of 2786206 bytes, 85.42%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - Machine 3's batch 425 (#1690): `0x1282d0` match.
 
