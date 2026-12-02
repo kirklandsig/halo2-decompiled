@@ -372,6 +372,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // `g_43e8d8 = {3,2,1,0,32,64}` 99 (77); struct-returning inline helper 65 at 64 B (96, struct-copy padding, NOT kept);
 // 4-case `switch` on size with `__assume(0)` 37 at 95 B (96, jump-table padding, NOT kept). `D3DDevice_CreatePalette2`
 // stays an out-of-line call in every form; still BLOCKED by the link-wide threshold.
+// M3 lane GB r46 (10 untried fast trials + 1 flag diag with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0,
+// all 5 peers MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `*out = palette` before null early
+// return 103 (26 B, 0x1d3f0 96); `size != NONE` guard 94 (35 B, 77); unsigned `< 4` bounds guard 94 (35 B, 77);
+// 4-arm constant-size if-chain 73 (56 B, 77, still calls `CreatePalette2` out of line); `D3DDevice_CreatePalette` into
+// `&palette` with `SUCCEEDED(hr)` 2-arm tail 87 (42 B, 77); `D3DDevice_CreatePalette(..., out)` compared with the success code, early return
+// 99 (30 B, 77); 4-entry `long g_43e8d8[4]` 99 (77); `result = palette; created = palette != NULL; if (!created)` 101
+// (28 B, 77); `result = NULL; created = false;` ahead of call + single `if (palette != NULL)` arm 90 (38 B, 72,
+// non-retail branch padding, NOT kept); `IDirect3DPalette8 **` with success-first flag-first 2-arm tail 99 (77); diag
+// `/O2 /G7 /Gr` 99 (77). Still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

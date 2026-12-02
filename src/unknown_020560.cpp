@@ -1655,6 +1655,14 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // distance_sq3f on samples 418; brace-init offset + k,j,i on samples 649 (fr 0x1c, 2039 B); brace-init delta and offset
 // + k,j,i on entries 562 (fr 0x20, 2103 B); 0x22c30-style k,j,i dot + squared magnitude on samples 646 (2039 B), k,j,i dot +
 // distance_sq3f on samples 418; k,i,j delta + dot3f + distance_sq3f on samples 596; early-return fallback on entries 886.
+// M3 lane 16 r211 (reduced-image screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418). Allocator reading on lane GA r13's
+// 401 form: scan 1's nearest index is never coloured (weighted cost <= 0: its unrolled assignments add nothing, the
+// loop's blocks subtract), and scan 2's nearest is a separate web (EBX), so retail's EDI for both scans needs the two
+// webs joined. Forms: that 401 form re-measured 401 (2124 B, +0x9, masked 75); with `count >= 1` 345 (2126 B, masked
+// 65, but the test becomes `cmp ebx, 1; jl` where retail has `test; jle`: not retail's spelling); scan 2 and the tail on
+// `source->entries` with `first` ahead and the plain vector3d_from_points3d delta, with `count >= 1`, 506 (2122 B,
+// masked 116); `count >= 1` alone 424; the delta written through a pointer local as 0x22c30 writes its difference, on
+// the entries form, 582 (2140 B), with `count >= 1` 535. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

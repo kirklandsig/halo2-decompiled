@@ -854,6 +854,11 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // MAX macro 746 (same code); fabs for the two tested and the two named absolute values 891 (4183 B), the tests alone
 // 822, the named values alone 831; lead (a declaration order, match-only): the field_0 bit-1 flag declared ahead of
 // the bit-2 flag 734.
+// M3 lane 11 r190 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at
+// 4263 B): the object type as a `long` local read by both mask tests 744 (4264 B, retail's `movzx` block again; under
+// the bar), as a `byte` local 745; with the field_0 bit-1 flag declared ahead of the bit-2 flag as well 732 (a
+// declaration order, match-only: lead); every rigid-body call on the clamped slot through local_15 (no field reads)
+// 876 (4261 B), with the long type local 872. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

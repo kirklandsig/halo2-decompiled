@@ -996,6 +996,23 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // rereads, duplicated near `if/else`, emitter/condition order, one-caller distance helper); without `real const &` 116
 // (3-VA) / 147 (4-VA), keeping `local_21` 201 (3-VA) / 232 (4-VA), non-duplicated near `point2f_set` / `turned_y` /
 // `emit_near_turn` 345..452 (`0x29a190` 684), `rot2d` by-value `point2f` return 517/519 (`fr=0x8c`).
+// M3 lane 15 r168 (fast with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless noted; control 305): on main, the two
+// endpoints through the existing endpoint helper (function_2994a1) 305, the normaliser's scale through the existing
+// planar_scale 305, both 305 (same code each); the candidate count as a short (retail's `xor bp, bp`, `movsx`, word
+// store) 469 at 1686 B: the facing pointer is then held in EBX through the whole body and the link passes it there
+// (`ret 0x18`, 0x29a190 684), where retail reloads it into EDI after each emission. GB r43's b13 lead rebuilt on
+// today's main: 54 fast and 54 plain (1732 B, +0x19b; 0x299460 569). On it: the rotation rows' operand spellings 54
+// (same code); the second quarter turn's cosine in its own local 54; the near sine passed as `sin(ternary)` or named
+// 434/435, one sine and one cosine object per quarter turn 443/444 (all-SSE near arm, facing pointer in EBX); GB's
+// other distance forms 125/164/193/54. The 193 form (the float distance compared in double) puts the distance, both
+// clamp values and every far cell in retail's place: the frame packer orders the 4-byte cells by references, and the
+// distance then has five and goes ahead of the clamp values as retail's layout needs, but the loop head becomes
+// `fstp; fld` (retail `fstp st(2); fstp st(0); fst`). Frame reading on the 54 lead: the near cosine is one object
+// with ten references (two per if/else arm), so it founds the first cell; retail keeps it in the outer counter's cell
+// and the near sine in the distance cell, which needs three references per cosine and four per sine. Diagnostic
+// only: two unused initialised locals anywhere ahead of the near arm flip its y row to retail's registers (y in XMM1,
+// x in XMM0; the sine product then follows the cosine's x product, a schedule tie), so that row follows the symbol
+// count (one or eight such locals 193, four 364). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1902,6 +1919,12 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // scaled in place and then added to the centre 249 (3380 B), through planar_scale 249; sine and cosine named ahead of the
 // rotation call 232; double sine/cosine locals with double helper parameters 284; double parameters with the trig calls as
 // arguments 156; one helper for rotation, scale and offset 95 (same code). Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 4 r286 (fast screen with 0x29a190 and 0x298c30, MATCH each run; control 569): in the obstacle loop, one offset pair
+// from vector2d_from_points2d for the distance (magnitude2d) and the later normalised direction 852 (3290 B); the distance through
+// vector2d_from_points2d into a pair of its own and magnitude2d 574; the actor's location read through the actor view
+// (`unknown27c.unknown10`, `&unknown27c.point.point`) in place of the raw +0x28c and +0x27c offsets 569 (same code); the two side
+// endpoints through function_2994a1 with their z copied after 716 (3334 B), with the reverse distance negated in the call 716.
+// Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
