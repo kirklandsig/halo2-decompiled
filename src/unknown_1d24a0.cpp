@@ -880,6 +880,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // and its file peers still match) gives retail's loop head shape (list in EBX from the field, element pointer formed by
 // `shl eax, 3; add` and spilled) but 919 (the element pointer takes EDI and field_4 EAX), so the loop head waits on
 // 0xbadc0's write summary. Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 736).
+// Retail's removal reloads the list's data from the list it keeps in EBX, where this build keeps the data pointer in EBX
+// from the loop head (the only call on that path is 0xbadc0), the same reading as the write summary above. On the
+// two coefficients read at each use (729, frame 0x1d4, re-measured): the body's position copied by aggregate
+// assignment 795 (4223 B); the difference to the marker through the existing vector3d_from_points3d 933 (4191 B); the
+// slot index read from the element at every use (no local copy) 886 (4249 B, alone 913); the component's list read
+// from its field at every use (no list local) 868 (4259 B, alone 910). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
