@@ -1447,6 +1447,11 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // validation 66, hand cancelled on rejection 50, numbered action decoded to hand 67, deferred
 // numbered action 70, deferred direct hand 52, three-way dispatch kind 94, combined command number
 // 76, selected slot distance for direct hand 59, selected slot identity for both routes 89.
+// Passing the player with an occupied weapon slot to dispatch scored 50. Reading the equipment's unit key
+// through that same player scored 48, passing the admitted unit field to dispatch 75. Clearing the player
+// or unit-field pointer on rejection scored 28/32. Carrying the player only to the direct or numbered
+// action scored 37/28, or 66/65 with the unit field. The shared player lookup folds the base into EAX but
+// puts the unit key in ESI.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
