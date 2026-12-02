@@ -1997,6 +1997,46 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // first, ahead of the variant lookup, 870 (2796 B, 0x73530 8); the capacity read first 873 (2784 B, 0x73530 8); the
 // summary read first 860 (2796 B, 0x73530 8); the type-5 machine scan ending in `break` 887 (2768 B); `result`
 // declared between the summary and the capacity read 871 (same code). Body unchanged; still the link's inline split.
+// Admission over the acquired inputs scored 1013, the capacity interval 886, the complete machine-user scan 990
+// and both admission phases together 933. Returning session inputs together scored 1047, clearing the output
+// during admission 959, calculating admitted ratings separately 3279 and returning the validated variant 973.
+// Admission and separate calculation with the existing player-rating call scored 977/3279. Only the capacity
+// interval preserved the caller, with the frame still at 0xd0.
+// M3 lane GA r46 (22 untried fast trials across 2 batches with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0,
+// 0x1931a0, 0x193250, 0x631f0 and 0x91e30 all MATCH unless noted, 0x91f00 34; control 871 at 2780/2828 B, fr 0xd0;
+// body unchanged): reducing branch depth ahead of 0x193300 via 2-term `result = summary && count <= capacity` (or
+// `if (!summary || count > capacity) result = false;` or 2-term `bool has_summary`) followed by `if (!result ||
+// !variant || cap > 0x193300 || cap < 0x1932c0)` naturally inlines 0x193300 alone (exact 7 jump tables, 0x1932c0
+// and 0x193250 kept calls) at 865 (2836 B, fr 0xd0), NOT kept: moves session onto stack and breaks matched 0x73530
+// (score 8) while top 0x192e60 still expands; 3-term `bool valid` / `result` 1072/1095 (3004/3020 B, 10 jump tables:
+// inlines 0x193300, 0x1932c0 and 0x193250, 0x73530 8); 4-term `result` 1020 (2968 B, 0x73530 8); 5-term `result` +
+// `if (!result) return result;` 1013 (init after memset 1013, + 0x63220 977; single-exit `if (result)` 1024, +
+// 0x63220 978; 2-arm `else if` result clear 1013, + 0x63220 977; all 0x73530 8). Keeping 0x73530 MATCH: 3-term
+// early return + positive 2-term cap `if`/`else` 871 (+ 0x63220 1012), nested positive `if` with early returns 871,
+// 4-term + separate min return 871, 3 separate returns + cap pair 871, named `max_cap` after 3-term return 871,
+// positive 5-term `&&` with `else { result = false; return result; }` 871 (all same code); nested 3+2 single-exit
+// 886 (2768 B); matched 0x193470/0x1934b0 predicates in team/add_mask arms 875 (2792 B). Still BLOCKED on top
+// 0x192e60 link-wide expansion.
+// M3 lane GA r49 (11 untried fast trials on faithful 11-VA fast list, control 871 at 2780/2828 B, fr 0xd0, jt 6, al 792,
+// mk 508, all 9 matched companions MATCH throughout; body unchanged): `adding_group = false` placed between `out->average
+// = NONE` and `out->player_count` 877 (2780 B); scoped `machine_ids` + `word histogram[16]` memset 892 (2764 B, fr 0xd0);
+// scoped `machine_ids` + `long histogram[16] = {0}` keeping countdown loops 911 (2748 B, fr 0xb0, al 754, mk 469);
+// `long adjusted = rating` 885 (2768 B, al 764); `out->first[i]` read back for `adjusted`/`rating` 886 (2768 B); excess
+// literal `return false` 895 (2752 B, al 788, mk 503), with `if` instead of ternary 893 (2752 B); combined scoped long
+// histogram + `adding_group` pos + `adjusted = rating` 915 (2732 B, fr 0xb0, al 722, mk 482); group inner `continue`,
+// 3-term + two separate capacity returns, and `add_mask` `count > available` `continue` all 871 (same code). Still
+// BLOCKED on the link-wide inlining split (`0x192e60` expanded at entry while `0x193300` and `0x631f0` stay calls).
+// M3 lane 11 r192 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0,
+// 0x91e30 and 0x91f00; control 871, aligned 1016, masked 415; companions unchanged): the opening lookup given the
+// session accessor directly 875 (2796 B); the excess as `excess = 0; if (...) excess = ...;` 872; the two party limit
+// tests as one `||` condition 902 (2764 B); the group and add masks cleared in one chained assignment 871; the
+// minimum count as `minimum = 1; if (type == 4) minimum = ...;` 871 (the 871s the same code). Body unchanged.
+// M3 lane 1 r192 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0, 0x91e30
+// and 0x91f00; control 871, masked 527): one test around the top lookup keeps it a call as retail does: `if
+// (variant_index != NONE)` (match-only, the callee makes the same test) 888 at 2732 B (masked 485; 0x193300 still a
+// call). The loop's lookup with the range test as an outer `if` 871 (same code); through a `valid` bool set by the
+// validity call 877; the player's group named for its copy and the highest-value query 877; the type-5 scan through a
+// walked pointer 871 (same code); the rated minimum and maximum as two `if` statements 900 (2764 B). Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

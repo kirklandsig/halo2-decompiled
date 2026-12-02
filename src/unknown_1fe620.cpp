@@ -518,6 +518,29 @@ static __forceinline long real_to_long(real value);
 // open points are the failed-lookup copy (retail loads all three words and then stores them, the code of a copy
 // through the helper's output pointer, which only the expanded 0x210850 gives) and the side vector's XMM order.
 // Body unchanged; BLOCKED-BY 0x210850 (retail expands it at this site only; the build's inline calibration).
+// The two-way random index for the side sign scored 442, also 442 with in-place vector negation.
+// It emits two right shifts and a left shift for the sign. A separate oriented vector scored 485 with
+// the high-bit test and 499 with the random index. Copy then conditional negation scored 489.
+// Orienting after the range draws, after the angular caps, or at the output projections scored 447,
+// 449 and 463. All retained the 0x4c frame against retail's 0x48.
+// M3 lane 11 r189 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0; control 373; all restored, body
+// unchanged). Retail's call graph has no cycle from this function through 0x2104b0, 0x1fe410 or 0x1fdce0, so no call cycle cuts
+// their summaries. Diagnostics: no sign flip 477 (1818 B), no normalisation 535 (1756 B): both still load and store the seed at
+// every draw. Forms: one seed pointer named at the top for every draw 439; named at the sign step for it and the three range
+// draws 438 (1856 B); that with a four-member limits record copied from +0x10 ahead of the draws 382 (1832 B: retail's entry,
+// the third input in ESI, the state in ECX and one seed store, but the record goes through the stack where retail reads four
+// scalars, and the frame stays 0x4c).
+// M3 lane 4 r286 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the side vector
+// through vector_products.h's cross3f against an automatic `{0, 0, 1}` up vector 378, against a function-static const one 378;
+// through cross3f_staged (its rows have this body's operand order) automatic 378, static 378 (the include alone 373: the helpers'
+// temporaries move the products' operand order); the prop test as two nested ifs 373 (same code). Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Retail
+// loads the random-state pointer into ECX at the join after the 0x2104b0 call and again after 0x1fe410, so it treats
+// 0x2104b0 as writing that global; retail never takes the global's address (every reference in the image is a memory
+// operand), and 0x2104b0's two callees are leaves, so the reload is that call's link-time summary, not aliasing. Forms:
+// a copy of the third input at entry used at every read 415 (1852 B, the pointer keeps ESI, frame 0x4c); +0x1c named for
+// its two uses 437 (1866 B); the copy with the masked `> 0` sign test 410 (1855 B); the copy with +0x1c named 437; the
+// sign step's state pointer declared at the top and assigned at the sign step 373 (same code). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

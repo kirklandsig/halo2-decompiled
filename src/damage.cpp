@@ -1994,6 +1994,33 @@ long function_1e4a10(long index);
 // the stun test only 8, at the vitality test only 8 (all the same code: the inlined parameters do not move the float
 // values' numbers); the predicate with the stun ticks through real_to_long 7, with the named clamped vitality 8, with
 // both 7; real_to_long with the named vitality 7 (re-measured, as listed). All restored.
+// M3 lane 13 r177. HELD LEAD, a byte match not kept (it costs layout flipper 0x24cf66): nine forms together give 0 in
+// the plain check of this file's 57 functions (0xd9110 MATCH, every other function as before): the named clamped
+// vitality (store and test), the named absorbed damage (accumulator store and subtraction), `real deficit = 0.0f -
+// vitality` and `real inverse_multiplier = 1.0f / multiplier` (one use each), the actor index in a local inside the
+// type test (test and lookup), the end lookup in a fresh `damaged` local, the shield-damaged flag through
+// word_flags_set, the accumulator's flag through bit_vector_set, and the stun ticks through slot_handler.h's
+// real_to_long. Any eight of the nine give 4 (6 without real_to_long); either one-use name can be swapped for a
+// block-local info pointer used twice (the shield-damaged block's threshold and effect, the stun block's threshold
+// and time) with the same bytes. In the full check the set gains this function and loses 0x24cf66 (2) and the
+// accepted 0x41640 (4): the three helper instances and the new include change what is created ahead of that file.
+// Held as a patch. How it was found: a one-file link-time harness (this file's generated unit plus the four callee
+// objects, 1 s a variant, exact here) over all 3072 subsets of twelve code-neutral forms (those nine, object_get,
+// actor_get, a named `seconds`): 8 subsets at 0 (the nine with any of the other three), 452 at 4, 52 at 6, 1932 at
+// 7, 628 at 8. Reading: the float pieces take the numbers of removed single-block byte and word temporaries from
+// the top down (seven here; word_flags_set adds an eighth), then fresh numbers upward, in candidate order; the
+// candidate order is the float locals plus one batch (the first global, 0.0f, 1.0f, 0.0001f) whose place among them
+// moves with the function's symbol count, and with the rounding inside an inlined helper the locals are listed by
+// first definition. Retail's three orders need the batch ahead of the damage locals with the scaled shield still
+// inside the removed numbers. Diagnostics (restored): the named vitality with 8 dead copy-chain probes 4; 3 / 4 / 6
+// / 8 probes after the shield default 8 / 8 / 4 / 7; real_to_long with the vitality and 6 or 8 probes 4 / 4; the
+// shield damage declared first (uninitialised) with real_to_long and 0 / 4 / 6 / 8 / 10 probes 7 / 7 / 7 / 4 / 4;
+// the vitality and 8 probes with word_flags_set 4, with bit_vector_set 6, with both 6; `short side_effect` read
+// once for its two tests 152 (225 instructions).
+// M3 lane 14 r180 (fast screen, control 8): the four flag tests on the bit-fields directly, without TEST_FIELD_BIT, 248
+// (857 B); the material's two armor handles through one `string_handle const *` used twice 8 (same code); the shield
+// default re-reading the accumulator's damage 220 (875 B); the stun time declared at the else-if block's top and
+// assigned in the stun block 8; the overflow declared there the same way 8 (both the same code). All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -3000,6 +3027,22 @@ struct s_unit_event
 // the drop/destroy blocks): `bool destroy = false;` 495 (1884 B; + DAMAGE_OBJECT body_vitality 495), ternary if-chain
 // 524 (1884 B), local type_bit / local attachment 523 each; + dword +0x18 + indexed scans 571 (1900 B, fr 0x40, breaks
 // callers) and diag datum->type at unknown22 552 (1900 B, fr 0x40, breaks callers). Body unchanged.
+// M3 lane 13 r178 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH each run; control 420). Ledger re-read: the
+// region index 58 = the entry block +34 (one reference, seventeen values), the 0xa8360 block +16 and the state
+// update +16 (eight values each), less 8; the permutation pointer 66 = the entry block +136 (four references) and
+// +258 over 37 later blocks, less 308 over 83 blocks it lives through unreferenced; the index wins a tie. Five of the
+// entry block's seventeen values carry no cost there: the constants 0xffff, 0 and NONE and two stack parameters
+// that are only live; the first twenty-five instructions are retail's but for the two registers, so the missing
+// difference is a value that is live there without an instruction. Forms: the two marker tests as nested ifs 420;
+// the walked seat index named once for its test and its scale 420; the marker flag written into its call 420; the
+// state update's bit narrowed to a word 420 (same code each); the damage source written into its call 464; the seat's
+// eject test written into the `if` with no bool 515 (retail stores that bool to the region index's dead home). Body
+// unchanged.
+// M3 lane 12 r212 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860, 0xdaa50, 0xdb110 and
+// 0xd6800, MATCH each run; control 420, masked 51): the late object pointer lead re-measured 343 (1868 B) but masked 87
+// (its entry moves away from retail's); the region pointer `const` 420; the region index bound to a `long const &` 420;
+// the region and permutation pointers both `const` 420; the object pointer `*const` 420 (same code each); the region
+// pointer from the parameter directly 510 (re-measured). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6017,6 +6060,35 @@ struct s_damage_object_creation
 // at the end) stops its hoist and spills the count; of the first mask, it moves the first `movzx` into the loop. The
 // NONE-start for/break search re-measured 223 (793 B), 220 on the volatile diagnostic; a forced-ranking search over the
 // node count's and the detached mask's priorities on it (16 decisions) leaves 223 or worse. Body unchanged.
+// Testing the request's word width in the loop scored 195, testing either mask at entry 218,
+// stopping at the highest requested bit 221, and capping the count at 16 before the loop 201.
+// A full-word update with a partial scan scored 218, a count-derived prefix 245, a walked
+// prefix 205, and separate scans for nonempty requests 227. The count still misses EAX.
+// M3 lane 13 r178 (fast screen, control 167). Retail's piece search is the NONE-start for/break form instruction for
+// instruction (`or eax, -1; xor ecx, ecx`, the bit test, `inc; cmp; jl`, then `mov eax, ecx` on the found path); here
+// that form scores 223 at 793 B because the detached mask then takes ESI. Allocator ledger of that form after the
+// first split: the node count's piece 70 (the block after the node-state lookup +90 with nine values, the node
+// loop's latch +12, the search's latch +16, less 54 over nine blocks), the mask's piece 79 (+18 there, the node
+// loop's store block +28 with seven values, the guard +4, the search's test +24, the piece body +52 with thirteen
+// values, less 47 over ten blocks); the mask wins ties, so retail's EDI count and memory-resident mask need the
+// count ten points higher or the mask ten lower. Main's while-form has the count at 82 (its `i < node_count ? i :
+// NONE` select block adds 8, and the piece loop's head block holds two values where the for/break form has four)
+// and the mask at 75. Forms on the for/break search: the piece loop as a do-while 223; first_node declared ahead of
+// the piece loop 223; a `long count` copy of the node count for the node loop and the search 223 (same code each);
+// the section index zeroed at the function's top 224; the node bit named once for the test and the mask update 233
+// (784 B); the mask update after the creation call 233 (784 B); the piece object pointer named for its two reads
+// 224 (792 B). On main's body: the section index zeroed at the top re-measured 161 (808 B; the index takes EDI
+// across the lookup call and the section loop is not retail's). Body unchanged.
+// M3 lane 12 r212 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0x1c4040, 0x146bf0 and 0x1c51c0, MATCH each run;
+// control 167). LEAD (a one-use local, match-only): `dword first_mask = (word)section_mask_a;` ahead of the section loop
+// 112 (811 B, retail's EAX count, EDI mask and EDX bit; left: the mask's zero-extension sits ahead of the count guard
+// where retail has it after, the search's NONE start, and scratch registers in the creation block and the last lookup);
+// the same local first in the info block 112; at function scope, used for the loop and the later mask test, 169
+// (811 B); at function scope for the loop only 145; as a `word` 167 (same code); with the NONE-start for/break search
+// 247 (777 B). The for/break search re-measured 223 (793 B, frame 0x13dc): the detached mask's whole-range candidate then
+// has a positive weighted cost and takes ESI in an earlier pass than the node count, where the while form leaves it
+// uncoloured with its home, as retail; with its own loop index 223, with both loops' indices declared in their `for`
+// 223 (same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

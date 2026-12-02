@@ -1983,6 +1983,25 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 0x299460 726 at 3349 B, 0x1fe620 373). Body unchanged.
 // The radius still loads into XMM4. Projecting the origin and adjusted center to two points, then subtracting by the point helper / by coordinate:
 // together 313/313, origin at basis setup 305/305, after type selection 262/262, between side scaling and center addition 309/309.
+// Saturated and ramped lateral offset 278, shared lateral scale 239, full offset overridden by the ramp
+// 277, conditional offset 276. Cosine products after normalization 205, from the world direction 239,
+// after transforms 254. Complete cosine from the world direction 255, before the sector test 268.
+// The shared lateral scale kept the 0x3c frame and 1173 bytes; the radius still took XMM4.
+// M3 lane 6 r265 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770, all MATCH; control 198): the result's
+// zero assigned after the radius read 199; the side vector, the type-zero perpendicular and the type-one difference
+// each set member by member 198 / 198 / 198 and the radius `real const` 198 (the same code each). Radius still XMM4.
+// Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770, all MATCH; control 198): the trace
+// record declared at function scope 198; the fraction as if/else arms 198; the offset written `lateral * (...)` 198
+// (the same code each); the cosine clamp as a float conditional (`cosine > 1.0f ? 1.0f : cosine`) 250 (1141 B); the
+// forward minimum declared ahead of both projections 194 (1177 B, a gain of 4, under the bar). Re-measured on this
+// body: the result declared first 225, the output index read once for both transforms 257 (1180 B), the arc cosine
+// named with the sign applied by a conditional 273 (1200 B). Radius still XMM4.
+// M3 lane 11 r193 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770; control 198): the type-one arm as an else
+// arm opening with `if (type != 1) goto done;` 198; the perpendicular declared at function scope and set member by member
+// 198; the adjustment declared ahead of the type chain 198; the centre declared between the side vector and the side test
+// 198 (the same code each); the actor fetched after the entry lookup 273 (first +0x5, and the matched 0x29a190 52).
+// Radius still XMM4. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

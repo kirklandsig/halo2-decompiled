@@ -818,6 +818,38 @@
 // staged 482; sin x and the two cosines as named doubles ahead of the mixed wave 580 (2654 B), the same with the
 // staged cross 582 (2653 B). Left on the 476 form: v3 and v4 change homes (+0x64 / +0x58 for retail's +0x58 / +0x64),
 // the reciprocal in XMM3 for XMM5, the cross's evaluation order and the x87 factor order.
+// Projection direction between the wave and displacement blocks, with the first cross in
+// the wave/displacement block, 716/646. Reciprocal selection there 705/684, both selections
+// 732/668, shape selection with both 702/699. The 646 form keeps the length and starts
+// with fsin, but the 0x58 frame and mixed wave's x87 operand lifetimes still differ.
+// M3 lane 2 r172 (reduced-image screens with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B; body unchanged). Reading of the mixed wave: retail evaluates x * 8.2 first, then sin x,
+// cos 7.8y and cos 7.75y in full, then takes the sine of the first with `fxch st(3); fsin`, multiplies and adds with
+// the non-popping `fmul st(1)`, `fmul st(2)`, `fadd st(3)`, stores the half-scaled wave as a real, multiplies it by
+// 0.03 in XMM0 and only then pops the three kept values. This build keeps nothing: it consumes each value with a
+// popping operation, leaves two `fst dword` copies in a frame cell and multiplies by 0.03 on the x87 stack ahead of
+// the one store. The four calls are the float forms of sine and cosine in both builds: with explicit double arguments
+// the body is 46 bytes shorter (665 at 2576 B), so retail's three kept values are those calls' float results held on
+// the x87 stack to the end of the statement, where ours copies them to the frame. Forms: a second, unread wave value
+// sharing the three sub-terms 536 (same code: it is removed before the x87 stack is laid out); the mixed wave
+// through a file-local inline taking (phase, sine, cosine, cosine) as doubles, in either parameter order, 586; the
+// four inputs as named doubles 600 (2625 B), as named reals 535; both waves as real parameters of one inline that
+// does the two scaled adds 535 (the 0.03 product is still formed on the x87 stack); the half written as a double
+// constant 535. The three 535 forms are one point each and were not kept.
+// M3 lane 6 r268 (fast screen with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740
+// MATCH; control 536 at 2622 B; body unchanged). The first cross written into `w` with the second scaled add reading `w`
+// re-measured 533 (three points, under the bar); on it the plain sine computed ahead of the cross 533, the mixed wave
+// written ahead of the plain sine 533, both wave values declared at function scope and assigned in the block 533 (the
+// same code each); on main the plain sine alone ahead of the first cross 536 (same code: the compiler still sinks it
+// to its add and folds both scales into the x87 code).
+// M3 lane 5 r272 (fast with 0x4a1e0; control 536 at 2622 B, aligned 420 / 367 / 104 exact, offset-masked, fully masked;
+// body unchanged): retail's perspective arm forms both crosses in k, j, i order, then sx and the r rows, then sy and the
+// s rows, then inv * 0.5 and the stores v20.k, v20.i, v20.j, v30.i, v30.k, v30.j, loading -1.0 afresh for each divide
+// where ours copies one load. The six stores in retail's order 536 (the screen's own aligned count 593 -> 565, masked
+// 183 -> 173); that with both crosses staged 536 (same code); every row spelled `k * (row * scale + v2)` 536 (same code),
+// with both crosses staged 536; r and s turned into the rows in place, each reciprocal just before its rows, k after both
+// and retail's store order 612 (687 rows for 679: r and s are stored and reloaded; aligned 319 / 305 / 101, and the entry
+// then loads -1.0 into XMM1 as retail).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1823,6 +1855,21 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
 // edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
 // retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
+// M3 lane 11 r190 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217): both vertex
+// positions stored as aggregate copies of the edge points 656 (2724 B), only vertex 0's 593 (2628 B); the alpha clamp
+// as an if/else-if pair 217 (same code); the state index clamp as one if/else-if/else chain on the point's state 222;
+// the colour scale as a ternary 503 (2600 B). Body unchanged.
+// M3 lane 7 r252 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the two edge
+// points as six scalar locals 219 (frame 0xa0: the case 0 spill then takes a 4-byte home, so retail's 8-byte top cells are
+// not the points' home); the V end summed at the outer vertex's store 219 (hoisted after the loop guard into a 4-byte
+// home); case 0's second edge first in y, x, z order with first's x and y copied from it 327; case 4's direction through
+// the existing vector3d_from_points3d in both arms 229. LEAD (a statement order, match-only): case 4's neighbour lookup
+// ahead of the else arm's view rows makes both case 4 arms retail's (`lea ecx, [ebp+0x1c]` is then formed in each arm
+// after its first read, where ours hoists it above the branch) but scores 350 at 2600 B, because the case 4 join is four
+// bytes longer: first.y loads the point's y afresh where retail adds it from memory into the offset's register. On that
+// lead: the rows first-then-second 305, all second rows then all first rows 350 (the closest shape), the first rows
+// written product first 350, named x, y and z offsets 351, the side scaled in place 351. Every case writing the vertex
+// positions directly (no first and second points) 635 (2616 B, frame 0x9c). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

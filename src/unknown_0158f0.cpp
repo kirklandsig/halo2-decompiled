@@ -363,6 +363,34 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // forms: the two-argument creation entry with the status ignored 72; this function static 72; the size through a
 // range-tested conditional expression 72. Still BLOCKED by the link-wide threshold: no call-site form outside a loop
 // body moves the cost.
+// M3 lane GA r46 (12 untried fast trials with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5 peers
+// MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `goto done` 99 (77); `goto fail/done` 99
+// (77); `bool created = palette != NULL;` with `if (created)` branch for `result` 93 at 36 B (96); `*out = NULL`
+// ahead of call + `created` bool 97 at 32 B (77); `D3DDevice_CreatePalette` into local `&palette` with a zero-result success test
+// early return 99 (77) and 2-arm tail 99 (77); `IDirect3DDevice8_CreatePalette(D3D__pDevice, ..., &palette)` 2-arm
+// tail 99 (77); byte-pointer table arithmetic 99 (77); local table pointer 99 (77); non-const initialized
+// `g_43e8d8 = {3,2,1,0,32,64}` 99 (77); struct-returning inline helper 65 at 64 B (96, struct-copy padding, NOT kept);
+// 4-case `switch` on size with `__assume(0)` 37 at 95 B (96, jump-table padding, NOT kept). `D3DDevice_CreatePalette2`
+// stays an out-of-line call in every form; still BLOCKED by the link-wide threshold.
+// M3 lane GB r46 (10 untried fast trials + 1 flag diag with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0,
+// all 5 peers MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `*out = palette` before null early
+// return 103 (26 B, 0x1d3f0 96); `size != NONE` guard 94 (35 B, 77); unsigned `< 4` bounds guard 94 (35 B, 77);
+// 4-arm constant-size if-chain 73 (56 B, 77, still calls `CreatePalette2` out of line); `D3DDevice_CreatePalette` into
+// `&palette` with `SUCCEEDED(hr)` 2-arm tail 87 (42 B, 77); `D3DDevice_CreatePalette(..., out)` compared with the success code, early return
+// 99 (30 B, 77); 4-entry `long g_43e8d8[4]` 99 (77); `result = palette; created = palette != NULL; if (!created)` 101
+// (28 B, 77); `result = NULL; created = false;` ahead of call + single `if (palette != NULL)` arm 90 (38 B, 72,
+// non-retail branch padding, NOT kept); `IDirect3DPalette8 **` with success-first flag-first 2-arm tail 99 (77); diag
+// `/O2 /G7 /Gr` 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 15 r170 (fast, 0x1d3f0 in brackets; control 99 (77)): `out` spelled as an array parameter 99 (77); the store
+// and the return as conditional expressions 103 at 26 B (96); a plain store and `return !!palette;` 99 (96); the flag
+// set in each arm of the NULL test with one plain store 101 at 28 B (96); the result and flag declared ahead of a named
+// size 99 (77). The library call stays out of line in each: still BLOCKED by the link-wide threshold.
+// M3 lane 12 r215 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0; control 99 (77)). The
+// library copy this build keeps out of line has retail's inlined instructions (the same two allocations, free and
+// header words), so the library's version is not the cause. Forms: the call's result as a const pointer local 99 (77);
+// one result pointer and `return result != NULL;` 99 (96); the size read through a pointer to its table element 99
+// (77); the flag as a byte returned as `created != 0` 79 at 50 B (96: compare padding, not retail's code); `out` as a
+// const pointer parameter 99 (77); the table index as unsigned 99 (77). Still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

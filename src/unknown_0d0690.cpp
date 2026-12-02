@@ -1885,6 +1885,50 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // hand-ordered products turn the other way, so the lead's operand orders fit one symbol count and retail's another.
 // The lead with the rotation through the existing dot3f and cross3f on the live axis and normalize3d for the first
 // normalize 374 (0xd4080 290), with 1 to 7 initialised unused locals 374, 373, 373, 374, 375, 377, 374.
+// M3 lane 15 r166 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80 and 0x13b390 MATCH on
+// main; control 529, aligned 365 / 335 with stack offsets masked / 176 with registers masked too; body unchanged).
+// Lane GA r35's lead rebuilt on today's tree: 145 at 2189 B, aligned 63/63/47, 0xd4080 180, 0x3db00 MATCH; every row
+// left on it is an operand order or the register it decides (the scan test, the blend's four registers, the rotation's
+// dot and cross products, the three colour scalings' `field * scale` sides). Two-phase diagnostic on the lead (0 to
+// 7 unused initialised locals at the top by 0 to 3 redundant parenthesis pairs on the first channel sum, 32 builds):
+// no cell below 145 (zero pairs 145, 157, 167, 159, 156, 161, 161, 159; one pair 351 to 360; two 233 to 365; three
+// 228 to 280), best aligned 52 at one local and one pair. The same grid with the rotation written naturally in the
+// CC0 Halo CE helper's structure (the existing dot3f on the live axis, the three cross components named, each row
+// `cosine * input + projection * axis - sine * cross`): 145 at no locals and two pairs (aligned 61/61/43, 0xd4080
+// 196), 232 with none, 155 at one local and two pairs, best aligned 48 at one local and three pairs; so the
+// hand-ordered products of the lead are one expression-count phase away from the natural helper, and the pockets
+// (scan, blend, rotation, scalings) do not share one phase. Clean subsets on main's body (accepted forms only: the
+// parameters as (type, query, block) with the call updated, the plain scan loop with `result` started false and set
+// last): the mask declared ahead of the loop 585 (2160 B, 0x3db00 8, 0xd4080 503), inside it or written into the
+// test 589 / 589 (0x3db00 8); the mask ahead with the existing normalize3d at both normalizes 575 (2171 B, 0x3db00
+// MATCH, 0xd4080 379), with the normal as an aggregate copy 583 (0x3db00 8), with the rotation through the axis
+// pointer, the existing cross3f and dot3f 589 (0x3db00 8), through dot3f on the axis copy 586, with direction0
+// through vector3f_negate_ab 604 (2133 B). With the three colour scalings through an in-place helper (which keeps
+// 0x3db00 matched in every form): the helper alone 524 (2191 B), with the parameter order alone 524 (0xd4080 455);
+// with the mask ahead of the loop 574 (0xd4080 380), inside it 554 (aligned 332/307/167), with normalize3d 557, with
+// the aggregate normal and the pointer rotation 531 (aligned 280/262/130, 0xd4080 498), with vector3f_negate_ab 592
+// (aligned 256/217/121, 0xd4080 500): the aligned counts fall with every natural form while the positional score
+// and 0xd4080 rise, so nothing here is kept.
+// M3 lane 13 r178 (fast screen with 0xd4080 378, 0x3db00 and 0xd1e10 MATCH, 0x3dfe0 21 on main; control 529; body
+// unchanged). Existing shared helpers on main's parameter order, one at a time: the first normalize through
+// normalize3d 540 (2174 B); both normalizes through it 544 (2174 B); the normal as an aggregate copy of the query's
+// vector 578 (2172 B; 0x3db00 8, 0x3dfe0 35, 0xd4080 508); that copy with normalize3d for the first normalize 550
+// (2189 B; the same three callers move); the length taken from normalize3d's result with no separate magnitude call
+// 579 (2149 B; 0xd4080 457); direction0 written by vector3f_negate_ab from the normal 552 (2156 B; 0x3db00 8,
+// 0x3dfe0 35, 0xd4080 508). The aggregate copy and the negate helper change this function's argument registers
+// (they cost matched 0x3db00), so they belong with the held retail-order lead and not with main's order.
+// M3 lane 6 r269 (reduced-image screens with 0xd4080 378 and 0x3db00 MATCH unless noted; control 529; body unchanged): the selected
+// entry as a const pointer 529 and the adjusted colour brace-initialised from the biased lightmap 529 (same code each);
+// direction2 through the shared vector3f_negate_ab from direction1 591 (2150 B, 0x3db00 8, 0xd4080 508); the three
+// in-place negates through vector3f_negate_ab(v, v) in place of the file's forceinline twin 574 (2169 B); the block's
+// count read at each use with no count local 567 (2176 B); the first luminance pinned in its own statement 529.
+// M3 lane 2 r178 (reduced-image screens with 0xd4080 378, 0x3db00 MATCH and 0x3dfe0 21; control 529; body unchanged). The parameters as
+// (type, query, block) alone, the call updated, 529 (same code: the entry registers follow the body, 0xd4080 455). Lane 7
+// r202's entry lead rebuilt 565 (2231 B, first +0x19, 0xd4080 380); without its in-place colour-scale helper 585 (0x3db00
+// 8, 0xd4080 504); with a `color3f *` pointer per scaled colour in place of the helper 573 (2237 B, first +0x19, 0x3db00
+// MATCH, 0xd4080 380: the pointers keep the record homed as the helper does); that with the bias read first in the block
+// 587 (the entry flips back, 0xd4080 455). Left on the entry lead: the scan test's operands, the early bias load, the
+// length's home in the record argument's slot and the normalize's k, j, i squares.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2320,6 +2364,20 @@ real function_30bf0(vector3f *vector);
 // one-caller helper, not kept: lead); the nine fields clamped in place with lighting_pin and the bound locals 366 (the
 // helper's body written out, match-only: lead); the file's existing surface_pin_color 512 (1807 B: it stores only out of
 // range). Body unchanged.
+// M3 lane 16 r212 (fast screen with 0xd37f0 529, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10 MATCH, 0x117c80 and 0x170d70 each run;
+// control 378). Reading: retail's direction2 turn (copy of direction1, negate in place, then the rotation reading the axis
+// through g_4687b0 with the dot summed (k + i) + j) is the shape of the existing rotate_vector_170d70 (inline in
+// src/unknown_170d70.cpp, already called from other files), so the live axis no longer needs the shared lighting_rotate
+// changed (which moved 0xd37f0 and lost 0x3db00). Forms: direction2 copied, negated and turned in place by
+// rotate_vector_170d70 with a named angle 489 (1838 B, frame 0x40 as retail; aligned rows 202 -> 138, 119 -> 84 with
+// registers masked), with the angle written into both trig calls 493, turning the `turned` copy then storing it 478;
+// plus colour2's floors as selects 484; plus the first normalize through normalize3d 470; both 476; plus direction0
+// through the existing vector3f_negate_ab 414 (1870 B). Match-only on that 414 set: `real square` moved behind the
+// direction1 negate 304, plus the three scales computed and applied in turn 303, plus the mobile flag started false and
+// set by the test 287 (1870 B; 0xd37f0 and 0x3db00 unchanged); held as a patch. Left on 287: the first normalize's
+// squares run k, j, i (retail i, k, j), the tag table load retail hoists above the NONE test and the call's block
+// register, the angle load hoisted above the blend (retail loads it after the direction2 negate), the blend's row order
+// and the rotation's product operand order.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

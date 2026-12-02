@@ -230,8 +230,9 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 
 /* gift wrapping: the indices of the convex hull of the points, starting from
    the lowest */
-// score 144 (was 144): r149, r154 and r155 unchanged; earlier 144 (was 144), 144 (was 161), 161 (was 169); frame 0x18 against retail's 0x14; the count, the departure flag and the
-// hull count still live in their own homes where retail keeps them in the dead argument homes. One note, the rounds' entries below.
+// score 128 (was 144): GA r50's unrotated do/while with the bounds test inside and the compaction in its else, and the
+// departure flag as a bool (retail keeps a byte), give retail's frame of 0x14 and 784/784 B. Earlier 144 (was 144), 144
+// (was 161), 161 (was 169); one note, the rounds' entries below.
 // MiniMax E (11-20): no new form, no lower score (144): the frame is still 0x18 against retail's 0x14 because the
 // departure flag is a dword local here and a byte in retail's dead indices home (our hull count then takes a dead
 // argument home at +0x34 where retail has its own slot at +0x10), and the count stays in EBX across the candidate scan
@@ -290,7 +291,7 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // (the comparison of the two points with the arguments swapped 171, the compaction bound as a word 176)
 // and 176 or worse together, so the body stands.
 // MiniMax C (11-10): score 169 (was 169): no lower score this round. One hull counter driving the outer
-// pass (`while ((short)hull_count < count)` with `indices[(short)hull_count] = current; hull_count++;`)
+// pass (`while ((short)hull_count < count)` with `indices[hull_count] = current; hull_count++;`)
 // gives the frame 0x14 and retail's homes for the distance, the best angle, the previous angle and the
 // angle, but the counter then sits in the dead index argument's home and the pass test rotates to the
 // loop's foot: 203. The same counter with the departure flag as a byte puts that flag in retail's index
@@ -1173,6 +1174,48 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // index selecting the winner with a fixed incoming point 191; updating the outgoing heading when a candidate wins
 // 228; tracking the minimum by point address 213; maintaining both angular tie bounds 253; holding the initial
 // point for both geometric closure checks 258. Body unchanged.
+// The published vertex as anchor 144; selecting the next index in current from that anchor 266.
+// Departure at emission 245, initial coincident prefix length 250, first outside vertex 279.
+// Closure length computed on exit 216, inclusive emitted length 282, extending a seeded open
+// prefix 228. The coincident prefix reaches 0x14 and 784 bytes but changes the matched caller.
+// M3 lane 1 r189 (fast screen with 0x239d50, 0x239b80 and 0x239cb0, all MATCH unless given; control 144). The allocator
+// splits the count: one piece keeps EBX over the pass loop and the rest goes uncoloured, where retail keeps it in a
+// register only through the lowest-point scan. Forms: the lowest-point scan index `long` 645 (1095 B); the candidate
+// scan index `long` 251 (0x239d50 34); both 651 (1095 B); the current point named once for its four uses 144, the
+// candidate point named once for its four uses 144 (same code each). Body unchanged.
+// M3 lane GA r50 (67 fast trials across 6 batches with 0x239d50, 0x239b80, 0x239cb0, all MATCH unless noted; control 144,
+// al 99, mk 65): kept `do { if (hull_count < count) { ... if (current == NONE) break; if (!left_start) left_start =
+// points2d_differ(&points[indices[0]], &points[current]); if (current == indices[0]) break; } else { <memmove compaction
+// with `if (j < i) return (short)hull_count;`>; return (short)hull_count; } } while (!(left_start && fabs(dx) < eps &&
+// fabs(dy) < eps)); return (short)hull_count;` with `bool left_start = false;`, `real previous_angle = 0.f;` before lowest
+// scan, `lowest_y` before `lowest_x`, and `short current = count;` first in `== 2`: 104 (784/784 B, fr 0x14, +0x40, al 24,
+// mk 19; matches retail's unrotated loop, byte flag at +0x30, hull_count in EBX/+0x10, points ESI, indices EBP, current EDI,
+// positive closure without fxch, and Epilogue #1 directly after the loop ahead of compaction). Also tried on this shape:
+// `!points2d_differ(...)` closure 120 (al 29, mk 24); return on NONE/indices[0] 104 (same code); `indices[i] == indices[j]`
+// 104; `current` after lowest_x 107; `current` before `if (==2)` 120 (793 B, +0x4); `i < hull_count` 126; `sizeof(short) *
+// (i - j)` 133; `break` at end of else 154; `memcpy` 222; dropping return after do-while 175 (108 with current before if;
+// 169 with `sizeof(short) * (i - j)`; 174 `i < hull_count`; 253 `(short)(i - j)` losing 0x239d50; 290 long current losing
+// 0x239d50); `if (>= count)` compaction at top of do-while with goto/early returns 154..179 (206..213 two-counter do-while);
+// `while ((short)hull_count < count)` or `while (true)`/`do...while (true)` with compaction after loop 232..268 (rotated).
+// Machine 3 review of GA r50 (fast with 0x239d50, 0x239b80, 0x239cb0, all MATCH): the 104 form's extra parts count only
+// with a match and were taken out. Without the declaration order (left_start, previous_angle, lowest_y before lowest_x,
+// current first) the score is 111; without the positive closure as well 127; with `left_start = left_start ||
+// points2d_differ(...)` for the `if (!left_start)` form 128 (kept); the (short) casts on hull_count change nothing.
+// M3 lane 16 r214 (fast with 0x239d50, 0x239b80 and 0x239cb0, all MATCH; control 128; body unchanged). The register
+// webs differ only in the compaction (retail's scratch order edx/eax/ecx against ours eax/ecx/edx); the rest is order:
+// the heading's zero store ahead of the lowest scan, `current` read from count's home, the pass test reading count
+// from memory where ours keeps the scan's EDX copy, and the closure's fxch. Forms: one final return for the pass
+// loop's exits and the classifier test (retail returns the hull count from its home on that path) 185 (756 B);
+// memcpy for the compaction (retail's call is the library memcpy) 256 (763 B); the pass test without the (short)
+// cast 136 (first difference +0x2); the heading declared first in the `== 2` block 123 (match-only: a declaration
+// moved; first difference +0x40); that with `current` declared first as well 123 (same code).
+// M3 lane 3 r337 (fast with 0x239d50, 0x239b80 and 0x239cb0, all MATCH; control 128, 32 after aligning the listings;
+// body unchanged). Re-measured as a base: the heading declared ahead of the lowest scan 123 (aligned 27), with
+// `current` first as well 123. What those 27 are: `current` and the pass test read the scan's register copy of the
+// count where retail reads its home, the loop's entry jump, the closure's fxch, the compaction's scratch rotation and
+// the classifier path's constant zero (retail reads the hull count's home there). On that base: volatile own-parameter
+// reads of the count for `current` and the pass test (diagnostic, reverted) 213 (aligned 91); the closure as
+// `!left_start || points2d_differ(...)` 123 (same code; 128 on main, same code).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1180,7 +1223,7 @@ short function_239e50(short count, point2f const *points, short *indices)
 
 	if (function_239b80(count, points) == 2)
 	{
-		long left_start = false;
+		bool left_start = false;
 		real lowest_x = FLT_MAX;
 		real lowest_y = FLT_MAX;
 		short current = count;
@@ -1198,68 +1241,73 @@ short function_239e50(short count, point2f const *points, short *indices)
 		}
 
 		real previous_angle = 0.f;
-		for (long pass = 0; pass < count; ++pass)
+		do
 		{
-			real best_distance = -FLT_MAX;
-			indices[pass] = current;
-			hull_count = pass + 1;
-			short next = NONE;
-			real best_angle = FLT_MAX;
-			real best_delta = FLT_MAX;
-
-			for (short j = 0; j < count; j++)
+			if ((short)hull_count < count)
 			{
-				real dx = points[current].x - points[j].x;
-				real dy = points[current].y - points[j].y;
-				real distance = (real)sqrt(dx * dx + dy * dy);
-				if (distance > 0.000244140625f)
+				real best_distance = -FLT_MAX;
+				indices[(short)hull_count] = current;
+				hull_count++;
+				short next = NONE;
+				real best_angle = FLT_MAX;
+				real best_delta = FLT_MAX;
+
+				for (short j = 0; j < count; j++)
 				{
-					real angle = (real)atan2(points[j].y - points[current].y, points[j].x - points[current].x);
-					real delta = angle - previous_angle;
-					while (delta < -k_real_epsilon)
-						delta += g_55e470;
-					if (delta < best_delta - k_real_epsilon ||
-						!(delta > best_delta + k_real_epsilon) &&
-						(j == indices[0] || next != indices[0] && distance > best_distance))
+					real dx = points[current].x - points[j].x;
+					real dy = points[current].y - points[j].y;
+					real distance = (real)sqrt(dx * dx + dy * dy);
+					if (distance > 0.000244140625f)
 					{
-						best_distance = distance;
-						best_angle = angle;
-						best_delta = delta;
-						next = j;
+						real angle = (real)atan2(points[j].y - points[current].y, points[j].x - points[current].x);
+						real delta = angle - previous_angle;
+						while (delta < -k_real_epsilon)
+							delta += g_55e470;
+						if (delta < best_delta - k_real_epsilon ||
+							!(delta > best_delta + k_real_epsilon) &&
+							(j == indices[0] || next != indices[0] && distance > best_distance))
+						{
+							best_distance = distance;
+							best_angle = angle;
+							best_delta = delta;
+							next = j;
+						}
 					}
 				}
-			}
 
-			current = next;
-			previous_angle = best_angle;
-			if (next == NONE)
-				goto finished;
-			left_start = left_start || points2d_differ(&points[indices[0]], &points[next]);
-			if (next == indices[0])
-				goto finished;
-			if (left_start && !points2d_differ(&points[indices[0]], &points[next]))
-				goto finished;
-		}
-
-		for (short i = 0; i < (short)hull_count; i++)
-		{
-			short j;
-			for (j = 0; j < i; j++)
-			{
-				if (indices[j] == indices[i])
-				{
-					hull_count = i - j;
-					memmove(indices, &indices[j], sizeof(short) * (short)hull_count);
+				current = next;
+				previous_angle = best_angle;
+				if (current == NONE)
 					break;
-				}
+				left_start = left_start || points2d_differ(&points[indices[0]], &points[current]);
+				if (current == indices[0])
+					break;
 			}
-			if (j < i)
-				break;
+			else
+			{
+				for (short i = 0; i < (short)hull_count; i++)
+				{
+					short j;
+					for (j = 0; j < i; j++)
+					{
+						if (indices[j] == indices[i])
+						{
+							hull_count = i - j;
+							memmove(indices, &indices[j], sizeof(short) * (short)hull_count);
+							break;
+						}
+					}
+					if (j < i)
+						return (short)hull_count;
+				}
+				return (short)hull_count;
+			}
 		}
+		while (!(left_start && !points2d_differ(&points[indices[0]], &points[current])));
+		return (short)hull_count;
 	}
 
-finished:
-	return hull_count;
+	return (short)hull_count;
 }
 
 PRIVATE __forceinline void polygon_difference_23a220(point2f const *a, point2f const *b, vector2f *result)
@@ -1836,6 +1884,40 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // crossing gives. Forms on the lead: the y output written first 47; the denominator written `dx * n.i + dy * n.j` 42,
 // `dy * n.j + dx * n.i` 42; the outputs as `fraction * dx + x` 42 and `x + dx * fraction` 42 (same code each). Body
 // unchanged.
+// Scaling the crossing edge in place or into a separate displacement gave 235/235, with the shared planar dot 186/186.
+// Copy before count with a test-assigned fraction restored the ECX count load. The same four forms gave 202/202/192/192.
+// Zero occupied XMM4 with the scalar denominator and XMM3 with the shared dot, against retail's XMM2.
+// M3 lane 8 r259 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85): lane 14 r155's lead rebuilt
+// (the copy ahead of `result = count`, the if/else fraction), 42 at 888 B, aligned 28. On it: the crossing through a
+// named output pointer (two uses) 42 (same code); the mask update ahead of the two output stores 44; the crossing test
+// as `previous_inside != inside` 43; the clamp as two separate ifs 42 (same code); the fraction's zero arm first 222
+// (893 B). The only caller is now listed as this machine's, but the count's dword load comes from its allocation (the
+// count candidate's cost), not from its declared width. Body unchanged.
+// M3 lane 2 r176 (H2M_FAST; control 129, the copy-before-count lead 42). On the lead: dx written at its two uses 185
+// (887 B, the zero in XMM2 and the entry as retail); dy at its two uses 271 (912 B); both 260; dy at its uses with the y
+// output first 261; dx at its uses with the y output first 269; dy named after the clamp with the y difference written in
+// the denominator 270 (912 B: that difference is computed again, never shared); dy named after the if/else 199 (893 B);
+// dx named after the clamp 185; the plane bound to a const reference for the denominator 42, for both sums 44; 1-8 dead
+// locals between dy and dx 42 each (diagnostic). Reading, from the product sort's ranks: a float product's higher-ranked
+// leaf becomes its destination (copied when still live). The plane's n.j load ranks 0x8008 in every form tried (1-7 dead
+// locals, extra trailing parameters as a diagnostic), named locals 0x2a0-0x3a0 and a shared difference 0x7b80, so a
+// named or shared dy always loses `dy * n.j` to n.j; retail copies dy there, so its y difference is still an expression
+// when the products are sorted. Among locals the later-declared ranks first: deltas and the fraction in the orders
+// dx/dy/fraction 45, dx/fraction/dy 27, dy/dx/fraction 42, dy/fraction/dx 185, fraction/dx/dy 189, fraction/dy/dx 189
+// (the fraction initialised to 0.f ahead of the if/else, a dead store; 888/888/888/887/887/887 B). With dx, then the
+// fraction, then dy, the x output copies the fraction and the y output multiplies dy in place as retail: 27 (888 B,
+// aligned 20). The same ranks without the dead store: the denominator held in `fraction` itself (`real fraction =
+// plane->n.i * dx + (dy = previous->y - current->y) * plane->n.j;`, then the divide) 27; dy assigned inside the sum
+// with a separate denominator 45; both deltas assigned inside it 189. On the 27 form a forced decision that ranks the
+// fraction one step down leaves 13: only the `dy * n.j` operand order (one byte) and retail's y-before-x load order.
+// Not reached: an uninitialised fraction declared between the deltas 45 (declarations alone do not rank); the fraction
+// defaulted to 0.f with no else arm 211 (891 B); the clamp inside the nonzero arm on a live 0.f default, three delta
+// orders 211/49/50; the late dy with an if/else-if clamp, two ifs, or either numerator spelling 270 each. Both 27 forms
+// are match-only (a dead initialiser; one variable for two values) and are restored. Body unchanged.
+// M3 lane 4 r289 (fast screens with 0x239b80, 0x239d50 and 0x239e50; control 129): `++i` 129 (same code); the
+// crossing point through a named output pointer on main's body 129 (same code); the kept point appended as
+// `output[result++] = *current` with the mask bit at `result - 1` 235 (873 B); the loop distance with the x term first
+// 129 (same code); the current side as `!(distance < 0.f)` 130. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

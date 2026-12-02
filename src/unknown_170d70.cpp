@@ -11,6 +11,8 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "unknown_11cc90.h"
+#include "matrix_transform.h"
+real magnitude3d(vector3f const *v);
 
 /* limits read by the range checks below (zero in the retail image; set at run time) */
 real g_54e854;
@@ -571,6 +573,22 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // by a level, and a product ranks (high level + 2 x low level) mod 8; the j and k reads of one vector sit 8 numbers apart
 // in a flat three-term squared length or dot, so the k and j products of a flat dot always tie and its terms can never
 // come out k, i, j: only a grouped dot reaches retail's order. Body unchanged.
+// The deadline and ordinal still exchange stack homes. Shared current/target offset 320, packed coefficient
+// and scratch offset 415, derivative indexed from the scratch span 361, scratch reused per group 411,
+// delta-span application 274, target-span copy 370, normalized up-vector publication 262, indexed scratch slice 493.
+// M3 lane 4 r283 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH; control 64, aligned 65). Lane 4 r275's lead rebuilt on
+// today's tree: 6 at 1395 B (first +0x34b). Operand-rank reading of its three pairs: the first cross's loads rank up.i
+// with up.k and up.j with forward.j (equal levels), forward.i and forward.k lowest; retail needs up.i below every forward
+// read and up.j, up.k at or above every forward read, so up.i and up.k have to separate, which no uniform renumbering
+// does. On the lead: `left` declared at the function's top 6, ahead of the check 6, the time cursor writable 6 (same
+// code each); the forward length test through dot3f(v, v) 171 (1390 B), the up length test so 144, both 172.
+// M3 lane 5 r269 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64): the row size of the current and
+// target advance named once (`long size`) 143 (1413 B); the cursor advances in declaration order, constant first (the
+// listed reversed order re-measured) 241 (1415 B); the advance count typed `short` 78; the advance count read at the
+// loop's top 304 (1400 B); the group counter declared ahead of its loop 64 (same code); the orthogonality dot grouped
+// `k + (i + j)` 67 (1396 B); the group loop as a do-while on `++group < 6` 134 (1404 B). Frame reading: the counter and
+// the time-step pointer both have four references and the counter reaches its fourth first (its latch increment ahead
+// of the pointer's), so it packs lower. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1424,6 +1442,38 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // an array of 0x1bc-byte rows 105 (same code). Allocator reading of the 11 form re-measured (11): the key (read twice,
 // one candidate, priority 84) takes ECX as the first free register; the table is a scratch temporary, so retail's
 // table in ECX at the block top needs the table to be a ranked candidate above 84.
+// M3 lane GB r41 (16 fast trials with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH unless noted; control 105 at
+// 434 B, al 28, mk 10): inverted entry->unknown28 != NONE with continue 187 (479 B; 0x1730a0 broken); positive
+// volume_index < 512 105 (same code); long volume_index 108; long portal_index 117 (423 B); swapped plane_index == NONE
+// first 105; 2-use short *head = &cluster->heads[group] 105 (same code); unsigned long key 105 (same code); long key
+// before volume_count store 105 (al 36); typed portal struct + long portal_index 117 (423 B); swapped cluster_slot ==
+// NONE first 144 (418 B); hoisted volumes pointer 88 (434 B, al 55: collection leaves EDI); hoisted entries pointer 119
+// (436 B). Match-only camera-local probes: rect at block top + camera after volume 22; camera at block top + long
+// portal_index 112 (424 B); unsigned long key + camera after volume 105; positive volume_index < 512 + camera between
+// count store and volume 13 (mk 7, plane lookup and mov edi,edi pad match verbatim, key=ECX/cameras=EDX still swapped).
+// Body unchanged.
+// M3 lane 14 r176 (fast screens with 0x1730a0 and 0x163db0, both MATCH each run; control 105): the entry pointer declared
+// ahead of the loop 105 and the volume index declared there 105 (same code each); the cluster's head and count read
+// through the collection at each use instead of the cluster pointer 161 (400 B); the portal table read into a named
+// pointer ahead of the portal test 105 and the portal field read at each use 105 (same code each). Body unchanged.
+// M3 lane GB r47 (30 fast trials with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all 4 MATCH unless noted; control 105
+// at 434 B, al=14, mk=10; offset lead re-measured 11, al=8, mk=4): typed portal struct with short portal_index 105
+// (on offset lead 11); non-forced-inline admitted-block helper 274 (286 B, outlined), `__forceinline` 105 (on offset
+// lead 11); `box2f const &rect` before camera on camera-between-count-and-volume 13; key re-read from `pool->entries`
+// on that form 13; `byte const *&cameras` accessor 105; `&cameras` on camera-after/offset 22/11; field-first capacity
+// test on offset lead 11; `short next_count = volume_index + 1` on main/offset/camera-between 105/11/13; `long key`
+// before count store on camera-after 105. All 7 remaining valid `0x163db0` parameter orders (with `camera` ahead of
+// `identifier`, across all 4 callers including 0xc1d90, restored): `rectangle` before `camera` (`rect,cam,res,id` /
+// `rect,res,cam,id` / `res,rect,cam,id` / `rect,cam,id,res`) hoists `mov ecx,[esp+0x20]` to the block top (`98`, `28`
+// on offset lead) but flips `0x1733e0`'s `lea ecx`/`push eax` (`2`/`16`); the other three (`cam,rect,res,id`,
+// `cam,res,rect,id`, `res,cam,rect,id`) tie 105/11 and also lose 0x1733e0 (`m=2..3/4`), confirming `(camera, rectangle,
+// identifier, result)` is retail's order. Body unchanged.
+// M3 lane 11 r193 (fast screens with 0x1730a0 and 0x163db0, both MATCH each run; control 105): a rectangle pointer local
+// at the admitted block's top with the one-use camera offset 11 (folds to the offset lead); the camera argument as an
+// element of a view of the table as 0x1bc-byte rows 105 (same code); the camera pointer local assigned through a
+// non-const reference to it 22; the rectangle through a non-const reference with the camera offset local 84, with the
+// camera pointer local 83 (re-measured), both through references 83. A forced-ranking search on the 83 form (30 builds):
+// best 31, by the collection's last-use reload, with the collection then in EDX from the top. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
@@ -1612,45 +1662,34 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 }
 
 /* the rotation of `angle` about `axis` */
-static __forceinline void rotation_matrix_from_axis_angle_171d90(s_rotation_matrix *m, vector3f const *axis, real angle)
+static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, vector3f const *axis, real angle)
 {
-	real i2 = axis->i * axis->i;
-	real j2 = axis->j * axis->j;
-	real k2 = axis->k * axis->k;
+	real ii = axis->i * axis->i;
+	real jj = axis->j * axis->j;
+	real kk = axis->k * axis->k;
 	real s = (real)sin(angle);
 	real c = (real)cos(angle);
-	real one_minus_c = 1.f - c;
-	real tjk = (one_minus_c * axis->k) * axis->j;
-	real tik = (one_minus_c * axis->k) * axis->i;
-	real tij = (one_minus_c * axis->i) * axis->j;
-
-	m->m00 = (1.f - i2) * c + i2;
-	m->m01 = tij - s * axis->k;
-	m->m10 = tij + s * axis->k;
-	m->m11 = (1.f - j2) * c + j2;
-	m->m20 = tik - s * axis->j;
-	m->m02 = tik + s * axis->j;
-	m->m22 = (1.f - k2) * c + k2;
-	m->m12 = tjk - s * axis->i;
-	m->m21 = tjk + s * axis->i;
+	vector3f sine_axis;
+	sine_axis.i = axis->i * s;
+	sine_axis.j = axis->j * s;
+	sine_axis.k = axis->k * s;
+	m->forward.i = (1.0f - ii) * c + ii;
+	real t = 1.0f - c;
+	real tij = (t * axis->i) * axis->j;
+	m->left.i = tij - sine_axis.k;
+	m->forward.j = tij + sine_axis.k;
+	m->left.j = (1.0f - jj) * c + jj;
+	real tk = t * axis->k;
+	real tki = tk * axis->i;
+	m->up.i = tki + sine_axis.j;
+	m->forward.k = tki - sine_axis.j;
+	m->up.k = (1.0f - kk) * c + kk;
+	real tkj = tk * axis->j;
+	m->up.j = tkj - sine_axis.i;
+	m->left.k = tkj + sine_axis.i;
 }
 
-/* `in` rotated by `m` (in may be out) */
-static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, vector3f const *in, vector3f *out)
-{
-	vector3f copy;
-
-	if (in == out)
-	{
-		copy = *in;
-		in = &copy;
-	}
-	out->i = (in->i * m->m00 + m->m02 * in->k) + m->m01 * in->j;
-	out->j = (in->k * m->m12 + m->m11 * in->j) + in->i * m->m10;
-	out->k = (in->j * m->m21 + in->k * m->m22) + in->i * m->m20;
-}
-
-// score 334 (was 334): The 0x50 frame and retail length agree. Unity still starts in XMM7 instead of XMM5, and two first-axis squares spill.
+// score 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -1911,40 +1950,105 @@ static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, 
 // (1469 B), sine and cosine from the caller 351, with flat sums 351, the real-local doubling on the lead 363; the lead
 // with the double local there 367 (the plain number). Adding the callers' callers (0x3f660, 0x16f280) or the file's other
 // 32 functions to the small image, or moving this definition next to 0x170fd0 in the file (a plain check), moves nothing.
-// Body unchanged.
+// M3 lane GB r41 (38 fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 334 at 1464 B,
+// frame 0x50, aligned 378). LEAD, not kept (frame 0x4c vs 0x50, length 1478 vs 1464 B; held as a patch): 0x1544e0-style
+// matrix3x3 builder (s, c, scalar squares, vector3f sine_axis, named t, (t * axis->i) * axis->j, shared tk) + flat sums +
+// no projected_half local + inlined existing magnitude3d(&diff) gives 289 (aligned 279, masked 171; matches opening and
+// first rotation verbatim with XMM5=1.0f, XMM0/XMM2/XMM7 squares, retail push/pop edi, divss xmm5,xmm0, and retail's
+// interleaved store/fld/fmul tail in i,j,k order; diff.i/j/k same 289). Also on that builder without projected_half:
+// vector3f squares + vector3f sine_axis + float sqrt((diff.k*diff.k + diff.j*diff.j) + diff.i*diff.i) 286 (1478 B, fr 0x54,
+// al 272, mk 142); scalar squares + vector3f sine_axis + scalar dz/dy/dx float sqrt((dz*dz+dy*dy)+dx*dx) 284 (1477 B, fr
+// 0x4c, al 244, mk 173; unparenthesised 333, grouped 316); vector3f squares + scalar si/sj/sk + magnitude3d 303 (grouped 319)
+// or + scalar float sqrt 291/334/319; magnitude3d + grouped transform 310 (1464 B, fr 0x4c); vector3f_scale(axis, s,
+// &sine_axis) + magnitude3d 345/335 (1464 B, fr 0x50); inlined existing distance3d on scaled/in-place original (reproduces
+// retail's interleaved store/fld/fmul tail in i,j,k order): on HEAD 347/357 (without projected_half 369), on matrix3x3
+// builder 338-356 (with vector3f_scale sine_axis 334 at fr 0x50, sin/cos from caller 328-360); magnitude3d on HEAD 345;
+// dot3f + vector3d_from_points3d + magnitude3d 344-354. Body unchanged.
+// M3 lane GB r44 (34 fast trials across 3 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH;
+// control 334 at 1464 B, frame 0x50, +0x1c, al=378): KEPT 334 -> 325 (1464/1464 B, frame 0x50, +0x5d, al=311, mk=232):
+// matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + natural i/j/k diff with
+// existing magnitude3d and no projected_half local (first 26 insns including XMM5=1.0f and push/pop edi match retail
+// verbatim; plain-confirmed in full check). Also tried on function_2477b1 without projected_half: squares-first + cross3f
+// + magnitude3d 326 (1468 B, fr 0x50, ins 359/359, +0x5d; with flat local transform 326; with (t*j)*i 331; with dot3f 331;
+// with vector3f_scale + vector3d_from_points3d 349; without limit local 344; with projected_half 351; with
+// vector3f_rotate_into_axes 381; with float sqrt 331 at 1464 B, fr 0x50, mk 196; with distance3d(&view->forward, &scaled)
+// or in-place 348/337); s,c-first + function_2477b1 + magnitude3d 289 (1478 B, fr 0x4c, al 268, mk 173; with distance3d
+// right/in-place 345/339, mk 165/203; with dot3f + vector3f_scale + vector3d_from_points3d 346 at 1464 B, fr 0x4c);
+// vector3f squares + scalar si/sj/sk + function_2477b1 302-356 (fr 0x4c); existing decal_matrix3x3_rotation_17fd20 +
+// function_2477b1 + magnitude3d/float sqrt/double dev/projected_half/distance3d 363/396/389/357/341 (fr 0x54; distance3d
+// hits 1464 B and mk 158); vector3f_scale sine_axis + function_2477b1 + magnitude3d 345 (1464 B, fr 0x50).
+// M3 lane 2 r173 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325). Frame
+// reading from the allocator's slot packing: retail's 0x50 frame keeps one 12-byte slot at +0x8 that the second
+// rotation's sine products, the deviation difference and the stored second angle (+0xc) share, and the second
+// rotation's squares at +4/+8 of the copies' slot (+0x20). Ours puts the difference in the original's slot and the
+// squares in 4-byte cells. Forms: the builder in the matched 0x1544e0 order (sine and cosine first) 286 (1478 B,
+// frame 0x4c); with the squares as a vector 315 (frame 0x54); with distance3d on the original scaled in place 354,
+// on a scaled copy 340, both with vector squares 337; the difference declared at the top 286 (same code); vector
+// squares plus the two angles as one two-element array 306 at 1464 B with retail's frame 0x50 (as a vector2f 310),
+// scalar squares with the array 335 (frame 0x54). LEAD (held as a patch, match-only: the builder order, the vector
+// squares and the angle pair only move homes): that form with cross3f for the second axis 259 (1471 B, frame 0x50,
+// aligned 236 against 311): the opening and first rotation are retail's but for the ratio store scheduled ahead
+// of the original copy, the half-angle fmul one slot late and the sine-k/cosine registers swapped (XMM4/XMM6), and
+// the tail's differences land in retail's +0x8 cells. Still different: each transform's sum order (ours (k, j), i
+// in all four), the cross product's operand order, the tail reading forward.j/k through ESI where retail uses the
+// forward pointer in EAX. On the lead: the dot through dot3f either way round 325/324; the differences written
+// k, j, i 261, with dot3f 325; distance3d tails 352/344/335; a forward pointer for the tail 332, for the whole body
+// 376 (both callers then differ); the ratio stored ahead of the copy 260; the angle array declared at the top 259
+// (same code); the matrix builder squares-first with vector squares and the array 347 (frame 0x5c), plus cross3f
+// 345, scalar squares with the array and cross3f 343 (frame 0x58). A forced-ranking search of 24 single decisions
+// on the lead gives 258 at best. A local copy of the transform with its three terms written i, j, k / i, k, j /
+// k, j, i gives 259 each (the same code): the emitted sum order does not follow the written one. Body unchanged.
+// M3 lane 4 r287 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325). Retail
+// loads each axis component and squares it in place (`mulss xmm0, xmm0`) and keeps the three squares in XMM0/XMM2/XMM7;
+// ours squares copies and spills two. Forms: the builder's squares read into their locals and then squared in place
+// (`ii *= ii`) 345 (1466 B); the complement declared right after the cosine 336; the difference vector built by an
+// aggregate initialiser 325 (same code); the builder's parameters as (axis, angle, matrix) 325 (same code); the second
+// axis through the plain cross3f 326 (1468 B). The allocator ranks the first-rotation block's XMM candidates in one
+// long list (no single tie to flip). Body unchanged.
+// M3 lane GB r50 (27 fast trials across 2 batches with 0x1726d0/0x170fd0/0x3ea30/0x24590/0x1c3770, all MATCH, no
+// caveat; control 325 at 1464/1464 B, frame 0x50, aligned 322; body unchanged). Float math entries `sinf`/`cosf` on
+// HEAD 324 (1446 B); all `atan2f`/`tanf`/`atanf`/`sinf`/`cosf` 347; `cross_product_170c00` 326; capturing
+// `function_2477b1`'s returned forward pointer for the tail 342 (351 on s,c-first, 343 with k,j,i diff); 0x3c650-style
+// builder (`sinf`/`cosf`, `vector3f squares`, inline `1-c`, no `t`/`tk`) 334 (346 with `cross3f`/`cross_product_170c00`,
+// 349 with `sin`/`cos`, 340 squares-first). On s,c-first with `sinf`/`cosf` and `cross3f` (held leads, not kept: frame
+// or match-only forms): scalar squares 289 at exact 1464/1464 B and 359/359 insns (aligned 219, frame 0x4c; `(t*j)*i`
+// 290, no `t` 356, no `tk` 350, double `half` 384, all `atanf`/`tanf` 332); `vector3f squares` 292 (1466 B, frame 0x54,
+// masked 180; swapped decls / renamed / top decls 292 each, `sine_axis` first 348, `(t*j)*i` 291, `cross3f_staged` 293);
+// `vector3f squares` + `sinf`/`cosf` + `real angles[2]` + `cross3f` 274 at exact 1464/1464 B, frame 0x50, 359/359 insns
+// (aligned 216, first diff +0x2a; `(t*j)*i` 276).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
 	vector3f original = view->forward;
-	s_rotation_matrix m;
+	matrix3x3 m;
 
 	view->ratio = view->field_of_view / g_54e854;
-	double projected_half = atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0);
-	view->vertical_field_of_view = (real)(projected_half * 2.0);
+	view->vertical_field_of_view = (real)(atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0) * 2.0);
 
 	real half = view->vertical_field_of_view * 0.5f;
 	real angle_a = (real)atan(tan(half) * view->scale_x);
 	real angle_b = (real)atan(tan(half) * view->scale_y);
 
 	rotation_matrix_from_axis_angle_171d90(&m, g_4687b0, angle_a);
-	rotation_matrix_transform_171d90(&m, &view->forward, &view->forward);
-	rotation_matrix_transform_171d90(&m, &view->up, &view->up);
+	function_2477b1(&m, &view->forward, &view->forward);
+	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
-	cross3f(&view->forward, &view->up, &axis);
+	cross3f_staged(&view->forward, &view->up, &axis);
 	rotation_matrix_from_axis_angle_171d90(&m, &axis, angle_b);
-	rotation_matrix_transform_171d90(&m, &view->forward, &view->forward);
-	rotation_matrix_transform_171d90(&m, &view->up, &view->up);
+	function_2477b1(&m, &view->forward, &view->forward);
+	function_2477b1(&m, &view->up, &view->up);
 
 	real dot = view->forward.j * original.j + view->forward.k * original.k + view->forward.i * original.i;
 	real limit = 0.0001f;
 	if (!(dot > limit))
 		dot = limit;
 	real inv = 1.f / dot;
-	real dz = original.k * inv - view->forward.k;
-	real dy = original.j * inv - view->forward.j;
-	real dx = inv * original.i - view->forward.i;
-	view->deviation = (real)sqrt((double)dz * dz + (double)dy * dy + (double)dx * dx);
+	vector3f diff;
+	diff.i = original.i * inv - view->forward.i;
+	diff.j = original.j * inv - view->forward.j;
+	diff.k = original.k * inv - view->forward.k;
+	view->deviation = magnitude3d(&diff);
 }
 
 void function_11bed0(s_location *location, point3f const *point);

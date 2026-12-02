@@ -3387,7 +3387,7 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // the bool is built with setne and tested). Reading: retail's copy ahead of the branch is what two definitions of equal
 // value on the two paths give once they are merged; retail's three immediate NONE uses mean its source tests the id
 // once, so the second definition comes without a second NONE test.
-// HELD (not kept, a ruled-out form; build/r226/held-2c9a73.patch): the same two definitions selected by a test that
+// HELD (not kept, a ruled-out form held as a patch): the same two definitions selected by a test that
 // has nothing to do with the id, `long saved = field; if (coop) map_id = saved; else map_id = field;` with the walk
 // under `if (saved != NONE)` and compared against map_id, MATCH (fast and plain; the caller 0x2c9a58 and the file's
 // other functions still match). The selecting test and its branch leave no code once both arms are the same copy,
@@ -3515,6 +3515,40 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // id itself 64-bit 55 (99 B; 0x2c9a58 8). Diagnostic (equal arms, the held form's shape on another test): the two
 // definitions selected by the list's pool pointer 4 at 81 B (retail's head, but the pool is then loaded into ECX ahead
 // of the branch and kept for the iterator's store). All restored.
+// Searching the current iterator and selecting on success scores 30. Returning the matching handle from the
+// iterator or from a pool search scores 36, also 36 when the pool search checks the saved id before setup.
+// Advancing to a resolved map id, a typed entry or a resolved definition scores 33 each. Scanning to the
+// matching definition with selection after the scan scores 34. Guarding only the initial advance and carrying
+// its success scores 29 (80 bytes; the sentinel stores precede the register saves), 56 with selection after
+// skipping mismatches, or 60 carrying the current typed entry. NOT kept: the one-point gain moved the first
+// difference to +0x6 and still loaded the saved id into EBX.
+// The widget item iterator scores 33; the record iterator, its occupied-slot search form and its bitmap
+// walk score 34/34/34. Occupied handles with the salted lookup or its inline form 43/41. Searching absolute
+// slots and converting the selected slot to a handle scores 32 at 81 bytes, but the id loads into EBP.
+// Resolving the saved map first scores 44 for definition identity or 60 for its key; with the widget
+// iterator and definition identity 40, or the record iterator and definition key 57. The identity
+// comparison tests the saved id in EAX, but EBX receives the lookup result.
+// Initially absent observed key with iterator-handle selection 37, returning on exhaustion 36.
+// Carry the resolved definition or observed key and selected handle 49/36. Salt the selected absolute
+// slot inline or through the shared conversion 38/39. Recover the slot from the matched item 45.
+// Resolve each iterated candidate by its salted handle or by its occupied absolute slot 37/37.
+// The observed-key scan keeps the saved id in EBX and changes the caller. Resolving each iterated item adds a lookup.
+// M3 lane 4 r284 (fast screen with 0x2c9a58 and 0x2c9ac4, both matched in each; control 30): the id as a `for`
+// variable reset to NONE in the increment (a second definition, threaded away) 30; the id in its own block with
+// `if (map_id == NONE) return;` and the iterator at function scope 30; the id assigned by a comma expression in the
+// guard 30; the guard also testing the list's pool 33 (84 B); a NONE arm that assigns NONE again with the walk in the
+// else 30 (the 30s the same direct EBX load). Re-measured: the iterator declared first 30, the NONE-default id 13,
+// `map_id = NONE;` after the selection 30, `continue` on a mismatch with `return` at the hit 33. All restored.
+// M3 lane 8 r262 (fast screen with 0x2c9a58 and 0x2c9ac4, matched in each; control 30). A forced-ranking search finds no
+// range-cut decision here (one colour pass, three picks), so retail's EAX temporary and copy need a second value for the
+// id in the source, not an allocator choice. On the NONE-default id (re-measured 13, 80 B, match-only): the loop compare
+// written id first 14; the iterator's stores ordered datum index, index, pool 13; `return` at the hit 13; the id typed
+// dword 13; the pool stored first 15 (the id still loaded straight into EBX, NONE in EAX). Body unchanged.
+// Optional pool for the datum walk 39, guarding its pool member 33. Optional first occupied
+// handle 39, first absolute position 59, bounded absolute range 54, counted live handles 63.
+// Publishing the optional pool's hit after the scan 47, retaining an absolute slot through
+// publication 60. Optional pool with record iterator 18 at 81 bytes. NOT kept: the iterator
+// frame shrinks to 0xc and its pointer-returning step replaces the retail boolean call.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

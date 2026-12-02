@@ -1198,6 +1198,43 @@ static inline long team_score_195ed0(long team)
 // DL281: The teams read still precedes the copy and address-index store. Publish activity twice 321,
 // skip inactive teams 321, typed channel 100, typed watcher 100, both 100, channel state as result 116
 // (1210 bytes), address comparison as both output bytes 139, machine-address record alone or with typed channel 100.
+// A player-record operation for the configuration copy and address reset scored 100, or
+// 281 returning the copied team. Team registration alone or with the copy/reset scored
+// 100/100. Owning the destination lookup and active counter scored 905, and owning the
+// player lookup as well scored 938. Team-ID and player-place cursor walks scored 200/177,
+// both 206. Publishing rank and score together from team/place or table/ordinal scored
+// 100/192/191 for either interface with local, native or mixed score queries.
+// The tied forms retain the early teams-byte load and the expanded third score query.
+// M3 lane GA r48 (10 untried fast trials + 2 inline_depth diagnostics with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310 all MATCH; control 100 at 1211/1210 B, +0xc, al 67, mk 44; body unchanged): PIN bounds written `lo > v`
+// and `hi < v` on inline/native/mixed score reads 100/100/192/191 (same code on inline, native still expands
+// 0x1587f0 with +0x7 at 1241 B); real s_input_device_view copy 100; g_511bf4.all[index * 0x1b5] counter 100;
+// `(short)` cast inside PIN 101 (1212 B); `(short)` bounds with native arm 3 191; `rank != ranking.team_count` 100
+// (al 69, mk 46); `short` team_is_active + statborg local + native arm 3 198 (1241 B, al 107). Diagnostics:
+// `#pragma inline_depth(2)` on inline/native 100/192 (same code). Still blocked on g_510cb0 vs 0x196470 and arm 3
+// LTCG inline threshold.
+// M3 lane GB r46 (19 untried fast trials + 1 diag across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030 and
+// 0x199310 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al 71, mk 50; body unchanged): ternary
+// `team_score_195ed0` 95 (1211 B, al 63, mk 50: matches `bl` for `function_x340af0()` and `test edx, eax` in arm 1,
+// under keep bar; same with `statborg` local, negated `||`, split early-return `team_is_active_195ed0`, or diag
+// `#pragma inline_depth(3)`; with both ternary 113 at 1210 B; with native arm 3 191); `rank <= ranking.player_count
+// - 1` 90 (1210 B, length coincidence via `dec esi; js`, al 74/mk 53, NOT kept); `rank <= ranking.team_count - 1`
+// 168 (both 168); nested early-return `team_score_195ed0` 163 (1210 B); split early-return or unsigned-shift
+// `team_is_active_195ed0` 100 (same code); upper-first clamp (`> 0x7fff` before `< 0`) inline/native-3rd 248/263;
+// `!= 16` loop bounds 749 (773 B, unrolling lost); swapped `memcmp` args 101; direct `connected = ...` 165;
+// `team_is_active_195ed0` tested first 180; extra `engine` check in `team_score_195ed0` 234.
+// M3 lane 11 r192 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100, aligned
+// 67, masked 45): the score helper taking a `short` team (the team test `long`) 171 (1225 B, aligned 60, masked 41);
+// the first loop's team entry through a pointer for its test and store 100 (same code); the outer test as an early
+// `if (!g_510ca0 || g_510cb1) return;` 100 (same code); the score read once into a local for the clamp 225 (1148 B);
+// the rank loop's entry written through the table at each use 105. Left: the teams flag read ahead of the copy
+// (the results block modelled as one global) and the third score read's inline decision. Body unchanged.
+// M3 lane 1 r192 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100, masked
+// 45): the score helper as one ternary with the team test as one ternary 113 (1210 B, masked 56); the score helper ternary
+// with the rank loop's team as a `short` 216 (1257 B); the team test alone as `return a && b && c ? (mask & bit) != 0 :
+// false;` 83 (1210 B, first +0xa5, masked 45: the same code as the listed `? bit : false` form, the mask test as `and;
+// neg; sbb; neg`); the score helper ternary with an early-return team test 95 (the same code as the ternary alone); with
+// the team test taking a `short` 172 (1221 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

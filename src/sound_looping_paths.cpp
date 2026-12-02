@@ -1139,6 +1139,49 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // DL281: The entry frame remains 0x4dc against 0x4e0. Indexed gain fields 837, counted copy 836,
 // counted defaults 911, counted scale 825 (NOT kept: length 3304 against 3327), library copy 923,
 // indexed selection 920, separate counted passes 1230, one combined pass 937.
+// Deferring the first-choice repair until the matching query row is found scored 925 by
+// ordinal, 841 with the source retained, 925 with a while search and 920 with an index
+// pointer. Updating distance on discovery and levels after the scan also scored 841.
+// Using the full query count for the repair ordinal scored 917, or 898 for both walks.
+// Both full-width walks with the matched source retained scored 911. All diverge at +0x2.
+// M3 lane GA r48 (55+ fast trials + 4 plain checks with 0x18bb80, 0x16b840, 0x188f90, 0x18a5a0, 0x2195f0, 0x2197f0,
+// 0x219650, 0x2197b0, 0x18d730, 0x18dc90, 0x185be0, 0x1c4590, 0x24cf66; control 837, 3327 B, +0x2, LCS masked 247;
+// body unchanged): on main 837 base: 2-caller sound_inside_gain 908, nested type==0 scans 837, comma-if log 836, used
+// memset 841. On count-first POD lists (choices/targets/existing, exact 0x4e0 frame +0x27, single choices.count=0
+// after 0x18d730: retail's earlier mov [esp+0x34],esi before call 0x18d730 is count=0 at [esp+0x10] under 9 pushed
+// args, not a second clear): 2-caller sound_inside_gain matches repair movaps/movss verbatim, 2-caller loop_path_source
+// matches movsx source check in both scans verbatim, 2-caller loop_path_fade_time + approach_126660 + both scans via
+// data_iterator_next_inlined + in-place loop_path_linear without bit_vector.h scored 757 (3264 B, LCS masked 82, 0x18dc90
+// 295->280, held as a patch; diagnostic const-ref pin 751, 3305 B, mk 67; bitfield target flags 735/591 merge bit7/4
+// wrongly), but adding any new inline helper or new inline-helper use in this TU flips unrelated image-dependent 0x24cf66
+// to score 2 (+0x3bd). Dropping all new inline helpers and using loop_path_pin + the named u_loop_path_decibels union +
+// 2-use choice_count kept 0x24cf66 and all 10 other matched peers MATCH at 806 (3264 B, LCS masked 83; plain check 809),
+// but restoring HEAD's exact choice/target/muted statement orders returns to 837 (3219 B, +0x27; without the repair
+// flags 4|2 guard 889; real gains[64] breaks stack overlay with existing to 0x5e4, 858).
+// M3 lane GB r46 (26 untried fast trials across 2 batches with 0x18bb80, 0x16b840, 0x188f90, 0x18a5a0, 0x2195f0,
+// 0x2197f0, 0x219650, 0x2197b0, 0x18d730, 0x18dc90 and 0x13cb40; all 9 matched peers MATCH throughout; control 837
+// at 3327/3327 B, +0x2, al 673, mk 554; body unchanged): on main's 837 base: existing `function_13cb40()` for the
+// `g_510c50` audible test 837 (exact same code; if/else 895; `flag240 || !function_13cb40()` 843), `-64.0f` literal
+// in decibel helpers 837 (same code; + `function_13cb40()` 837), override `target` pointer 844, 3-use detail `slot`
+// pointer 838, 2-use `fade_time` in both loops 843, 4-use target `step` local 846, all three 881, `!(fabs(-range) <
+// 0.0001f)` 913; named `u_loop_path_decibels` union 850 (3336 B; + `fabs(range)` 903; + `!(fabs(-range)<0.0001f)` 911;
+// + `loop_path_pin` 869); `existing`-only POD list + union 886 (+0xf, 3340 B); all-3 count-first POD lists (HEAD
+// orders) 986 (+ `function_13cb40()` 986, + `-64.0f` 986, + fade iterator 980 at al 527/mk 386, + 2-use `fade_time`
+// and `slot` 969, + target `step` 988; with `u_loop_path_decibels` 968, + `!(fabs(-range)<0.0001f)` 958, +
+// `function_13cb40()` 964, + `loop_path_pin` 956).
+// M3 lane 15 r170 (fast screen with 0x18bb80 and nine callees, the eight matched ones MATCH each run; control 837):
+// the target loop's fraction as an if/else 837; the choice level defaults as three statements in retail's store order
+// 837; the default chain reversed 837; the muted flag first in the flags-8 arm 836; the choice stores in retail's
+// order (tag, source, decibels, cluster) 837. Reading: retail's frame has a 4-byte cell between the gains (+0xec) and
+// the indices (+0x1f0), the count of a count-first existing list sharing the gains' slot. Body unchanged.
+// M3 lane 12 r215 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x219650, 0x2197b0 and
+// 0x24cf66, all MATCH each run; control 837; GA r48's held 757 form re-applied 757 at 3264 B). Idea: retail's entry zero
+// (ESI) is the choice count, so the choice count was made the first 32-bit value zeroed in the cluster block. A long
+// choice count declared first in the block 938 (3269 B: ESI is then the zero as in retail, but the choice address
+// becomes a stepped pointer); that with a long query copy 951; the choices and a short choice count declared ahead of
+// the query arrays 837 (same code); with a long choice count 938. The existing list as a count-first record alone 876
+// (lane 3 r318's figure), the floor as a two-real table alone 907 (3396 B, lane 2 r144's), both together 963 (3408 B).
+// Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -1053,6 +1053,37 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // each arm (angle stores after `if/else`) 228 (1706 B), + planar-first 228, + `rotate_vector_146320` 228; rotating directly
 // in `*arg_5` 441 (0x29b990 diff); `cross3f_staged` + planar-first 222; `local_17` by value 203; turned facing in `local_5`
 // on `rotate_vector_170d70` 188; diagnostic `p3 = &local_3` hiding `local_3.k` 399 (1692 B), + `up` + planar 410.
+// With the planar pair first, selecting defaults in degrees before conversion scored 139 for
+// deflection, 219 for the two turn steps and 235 for both. Sharing the selected turn rate in
+// degrees or radians scored 290/228, selecting the scaled step from the common radian rate 243.
+// Converting both deflection endpoints scored 212, or 245 with that common step (1706 bytes).
+// The last form reaches retail length but still diverges at the branch displacement at +0x179.
+// M3 lane GB r43 (22 fast trials with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20, 0x1e5450 and 0x1ecf50 MATCH unless noted;
+// control 130 at 1707/1706 B, +0x101, al=162, mk=80; body unchanged): existing cross-file `rotate_direction`
+// (src/unknown_1eb8a0.cpp) both/1st/both+planar 222/222/222 (1695 B, fr=0x28), 2nd alone 130 (same code); existing
+// `cross3f(&local_1->forward, local_17, &local_18)` (with or without `local_17` ptr) 222 (1715 B, fr=0x30), + planar +
+// pin-both 219; separate `vector3f result;` 227 (1694 B, fr=0x28; + planar 227, + `rotate_direction` 227, + pin-both
+// 224, + `function_x84d9e8` 234, + `up_axis` ptr 216 at 1706 B); `function_x84d9e8` + planar + pin-both 253 (fr=0x30);
+// `basis_dot_xzy` (include/vector_products.h) + `cross_j/k/i` rot helper 221 (1695 B, fr=0x28; + planar 221, + pin-both
+// 218, angle arg 200 at 1706 B, inline cross_i 213 at 1741 B, copy-in 643 losing 0x29b990); `actor_looking_rotate_in_place`
+// shape or axis-first param rot helper + planar 128 (+0x179, same code as `rotate_vector_170d70` + planar, -2 under bar).
+// M3 lane 16 r211 (reduced-image screen with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450, all MATCH; control 130, aligned
+// 162, masked 80). Retail copies the input for the first rotation with its loads j, i, k (ours j, k, i) and reads the
+// up axis's i twice. Forms: that copy as three member assignments i, j, k 399 (1691 B, first +0x68), j, i, k 410 (1691
+// B, +0x42), j, i, k on the planar-first order 411, plus the yaw clamp's pin in both arms 408 (1694 B); the half range
+// as a default plus an `if` like the two turn limits 236 (1706 B), on the planar-first order 234 (1706 B, +0x179).
+// Body unchanged.
+// M3 lane GB r49 (20 fast trials across 2 batches with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20 and 0x1e5450 MATCH
+// throughout; control 130 at 1707/1706 B, +0x101, fr=0x2c; body unchanged): `0x194a10`'s matched rotation shape
+// (`cross_j, cross_k, cross_i` + `axis->i * k + v->i * c`, unparenthesized `i+k+j` or `i+j+k`, diagnostic) emits
+// identical code to `rotate_vector_170d70` (128 on planar-first, al=212, mk=125; + pin-both + `(&local_1->forward)[1]`
+// 222, fr=0x30); parenthesized `((i + k) + j)` on rot1 alone (diagnostic) 149 (1709 B, fr=0x2c, mk=101); `axes =
+// &local_1->forward` (`axes[0]`/`axes[1]`) ties 130 (125 on planar-first + pin-both); direct `(&local_1->forward)[1]`
+// 225 (fr=0x30, + planar 225); `fwd` + `up` ptrs + pin-both 253 (fr=0x30); `vector3f_assign` for `local_18` 169
+// (1696 B); `flatten_normalize3d` (`__forceinline` or `static inline`) reaches 1706/1706 B and un-hoists `1.0f` to
+// retail's line 283 at 165 / 163 planar (+ `up` ptr/ref 163, al=207; on `local_3` only 234, fr=0x28); `sin` before
+// `local_3 = *arg_2` 128 (same code); axis-by-value rotation 231 (1744 B); `local_3.n[2] = 0.0f` 128 on planar-first
+// (+ `up` + pin-both 207, fr=0x28).
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

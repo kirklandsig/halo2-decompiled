@@ -1418,6 +1418,31 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Diagnostics, removed at once: the held handle-record accessor rebuilt three ways on today's main (a plain record
 // filled and returned by value, one built by a constructor, the record as the object getter's by-value parameter)
 // 17 / 17 / 17: each folds into the plain read, so the held form's exact spelling matters and none of these has it.
+// M3 lane 13 r177 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5): the lookup's index as
+// `player[0].unit_index` 17 (the plain-read code); the getter reload assigned to a second player pointer inside the
+// lookup's argument 5 (same code); plain read with the player fetched again after the weapon test for the two calls
+// 41 (142 B); the test and both calls through the getter with the player fetched inside the block for the lookup 46;
+// the getter reload with the lookup and the slot ahead of the hand 42 (143 B); a `long const` unit index read once
+// for the test and the calls with the lookup reading the field 43. No lower score.
+// B541: The initial player address still loads the data base separately. Named hand slot 69, primary weapon
+// getter 68, per-hand slot to weapon lookup 69, two named weapon paths 68, completed weapon handle 55, eligible
+// unit handle 48, completed slot getter 55, completed named-hand lookup 71, named hand on refreshed unit 69,
+// player snapshot 89, snapshot for object lookup 127, object header snapshot 75, snapshot for dispatch 133.
+// The shared player datum for dispatch, equipment, or both 5/5/5. Its unit field through the
+// held player pointer 17. Runtime player stride for all reads, dispatch, or equipment 48/59/69.
+// Optional inventory cell 37, from the shared player view 42. Carrying that cell to dispatch
+// through the tail, shared, or pool-sized player record 49/49/48. The first add still uses EDX.
+// The folded player-base add still differs. Slot/salt admission with a captured unit key scored
+// 55, salt-first 54, reconstructing the dispatch key 74, with an independent equipment lookup 92.
+// A two-word key copy for admission and lookup scored 67, for lookup and dispatch 86, for
+// reconstructed admission and dispatch 58. Full-key admission with a saved header slot scored 48.
+// A lookup supplying the owning key and returning occupancy, weapon, slot or cell scored
+// 43/43/43/53. Returning the owner with a resolved unit, weapon or cell scored 66/43/38.
+// Returning the armed unit and supplying its key scored 51. The player-base add still differs.
+// An optional unit header from the held player or the second player lookup scored 49/51.
+// An optional header slot scored 46/49, its byte displacement 50/53. Rebuilding the action
+// key from the generation and the header address, slot, or displacement scored 119/63/88.
+// The folded player-base add still differs.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1891,6 +1916,12 @@ void function_150820(dword *bits, bool local_only)
 // The two named hand slots selected before the pointer-based or handle-based weapon lookup gave 96/96. The
 // current-weapon getter for primary with the two secondary lookup forms gave 104/104. Computing the hand after
 // slot or policy selection gave 80/79. An indexed secondary slot or a secondary-only unit receiver gave 104/120.
+// M3 lane 14 r180 (fast screen with 0x151b80 (5 throughout), 0x151940, 0x152bf0 and 0x151c10; control 43). Ledger: the
+// hand's defining block counts nine referenced candidates, three of them zero-cost constants (the zero, the 0xffff
+// mask and NONE), which gives the hand +36 there; the player is live but unreferenced in that block (-9). Forms: the
+// hand declared after the unit lookup 70 (207 B); one `unit_index` local read once from the player and used at all
+// five places 108 (181 B); the hand as a `bool` 89 (197 B); `result = true` ahead of the 0xa8f80 call 71 (215 B);
+// both success arms as `return true` with `return result` at the end 112 (176 B).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

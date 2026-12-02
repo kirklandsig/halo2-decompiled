@@ -1113,6 +1113,42 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // file's k-first cross helper 1619 (6022 B); the three products summed i, j, k 1566 (same code); the three components
 // read into named doubles 1605 (6022 B). On this body: the snapshot kept with its three products cast to double and
 // the k-first wheel cross 1446 (6238 B, retail's length).
+// M3 lane 15 r166 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B, aligned 967 / 881 with stack offsets masked / 563 with registers masked too; body unchanged). Re-measured:
+// the magnitude helper reading its argument directly with `(double)k * k + (double)j * j + (double)i * i` 1566 (6022
+// B, aligned 971/828/581), with each whole product cast to double 1613 (5974 B); the wave term as a float tree 1360
+// (6243 B, aligned 957/870/568), with its 0.1 written `(1.0f - 0.9f)` 1360 (same code). New forms: the direct double
+// magnitude with the float wave tree 1566 (6022 B, aligned 962/816/585); the snapshot kept with its three products
+// started in double 1393 (retail's 6238 B, aligned 1002/869/622), with the float wave tree 1393 (6246 B). Frame
+// reading on the direct form (frame 0x590, retail 0x58c): the excess 0x44 of this body is the five expanded snapshot
+// copies (five 12-byte slots that never share) plus two cells. On the direct form the packer has two byte slots, 17
+// dword slots and 13 vector slots, laid out densest first (references per byte): the impact direction's vector (23
+// references) sits after only 12 dword cells, the three counters and the object pointer (4 references each) share
+// the 1000 level with two vectors, and the component pointer (2 references) is below six vectors, where retail has
+// about twenty dword cells under its first vector at +0x60; so what is left on that form is the reference counts of
+// the spilled dwords against the vectors, not the instructions (1458 against 1455). Both builds read all three
+// argument homes to the end, so no local takes an argument's home in either.
+// M3 lane 13 r178 (fast screen, control 1345 there at 6238 B, masked aligned 931 of 1455; body unchanged). Frame view of
+// this body: the five expanded copies of the magnitude helper's snapshot take five 12-byte slots of their own (60 of
+// the 0x40 excess), each first referenced in a different block, so none joins another. Masked alignment against
+// retail gives the same count for the snapshot body (931) and the direct double read (949), so neither is nearer in
+// structure; the largest unequal blocks are retail's 35 instructions ahead of the second normalizer and 30 in the
+// impact loop's head. On the direct read with `(double)k * k + (double)j * j + (double)i * i` (re-measured 1566,
+// 6022 B, frame 0x590): the last magnitude through that helper 1566 (same code); the first normalizer as a
+// single-exit result 1605; its test inverted with the scaling inside 1605; the second normalizer through the first
+// one's helper 1591.
+// M3 lane 1 r191 (fast screen with 0x2056e0 MATCH each run; fast = full 1346 now; masked aligned-equal rows 894 of
+// 1455 on main). The magnitude helper reading its input in place re-measured 1624 (5990 B, frame 0x590; masked 884:
+// its x87 `fld [v]; fmul [v]` from the vector's own home is retail's, the rest of the body moves); with the products
+// in double (`(double)v.k * v.k + ...`) 1566 (6022 B, frame 0x590, masked 877: each component loaded once and squared
+// on the stack where retail loads it twice); as a double sum built k, j, i 1623 (5990 B, masked 886); the final test
+// as `if (...) return true; return false;` 1390 (6256 B: two exits, but the pops stay after the tests and the
+// constants are `mov al` where retail pops first and returns `mov eax, 1` / `xor eax, eax`); the magnitude through three
+// named components 1624 (the in-place code). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x2056e0, MATCH each run; control 1346 at 6243 B, frame 0x5d0): the two 0xba1d0
+// output vectors declared first 1346, the ray record declared at the first loop body's top 1346, the force vector
+// declared beside it 1346 (the same code each); the two output clears through one named read of the zero-vector
+// global 1370; the component looked up after the 0xba1d0 call 1434. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

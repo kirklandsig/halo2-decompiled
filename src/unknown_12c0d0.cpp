@@ -1360,6 +1360,56 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // case 208 (631 B); the shared-texture return test through a named bool 193 (same code). Reading: retail's tests after
 // the load call compare memory bytes with a zero register (EBX, also `sub eax, ebx` in the switch) where ours loads
 // and tests. All restored.
+// GB41 (18 fast trials with 10 peers MATCH unless noted; control 193, 645/658 B, al 104, mk 55): `0x12de70`-style
+// 5-bool shift extraction 228 (breaks 0x12c450 15); uninit 5-arm priority on HEAD 214 (653 B); 2-use `shared` local
+// 193, split `if (!loaded && !unscaled)` 193, loop-local `&loop_waited/&loop_failed` 193, reused `loaded` on HEAD 193,
+// `result = bitmap->texture` early return 193, `while (i < 3)` calling 0x12c990 193, nested `if (wait)/if (!result)`
+// 193, 2-use `throttle = g_4e6470` on HEAD 193 (all same code); `scale` before `result` 194; switch returning from
+// each case with `g_4e647a = true` 208 (631 B); negated shared-return single exit (`if (restricted) priority = 2` +
+// `failed = true` switch) 190 (663 B, al 121; + E1 + `shared` 216); `!loaded` first 198, + `priority`/`failed` 189
+// (664 B, al 127; + E1 + `throttle` 222); E1 + `priority`/`failed` + split `!loaded` 220. Body unchanged.
+// GA46 (58 fast trials across 4 batches with 7/8 peers MATCH unless noted; control 193, 645/658 B): diagnostic
+// direct-return `0x12c960` (`return texture; else return NULL;`) with `if (restricted) priority = 2` and `failed = true`
+// switch hits 85 (656/658 B, +0x38, al 83: snaps `bitmap=EBP`, `result=ESI`, `g_4e6470=ECX`, `g_4e6474=EAX`, `pri=ECX`
+// with `mov ebx, ecx`, retail's late `restricted = false` and exact loop registers, without mixed reads; without inner
+// `else return NULL;` 124; breaks `0x12c960` 30/26, omits retail's `xor edi, edi` getter block, and still lacks `zero=EBX`
+// after `0x12c990`, 2xAND and switch `mov esi, eax`). On clean E1 + priority + `failed = true` switch + `for`-loop calling
+// `0x12c990` (220): `0x12ccf0`-style `if (unscaled) result = NULL; else` / `else result = NULL;` / uninit `result` in both
+// arms 232/231/231 (`pri=ECX`, all peers MATCH; on HEAD+P+S 232/231/231, HEAD 214); nested `long mode = g_4e6474` 225
+// (`g_4e6470=ECX, g_4e6474=EAX, pri=ECX`; + `result = bitmap->texture` early return 225, ternary fallback 226, `!loaded`
+// first 226; non-dup `!restricted` 221, HEAD+P+S 192; `0x12de70` split `restricted`/`wait` 220, + `mode` 221; `restricted =`
+// assign 232 `pri=ECX`); `result = bitmap->texture` early return, loop `result = candidate ? candidate : result`, nested
+// `if (wait)/if (!result)`, 3-bool shifts, nested `if (result) return`, `wait = false` first, `dword`/`short` `i`, `if`-init
+// `candidate`, `default` first, 1-stmt `scale`, `result` first, `waited` early, and `s_physical_object::touch_block`
+// (`local_4` / direct) all 219-221 (ternary fallback 221, `result` late 224 `pri=ECX`, `priority` before `level` 232,
+// `while` post-inc `i++` 216, `unscaled` as `arg_2` 301 breaking `0x12c450` 12); `long *block_indices` in `0x12c990` `else`
+// 208 (658 B, IV `0..0xc`, `0x12c990` MATCH; + `if (unscaled) result = NULL` 211; on HEAD 235, HEAD+P+S 208); `0x12c990`
+// early return 220 (breaks `0x12c990` 16); `0x12c960` guard return 268 (`0x12c960` 32), `else result = NULL` 230
+// (`0x12c960` 30), direct `hardware_common` 220. On HEAD / HEAD+P+S: `while` post-inc 206/193, `dword i` 193, `priority`
+// before `level` 200, `default` first 191, nested `mode` 225. Body unchanged.
+// M3 lane 16 r211 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all MATCH;
+// control 193). Frame reading: the frame is under 0x80 bytes, so slots keep creation order (size, then references, then
+// whichever reaches its count first); with the result in memory it has 7-10 references and packs ahead of the
+// restricted flag (4), and only when the result is coloured ESI (4 memory references, tied) can the flag sort first
+// as in retail, so the homes follow the allocation. Which pieces of the 116-118 form matter: the getter assigning
+// its result ahead of the build call, the fallback switch setting `failed` for the single exit, and the restricted
+// flag cleared ahead of the g_468841 block; with the flag cleared right after the result 117, right before the
+// g_468841 test 116, with `failed` also cleared there 118; `failed` cleared first and the flag in place 220; without
+// the repeated priority arm 128 (656 B); without the switch form 211; the early flag alone on main 201. Retail clears
+// the flag after the g_468841 block, so every one of these is a moved store. Body unchanged.
+// M3 lane GB r49 (20 fast trials across 2 batches with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and
+// 0x12ccb0, all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): on E1 (`0x12c960` `result =
+// texture` before build call) + `if (restricted) priority = 2` + `failed = true` switch + `for`-loop calling
+// `0x12c990` (220), testing signed/unsigned mask splits inside `0x12c990` (`dword` physical-block helper in `else if`
+// or both arms, `dword` entry helper in `else if`, `dword local_4`, non-volatile `resident` + `dword` physical-block
+// helper, and `dword` physical-block helper on `HEAD`+`P`+`S` 191) all stay 1xAND at 220/191 (all 7 peers MATCH);
+// combined `if (g_4e6468 && (hardware_common || hardware_lock > 0))` in `0x12c960` 220 (`0x12c960` MATCH), early
+// `if (!g_4e6468) return NULL` in `0x12c960` 167 (`659 B`, `+0x38`, `mk=49`, breaks `0x12c960`), `return result` early
+// 268 (`610 B`, stops inlining `0x12c960`), `> 0` split in `0x12c960` 229 (breaks `0x12c960`); `restricted`/`failed`
+// after `g_46883c` 224 or between `g_46883d`/`g_46883c` 220; pre-assigned default before switch 213 (`654 B`); switch
+// inline helper 220; `if (unscaled) level = 0; else` 220; `level = 0; if (!unscaled)` 214 (`663 B`); `!loaded` first
+// 222; `if/else` `wait` 220; initialized loop-local `&loop_waited`/`&loop_failed` 220 (and 167 on early-return
+// `0x12c960`). `ZeroReg EBX` and clean `2xAND` remain absent.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

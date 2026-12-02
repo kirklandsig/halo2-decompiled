@@ -47,6 +47,75 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
     _mm_store_ss(length, sum);
 }
 
+// score 149 (was 149): retail copies the 0x2002 property into the absolute-speed slot as integer bits on each path
+// (zero as an immediate), branches for the second entity and re-reads the component's object index where ours folds it
+// into a cmov, squares the velocity straight from memory, and returns a literal false from the early exit and the plain
+// speed test but the result from the projected arm.
+// M3 lane 1 r189 (fast screen with 0x1cfd10, 0x2792c0 and the Havok caller 0x2daae0, all MATCH; without 0x2daae0 the
+// screen reads 162). Property forms: its bits stored through a long cast of the speed local 155; read into a named long
+// or an overlay of a long and a real, then as a real 198 each; kept in the property word type 155; returned by value and
+// read as a real 198; returned by value and never read 193 (lookup dropped); constructed in the speed slot 155; an
+// out-pointer helper storing per path (property word or long) 173 (zero then shared in EBX); mixed real and long
+// per-path stores 159/159/175; a real out-pointer helper 149 (same code, merged through XMM0), zero stored first 176;
+// length helpers returning the value 193 (the lookup dropped). Second entity: computed before the entity 175, as a
+// ternary or if/else 153, the entity through a second component lookup 175 (aligned 153 rows of 191 against 131), with
+// the if/else 153, the accessor at every use 184. Stacked: the second lookup + if/else + the long out-pointer helper
+// 115; + the length helper's product as `_mm_mul_ps(v.m_quad, v.m_quad)` 72 (alone 155); + the projected arm as
+// `result = projected > limit; if (!result && speed > limit && !...) result = true;` and the plain arms as `else if
+// (speed > limit) result = true; else return false;` 51-53 (the two plain arms stay two copies); + the plain test
+// written once after the projected arm with a goto to the record test 9 at 600 bytes (all instructions retail's but
+// the speed and absolute-speed homes, 0x14/0x18 swapped). That stack is all match-only forms (a second lookup, a pointer
+// cast, a goto, a result set inside a test) and is recorded here as a lead. The swapped homes: under 0x80 bytes the
+// slots keep creation order, and the absolute speed (two property stores, the address, two loads: 5 refs) founds the
+// lowest slot before the speed (its spill code: 4 refs); retail needs it at 3 or fewer, or the speed at 6. Renaming
+// either local (two schemes) 72, the relative test on `speed` 72/9 (copy-propagated), the property in its own object
+// then copied 178, the speed declared first 9; a forced-ranking search over scheduling and alias decisions moves
+// nothing (all 9). Other tails on the stack: a second record call 108/116, results stored as main 75/86, a flag for the
+// plain arm 204, the entity test repeated 72-88.
+// M3 lane GA r49 (63 untried fast trials across 6 batches with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90 all
+// MATCH; control 149 at 600/600 B, +0x28; body unchanged): on the match-only 9 lead, `other_part = opposite_slot != NONE
+// ? havok_component_get(slot) : NULL;` replaces the duplicate entity lookup and `do { ... break; } while (0);` replaces
+// `goto record;` for identical 600 B code (score 9; with main's real property helper 50 at 601 B, +0x55; main head +
+// `do/while(0)` 163); two-call tails without `goto` (5 variants, including shared/local `bool result = true` in the plain
+// arm) do not tail-merge 84/89/92/93/113 (630-647 B; main head + two-call 185); `speed = absolute_speed > relative_speed ?
+// relative_speed : absolute_speed` (or `else speed = absolute_speed` or `min_real`) flips `[esp+0x14]`/`[esp+0x18]` to
+// retail's exact layout (+0x145, 69 at 606 B, differing only by the extra `movss [esp+0x14], xmm1` store on `jbe`,
+// proving `speed` wins a 5==5 ref tie; `speed` self-ternary/else/cmp/uninit/init-zero/proj-approach/helper/addr all 9 or
+// 56-103); separate `long body_index` via forceinline/inline/opt pair helpers or non-POD copy-ctor/dtor property word
+// drops the dead 0x2002 stores (171-232, 551-605 B) while recovering `[esp+0x14]`/`[esp+0x18]` for `speed`/`absolute_speed`;
+// calling existing 0x1cf280/0x1cf300 stays out of line (286/300, 486-500 B); returning a POD struct `{ comp, body }` (8 B,
+// 90 at 600 B, +0x55, also with by-value `length3`/`distance3`, per-path out, body-first, temp expr, no slot local or
+// scoped block) or `{ comp, body, other }` (12 B, 87 at 600 B, +0x28) by value preserves the unused 0x2002 store without
+// casting `&absolute_speed` and recovers `speed`/`absolute_speed`/`relative_speed` at `[esp+0x14]/[esp+0x18]/[esp+0x1c]`,
+// though `body` overlays `[esp+0x20..0x2f]` (`[esp+0x24]`) and stores once via EDX; union out-ptr 9.
+// M3 lane GA r52 (31 fast trials with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0, 0x182b90 all MATCH; control 149 at 600/600 B):
+// separate 0x2002 local via pointer-out `{ comp, body }` / `{ body, comp }`, `s_havok_property_word` ptr/ref/thiscall/plain-inline,
+// 4B POD return, custom `operator=`, or by-value `length3` drops the dead 0x2002 stores (188/178 at 575/585 B; plain-inline
+// pair helpers stay out of line 259/264 at 520 B); `prop_out` storing outside the `for` loop (break/cond) 173 (600 B, abs still
+// at +0x14, proving no loop-depth weight); `{ body, comp }` return + `{ abs, rel }` struct 94 (600 B, overlays `mp.body` directly
+// onto `sp.abs` at +0x10 with `speed` at +0xc and `sp.rel` at +0x14); `bool plain = true` tail without `goto`/`do/while(0)`
+// eliminates the flag and merges `1cfd10` into 606 B (48 on the 9 lead, mk 8, only duplicating `mov bl, 1`; `bool result = true`
+// 136 at 613 B; on main head 86/152/156); on the 9 lead: by-value `distance3`, inline projected ternary, `relative_speed < absolute_speed`,
+// `void *` or `s_havok_property_word *` out-ptr, and projected `if/else` all 9 (600 B, mk 0); on main head: `other_part` + direct
+// `_mm_mul_ps` 110 (612 B), + split tail 89 (611 B, not kept: grows away from 600 B with duplicate component lookup); `speed`
+// declared first on main 149 (same code); `speed`/`absolute_speed` before `{ comp, body }` 90. Body unchanged.
+// M3 lane 16 r215 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH; control 149): the 9
+// lead rebuilt (9). Frame reading: under 0x80 bytes the 4-byte homes go in packing order (references descending), and
+// the absolute speed's 5 (two property stores, the length's address, two loads) beat the speed's 4. A forced compile that
+// reloads the speed at the record block's top counts the speed 6 times and gives retail's homes, and a later pass then
+// deletes the reload after the 0x2792c0 call as dead (one extra reload is left, 37): references are counted before dead
+// reloads are removed, so retail's source most likely left two dead reloads of the speed. The ternary min re-measured 69
+// (counted 6 times, 5 in the code). On the lead: the absolute and relative speeds as one 8-byte record with the speed on
+// its own 7 (every home retail's; the absolute speed's load then waits for the relative store, the record being one
+// object to alias analysis); with `relative < absolute` 7; the relative read into a local after the distance 7; the
+// absolute read into a local before the distance 11 (the load then goes to the block's top); the test on `speed` 74;
+// `relative < speed` 74. On the lead: the property bits stored once through a long cast 89 (zero merged in a register);
+// the speeds read or written through `real const &` or `real &` bindings 9 each (same code); the speed set in both arms
+// 94, with an else store 69 or 82; the kind code named before the speed's definition 9 and the kind test with an empty
+// then-arm 9 (same code each); tails on the lead keep the speed at 4 counted references: the projected arm as one
+// `||` assignment or an if/else 56 (609 B), `result = !0x2792c0(...)` under the speed test 51 (612 B), the record test
+// returning literals 66. A forced-ranking search over allocation costs and reload cuts (207 single decisions) finds none
+// with retail's code, and the permuter on the lead (113 variants) none below 9. Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

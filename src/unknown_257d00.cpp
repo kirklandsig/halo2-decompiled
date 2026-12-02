@@ -3079,6 +3079,43 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // Paired assignments to the target consumers 429, copying the first consumer's fields to the second 429. Choosing held facing
 // before turn initialization 559, final motion result for the latch clear 429, activation result for the latch set 486.
 // Grouping the three status queries before the countdown cases 494 (2424 B). Body unchanged.
+// Using the position query's returned point for projection, nearest-object scan or selected
+// object scored 601/423/421. NOT kept: the 421 form still differs on 409 instruction rows.
+// Its eight-point gain comes from shorter loads through EAX where retail reads the stack.
+// Both distance queries through their returns scored 505, all three 464. A shared position
+// query and subtraction filling a displacement scored 653 with either the stack point or
+// the returned pointer. Returning the displacement by value scored 735. A shared squared-
+// distance query in both tracking paths with the direct projection scored 728.
+// M3 lane GA r48 (67 fast trials across 6 batches + plain check across all 30 file functions, 0x110ab0, 0x185be0,
+// 0x1c4590, 0x24cf66; control 429 at 2416/2396 B, +0x51, al 165, mk 135): a 413 lead, not kept, (2404/2396 B, +0x51, al 166,
+// mk 115; all 32 matched peers MATCH) by combining: case 4 existing dot3f(&displacement, &local_2->field_c) dropping the
+// facing copy, case 7/8 ternary `arg_1 == local_0->unknown018 ? local_0->unknown264 : true` (verbatim case 7/8), removing
+// `case 13: return 1;` so local_31 is the sole return, passing local_0->unknown018 in cases 5/9/11 to keep act=ebx,
+// testing `!local_1->unknownac` first in case 20 with `{ local_30 = 1; goto local_31; }` (places `if (local_3) return 1;`
+// at retail's 0x2597ee right after case 0, matching 21 insns across case 7/8/0/return-1 and 36 insns across cases 9/10/12
+// verbatim), and `? 1 : 0` in case 1's tail (verbatim 64-insn tail with `mov eax, 1; xor eax, eax`). Also tried (not kept):
+// with cs_dist_sq_kji + kji case 4 dot 411 (2404 B, al 155, mk 106; inline kji 412); case 2 whole-vector copy 608 (flips act/st);
+// case 4 kji direct/disp alone 613/611 (flips act/st); case 7/8 ternary alone 489 (mk 109); drop case 13 / case 13 break
+// 477; direct returns 483 (mov ax, 1); case 5 if/else 592; case 18 cached refs 583/486; case 20 kji alone 431 (al 149);
+// case 20 early ret alone 498; case 20 both goto 536 / + u18 + c4disp 437; case 20 unknownac first with else-goto 453/455
+// (2396 B, dot3f 472 al 137 mk 96); u18 only in case 5 or 5+9 638/635; GA33 lead combinations 477-638.
+// Review: the 413 needs match-only forms (the goto, `? 1 : 0` on a comparison, the operand swaps, case 20's reorder)
+// and each ordinary part alone scores worse, so the body stays as it was (lead only, kept as a note).
+// M3 lane 8 r260 (plain checks; the reduced image builds this function differently, 476 there; control 429 at 2416 B):
+// case 4 as `dot3f(&local_2->field_c, &displacement)` with no facing copy 611 (2400 B, first difference +0x9: the actor
+// EDI / state EBX exchange); that with case 5's closing compare read through the state parameter (`((s_258cf0
+// *)arg_2)->field_0`, where retail reloads the parameter's home) 611 (same code: the parameter and the local merge),
+// with case 21's `|= 0x20` so 611 (same code); those three with case 2's aggregate copy 623 (2384 B); case 2's
+// aggregate copy with the two parameter reads and no case 4 change 608 (2404 B). Allocator reading on the first form
+// (reduced image): the datum ranks 227 (EBP), the state 192 (the only free register then EBX), the actor 179 (EDI).
+// Body unchanged.
+// M3 lane 16 r214 (fast with 0x258a00, 0x258cf0 and 0x25a130, all MATCH; control 429; body unchanged). Reading: case 7/8
+// falls into case 0's `sete` and the post-switch test follows it, then the 32-bit return-1 block that case 13, the
+// default and case 12's default share; every return in retail is 32-bit (`mov eax, 1` / `xor eax, eax`). Forms: case 13
+// through the function's own exit idiom (`{ local_30 = 1; goto local_31; }`, as case 2) 477 (2404 B); the post-switch
+// arms exchanged (`if (!local_3) {...} else local_30 = 1;`, diagnostic) 591 at retail's 2396 B (the decrement block then
+// moves to the end, where retail keeps it after case 1); `local_3` declared first 465 (first difference +0x2); the
+// result initialised at its declaration 429 (same code); case 20's else arm as `unknownd1 != 0` 481 (2420 B).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

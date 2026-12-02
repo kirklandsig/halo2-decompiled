@@ -1138,6 +1138,50 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `local_8` moves to retail's +0x80), `point2f local_25` `.y` before `.x` 715 (mk 95), inline without `local_25` 689 (3499 B);
 // on main: `point2f` ternary helper 838, `if/else` `.x/.y` with neg 752, `if` `s`+`cy` with `local_26` assigns 699, `local_26` in
 // `if` arms 595, `j*j + (i*i + k*k)` inline normalize 747 (3499 B, `j*j` last), `local_8` before `local_5` 462 (same code).
+// The position output still takes ESP+0x8c versus +0x80. Separate fallback floor 676, motion mode
+// from the query 661, one motion query 715. Early unit planar heading 749 (position at +0x80).
+// Planar scale for the pitch cap 665, bounded turn floor 691, steering sum in the correction vector
+// 691, shared scale for projected velocity 471, planar side-offset and displacement helpers 710.
+// Per-axis response loop 772; full turn input shared with the early planar normalization 683.
+// M3 lane GB r43 (20 fast trials with 0x29b990, 0x170d70, 0x11ce20, 0x11cc90, 0x1e5450, 0x1f9e70, 0x22bbca and
+// 0x1f38c0 MATCH throughout; control 462 at 3504/3499 B, +0x100, al=224, mk=66; body unchanged): dropping `local_28`
+// pointer local (direct `(vector3f const *)((byte *)local_1 + 0x7c)` into cross3f/dot3f) 465 (al=195, mk=67; fixes
+// forward/up dot product operand sides; orig dots 467), + both `MIN(1.0f, ratio)` 464 (al=186, mk=63), + `dot_product2d`
+// before `local_26` 653 (3499 B); turn-weight `half_r = local_2->field_1c * 0.5f; local_26 = (half_r * half_r) /
+// local_25 * 0.5f;` matches retail's turn-weight block without `movaps` 662 (3499 B, +0x60 slot swap; + drop `local_28`
+// cancels the slot swap: 471 at +0x100, al=186, mk=59); `(local_26 * local_26 / local_25) * 0.5f` 662 (3510 B, mk=62),
+// + drop `local_28` + `MIN(1.0f, ...)` + early `field_50` 662 (al=175, mk=52), + mode-2 `local_6.i/j` early 670 (3481 B,
+// 840/844 insns, al=118, mk=38), + `half_r` turn-weight 673 (3478 B, 839/844 insns, al=112, mk=34: only side-select
+// -3 insns, byte-flip -2 insns and cross3f operand order remain semantically); `byte side_pos` + `!= 0` recovers exact
+// `test al, al; setne al` on the combo 671 (842/844 insns, al=124, mk=56; with `half_r` 675 at +0x60; typed `up` struct
+// view same 675); `local_21 = (local_22 == side_pos)` 672; side-select helper inline 721 / branched 719 (fr=0x90);
+// `if (local_22)` per-arm `.x/.y` with `neg` on main 752 (fr=0x8c) / on combo 773 (`.y` first 773); two-ternary side on
+// combo 706 (3499 B, +0x4e).
+// M3 lane 16 r211 (reduced-image screen with GB15's companion list; control 462, aligned 193, masked 66). Frame reading from the
+// packer: the 4-byte cell of local_2 (13 refs, density 3250) ties local_6's 12-byte cell (39 refs, 3250) exactly, behind
+// local_5 (40, 3333); any form that gives local_6 one more reference ties it with local_5 instead and moves every
+// 4-byte home (the +0x60 first difference of many earlier forms). local_8 has 7 references (583) against the cell of
+// local_14 (4), the local_5 snapshot (3) and the 0x1f9760 output (1), 8 (666). Forms: the side flag flipped on a byte
+// temp converted with `!= 0` re-measured 665 (3499 B, first +0x60); the mode-2 k scale as one conditional expression
+// 462 (same code, counts unchanged); both together 665; the steering sum `local_6 += local_7` through the existing
+// vector3f_add 664 (3499 B, +0x60), with the byte flip 664. Body unchanged.
+// M3 lane GB r49 (33 valid fast trials across 4 batches with GB15's 12-VA companion list, 8/8 matched peers MATCH
+// throughout; control 462 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged): combining the clean retail
+// blocks (both `MIN(1.0f, ratio)`, `local_26 = (local_26 * local_26) / local_25 * 0.5f;` with `local_24 *= local_26`,
+// early `local_27 = local_2->field_50`, mode-2 `local_6.i = 1.0f; local_6.j = 0.0f;` ahead of `if`, `byte same` +
+// `!= 0` flip, axis-first `frame_velocity` dots, `dot3f(&local_7, &local_9)`) with existing `point2f_set` taking the
+// y row as a full ternary and x as a signed-radius ternary (`local_22 ? local_8.y + local_17.i * local_23 : local_8.y +
+// local_17.i * (0.0f - local_23)`) drops 0x29bab0 from 462 to 273 (3507/3499 B, +0x123, exact 844/844 insns, fr=0x88,
+// `local_8` at retail's +0x80 and `local_2` at +0x20, al=299, mk=61; dot before or after square both 273; + `basis_dot_xzy`
+// 551, + `vector2d_from_points2d` 541; NOT kept: asymmetric x/y side-select ternary is match-only and still spills y to
+// `[esp+0x10]` via x87 `fsub`). Clean symmetric ablations on that bundle: main side select 674 (without `byte same` 673,
+// `mk=59`), symmetric `point2f_set` 670 (`mk=61`), `point2f_set` with two signed-radius ternaries 732 (on main 720, `0.0f -`
+// or commuted 720, + `vector2d_from_points2d` 701, + mk34/byte/xzy 715/695/693, direct `local_26` 712, both full ternaries
+// 718 at `fr=0x8c`, `y`-full/`x`-signed alone 682, brace-init `y`-full/`x`-signed 754 at `fr=0x8c`); on GB28's 456 base:
+// inline `(local_26 * local_26) / local_25` 456 (-6, under bar), `* 0.5f` 461 (+ `field_50` + `dot79` 461, `mk=93`),
+// moving `if (!(local_27 > 0.0f))` ahead of `local_26` 653 (with `perp` after `local_19` 664, `local_7 + local_6` 653,
+// 1-local `i/k/j` normalize 755, ternary flip 686, `MAX` + `field_50` 653, `y`-then-`s` 685 at `pos=+0x80`, drop `local_28`
+// 653).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -1218,6 +1218,43 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // marker arrays inside the classification `if` 718; outer `short i`/`s` declarations 718; sphere `vector3d_from_points3d`
 // + flat squared 861 (3713 B); diagnostic inline location-copy helper 718 (0x2c0eb6 stays EAX, 0x2c1a86 reload remains);
 // clean retail bundle with direct `+0x248` 856 (3713 B), match-pursuit combo with `if (!actor)` 521 (3713 B, +0x91).
+// With the retail-sized 0x2cac frame, the no-actor jump still bypasses the narrow-cone store.
+// One carried heading cosine 885, nullable heading at the setup join 933, three cone classes 920,
+// wider cone tested first 838. Optional threshold source 876, masked threshold permissions 932,
+// blocking from classification bits 891, shared obstacle append 833, per-object required sphere bits 842.
+// M3 lane GB r43 (22 fast trials with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060
+// and 0x25d810, all 7 matched peers MATCH throughout; control 718 at 3731/3731 B, +0x4a, al=165, mk=68; body unchanged):
+// `bool straight = (actor_index == NONE);` + top `straight = true;` / inner else 759 / 784 (3736 B, +0xe); sphere
+// `difference` assigned i,j,k + `!(squared <= r*r)` + `dot3f(&difference, direction)` 718 (mk=60); `dword combined_flags`
+// with `if (blocking && blocking_obstacles) ... else if (!blocking)` 720; `word` obstacle/sphere flags 863 (3713 B);
+// `scale * sphere->radius` 718; all 5 sphere loop `continue`s nested 819 (3743 B, fr=0x2cb0); `if (!enabled) continue;`
+// outside `priority == 0` 718; `inflation` before `object_index` 718; vehicle `vector3d_from_points3d` + `dot3f` both
+// orders 862 (3713 B); `if (actor && settings)` after actor block 718; two-stage `if (actor)` 929 (3752 B); nested
+// `if (actor)` in vehicle block 718; separate `if (type == ...)` arms 718; clean bundle (`!(d2 <= r*r)` gates + early
+// `enabled` + vehicle `dot3f(direction, vel)` + `moving | (sphere_flags | obstacle_flags)`) 714 (3731 B, al=159, mk=46,
+// -4 under bar), + direct `object+0x248` & x-z-y dot 856 (3713 B). Match-pursuit with `else straight = true;` on the
+// clean bundle (keeping direct type-7 flags): 380 (3731 B, +0x91, al=152, mk=40), + x-z-y vehicle dot 382 (mk=38), +
+// `(j+k)+i` sphere dot 389 (mk=36), + direct `object+0x248` 521 / 523 (3713 B, local-count phase).
+// M3 lane 8 r260 (plain checks; the reduced image builds this function differently, 844 there; control 718 at 3731 B):
+// `bool enabled = true;` declared with the loop body's other flag/zero initialisers, ahead of the settings/object test,
+// 717 (the `mov dl, 1` ahead of the je and the compare's operand loads become retail's; the 5-byte shift from the missing
+// no-actor store hides it); diagnostic, `else straight = true;` on the actor test alone 544 (first difference +0x91), with
+// the early `enabled` 377 (the lowest stack so far; match-only: the store repeats the initialiser's value); on that 377,
+// `object_radius` ahead of `offset` 383, plus the entry dot's arguments exchanged 385. Left on the 377: the entry dot's
+// two offset products, the scratch rotation of the location copy and of the object query's argument setup, the loop
+// head's pool load placed ahead of the index arithmetic, the object-distance terms (radius first in ours), the first
+// marker loop's alignment (retail jumps over a 3-byte pad) with position/direction in EBP/EBX (retail EBX/EBP), and the
+// actor/object registers from the vehicle block on. Body unchanged.
+// M3 lane 11 r192 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718, aligned 165, masked 68): the model definition named for the physics index read 720; the three
+// sphere skip tests as one `||` condition 768 (3722 B); the vehicle index read from the object at both uses 857
+// (3713 B); `bool enabled = true;` declared at the top of the loop body 826 (3734 B); the existing `type` local in the
+// range-priority test 783 (3735 B) and in the vehicle block's `1 << type` test 664 (3732 B, positional only: aligned
+// 216, masked 71, and retail reads the type byte again there). Body unchanged.
+// M3 lane 1 r192 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): the actor's unit lookup after the facing test 909 (3745 B; 0x29a190 47, 0x2c41b0 709); the
+// target flag read ahead of the facing test 906; the unit's location copied through a const pointer to the source 847;
+// the actor's unit index named before the lookup 720; `if (!unit[0xaa])` 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

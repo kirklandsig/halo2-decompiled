@@ -493,6 +493,33 @@ static inline long bungienet_user_voice_setting(short kind)
 // 64-bit local given to the selector as a short 32, as a shift left and right by 16 32 (95 B each, folded compare); the
 // existing read through a signed or an unsigned 64-bit value 4 / 4, through a long 4, into a long local 4, the index
 // through a 64-bit value 4 (the five the same code: every conversion folds where it is written). All restored.
+// With ordinary request reads, the notifier's controller accessor scored 32. Copying the
+// operation/result/controller suffix scored 47 with either accessor. Comparing and copying
+// the selected setting as bytes scored 51, or 76 with the suffix copy. Copying the store
+// through the notifier's accessor scored 32. Decoding before flag validation scored 47 with
+// the suffix, 59 with byte comparison and publication, 32 with the notifier's accessor.
+// Recovering the ordinal from the controller scored 65 with the suffix and 49 with the accessor.
+// M3 lane 7 r250 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator ledger unchanged in every
+// form: request and kind 20 each from the entry block, the request ahead on its tie stamp, 8 against 6): a plain read
+// bound to `short const &` and passed to the selector 4 (the same code as the volatile read with no volatile: a lead for
+// removing the cast once a match is found); bound to `short &` 4; the request read through a `const &` view of the record
+// with the kind bound by const reference 4; the volatile read through a `*const &` view of the request pointer 4; the
+// index read first with the kind bound by const reference 5; the kind held as `long`, bound by const reference and
+// narrowed at the selector, 4. All restored.
+// B545: With ordinary result reads, carrying the request or controller to notification scored 27/25.
+// Default restoration with an overwritten change decision scored 29, with a pending request 43, with
+// changed bits 31. Classifying the old or selected default first 41/51. Computing changes in each source
+// arm 32, publishing there 31, default classification with a notification request 60. Routing all
+// selected defaults through reset 77, applying only custom payloads 61, direct custom comparison 65.
+// The completion word still folds into the comparison in the controller-recipient form.
+// M3 lane 5 r270 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector's parameter `short const` 4; the selector taking `long` 4; no old-setting local (the stored setting
+// compared in place) 4; the selector's result bound by `long const &` 4 (the four the same code); the controller index
+// bound by `long const &` to the request's field 23 (99 B: re-read at the notify). All restored.
+// Plain completion reads: combining the two eligibility predicates 41, with a word copy 45.
+// Accumulating fallback causes 48. Invalidating the result when the block is unavailable
+// 16 with either word read. Cancelling availability after a failed receive 43/43. Resolving
+// the available setting before overriding it on failure 34/34. The 16 tests the header first.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

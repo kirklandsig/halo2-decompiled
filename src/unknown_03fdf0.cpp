@@ -11,6 +11,7 @@
 #include "index_cache_storage.h"
 #include "unknown_0494b0.h"
 #include "selected_source_pass.h"
+#include "reset_storage.h"
 #include <string.h>
 #include <xtl.h>
 
@@ -133,7 +134,6 @@ extern s_record_sources *g_467138;
 extern byte g_485a75, g_485a76, g_4858bc;
 extern long g_4858b8;
 extern real g_485adc, g_485ae0;
-extern vector3f g_485950;
 extern bool g_4ba022;
 byte g_4ba018;
 
@@ -911,78 +911,8 @@ bool function_404b0(long mode)
     return true;
 }
 
-// score 85 (was 193): r136 lane 7: the passes go through the shared pass helper (include/selected_source_pass.h, moved
-// there from src/unknown_0350e0.cpp unchanged), which follows 0x44370's body for a constant mode (gate by mode,
-// the two 0x15680 calls for the cull, late `case 3: case 16: enabled = true;`). With the cull test in a one-use `bool
-// stipple_enabled` (76; kept only with a match, coordinator 11-08): 1215/1215 bytes, every inlined pass equal to retail's except the 0x14b60 call (flags pushed, retail passes them in eax): BLOCKED-BY 0x14b60.
-// Earlier 193 (was 193): BLOCKED-BY 0x44370. Frame 0x48 and geometry agree. Round 81 (fast; aligned
-// count 24, so the 21 missing bytes cause most of the 193): the entry byte test as `<= 0` 192 (retail's
-// `jbe`); the selections or the geometry flag without their bool casts 193/193 (same code); pass 8 as
-// `selected = bit; if (selected) selected = g_4ba022;` 176 (aligned 16, not kept: a flag set inside a
-// test; retail copies the global byte unnormalised, which needs g_4ba022 declared bool where a
-// contributor file defines it as byte); the same as a ternary 170 (1215 bytes only through padding,
-// aligned 36, not kept). Retail's passes 16/1/3/8/20/7
-// are 0x44370 inlined with its mode table folded (that table lies in retail's .rdata; ours is a writable
-// byte array defined in a contributor's file), so in every pass that culls with 0 retail still loads
-// g_485898 (`mov eax, [g_485898]; xor eax, eax`, 20 of the 21 missing bytes: the table's cull mode became
-// constant only after layout) and re-stores the pass's selected byte as 1 after the culling call in
-// passes 16 and 3. Also differ: the entry byte test (retail `jbe`), the stub 0x14b60 (retail passes its
-// flags in eax) and the pass-8 enable (retail copies the global byte).
-// Forms tried: common final flush 226, with noinline query 226, inline query 397; short/long/byte result
-// 254/300/226; noinline with short/byte 254/226; word material index 298; unsigned weight 309; typed geometry
-// header 250; entry observations reordered 326; native local names 250; early weight with context-first material
-// 226; depth zero 250, one 250; size policy 462; shared tail-pass loop 476; shared single pass 275, first
-// multipass 269, second multipass 281, conditional pass 273, twentieth pass 269, seventh pass 269, all passes 291,
-// forced shared all passes 291; shared final result two consumers 291; native final result two consumers 291;
-// conditional cull calls first/third/both 226 each; native Boolean cull tests first/third/both 226 each;
-// signed/unsigned short pass result 255/255; inline cull/stencil/first-flush/second-flush/state-pair/flush-pair/
-// all-four declarations 226 each, noinline all-four 226; late single/third/both success publication 220/212/210;
-// single/third/conditional result arms 232/214/226; all result arms 204 (1217 B); ordered conditional result 221;
-// native masks for passes 16/1/3/8/20/7 226/226/226/230/226/226, all masks 230, with byte lower-bound admission
-// 229; entry tests selection/bit0/byte/flags in orders 2134/1324/1243/2143/1342/1423/2314/1432
-// 237/230/233/244/235/308/239/308; two-use setup setting captured in single/third/conditional/twentieth/seventh
-// passes 226 each, all five 226, cull-setting observations once 226, all setting captures 226; formal-address
-// removal, pass-phase false result, entry result and entry false result 226 each, removal with pass false/entry/
-// entry false 226 each; isolated unsigned-byte lower-bound admission 225; independent pass outcomes bool/byte/
-// short/long 226/226/255/297; complete stipple choice bool/byte/short/long 193/193/226/226 (bool kept); Boolean
-// role name, negated range, direct outside range and byte outside range 193 each.
-// Round 145: Shared culling setting/predicate/split comparisons at multipass entry
-// 275/264/264; setting/predicate at pass phase 272/274; independent outcomes with
-// those three multipass observations 275/264/264. Original observations and body restored.
-// Round 243: Seven ordered admission partitions 225 each; positive geometry arm 192 at
-// 1194 bytes, first +0x1b3. One-point gain rejected; original body restored.
-// Round 57 (aligned listing counts in brackets, baseline 24): stipple argument `cond ? 1 : 0` in both culling
-// passes 226 [25] (1181 B); one forced-inline pass helper (bit, extra condition, depth, culling, target) with a
-// bool `&&` enable 205 [38] (1215 B), with a byte `(flags >> mode) & extra` enable 230 [16]; the helper returning
-// whether the pass started (the caller flushes): early-return bool 199 [32], byte enable with early returns 203
-// [29], bool enable 199 [32], culling test order flipped 203 [29], byte enable returning `enabled != 0` 235 [14],
-// ternary byte enable 205 [35], bool `&&` enable returned 211 [38], ternary returned as byte 205 [35], the byte
-// helper with a stipple local before the culling call 235 [14]. None gives retail's dead g_485898 loads.
-// Round 252: Both window-predicate parts named at both stipple producers, bool/byte/short/long terms:
-// Boolean result 193 each; full-width result 226 each. Original predicates restored; unsigned-zero
-// branch, pass joins, missing setting loads and clear-call transport remain.
-// Round 205: Four admission-mask result producers after setup 350/218/353/218;
-// the same per-entry producers 309/364/366/365. Original mask lifetime and body
-// restored; byte-zero admission, pass joins and clear-call transport remain.
-// Context before enable/walk/object/part boundaries 193 each; the same
-// four scopes with every entry field read directly 310 each. Original context
-// scope and cached-entry pointer restored; pass joins and call transport remain.
-// Round 61: every pass as a call to 0x44370 928 (618 B, kept out of line), with a forceinline
-// declaration of it 928; one forced-inline pass helper in 0x44370's form (mode, target, clear flags,
-// cull mode; `cond ? 0 : cull_mode`; modes 3/16 re-marked enabled) 203 (1198 B; the re-store and
-// the word argument then as retail, the stipple arms swapped), the cull arm written first 203, with
-// 0x44370's mask-gated enable 203. Original body restored.
-// Lane 9 r29 (fast): entry byte `<= 0` 192 again (one point, not kept); stipple as
-// `g_485898 >= 4 && g_485898 <= 7 ? 0 : 1` 226; pass-8 `g_4ba022 != 0` 193; material as a
-// ternary 269; `(void)&single_pass` removed 193 (identical code, plain; kept). 0x14b60 written
-// from the disabled draft with a noinline declaration (plain): 255, and matched 0x14ac0 drops to 2.
-// Round 12 (lane 10, fast): the real 0x14b60 body in this file (stub removed) breaks matched 0x14ac0
-// (2), builds 93 bytes against 91 and takes this to 245, as the disabled contributor copy warns;
-// culling argument as `g >= 4 && g <= 7 ? 0 : 1` 226 (1181 B), the call written in both arms in either
-// condition sense 226/226 (two call sites as retail, but our 0 arm falls through where retail's 1 arm
-// does: that arm was still the table's cull-mode load when retail laid the blocks out); pass 8 as
-// `selected = bit; if (selected) selected = g_4ba022 != 0;` 176 (1196 B; a flag set inside a test,
-// match-only; retail stores the raw byte, so the global is a bool in retail). All restored.
+// MATCH (was 85): every pass is 0x44370's, expanded for a constant mode where retail expands it; the part byte is
+// tested `<= 0` (retail's jbe).
 // @retail 0x3fdf0
 bool function_3fdf0(long mode, bool single_pass)
 {
@@ -999,7 +929,7 @@ bool function_3fdf0(long mode, bool single_pass)
         long index = (short)index_bits;
         s_44940_entry const *entry = &g_4ba138[index];
         if (!((entry->unknown00 & selection) & 0x1fffff) || !(entry->unknown00 & 1) ||
-            !entry->unknown10[0xa] || (entry->flags & 0x1f0) != 0x1f0) continue;
+            entry->unknown10[0xa] <= 0 || (entry->flags & 0x1f0) != 0x1f0) continue;
         byte weight = g_4c0b78.weights[index];
         long transform_index = entry->flags & 0xf;
         byte material_index = g_4c0b78.material_indices[index];
@@ -1021,14 +951,14 @@ bool function_3fdf0(long mode, bool single_pass)
         }
     }
     if (single_pass)
-        draw_selected_source_pass(0, 16, false, false, g_4858b8, false);
+        draw_render_mode(16);
     else
     {
-        draw_selected_source_pass(0, 1, true, true, 1, false);
-        draw_selected_source_pass(0, 3, true, true, g_4858b8, false);
-        draw_selected_source_pass(0, 8, false, false, g_4858b8, false);
-        draw_selected_source_pass(0, 20, false, false, g_4858b8, false);
-        draw_selected_source_pass(0, 7, false, false, g_4858b8, false);
+        draw_render_mode(1);
+        draw_render_mode(3);
+        draw_render_mode(8);
+        draw_render_mode(20);
+        draw_render_mode(7);
         if (function_44370(2)) { function_44550(); function_445d0(); }
     }
     g_4c1a48[0].flags = g_4c1a48[0].unknown10;

@@ -1015,6 +1015,29 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
 // helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
 // 47s the same code). Body unchanged.
+// M3 lane GA r47 (10 untried fast trials + 1 diag with 0x274f30, 0x2a55a0 and 6 peers MATCH unless noted; control 47 at
+// 192/192 B; body unchanged): actor_index declared at outer block scope 47; erase taking (s_record_pool *, actor_index)
+// 176 (64 B, breaks 0x274f30 238 / 0x2a55a0 12); forceinline step helper taking iterator * 47; erase re-fetching actor
+// in else arm 46 (breaks 0x274f30 87); update returning bool 47; erase raw byte-offset data load 47; switch on value084
+// in else arm 47; flag == true with size_t slot in erase 58 (174 B, breaks 0x274f30 87 / 0x2a55a0 10); negated empty
+// value084 branch 47; s_actor_datum in update with work struct (no volatile) 47; diag #pragma inline_depth(2) 47. Pass-A
+// CSE still merges imul in every valid form.
+// M3 lane 7 r250 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47; the allocator listing shows the shared
+// product as one candidate spanning the update and erase blocks, made before allocation): the iterator's returned actor
+// pointer held in a local tested `!= NULL` 47; no index local, the dead copy and the update both fed the iterator's field
+// 47; the update call in a block of its own 47; the index bound by `long const &` to the iterator's field 47; the erase
+// helper taking the index by `long const &` 47. The product is still shared. Body unchanged.
+// M3 lane 4 r287 (fast screen with 0x274f30 and 0x2a55a0; control 47): `__assume(actor_index != NONE)` ahead of the
+// update with the dead copy 47 (same code), without the copy 59 (176 B); the update's two arms split into a value
+// if/else followed by a second `if (flag)` for the erase 60 (170 B; 0x274f30 115, 0x2a55a0 10); the erase called ahead
+// of the value reset 44 (0x274f30 112); the erase's lookup written as an array index into the pool 47 (same code). The
+// product is still shared. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47), the update step written out
+// here only: the erase given `(word)(actor_index & 0xffff)` 43 (196 B: the two products split, but the zero-extend
+// stays); given `actor_index & 0xffff` 47 and `flag ? actor_index : NONE` 47 (both fold before the product is
+// shared); given `flag ? (actor_index & 0xffff) : 0` (diagnostic) 38 (197 B: retail's two products, but the erase's
+// own mask stays as a second `and`); the arms swapped under `if (!flag)` 53 (176 B); the update called with
+// `flag != false` 47. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1753,6 +1776,40 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // chosen-seat block 190 (the frame changes); the best seat index declared ahead of the best score 32 (same code); the
 // parent compared seat-first 33; the squared distance through dot3f 32 (same code); the slot's flag pairs set by
 // chained assignments 32 (same code).
+// M3 lane 16 r209: HELD (needs the owners' OK), a match with nothing lost in a full check, held as a patch. Four changes
+// together: (1) 0xe68c0 takes (unit_index, type) at its definition, every declaration and every call (89 sites; the
+// contributor bodies among them are 0xe68c0 itself, 0xd0c10, 0xcc590 and 0x204010); it and every matched caller keep
+// their bytes in both orders, and retail's leave block here computes the type ahead of the unit push, which only this
+// order gives; (2) the load request written in place and the one-caller helper dropped, with the request declared in the
+// load arm (or in the chosen-seat block: same code); (3) the slot filled as the matched 0x274470 does (seat, extents,
+// vehicle, flags); (4) the slot and the iterator as one aggregate at the outer block, also as 0x274470. Ablation on the
+// reorder: (1) alone with the helper 55; (1) and (2) 31 with the request at the top; with (3) 7 (seat, vehicle, flags,
+// extents 7; seat, vehicle, extents, flags 7; vehicle first 11); with (4) and the request at the top 7; the request local
+// to the helper 199 (three forms). The request's load of the unit moves above its stores only when the request's block
+// opens after the actor pointer is formed, and then the frame keeps 0x6ac only with the iterator in the aggregate.
+// Without (1), fast screens (0x274a10, 0x274da0, 0x274470 all MATCH): (2)+(3)+(4) 65; on it the leave through an inline
+// (unit, type) wrapper 65, the type bound by const reference 79, named 65, if/else 79, `load != false` named 65. On (2)
+// alone (72): leave type by if/else into a long local 74, else first 74, declared at the block top 74, raised or lowered
+// from a default 77, through a two-return inline function 74 (47 with the helper kept), int/dword/unsigned/enum 74,
+// char/byte 70, short or word 34 (the leave block is then retail's but for movsx in place of mov), the argument cast to
+// short 34, wrappers in both parameter orders 74, the unit index named 74; slot orders 68 to 73; request and slot in inner
+// scopes 191 to 198, with the iterator declared at the top 194. The helper with scalar parameters in three orders 32 each.
+// M3 lane 1 r189 (fast screen with 0x274a10, 0x274da0, 0x274470 and the four callers, all MATCH; control 32): the count
+// stepped in the append's last store (`candidates[candidate_count++].busy = ...`) 32 (same code); the unit's three fields
+// read through object_get at each use, no unit local 32 (same code); the candidate's unit index named once for its four
+// uses in place of the actor pointer 150 (830 B); the unit looked up before the chosen seat is named 42; the slot's two
+// far limits set before its seat and vehicle 32 (same code). Body unchanged; the match still needs the held callee order.
+// M3 lane 13 r180 (fast screen; control 32): the load flag read through a `bool const &` for both tests 32 (same
+// code); the leave type from a two-entry constant table indexed by the flag 81; the load request filled in place
+// without the helper, the request still at the outer scope 72 (first +0x11); the unit pointer const 32; the leave
+// test split into two nested ifs 32. Body unchanged; the match still needs the held callee order.
+// M3 lane GA r53 (14 fast trials with 0x274a10/0x274da0/0x274470 MATCH; control 32 at 846/846 B; body unchanged): on
+// main's 32-base, the {slot, iterator} aggregate alone 32, + 0x274470 slot order 41, 0x274da0-style do/while iterator
+// 32; on r209's clean {slot, iterator} + inline-request + peer-slot 65-base (without touching contributor 0xe68c0),
+// hoisted long exit_type / early continue / 0x1d+(load?1:0) / (load!=false)+0x1d / do/while iterator / indexed
+// candidates[candidate_index] 65 each, swapped !load arm 72, request inside the aggregate 72, exit_type++ 77, and
+// short exit_type 18 (847/846 B, al=3, mk=4: only dl/bl and movsx ecx,ax vs mov ecx,eax; not kept: width cast without
+// match). Still BLOCKED-BY contributor 0xe68c0's held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

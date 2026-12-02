@@ -1213,6 +1213,59 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // deriving missing properties from the receiver change 353; rotating the offset into a separate vector 352;
 // rotating from a copy of local velocity 384; publishing collision direction before computing the surface offset 353;
 // computing contact position separately 383; nesting the two positive reciprocal tests for child duration 342.
+// Detached, attached and suppressed effect states 445; a live handle field or owning system for
+// inherited velocity 412/383. An admitted system, list head or emitter 351/464/417. Selecting the
+// contact record 369 or its normal 334; the latter preserves the folded gate load and both stack homes.
+// M3 lane 7 r249 (fast screen with 0x247fd0, 0x248cc0 and 0x247470, all MATCH; control 334). The sibling 0x247fd0's forms
+// one at a time: the in-loop lookup through particle_object_for_tag 371, its cache test and store order 346, the bit-4
+// test as TEST_FIELD_BIT 352, the if/else reciprocal 334, the `(short)` ordinal 334, the datum written in the link call
+// 335; all six together 392. On the six-form body: the gate's datum through a named effect pointer 392, one effect
+// pointer shared by the gate and the velocity choice 392 (same code each: the base+index still folds). With no grouping
+// record (blend point3f, probe point and direction, the collision as a 0x5c buffer around the shared result type, the
+// placement declared where its word is set) 402; that with the placement in its own block 381: the frame is then
+// retail's for every aggregate (probe point +0x14, direction +0x20, collision +0x2c, placement +0x88; only the gate byte
+// and the definition pointer swap at +0xb/+0xc), but the scale step and the else arm still reload; that with the scale
+// step through the existing vector3f_scale 380; the four truncations as plain `(long)` casts 428 (first +0x9: the entry
+// registers change), through a forceinline cast helper 428, with named scaled reals 428. The no-record locals on main's
+// body 447, with the placement block 457, with the 0x4c result type 449 (frame -0x10). Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged).
+// Reading: main's 1652 bytes are a balance: retail expands the in-loop tag lookup (ours calls the out-of-line copy) and
+// keeps the blend and the scaled +0x1c rows in XMM2-4, while ours stores the blend into the grouped record and reloads
+// it. Forms: a position pointer for every +0x1c site with the cache test as `local_2 != arg_0->field_50` 334 (aligned
+// 268); the in-loop lookup through particle_object_for_tag with the blend as its own point3f 361 (1648 B); the six
+// sibling forms with that blend 353 (1664 B, frame 0xa4), with the position pointer 349; with the collision padded to
+// 0x5c (diagnostic wrapper) 347 (frame 0xb4), then the first draw through `last_sample` 411 (1666 B, frame 0xb0), through
+// its own real 410. No record at all (probe point and direction locals, the collision in 0x5c bytes, the placement in its
+// own block, the six sibling forms, the point3f blend): the else arm through the add-scaled helper 381 (1654 B), the else
+// arm's three rows written out (diagnostic: the helper's body) 311 (1654 B, aligned 130, masked 65; the else arm is then
+// retail's exactly, adding the scaled rows from XMM2-4), the same with the collision as a 0x5c byte buffer read through a
+// reference 311, with the shared 0x4c result type 397 (1645 B), with the placement flat 399 (1664 B). Lead: the 311 shape
+// needs a 0x5c collision object (the shared result type is 0x4c and has 26 users) and the else arm without the helper
+// (match-only); the gate's folded address, the field_10 integer move and the scale step's operand order still differ.
+// M3 lane 6 r269 (reduced-image screens with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334, aligned 246). New
+// reading: the gate's effect pointer named and then read through a const reference bound to it (`effect` read as
+// `kept_effect`, match-only) gives retail's unfolded `add eax, edx; mov dl, [eax+2]` and every instruction to the four
+// draws except the gate byte's and the definition pointer's swapped homes (+0x1f/+0x18 against retail's +0x1b/+0x1c):
+// on main 355 (1652 B, aligned 233, first difference +0x43; the first draw's store to the record's member then shifts the rest);
+// with all four draws through `last_sample` 317 (1665 B), with the cache test as `local_2 != arg_0->field_50` too 316.
+// On the r267 no-record lead (311, aligned 130) the gate form gives 308 (1670 B, aligned 123: the cache block and
+// everything to the 0x173ba0 call setup are then retail's), with main's cache order 226 (1655 B, aligned 128), with
+// main's in-loop lookup 309 (aligned 160), with the plain 0x4c collision result 333, with the placement flat 317; a
+// const reference to the definition pointer or to the scale argument on it 309 / 308 (same code). Also on main: the
+// unknown0c test with its arms exchanged 349; a const reference to the definition pointer for the kind test 335.
+// What the 308 lead still lacks: the definition pointer in EDI from the scale step (ours keeps the field_28 address in
+// EDI and reloads the definition), the scale rows as `arg_7 * field` with the memory operand, field_10 copied through
+// XMM0, the 0x173ba0 setup's register rotation, the blend's field_34-first loads and the blended rows kept in XMM2-4.
+// Held as a patch. Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x247fd0, 0x248cc0 and 0x247470, all MATCH; control 334; body unchanged). Lane 6 r269's
+// gate lead rebuilt 308 (1670 B) and with main's cache order 226 (1655 B, 223 rows). Reading: retail's frame leaves
+// +0x78..+0x88 unreferenced between the collision result (+0x2c) and the placement (+0x88); a 16-byte local record of
+// the blend point and a real (the age copied through it) gives retail's `movss` copy of field_10, so that gap may be such
+// a record whose stores were all forwarded. Forms: on the 226 lead the blend and age in a function-scope 16-byte record
+// with the plain 0x4c collision result 367 (1629 B, frame 0x78: the collision and placement then share cells), with the
+// 0x5c collision kept 307 (1654 B, `movss` copy as retail); on the 308 lead a 16-byte blend record in the motion arm with
+// the plain collision 304 (1645 B, first +0x0); on main all four draws through `last_sample` 392, the blend and age in a
+// 16-byte record beside the grouping record 391 (1617 B).
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

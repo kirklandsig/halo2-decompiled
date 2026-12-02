@@ -409,6 +409,44 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // of the body in a bare block that declares update 216; the update time read into the elapsed variable and subtracted
 // in place 216; both times as named dwords 216; the force block as a file-local inline taking update by reference, by
 // pointer, or the object by const reference as well: on the kept order 21, after the return 216, on the diagnostic 208.
+// A skip/track/refresh selection 221, from an eligibility query 221, carried to the update-time test 203.
+// Sampling and replacement decisions together 39; both filled at the visibility test 234, with the timestamp
+// decision included 301. Both ages measured at one tick 238, with the three-way eligibility query 230.
+// The shared squared point-distance call 21. Timestamping and publishing through a position-taking sample
+// operation 295. Returning cache validity from the stationary or sampled path 362. A visibility lookup
+// returning the eligible object 251, with shared squared distance 251. An optional previous position 192,
+// with a separate sample commit 289. Position-based interpolation 549, with validity-returning sampling 643.
+// Full replacement carried as the copy destination 214 or its source 190; optional interpolation destination
+// 178 or target 235. Priority selected by age bracket 285, age/priority admission pairs 133. Wrapping update
+// age window 200; replacement initialized from freshness 244, freshness kept until the blend decision 257.
+// M3 lane 8 r260 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): both elapsed times through a file-local
+// inline `time_since(stamp)` returning the global time minus the stamp 21 (same code), with `bool update = false;` ahead
+// of force 218; the priority ladder as a file-local inline returning the interval (3, 6, 9, 15, 45, 60) compared once
+// with the elapsed time 303 (758 B: the shared `setg` tail becomes a compare per arm); force from a file-local inline
+// reset test on the cache 21 (same code), with update ahead of it 218. Body unchanged.
+// Separate parented and parentless lighting publication 76, with early update initialization 214.
+// Independent parent and tag flag contributions in the parent arm 77/227 on those two entries.
+// Retaining the parent tag to publication 186, evaluating both flag contributions 81. Unparented
+// publication first 74. Current query carried to both calls 221, with early update 222. The
+// direct parent publications retain the object/force spill difference or swap the timestamps.
+// The object pointer and force flag still exchange homes, and the object reload precedes the force
+// branch. Retail reloads only on the forced path. Pending query target 176, pending cache 21,
+// pending position destination 91, accepted object position 167, accepted cache 21, early refresh
+// with pending cache 216, early refresh with accepted cache 216, update age from sample age 235,
+// same interval with early refresh 67, sample age from update age 229, update-clock origin with
+// early refresh 183, update age from sample endpoint 67, retained start and endpoint 67, same-tick
+// test after both ages 229, raw timestamp comparison before endpoint recovery 241.
+// M3 lane 8 r262 (fast with 0x3d2c0 and 0xd1850, both MATCH; control 21). Frame reading: the frame is under 0x80, so
+// slots keep their creation order, and same-size homes are packed by reference count: here the object's home has 4
+// (first at the lookup) and the force flag's 3, so the object's slot is created first and sits lowest, where retail has
+// the force flag; on update-first the object's home has 2 and the order is retail's. Both builds' final code touches the
+// object's home three times and the flag's twice, so the counts differ through where the object's reload is placed
+// (ours ahead of the force branch, retail's in the force arm). On update-first the update time ranks 20 against the
+// sample time's 8 (its block holds twelve candidates), so it takes ESI; on main it carries an ESI penalty and falls to
+// EDI as in retail. A forced-ranking search over 97 single decisions moves nothing. Forms: update first with the force
+// flag from a named readiness bool 211; the force flag testing valid before initialized 229 (829 B), with update first
+// 187; the force arm braced with the hidden test through a char read 21 (same code); update first and initialised from
+// the update-time test, the force arm setting it 267 (799 B). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

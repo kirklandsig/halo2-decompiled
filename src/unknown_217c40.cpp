@@ -333,6 +333,35 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // forceinline unit helper returning `raw * scale` with the products as `boost * unit(raw)`; the boosted product stored
 // into the axis and then scaled and clamped from the axis; the boosted product rounded to real ahead of the scale; a
 // forceinline scaled-clamp helper with the scale as a defaulted second parameter. Still BLOCKED-BY the link's inputs.
+// Signed snap windows for first/second/both sticks 512/479/546, center-minus-angle 546,
+// shared window predicate 546, weights alongside signed tests 486. Weight-output queries
+// using absolute/signed tests 458/485. Existing gamepad-state getter 578, with per-use
+// absolutes 578, with native stick and trigger fields 578. Two-axis conversion loop 577,
+// also 577 with per-use absolutes. The getter stays a call and the loop grows the frame to 0x50.
+// The entry constant loads and first angular subtraction still differ. Heading-vector conversion 570.
+// Shared planar scale for the boundary gain 324, device units 521, and both 516. Restoring the signed snap
+// direction's magnitude 651, with absolute offsets at use 651, with planar device conversion 576. Heading
+// conversion with planar boundary gain 588, with snap absolutes at use 570.
+// Magnitude of the signed attenuation at use 481, weighted once on acceptance 463, magnitude prepared
+// before the test 335, signed product kept across it 504, weight by side of the diagonal 491. Clamping
+// in device units 573, direct saturated endpoints 180, device clamp with snap distances at use 573.
+// Angular distance by ordered subtraction 550, upper minus lower 460, oriented by side of center 537.
+// Vertical or horizontal center banks 390/394. Selected value, reflected center or 2D sign table
+// 512/492/404. Per-stick subtraction using the vertical or horizontal bank 399/401. Adding the positive
+// center below the horizontal axis 504. Reusing quadrant bits for the signed magnitudes 679. The vertical
+// bank keeps retail length but puts the first angle at ESP+0x28. The entry scale still loads second.
+// Choosing the near axis from the quadrant and signed offset scored 576, from the two signs 602,
+// or against the selected center 567. Orienting the subtraction toward horizontal scored 562. Reflecting opposite-sign offsets
+// scored 619. Absolute heading and center spans gave 531, retaining
+// both spans for the test 539, orienting the spans 535. Clipping unsigned device magnitudes
+// before restoring their signs scored 577, or 568 with magnitudes prepared ahead of the gain.
+// Per-use snap absolutes gave the same scores. The latter keeps the frame but loses the scale load.
+// Taking the magnitude before or after the signed boundary reciprocal scored 585/585. Dividing the
+// signed unit edge by the boundary scored 545. Choosing the boundary by squared components scored
+// 609/559 for magnitude or signed-unit division. Signed or absolute device-quantum division scored
+// 328/530, the projected device span 563. With snap distances at use the two reciprocal forms
+// scored 583/583, signed-unit division 544, signed-quantum division 306. The quantum and span
+// divisions round at a different stage. The two original entry loads still differ.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

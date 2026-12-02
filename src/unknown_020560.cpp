@@ -1640,6 +1640,41 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // the same way too 418 (the homes go again); with the distance as length_sq3f(&offset) 649 (2039 B); with scan 2 reading
 // source->entries[i] 859 (2366 B). Also: the offset filled by a component loop 1184 (1467 B, scan 2 no longer unrolled);
 // `samples` taken before scan 1 and used by both scans 623 (2071 B). Body unchanged.
+// A shared bounded search with an optional axis scored 1911. Specializing by pass with an ordinal, a winning
+// record or a range cursor scored 1900/1896/1914. With __forceinline, the optional-axis, specialized ordinal
+// and range searches scored 1623/1900/1914. Returning eligibility with an independent distance or the retained
+// offset norm scored 418/646. Returning the bound on rejection scored 570 and sharing its update scored 1609. A
+// K/J planar dot for projection alone or with distance scored 593/646, and the I/J versions scored 418/646.
+// Both ties kept the 0x1c frame.
+// M3 lane GA r47 (14 untried fast trials across 2 batches with 0x22750, 0x22c30 and 0x24550 MATCH; control 418 at
+// 2094/2122 B, frame 0x1c; body unchanged): by-value point3f_diff_val for delta + offset with k,j,i dot and squared magnitude on
+// entries 892 (fr 0x28, 2404 B) / on samples 725 (fr 0x24, 2382 B) / with distance_sq3f on entries 832 (fr 0x34); for
+// delta only on samples 439 (exact 2122 B, fr 0x24: reproduces offset.i store before jb via delta's return temporary,
+// though delta copies through memory); for offset only on samples 649 (fr 0x24, 2318 B) / entries 814 (fr 0x28);
+// pointer-returning point3f_diff_ptr nested in k,j,i dot and squared-magnitude helpers on entries 635 (fr 0x20, 2051 B) / in dot3f +
+// distance_sq3f on samples 418; brace-init offset + k,j,i on samples 649 (fr 0x1c, 2039 B); brace-init delta and offset
+// + k,j,i on entries 562 (fr 0x20, 2103 B); 0x22c30-style k,j,i dot + squared magnitude on samples 646 (2039 B), k,j,i dot +
+// distance_sq3f on samples 418; k,i,j delta + dot3f + distance_sq3f on samples 596; early-return fallback on entries 886.
+// M3 lane 16 r211 (reduced-image screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418). Allocator reading on lane GA r13's
+// 401 form: scan 1's nearest index is never coloured (weighted cost <= 0: its unrolled assignments add nothing, the
+// loop's blocks subtract), and scan 2's nearest is a separate web (EBX), so retail's EDI for both scans needs the two
+// webs joined. Forms: that 401 form re-measured 401 (2124 B, +0x9, masked 75); with `count >= 1` 345 (2126 B, masked
+// 65, but the test becomes `cmp ebx, 1; jl` where retail has `test; jle`: not retail's spelling); scan 2 and the tail on
+// `source->entries` with `first` ahead and the plain vector3d_from_points3d delta, with `count >= 1`, 506 (2122 B,
+// masked 116); `count >= 1` alone 424; the delta written through a pointer local as 0x22c30 writes its difference, on
+// the entries form, 582 (2140 B), with `count >= 1` 535. Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged): the samples local
+// as a const pointer 418 (same code); the delta and scan 2 in their own block with the opposite state declared ahead
+// 419; scan 1 and its closest distance in their own block 418 (same code); a named scan-2 sample pointer for the offset
+// and the distance 593 (2076 B); the first-sample pointer formed right after the samples local and used for the delta
+// 439 (2088 B).
+// M3 lane 2 r178 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged). Reading: retail's
+// scan 2 sums its dot as (k + j) + i and its distance as (k*k + j*j) + i*i, the sum order of the matched 0x22c30, while
+// scan 1 keeps distance_sq3f's (k, i, j); written with those terms on the offset's members the products still sort i,
+// j, k by symbol rank. Forms: the dot and distance on the offset's members in k, j, i order 646 (2039 B); the count
+// read through a named sample-source pointer at bsp + 0x38 418; the dot as dot3f(&offset, &delta) with the delta from
+// source->entries 418 (same code each); scan 1 under a redundant `if (0 < count)` 424 (2098 B); the scan-2 samples read
+// through a const reference 418 (same code).
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -7,6 +7,7 @@
 #include "slot_handler.h"
 #include "unknown_0259a0.h"
 #include "unknown_0259d0.h"
+#include "vector_products.h"
 #include "normalize3d.h"
 #include "unknown_2626b0.h"
 #include <float.h>
@@ -40,7 +41,8 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
+// score 266 (was 298): frame 0x8a0 agrees (3036/3077 B, +0x2a); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
+// Earlier 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
 // M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
 // named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
 // that with the sort scratch in a block of its own 565 (3081 B, frame 0x8a0 as retail, first difference +0x2a); the two
@@ -474,6 +476,56 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 3154 B (both direction loops then expand it, where retail expands only the second); the second loop through the
 // header's normalize3d 628 (masked 159). The second loop's block needs 0x30bf0's own text expanded there, which its
 // no-inline declaration rules out: BLOCKED-BY 0x30bf0 for that block, with 0x262a30's expansion still the length gap.
+// GB41 (28 fast trials + plain check with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/0x25f7b0/0x260160
+// all MATCH): kept 421 -> 311 plain (310 fast, 3061/3077 B, +0x3b, frame 0x8a0, al 176 -> 135, mk 121 -> 98) by calling
+// existing helpers `normalize3d` in the 0x55 loop (all 35 insns match retail verbatim once frame reaches 0x8a0),
+// `function_2600a0(actor_index, context, NULL)` at pass 1 (packs bool flags, fixes frame 0x8a4 -> 0x8a0, puts count in EBX),
+// `function_271300(path, NULL, NULL, &source, 0)` in the tail (all 52 tail insns match verbatim), and retail's `if/else`
+// owner store. Ablations (fast): `normalize3d` alone 628, pass-1 call alone 605, both 313 (3057 B, 0x8a0), + `unknown4c`
+// before `0x270590` 310, + `0x271300` tail 596, + `if/else` owner 307 (3062 B, al 133, mk 96; without `unknown4c` reorder
+// 310); single-exit `if (selected != NONE)` with `selected = NONE` on `!0x260160` reaches 269 fast (272 without `unknown4c`
+// reorder; al 116, mk 76, exact `je epilogue; jmp cmp selected, -1`, NOT kept: 3039 B moves length further from retail
+// while 0x262a30 stays out of line); `chosen` pointer on HEAD 578, inline `dot3f` in `if` 434, diagnostic inlined owner
+// lookup on the single-exit form 531 (3101 B, al 104, mk 64; site 2 still inlines 0x2600a0).
+// GA45 (19 fast trials + 1 pragma diag + plain confirm with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/0x25f7b0/0x260160
+// and flippers 0x185be0/0x1c4590/0x24cf66 MATCH; control 311 plain / 310 fast): KEPT 311 -> 298 plain (297 fast, 3061/3077 B,
+// +0x3b, frame 0x8a0, al 135 -> 125, mk 90 -> 84) by calling existing `basis_dot_xzy(&delta, &delta)` (`include/vector_products.h`)
+// in the `parameters[0x618]` squared-distance block (matches all 15 retail x*x+z*z+y*y instructions verbatim). Other trials on 311/298
+// (fast): `length_sq3f` at 0x618 or both 310/310; `basis_dot_xzy` at both 440 (3078 B, breaks CSE with 0x11e000); direct range square
+// 509 (with `basis_dot_xzy` both 499, with `length_sq3f` inline 509); `chosen` pointer after `reported_entry` 595, across all three 790;
+// single return via `else` + `goto done` 811 (3030 B); `early_out` bool local for pass 1 543 (3078 B); diagnostic inlined owner lookup
+// via `0x13e2d0` 621 (3189 B, `0x13e2d0` expands too, confirms owner slot puts result/bools/selected/best_score at retail homes and
+// auto-tail-merges both early returns; + xzy + early `unknown4c` 611). On 297: `distance_squared < range * range` 297 (same code),
+// `< direct * direct` 511, split sorted breaks 297, nested sorted `if` 297, direct `positions[index]` 503, `unknown4c` before `0x270590`
+// 294 (-3, statement order, not kept), diag `#pragma inline_depth(1)` 297.
+// M3 lane 7 r250 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x25f7b0 and
+// 0x260160; control 297 fast, 298 plain). Retail has two epilogues (the count-0 exit and one shared by every other exit),
+// and its random path jumps on success to a `selected == NONE` test shared with the sorted path. Kept: the sorted path's
+// NONE return replaced by one `if (selected != NONE)` block around the tail after the if/else, 298 -> 266 plain (3036 B,
+// first difference +0x2a); the shared test written as an early return there 289 (3041 B). Still differing: the random
+// failure keeps an epilogue of its own because our final result sits in EBX where retail's lives in memory (0x262a30
+// expanded, its key's address taken), so the two returns do not merge, and the frame homes follow from that. Tried on the
+// kept form: the squared range named 609; the range read twice in the test 527; the 0x260160 test as an empty success arm
+// with the return in the else 265 (same code); the owner store as one conditional expression 618; the history reset as a
+// forceinline helper shared by the count-0 and random paths 265 (same code). Diagnostic: the failed check setting
+// `selected = NONE` (a flag) with the shared test 252 fast.
+// M3 lane GA r52 (14 untried fast trials on the 266 base with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060 and 0x2600e0 MATCH; control 265 fast / 266 plain, al 154, mk 104, 3036/3077 B): random pick in a local
+// `random_selected` assigned to `selected` inside `if (0x260160)` 336 (3023 B, al 147, mk 100: drops the duplicate
+// epilogue, moves `selected` to retail's +0x1c, emits `je epilogue; jmp selected_check`, plus one `mov [esp+0x1c], edi`);
+// `return g_470fa0` on random failure 292 (3053 B, al 151, mk 109: also moves `selected` to +0x1c); flipped random/sorted
+// if/else 265; double-nested break ifs in sorted loop 316 (3033 B, site 2 still expands 0x2600a0); post-count0 body in
+// `else` 265, with `random_selected` local 336; shared `delta` across 0x618 and main range check 355; flipped
+// `within_limit` branch 527; renamed 4-byte locals 265; split break ifs + `continue` on !0x2600a0 265; `range` read
+// before `delta` 265; direct x*x+y*y+z*z in main loop 458 (3021 B); sorted loop as `while` 265; `long i` in index fill
+// 321. Body unchanged.
+// M3 lane 16 r215 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH;
+// control 265 fast, 266 plain): `source.unknown4c` stored before the 0x270590 call 262 (-3); the owner looked up from
+// `positions[selected].reference` 314; both 311. Diagnostic: the sorted path (index fill, sort, first pass, sorted loop)
+// as a file-local helper returning the pick stays out of line when plain `inline` (1188) and, as `__forceinline`, gives
+// 781 with the sorted-loop site still expanded, so a helper boundary does not explain retail's call there. 0x11e000 now
+// matches; its expansion here still subtracts and sums i, k, j where retail's goes j, k, i. Body unchanged; still
+// BLOCKED-BY 0x262a30.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
@@ -553,7 +605,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 		for (short i = 0; i < count; i++)
 		{
 			vector3d_from_points3d((point3f *)(parameters + 0x620), &positions[i].position, &positions[i].unknown40);
-			normalize_inline(&positions[i].unknown40);
+			normalize3d(&positions[i].unknown40);
 		}
 	}
 	if (!parameters[0x56])
@@ -594,7 +646,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 		{
 			vector3f delta;
 			vector3d_from_points3d((point3f *)(parameters + 0x620), &position->position, &delta);
-			position->unknown30 = dot3f(&delta, &delta);
+			position->unknown30 = basis_dot_xzy(&delta, &delta);
 		}
 		vector3f delta;
 		vector3d_from_points3d((point3f *)(actor + 0x238), &position->position, &delta);
@@ -653,13 +705,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 		g_51eca0 = positions;
 		sorter.sort_4byte(sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
 		context->unknown680 = 0.0f;
-		bool possible = true;
-		for (long evaluator = 0; g_44adf0[evaluator].proc && possible; evaluator++)
-		{
-			if ((1 << context->type) & g_44adf0[evaluator].flags)
-				possible = g_44adf0[evaluator].proc(actor_index, context, NULL);
-		}
-		parameters[0x67c] = possible;
+		parameters[0x67c] = function_2600a0(actor_index, context, NULL);
 		for (short i = 0; i < count; i++)
 		{
 			short index = (short)sorted_indices[i];
@@ -675,37 +721,30 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 				best_score = position->score;
 			}
 		}
-		if (selected == NONE)
-			return result;
 	}
-	if (reported_entry)
-		memcpy((void *)reported_entry, &positions[selected], sizeof(s_type_b36ac5));
-	result = positions[selected].reference;
-	if (reported_owner)
+	if (selected != NONE)
 	{
-		long owner = function_262a30(result);
-		*(long *)reported_owner = owner != actor_index ? owner : NONE;
-	}
-	if (actor[0x3f2] && !actor[0x220] && !positions[selected].unknown5b)
-		actor[0x3f2] = false;
-	if (parameters[0x56])
-	{
-		function_1f90f0(actor_index, &source);
-		s_type_f17a25 *path = (s_type_f17a25 *)scratch;
-		path->unknown54 = false;
-		path->unknown90 = NONE;
-		path->unknownae = 0;
-		path->heap_count = 0;
-		path->location.unknown00 = 0;
-		path->location.unknown02 = 0;
-		path->pathfinding = *(long *)((byte *)g_4e0348 + 0xc4) > 0 ? *(void **)((byte *)g_4e0348 + 0xc8) : NULL;
-		path->flags = 0;
-		path->unknownac = false;
-		path->source = source;
-		memset(&path->settings, 0, sizeof(path->settings));
-		path->unknown14188 = 0;
-		memcpy(path->unknown140d4, parameters + 0x6a0, 0xb6);
-		*has_path = true;
+		if (reported_entry)
+			memcpy((void *)reported_entry, &positions[selected], sizeof(s_type_b36ac5));
+		result = positions[selected].reference;
+		if (reported_owner)
+		{
+			long owner = function_262a30(result);
+			if (owner != actor_index)
+				*(long *)reported_owner = owner;
+			else
+				*(long *)reported_owner = NONE;
+		}
+		if (actor[0x3f2] && !actor[0x220] && !positions[selected].unknown5b)
+			actor[0x3f2] = false;
+		if (parameters[0x56])
+		{
+			function_1f90f0(actor_index, &source);
+			s_type_f17a25 *path = (s_type_f17a25 *)scratch;
+			function_271300(path, NULL, NULL, &source, 0);
+			memcpy(path->unknown140d4, parameters + 0x6a0, 0xb6);
+			*has_path = true;
+		}
 	}
 	return result;
 }

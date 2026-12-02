@@ -1484,6 +1484,22 @@ bool __stdcall function_2399da(long controller_index)
 // one decision that gives the byte match. Forms: the rank dispatch as one flat chain (NONE, over-rank refusal, rank 3, set)
 // 90; the rank stored and passed through a pointer to the member record 90; the identity test as an early-return guard with
 // its 0x5c dialog 90; the permission refusal as the first arm 90; the own rank declared with the function's locals 90.
+// The selected identity reload and requested rank still compete at dispatch. Protected target-rank floor 94,
+// effective actor rank 105, optional update record 106, requested-rank limit 131, separate operation
+// permissions 154, delegated rank ceiling 113, staged manager qualification 112, excessive-assignment guard 131.
+// M3 lane 6 r265 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): no own-rank local
+// (the membership's rank read at its uses) 90; the set-rank update through a pointer to the member record 90; the
+// identity test with an all-ones mask on the id 90; the progress call behind an early return on NONE 90 (the same code
+// each); the have-member test on both halves of the member id 142 (439 B). Identity ECX / rank EAX remain.
+// M3 lane 15 r169 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): the identity
+// pointer declared at its assignment 90; the task index declared ahead of the permission test 90; the controller mask
+// `1 << controller_index` computed once at the top for all six dialogs 176 (418 B); the request test as an early return
+// with its 0x5c dialog and the body un-nested 189 (450 B); the request result in a named bool 90 (the same code each
+// where 90). Identity ECX / rank EAX remain.
+// M3 lane 11 r193 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): the member identity
+// copy as a memcpy of the member's identity 90 (still three movsd); the copy through a const reference to the selected
+// identity 90; the identity pointer initialised to NULL at its declaration 90; the empty have_member arm as a null
+// statement 90 (the same code each). Identity ECX / rank EAX remain.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

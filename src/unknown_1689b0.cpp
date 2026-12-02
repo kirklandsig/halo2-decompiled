@@ -1561,6 +1561,41 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // too 22 (the pointers fold away, and the parameters still count in the entry block); on main's bool mask those
 // three pointers 4 (same code). Diagnostic: one variable for the mask and for the flags after the second call 214
 // (898 B: the flags then sit in EBX from the entry). Body unchanged.
+// A combined category test before the dword world bit scores 239 with an empty-query return or 232 with a guarded
+// query. Combining the hit query and world collection scores 214, or 239 after the early return. A separate BSP
+// lookup after the early return scores 239. Separating the leaf walk scores 214, or 239 after that return. Passing
+// the complete world query's hits into the separate leaf walk scores 214. Optional world output 246, querying leaves
+// separately on the no-world path 259, one category mask throughout 262, its world bit retained separately 285.
+// The world bit still occupies BL across the query. BSP vector getter 75, with a dword world bit 226. World
+// geometry from the collision reference reader 241, with the dword bit 239, also using the vector getter
+// 236. Native colliding-object iterator 311, with the dword bit 291, with the vector getter 321. Default
+// object filters at admission 270, passed separately to the collectors 284, also using the vector getter
+// 284.
+// B537: the intersection of the world bit and query result scores 202 at retail length. The full-width
+// bit stays in EBX through the call, then TEST BL,AL replaces the two retail tests at +0x84.
+// Clearing through the returned output pointer 241; count-record initialization 213 (boolean bit 9);
+// clearing the bit on a miss 214; optional hit list 214, optional geometry 224, hit list chosen before
+// the result test 250. Available category mask 285, independent world and leaf masks 226, removing
+// empty categories 248. Scanning the three counts after the returned clear 209, after initialization
+// 227. Native camera shape collection 4, full world bit 214, conditional hit list 250.
+// B545: Splitting category bits 0xd or the low nibble from filters scored 312 at the calls, 305 rejoined
+// before the walk. Separating object types at entry or leaf admission scored 288/284, isolating only the
+// world bit 255. Byte/dword visibility rows with a full world bit 214/214, collision flag setter 243.
+// A world bitfield read at both tests or retained as a dword 214/214. Named source fields 250, with the
+// object-type field normalized 250, with a retained dword or Boolean world bit 250/255. A raw byte bit
+// retains BL at 4. Word and signed-short bits score 235/235. Retail uses EBX across the hit query.
+// Finishing world-only misses before either collector scored 262, or 239 with hits handled first.
+// Finishing all world-only queries before leaf admission scored 213. Closing only the successful
+// surface arm scored 221 at the common exit, 231 with a direct count result. Separate miss and
+// surface-only completion scored 274. Leaf categories retained across the query scored 264/296.
+// Intersecting surface availability with the requested bit and finishing world-only queries on a
+// miss or after collection scored 277/202. The latter puts the bit in EBX but tests BL against AL.
+// Observing occupancy per phase, cluster, or collector scored 310/229/318; retaining the
+// occupied count bits per phase or cluster 229/241, retaining the last populated source
+// 282/286/314. Deferring the output test with a destination per phase or call scored 223/248.
+// Boolean or full-width world exclusion scored 233/245. Omitted categories at admission
+// scored 230, used throughout 268, updated on a surface miss 282, also on empty instance
+// work 301. The requested bit still uses BL on the original body.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2551,6 +2586,42 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // as one expression in all six term orders 550 each (2878 B, the same code for every order); the side test's dot
 // product with its operands swapped 551, the perpendicular dot swapped 551, the point-count cap written
 // `point_count < 8 ? point_count : 8` 551 (same code each). Body unchanged.
+// M3 lane 13 r178 (one-object link-time screen of this file with the 0x120790 and 0x2469b0 objects, about 1 s a form;
+// it gives this body 540, the reduced-image screen 551, same code; about 10,000 combinations searched, best ones
+// confirmed on the reduced image with 0x120790 and 0x2469b0 MATCH). Forms singly, one-object counts (main 540,
+// aligned 363, registers and stack offsets masked 142): the direction, half, difference, relative, edge, relative
+// and edge through vector3d_from_points3d 574/546/543/551/571/589; the distance through plane_distance_to_point
+// 549, as one expression 540 (masked 129); the projection through vector3f_add_scaled 579, with a named three-use
+// `0.0f - distance` 549; the candidate through vector3f_add_scaled 571; the side or perpendicular cross through
+// cross3f_staged 543 each; the direction normalized by normalize3d 543, normalize_inline 545; `radius * radius` at
+// its one use 546; the opposite ray scale written into its call 543; the along value through a named offset and
+// dot3f 574; the zero-based loop with the modulo in the second call 598; the averages as divisions 563 and the normal
+// arm first 527 (both listed above). Best of accepted forms only
+// (existing helpers, the one-use square and opposite written in place, the three-use offset): relative and edge,
+// difference, half and direction through vector3d_from_points3d, the distance through plane_distance_to_point, the
+// named offset, normalize_inline, the square and opposite in place 524 on the reduced image (2885 B, frame 0xb954,
+// first +0x1; masked aligned 241 against main's 238), with the along sum as i, j, k 521: the count falls only in
+// combination (each form alone raises it) while the frame and the aligned distance move away from retail, so not
+// kept. Structural lead (match-only: moved declarations, the named successor, the arm swap): the tallies in retail's
+// store order, the square at the prism loop's top, the nearest reset and `inside` right after the distance, the
+// zero-based edge loop with the successor named at its top, first and second declared at prism scope, closest at
+// function scope, the edge vector first, the normal arm first, the averages as divisions, `-radius`, and the helper
+// forms above (projection through vector3f_add_scaled, the along sum as i, j, k) 184 on the reduced image (2879 B,
+// frame 0xb964, first +0x2e; masked aligned 39 against 238), held as a patch; a second lead with the distance as one
+// expression and both crosses through cross3f_staged 294 (masked 40). Left on the 184 lead: the first point's home
+// (+0x3c against +0x70), the side cross's operand sides and the inside byte's store placement. Body unchanged.
+// M3 lane 1 r191 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551, masked aligned-equal 487 of 629;
+// the reduced image builds 0x16a440 differently, as before). The prism loop as a `while` with the index stepped at
+// the body's end 551 (same code); the radius square declared at the prism loop's top 548 (2877 B, masked 491: the
+// head is then retail's up to the index home, 0x98 against 0xa4, and radius in XMM4 against XMM5; a declaration
+// move, under the bar); on it: the tallies declared face count, edge count, face radius, edge radius 548 (same
+// code), the index declared ahead of the query call 548 (same code), the plane distance as one expression 548
+// (2878 B, masked 504). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551): the tallies declared edge count,
+// edge radius, face count, face radius with the radius square at the prism loop's top 547 (declaration moves only); the
+// nearest distance declared where it is reset 551; closest at function scope 551; the nearest reset and `inside` right
+// after the plane distance 545; that with the tallies and the square 541, with closest at function scope too 541 (moves
+// only, so match-only: not kept). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

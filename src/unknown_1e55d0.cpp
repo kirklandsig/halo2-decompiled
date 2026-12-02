@@ -53,6 +53,10 @@ bool function_1c5210(transform4x3f const *matrix, void *shape, long component, l
 
 static __forceinline long real_to_long(real value);
 
+/* the shape the input carries. It is read at each use: retail loads it again around the shape's
+   virtual calls */
+#define INPUT_SHAPE(input) (*(c_z_shape_view **)((input) + 0x14c))
+
 /* sets or clears the blocked flag by testing a capsule just inside the shape at the component's
    position */
 static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_component *component, byte const *input, byte *out)
@@ -72,7 +76,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // of the registers retail uses because 0x1ec690 is still a stub in the file this lane may not edit, and the arms and
 // the rate load are unchanged.
 // MiniMax G (11-20): no new form, no lower score (319): the aligned 0x94 frame still agrees and the first argument still arrives in eax as retail has it, but the output and the input take the other two of the registers retail uses because 0x1ec690 is still a stub; the rest of the body is unchanged.
-// score 319 (was 319; r239 unchanged): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
+// score 302 (was 319; r239 unchanged; 348 in r189's baseline): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
 // still a stub, takes its input in EDI in retail) and never gives the state a register; it lays the non-compound and
 // capsule arms after the epilogue, calls 0x1c4a80 where ours expands it, loads the rate once and tests the 0x20 flag by
 // shift. Round 191's line at the end of this note has the latest forms.
@@ -508,6 +512,49 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // the velocity address is reloaded from its slot into EBX and tested against NULL, the rate is loaded once, the
 // object index is read from the state a second time for the position move, and the flag block sits straight after
 // the shape match with the other shape arms out of line. Body unchanged; BLOCKED-BY 0x1ec690.
+// The case-3 callee now takes input in EDI. The caller keeps it in EAX until dispatch and keeps state
+// in ESI. Using the first case's contact record for both axes and dispatch, for settings and position,
+// or throughout scored 348 each. Using the setup record for the axes and component, for all available
+// fields, or with named move destinations also scored 348 each. Shared scaled-add integration from
+// the contact point or setup point scored 353 each (1180 bytes). The aligned 0x94 frame agrees.
+// M3 lane 11 r189 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0xb7740 and 0x1ec690; this round's
+// baseline 348): KEPT 302 (plain, 1188 B, aligned 227/203 -> 190/180; those neighbours and 0x118700 MATCH): the shape read from
+// the input at every use (retail loads it again at each step of its type chain; the local took ESI and pushed the state off
+// EAX) 311, plus the rate named once for the three position rows (retail loads it once) 302. Forms: only the type arms reading
+// the input 319; the 0x20 flag in shift form 311 (same code); the match without the `same` bool 311 (same code); the compound
+// test as an if/else reading the body pointer in each arm 323 (1224 B), with the rate 321, also with the shift test 327; the
+// state argument and the object index read through the parameter 311 each (same code); the rows with the rate second 302 (same
+// code); the existing 0xb77d0 called 339 (1100 B); the shape match as one conditional expression 351, with the shape local
+// 333, as an if/else on a bool 344.
+// M3 lane 2 r174 (fast screens with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0xb7740 and 0x118700, all MATCH;
+// control 302 at 1188 B, aligned 341). Lead (match-only: a flag set inside a test): the shape held in a local for the
+// null test and the two compares, and the match written as an if/else on the compound test (`same = current == shape
+// || child == shape` in the compound arm, `same = body shape == shape` in the other) 327 (1224 B) but aligned 341 ->
+// 118: the whole shape section is then retail's instruction for instruction (the compound test branching to the
+// non-compound and capsule arms placed after the epilogue, the shape in ESI across the virtual call); with case 6
+// placed ahead of cases 4 and 5 (retail's block order) 316 (aligned 110). Retail's register-argument setup at 0x1fc4b0
+// (ECX input, then EDX output) and at 0x1e5b50 (ECX state, EAX input, ESI output) is last-declared first: declaring
+// 0x1fc4b0 (tracked, output, state) and 0x1e5b50 (output, contact, state), definitions, declarations and calls
+// together, gives both setups exactly with both callees still matching: 300 alone (aligned 339, under the bar), on the
+// 316 form 312 (aligned 106). Left on that form: the state in ESI through the switch (retail keeps it in EAX and
+// reads the parameter again for 0x1e5b50; the allocator gives the state's head piece ESI at priority 66 with ESI free),
+// the 0x20 flag tested with a byte test (retail: dword load, shr 5, test 1), retail's NULL test of the velocity
+// pointer, and the flag block's tail, which is 0xb7430 (the object move, a stub here) expanded with constant
+// arguments: its 0x1c4a80 call is decided inside it and stays out of line in retail, where ours calls 0x1c4a80 with
+// constants and expands it (a diagnostic that keeps that call out of line: 316 at 1116 B). Also: the state bound by
+// `byte *const &` to the parameter 302 (same code), with the shape local 315; case 6 ahead of cases 4 and 5 alone 296
+// (statement order, under the bar); the object index read again for the position part (on the 312 form) 317, the
+// state still in ESI. BLOCKED-BY 0xb7430 (its matching body is held back for the call cycle that costs 0xb75a0).
+// M3 lane 3 r335 (fast screens with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0xb7740 and 0x118700, all MATCH;
+// control 302). With 0x1ec690 written the output is in EBX and the input in EDI as retail; the first difference is the
+// state pointer, held in ESI through the switch where retail loads it into EAX for the countdown and the cases and reads
+// the parameter again for 0x1e5b50. A forced-ranking search moving the state's priority (down, to the bottom, up) leaves
+// 300 each time, so its register is not decided by its ranking. Forms: 0x1fc4b0 as (tracked, output, tracking state) and
+// 0x1e5b50 as (output, contact, state), from retail's register setup at both calls, re-measured 300 (both callees
+// MATCH; two points, not kept); on that, the state local declared just before the countdown with 0x1e5b50 and the object
+// index reading the parameter 300 (same code); the input shape in a local for the null test and the two compares 315
+// (1192 B); the countdown through a `byte &` 312 (1196 B); case 6 ahead of cases 4 and 5 re-measured 296 (1192 B,
+// a statement order). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
@@ -544,19 +591,18 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	default: __assume(0);
 	}
 	function_1e5b50(input, (s_contact_dispatch_output *)out, state);
-	c_z_shape_view *shape = *(c_z_shape_view **)(input + 0x14c);
-	if (shape)
+	if (INPUT_SHAPE(input))
 	{
 		s_havok_component *component = havok_component_get(*(long *)(input + 0x18));
 		byte *body = (byte *)havok_component_rigid_body_get(0, component);
 		c_z_shape_view *current = *(c_z_shape_view **)(body + 0xc);
 		bool compound = current->v5() == 0x17;
 		current = *(c_z_shape_view **)(body + 0xc);
-		bool same = current == shape || compound && *(c_z_shape_view **)((byte *)current + 0x30) == shape;
+		bool same = current == INPUT_SHAPE(input) || compound && *(c_z_shape_view **)((byte *)current + 0x30) == INPUT_SHAPE(input);
 		if (same) *(dword *)out |= 2;
-		else if (shape->v5() == 7)
-			capsule_update_1e55d0(shape, component, input, out);
-		else if (shape->v5() == 4 || (shape->v5() == 0x15 && (*(c_z_shape_view **)((byte *)shape + 0xc))->v5() == 4)) *(dword *)out |= 2;
+		else if (INPUT_SHAPE(input)->v5() == 7)
+			capsule_update_1e55d0(INPUT_SHAPE(input), component, input, out);
+		else if (INPUT_SHAPE(input)->v5() == 4 || (INPUT_SHAPE(input)->v5() == 0x15 && (*(c_z_shape_view **)((byte *)INPUT_SHAPE(input) + 0xc))->v5() == 4)) *(dword *)out |= 2;
 		else *(dword *)out &= ~2;
 	}
 	if (**(dword const **)(input + 8) & 0x20)
@@ -571,9 +617,10 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 			function_bba20(object_index);
 		}
 		point3f position;
-		position.x = g_510c54->rate * velocity.i + *(real *)(input + 0xe8);
-		position.y = g_510c54->rate * velocity.j + *(real *)(input + 0xec);
-		position.z = g_510c54->rate * velocity.k + *(real *)(input + 0xf0);
+		real rate = g_510c54->rate;
+		position.x = rate * velocity.i + *(real *)(input + 0xe8);
+		position.y = rate * velocity.j + *(real *)(input + 0xec);
+		position.z = rate * velocity.k + *(real *)(input + 0xf0);
 		byte *object = (byte *)object_get(object_index);
 		bool active = (*(dword *)(object + 4) & 0x100) != 0;
 		if (active) function_b87b0(object_index);

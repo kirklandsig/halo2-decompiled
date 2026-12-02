@@ -865,6 +865,28 @@ struct s_24e9c7_points
 // Exhaustive fallback index 141, fallback index set before the sequence lookup 189.
 // Optional sequence pointer 166, separate bitmap and bounds selection 173, deferred sprite bounds 186.
 // The early across-Y spill and the returned height's home still differ.
+// Sequence/fallback arms selecting the bitmap, dimensions before or after the sprite, or
+// cropped extents: 167/207/193/242 with initial full bounds, 254/230/270/302 with bounds
+// chosen in the arms. The 207 form puts result at -0x10 but spills an integer dimension
+// at -8. Both cropped-extent forms also cost the caller's match in preview. Common bitmap
+// lookup with short/long dimensions before bounds 211/203, after bounds 186/186.
+// M3 lane 7 r249 (variant screen with 0x22a664 and 0x24e59f; control 125). The scale read from the placement at each of
+// its two uses (no scale local) 141; the bitmap pointer to const 125; `result = height;` without the cast 125; the bounds
+// height and width named ahead of the two conversions 125; the back point as `0.0f - side` 125 (the last four the same
+// code). Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged). Retail builds the
+// side pair in place: `size * (0 - forward_j)` in a register and `size * forward_i` spilled to [ebp-8], the cell the scaled
+// side's j is stored back to. Forms: the side set in place from the size and scaled by `*= (real)half_width` 139 (742 B);
+// scaled as `side.x = (real)half_width * side.x` 139 (same code); with the unary minus on forward_j 144 (746 B); with the
+// scale read ahead of the size 140; with the size and the in-place side ahead of the bitmap pointer 139 (same code). In
+// each the compiler forms the j product first and keeps both in registers, so the spill and the result's home still differ.
+// M3 lane 3 r335 (H2M_FAST with 0x22a664 and 0x24e59f, both MATCH; control 125). A store into the address-taken corner
+// array between the across products and the side does not keep them early: with corner 0 copied right after the result
+// the compiler still sinks them and reads the forward components again after the store. Forms: corner 0's base copy
+// right after the result 123 (two points, not kept); that with `size * (0.0f - forward_j)` 138 (739 B); corner 0 copied
+// and summed with up ahead of the half width 158 (765 B); corner 0 early with forward_i named for across j and up.x 140
+// (742 B); corners 0 and 1 copied early 134 (741 B); the kinds global read once into a typed local 135 (744 B); forward_i
+// named, `0.0f -` across, all four corner copies after the result and the half width after up 152 (734 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

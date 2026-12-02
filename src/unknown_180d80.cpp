@@ -476,6 +476,37 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // passed twice) 210 (2668 B, aligned 205); the rows stay ours in every form. The count loop's index as a `word` 529 (first
 // difference +0x3c: the prologue becomes retail's, the rows and slots move), a `short` index against a `(word)` count 529
 // (same code). Body unchanged.
+// The early strip-record load and count-loop width still differ. Exclusive/inclusive length pointers
+// 567/561, last-strip ordinal 575, admitted length span 622, per-fan origin 406, absolute spoke indices
+// 433, length-range emission 398, four-vertex destination element 91.
+// M3 lane 4 r282 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91; body unchanged). Frame reading (own
+// words): the 4-byte locals are packed into shared slots in order of reference count; the count sum (5 references) is
+// placed before the vertex counter (4), so it joins the strip loop's base slot and the vertex counter pairs with the
+// strip length. Retail's pairs (vertex counter with the base, count sum with the length) need the vertex counter at 5
+// references, reached before the count sum's fifth. Forms: the maximum as `if (local_12 == 0 || local_18 > local_9)`
+// 112; the quad count narrowed once into a named short for the allocation size and the 0x2a store 166; the centre set
+// through the existing vector3f_assign 167, with the short count-loop index 178 (the sums stay lower field first; the
+// short index alone 102); the vertex counter declared beside local_9 and local_10 106. Diagnostic grid: the transform
+// helper in 0x142570's own text (`x = scale * x`, one expression per row) against 0 to 7 unused locals and 0 to 3 paren
+// pairs on the distance terms: best 100 at 2683 B (no locals, one pair), 314 at 2647 B with no pair; its rows are never
+// retail's in any cell.
+// M3 lane 1 r190 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91; body unchanged). Rank reading on lane 7
+// r226's short-index 51 form (own words): each centre sum is ordered by the ranks of its two field addresses, which are
+// shared values numbered with the rest of the function; the long index leaves the high field's rank group above the low
+// field's (2 against 1), the short index lifts the low field's to 3 while the high field's stays 2, so the low field is
+// loaded first. Forms: on the 51 form, pairs round one, two or three of the entry guard's comparisons 51 each (same
+// code: comparisons take no number); a pair round the first range test's difference 289 (2663 B); the guard pairs with
+// one, two or three pairs in the vertex loop's distance terms 293/98/298 (the distance pairs move the prologue too); the
+// definition pointer declared after the centre block 637 (long index), 143 (short index), 93 (51 form: the definition
+// load goes late, the sums stay turned); the luminance condition as two nested tests 91 (short index 102, same code).
+// M3 lane 2 r177 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91). Unread parameters added after the
+// last one (diagnostic for the parameter numbering behind the operand ranks; the link drops them): one to eight give
+// 166/376/197/197/167/211/214/214 (the rows and sums move with the count, not mod 8); on lane 7 r226's 51 short-index
+// lead one more gives 53, two 364, five to seven 133; on its 40 long-index lead the count loop's index as `word` or
+// `unsigned short` 537 (the short index is that lead's 51). The strip length read into a named short inside the
+// count loop 166; the count sum declared just ahead of its loop 625. Body unchanged.
+// The function as a const member of s_180d84 with the first parameter as `this` (it already arrives in ECX): main's
+// body 91, the 40 lead 40, the 51 lead 51 (the same code each).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

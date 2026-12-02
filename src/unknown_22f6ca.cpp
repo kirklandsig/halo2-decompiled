@@ -440,6 +440,38 @@ void function_22fba9(c_class_1473c9 *screen)
 // as an else arm of the model's null test 23, of the model's flag test 23, of the text test 23 (same code), of the pane
 // test 30; the text and model elements through a file-local inline element accessor (a template, by index) 32 (413 B: it
 // stays out of line under /O1). Body unchanged.
+// An optional animated screen 139, animation record 152, or animation-type pointer 152; the active record
+// returned by a query 159. Selecting the recipient at each creation 148. Starting each child from the
+// optional record 152, forced inline 152, from the optional screen 139. Separate inlined creation loops
+// for texts 23, models 23, both independently 23, or both together with a common index 23.
+// Animation from the attached parent for models 24, texts and models 32, every child 35. A child-returning
+// animation step for models 46, all factories 188, both final factories 79. All attached parents through
+// that step 172, forced inline 35. A whole creation pass specialized on animation activity 520.
+// The model's parent load replaces the extra screen copy, but still needs a separate pointer load.
+// Ordinal from the retained model/bitmap/group/grid definition 180/177/129/107, all four 245. Looking up
+// the owning screen for model animation 29, text 53, every child 153. Text ordinal from its selected tag
+// element 72. Consuming the ordinal at definition fetch for text/model/both 59/41/70, all five passes 208.
+// Retaining the model ordinal field address across animation scored 23, a nullable field
+// destination 78, and independent animation and publication tests 43. Across all indexed child
+// kinds, the field address and nullable destination scored 23/191. Splitting active from inactive
+// texts or models scored 97/108, also 97/108 with a retained model ordinal address. Both 23s keep
+// the reversed offset resets and the extra screen copy.
+// M3 lane 8 r260 (fast screen with 0x22facd, MATCH each run; control 23): the model loop on its own `unsigned long` counter
+// 23 (the compares become `jbe`/`jb`, the reset stays `and` and the EAX copy stays); the text loop so 25; both 25; `long i
+// = 0;` above the pane lookup with the unsigned model counter 25 (model reset still `and`); the block-18 inner counter
+// `unsigned long` 25. Allocator view: the model loop's screen piece has priority 4 in the first pass (+10 over its three
+// referencing blocks, -6 over three blocks it lives through) and later stays uncoloured. Body unchanged.
+// Checked pane elements for models, texts, both or all five lists scored 163/61/73/170.
+// Advancing the ordinal in the element query scored 147/45/67/146. Selecting the text,
+// model or both tables in the loop condition scored 65/34/65, and selecting their pane
+// 60. Carrying the admitted screen for models or both passes scored 30/57,
+// the model pane alone 26. Selecting the model table recovered the direct animation push
+// and MOV reset, but introduced a table-pointer test and changed the loop back edge.
+// M3 lane 3 r336 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the pane assigned inside its test
+// (`if ((pane = screen->get_current_pane()) != NULL)`) 25 (first difference +0xb); one `s_type_0cfb31 const *` to the
+// screen's animation record read by all five starts 23 (same code), that with `long i = 0;` above the pane lookup 25;
+// the block-18 inner loop bounded by a `long count` read once 89 (420 B); every loop test written count first
+// (`pane->..._count > i`) 33. All restored.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

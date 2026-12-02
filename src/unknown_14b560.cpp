@@ -2449,6 +2449,34 @@ static __forceinline long player_round_ticks(real value)
 // the bar); both activity masks tested on the buttons with no `activity` copy 721 (2714 B); the two later weapon
 // lookups in block locals of their own 703 (the same code). Body unchanged; still BLOCKED-BY 0x151b80, 0xccd20 and
 // 0xe68c0's file flags.
+// A typed melee request, a typed grenade request or both, cleared with memset, scored 806 each (0x6c
+// frame). The melee aggregate initialized with its type scored 800, with all fields 802. The grenade
+// aggregate with its type scored 800 and both aggregates 797 (2838 bytes). Typed melee with the argument-free
+// throw helper scored 725 (0x4c frame, 2698 bytes). The separate request homes still leave 8 bytes missing.
+// M3 lane 12 r209 (H2M_FAST with 0x151b80 (5) and 0x151aa0 (43), unchanged each run; control 703, difflib-aligned
+// 449, register-masked 186). Forms read from retail's later blocks: the last `else` reset as `idle = 0; rest = 0;`
+// (retail stores +0x17c first) 703; the armed-weapon bool started false and set from 0x101340's result under `weapon
+// != NONE` (retail's `mov byte [esp+0x12], 0`, then the result byte stored) 703; that with `moving` started false and
+// set under the three tests 703; the two slot tests on `*(signed char *)(current + 0x212) != NONE` (retail compares
+// each byte with an immediate, ours shares 0xff in DL) 701 (2743 B); the tick scale converted at each of its two uses
+// with the bool, moving and reset forms 702 (2741 B); all five 700 (2742 B, masked 178); slot tests with the bool 701.
+// Still BLOCKED-BY 0x151b80 (a file another lane holds this round), 0xccd20 and 0xe68c0's file flags.
+// M3 lane 12 r211 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703):
+// the unit fetched just ahead of the parent read 725 (2728 B); the second `actions & 2` request as an `else if` 717
+// (2727 B); the lunge distance through the existing vector3d_from_points3d and length_sq3f 703 (2742 B, but the x and z
+// difference loads trade places; retail computes z first as this body does); the clamp storing rest before idle in its
+// upper arm 703 (same code), in both arms 704 (2735 B). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 13 r181 (fast with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703): the
+// earlier rounds' small single gains measured together, to see whether they add up: the attack target preset NONE with
+// the lunge count as `(short)(lunge + 1)` 700 (2740 B); with the activity decay as `if (ticks < 0) ticks = 0;` as well
+// 702 (2732 B); with the idle clamp's `long limit = first + second` too 705 (2729 B); the decay and lunge forms alone 702;
+// the decay and clamp forms 704. They do not add up (each moves the length). Still BLOCKED-BY 0xccd20, 0xe68c0's file
+// flags and 0x151b80.
+// M3 lane 14 r183 (fast screen with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703):
+// the armed-weapon bool given a plain name 703; the lunge offset as one local vector, k, j, i 703; idle and rest as the
+// two shorts behind one pointer 703; the three target references declared in reverse 703; the unit pointer declared
+// ahead of the player pointer 703 (the same code each). Still BLOCKED-BY 0xccd20 (its site is expanded one level
+// deeper than retail's), 0xe68c0's file flags and 0x151b80 (its constant-argument call expands).
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

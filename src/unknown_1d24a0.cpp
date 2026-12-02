@@ -107,7 +107,7 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 808 (was 838): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
+// score 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
 // (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
 // local_24's rotation in EDX and the transposed body rotation in ECX; main had the two swapped; 808 either way at m3
 // review) and a `MIN` slew in the tail, which gives the 30 points (`if (local_74 > local_72) local_72 =
@@ -845,6 +845,29 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // vertical add and register copy but grows to 4263 B against retail's 4259 B. Held as a patch.
 // Computing angular acceleration at admission or after quaternion decomposition scored 808 each with cached
 // coefficients; reading both fields at use scored 824 (frame 0x1d0) and 835 (0x1cc), against retail's 0x1d4.
+// The entry frame is four bytes larger. Three activity states 967, previous-activity bit 972,
+// admitted-list activity bit 973, paired activity branches 957. Advance on retention 844,
+// consume and retry a removed slot 886, replace only interior slots 811, validated component 893.
+// M3 lane 14 r176 (fast screens; plain check and the full check confirm): kept the bounded vertical step through the
+// file's MIN macro (`local_37.k += MIN(local_38, local_39);`, the form held above for length), 808 -> 746 (4263 B):
+// retail's extra movaps copy comes back and the rows after it realign. On it: the four `local_3` lower bounds through a
+// MAX macro 746 (same code); fabs for the two tested and the two named absolute values 891 (4183 B), the tests alone
+// 822, the named values alone 831; lead (a declaration order, match-only): the field_0 bit-1 flag declared ahead of
+// the bit-2 flag 734.
+// M3 lane 11 r190 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at
+// 4263 B): the object type as a `long` local read by both mask tests 744 (4264 B, retail's `movzx` block again; under
+// the bar), as a `byte` local 745; with the field_0 bit-1 flag declared ahead of the bit-2 flag as well 732 (a
+// declaration order, match-only: lead); every rigid-body call on the clamped slot through local_15 (no field reads)
+// 876 (4261 B), with the long type local 872. Body unchanged.
+// M3 lane 3 r335 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at 4263 B).
+// KEPT 746 -> 736 (4263 B): the angular block gives its 0x1d2280 call its own fraction output, declared at the block's top
+// as the third limit block declares its own, where it shared the second limit block's `response_fraction`. On it: the two
+// angular coefficients read from the record at each use 729 (4233 B, frame 0x1d4 as retail, first difference +0x14;
+// seven points, under the bar: lead); that with the element pointer formed from the component's list field at the loop
+// head and the list local declared at the removal (lane 3 r321's lead, match-only) 659 (4242 B); that loop head alone
+// 681 (4272 B); `response_fraction` declared inside the second limit block 736 (same code). Before it, on main: the
+// coefficients alone 763 (4233 B); the coefficients with the angular output 729; the loop head alone 692 (4272 B), with
+// the coefficients and the angular output 659 (4242 B).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -920,8 +943,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       {
        real local_38 = g_51e9c4->unknown0 * g_510c54->rate;
        real local_39 = local_36 - local_35;
-       if (!(local_38 > local_39)) local_39 = local_38;
-       local_37.k += local_39;
+       local_37.k += MIN(local_38, local_39);
       }
       if (local_32 - local_12->field_1c >= 0.0f)
       {
@@ -1011,6 +1033,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       real coefficient_5c = local_12->field_5c;
       if (coefficient_58 != 0.0f && coefficient_5c != 0.0f)
       {
+       real angular_fraction;
        transform4x3f local_60;
        local_14->rigid_body_matrix_get(local_10->field_1, &local_60);
        function_142b80(&local_60.rotation, &local_60.rotation);
@@ -1024,7 +1047,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        real local_65 = (real)(((double)local_63.i * local_29.i + (double)local_63.k * local_29.k) + (double)local_63.j * local_29.j);
        real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
         local_64, coefficient_58 * arg_1, local_65, coefficient_5c, 0.0f,
-        local_12->field_54, local_23, &response_fraction);
+        local_12->field_54, local_23, &angular_fraction);
        function_1d24a2(&local_63, local_67, &local_59);
        vector3f local_68;
        function_1d24a2(&local_63, local_65, &local_68);
@@ -1032,7 +1055,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        function_a75d0(&local_68, g_510c54->rate * coefficient_58);
        function_1d24a2(&local_68, -1.0f, &local_68);
        function_1d24a3(&local_59, &local_68);
-       if (!(local_3 > response_fraction)) local_3 = response_fraction;
+       if (!(local_3 > angular_fraction)) local_3 = angular_fraction;
        local_2 = true;
       }
       function_1d24a3(&local_29, &local_59);

@@ -644,6 +644,28 @@ __forceinline bool function_184448(long arg_0)
 // Gathering world bounds with each transformed vertex, just after the edge ring, before
 // the projection scan, or after it gives 1027/1006/975/991. A coordinate loop at the same
 // four points gives 991/997/974/979. All retain the 0x11d4 frame against retail's 0x11cc.
+// M3 lane 12 r209 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Home trials
+// on the frame: the axes read from g_440b94 at each use re-measured 974 (4595 B, frame 0x11cc); on it the start point
+// declared at the face-loop top beside the plane 974, the sample point declared once ahead of the row loop 974, the
+// face plane declared at function scope 974 (same code each: block scope does not move these homes); on this body the
+// face plane at function scope 965 (same code) and the per-face projected bounds pair declared at function scope and
+// set by four statements 969 (4595 B). Still BLOCKED-BY 0x48e70 (its file is another lane's this round).
+// M3 lane 12 r211 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965):
+// the no-record arm clearing the record pointer first 965 and the three absolute plane components taken k, j, i 965
+// (same code each); the scenario global read at each use instead of its pointer local 978; the material table global
+// read at both uses 978; the material index as a long 973. Still BLOCKED-BY 0x48e70.
+// M3 lane 14 r181 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965, aligned 938,
+// masked 454): the start face's group index typed short 967 (4573 B); the record pointer typed as its transform, the list
+// index read from the record element 965 (same code); the plane side named as a bool ahead of the axis index 983; the
+// worklist scan as a file-local inline helper returning on a hit (retail's scan jumps past the admission on a hit with no
+// index == count test) 964 (aligned 1022; one point, not kept); the edge side as a bool with the far face read right after
+// it 1012 (4618 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r273 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). The side
+// vector through the existing cross3f (plane normal, edge) 970 (4601 B), through cross3f_staged 970 (4601 B); the
+// two by-value copies of the edge and side vectors dropped (the dots and the projection loop reading the vectors
+// themselves) 1062 (4477 B), with cross3f as well 1061 (4461 B); the plane flip's normal through the existing
+// vector3f_negate_ab 965 (same code); the effect definition through the TAG_GET macro 965 (same code). 0x48e70's file is
+// another lane's this round. Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

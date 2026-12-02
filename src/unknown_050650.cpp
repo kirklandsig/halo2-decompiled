@@ -1233,6 +1233,36 @@ struct s_collision_result_buffer_1697c0
 // source copied through the three-component setter 332 or a component loop 317. Aggregate lateral
 // source with value selection 338 or default replacement 278. All keep frame 0xa8 but move the
 // first difference back to +0x19. The startup zero and rotation register assignments still differ.
+// M3 lane GB r42 (21 valid fast trials, 0x297660/0x297a50/0x2980d0/0x24590 MATCH and 0x297d30 23 unless noted;
+// control 239 at 1427/1423 B, fr=0xa8, +0x31; body unchanged): sine/cosine locals inside actor_looking_rotate alone
+// 296 (fr=0xb0), + single-exit magnitude3d normalizer 300 (best_direction first 297, member pitch_axis 282 at fr=0xa8
+// al=191 mk=53), + header normalize3d 300, + early-return normalizer 295 (fr=0xb0, mk=36), + merged rotate body 293
+// (0x297d30 146); single-exit normalizer or header normalize3d alone 265; normalize_inline 306 (fr=0xb0, mk=47);
+// cross3f_staged in actor_looking_rotate_in_place 221 (fr=0xac, raises 0x297d30 to 58, NOT kept); cross3f + sc/se
+// 318 (0x297d30 58); vector3f_scale/add/add_scaled 333 (0x297d30 188); dot3f in rotate_in_place 249 (0x297d30 144);
+// j/k/i dot order, 0.f - forward->j, and clear = false all 239 (same code); staged i/j/k outputs 265 (0x297d30 153);
+// attempt < 10 && !result (no break) 336 (breaks 0x297660); if (hit) clear=false else break 342 / +sc/se 362 (breaks
+// 0x297660).
+// M3 lane 2 r173 (reduced-image screens with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH, 0x297d30 23 throughout; control 239).
+// Slot packing reading: the 4-byte homes are packed in order of reference count (the cosines, 4 each, first, then
+// the pitch sine 3, the yaw sine 2), each joining the most recently made slot it does not overlap, so ours pairs the
+// two cosines and the two sines; retail's {pitch sine, yaw cosine} / {pitch cosine, yaw sine} needs the pitch pair
+// packed first and the yaw cosine ahead of the yaw sine. Forms: lane GA r38's lead rebuilt (one sine/cosine pair at
+// the call site, the header normalizer, the best vector first, the collision index before the ray) 124 at 1423 B;
+// on it separate pitch and yaw pairs, sine or cosine first in each, 153/154/158/158 (1427 B); one pair of neutral
+// locals reused crosswise for the yaw call (its sine in the pitch cosine's home) 146, cosine computed first 149
+// (1427 B; diagnostic). In the in-place helper: the complement named first 295 on main (1439 B), 124 on the lead;
+// `axis->i * projection` and the cross terms in j, k, i order 239 and 124 (the same code). A forced-ranking search of
+// 24 single decisions on main: one XMM pick (a 17-reference rotation temporary moved from XMM0 to XMM6) gives 128 but
+// a longer instruction distance; nothing else below 236. Body unchanged.
+// M3 lane 5 r271 (reduced-image screens with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH unless noted, 0x297d30 23
+// unless noted; control 239, aligned 164). In the in-place rotation helper: the axis components read into three named
+// locals 283 (1443 B, 0x297d30 233); the axis copied into a local vector 352 (0x297660 4, 0x297d30 210); the input
+// vector copied into a local with the cross terms written in the three rows 408 (1517 B); the cross product as a local
+// vector 221 (1427 B, aligned 273, 0x297d30 62). In this body: one seed pointer for both draws 376 (1391 B, 0x297660
+// 4); best_fraction declared after the best vector (236, aligned 161) or after the pitch axis assignment (236): the zero
+// is then stored after the three best-vector stores as retail does, but it still takes XMM1 (match-only: a declaration
+// order). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2580,6 +2610,41 @@ struct s_actor_looking_structure_view
 // forward first 142 (928 B). Reading of retail's nine rotation products: the candidate's k leads the axis j, the axis j
 // leads the candidate's i and j, and every candidate member leads the axis i and k, so no single rank shared by the three
 // candidate members gives them.
+// Shared i-k-j dot for ranking 146, for ranking and acceptance 145. One blocked-ray query at
+// both traces 33, with the i-k-j score 146. Bounded weighted dot 146, weight from the trace
+// record 117. Index-returning eight-bearing scan 141, with the shared i-k-j product 147.
+// Shared planar dot on copied XY components for rotation 97, planar cross 141, both 169. The planar
+// ranking dot 100, with planar rotation 179. Normalizing the planar heading before the transform 122.
+// Carrying the winner's alignment 194 or its direction pointer 168. Selecting from weighted scores 251
+// or scored direction records 217. Direct XY views for rotation dot, cross, or both 23 each, with the
+// axis load still late. Direct XY ranking alone or with rotation 148 each. Checking the winning angle
+// in the index assignment 249 or carrying the verdict in the result 192. The alignment and conditional
+// index recovered the early axis.j load into XMM0 but grew to 936 and 956 bytes.
+// Seeding all directions before the scan scored 210, rotating them before tracing 229.
+// Ranking saved clearances or complete traces scored 264/233. Weighting by world-space
+// clearance scored 143. Copying the winning bearing scored 221, reconstructing it from
+// the ordinal 532, or retaining its original heading as well 592. Fractional turns scored
+// 167, integer degrees 130, scaled revolutions 167, double half-turns 160, half-angle
+// steps for a doubled ordinal 130, a double radian product 150, and float degrees 167.
+// The integer degree form loads axis.j before the copy in XMM2 and steps by 45.
+// Forming the axial or cosine-scaled contribution first, or separately scaling and adding
+// both vectors, scored 157/141/170. With a staged cross, cosine or axial first scored 150/151.
+// Preparing the whole sine contribution 159. Opposite cross accumulated by scaled or plain
+// vector addition 150/156. Publishing through the vector setter 150. Only the axial or cosine
+// term staged before per-component publication 146/147, both staged 164. The complete sums
+// recover the early axis.j load but change the trace setup and raise the other rotation score.
+// M3 lane 5 r270 (H2M_FAST with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the actor's
+// facing bound by `vector3f const &` just ahead of the horizontal copy and used for both copies 144 (928 B), declared
+// with the actor lookup 164 (927 B); the horizontal forward read through a `vector3f const &` at the score and the
+// selection test 54; the loop's trace record declared in the loop body 144 (928 B); the best score declared ahead of
+// the best index 25 (re-measured). Rank reading: the candidate's three components, read through the loop's walking
+// pointer, share one rank above all three axis components, so every rotation product stays candidate-first.
+// Retail loads the axis j component before copying a candidate and ranks the horizontal and
+// vertical score products differently. Separate horizontal and projected headings 181, horizontal
+// fallback on failed projection 225, distinct winner output 146, winner fallback on conversion
+// failure 155, independent outputs at both conversions 158, weight on impact only 158, clamped
+// alignment through the query 246, optional impact distance 188, separate incumbent alignment and
+// clearance 200.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2957,6 +3022,26 @@ struct s_actor_looking_turn_request
 // The shared turn-request type scores 442. Forward then aiming at the signed-angle call also
 // scores 442 and places the retail vectors in EDI/ESI. Held for behavior review. The 0xcc frame,
 // combat call boundary and animation-state home still differ.
+// M3 lane 14 r176 (plain checks; the reduced image builds this function differently, 548 for the control; 0x1fdd90
+// MATCH each run; control 442): `bool valid` alone 543 (2000 B); the forward vector through a named pointer for the two
+// opening copies 442 (same code); the aiming publication as a ternary with `aiming = valid != false` 548 (2040 B);
+// the four cosines declared at the top 442 and the direction declared at function scope 442 (same code each). Retail
+// threads the aiming arms' validity through jumps to one shared test (the combat arm jumps back to it from its
+// normalize) and keeps it in BL only in the marker arm. Body unchanged.
+// M3 lane 7 r251 (h2m fast with all nineteen callees, which reads 442 like the full check; control 442, aligned 356):
+// 0x1fdd90's expansion here does not follow the caller's size: two or six extra field copies at the end (diagnostic,
+// 2052 / 2144 B) leave it expanded (538 / 666), so what keeps retail's call out of line is the site's shape. The combat
+// test as `function_1fdd90(...) ? !actor->unknown48a : false` 531 (2024 B, still expanded); as `== true && == false`
+// 442 and as `!(!function_1fdd90(...) || actor->unknown48a)` 442 (same code each); the aiming chain under
+// `switch (animation_state)` with case 6 and a default 531 (2028 B, still expanded); the combat test in a file-local
+// inline bool helper 607 (1936 B: the helper itself stays out of line with 0x1fdd90 expanded inside it).
+// BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 15 r171 (fast screen with all nineteen callees, which reads 442 like the full check; control 442). Reading: with
+// 0x1fdd90 expanded here the actor table pointer stays in EBX and the actor offset in EDI for its body, so the
+// animation state loses DI to a stack word (retail keeps it in DI and calls 0x1fdd90 with the index in EAX).
+// Forms: the combat test through a file-local forceinline helper (0x1fdd90 called inside it) 442 (same code, still
+// expanded); `forced` declared with the entry flags 445; `valid` declared with them 545 (2000 B); `looking_valid`
+// declared with them 442 (same code); all three 545 (2000 B).
 // @retail 0x298370
 void function_298370(long actor_index)
 {

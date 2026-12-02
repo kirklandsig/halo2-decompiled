@@ -759,7 +759,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the page-shift load (0x12e330) and the tail reads ECX with no copy. This is the wanted second use of round 177.
 // 0x223e00 keeps its bytes (group ESI, base EAX). The unread parameter declared first instead of last matches as well;
 // with main's block local for the test and both arguments 27 (same code as main: a local's two uses do not split).
-// Patch: build/r211/held-12e290.patch (definition, header declaration and this call). Code left as on main.
+// Held as a patch (definition, header declaration and this call). Code left as on main.
 // M3 lane 1 r145 (h2m fast with 0x12e210, which stays matched; control 27): the guard as an early return for an empty
 // cache block 103 (279 B, the release duplicated); the arm's physical object named once for its block table and page
 // shift 27 (same code); that with the field read at each use and a tail block local read through the geometry block's
@@ -925,6 +925,41 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // taking the cache block, for the arm and the tail, with the argument read from the field 27 (same code); the release
 // base named as a dword sum in the arm with the call on the field 27. No callee under this function is built outside
 // link-time code generation except library code. Still BLOCKED-BY 0x223e00.
+// Cleanup via the geometry section offset 27, via one geometry block 51. Whole cache entry
+// at release 115, also 115 with the typed offset. One entry for test and release 113. Entry
+// returned by value for release 115, for test and release 139. Typed section-clear operation
+// 51, with returned release entry 115. Linked group/base output query 41 with either offset
+// spelling. Wait returning the block for cleanup 51. The whole-entry copy allocates stack space.
+// The linked-group test still loads ESI directly. Salt-checked cache and physical lookups 145/208, physical
+// lookup by absolute slot 170. Resource base from the installed section root 101, with the group read at
+// each use 101, with a common section accessor for release and cleanup 101. Pool iterator for the cache
+// entry 72, also using its handle for the busy test and release 85. Salt-checked physical lookup by the
+// geometry handle 164.
+// The root with a fresh group read gives the EDX test, EDX-to-ESI copy and ECX cleanup load, but uses
+// the section offset for the base instead of the allocator's page offset (233 bytes).
+// Polling by the installed geometry handle or using it for all physical operations 99/85.
+// Polling the allocator callback with incoming or installed handle 64/104. Cache-salted release 100,
+// also polling that cache handle 97. Paired physical slot from the cache position 115.
+// Physical-pool salt at entry 119. Consume the installed handle at detach 73.
+// Detaching by the installed handle recovers the cleanup ECX test and EDX flag clear. The loop still loads ESI directly.
+// A linked-group pass that releases while busy and clears the root on the terminal poll 98. Deferring the
+// selected section clear 101. Draining only nonempty groups in the original or terminal-poll loop 49/112.
+// Scaling the page number by page size in the original, nonempty or terminal-poll loop 55/72/110.
+// Deferring the section owner or clearing the whole section pointer record on the final poll 102/95. All
+// still test the linked group in ESI. The shared terminal pass emits just one linked-flag read.
+// Returning the group with its base, first page or allocation after the linked test scored
+// 54/53/56. Moving the linked test into those lookups scored 55/90/64. Resolving the base or
+// allocation from the cache entry in the arm scored 54/56, the optional base with a terminal owner 64.
+// Forming the three pairs at the call scored 41/41/35. Inlining the optional base or page lookup
+// scored 55/90. Returning the base or allocation before the group scored 54/56. The base pair with
+// a terminal owner, field-based aging, a clock snapshot or field aging and a terminal owner scored
+// 50/83/54/80. Returning the group and base recovers the EDX test and EDX-to-ESI copy, but swaps
+// the cache and page-offset register homes and delays the copy until after the shift.
+// Accessing the installed header as geometry or as a fixup group scored 27, with the same views
+// in cleanup 51. Returning the owner and linked flag together scored 94, also in cleanup 107.
+// A boolean owner query scored 27, in both phases 51, returning only a linked owner 51.
+// The two header views in the returned link state scored 94/107. Returning the group and
+// installed section for the two phases scored 134. The owner and flag return adds an eight-byte frame.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

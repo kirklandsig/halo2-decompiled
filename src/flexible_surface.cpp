@@ -1097,6 +1097,39 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // Ranged fraction with both direction routines 154, normalized or rotated through either or both returned pointers 154.
 // Ranged fraction with one generator owner for all indexed draws 125 (NOT kept: gain five), with direction routines 154;
 // sine before the axis draw 152, double-precision output scale 154.
+// The unsigned draw and rotation sine still share a stack slot (frame 0x1c instead of 0x20).
+// Angle sampled from seed and time 154, fraction and time 154, seed and oscillator 203,
+// seed and phase 154. Separate sampled turn 550, turn and limit 562, supplied axis with
+// turn and limit 154, complete direction update 720. Forced inline turn and limit or
+// complete direction update 130 each.
+// M3 lane GA r48 (18 untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x2551f0,
+// 0x1ff360, 0x26d570, 0x1e5bb0, 0x1161f0; control 130 at 889/880 B, +0x2, fr 0x1c, al 93, mk 69; body and
+// axis_rotation.h unchanged): on random_unit_vector base: local g_55ecd4 copy around rotation 201 (916 B, fr 0x28,
+// same on main), passed to 0x117c80 168 (889 B, fr 0x28, mk 54); definition after angle or at use 156/215;
+// s_random_globals *random = g_4e7408 after/before definition 126/126 (887 B, fr 0x1c, al 91, mk 40, recovers retail's
+// (j+k)+i dot order without touching axis_rotation.h, all 7 matched peers MATCH, -4 below keep bar; on main 130);
+// random first + fraction before time 199 (884 B, mk 38); angle/wind mul orders 125; vector3f *direction = &g_55ecd4
+// on ruv/main 238/238 (846 B, fr 0x18, 0x118140 53). Shared axis_rotation.h trials on ruv base: dot3f 114 (al 77,
+// mk 47, breaks 0x2551f0/0x1ff360/0x26d570), one_minus_cosine local 154 (880 B, all 7 peers MATCH, same with random
+// ptr), projection-first sum 125 (all peers MATCH), all three vector_{i,j,k} copies 163 (880 B, breaks 3 peers),
+// dot3f + cross3f 142 (880 B, breaks 3 peers).
+// M3 lane 16 r211 (reduced-image screen with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130, aligned 93, masked
+// 69). Forms: both table draws through the existing random_unit_vector re-measured 125 (888 B, masked 64); that with
+// the random globals named once (`random`, used by all three draws, as the matched 0x153950 code reads them) ahead of
+// the definition lookup 126 (887 B, masked 40: the rest is the 0x1c frame, the seed pointer loaded after the clock
+// and the shared rotation's spills), after it 126; the named random globals on main ahead of or after the lookup 130
+// (same code); the rotation through 0x146320's existing in-place helper shape (dot summed k, j, i, every cross term
+// named) on main 171 (864 B). Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130). Values
+// bound to a const reference (the #1225 form, match-only): the rotation's sine named after the axis draw and passed
+// through the reference 125 (888 B, frame still 0x1c: the int draw and the sine keep sharing a cell); the cosine the
+// same way 157 (880 B); the random fraction 198 (893 B); the axis copy 151 (880 B); the angle 126 (887 B); the sine
+// form with both table draws through random_unit_vector 154 (880 B). Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130; body unchanged). Both
+// table draws through random_unit_vector with the random globals named first re-measured 126 (887 B, under the bar).
+// On it the rotation's sine and cosine named just ahead of the call 154 (880 B, retail's length, but the global's j is
+// then read from memory and k first, against retail's j and k in XMM5/XMM4 ahead of the axis draw), cosine named
+// first 158 (880 B); the named sine and cosine without the random pointer 152 (880 B); on this body 152 (880 B).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

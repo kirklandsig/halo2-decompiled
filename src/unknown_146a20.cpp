@@ -499,6 +499,27 @@ bool g_47f05b;
 // what keeps the first one. Forms: the buffer as `(void *)((dword)block + 0x30)` 34, `&((byte *)block)[0x30]` 34,
 // `block + sizeof(c_havok_fixed_memory_base)` 34 (same code each); the pool address named before its construction 34;
 // the storage-holding derived type with the pool placed through `block` 40 (135 B). Body unchanged.
+// Placing the backing byte array inside the fixed construction, before it, or on its nonnull arm scored
+// 36 each (146 bytes, immediate ones and an arena reload at the join). Array placement from the global
+// scored 38 and recovering the fixed header from the payload scored 41. Endpoint capacity scored 60,
+// also 60 with a placed array and 59 with global header placement. The intermediate vtable store still drops.
+// M3 lane 11 r189 (fast screen with 0x146ac0, 0x146b80, 0x146bf0, 0x146de0, 0x146e30, 0x22c3e0, 0x22c0a0, 0x22c0d0, 0x2d6fe0,
+// 0x1470f0 and 0x147110; control 34; header and body restored each time). Diagnostic, the one compiler-setting trial: the file
+// built with C++ exception handling 76 (175 B: an exception frame, the store still dropped; 0x146e30 148). On the size-only
+// constructor (buffer `this + 1`, the fixed base without a vtable of its own, placed through g_479888, no barrier: 35, only the
+// store missing): a zero-trip loop clearing the allocation table 35; an empty-constructor buffer header constructed in place
+// at `m_buffer` or at `this + 1` 35 each (same code); a header whose constructor clears one word 43 (the store and its null
+// test stay in the code). Body unchanged.
+// M3 lane 4 r286 (fast screen with 0x146b80 and 0x22c3e0, both MATCH; control 34). g_479888 is address-taken (0x146b30 passes
+// its address), so a read of it between the two vtable stores would keep the first; every call-site spelling evaluates that read
+// ahead of the constructor, where it joins the first load. Forms: the buffer as `(byte *)g_479888 + 0x30` with the placement
+// through `block` 38 (144 B: retail's arm reload, the 1s immediates, the store dropped); `g_479888 ? new (g_479888) ... : NULL`
+// 36 (146 B by chance: a copy of the block into EDX and immediate 1s); `block ? new (g_479888) ... : NULL` 42 (150 B); the
+// global-tested form with the pool through `block` 40 (135 B); the global-tested form with the buffer from g_479888 38 (144 B).
+// Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x146b80 and 0x22c3e0, both MATCH; control 34): `void *const block`, `byte *block`,
+// `::new` for the fixed allocator or for both placements, and the shared abstract constructor's loop index `dword`
+// (header), 34 each (same code). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

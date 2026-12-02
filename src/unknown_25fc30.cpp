@@ -1273,6 +1273,30 @@ void __stdcall function_25eea0(
 // written conditional level before the inline-depth pragma can go and the real helpers be used.
 // The weight and quotient still exchange XMM homes. Standard maximum at the weapon floor, position floor or both 398/394/455.
 // Floor-first weapon band with guarded/selected ramp 315/315. Separate eligibility exits with normalized distance, range, or both operands 242/246/242.
+// Bounded position pointers 330, enabled runs 417, qualifying-position search 372, weighted count 349,
+// weight in loop condition 325. Leader band width 272, squared query outputs separate from the radii
+// 109, common full weight 245, band-relative coordinates 272. The squared outputs fix the radii reload
+// order at 1306 bytes. The first weight and quotient registers still differ; the two-point gain was held.
+// M3 lane 6 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111): the range weight as `weight * (1.f - ...)` 111 (same code); the weight floor as `if (4.f > weight)` 315
+// (1322 B); the leader distance kept as the unrounded double root for the band test, rounded only in the bonus, 254;
+// the weapon fetched through `unknown618 ? call : NULL` 245 (1322 B); the weight loop's product stored into the factor
+// before the add 246 (1322 B). Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Colouring reading: the weight (ranked 57, blocks 1-16) takes XMM1 with no score on any register; in
+// retail the loop's quotient is the same block temporary, so XMM1 is free for it only because the weight sits in XMM2.
+// Forms: the range band written positive-first (`if (range > 1.5 max) weight = 4.f; else if (range > max) ...`) 246
+// (1322 B); the weapon pointer const 111; the 4.0 floor moved after the weapon block (no weapon leaves 12) 111; the
+// weight loop reading `positions[i].geometry` directly without the geometry pointer 111 (the same code each); the
+// weapon fetched into a pointer preset to NULL ahead of the 0x618 test 246 (1322 B). Body unchanged.
+// M3 lane 11 r193 (fast screen with 0x1e1f20, 0x1e5240, 0xb9dd0, 0x1b0710, 0x1df560, 0x267a80 and 0x1b0780, all MATCH;
+// control 111). Float colouring: the weight is a candidate only over the weight loop (priority 16) and is coloured with
+// XMM1 free; the 0.0 and 1.0 follow and the quotient stays a block temporary, so retail's order needs the quotient
+// ranked ahead of the weight. Forms: the weight loop's guard as `geometry->unknown18 < context->unknown18` 111; its add
+// as `score = factor * weight + score` 111; the factor declared at the loop body's top 111 (the same code each);
+// `factor *= weight; score += factor;` 246 (1322 B); the position's distance in a one-use local inside the guarded block
+// 246 (1322 B); the weapon band as an if / else-if chain re-measured 246. The matched 0x25eea0 in this file expands
+// 0x1e5240 at its entry in retail, so the call here is a per-site decision. Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

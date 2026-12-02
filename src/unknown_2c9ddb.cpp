@@ -580,6 +580,42 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // the next use in each arm still share one scratch register (`mov eax, address; mov edi, eax`) where retail loads the
 // address again at each use, so retail's copy destination is not the same address value as the arguments. On main's
 // one-load body, the variant declared per half with 0x238c69 controller-first 76 (574 B). Body unchanged.
+// Decode and publish returning the edited variant scored 235/233 for shared/split loads. Returning the
+// source name scored 220/225, and the split Boolean form scored 186. Inlined edited variant/source
+// name/Boolean scored 179/179/174. Both pointer results kept the name-copy call with this in ESI and a 0x254 frame.
+// Name generation and save returning the index scored 226/239 for shared/split loads. The channel request
+// constructor and build method with shared decode/Boolean helper/direct split/split with named count scored
+// 76/187/174/177. Private decoded records for the existing/default edit scored 62/235, and inlining the
+// existing/default/both preparations scored 179/181/174. Outlining the existing edit kept the biased
+// 0x250 frame but added a call in the selected arm.
+// M3 lane 12 r209 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61; one-load
+// body): the source index set by an `if` after starting from `selected` 62; the choice written in the load call's
+// argument with no source-index local 61 (same code); `saved` declared at the function's top 61 (same code);
+// `create_default` started false and set with the source index under `if (selected == NONE)` 62; the index store and
+// the variant copy written in each arm with the one load 167 (576 B, first +0x1: the frame flips as in the two-arm
+// forms). Retail's default arm calls 0x13fac0 out of line (count 0x20 in ESI, reused with EDI for the request) where
+// our link expands it at the same nesting depth, the calibration case other functions show.
+// M3 lane 12 r211 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61): two load
+// arms re-measured 174 (595 B). Allocator reading on it: the variant-address constant is referenced only in the two
+// success blocks (default arm 12 x 6 candidates = 72, selected arm 8 x 4 = 32, total 104) and is coloured ahead of every
+// variable, into EBX (the only register free across the copies), so `this` ranks 48 and takes EDI; the same holds with
+// the default arm's count named (0x13fac0 then out of line): 104 against `this` 63. On this one-load body `this` ranks 72
+// and takes EBX, the address 28 (EAX). Forms: a named `s_game_variant *edited = &g_54e4a0;` in each arm 179 (580 B); one
+// success block after `create_default ? load(saved) : load(selected)` 178 (574 B); two arms with the variant declared
+// per half 174 (595 B) or in each second-half arm 172 (600 B). Diagnostic: two arms on a file-local copy of the storage
+// record 174 (where the record is defined does not move the hoist). Body unchanged.
+// M3 lane 13 r181 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4 and 0x1489b5, all MATCH each run; control
+// 61), aimed at r189's open question (one more use of `this` in the second half): the failure report written at each
+// failure with its own return (it reads user_flags each time; the copies merge again): on this one-load body 74 (570 B);
+// with two load arms 166 (587 B, `mov ebp, esp` frame and `this` in EDI with a spill, as the plain two arms); with the
+// variant declared per half 166; that with the default arm's count named for the copy and the request 188 (572 B); two
+// arms with the named count alone 188. Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61). Aimed at
+// lane GB r10's finding (the copy's destination must not be the same address value as the arguments): the storage
+// record's byte-array overlay dropped so the variant is a plain member, on this body 61 (same code) and on two load
+// arms 174; two load arms with each copy written through a reference local bound to the stored variant 174; with each
+// copy through a same-file inline helper taking the destination and source pointers 174, as `__forceinline` 174 (the
+// same code each: the destination folds back to the one address value, which still takes EBX). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

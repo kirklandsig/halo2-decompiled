@@ -970,6 +970,65 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_22` outer decl, separate `local_11b` 249 each (same code); `cos` inside arms 255; `fy` local 240; `local_15.y`
 // first 258 (mk 40); `local_15 = local_1; -=` 279; far `double` trig 176 (1726 B, mk 42). Only 3 tiny masked diffs remain
 // on the 166/249 leads (`arg_3->y * cos` operand sides, 2nd normalize + tangent dot `y` rank, 1 `fxch` in far y row).
+// Stepping the ordinal after the fixed pair, tangent pair or both scored 354/410/440.
+// Reserving both pairs before emission scored 434. With a signed word ordinal, stepping
+// after or reserving before scored 368/458. Writing the fixed pair through its first table
+// entry scored 404, or 415 with a word ordinal and paired tangent emission. None recovered
+// the unity register at entry while preserving both the byte extent and the caller.
+// M3 lane GB r43 (140 fast trials + 1 plain check, control 305 at 1732/1732 B, +0x57, fr=0x64; 0x298c30 and 0x29a190
+// MATCH unless noted; body unchanged, held as match-only lead): drove GB r40's 166 lead down to 50 on 3-VA (1732/1732 B,
+// +0x19b, 431/431 insns, fr=0x64, al=48, mk=8) and 54 on 4-VA (with 0x22bbca, full-LTCG-faithful frame, 1732/1732 B,
+// +0x19b, 431/431 insns, fr=0x64, al=52, mk=8; 0x298c30/0x29a190/0x22bbca MATCH), plain-confirmed 121 with inline
+// double dist_d (1732/1732 B, 431/431 insns, fr=0x68, 0x298c30/0x29a190 MATCH, 0x299460 569). Key findings:
+// (1) existing same-file `function_2994a1` for `local_3[0..1]` flips near-arm `arg_3->y * cos` to retail's `movss xmm1,
+// [edi+4]; movss xmm0, [edi]; mulss xmm1, [cos]` without any `fy` copy; (2) existing `planar_scale((vector2f *)arg_0,
+// 1.0f / local_0, (vector2f *)arg_0)` inside `function_298df3` fixes the 2nd normalization to exact `movaps xmm2, xmm0;
+// mulss xmm2, [esp+0x3c]` and recovers retail's `jmp; lea ebx, [ebx]` alignment; (3) a 3-site `(in, c, s, out)` rotate
+// helper calling existing `point2f_set` (with `rot2d_cs(arg_3, (real)cos(local_22), local_7 == 0 ? (real)sin(-local_22)
+// : (real)sin(local_22), &local_32)` in the far arm) drops the last far-arm `fxch st(1)`, matching all 259 far-arm
+// instructions op-for-op and register-for-register (`mk 16 -> 11 -> 8`) and eliminating one-use `rx`/`ry` locals;
+// (4) inline `double dx/dy/dist_d` keeps `fr=0x64` on 3-VA (113 without `planar_scale`, 50 with `rot2d_cs` +
+// `planar_scale`) but grows to `fr=0x68` under full LTCG / 4-VA (121 plain, 147 without `real const &arg_2`), whereas
+// an out-ref/out-ptr/bool distance helper keeps `fr=0x64` on 4-VA (54, `al=52, mk=8`; `dist2d` returning without
+// `dist_d` recovers exact `[esp+0x1c/+0x20/+0x24/+0x28]` spill slots at 193, `al=45`, differing only by `fstp; fld`).
+// Left on the 50/54 lead: 4+4 near-arm schedule swap (`fld c; mulss; fmul; addss; fld s; fmul`) and 4 spill-slot swaps
+// (`+0x14/+0x18/+0x1c/+0x20/+0x24/+0x28`). Not kept without a byte match (`real const &arg_2`, `local_19[local_20]`
+// rereads, duplicated near `if/else`, emitter/condition order, one-caller distance helper); without `real const &` 116
+// (3-VA) / 147 (4-VA), keeping `local_21` 201 (3-VA) / 232 (4-VA), non-duplicated near `point2f_set` / `turned_y` /
+// `emit_near_turn` 345..452 (`0x29a190` 684), `rot2d` by-value `point2f` return 517/519 (`fr=0x8c`).
+// M3 lane 15 r168 (fast with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless noted; control 305): on main, the two
+// endpoints through the existing endpoint helper (function_2994a1) 305, the normaliser's scale through the existing
+// planar_scale 305, both 305 (same code each); the candidate count as a short (retail's `xor bp, bp`, `movsx`, word
+// store) 469 at 1686 B: the facing pointer is then held in EBX through the whole body and the link passes it there
+// (`ret 0x18`, 0x29a190 684), where retail reloads it into EDI after each emission. GB r43's b13 lead rebuilt on
+// today's main: 54 fast and 54 plain (1732 B, +0x19b; 0x299460 569). On it: the rotation rows' operand spellings 54
+// (same code); the second quarter turn's cosine in its own local 54; the near sine passed as `sin(ternary)` or named
+// 434/435, one sine and one cosine object per quarter turn 443/444 (all-SSE near arm, facing pointer in EBX); GB's
+// other distance forms 125/164/193/54. The 193 form (the float distance compared in double) puts the distance, both
+// clamp values and every far cell in retail's place: the frame packer orders the 4-byte cells by references, and the
+// distance then has five and goes ahead of the clamp values as retail's layout needs, but the loop head becomes
+// `fstp; fld` (retail `fstp st(2); fstp st(0); fst`). Frame reading on the 54 lead: the near cosine is one object
+// with ten references (two per if/else arm), so it founds the first cell; retail keeps it in the outer counter's cell
+// and the near sine in the distance cell, which needs three references per cosine and four per sine. Diagnostic
+// only: two unused initialised locals anywhere ahead of the near arm flip its y row to retail's registers (y in XMM1,
+// x in XMM0; the sine product then follows the cosine's x product, a schedule tie), so that row follows the symbol
+// count (one or eight such locals 193, four 364). Body unchanged.
+// M3 lane GB r49 (43 valid fast trials across 4 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless noted;
+// control 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged, held as a match-only lead): drove GB r43's 4-VA lead
+// from 54 down to 50 (1732/1732 B, +0x19b, 431/431 insns, fr=0x64, al=155, mk=10, all peers MATCH) and eliminated its
+// reference-bound-to-local (`real const &arg_2` -> clean `real const *arg_2` ties 54 on `rot2d_cs` and hits 50 on
+// `rot2d_sc`). Passing `(real)cos(...)` directly inside both near `if/else` arms to a `(in, s, c, out)` helper
+// (`rot2d_sc`, right-to-left args keep `fcos` before `fsin`, giving 3 refs per cosine and 4 per sine) solves lane 15
+// r168's cell grouping: near cosine lands in retail's `[esp+0x28]` counter cell and near sine shares the `local_9`
+// distance cell (50 with far `locals` or `s_local`, with outer `local_9`/`local_22`, with `local_9`/`local_22` renames,
+// or with local `y`/`x,y` stores inside `rot2d_sc`; `rot2d_cs` with direct `cos` 83, `fsin` before `fcos`). Remaining on
+// the 50 lead: near-arm `y` row `xmm0`/`xmm1` schedule tie and 5-cell permutation (`local_9` at `+0x24` vs `+0x1c`,
+// `local_22`/`far_chain` swapped `+0x18`/`+0x14`; `cmp_dbl` 193 puts `[+0x1c/+0x20/+0x24/+0x28]` in retail's places but
+// emits `fstp; fld`). Other trials: direct `out->x/y` or `out->y` first 392/389 (`1668 B`, all-SSE); `ix`/`iy` locals
+// 404 (`fr=0x6c`); `double d` return without `&local_9` 125 (`fr=0x68`, `0x29a190` 45; with `real arg_2` by value 151,
+// with `local_10` first 125, renames 125/151); `real arg_2` by value with `&local_9` 252 (`1724 B`); inline `double`
+// distance 188-209 (`fr=0x68`); `field_4` after `rot2d_sc` 434/425 (`1720 B`, `0x29a190` diff); ternary `cos` 434;
+// `rot2d_dir` 446/397/182 (`fr=0x68`, `0x29a190` diff); `s_298c46 *entry` 337/284/207 (`bad=[]`).
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -1862,6 +1921,31 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // signed scale, scored 776/867 at entry, 834/865 after the sweep pivot and 834/866 after sector
 // admission. Capturing the input coordinates and side at entry and forming the center at the scan
 // scored 850/819 (0x120 frame). The entry forms still carry the radius across the lookup.
+// M3 lane 11 r189 (fast screen with 0x29a190, 0x298c30, 0x2108a0, 0x210770 and 0x298d90; main 569, unchanged). Lane 16 r180's
+// held 95 lead re-applied on this main 95 (3374 B; 0x2108a0, 0x210770, 0x298c30 and 0x29a190 MATCH). Its two open points,
+// measured: (H) frame packing: 8-byte objects are packed by reference count, the second obstacle difference (6 references) ahead
+// of the rotated side (4: two x87 stores, two loads), so the difference joins the reverse sweep pair's slot (+0x44) and the
+// rotated side opens the slot the direction vector joins (+0x18); retail needs the rotated side packed first (diagnostic: two
+// extra reads of the rotated side give exactly retail's two homes). (S) the four obstacle sine/cosine products: the left
+// operand is the higher-ranked one; the direction's components rank by their load class (x low, y high) whatever the
+// rotation helper's parameter order, the pointer's type, casts, paren pairs or unused locals, and the sine and cosine
+// temporaries rank by their symbol numbers (803 and 805 here); retail's trig-first products need both above y's class, about
+// 735 more symbols numbered ahead of them. Forms on the 95 lead: the second difference written into the dead direction vector
+// 104 (the rotated side takes +0x44, but a three-way density tie then puts the definition distance first); the rotated side
+// scaled in place and then added to the centre 249 (3380 B), through planar_scale 249; sine and cosine named ahead of the
+// rotation call 232; double sine/cosine locals with double helper parameters 284; double parameters with the trig calls as
+// arguments 156; one helper for rotation, scale and offset 95 (same code). Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 4 r286 (fast screen with 0x29a190 and 0x298c30, MATCH each run; control 569): in the obstacle loop, one offset pair
+// from vector2d_from_points2d for the distance (magnitude2d) and the later normalised direction 852 (3290 B); the distance through
+// vector2d_from_points2d into a pair of its own and magnitude2d 574; the actor's location read through the actor view
+// (`unknown27c.unknown10`, `&unknown27c.point.point`) in place of the raw +0x28c and +0x27c offsets 569 (same code); the two side
+// endpoints through function_2994a1 with their z copied after 716 (3334 B), with the reverse distance negated in the call 716.
+// Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 12 r214 (fast screen with 0x29a190, 0x298c30 and 0x298d90, MATCH each run; control 569): the three side offsets
+// in both arms through planar_scale 708 (3334 B); lane 4 r286's side endpoints through function_2994a1 re-measured 716; both
+// 788 (3351 B); the first offset pair as one call taking `arg_1->field_0 ? arg_6 : -arg_6` 886 (3286 B); the NONE exit
+// returning the result flag 569 (same code). This function is 0x2108a0's only caller, so the held `inline` on that
+// definition touches no other body. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

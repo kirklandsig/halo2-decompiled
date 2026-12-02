@@ -914,6 +914,16 @@ struct s_41490_record
 // in xmm0-2 across the call (the call carries a register summary). BLOCKED-BY 0x40e10: retail's callers neither inline
 // it nor trust its register summary; the only form known to give both (an `inline` 0x40e10 in a file without inlining)
 // adds `inline` to an existing function, which waits for the user's decision.
+// M3 lane 4 r285 (same screen; control 72): with `inline` on 0x40e10 where it stands (0x41040 156) this function still
+// expands it: plain delta 132 (411 B); on that, early returns, nested 0x8000 and group tests, `record != NULL`, repeated
+// tests in front of the call (`group == 0 && group == 0`, the flag test twice, `record && record`) 132, the flag
+// arguments as 0x41040's word reads 131, the existing points and dot helpers 132, a second groups read 213, three or
+// thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
+// only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
+// function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
+// M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
+// forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
+// early return for them, 72 each (same code, 0x40e10 still expanded).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -991,7 +1001,7 @@ void function_3d000(real const *state)
         direction[3] = 0.0f;
         D3DDevice_SetVertexShaderConstant(-72, direction, 1);
     }
-    D3DDevice_SetRenderState(D3DRS_TEXTUREFACTOR, pack_color3f((color3f const *)(state + 22)));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f((color3f const *)(state + 22)));
     real parameters[4];
     memcpy(parameters, state + 36, sizeof(parameters));
     if (parameters[2] > 0.0001f)
@@ -1314,6 +1324,45 @@ s_3c9a0_matrix g_4c1b68;
 // on the 207 form: retail keeps the matrix products in registers through the corner sums (each is used four times)
 // and reads the near corners back from g_4c1b08, where ours keeps the negated near y in a register and reads the
 // row's second product from memory.
+// M3 lane GB r42 (26 fast trials on the new FLOOR 285 base; 0x3c9a0/0x16a90/0x3bf00 MATCH and 0x3c3c0 61 throughout;
+// body unchanged): dropped tangent2 (CSE'd tan*scale) or inline edge_y helper 285 (mk 156 -> 149); real_point3d_set on
+// g_4c1b68.position before scale, z/x/y/scale, camera.x/y directly in g_4c1b38, real corners[4][3], and [1] before [0]
+// all 285; column-order g_4c1b38 286; named near_angle = fov * 0.04f 279 (1330 B, -6 under bar); existing vector3f_scale
+// 270 (1335 B, NOT kept: frame 0x68 moves away from retail 0x4c, al 290); scoped near/far blocks without tangent2 233
+// (1387 B, breaks fptan CSE, mk=221; 2-call edge setter 233), with tangent2 253; three axis loops 315 (fr=0x54, mk=121),
+// + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
+// the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
+// [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
+// M3 lane 4 r284 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60,
+// aligned 187, register-masked 139). The forward and left columns scaled into two local vectors through the existing
+// vector3f_scale 270 (1335 B, frame 0x68, aligned 181, masked 145; not kept: the positional gain comes with a frame
+// further from retail's 0x4c and more masked rows), the left one scaled first 274 (aligned 184, masked 148), the left
+// column's scale folded into its call 271 (aligned 181, masked 145); the forward column alone through it 263 (1338 B,
+// frame 0x6c, aligned 170, masked 135; one of two parallel columns, match-only); the distance floor through the
+// file's FLOOR macro 285 (same code). All restored.
+// M3 lane 4 r287 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60). The
+// matrix filled and read through a row pointer to g_4c1b38 (`real (*matrix)[4]`) 234 at 1396 B with retail's 0x4c frame,
+// but the corner sums then reload matrix elements through the x87 stack (retail keeps them in XMM registers and reloads
+// the near corners instead): a pointer that only changes reloads, match-only; with the reused corner pair as well 330
+// (1482 B). The reused corner pair alone re-measured 228 (1376 B). The corner's three components named once per loop
+// pass 251 (1331 B, frame 0x64, further from retail's: positional only); the corner copied as a whole 512 (1642 B); the
+// loop index short 491 (1111 B, the loop stays rolled); the forward column scaled by the stored scale field 285 (same
+// code). All restored.
+// M3 lane GB r50 (110+ fast trials across 10 batches + 5-min permuter; 0x3c9a0/0x16a90/0x3bf00/0x3c3c0 MATCH throughout;
+// control 285 at 1324 B, frame 0x60; body unchanged). LEAD (held as a patch, plain-confirmed 8 at exact 1387/1387 B,
+// frame 0x4c, 280/280 insns, first diff +0x476, aligned 8, masked 3, 100% exact global targets): combining 0x3c9a0's
+// retail param order `(matrix, forward, up)`, `g_4c1b68.position.{x,y,z}` ahead of `scale`, `MAX(..., 1.0f)` + `1.0f <
+// width_scale`, filling `g_4c1b38` row-by-row through `real (*matrix)[4] = g_4c1b38;` (or `s_material_constants_storage *`,
+// `real *m`, or an unrolled helper; inline direct `g_4c1b38` forwards `position.z` in XMM6, 212; `for (r=0..2)` reads
+// `g_4c1b38[r][2]` instead of `g_4c1b68.up`, 8/40), reused `corner_x`/`corner_y` with `-12.0f * (fov * 0.04f)` and
+// float math entries `tanf`/`sqrtf` (whose inline float conversions align the 81-insn scheduler window and collapse 40 -> 8,
+// fixing the matrix-fill schedule, near .x/.z stores, `fstp st(0)`, row-1 prologue and row-2 tail verbatim), and three
+// natural x,y,z corner loops (or 12 unrolled statements) matches 272/280 insns verbatim; only `corners[2..3].y` adding
+// `m10*far_x` before `m12*0` instead of `m12*0` before `m10*far_x` remains (all 8 dead-local phases, swapped mul, single
+// `long i`, viewport locals, xzy/zxy/txyz, `real_point3d_set`, unary `-corner_y`, and a 26-try permuter pass stay 8;
+// row-1 `(y+z)+x+t` fixes lines 232-243 verbatim but flips `corners[0..1].y`, 14 / al 5). Also tried: clean `for (r=0..2)`
+// matrix fill on HEAD 287 (al 196), `for (r=0..2)` 4-pt transform 230/223 (x87 reloads, mk 178), nested r/i loops 596/534,
+// `dot3f` rows 277, `point3f *pts` 212, `double tangent2` 250 (breaks 0x3c3c0), partial tanf/sqrtf mixes 26-35.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1448,6 +1497,38 @@ long function_40de0(long index, bool first, bool second);
 // also with 0x40e10 in an /Ob1 or explicit /arch:SSE file (126); an /O1 file breaks 0x40e10 (21). On main's build: the kind
 // through part 272, both existing helpers 201, the points helper alone 189 (same code), all three 282. BLOCKED-BY 0x40e10
 // (retail's callers neither inline it nor trust its register summary).
+// M3 GB r45 (10 main-build fast trials + 4 match-pursuit trials + 1 full check; control 189 at 1065/1089 B, all 10
+// matched peers MATCH; body unchanged). HELD EXACT BYTE MATCH (held as a patch; costs layout flipper 0x24cf66 at 2):
+// moving 0x40e10 as `inline long function_40e10(bool first, bool second)` into a `/O2 /Ob0 /Gr` LTCG file (retail's
+// 0x41040 at 0x41390-0x41428 and 0x41490 call 0x40e10 out of line and spill delta across it with no XMM summary, keeping
+// LTCG `(first, second)` `and cl, 1` before `and dl, 1`) + `long index` on 0x41040 (and callers 0x44ac0/0x44c90/0x402b0/
+// 0x3fdf0) + `long kind` on 0x40e30 (and callers 0x41640/0x174420 passing NONE) + `long kind = *(word const *)part` for
+// the 0/5 test only (`*(word const *)part` at both 0x40e30 calls) + `vector3d_from_points3d` + `dot3f(&delta, &forward)`
+// + `if (record->active)` + dropping BOTH parameter `volatile`s and all 7 `(void)&` statements hits 0 (MATCH, 1089/1089 B;
+// with clean non-volatile 0x41490 dropping 72 -> 18; full check: 0x41040 MATCH, 0x40e10/0x40e30/0x44ac0/0x44c90/0x402b0/
+// 0x41640/0x156b60/0x174420/0x73360 and all other 12,517 matched functions MATCH, losing only layout flipper 0x24cf66;
+// without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
+// record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
+// `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
+// M3 lane 4 r285 (fast screen with 0x40e10, 0x40de0, 0x40e30, the four callers and 0x41490's callers, all MATCH;
+// control 189). `inline` on 0x40e10's one definition where it stands (no move, no flag change) gives retail's call with
+// no register summary: 156 at 1089 B (delta in three stack cells, first difference +0x47). On it, round GB r45's forms in
+// place (long index in every declaration with the casts dropped at the calls, no parameter volatiles or `(void)&` lines,
+// a long kind for the 0/5 test with the part's kind word at both 0x40e30 calls, the existing points and dot helpers,
+// `if (record->active)`) 119 at 1093 B: the kind word goes to 0x40e30's short parameter as `xor edx,edx; mov dx,[ecx]`
+// where retail has `movzx edx, word ptr [ecx]`; `(long)` on that word 119 (folds), the long local at both calls 193 (the
+// four callers drop to 1), a new inline accessor returning long at the two calls 119 / at every use 137. HELD MATCH
+// (held as a patch): those forms plus 0x40e30's kind parameter long (0x174420 and contributor 0x41640 passing NONE, an
+// edit inside the contributor's body) and 0x41490's kind long match this function with every caller, 0x40e30, 0x41640,
+// 0x174420 and 0x156b60 matching; the full check then loses only layout flipper 0x24cf66 (2). 0x40e30's dead kind read
+// dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
+// stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
+// 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
+// M3 lane 4 r288 (fast screen with 0x40e30's callers and this function's four callers; control 189): 0x40e30's kind
+// parameter `word` (retail's movzx at both calls fits it too) 189, but 0x41640 24, 0x156b60 10 and 0x174420 12: retail
+// pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
+// main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
+// statements, 189 each (same code).
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -1809,7 +1890,7 @@ struct s_projection_copy_3bd00
     byte unknown68[0xc0 - 0x68];
 };
 void function_14ac0(void);
-void function_12fa0(byte const *camera, real const *projection, bool scaled, long mode);
+void function_12fa0(bool scaled, byte const *camera, real const *projection, long mode);
 void function_3ede0(void);
 
 // Retail 0x3bd00
@@ -1835,13 +1916,13 @@ bool __stdcall function_3bd00(real height, dword color)
     camera.field_34 = 256;
     camera.field_36 = 512;
     function_141590(&projection.transform, &projection.inverse);
-    function_12fa0((byte const *)&camera, (real *)&projection, false, 21);
+    function_12fa0(false, (byte const *)&camera, (real *)&projection, 21);
     function_3ede0();
     function_14bc0((short)target, 0, true);
     g_485618 = saved_camera;
     memcpy(g_48568c, &saved_projection, sizeof(saved_projection));
     g_4858b8 = target;
-    function_12fa0((byte const *)&saved_camera, (real *)&saved_projection, false, target);
+    function_12fa0(false, (byte const *)&saved_camera, (real *)&saved_projection, target);
     return true;
 }
 #endif
@@ -2057,63 +2138,68 @@ bool __stdcall function_3bd00(real height, dword color);
 bool __stdcall function_3c3c0(bool render, bool clear)
 {
     byte *structure = (byte *)g_4e0348;
-    if (*(long *)(structure + 0x214) <= 0) return true;
-    byte *state = *(byte **)(structure + 0x218);
-    if (*(real *)(state + 0x7c) == 0.0f || !render) return true;
-    function_3ca90(state);
-    long tag;
-    if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+    if (*(long *)(structure + 0x214) > 0)
     {
-        s_tag_instance *instance = g_4e3b44 + (short)tag;
-        byte *material_reference;
-        switch (*(dword *)instance->unknown00)
+        byte *state = *(byte **)(structure + 0x218);
+        if (*(real *)(state + 0x7c) != 0.0f && render)
         {
-        case 0x5052544d:
-        case 0x70727433:
-            material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
-            break;
-        default:
-            material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-            break;
-        }
-        byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
-        byte *table = *(byte **)(material + 0x5c);
-        long first = **(word **)(table + 4) & 0x1ff;
-        long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
-        long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-        byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
-        long shader_index = *(long *)(shader + 0x100);
-        dword flags = *(dword *)(shader + 0x118);
-        render = (bool)((flags >> 19) & 1);
-        if ((bool)((flags >> 20) & 1)) function_3bea0();
-        if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
-        if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
-        byte *geometry = *(byte **)(state + 0xc);
-        function_1cbb0(1, 1, shader_index);
-        function_151c0((real const *)g_4c1b38);
-        function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
-        function_1c710(g_51f0f0);
-        memset(g_4c1a90, 0, 0x78);
-        function_1bd50(g_4c1a90);
-        function_1cdd0(0, 0);
-        function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
-        function_12d50(false, 0, 0);
-        function_3bf00(state);
-        function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
-    }
-    tag = *(long *)(state + 4);
-    if (tag != NONE)
-    {
-        byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-        for (long i = 0; i < *(long *)(references + 4); ++i)
-        {
-            long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
-            if (bitmap_tag == NONE) continue;
-            byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
-            for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+            function_3ca90(state);
+            long tag;
+            if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
-                if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                s_tag_instance *instance = g_4e3b44 + (short)tag;
+                byte *material_reference;
+                switch (*(dword *)instance->unknown00)
+                {
+                case 0x5052544d:
+                case 0x70727433:
+                    material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
+                    break;
+                default:
+                    material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                    break;
+                }
+                byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
+                byte *table = *(byte **)(material + 0x5c);
+                long first = **(word **)(table + 4) & 0x1ff;
+                long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
+                long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
+                byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
+                long shader_index = *(long *)(shader + 0x100);
+                dword flags = *(dword *)(shader + 0x118);
+                render = (bool)((flags >> 19) & 1);
+                if ((bool)((flags >> 20) & 1)) function_3bea0();
+                if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
+                byte *geometry = *(byte **)(state + 0xc);
+                function_1cbb0(1, 1, shader_index);
+                function_151c0((real const *)g_4c1b38);
+                function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
+                function_1c710(g_51f0f0);
+                memset(g_4c1a90, 0, 0x78);
+                function_1bd50(g_4c1a90);
+                function_1cdd0(0, 0);
+                function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
+                function_12d50(false, 0, 0);
+                function_3bf00(state);
+                function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+            }
+            tag = *(long *)(state + 4);
+            if (tag != NONE)
+            {
+                byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                for (long i = 0; i < *(long *)(references + 4); ++i)
+                {
+                    byte *reference = *(byte **)(references + 8) + i * 12;
+                    if (*(long *)reference == NONE) continue;
+                    long bitmap_tag = *(long *)reference;
+                    byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+                    for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+                    {
+                        byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
+                        if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                    }
+                }
             }
         }
     }
@@ -2289,6 +2375,38 @@ void function_4d720(short, long);
 // 370 (same code: the stores fold away): the flag as the first member of a two-member record local set false after the
 // 0x4000 test and true after the palette call, the same record declared after the early return, element 0 of a
 // two-element bool array. Also the entry pointer to const 370 and the definition pointer to const 370 (same code).
+// M3 lane GA r47 (byte match, not kept at review; control 370): the body matches retail with all three of (a) the
+// geometry lookup of 0x449e0 copied into an __forceinline twin for this caller (0x449e0 stays out of line for its other
+// callers), (b) a third, never-read bool parameter on 0x4d720 carrying a flag set to true after the 0x15c90 palette call
+// (it keeps retail's two byte stores at [esp+0x58]), (c) a redundant `bitmap = NONE` after the first-arm 0x4dc60 call;
+// together with the definition read first, a short part_index, a long copy of the index for the entry lookup, both mask
+// arms through one two-site inline helper on typed primitive records, and the mappings read through a typed 4-byte record
+// (texture before bitmap). The twin, the unread parameter and the redundant store are steering forms under the project
+// rules, so the body stays at 370. Reading: retail's unread byte is a flag whose only consumer is an argument 0x4d720
+// no longer takes.
+// M3 lane 4 r284 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Only forms kept without a match,
+// combined: the existing visible_entry_geometry(index) alone 434 (1399 B); the definition read ahead of the packed
+// decode with it 433; that with the short part index 404 (1399 B); the definition first with the short part index
+// 413; those two with the 0x100000 test as a shifted bool and the shader read inside the 0x1caa0 call 415, and with
+// the geometry helper as well 405 (1399 B). Retail stores its unread byte (0, then 1 after 0x15c90) at the entry
+// pointer's formation, ahead of the 0x4000 early return. All restored.
+// M3 lane 4 r287 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Retail keeps the mode-3 bitmap in EBX
+// with NONE written again (`mov ebx, -1`) after the first arm's 0x4dc60 call, where ours spills it to a stack cell for
+// the whole block. LEAD (match-only: the initialiser moved into the branches): no initialiser on bitmap, NONE assigned
+// on each path that leaves it unset (after the first arm, and in a closing else) 348 at 1418 B with retail's EBX use
+// and post-call reload; the same with texture's per-path assignments as well 348; with bitmap short 360. Forms: extra,
+// mask and stream declared together ahead of the mode-5 block 425 (1429 B); the two texture mappings read through a
+// typed 4-byte record (bitmap, texture, pad) 370 (same code). Also seen: retail reloads mode into EDI from its home
+// before the 0x4d720 call, ours keeps it in EDI across 0x4daa0. All restored.
+// M3 lane GB r50 (17 fast trials across 2 batches with 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60, all MATCH; control
+// 370 at 1418/1418 B, aligned 325, masked 333; body unchanged). On HEAD: hoisted `data` inside mode==3 412; `entry->tag
+// != NONE` outer in mode==3 423 (1431 B); `0x4daa0` flags inlined 370 (same code); both TEST_FIELD_BIT 376; both plain
+// `&` 393; pointer prefetch loop 451 (1385 B); typed 12-byte bitmap ref + `(bool)((... >> 20) & 1)` + direct shader 394
+// (al 276, mk 311). On lane 4 r287's match-only per-path `bitmap = NONE` (no initializer, 348): adding `(bool)((... >>
+// 20) & 1)` + direct shader in 0x1caa0 drops 348 -> 298 at exact 1418/1418 B (al 252, mk 324; bit20 only 319, direct
+// shader only 354; with typed 12-byte bitmap ref still 298; texture first in arm 2 400; hoisted `data` 433; `short
+// part_index` 421; `short part_index` + `visible_entry_geometry` 407, al 146; definition first + `short part_index`
+// 413, al 185, mk 194). Not kept without a match (depends on match-only per-path `bitmap = NONE`).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

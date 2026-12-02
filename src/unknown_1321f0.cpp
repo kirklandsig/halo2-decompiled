@@ -994,7 +994,8 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-// score 11 (was 69) in a stand-in image: the cluster radius is passed straight to function_132fd0 (no local), and the
+// score 11 (was 69): the full check confirms the reduced-image score.
+// The cluster radius is passed straight to function_132fd0 (no local), and the
 // entry local is declared with its NONE before the function_132e60 call, which gives retail's registers in the instance
 // loop (the centre pointer in edi at 0x134693). Left: that NONE store is scheduled ahead of the call (retail stores it
 // after the visible test, 0x1346c0), and the else arm's entry read is `movsx edx, word ptr [eax + esi]` where retail
@@ -1119,6 +1120,50 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // list's add() member with the named index 15 (first +0x144: only the cluster plane test's products flip, the rest the
 // named-index code), that on the late store 75; the search through the list's find() with the named index 123, on the
 // late store 114, with add() as well 114 (first +0x11 each).
+// M3 lane 13 r177 (fast screen; control 11, the late store plus the named index rebuilt 70 with the same ledger: index
+// 216, centre 204). A one-file link-time harness does not reproduce this function even with its four callee
+// sources' objects (442 instructions against 376). Ledger detail: one candidate more referenced in each of the three
+// filter blocks (the index 204, a tie the centre wins) or two more in the call block (centre 236, index 232) would
+// also do. Forms on the late store: the search counter typed `short` with no casts 87 (1358 B); the search body
+// assigning `index` ahead of the compare (compare still through `(short)k`) 129 (1361 B); `found` typed long 134
+// (1365 B); the part-count test as `!= 0` 71; the filter started NULL and read through `data->filter` under its test
+// 199, on this body 191; the instance list named for the append call 110, on this body 11 (same code); the entry
+// lookup tested on `!contained` 148, on this body 133; the stamp compare's operands swapped 70 (same code), on this
+// body 12; the bsp local declared ahead of the instance index 70, on this body 11 (same code each). Body unchanged.
+// B541: The missing-entry store still precedes the cull and the duplicate read uses the reversed address sum.
+// Stamped-instance continuation 209, first-hit break with last row retained 122, both 211, empty definition exit
+// 71, unsuccessful query exit 70, signed slot entry 70, center from array 376, all instance fields from array
+// 385, stamped path before instance lookup 229, plane center snapshot 236, visibility center snapshot 264,
+// signed stamp slot 246, plane sphere snapshot 454, shared coverage index 124, shared signed slot index 109,
+// shared index at stamp test 143, shared index at query 67, cluster-scoped coverage index 124.
+// Filter-pool list selection 230, with admission-scoped coverage 231, at the query 213, after
+// geometry admission 253. Duplicate key cursor 173/126 with early/late coverage, last-key
+// fallback 141/132, fallback row index 111 or 201 with typed lists. Cluster membership by column
+// 276, both column searches 309. Coverage between query and override 24, with named row 64,
+// refined visibility 160, rejection by continue 64, selected bit vector 65. The early store remains.
+// The duplicate list's find member with last-row fallback scored 133, with coverage initialized
+// after admission 122, and with a nonempty-list guard 167. On the late initialization, the
+// cluster slot as the find key scored 135, as the explicit scan key 99. A signed stamp slot
+// with member search scored 122, testing the stored key's high or low half first 153 each,
+// and a named coverage row after the member search 122. The sentinel store still differs.
+// M3 lane 5 r270 (H2M_FAST with 0x163c80 and 0x163d20, MATCH throughout; control 11). On this body: the duplicate
+// branch's entry row read through `data->lists[3]` again 64 (1360 B), with its flag test so too 64; the visibility
+// query's result named in a bool before the test 24; the duplicate branch's bit row through a block-scoped `dword *` 62
+// (1359 B); the entry passed to the append without its cast 11 (same code); the entry typed `short` 50. Ledger on the
+// late store plus the named index (rebuilt 70): the zero-extended instance index (216, loop head to the duplicate
+// search) still colours ahead of the centre pointer and takes EDI. Body unchanged.
+// Shared cluster and instance surface header 11, with late coverage and a named duplicate row 70.
+// Resolving the section ordinal after the stamp test 55/90 with early/late coverage; capturing
+// its count before the stamp 82. Advancing the duplicate row from NONE 123/115, with typed
+// geometry 115 or an inclusive last row 117. Instance-column cursor 309 with either geometry
+// view. Selecting the section header directly 70. From the geometry array: ordinal for the
+// duplicate compare 263, for all list keys 423, for the stamps too 409; address identity 310.
+// The coverage default precedes the visibility call, and the duplicate-row load exchanges the base
+// and index registers. Inserted key at the loop tail 242, inserted key with late coverage 249,
+// stamp from committed row 251, committed row with late coverage 258, updated list at tail 255,
+// updated list with late coverage 262, committed key cell at tail 258, key cell with late coverage
+// 265, append result with late coverage 182, admitted center 214, center with rejection exit 214,
+// admitted instance 109, instance with rejection exit 109, cancelled center on rejection 214.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

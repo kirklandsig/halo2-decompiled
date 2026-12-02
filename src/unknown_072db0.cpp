@@ -2546,6 +2546,30 @@ bool function_1900a5(long index);
 // pre-increment in the slot loop 633 (same code); the identity copied with memcpy 633 (same code); the delay as an
 // else-if chain 633 (same code). BLOCKED-BY 0x647d0 (the record-base users cursor needs that getter expanded; its file
 // is /Ob1) and 0x75890 (the request gate's by-value time, same reason); the slot test's cmovne needs /arch:SSE.
+// A next-free record cursor scores 608 at 2862 bytes. NOT kept: it divides the pointer difference by 24
+// before the builder, while retail increments the record count on each append and subtracts it from 80.
+// Walking users and deriving the group scores 777, walking groups and deriving the user 794, scanning
+// to the record end 660, naming both capacities 640, stopping on the fourth append 659, allocating the
+// property span with a cursor 643, and computing each property ordinal from its address 639.
+// Committing each group's count after the scan and measuring quota from the group's start both score 664.
+// M3 lane 6 r265 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633): the
+// completion loop without the player pointer (the group's player read at each use) 633 and the request loop the same
+// way 633 (same code each); both type compares written variant-first 641; the type-5 identity read into its own key,
+// scanned by that key and then copied 654 (2878 B); the completion loop nested on the two states with the variant test
+// inside it, the player pointer kept, 671 (2894 B). Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Retail's
+// users cursor points at each user's valid flag (+0, the identity at +1, the 0x10 field at +0x10); ours points at the
+// properties (+0x14), so the first loop's addressing differs from the start. Forms: the failure flag set by
+// `if (received != 6) failed = true;` 658 (2846 B); the identity pointer of the completion loop chosen once per player
+// ahead of the record loop 641 (2878 B); the property value as `value = 0; if (type) value = ...` 642; the received
+// test as one else-if chain 633; the request's state step as an if/else 633 (the same code each). Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633, aligned 488 of 772
+// retail rows, 569 with registers masked; the largest unaligned run is the request loop). Retail keeps `state == 1` in DL
+// ahead of the state-4 time test, which jumps straight into the body (DL is tested only when it fails), and re-reads the
+// state for the 2/5 step. Forms: the last write time in a two-use local ahead of the write test 637 (on this body), the
+// last read time likewise 636, both 640; `bool requested = player->state == 1;` set again by the state-4 time test and
+// tested with the getter (a flag set inside a test) 634, with the last read time 637; the flag named and tested first in
+// the original condition 633 (same code). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

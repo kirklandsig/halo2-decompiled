@@ -1134,6 +1134,27 @@ void __stdcall function_1160c0(real dt)
 // Carrying the rotated offset and reconstructing the prediction with an aggregate, a vector sum,
 // or per blend row gives 271/271/267. Rotating into the carried offset gives 315/324/277.
 // Reconstructing before physics with the saved or directly rotated offset gives 374/357.
+// M3 lane 12 r209 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95): the angle as `real
+// const` 95 and the vertical declared at the loop top 95 (same code each); the inverse time step computed just ahead of
+// the velocity rows 293; the segment selected ahead of the node 280 (1372 B); the stiffness product computed after the
+// target in the non-first arm 301 (1356 B). What is left is still the shared rotation's schedule and the low cell it
+// moves; the header spelling that fits here (cross_k ahead of cross_j) costs two matched users, as earlier rounds found.
+// M3 lane 12 r211 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95): the rest offset
+// copied into `predicted`, rotated there and the position added in place 169 (first difference +0x2); the cosine named
+// ahead of the rotation call 135 (1373 B); same code (95): the offset renamed `rotated` with the predicted rows
+// position-first, the axis through the existing cross3f_staged, the rotation's locals in a block of their own (the low
+// cells do not move). Body unchanged.
+// M3 lane 13 r181 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95): locals renamed to move
+// same-size slots by name: the axis as `rotation_axis` 95 and as `bend` 95, the offset as `rest` 95, the position as
+// `current` 95, the segment pointer as `link` 95 (same code each: over 0x80 bytes the frame does not order by name, the
+// segment/sine cell and the axis stay swapped). Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x116750, the rotation's users 0x2551f0, 0x1ff360, 0x117dd0, 0x1e5bb0 and 0x26d570; control
+// 95, with 0x2551f0, 0x1ff360 and 0x26d570 matched, 0x117dd0 130, 0x1e5bb0 111). The shared in-place rotation's rows
+// written into a result local and copied back at the end 292 (1442 B; 0x2551f0 199, 0x1ff360 156, 0x26d570 248); that
+// with the three cross terms as one local vector 400; the helper declared `__forceinline` 95 (the same code in all six).
+// Diagnostic, a second copy taking a separate const input and a result pointer, called with the offset for both: 95, and
+// with cross_i written in its row 95 (the same code: the in-place form is not what holds axis i out of a register).
+// Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

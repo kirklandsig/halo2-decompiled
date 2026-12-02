@@ -1278,6 +1278,43 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // expressions apart without the movzx): signed 42 with the second store and 77 (160 B) without, unsigned 42 and 77 (the
 // wide mask folds to the plain one and is shared); a 64-bit `% 0x10000` with the store 90 (195 B, real code); the index
 // through a short widened again with the store 8 (same code). Body and 0xbb780 unchanged.
+// Creating and publishing before validation 75, returning a validated handle 75, returning
+// validity with the handle in the entity or a separate output 75/75. Creating and attaching
+// together 143, forced inline 75. Publishing and attaching the returned handle 75, returning
+// the validated header 75, filtering the virtual result before attachment 75, validating
+// through the published field 67. Publishing through a handle output and returning validity,
+// the accepted handle, or corrected-field validity 71/75/71, validating the raw result into
+// the output 71. The 176-byte forms still save EBP across both virtual calls.
+// Single publication with the dispatch object accessor 77. Salted/absolute pool validation
+// before the attachment helper 51/47, sharing the checked header for association 68/57.
+// Salted dispatch header plus dispatch object access 84, absolute dispatch header plus
+// attachment helper 47. Carrying the resolved object through association 78/63, admitting
+// NONE through the salted reader 90. The unchecked pool-stride reader for the flag, object,
+// both through one header, or dispatch flag plus fixed-stride object scored 48/49/79/48.
+// Its runtime stride multiply survives where retail scales the index by the header size.
+// Single handle publication and the association helper with the update mask cleared
+// on failure, carried past attachment, or cleared by a compound rejection scored
+// 75 each. Selecting an accepted entity for both calls scored 52. The all-type
+// object lookup with an immediate, uncancelled or carried update scored 72 each.
+// The existing entity-update method with a carried mask, accepted entity or
+// uncancelled mask scored 71/53/71. None recovered the second header lookup.
+// M3 lane 14 r180 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): retail's shape (no second
+// store, plain index) as one exit with `goto done` from the NONE test and the flagged arm 75 (160 B); the value call
+// through the sibling `c_object_type_definition::v23(entity, value, e, f)` called directly 32 (179 B: its NONE retest of
+// the entity's field stays); this body flattened the same way with `goto done` 33; this body with `return true` after
+// the value call, `return false` at the end and no result local 66; the index declared ahead of `value` 8 (same code).
+// Body unchanged.
+// Merging the clear and reverse-link store using branch-selected destinations, a selected
+// pointer, or a conditional lvalue scored 70/70/70. Selecting the identity source
+// scored 49, carrying the reverse link or selecting its destination at the join
+// 66/77, resolving the reverse link or both destination and identity 72/49.
+// M3 lane 11 r194 (H2M_FAST with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the second store made
+// conditional (`if (entity->object_index != object_index) entity->object_index = object_index;`) with the plain index 77
+// (160 B: the forwarded compare folds before the lookups are merged); the object read indexed `((dword)object_index << 16)
+// >> 16` with the second store kept 42 (folds to the mask and is shared); the field-read form (call result stored into the
+// entity, every read through the field, store and attach through 0xbb780) with early returns and no result local 69 (the
+// index is recomputed from EAX, the data pointer still shared in EDX); that form with the out value passed as `&d` 76
+// (first +0x0); that form with the store and the NONE test in one condition 67 (same code). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

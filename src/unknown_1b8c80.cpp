@@ -1090,6 +1090,30 @@ extern "C" void _ReadWriteBarrier(void);
 // through an integer round trip of the slot 6 and a const reference to the state declared after the barrier 6 (same
 // code); the flags arm's point copied ahead of its 0x420/0x41c stores 40 (207 B); no barrier, actor first, the busy
 // field in a named long and the slot joined to the busy test 50 (212 B). Body unchanged.
+// M3 lane 14 r177 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH; control 6): the pool's data read into a named
+// pointer ahead of the barrier, the state cast and the actor arithmetic after it 10 (205 B, first +0x0: pool and data
+// load ahead of the index; with no barrier after the add the 0x26c compare still stays in memory); that form with the
+// state cast ahead of the barrier 10, with the masked index named too 10; the slot read once through a `s_slot *const *`
+// to the parameter after the lookup and the barrier 6 (same code), formed at the top with no barrier 44. Diagnostics
+// (reverted at once): a volatile read of the slot between the lookup and the barrier 31 (207 B) loads the slot after the
+// data base as retail and keeps the memory compare, but the allocator's last pass (a free register for each memory
+// operand of an arithmetic instruction, the block walked backward from its end with a rotating start) gives the
+// compare's operand EDX while the slot holds ECX, so the add's data operand gets ESI; on this body the compare's operand
+// takes ECX and the data base EDX. A slot read after the join loads it at the end of the entry block, after the compare,
+// in every form tried (with/without the barrier 68/75, on the split form 70), so retail's load is not a hoisted one.
+// A shared validity destination through the slot data block or whole slot scored 44/32. Publishing
+// mode and validity together by pointer or member pointer scored 49/52. Selecting active paths first
+// or the inactive fallback first scored 51/51, the latter with a data-block lookup 50. Dispatching
+// by validity destination scored 44, or 52 with the data block. The whole-slot load still follows the gate.
+// Using the masked slot bit as the installed target kind scored 41 through the data block and 42
+// through the whole slot. An unavailable kind for a busy actor scored 49/42 (whole/data), distinct
+// positive, zero and unavailable paths 31/39. A common decoded-kind store scored 56/66. Returning
+// early on the unavailable kind scored 55. The data-block form loads the slot early into EDX.
+// Selecting a mode, kind and optional point as one request scored 62 from the slot data block,
+// 58 from the whole slot, or 57 with the actor fallback selected first. Returning the request
+// by value scored 96, fallback first 91, data block 100, ordinary actor lookup 100. Selecting
+// the fallback mode or kind before the point scored 51 each, mode through the data block 52.
+// The fallback selectors retain the 205-byte length but change the actor tests.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -1799,6 +1823,13 @@ void function_1f86a0(long actor_index);
 // loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in memory), so the tail's
 // frame offsets stay four bytes low, and in the head retail takes the actor index in EDX and reads the object table's
 // data ahead of the actor's index arithmetic.
+// M3 lane 8 r261: the allocator ranks the mask byte (88) far above the loop entry, whose pieces rank 28 and 8, so the
+// mask takes EBX; a forced-ranking search (40 links) found no single decision that moves it. Retail's loop lays the
+// decline call out right after the 0x40 test and reaches one shared `same` test from both arms. Measured: the decline
+// test as (unknown86 && !0x40) || ((unknown86 || mask) && !same) 235 (863 bytes, the flag is tested again instead of
+// the jump being threaded); as unknown86 ? !(0x40 && same) : ... 123 (same code); its negated accept form 123; the
+// iteration as a for loop 123; the entry declared in the while condition 123; the mask read before the element
+// lookup 242.
 // MiniMax D (11-20, round 132): no new form, no lower score (123): the body is unchanged. The frame is still 0x10
 // against retail's 0x14 (retail spills the masked flags byte to its own stack byte and keeps the loop entry in EBX, this
 // build keeps the mask in BL and the entry in memory), the actor index still arrives in ECX where retail keeps it in
@@ -2422,6 +2453,21 @@ void function_1f86a0(long actor_index);
 // 247/252, producing it on equal roots 247/252, clearing a conflicting bit on equality 243/247,
 // producing the conflict on inequality 252/257. Six forms recover frame 0x14, but spill the
 // derived bit at +0x13 while BL still holds the requested bit. The entry and mask homes differ.
+// M3 lane 4 r282 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123; body unchanged). Retail
+// re-checked: the mask is computed every pass (`and al, 0x20` then spilled to +0x13 inside the loop), so a mask hoisted
+// ahead of the loop is not retail's. Forms: `byte const specified` 123; `bool const same` 123; the join attempt given
+// `state` in place of `slot` 123; the iterator declared at the function's top (its stores unmoved) 123 (same code each);
+// both slot views declared after the parent test 234 (862 B).
+// M3 lane 14 r181 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123, aligned 105): the
+// mask read ahead of the element lookup 242 (864 B); `same` started false and set under `specified == 0x20` 240; the
+// element index named for the lookup 123 (same code); the loop ended by `joint_index == NONE` in its condition in place
+// of the break 257 (875 B); the mask with an explicit byte cast 123 (same code). Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Retail's found block
+// loads the selection flags once above the slot-flag test and tests that byte in both arms (`test al, 0x20`), re-reading
+// memory for the default arm's `or`. Forms: the found block's flags read into a byte local used only by the two 0x20
+// tests 140 (861 B); the 0x20 test named once as a bool there 236 (866 B), as the masked byte 232 (863 B); `same`
+// testing the mask as a plain truth value (the decline keeping `== 0x20`) 123; the slot flag at +0xc through the slot
+// record's member 123 (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

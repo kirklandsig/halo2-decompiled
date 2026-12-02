@@ -681,6 +681,39 @@ long g_55e6c0;
 // one-pass `do { } while (false)` 29 (same code: no block boundary is left); the height term computed on a 64-bit copy
 // of the height, or shifted as a signed or an unsigned 64-bit value and truncated, 29 each, through a `long const *` to
 // the parameter 29 (the four the lead's code: the conversions and the address fold). All restored.
+// A native parent texture scores 165, native child surfaces 36, both 165, or 161 together with sibling packing.
+// One size/format operation on both records scores 165 or 161 with sibling packing. Attaching each surface using
+// its level dimensions also scores 165 or 161. Sharing row bytes with level storage scores 140 at packing or 157
+// before the clamp. Computing both pitches together scores 154, the full storage size there 89 or before the clamp
+// 157. Base-resource registration of the native parent still scores 165. Texture registration alone scores 29.
+// Sibling packing with native surfaces and the original parent scores 36.
+// Inheriting the parent pixel header by memcpy or pixel-container assignment 177/177; copying just
+// the registered data and lock together 40. Taking the parent's SDK reference 192, or through the
+// installed surface parent 234. A running registered address 149, with a parent header copy 166.
+// Walking the surface range 160, counting installed levels as they are attached 156, range with the
+// data/lock copy 202. Clamping the end of the surface range and publishing its count before or after
+// the walk 221/206; sibling pitch packing with those ranges 220/206. The 40 still swaps height/count.
+// Mip bytes from the previous length with original/sibling packing 167/152. Current child dimensions
+// with those packings 180/196. Shrink the input dimensions after registration 117. Surface address
+// from the preceding extent with original/sibling packing 180/182. Separate surface address or format pass 139/169.
+// Publish the complete parent before or after registration 177/144, the latter with sibling packing 143.
+// Registering the local parent preserves length but needs a 0x18 frame. The count and height still exchange registers.
+// M3 lane 4 r284 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29; the round-51 signed
+// pitch/packed form and round 185's named clamp stored after the packing re-measured 29 at 484 B each). On the round-51
+// form: `long offset = 0;` declared just ahead of the level loop 147 (493 B); the pitch and the packed word computed at
+// the top of the else arm 157 (495 B); both computed after the +0x8c clear, ahead of the clamp, 31 (483 B: the height
+// then takes EAX as in retail, but the packing runs ahead of the clamp's branch and the clamp takes EAX after it); the
+// pitch alone there 159 (493 B). On main: the busy test inverted with the setup in the first arm and `result = false`
+// in the else 29 (same code). All restored.
+// M3 lane 8 r262 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH; control 29; the round-51 signed pitch/packed form
+// with round 185's named clamp stored after the packing re-measured 29 at 484 B). On that form: the packed word built in
+// three statements on the long 29 (same code); the clamp as 0 then `if (count >= 0) n = count > 4 ? 4 : count;` 43; the
+// packing reading the stored height and width 29, the pitch from the stored width 29 (same code: the stores are
+// forwarded); the element count stored after the linear select 132 (496 B). Body unchanged.
+// Attachment bounded by the request and surface array 102 with either packing. Publishing
+// the finished attachment count 161, or 158 with signed pitch. Signed capacity-limited loop
+// end 161/185 with original/signed packing. Walking physical slots to the first unrequested
+// slot 145/147. Raw request with an array-capacity exit and signed pitch 102.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

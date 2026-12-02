@@ -905,6 +905,38 @@ struct s_227af0
 // 2, 0, 0 with forward's j at 1): three levels to move, not one. Forms: the `normal` declaration between the two zero
 // stores 4 (same code), ahead of them with the stores exchanged 6, between the exchanged stores 6, ahead of the stores
 // chained width-first 6, ahead of them chained length-first 4 (same code). Body unchanged.
+// Crossing and normalizing as one operation at all three sites, at the two forward sites, or at the two discarded
+// lengths scores 4 each. The shared point-difference helper scores 45. Returning after each fixed orientation
+// scores 4, or 45 with that helper. Publishing one selected basis and bounds scores 359, or 398 with the helper.
+// Returning the staged cross by value for both forward axes, all axes, or the left axis scores 410, 432, or 331.
+// Using the forward/up matrix constructor for the left axis, the two forward candidates or all three
+// crosses scores 289/353/394. Rotating the second contact through the shared axes scores 28; the
+// sibling's dot helper for the first contact scores 4, or 28 with the rotation. Both center moves
+// through the point setter 146; the rigid-body matrix accessor 4; the vector setter for delta 53;
+// the out-of-line second-contact rotation 286. Both 4s retain the two original product orders.
+// A two-axis retry loop scored 414, or 399 with a local tangent. Normalizing before
+// publishing forward scored 448, publishing it after the left cross 468, publishing only
+// the successful first tangent 368. In-place forward axes scored 374, in-place left 313,
+// two local basis axes 491, and a local normalized side 315. The incoming normal and point
+// through their setters scored 399/385/415 separately or together. Two constant-size
+// contact copies scored 4 with the same two reversed products.
+// Staged scalars published through the vector setter, or determinants supplied directly 4/4. A complete
+// perpendicular aggregate, or a vector filled in reverse component order 432/432. The direct cross into a
+// separate result 432. Staged positive products, or two cyclic product vectors 431/51. Capturing both
+// inputs, or staging only on output overlap 643/627. Separate scalar determinant accumulators, or the
+// basis normalizer products as vector differences or accumulations 20/432/431. Component publication from
+// the staged vector or from a direct cross into a temporary 8/32. The fallback and final cross each retain
+// one reversed product.
+// One shared or two per-basis projected points scored 14/14. Two rectangles, four scalar intervals
+// or empty rectangle initializers scored 36 each. Reusing rectangle spans scored 160, separate
+// projected points with empty rectangles 45, or with reused spans 169. Staging both reference axes
+// in one vector scored 430, also staging forward 473. A normal snapshot at each cross scored 550,
+// paired normal and reference snapshots 647. The fallback and final products still load in reverse order.
+// Walking contacts to an end pointer scored 257. Rejecting unrelated contacts first scored 4.
+// Separate scans per basis scored 2452. A shared projected-interval expansion, scaled additions
+// for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
+// The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
+// 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -1590,6 +1622,30 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 // and the call's flag 81 (same code); the condition negated with the arms exchanged 81 (same code); the use-a values
 // assigned first with a single overriding if 96 (277 B); the normal's address taken into a pointer at the top 91
 // (277 B); component_index initialised to NONE 81 (same code). Body unchanged.
+// M3 lane 5 r267 (fast screen with 0x2285d0 MATCH each run; control 81). Why the held reorder works (colouring order
+// read on both forms): the ranking is the same either way (the impact 104 = 22 + 16 + 4 + 72 less 10, each lookup
+// temporary 80), but with the normal as 0x2285d0's third parameter its EAX argument is formed before the impact's
+// last read (unknownd), so EAX is not free for the impact and it takes ECX; with the normal first it is formed last
+// and the impact keeps EAX. No form of this body can move that, so this stays BLOCKED-BY 0x2285d0's declared order.
+// Re-measured on the held reorder: 50 (267 B; only the use-b arm's self-store missing, its load is left dead), the
+// use-b arm's stores swapped 6. New on the held reorder, for the self-store: the second material written back into
+// the material_b parameter with no second local (the use-b arm then copies only the first) 41, the same with an
+// explicit `material_b = material_b;` 41 (same code: load and store both go); the test in a named bool with a
+// ternary for each material and the index 48 (271 B), the same writing material_b in place 48; the callee called in
+// each arm with the materials exchanged 136 (297 B, the two calls are not merged), on this body 146 (305 B).
+// Reading: in the swapped-store lead the kept self-store has the index load scheduled between its load and store;
+// retail keeps it with nothing between, so retail's second material is a separate object that only shares the
+// parameter's cell.
+// M3 lane 5 r269 (fast screen with 0x2285d0 MATCH and 0x2294a0 495; control 81): the per-component helper returning
+// the bool `+0x58 entry != NONE` for both tests 81 (same code). First difference is still the impact's register (EAX
+// for retail's ECX), set by 0x2285d0's declared parameter order (contributor code): BLOCKED-BY 0x2285d0.
+// GA53 (16 fast trials with 0x2285d0 MATCH and 0x2294a0 487; control 81 at 275/267 B; body unchanged): still
+// BLOCKED-BY contributor 0x2285d0's declared parameter order. Even as a const/non-const s_impact member (__thiscall),
+// LTCG still assigns impact to EAX (81 each, same code); impact as last param 86 (2294a0 521); writing material_b in
+// place 80 (267/267 B, drops self-store, impact still EAX); use-b defaults with single overriding if 96 (279 B);
+// s_havok_component pointer locals 94 (280 B); nested if with tag_a/def locals, two-if use_b bool, member-wise or
+// constructed material copies, inline component-select helper, late call-arg locals, impact const ref, and swapped
+// use-b or else material stores all 81 (same code).
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1760,6 +1816,41 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // On this base: a named previous continuous type for its two reads 495 (same code); the location's tag stored ahead
 // of its normal 493 (statement order, two points); the else block's type read at each use 493, with the named previous
 // type 493; the contact time named once for its two tests 513.
+// M3 lane 5 r267 (fast screen with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0 and 0x22a560; control
+// 495). The chain: this function is BLOCKED-BY 0x2284c0, which is BLOCKED-BY 0x2285d0's declared parameter order
+// (held, see its note). For the previous-type local that retail keeps in a stack byte: the local alone 495 (same code,
+// re-measured); with `inline` on the has-sounds helper's definition 495 (the helper's calls are not what ends the
+// cached read), `inline` alone 495; the local read through a `char const &` bound to it 495 (folds back); the
+// earlier lead (the local with the pending ticks cleared through a pointer local) re-measured 68 at 2994 B; on it
+// the stop call's flag named (`bool stop_looping_sounds = !continuing;`) 68 (same code), on this body 495.
+// Diagnostic with the held 0x2285d0 reorder and 0x2284c0's swapped-store lead applied: this body 484, the 68 lead 57.
+// M3 lane 5 r269 (fast screen with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0 and 0x22a560; control
+// 495). New reading of the previous-type byte: the link keeps a value read before a call for a use after it only when
+// it knows the callee writes no memory, and 0x22a0e0 is a pure leaf here, so our build re-reads the field after the
+// two has-sounds calls; retail keeps the byte (+0xe) and reads it back, as for a callee summarised as writing memory.
+// Diagnostic (reverted): a dead store through a pointer to a local of 0x22a0e0's own (its bytes unchanged, MATCH;
+// 0x226f80 and 0x2268e0 MATCH) with the named previous type for the test and the continuing check 115 at 2992 B (alone,
+// without the named type, 499 at 2983 B); a bool result written through a pointer 115 (0x22a0e0 5: `mov al` returns).
+// Forms: 0x22a0e0 reading through a copy of its parameter, with the named type, 495 (same code); 0x22a0e0 as a loop
+// walking the four indices 185 (2997 B; 0x22a0e0 22, 0x226f80 150, 0x2268e0 57); the named type alone 495; with 0x22a0e0
+// defined after this function 495 (same code: the callee's summary is there either way). So retail's
+// 0x22a0e0 is summarised as writing memory although its bytes are a pure leaf; no natural spelling of it found yet.
+// Still BLOCKED-BY 0x2284c0 (and that by 0x2285d0's declared order, held).
+// GA53 (29 fast trials + 1 plain check with all matched impacts.cpp peers and 0x185be0/0x1c4590/0x24cf66 MATCH; body
+// unchanged at 495): a 487 lead (2987/2994 B, +0x95, aligned 41 -> 18, masked 32 -> 12) rests on match-only forms, so it
+// counts only if it completes a byte match: impact_effect_data_initialize in the store order of the matched
+// projectile_effect_parameters_reset_fd0e0 (src/projectiles.cpp) with unknown00 = 0 moved inside and the five call-site
+// stores dropped (489, fixes all five effect fills); scale = impact_level_get(...) moved ahead of the four continuous
+// NONE outputs (489, aligned 26); impact_sounds_stop (0x22a060) as (impact, stop_effects, stop_looping_sounds) and
+// impact_orientation_get (0x227af0) as (..., position, up), following retail's argument setup order (489, aligned 20;
+// 0x22a060 still MATCH, 0x227af0 still 4); and impact->type read directly in the else block in place of the type local
+// (487, fixes the two 0x22999f jump targets). On 487 what remains is BLOCKED-BY 0x2284c0 (EAX/ECX + sound_position
+// store order), effect_location.unknown18 vs normal (+0x95, 2 insns), and the 7-byte previous_type spill to [esp+0xe].
+// Also tried on that base: scale declared per arm 487; impact_has_sounds_or_effects const param 489; sound_position
+// location first 495; previous_type hoisted to else top 151 (2995 B, aligned worsens 41 -> 49, still re-reads
+// [ebx+0x1d]); value-returning tick/enum operator= or void tick reset() 487-489; reference-returning operator= on
+// unknown1d/1f (68, 2994 B, breaks 0x2264a0), unknown1c/1e/20 (70, breaks 0x2264a0), unknown1f only (58, 2996 B,
+// 0x2264a0 MATCH), active/pending 2-byte state reset (57/55 at 2994 B, one-caller/synthetic).
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,
@@ -2507,6 +2598,46 @@ s_impact_component_iterator g_5021bc;
 // registers masked, all from the rotations). Lead: on that 164 form the component ranked 208 -> 179 alone gives 18,
 // with the bitmap pointer 32 -> 25 as well 9 (two forced decisions); the 9 left are the second component's index in
 // ECX where retail has EDX (a third decision). No source form found for any of the three.
+// M3 lane 5 r267 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162, the count ternary with the impact
+// pointer re-measured 164). Ledger arithmetic on that 164 form: component_b 180 = 216 less 36 for living unread
+// across the data-set and first-find block (nine candidates), the component 210, the second component's index 152
+// against 144 for each of the two material words of that block. One read of component_b in that block (ten
+// candidates) would give component_b 296 over the component's 218 and tie the index with the material words at 160
+// (the later-created words then colour first and the index takes EDX): two of the three decisions from one count;
+// no natural read found. Forms: the data's second index as `component_b ? constraint->component_b : NONE` 181
+// (686 B, an extra test); the matched sibling 0x277b80's spellings on the 164 form: `== NONE ? NULL : lookup` 165,
+// that with the second find compared with NONE 165, that with the distance named and the make-room test nested
+// 165, the nested named-distance form alone 164, with `== impact_index` 165; the reversed lookup with the nested
+// form on this body 163. Diagnostic (four files, restored at once): an unread fourth parameter on 0x1d5460 handed
+// the other component at every call 162, on the 164 form 164 (the same code: the argument is dropped before
+// colouring, and 0x1d5460, 0x226a60, 0x277b80 and 0x2078f0 keep their match).
+// M3 lane GB r47 (24 fast trials with 8 matched peers MATCH; control 162 at 672/672 B, +0x1c; body unchanged): on the
+// 164 form (`movsx` count ternary + impact pointer ahead of store, 198/198 insns, al=41, mk=5): `while (next)` +
+// `++count > 0x20` break 164, `count++ >= 0x20` 157 (673 B), `do/while(true)` break 164, `for (; count <= 0x20; count++)`
+// 164; `data_find_index` outer walk 164; 3 nested creation ifs 164; `other_has` bool flag 169 (676 B); byte-arith
+// `component_b` 164, `(word)` mask 168, explicit `(idx*5)<<5` 164; `1.1f * distance` 164; `impact_count` local 164;
+// `c_type_47f957` material locals 164; hand-expanded `impact_data_set` diag 182; `s_havok_array48 *constraints` 164;
+// `g_5021bc.component` in loop 174 (693 B); `components = g_51e9b8` top local 183; `g_5021bc.iterator.data->data` in
+// `component_b` 165 (al=33, mk=3: fixes `component_b` index EDX / `material_a` CX); `datum_get_absolute_inlined` /
+// `datum_get_inlined` 197/201. Structural confirmation: `* g_51e9b8->size` in `component_b`'s lookup (reads `g_51e9b8`
+// twice, adding the 6th candidate in that block) drops `al 41 -> 16` (`138`, 672 B, all 104 inner/tail insns verbatim:
+// `component` EBP, `component_b` ESI, `component_b` index EDX, `material_a` CX, `high_water` EDI; NOT kept: runtime
+// `imul [eax+0x24]` instead of retail's `*160` shift; same 138 with `1u` shift or direct `iterator.data` outer walk).
+// M3 lane 1 r191 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162). Ledger on main: the component
+// 210 (the impact-data block's nine candidates give it 72; the second component's lookup block takes 20 for its living
+// there unread), the second component 180 (160 of it in that lookup block at five candidates). The two-use component
+// index local (impact data and 0x226a60's argument) re-measured 151 (frame 0x50; the outer walk's three registers
+// become retail's, the datum index store moves to the join and spills; the component then ranks 254 against 176),
+// declared with its initialiser ahead of the break 151; not kept: retail reads the global at both uses and has no stack
+// cell for it. On it: the count ternary 157, the ternary with the impact pointer 161, the impact pointer alone 155.
+// That local as a `long const &` to the iterator field 162 (same code as main). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x226a60 and 0x226f80, MATCH each run; control 162). Ledger re-read on main: the
+// component 210 (72 in the iterator block, 72 in the impact-data block at nine candidates, less 114 live but unread),
+// the second component 180 (160 in its lookup block, less 36 across the first find). Forms, all the same code: a
+// redundant `0 < size` guard around the constraint loop 162; the second component named and read through a
+// `s_havok_component *const &` 162; the iterator's result named and the component read through a
+// `s_havok_component *const &` 162; the impact index initialised to NONE at its declaration 162; the constraint index
+// declared at function scope beside the count 162. Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

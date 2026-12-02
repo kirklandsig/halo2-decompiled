@@ -847,6 +847,40 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // retail masks the object index twice (EAX at the type read, ECX again in case 0) with the index itself kept in
 // ECX, the same unshared index arithmetic as 0x24a691's three multiplies in src/unknown_24a2e7.cpp; here only a
 // second read of the component's field (the lead's one-use local) keeps the two apart.
+// Sharing the type-1 result across the special and ordinary kind routes: reject special non-primary types first
+// 132, primary first or joined at return 176/176, combined primary-or-special gate 179. Primary first with the shared
+// header array or its declared object flag 176/176, shared primary default 136, shared handle 175. All lose the caller
+// (213). With a separate absolute index and the object flag view, early non-primary rejection gives 102 at 260 bytes
+// and preserves the caller, while primary first and the joined return still give 176 and lose it.
+// M3 lane 2 r172 (reduced-image screens, caller 0x1d5bf0 in brackets, 0 = still matched; control 96 [0]; body
+// unchanged). The one-read lead (object index, absolute index, rigid body, header array, byte type; case 0 through
+// havok_object_get(component->object_index) and the word-bit view) rebuilt 28 at 256 B [0], with a long type 89 [0].
+// Ledger of the lead's entry block (eleven values): the rigid body's three address steps (the times-nine `lea`, the
+// shift and the base add) are all written to the rigid body itself, cost 8, against 4 for the object index and 4 for
+// the header array, so it is placed second and keeps the incoming ECX. Retail's rigid body sits behind both (it
+// takes ESI, the third free register, after a `mov esi, ecx` copy), which is what one definition from a finished
+// address gives (cost 2 to 4). Forms with a long type: the rigid body from a named byte offset (`index *
+// sizeof`) added to the array 93 [0] (the offset then scales in ECX and the body takes EDX); from a named array
+// base, `rigid_bodies + index`, 95 [0]; the header array declared first with no absolute-index local 93 [13]; the
+// type through a plain (not inline) file function of the object index, which the link expands, with case 0 through
+// havok_object_get(object_index) 136 at 216 B [213] (the masked index is then shared, as in the listed shared forms).
+// M3 lane 6 r268 (fast screen, caller 0x1d5bf0 in brackets; control 96 [0]; body unchanged). Round 60's form with case 0
+// through the word-bit view rebuilt 24 at 256 B [0] (aligned 21: only the entry differs). On it: the type bound as
+// `byte const &` to the header's field 24 [0] and the header element bound by const reference with both switches on its
+// type 24 [0] (same code each: the binding folds); the type bound by const reference with no absolute-index local 94
+// [13]. A forced-ranking search on the 24 form (82 decisions evaluated): no match; its best single decisions are the
+// type in EBX (instruction distance 35 of 66) and the kind in EBP (35); the rigid body's own register pick 39.
+// On main: the kind route's type read from `component->object_index` with the main switch's through the local 96 [0]
+// (same code). On the 24 form: the kind route testing the header field itself (`== 1`), the switch on the byte local 94 [0].
+// M3 lane GA r53 (22 fast trials with 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 MATCH; control 96 [0]; body
+// unchanged): round 60's byte/long forms rebuilt 24 [0] (al=21, mk=10) / 89 [0] (al=24, mk=11, single movzx + 2-byte
+// mov edi,edi pad where retail has mov esi,ecx); byte-offset rigid-body split on byte/long 96 [0] / 94 [0] (hdr-first
+// 118 [194], after-type 119 [194]); no entry rigid-body local (CSE from cases 1/7) long/byte/hdr-first 98 [122] / 97 [122]
+// / 94 [120] (gives exact retail object_index=ECX/headers=EDX and byte-exact case 0, but moves rigid_body_index to ESI);
+// rigid_body after kind-7 long 106 [172]; rigid_bodies array local long 89 [14]; reverse mask (`& 0xffff` entry + `(word)`
+// case 0) 97 [13]; unsigned mask `(dword)& 0xffff` 136 [213]; datum union 95 [13]; enum type 89 [0]; switch(kind)
+// long/byte 97 [0] / 94 [0]; default:break long 128 [213]; forceinline rb+type helpers 141 [213]; rigid-body bit3 view
+// 89 [0]; kind-7 default return 89 [0]; header element pointer + long type 24 [0] (lea+movzx replaces missing mov esi,ecx).
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

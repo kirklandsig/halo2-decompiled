@@ -1216,6 +1216,33 @@ void swarm_leader_detach(long actor_index);
 // `actor->current >= slot_index` 6. Body unchanged (59).
 // The slot address still precedes the handler loads. Occupied invitations found by a range search with the owner slot derived from the cursor ordinal:
 // memory-entry view 335/336/343/344, typed invitations 335/336/343/344 (original tests, handler-owned stop, definition byte, then both).
+// Advancing before the callback 291/299, consuming the slot at lookup 296/304, searching for
+// callable slots 333/341 and bounding the slot address by the array end 208/157 (direct definition
+// test / counted byte with actor-first comparison). Absent definition as zero options 67, shifted
+// options 69; both still form the slot address before the stop test.
+// M3 lane 8 r259 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B,
+// aligned 6). On the 4 form: the slot loop as a `while` with the index declared ahead and stepped at the bottom 4; the
+// stop as a `t_slot_proc const` local 4; the type read as `(actor->slots + slot_index)->type` 4; `t_slot_proc stop;`
+// declared at function scope 4 (same code each); a guard `if (actor->current >= 0)` around the `for` 272 (980 B, first
+// +0x23); that guard around a `do ... while (++slot_index <= actor->current)` 4 (the guard folds). Scratch order on the
+// 4 form: the handler load is given EDX once the address has consumed the slot offset, which keeps the `lea` ahead of
+// it. Body unchanged (59).
+// M3 lane 11 r191 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; `value` is now bool in every declaration). On the 4 form: the stop read through a file-local inline accessor
+// taking the type 4, one taking the actor and the slot index 4; the stop declared in the `if` condition (`if (t_slot_proc
+// stop = ...)`) 4; the table entry bound by `s_slot_handler *const &` and its stop read through it 4 (same code each);
+// the NULL-or-slot argument computed into a slot pointer ahead of the stop read 298 (996 B, the whole-allocation flip).
+// Body unchanged (59).
+// M3 lane 12 r213 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59, the listed 4 form 4, the handler-named
+// form 297, all re-measured). Allocator ranking on the handler-named form: the actor ranks 18 (entry block +72 over nine
+// values, slot-loop test block +24 over six, 31 live-but-unreferenced blocks -170), the memory walk's stepped pointer 15
+// (+16, +8, +16, then -3 and -22 in the walk body); the walk body's count moves both alike, so only the entry block, the
+// slot-loop blocks, the walk's test and latch blocks or the later blocks where only the actor is live can part them. On the
+// 4 form: the memory walk as a `do ... while (++memory_index < 4)` 4 (same code); a base pointer to the memory array for
+// the walk's test 278 (964 B). On the handler-named form: the same `do` walk 297; the base pointer 278 (964 B); the handler
+// declared at function scope and assigned in the loop 297. Diagnostics, reverted at once: `value` read once (counter test
+// on another value) 292, `value` passed as a constant 277 (980 B), so the parameter's entry count is not the lever; the
+// handler-named loop calling the stop untested 275 (980 B, still flipped). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

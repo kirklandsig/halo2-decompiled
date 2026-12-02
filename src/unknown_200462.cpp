@@ -481,6 +481,50 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // helper taking the advance, the half width and the half height as an expression argument (no half-height local) 12 on
 // the pointer, 14 on main; the same helper taking the half-height local 12; a corners-only helper called after the step
 // with the half height as an expression argument 18 (the after-the-step code); that helper taking the local 12.
+// M3 lane 13 r177 (fast screen, control 14; the sprite pointer form re-measured 12). Diagnostic: 1 to 16 referenced
+// probe locals (a copy chain from the parameter; the earlier scans used unreferenced locals) 14 at every count, 12 on
+// the pointer form (not a symbol-count tie). Forms (main / pointer form): the advance as a member beside the position
+// in one address-taken row record, assigned after the half height and used by both steps 55 / 53 (the pulse call
+// sinks), with the pulse bound by `real const &` 14 / 12 (same code: the stored advance is forwarded); the upper
+// edge named after the step with the lower edge formed in place in the half-height variable 32 / 30; a lower-edge
+// local copied from the half height after the step, the upper edge from it, then `+= y` 40 / 38; an upper-edge local
+// copied from the half height, the lower edge from it, then the upper edge in place 93 / 91 (846 B); the lower copy
+// with the upper edge from the half height 32 / 30; the lower copy with the half-height variable turned into the
+// upper edge 32 / 30; both edges named after the step 32 / 30. All restored.
+// B541: The bounds-copy source and the horizontal advance and vertical extent registers still differ. Aggregate
+// at center 14, translate local corners 138, offset four center copies 181, screen diagonal endpoints 170,
+// project horizontal edges 120, project columns 88, advance before translation with sprite record 129, incoming,
+// center and outgoing positions 257, diagonal with sprite record 168, shared corner difference 18, difference
+// and opposite corner 32, measured half size with corner difference 12, texture diagonal difference 32, texture
+// diagonal before pulse 94, texture diagonal to pixel half size 32, half size before cursor step 12, captured
+// size at both steps 12, pixel conversion before component halving 32, pixel extents before half-size vector 16,
+// vertical measurement after horizontal step 18.
+// NOT kept: the one-use sprite record fixes the bounds-copy address at 12, with XMM3 and XMM4 still exchanged.
+// Deferred sprite or region before bitmap admission 147/147, after admission 142/142.
+// Bounds copy from sprite-block presence before or after admission 101/170. Signed top, left,
+// or both texture offsets 35/87/135, both pixel offsets 109, deferred sprite with top offset 147.
+// Previous half-step carried to admission or to centering 144/144. Axis intervals at submission
+// or admission 177/149, opposing UV corners at submission or measured at admission 176/141.
+// Double half or division by 2.0 for the pixel and row spans 138/138. The XMM pair still differs.
+// The draw copy and advance/height registers still differ. Measuring sprite spans at selection
+// from the source scored 118, from the submitted copy 70, with the shared 2D difference 135.
+// A separate optional region for measurement scored 146. Cropping full pixel dimensions scored
+// 130, delaying the bounds copy until submission 166, copying during the crop 144. Separate full
+// and cropped pixel extents scored 157; submitting the source rectangle directly scored 154.
+// M3 lane 5 r270 (H2M_FAST with 0x2008fc and 0x200891; control 14): both x steps written `x = half width * pulse + x`
+// 14, with the pulse first (`x += pulse * half width`) 14, the draw rectangle declared ahead of the sequence index read
+// 14, the half extents with the size conversion first 14 (the four the same code); the corners' y rows stored before
+// the x step and the x rows after it 37. Body unchanged.
+// Resolving the bitmap dimensions record after selection for drawing, measuring, or both scored
+// 156/209/194. Selecting the record in each sequence arm scored 146 for drawing with an index,
+// 234 for measuring, or 259 for both. Recovering the submission ordinal from the bitmap array
+// scored 180, with arm-selected or ordinal-selected measurement 258/232. The bounds copy and
+// the horizontal advance and half-height registers still differ.
+// The bounds-copy address and the two XMM registers for the row advance and half height still
+// differ. Layout-cell half size 51, aggregate cell size with sprite record 49, half bitmap
+// dimensions 72, normalized half spans 30, vertical UV pivot 76, two-axis UV pivot 90, both
+// endpoints measured from the pivot 201, cell boundaries and vertical edges 61, completed cell
+// interval 114, row start from accumulated half spacing 165.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

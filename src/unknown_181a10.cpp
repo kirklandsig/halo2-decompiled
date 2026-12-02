@@ -1378,6 +1378,25 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // Capturing the origin as xy, yz or xz plus its remaining coordinate gave 312/310/311. Loading the yz pair z first
 // gave 310. The hit as xy or yz plus its remaining coordinate gave 322/322. Using yz for both captures, or z-first
 // origin yz with xy for the hit, gave 360/360.
+// Both meshes have a surface table at +0x2c. Shared record accessor 308, shared
+// record and plane lookup 329. One plane call after selecting the surface number
+// or record 372/345. Dispatch by transform after selecting the number or the
+// direct record first 369/374. Consuming the returned plane in those two arms
+// with number-first or direct-record-first selection 360/362. Embedded mesh
+// addressing with separate calls, for the instance alone or both meshes, 308/308.
+// All six single-call forms gave the 0x44 frame but changed the earlier spills.
+// M3 lane 7 r249 (variant screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670; control 238). The fraction test as
+// `fraction <= distance` 304; `valid` declared after the two indices 238 (same code); the hit copied after the fraction
+// test, beside `valid` 306; the root's entity chosen by `type == 1 ? entity : NULL` and tested once 238 (same code); the
+// material lookup writing straight into the result's field (no material local) 275. Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH each run; control 238; body
+// unchanged). The data word's zero test moved into the pointer classifier 346 (1260 B); the classifier's clamp spelled as
+// the existing integer pin macro 238 (same code); the root test as `!(root->type == 1 && root->entity)` 238 (same code);
+// origin set through real_point3d_set from the transform's x, y, z 318 (1257 B); origin and hit both that way 373 (1270 B).
+// M3 lane 3 r335 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238): the hit published by
+// aggregate assignment 340 (1227 B) and a kind-24 shape local 327 (1249 B), both re-measured; the two together 359
+// (1261 B); `valid` declared at the top 263 (re-measured); `valid` and the material output both at the top 250 (1246 B,
+// first +0xc). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

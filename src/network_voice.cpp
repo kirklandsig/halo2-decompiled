@@ -1232,6 +1232,9 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 	return result;
 }
 
+// score 94 (was 94): the flag stays in bl (retail al), so the loop temporaries take eax/al where retail uses
+// ebx/cl; retail loads the count into ebp before the multiplier and adds 2 before the total (ours folds the load
+// into imul and uses one lea). Frame, prologue, unrolling and cursor agree (347 bytes).
 // MiniMax I (11-17): no lower score (94): a permutation run over this function's source (4 tries in 375 s) left the
 // score at 94; the total, the cursor and the flag in the orders total-cursor-flag, total-flag-cursor and
 // cursor-flag-total measure 94, 108 and 99, the channels walked by position with the flag read before the total
@@ -1246,9 +1249,6 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // channel blocks are not unrolled.
 // MiniMax A (11-13): no new form, no lower score (94): the identity flag still takes BL here while retail keeps it in AL, and retail sets the size to two only after the flag's compare where this build sets it before; no untried form in the list moves the flag out of BL.
 // MiniMax S (11-15): no new form, no lower score (94): the identity flag still lands in bl where retail keeps it in al, so the loop temporaries take eax/al where retail uses ebx/cl, and the inner channel blocks still step the cursor by 0x170 where retail uses fixed offsets and one 0x5c0 step.
-// score 94 (was 94): the flag stays in bl (retail al), so the loop temporaries take eax/al where retail uses
-// ebx/cl; retail loads the count into ebp before the multiplier and adds 2 before the total (ours folds the load
-// into imul and uses one lea). Frame, prologue, unrolling and cursor agree (347 bytes).
 // MiniMax S (11-11): no new form, no lower score (94): the identity flag still takes BL here while retail keeps
 // it in AL, and the inner channel blocks are still not unrolled; moving the flag ahead of the total and the
 // channel pointer gives 111, and a nested group loop that would give the flag a longer live range also gives
@@ -1280,9 +1280,6 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // MiniMax G (11-12): no new form tried this round, no lower score (94): the identity flag still takes bl where
 // retail keeps it in al, and the inner channel blocks are still not unrolled.
 // MiniMax H (11-12): no new form, no lower score (94): the first difference is still at +0xd, where the exit out of the initialization test lands elsewhere than retail's, and the identity flag still lands in BL here where retail keeps it in AL.
-// score 94 (was 94): the flag stays in bl (retail al), so the loop temporaries take eax/al where retail uses
-// ebx/cl; retail loads the count into ebp before the multiplier and adds 2 before the total (ours folds the load
-// into imul and uses one lea). Frame, prologue, unrolling and cursor agree (347 bytes).
 // MiniMax E (11-07): no new form, no lower score; the named per-channel contribution and the value and
 // contribution locals of the earlier rounds leave the flag in bl, and the flag's own declaration order
 // only moves the score to 93, under the review threshold.
@@ -1516,6 +1513,26 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // `11` then `+= 2 * (flag != 0)` (0x55c40's spelling) 94, the multiplier alone that way 94 (same code); a size helper
 // with a named result 94, flag first 111 (0x54990 1); the helper with count and entry-size locals 94, flag first 111;
 // the has-player test inside the helper, size preset 0, 193 (411 B, 0x54990 5), flag first 189. Body unchanged.
+// M3 lane 5 r268 (fast with 0x54990, MATCH unless said): the count named with the entry size set by if/else 96 (352 B: the
+// count is loaded apart as retail, the flag still BL) or by `if (flag) size = 13` from 11 122 (0x54990 13); the size then
+// `*= count; += 2` 96; a `?:` size local 94 (same code). Loop shape: the cursor from `channel++` at the body top 118, the step
+// in both arms with `continue` 94, the cursor declared in the for statement 108 (0x54990 1), `first + i` 108 (1), a
+// `while (remaining-- > 0)` walk 287; diagnostic: the cursor started one element early and stepped first 91 (fixed offsets
+// and one 0x5c0 step as retail, but from a base one element low). The contribution through an inline returning 0 without
+// the player 193 (212 with `channel++` as its argument), an inline adding through `long *total` 118, `has ? product + 2 :
+// 0` 148; a bool inline that owns the has-player test and returns the contribution through `long *bandwidth` 118 (flag AL,
+// mask EBX, result and active byte CL, the 2 added apart as retail, but the contribution's six references take ESI ahead
+// of the player). Lead: that inline with the flag, the total and the cursor in retail's statement order 60 at 348 B
+// (a new one-caller helper plus a reorder, kept only with a match); its product with a named count and the size by if/else
+// 81 at 356 B, where every product block is retail's and only the cursor steps differ (0x170 per channel against retail's
+// fixed offsets and one 0x5c0 step). On that lead: the step through an inline taking the cursor's address, a local iterator
+// member or a pointer to the cursor 81 (same code); an inline returning the old cursor 118; `channel - 1` after a first step
+// 130; the element pointer from the index 90 (fixed offsets, but anchored at channel 1's mask, +0x17c, as matched 0x56160
+// has), through an out-parameter getter 90, with a range-checked getter 195; the has-player test written out 90 / 107; the
+// bound as a local, an inline, sizeof, a const or a dword counter 90 (same anchor); a short counter 317 (rolled); the test
+// left in the loop with a void inline 116 / 117 (0x54990 1). The index form's anchor follows the number of plain member reads
+// per pass (one or two: the second channel's; three or more: the third read of the first channel), so retail's channel-0
+// base is not reached from an index.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
@@ -1723,6 +1740,7 @@ static inline bool voice_mode_is_passive(void)
 
 static inline dword voice_get_player_mask_inlined(void);
 
+// score 64 (was 85): r209 unchanged. left: retail tests the muted-word bit first, then the first port flag reusing the second
 // MiniMax I (11-20): no new form kept, no lower score (64): with the muted word's test first in the inner loop the body is
 // retail's 427 bytes but scores 85, because the outer body then loads the second ready byte after the first test and holds
 // the remote mask in edx, and the second port-flag query is still called out of line where retail expands it; the
@@ -1732,7 +1750,6 @@ static inline dword voice_get_player_mask_inlined(void);
 // with plain ready-byte reads in the two port-flag queries reproduces retail's inner loop exactly up to the last query, which
 // is still called out of line; that order moves the outer body to a reloaded second ready byte and the remote mask in edx,
 // and the plain ready-byte reads alone (85 to 94) do not lower the score, so the flags-first body stands.
-// score 64 (was 85): r209 unchanged. left: retail tests the muted-word bit first, then the first port flag reusing the second
 // MiniMax B (11-19): no new form, no lower score (64): retail's inner loop is muted-word bit, first port flag, second
 // port flag, with the second query expanded in place (two calls of 0x53be0); re-measuring retail's test order here gives
 // 85, and `inline` on 0x53bb0 with either order gives 105 or 102 and takes the matched callers 0x54890 and 0x53a20 with
@@ -2017,6 +2034,22 @@ static inline dword voice_get_player_mask_inlined(void);
 // with 0x53bb0 moved into that file as well it expands in every caller (here 105 at 446 B, 0x54890 83, 0x53a20 84), so
 // the expansion follows the helper's own compile and not the caller's: retail's single expansion here is not a split of
 // the callers' flags. Body unchanged.
+// M3 lane 5 r268 (fast with 0x54890, 0x53a20, 0x53bb0, 0x53b90, 0x53b40, 0x53be0 and their callers; control 64). HELD
+// lead, a byte match in the fast and the plain check (held as a patch): retail's inner order (muted bit, first flag, second
+// flag), plain availability reads in 0x53b90, `inline` on 0x53bb0, a compiler barrier in 0x53be0 right after its session
+// lookup (the cause 0x56c60's note gives: retail's link treats the lookup as writing the voice globals), and the second
+// query kept a call in 0x54890 and 0x53a20 by tests repeated ahead of it (the mask test twice in 0x54890, `player != NONE`
+// in 0x53a20). Every function of this file and the outside callers stay matched, but the repeated tests are always true
+// where they stand, a form reverted even with a match. Each piece is needed: without the caller tests 0x54890 83 and
+// 0x53a20 84; without the plain reads 69 (444 B); without `inline` 62 (402 B); one repeated mask test 83; the barrier alone
+// 137. The barrier in this body instead: before the player-mask getter 47, after it 43, after the local mask 49, before the
+// muted test 43, after the muted mask 110; in 0x53de0 0x56590 6 and 0x565c0 148 are lost; in 0x53c30 that one differs (11).
+// Other ways to keep the two callers' calls: a folded loop guard 83, `continue` statements 83, `i < 16 && i >= 0` ahead of
+// the query 60 (a call as retail, but the tests are emitted), `local &&` repeated 66, a shared inline `flag1 || flag2`
+// 88 / 92 (kept out of line), the condition in a named bool 83 / 84. With 0x53bb0 out of line and the second query written
+// here through the existing getter: 38, plain availability 38, a `(bool)` conversion 35, `& 4` 38, all at 427 B (only the
+// inlined query's result-byte store is missing). `inline` on 0x53c30 loses 0x53de0 (97); `inline` on 0x53de0 changes
+// nothing (43 on the earlier lead).
 // @retail 0x55990
 void function_55990(s_voice_player_values *values)
 {
@@ -3185,6 +3218,30 @@ finish:
 // identity addressed in the memcmp call (no `previous` local) 4/2/4, that with the ternary there too 4/2/4. No form
 // is independent of the arrangement, and a change picked to move it would only fit the current image (none was
 // tried in the full build). Body unchanged.
+// Shared member-bit test in both walks 2 in both images. Clearing absent identities directly
+// 391, branching to the corresponding comparison 195, both with the shared bit test 393.
+// Constructing the empty user ID with voice_xuid 208, with branch comparisons and a clear 377.
+// Using the recorded reason to admit publication 128, copying from the first changed entry 327.
+// The shared bit test retains both reversed reloads after the formatting call.
+// Copy selection from the published mask 188; comparison of account and flags 196, or with the account
+// comparison helper 370. Publishing the two identity fields 160, selecting each separately 400, both
+// field comparison and publication 208. A staged array compared and copied whole scores 479, or 474
+// with whole input records; staged per-record comparison 456. Using the player account as the prefix
+// address still gives the two reversed reloads (2). Selecting comparison records from the cached mask
+// scores 178 with either prefix address.
+// Membership changes as a bitwise difference 5. Comparison with the live identity first 5. Membership
+// extracted by ordinal shift, cached or live identity first 175/176. Walking by three-word cache offsets
+// for comparison, publication or both 194/353/345. Collecting differing player bits or counting matching
+// identities 195/65. The player-array and membership-mask reloads after formatting still exchange order.
+// Clearing an empty roster in bulk scored 223; clearing before copying occupied slots 384.
+// Clearing absent runs, the suffix or the prefix scored 336/352/268. An empty-roster word scan
+// scored 222, with a bulk clear 267. Testing cached words in absent runs scored 215, with run
+// clearing 316. The two post-format reloads still differ on the original 582-byte copy loop.
+// Returning the differing identity, cache address, or slot from the comparison scored
+// 154/134/125. Carrying the observed source into publication by cache address or slot
+// scored 356/325, with one selected-source copy 339. Reusing its occupied bit scored 350.
+// Publishing that identity before or after the other slots scored 322/333. The mask and
+// player-array reload order after formatting still differs.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -4254,6 +4311,31 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // (479 B); consumed, `size -= consumed`, stride, cursor 162; consumed, `size -= consumed`, cursor, stride 164; that
 // with the cursor from `data + consumed` 162; size, cursor, stride, consumed 141 (478 B, the cursor half folded back
 // into an indexed read, member spilled but the channel still reloaded in the arm).
+// M3 lane 5 r267 (fast screen with 0x564c0, MATCH each run; control 139; body unchanged). The cursor form in retail's
+// setup order (consumed, `size -= consumed`, `packet = data + 2`, the stride) re-measured 164 (478 B), with the
+// stride first 164. Ledger on it: the channel 14 (two reads in each delivery block at four candidates: packet,
+// channel and the two pushed constants; -90 over 19 blocks), the member 20; a fifth candidate read in either
+// delivery block is worth +8 to the channel (and -2 to the member in the relay one), enough to give the channel EBP.
+// Forms for that fifth candidate: the relay payload named once (`byte *payload = packet + 3;` after the members
+// load, or at the arm's top) for the submit and the route's packet 149 (479 B: the pointer takes a frame cell, frame
+// 0x14), on this body 139 (same code); the member clear through word_flags_set 164 (same code).
+// M3 lane 6 r267 (h2m fast with 0x564c0, MATCH each run; control 139; body unchanged). The packet-cursor form re-measured
+// 164 (478 B); a colouring trace of it gives the member (priority 20) EBP while the channel is split into pieces in ESI.
+// On it: `long const packet_size` 164, the stride chosen by `relay != false` 164, the member in a block of its own that
+// ends after the clear (the members word declared before it) 164 (same code each); on main `long const packet_size` 139
+// and the member block 139 (same code each).
+// M3 lane 6 r269 (reduced-image screens with 0x564c0, MATCH each run; control 139). Values bound to a const reference (the #1225
+// form, match-only) on the packet-cursor form (re-measured 164 at 478 B): the channel read through a const reference in
+// both delivery arms and the route call 164; the member through a const reference for the bit test and the clear 164;
+// the members word through a reference 164; the size test as `packet_size > size` 164 (same code each); on main the
+// channel through a const reference 139 (same code). The reference adds no reference count of its own, so the member
+// (20) still outranks the channel (14) for EBP. Body unchanged.
+// M3 lane 2 r178 (reduced-image screens with 0x564c0, MATCH each run; control 139; body unchanged). The packet-cursor form rebuilt 164
+// (478 B); the allocator's colouring order on it: the packet 133 takes EDI, the members word 70 EBX, the member 20 EBP, and the channel
+// is coloured only in pieces (ESI in the relay delivery blocks). On the cursor form, 164 each (same code): the member's
+// NONE and kind tests as two returns; the route declared at the relay arm's top; the plain arm as `else if (packet[0] <
+// 2)` with the return in a final else; the plain payload named at the plain arm's top; that with the relay payload
+// named at the relay arm's top for the submit and the route's packet.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

@@ -624,6 +624,45 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // terminator 84 (197 B, the indexed-terminator code). Checked in retail's own listings: a multiply by a constant
 // is always `mov` then a two-operand `imul` on one register (22 of 22 sites read), so the arm's `mov ecx, ebx; imul
 // ecx, ecx, 0x248` says nothing about a second index variable.
+// A plain result plus a pending decorated entry or ordinal 86/91; a selected suffix source 92;
+// a pending destination 82. Concatenations deferred past the scan 89, copy and concatenations
+// deferred after conversion 91, all three string spans selected together 82, plain return with a
+// pending decorated entry 80. Both destination forms reach frame 0x28 but differ at +0x8.
+// M3 lane 2 r172 (reduced-image screens with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67; lane 4
+// r274's lead rebuilt 37 at 204 B; body unchanged). Retail is 6 bytes longer than the lead, exactly the terminator's
+// own `imul ebx, ebx, 0x248`: its optimiser never saw the arm's product and the terminator's as one value, so i stays
+// in EBX to the end and ESI is only a saved window inside the found block. On the lead: the arm's entry through a
+// file-local inline taking the index as a `dword`, as a `long`, or forming a named byte offset first, 37 each (same
+// code: a copied index is not a value of its own, unlike a value read from memory); the terminator through an inline
+// taking (entries, index) 37 (same code); the arm as a plain inline taking (entries, index) and returning the built
+// name, with the terminator and the plain name left in the caller, 167 (114 B: at this file's settings it stays a
+// call, and the caller's two multiplies are then separate as in retail); that inline expanded 81 (217 B: the index
+// gets a frame home); the search loop first and the found block after it under `i < count` 66 at retail's 210 B
+// (re-measure: a second bound test, the product still shared).
+// M3 lane GA r50 (13 fast trials with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67, rebuilt
+// r274 37 lead at 204 B; body unchanged). On the 37 lead: result assigned from final wcsncat return 32 (206 B: adds
+// mov esi, eax ahead of the reload, product i*0x248 still shared in EBX; match-only); chained wcsncat calls 41 (210 B:
+// three add esp, 0xc); unsigned long i, terminator pointer local, result used as buffer, do-while loop, unsigned long
+// terminator cast, and static inline terminator helper 37 each (same code); early returns from both arms 72 (203 B);
+// entry local bound inside field_4c test 50 (205 B). On plain locals: goto-plain layout with indexed terminator 82
+// (197 B, frame 0x24).
+// M3 lane 1 r191 (fast screen with 0x24a64d, MATCH each run; control 67). Reading: retail's arm forms the entry from i
+// (`mov ecx, ebx; imul`) while the terminator and the plain arm multiply again, which is what a loop pointer
+// rematerialised at the loop exit would give (the arm's product then never meets the terminator's). Forms: a
+// per-iteration pointer for the index test only, the arm's own pointer inside `if (append)`, the terminator and the
+// plain name indexed 84 (197 B); without the loop pointer 84 (same code: the arm's entry in EBX also serves the
+// terminator, `and [ebx + 0x246]`); lane 15 r101's per-iteration pointer used through the arm re-measured 75 (196 B:
+// prologue, spill and frame retail's, the pointer kept in ESI across the loop), declared at function scope 75 (same
+// code); a pointer stepped beside i in the for increment with the arm through it 83 (196 B). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x24a64d, MATCH each run; control 67). Reading: main's arm already forms the entry
+// from i after the append test as retail does (`mov edx, ecx; imul edx, edx, 0x248`); retail differs only in
+// multiplying again for the terminator and the plain name. Lane 1 r191's pointer stepped beside i (the arm through it,
+// the terminator and the plain name indexed) re-measured 83 at 196 B: frame 0x28, the base spill, the terminator and
+// the plain name are then retail's, and only the stepped cursor stays live in ESI into the found block, where retail
+// lets a scratch cursor die and forms the entry again from i. On it: the pointer stepped at the loop body's end 83,
+// with `result` declared ahead of the items call 83, i and the pointer stepped in a `while` 83 (the same code each);
+// the stepped pointer for the index test only with the found block indexed 84 (the indexed-terminator code); an entry
+// pointer `entries + i` named at the found block's top for the arm 90 (184 B). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

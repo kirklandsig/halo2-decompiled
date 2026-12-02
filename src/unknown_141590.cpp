@@ -1457,8 +1457,39 @@ void function_143250(
 // or difference (row 4) before the leading store gave 1026/1237/1026/1026/1026. Staging all five rows gave 1230.
 // Storing the two leading coefficients together or all five together gave 1016/1016. The declaration order alone
 // remains match-only.
+// With the scalar declaration order giving a 0x300 frame, input/output/both pointers
+// advanced after the band calls scored 1611/1723/1694. Consuming the constant input,
+// output or both and stepping at band entry scored 1755/1699/1722. Explicit advances
+// from both bases 1722. Consuming both on the opening declaration order also gave 1722,
+// with its 0x2fc frame. The fixed offsets keep the first call setup closer.
+// M3 lane 1 r189 (fast screen with 0x143250 MATCH, 0x22850 195 and 0x23690 354 each run; control 939, masked 120 rows).
+// Retail passes one matrix address (`[esp + 0x24c]`) to all three band calls. Each band's own matrix (3x3, 5x5, 7x7) in
+// its block 1197 (frame 0x320, 10744 B); the 3x3 at the function's scope and the other two in their blocks 1197 (same
+// code). The s35 * r2 product (its home read three times here, twice in retail) written out at one use: in entry 27's
+// first term 1155 (frame 0x2f8, 10784 B), in the r3 square's product 1417 (frame 0x300, 10795 B), in the r4 square's
+// product 1476 (frame 0x2fc, 10793 B; masked 105 rows). Body unchanged.
+// M3 lane GA r50 (18 valid fast trials with 0x143250 MATCH; control 939, rebuilt r279 442 lead at 10773 B, fr=0x300,
+// +0x117, 21 multiset diffs of 1768 insns; body unchanged). On the 442 lead: unary negation in band 1, unary -(a*b) in
+// band 2, 2D matrix[7][7], 1.0f/14.0f and 1.0f/28.0f ratios, and commuted entry 24 each 442 (same code); -(a*b+c*d) in
+// band 2 927 (10757 B); swapped negated band 2 products 914 (10765 B); double s15/s5 1630 (10768 B); 1/14 placed first
+// in entries 23/25 1009 (10748 B); 1/14 factored in entries 23/25 1062 (10712 B); unfactored entry 24 773 (10784 B);
+// entry 23 1/14-last 447 (10773 B); entry 25 grouped 1028 (10736 B); both 1024 (10736 B). On main: unary negation in
+// bands 1 and 2 and 2D matrix[7][7] 939 each (same code).
+// M3 lane 15 r170 (fast screen with 0x143250 MATCH; control 939): one matrix per band (9, 25 and 49 reals, each in its
+// band's block) 1197 (10744 B); band one's matrix as its own 9-real array at function scope 1197, in its own block
+// 1197; bands one and two sharing a 25-real array with band three's 49 in its block 939 (same code); band two's roots
+// declared s5 first 939 (same code). Body unchanged.
+// M3 lane 12 r215 (fast screen with 0x143250 MATCH each run; control 939; lane 4 r279's held 442 form re-applied 442 at
+// 10773 B). Scheduler reading of its first difference (band two's first two entries): retail emits the r6 * r4 product
+// (stored to the home band three shares) ahead of entry 0's store; ours issues the store first because both are ready
+// in the same cycle at equal priority (10: the store's height 6 plus 4 successors, the product's copy 9 plus 1) and the
+// store comes first in code order. The two calls' register setup (output in EAX, then the count in EBX) is the same in
+// both builds, so it gives no parameter order. Forms: the helper's parameters as (count, matrix, coefficients, output)
+// on main 935 (under the keep bar); on the 442 form, band three's r6 * r4 declared at the top of its block, after
+// r4 * r0 or after r3 * r1 1464 each (10759 B, the frame repacks); band two's r6 * r4 named ahead of entry 0 or of entry
+// 1 1028 each (10736 B). Body unchanged.
 // @retail 0x143600
-real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
+real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
 	real matrix[49];
 	real r0 = rotation[0];

@@ -1401,6 +1401,37 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // and the distance 543 (2810 B, aligned 602 unpaired), with the dot's arguments normal-first 543; the plane built in a
 // local and assigned 594 (2826 B); the orthogonal test on `(short)shape->kind` 599 (2778 B); the count's conditional
 // written `!= 0 ? 1 : 6` 290 (same code). Body unchanged.
+// M3 lane 4 r282 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290; body unchanged).
+// Reading of the cone arm's late reciprocal (allocator and scheduler views, own words): the scheduler runs after register
+// allocation, so the reciprocal's divide can start only when its register is free. Ours divides in place in the 1.0
+// constant's register (XMM4), free from the start, so the divide is hoisted into the centre projection; retail keeps 1.0
+// in XMM6 and divides a copy into XMM2, which the projection rows hold until their end. Ours puts 1.0 in XMM4 because the
+// direction's scaled y (coloured just before it) takes XMM5 although XMM4 is free; retail has the scaled direction in
+// XMM0/XMM4/XMM5. A forced-ranking search (diagnostic, not source): scaled y into XMM4 alone 273, 1.0 into XMM7 285, the
+// first row value of the cone block moved to XMM7 254 (the search's best). Forms: `real const radius` 290; the vertex
+// table `const` 290; `real const scale` 290; the half extents `real const` 290 (same code each); the centre projected
+// through `entries->matrix` 600 (2777 B).
+// M3 lane 1 r190 (H2M_FAST with 0xc1a80, MATCH each run; control 290; body unchanged). Size map from the jump targets:
+// ours is level with retail to +0x352, one byte short after the first sphere projection and about two more per
+// projection (memory operands where retail loads a register), eight short at the cone arm, four of them won back there
+// and ten short at the end. Forms: the entry pointer declared ahead of the bounds copy (alone) 288 (a gain of 2, a moved
+// declaration: not kept); the bounds declared then assigned 290 (same code); the entry pointer and its clear ahead of the
+// bounds copy 305; the reference axis copied ahead of the up negate 340 (2831 B); the sphere depth stored after the two
+// false flags 352.
+// M3 lane 13 r181 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0, all MATCH; control 290): the cone plane pointer
+// (`plane3f *plane = &entry->plane;` for the normal copy and the distance) together with one symbol fewer elsewhere, so
+// the symbol count stays: with the radius field at each vertex use 591 (2801 B); with the x0..y1 locals dropped 543; with
+// y stored first 540; with the half extents written into the corners 514; with the cone scale local dropped (`width /
+// origin_offset * 0.5f`) 292 (2827 B): the distance is then stored through `[ecx + 0xc]` as retail and the sphere arm
+// keeps its code, the reciprocal is still hoisted. On that 292 form: the bounds stored after the corner points as x0,
+// y0, x1, y1 292; round 148's `entry` lead 292; both 292; y stored first 302 (2832 B); the plane pointer named ahead of
+// the plane point 292. Body unchanged.
+// M3 lane 14 r183 (fast screen with 0xc1a80/0x141590/0x163db0/0x11f5f0, all MATCH; control 290, aligned masked diff rows 196):
+// the cone corners as two point2f locals (minimum, maximum) 484 (2809 B); the cone bounds assigned from a box2f local
+// built from the four edges 579 (2840 B, first difference +0x2: the frame grows); the cone up negate ahead of the
+// forward and left copies 356 (2840 B, but against retail's store order; aligned 214 rows); the cone plane point in a
+// block of its own 290 and the cone scale in a block of its own 290 (the same code each). Re-measured: `i == 3 || i ==
+// 1` 565; the face row named for the four projections 481. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

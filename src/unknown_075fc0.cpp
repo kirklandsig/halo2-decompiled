@@ -550,6 +550,62 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // file's spelling (result, channel_index, channel) 356 (same code); 0x75910 returning bool (`return owner && owner->active;`,
 // still matching) re-measured 355; on that, the window-size flag test as `TEST_FIELD_BIT((flags >> 3) & 1)` 432 (1387 B).
 // Body unchanged.
+// Computing the channel-probe predicate once scores 473, selecting the rate and both budgets together 410,
+// the declared configuration rate table 356, and selecting its index before the load 416. Starting with
+// the unlimited payload scores 402 at 1369 bytes with the same 0x38 frame. Validating wire capacity first
+// scores 403, publishing the next tick once 365, naming the queued byte total inside the pending arm 356,
+// and carrying the header-inclusive budget to the payload calculation 406.
+// M3 lane 16 r210 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356; aligned = difflib rows, masked = registers and stack offsets masked, control aligned 245). LEAD 190 at
+// 1369 B, aligned 19 (check.py --fast agrees; held as a patch, not kept: it needs match-only forms): lane GA r8's zero-goto
+// body (send flag, fields through `channels[local_0]`, 64-bit view of the counter global) with the has-host flag started
+// false and set in the call's arm, local_18's NONE declared beside local_5's (after the -1.0 default), a pointer to the
+// channel's counter block at +0x470 (a file-local view holding field_470 to field_4dc) declared after the two NONE locals
+// and used for field_470 and field_478 only, and 0x75910 returning bool as `return owner && owner->active;` (0x75910
+// still matches). Every row is then retail's (frame 0x34, NONE in ESI, `this` in EDI, the index in EBP, the channel base
+// formed right after the connection) except the 64-bit counter update. Steps: GA r8's body 367 (aligned 161); with the flag
+// 384; with the connection fetched after the NONE locals 361 (aligned 152; a forced decision ranking the connection one
+// lower gives frame 0x34, 308; local_18 ranked higher 247); local_18's NONE moved 293; with the counter-block pointer 194
+// (aligned 22), the connection early 190; the bool callee 190 (aligned 19). Left on the lead: retail loads the counter's
+// high word into EBP first, adds, stores the low word, forwards both halves into `+ local_13`, compares the snapshot's high
+// word from memory and reloads both halves for the copy; ours lowers `field_478 += local_13` to a memory add/adc, reloads
+// the high word and keeps the snapshot's high word in EDX. A forced decision ranking the sum's low half last gives 48 (left:
+// the update's register order, the reliable-bytes `lea` operand order and the scale arms' layout). Forms on the lead: the
+// sum named (`next_time`, used twice) 221 (retail's add/adc order, but its high half outranks the channel base: ESI/EDI
+// swap; ranked one lower 185); with the widened step named too 219; `x = x + step` 190; the test written snapshot-first 192,
+// as `!(sum > snapshot)` 190, as `field <= snapshot - step` 195 (other arithmetic; diagnostic: retail's first five rows of
+// the update); the compound assignment's value in the test 190; the snapshot as the counter record, as the file's counter
+// overlay, read through an address cast, or filled by memcpy 190 each (same code); the counter field typed as that overlay
+// with record copies, eight combinations 190 each; the update's three field accesses through pointer or index, seven
+// combinations 185 to 195 (index for the first two 185, aligned 39); a channel pointer for field_470 only and no counter
+// pointer 185 (aligned 40); no pointer 305; the counter-block pointer for every channel field 473.
+// M3 lane 7 r251 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245). Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19). On the lead, the counter update:
+// `field = local_13 + field` 190 (same code); the named sum used twice re-measured 221, as a chained assignment
+// `field = next_time = field + local_13` 221 (same code); the named sum stored with the test re-reading the field 190
+// (forwarded back to the memory add/adc); a named 64-bit step alone 190 (same code); the named step with the named sum
+// re-measured 219 (the second sum then adds into the low half as retail does); that with the sum computed ahead of the
+// field_470 store 232, with the step named at the block top 228, with the test written snapshot-first 221; the sum
+// accumulated in place in a copy (`next_time += local_13` twice) 221; the counter bound by an `__int64 &` 195 (1373 B);
+// `field <= snapshot - step` re-measured 195. Reading: on the named step and sum form the allocator ranks the sum's two
+// halves at 140 against the channel base's 94 (the update block references ten candidates); a forced-ranking search's
+// best ranks the high half last: 26 (the high half then takes EDI for retail's EBP and is stored before the second add,
+// where retail copies it and stores it after the compare). Body unchanged.
+// M3 lane 14 r181 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245). Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19) and the named step and sum 219. On
+// the lead, the counter update: the named step and sum with the field_470 store after the snapshot test 233; with the
+// second sum named before the test 219 (same code); the sum stored in each arm of the snapshot test (no store ahead of
+// it) 405 (1347 B); the update through a file-local inline helper taking the counter's address, the step and the
+// snapshot (`*counter += step; if (*counter + step <= limit) *counter = limit;`) 185 at 1369 B (aligned 39: the first
+// difference moves to +0x31e, the update block has retail's length, but the sum's halves land in EDI/ECX and the second
+// sum is formed in the step's registers, and three later blocks rotate their scratch registers); the same helper with the
+// sum named inside it 219, with a 64-bit step 185, with the second sum written step first 185, with the counter by
+// reference 185. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). On this body: the has-host flag started false and set in the call's arm 402 (1376 B); the send flag
+// assigned directly from the pending-send test (`local_7 = local_16;`) 416 (1356 B, first difference +0x5); both 402
+// (1369 B); the reliable-window base as one conditional initialiser 397 (1369 B); the tick read as an if/else 356 (same
+// code). Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,

@@ -1,17 +1,12 @@
 #include "unknown_11c920.h"
 #include "unknown_1cec30.h"
 #include "unknown_1da540.h"
+#include "object_tag_definitions.h"
 #include <float.h>
 #include <math.h>
 #include <new>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_1d96d7
-{
- byte field_0[2];
- word field_2 : 5;
- word field_3 : 1;
-};
 struct s_1d96d8
 {
  byte field_0[0x10a];
@@ -73,7 +68,7 @@ PRIVATE __forceinline long function_1d96d4()
  return local_1;
 }
 
-// score 1088 (was 1088): BLOCKED-BY 0x20670: the full build expands the compiler's array-constructor helper for
+// score 1087 (was 1088): BLOCKED-BY 0x20670: the full build expands the compiler's array-constructor helper for
 // the 16 damage entries into an in-line loop where retail calls 0x20670 (`push 0x1da540; push 0x10; push 0x94`);
 // the reduced image keeps the call (985, 3660 bytes). Beyond it: retail's frame is 4 bytes smaller, its zero register
 // is EBX (ours EBP) and the entry count's zero is stored after the array is built (ours at entry). Round 158 (m3 lane
@@ -116,6 +111,39 @@ PRIVATE __forceinline long function_1d96d4()
 // named bool) 986 (3660 B), so the gain needs the one-use bool: a lead kept only with a match; both direct forms
 // 1012. The existing mass and keyframed members of the component are /Ob1 calls (retail expands both tests here).
 // Body unchanged; still BLOCKED-BY 0x20670.
+// The reduced image calls the constructor iterator, including with an empty array initializer (985). A damage
+// output cursor recovers the 0xc5c frame but saves EDI first (1085); a link output cursor 1088; retaining
+// the strongest contact by pointer 1001; the indexed rigid-body accessor 985; both late recency tests
+// through the existing predicate 1059; shared squared length 985; the typed object header 985.
+// The model field alone, both typed object tags, and removing the old flag view each give 985 in the reduced image.
+// M3 lane GB r45 (fast control 985 at 3660 B, plain 1088 at 3677 B; 17 compiled fast trials + 2 plain checks, all 11 peers MATCH):
+// body unchanged (still BLOCKED-BY 0x20670 expansion in the full build). New lead (held, not kept): declaring `bool local_23 = true;`
+// ahead of `if (local_19)` alone drops fast 985 -> 947 (3692 B) and fixes the long-standing zero-register swap (EBX, as retail),
+// spilling `local_21` to `[esp+0x13]` and putting `local_23` in BL; adding `real local_11 = 0.0f;` before the recent check (alone
+// 973), `long local_7 = 0;` after the early returns beside `local_8`, `sizeof`-based unsigned bounds, and dropping the `(byte)` cast
+// on `local_3[local_46].material_index` (fixing `movzx` to retail's `mov ecx, [esi+0x8c]`) reaches 902 fast at retail's exact
+// 3691/3691 B (46/50 prologue insns and the entire first unrolled loop aligned), but only 1082 plain (3708 B, -6 under the bar)
+// because the full build expands 0x20670 into an 8-insn loop that consumes ESI/EDI and shifts the rest of the body; without moving
+// `local_7` it is 939 fast (3691 B) and 1097 plain. Also tried (fast): drop `(byte)` cast alone 986 (3659 B), `local_10` before
+// definition 986, `local_10`+`local_11`+`local_7` early 942, 3-caller contact impulse helper by ptr 1067 / by val 985, cached inner
+// loop count 985, `local_21 = true` with assign 997, `local_20 >= local_13` + swapped stores 998, `(mass / local_11) * impulse` on
+// lead 904, post-increment on lead 905.
+// M3 lane 15 r168 (plain checks only, as the fast image calls the iterator; the ten callees and 0x1da540 MATCH in
+// each run; control 1088): the other object's flag (`local_23 = true`) declared ahead of the fixed-body test 1119
+// (3725 B); the mass total's zero ahead of the recency test 1090; the material argument without its `(byte)` cast 1087
+// (3676 B: retail reads the whole long, `mov ecx, [esi+0x8c]`; one point, a lead); the first two 1120, all three 1097
+// (3708 B). Retail zeroes both entry counts side by side after the object lookup, keeps the damage count purely in
+// memory (`inc dword ptr`) and forms each entry and contact address from its index each pass where ours steps
+// pointers. Body unchanged.
+// M3 lane 7 r252: why the full build expands the helper: the link takes the compiler's own copy of the array-constructor
+// iterator from the first object in link order that needs one, src/main_menu.cpp (built /O1), and link-time code
+// generation expands that copy here; the reduced image takes it from an /O2 object (src/unknown_1cafc0.cpp) and keeps the
+// call. Adding a main_menu function (0x14741b) to the reduced image's list makes the fast screen take main_menu's copy and
+// reproduce the plain count exactly (1087), so that list screens this function as the plain check does. Kept: the material
+// argument passed whole (no `(byte)` cast; retail reads the dword, `mov ecx, [esi+0x8c]`) 1088 -> 1087 plain (986 fast).
+// Forms: the three contact pointers const 986 fast (same code); both entry bounds as the arrays' element counts (unsigned)
+// 1087 plain-equivalent (same code); the other object's flag declared ahead of the fixed-body test 1096 plain-equivalent
+// (948 fast at retail's 3691 B: the lead stays behind the helper's expansion).
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
@@ -132,8 +160,8 @@ void function_1d96d0(long arg_0)
  }
  s_collision_damage_entry local_3[16];
  byte *local_4 = (byte *)havok_object_get(local_1);
- byte *local_5 = (byte *)g_4e3b44[*(long *)local_4 & 0xffff].data;
- bool local_6 = !TEST_FIELD_BIT(((s_1d96d7 *)local_5)->field_3);
+ s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)local_4 & 0xffff].data;
+ bool local_6 = (definition->flags & (1 << 5)) == 0;
  long local_8 = 0;
  s_1d96d1 local_9[16];
  real local_10 = function_1d96d3(&local_0->rigid_bodies.data[0].linear_velocity);
@@ -165,8 +193,8 @@ void function_1d96d0(long arg_0)
   if (local_18 != NONE)
   {
    byte *local_24 = (byte *)havok_object_get(local_18);
-   byte *local_25 = (byte *)g_4e3b44[*(long *)local_24 & 0xffff].data;
-   local_23 = !TEST_FIELD_BIT(((s_1d96d7 *)local_25)->field_3);
+   s_object_definition const *other_tag = (s_object_definition const *)g_4e3b44[*(long *)local_24 & 0xffff].data;
+   local_23 = (other_tag->flags & (1 << 5)) == 0;
   }
   if (!local_21 && local_23 && (local_15 == NONE || local_20 > local_14))
   {
@@ -230,7 +258,7 @@ void function_1d96d0(long arg_0)
  }
  if ((local_13 >= 0.001f || local_14 >= 0.0f) && !TEST_FIELD_BIT(((s_1d96d8 *)local_4)->field_10b))
  {
-  long local_36 = *(long *)(local_5 + 0x38);
+  long local_36 = definition->model_tag_index;
   if (local_36 != NONE && *(long *)((byte *)g_4e3b44[local_36 & 0xffff].data + 0x60) > 0)
   {
    long local_37 = NONE;
@@ -267,7 +295,7 @@ void function_1d96d0(long arg_0)
   }
  }
  for (long local_46 = 0; local_46 < local_7; ++local_46)
-  function_184060(local_3[local_46].instance_index, (byte)local_3[local_46].material_index,
+  function_184060(local_3[local_46].instance_index, local_3[local_46].material_index,
    (s_type_1e6529 *)&local_3[local_46], local_3[local_46].surface_index);
  for (long local_47 = 0; local_47 < local_8; ++local_47)
   function_1da6d0(local_9[local_47].field_c, local_9[local_47].field_20,

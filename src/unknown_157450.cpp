@@ -1150,6 +1150,54 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // first, the OR on `low`, one statement or in place; the mask read through a file-local inline getter of the field
 // pointer, with present first or at its usual place; the store inside a file-local inline helper taking (field, mask,
 // teams) or (teams, mask, field). Body unchanged.
+// M3 lane 13 r177 (one-file link-time harness with 0xb58c0's and 0x196780's objects; it reproduces this body, its 18
+// positional lines being this body's 23, and the plain present with the one-expression store at 49 for the listed
+// 63). Operand-rank trace of that plain form: the change block's OR sorts its two leaves by symbol number, present's
+// 16-bit copy (numbered where the store statement stands, 30) ahead of the saved mask (20, read at entry), so no
+// declaration order can put the mask first. Diagnostics, harness counts (restored): 1 to 16 referenced probe locals
+// (a copy chain from the globals pointer; unreferenced locals do not count) 18 at every count, on the plain form 49 at
+// every count (not a symbol-count tie); a plain present whose address goes to a call added at the end, with the
+// saved mask declared after or before it, 63 / 63 (121 instructions: present is still held in a register through the
+// loop and stored only ahead of that call); the saved mask as a two-width overlay (word written at entry, dword read
+// in the OR) with a plain present 45 (present takes EBP and stays the OR's destination), with the volatile present
+// 85. Form: a plain present with the mask and its pointer declared after both accumulators 49 (the listed code).
+// B537: native player byte flags 23, with ordinary mask storage 63. Separate playing/excluded sets 107,
+// indexed by exclusion 108, from native flags 107, or selected by destination pointer 112. Full roster
+// then filtered roster 160, filtered then full 189, filtered plus excluded 207. Testing added/absent
+// membership bits after merging the two classes 115.
+// B541: The saved mask reload at the comparison and the present-mask update still differ. Missing prior teams
+// and roster union 181, separate additions 157, classify before update 155, complement of absent teams 123,
+// missing teams plus current roster 161, complements of both masks 134, union versus intersection 134, changed
+// bits from roster and missing teams 164, skip established playing teams 57, first appearance or promotion 84,
+// active-first admission 61.
+// B545: Gathering playing-team arrivals and departures during the scan scored 145, partitioning by prior
+// membership 137, publishing the toggled differences 147. Retained and new teams scored 126 by branch,
+// 145 by mask. Carrying the changed set by insert/erase or bit replacement scored 84/86, tracking departures
+// alongside all playing teams 122, accumulating arrivals alongside all playing teams 115. The old presence
+// word still has a separate reload at the comparison.
+// Caching the last present team, last playing team or both scored 54/55/131. Reusing the last
+// team's bit scored 120 with plain presence storage and 82 with the original storage. Publishing
+// completed same-team runs scored 232/234 with plain/original storage, the first eligible player
+// in each run 182, and intersecting run flags 350. The separate old-mask reloads remain.
+// Disjoint playing and inactive-only masks, maintained on arrival, at scan completion,
+// or until a team first plays, scored 109/118/113. Comparing the inactive-only set to
+// the saved masks' symmetric difference scored 110/117/114. Checking coverage of
+// playing and inactive teams separately scored 120/120. The original scan with symmetric differences, current
+// inactive-only membership, a saved inactive group, or an unchanged early exit scored
+// 108/122/122/122. The saved word's join reload remains.
+// M3 lane 3 r336 (h2m fast; control 23): retail's compare block loads present into ESI before comparing, where a
+// volatile read folds into the compare as ours does, and its engine-index load sits above both stores and the present
+// read: present is most likely a plain local. With present plain and the allocator ranking it below the player data
+// pointer (a forced decision, not source) the entry and the player loop are retail's byte for byte to +0x54 and the
+// tail ORs into present's register where retail ORs into the old mask's: so two counts must move, present's
+// whole-function rank (15 against the data pointer's 11 and the globals pointer's 3; its change-block use weighs 42,
+// a plain `(word)present_teams` store there drops it out) and the old mask's tail piece. Forms with present plain:
+// the mask stored as `old_team_mask | present_teams`, through `globals`, as `old_team_mask | (word)present_teams`,
+// as `(word)present_teams | old_team_mask`, as `old_team_mask |= present_teams` (also with the word cast) then
+// stored, the dword update local written present first, a team-bit carrier, present declared first: 63 each;
+// `*team_mask |= present_teams` 130. On the volatile body: the mask stored through `globals` 23 (same code: the
+// engine-index load stays below the stores and the volatile read); the update local computed and both fields stored
+// at the block's top 131 (374 B). All restored.
 // @retail 0x158140
 void function_158140(void)
 {

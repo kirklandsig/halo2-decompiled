@@ -395,6 +395,41 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // `__forceinline` worker taking the two element pointers, three argument orders 211, 179 (708 B), 209; a long index
 // for the two element pointers 252 (743 B); a `ready` flag copied into `result` after the not-blocked test 201 (718
 // B); without the link local 31, 33, 33.
+// M3 lane GA r46 (27 untried fast trials across 2 batches with all 6 file peers MATCH throughout; control 31 at
+// 709/707 B; body unchanged): `result` alone after `duration` 211 (717 B); `blocked` then `result` after `duration`
+// 178 (708 B; `result` then `blocked` 179); `result` after scale 218 (721 B), before `!blocked` 213 (719 B);
+// `blocked` after `duration` + `result` before `!blocked` 146 (710 B); explicit `flags & 0x40` early `*out_b = true;
+// return false;` 144 (707 B; + late bools 174 at 707 B); `link` after `object` + late bools 211 (714 B; + `flags &
+// 0x40` return 212 at 700 B); `lead211` + `flags & 0x40` return 212 (700 B; without `tag` 212); `0x102540`-style
+// `object, tag, link, tag_link, result, blocked` 209 (713 B); `lead211` / `t16` / `lead211`+partner-`return result`
+// with real caller `0xfdfb0` in the reduced image 211/209/211 (caller does not shift `link_index` off DX);
+// uninitialized `result = !blocked && ...` 208 (712 B); 3-use `other_state` 213 (693 B); post-`duration` `link`
+// local with `result` before `tag_link` / after `tag_link` / after `duration` 31/31/179; partner `result = false;
+// return result;` 31; `long first/second` 95 (699 B); `link_index == 0 ? 1 : 0` 31; `1 - link_index` 206 (711 B);
+// `out_a`/`out_b` locals 159 (699 B); named `mult` 31. `sum` and `tag_link` still coalesce into one register and
+// SIB-fold in every form.
+// M3 lane 16 r211 (reduced-image screen with this file's six other markers, all MATCH; control 31). Allocator reading: before
+// registers are chosen the entry already has retail's `movsx; imul 0xec; add [tag + 0x2d4]` steps, but on the tag
+// link itself (it is the movsx copy's destination), so the sum and the tag link are one candidate (ECX) and the copy
+// retail makes from EAX never exists; retail makes the 0x34 product's copy first and the 0xec product in place.
+// Forms: an object link pointer after `object` for the duration's rate only 31 (same code); the lead with that
+// pointer at every use and `result` after the tag link re-measured 211 (714 B; the index then arrives in DX), with
+// the pointer declared after `tag` 209 (713 B); the rate read through a fresh object lookup 29 (only the two child
+// lookups' operand order moves); a named rate scale ahead of the duration 31. A forced-ranking search with pairs of
+// decisions (30 of 627 compiled) found nothing below 31. Body unchanged.
+// M3 lane 11 r192 (fast screen with the six file peers, all MATCH; control 31): on main, the accumulator through a link
+// pointer formed in the rate test's block 31 (same code); the minimum arm clearing out_b before out_a 139 (713 B). On
+// the held lead (link pointer after `object`, `result` after the tag link; 211 at 714 B): without the tag local 211,
+// the accumulator through the object 211, the 0x40 flag test through the object 211. A forced-ranking search on the
+// lead without the tag local: the tag link moved from EAX to ECX is the search's best, 73 (707 B); left there the
+// index x 12 against link offset pair (ESI/EDX swapped) and the tail's child lookups. Body unchanged.
+// M3 lane 1 r192 (fast screen with the six file peers, all MATCH, and the caller 0xfdfb0; control 31): the weapons file's
+// barrel idiom (the definition's element, then the object's, as matched 0x103e60, 0x103f60 and 0x102540 declare them) on
+// the link-pointer lead: `object, tag, tag_link, link, result, blocked` 179 (708 B), with the parameters in
+// `(object_index, link_index, ...)` order 179; `object, tag, result, tag_link, link, blocked` 31 and `object, tag,
+// tag_link, result, blocked, link` 31 (the same code as main); `object, tag, result, blocked, tag_link, link` 203; the held
+// lead with the parameter swap 211 (as without it). A forced-ranking search on the 179 form (2 of 664 candidates) found
+// nothing below it. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -1108,6 +1108,32 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // Body unchanged.
 // With the original 0x48 frame, the player count still arrives in EDX. A suffix-only maximum over the input/copied roster 86/87,
 // first/last copied player seeding the source/destination maximum 109/72/110/84, separate no-extension copy by loop/memcpy 83/83.
+// Score 34 on r1132. Retail and the rebuild agree on the roster and return in 2295 controlled-callee
+// cases. With the actual solver on r1129, 1936 successful cases agreed on every player assignment and
+// the other 2024 failed in both images. The first byte difference is still at +0x14 (player count).
+// Copy-loop countdowns 34, distance to end 45, broadcasting the first or last extra slot 80 each.
+// GB r48 (fast with 0x91e30 MATCH throughout; control 34, 190/190 B, +0x14): per-element memcpy in fill 34, in both loops 34,
+// memcpy into fill temp 34, memset/placement-new zero init of next_party 34/34, char-pointer deref at fill 34, arithmetic/bitwise
+// identities (*1, /1, >>0, ^0, &-1, ~(~x), (x+1)-1, +(i-i), +zero, ==0 ternary) 34 each, value max helper 34, inline identity
+// wrapper 34, out-pointer copy helper 34, paired ref copy+fill helpers 34, whole-body forced-inline helper 34, constructor/method
+// next_party wrappers 34/34, element-assigning parties wrapper 34, enum next_party 34, dword team params 34, const-ptr param 34,
+// if/else self-assign 34, i+=1 34, empty-inc copy/fill for 34/34, body-in-inc fill 34, comma copy 34, <= ternary copy 34, local
+// dst pointer/ref 34/34, embedded total 34, -total+cap 34, zero+two adds 34, late open_slots 34, early uninit imbalance 34,
+// extra+player fill bound 34, excess>=0 assigned back 34; slot-ptr fill 35; thiscall method 46; if(excess>max) false 48;
+// template fill_slice (stays out of line) 51; std::fill_n (out of line) 52; i<=total-1 fill 51; offset-base fill 51; copy
+// continue 51; next_party+parties wrapper (either order, breaks rep stosd) 58/58; next_party-party<=1 62; result&&clamp 64;
+// open_slots two subs 71; open_slots CSE sum 71; i<=player_count-1 copy 71 (195 B, moves player_count to EAX with plain dword
+// load because player_count-1 kicks party_indices to stack/EDX); copy-before-next in if/else 72; total-i>0 fill 72; dual
+// next_party+fill_party 73; candidate-1 copy 87; next_party>=0 ternary 71 (player_count EAX), player_count>0 ternary 61 (EAX),
+// i>=0 ternary 73. Diagnostics (reverted): non-SROA float/byte-zeroed next_party (48/73), escaping 2-slot array (43), volatile
+// zero init (46), /O2 /arch:SSE /Gr without /Ob1 (34), tautological fill ternaries (72/61), and sole-caller LTCG links without
+// stand-in in both link orders all confirm player_count stays EDX whenever the fill operand is a direct symbol and EDX is free.
+// Body unchanged at 34.
+// M3 lane 15 r171 (fast screen with 0x91e30 MATCH; control 34). Allocator reading: the player count (priority 63) sees
+// conflict scores EAX 1, EDI 1, EDX 0 and takes EDX; registers are tried in the order EAX, ECX, EDX, so a pending EDX
+// preference across the player count's range (entry to the fill) would tie the scores and give it EAX. Forms: the
+// party array declared first 34; next_party declared first 34; the loop index declared first 34; the result declared
+// `false` at the top and assigned from the count call 34 (same code each); the clamp as `excess > 0 ? excess : 0` 43.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

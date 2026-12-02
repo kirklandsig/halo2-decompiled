@@ -1179,6 +1179,42 @@ struct s_physical_block_iterator
 // through a `blocks` local and only the predecessor read afresh 215 (1198 B). Left on the 203 form: the default
 // arm's product order, the deletion walk (retail adds into the pages register and compares a copy of best.offset)
 // and the insertion's data reloads (retail reloads only for the predecessor after the arms). Body unchanged.
+// Ordering the two records by timestamp and then pages scored 287. Three-way timestamp order with a direct or
+// three-way page tie scored 247/247. A weight per candidate and an age per candidate each scored 209. Comparing
+// the page/age ratios scored 201, returning the earlier record 256, and reporting equality separately from the
+// timestamp comparison 201. Both ties kept the first branch difference at +0x1cc.
+// M3 lane 2 r172 (reduced-image screens with the file's six other functions and 0x13d320, all MATCH each run; control
+// 201; lane 1 r124's 40 lead rebuilt 40 at 1213 B, first difference +0x356; body unchanged). Reading of the lead's
+// walk: `best.offset + pages` is one three-operand sum whose two inputs are both reloaded, and the reload that is not
+// read again gives the sum its register. Here best.offset is not read again in its block (the second test is a new
+// block and reads memory), so the sum takes its copy and the page count sits in EDI; retail keeps best.offset's
+// reload (EDI) across both tests (`mov edx, edi`), so its sum takes the page count's register (EBX), and the handle,
+// which has EBX here only by the delete call's preference, is built in ECX. The operand sort does not explain it
+// (the page count is the function's lowest-ranked local, best.offset a late one); one forced decision on the
+// handle's register gives 92 and one on the block offset's 90 with fewer differing rows, so more than one is needed.
+// On the lead: the page count as an unsigned operand of the sum 40 (same code); the two overlap tests in the other
+// order 108; the delete call's handle through the existing data_datum_index lookup 398 (1233 B: its NONE guard
+// stays); the head flag held as its negation (`best.previous != NONE`, tested with `!`) 39 (`setne dl; test dl, dl;
+// jne`: the branch lines up, the materialised flag stays); both stages tested directly 93 (re-measure: the scan's
+// count and bit, and the result and NONE, swap EBX and EDI, and NONE's register starts ahead of the allocation test);
+// that direct form with the new block's absolute index named ahead of the entry pointer 93, with the pool pointer
+// named for the block array 93 (a named one-use value there does not lift the result's rank as the flag does).
+// M3 lane 6 r268 (fast screen with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run; control 201; body
+// unchanged). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356, aligned 18). On it, each 40 (same
+// code): the best record declared at the function's top ahead of the page count, the block walk's iterator declared
+// there, both together (the declarations alone do not move the walk's sum into the page count's register). The best
+// record copied member by member on the lead 356 (first difference +0x1). On main: both ages typed `dword` and both
+// clamped as `MAX(x, 0)` 209 (1228 B, the listed both-clamps code).
+// M3 lane 5 r271 (reduced-image screens with 0x13d320, 0x13d170, 0x13d230, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201, aligned 118). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356, aligned
+// 18). Retail's walk reads the salt ahead of the element add, builds the handle in ECX and copies it to EBX at the call,
+// keeps the page count in EBX for the sum and best.offset in EDI, copied to EDX for the second test (the copy a second
+// read of one value leaves after it is merged). On the lead, each 40 (aligned 18): best.offset read into two locals,
+// one of them summed with the pages afterwards (the copy diagnostic: no copy appears); the block and its handle
+// named ahead of the test; the handle alone named ahead of the test; the test written best-first (`best.offset + pages
+// > offset && best.offset < offset + pages`, aligned 23). The second insertion stage tested on the new entry's
+// predecessor link (`entry->previous == NONE`) with the first a direct test 93 (first difference +0x338). Body
+// unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

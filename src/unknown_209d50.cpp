@@ -453,6 +453,38 @@ static inline void *function_xc5914d(long thread_index, short size)
 // compared: volatile-free, the merged pointer/result value starts at the allocation's lea, overlaps the first frame and
 // scores EAX 2 against it, so the frame takes ESI; in the kept body the result starts after the frame's last use (the
 // size store) and the frame takes EAX as in retail.
+// Without the volatile home: destination selected by count and type 94, by count before the type check 111;
+// optional expected type 85, optional expression node 86. A pending expression/destination returned by value
+// 137, filled only on success 95, passed by value to a step returning the completed array 137; a typed
+// destination lookup returning the slot or NULL 94.
+// Ordinary argument storage with pool-stride lookup of threads 81, nodes 90, both 90. Frame-relative
+// reservations on each owning frame 92 or one current frame 130. A typed frame allocator for script values
+// and cursor slots 127. Counting outstanding parameters 94. Evaluation returning the next live link 95,
+// with typed frame reservations 127. None retained the initial array spill and register copy together.
+// Reserving the trailing cursors together 127, the values and ordinal together 116, one full payload 144.
+// Array base from the ordinal boundary 85, pending value relative to it 93. End-returning reservations 93,
+// byte extent and offset 101, signature position for the destination 99, both arrays from their ends 93.
+// The ordinal-boundary return spills the ordinary array from EBX, then loses EBX to the second reservation.
+// M3 lane 8 r260 (fast screen with 0x2099f0, which stays matched; control 12): a thread pointer looked up first, the three
+// slots as plain pointers, the type mismatch returning the block, `return NULL` after the evaluation and the block
+// returned at the end (no result local), volatile-free 95 (266 B), with the volatile home 89 (277 B); that with the thread
+// lookup after the three allocations 67 (279 B: the argument-index slot spills instead); the evaluation nested under the
+// type test with one return of the block at the end 90 (277 B); the block pointer `long *const` 95. Body unchanged.
+// With ordinary array storage, carrying the initial or resumed ordinal scored 91, the expression
+// 92, the pending destination 118, and the expected type entry 118. Per-phase readiness scored
+// 154, a per-phase typed destination 153, the signature tail and count 140, separate count exits
+// 96, and both resumed cursors 90. The latter lost the argument-array spill at entry.
+// M3 lane 5 r270 (H2M_FAST with 0x2099f0, which stays matched; control 12). Volatile-free forms: the pointer kept
+// through a `long *const &` for the result copy and the element 95 (266 B), for the element only 95, for the result copy
+// only 95, an `array` reference for both 95 (all promoted); `result = NULL` ahead of the call with `++argument_index` 83
+// (277 B). With the volatile home: the array size written `sizeof(long) * parameter_count` 12 (same code). Diagnostics
+// (reverted at once): the pointer in a two-member overlay local written as `void *` and read as `long *` 95, stored as a
+// dword and read back through the local's address 95 (both promoted). Body unchanged.
+// Unqualified array with an offset-returning frame reservation: resolve each slot immediately
+// 110, reserve then resolve on one frame 130, through the current frame 109, retaining each
+// owner 99. Deferring the argument address to the selected arm scores 116 by long index,
+// byte position or script-value slot. Thread-based offset reservation 96; early result
+// pointer with both trailing slots resolved on the final frame 110. None retain the initial spill.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

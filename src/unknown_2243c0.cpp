@@ -1090,6 +1090,32 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // taking the pass range, indexing both tables from element zero, or using the block helper for material record one
 // 117 each. Accumulating both invalidation masks 118; installing both bindings before clearing their bits 144;
 // dispatching on a nullable interface through the inline lookup 166 or through the existing function 195.
+// Calling the shared format-directory or complete material-record lookup 135/160, retaining the
+// returned record's program field address 171. Geometry admitting the material/declaration 126/129.
+// The final walk using both cache bindings 113 (NOT kept: gain of four and length 548 vs 544).
+// Evaluating properties with the requested owners 138, using resolved owners for evaluation and walk 135.
+// M3 lane 7 r249 (variant screen with 0x2243c0, 0x224d90 and 0x173ba0; control 117). Looking for the one more head-block
+// candidate that keeps the table in EDI under the in-place fallback mask (152 re-measured): the stage and pass indices
+// named where they are summed 152, the shader tag's data pointer named ahead of its +0x5c read 152 (same code each: both
+// fold). The material tag named and used for the lookup and the 0x1c590 call 146 (first +0xe: the table moves to ESI;
+// retail re-reads +0x100 in the call arm, `mov esi, [esi+0x100]; mov eax, esi`), with the in-place mask 170; the four
+// cache zeros stored together at the first zero's place 148, with the mask 150, with the material tag local 169. Body
+// unchanged.
+// M3 lane 6 r267 (h2m fast with 0x2243c0, 0x224d90 and 0x173ba0, MATCH unless given; control 117; body unchanged). The
+// score-8 reference chain rebuilt 8 (first +0x9e); a forced-ranking search over 20 pick, priority, cut and flag decisions
+// and 30 scheduler decisions found no match (the first difference lies in a scheduler region). Lane 8 r256's lookup
+// record (filled by a `__forceinline` helper) rebuilt 39; with the +0xd8 flags read just before the 0x173ba0 call 60 (551 B,
+// 0x224d90 36: arg_0 ranks 124 under local_11's 148 and goes to the stack); on that, the template, entry, range, pass
+// and records fields each folded into the next expression 62/118/106/100/86 (0x224d90 36 each). Ledger on the late-read
+// form: arg_0 entry +20, head +38 (19 candidates), call block +90, flush +16, -40 over 13 unread blocks; local_11 head
+// +114, +30, +4. Retail reads arg_0 in exactly those blocks, so retail's head block carried fewer candidates (at 12 or
+// fewer arg_0 ranks first), not one more read.
+// M3 lane 3 r335 (H2M_FAST with 0x2243c0 and 0x224d90, both MATCH; control 117). The fallback arm is the body of the
+// matched 0x224d70 (the particle model interface's shader-reference getter) and the other arm calls the same virtual slot
+// (+0x28) through 0x137bd0's object. Forms: the whole body as a file-local forceinline helper called with the five
+// parameters 117; local_1 declared ahead of local_0 117; both aggregates declared after the definition, tag, instance and
+// result locals 117 (the same code each); the material definition kept without its `+ 0x1c`, the offset added at the
+// vertex search 149; that with the in-place fallback mask 161 (first +0x0). Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
