@@ -914,6 +914,13 @@ struct s_41490_record
 // in xmm0-2 across the call (the call carries a register summary). BLOCKED-BY 0x40e10: retail's callers neither inline
 // it nor trust its register summary; the only form known to give both (an `inline` 0x40e10 in a file without inlining)
 // adds `inline` to an existing function, which waits for the user's decision.
+// M3 lane 4 r285 (same screen; control 72): with `inline` on 0x40e10 where it stands (0x41040 156) this function still
+// expands it: plain delta 132 (411 B); on that, early returns, nested 0x8000 and group tests, `record != NULL`, repeated
+// tests in front of the call (`group == 0 && group == 0`, the flag test twice, `record && record`) 132, the flag
+// arguments as 0x41040's word reads 131, the existing points and dot helpers 132, a second groups read 213, three or
+// thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
+// only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
+// function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1477,6 +1484,20 @@ long function_40de0(long index, bool first, bool second);
 // without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
 // record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
 // `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
+// M3 lane 4 r285 (fast screen with 0x40e10, 0x40de0, 0x40e30, the four callers and 0x41490's callers, all MATCH;
+// control 189). `inline` on 0x40e10's one definition where it stands (no move, no flag change) gives retail's call with
+// no register summary: 156 at 1089 B (delta in three stack cells, first difference +0x47). On it, round GB r45's forms in
+// place (long index in every declaration with the casts dropped at the calls, no parameter volatiles or `(void)&` lines,
+// a long kind for the 0/5 test with the part's kind word at both 0x40e30 calls, the existing points and dot helpers,
+// `if (record->active)`) 119 at 1093 B: the kind word goes to 0x40e30's short parameter as `xor edx,edx; mov dx,[ecx]`
+// where retail has `movzx edx, word ptr [ecx]`; `(long)` on that word 119 (folds), the long local at both calls 193 (the
+// four callers drop to 1), a new inline accessor returning long at the two calls 119 / at every use 137. HELD MATCH
+// (held as a patch): those forms plus 0x40e30's kind parameter long (0x174420 and contributor 0x41640 passing NONE, an
+// edit inside the contributor's body) and 0x41490's kind long match this function with every caller, 0x40e30, 0x41640,
+// 0x174420 and 0x156b60 matching; the full check then loses only layout flipper 0x24cf66 (2). 0x40e30's dead kind read
+// dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
+// stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
+// 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
