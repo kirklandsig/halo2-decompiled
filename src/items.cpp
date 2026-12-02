@@ -1645,6 +1645,16 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // fewer aligned rows); that i, j, k form with the stepped dot 168 (848 B); the reciprocal named and passed to the scale
 // helper 204 (889 B); the half-root computed first and the axis scaled by `0.5f / scalar` 134 (862 B); the cross written
 // out unscaled, then the reciprocal and the half-root, then the axis scaled j, i, k in place 128 (859 B, one point).
+// M3 lane 13 r187 (fast screen with 0x10b4d0 and the four matched file peers, all MATCH; control 129): the else arm's two
+// hand-written cross products as cross3f calls (`side = facing x forward`, `up = side x facing`) 129 (the same code, kept);
+// the scale as `2.0f * scalar * scalar - 1.0f` 129 (same code); the half-root ahead of the cross 140 (865 B); the axis
+// declared beside `up` at the top of the marker block 129 (same code); the projection as one three-term sum 128 (859 B);
+// the rotated cross written into `up` by cross3f, then scaled and summed in place, 218 (890 B). Lead: the projection
+// as `dot3f(forward, &axis) * 2.0f` (either argument order) gives retail's frame 0xb4 and 848 B at 152 (aligned rows
+// 116 against 121; the dot then i, k, j); on it the square through dot3f either way 152, `1.0f + dot3f` 152, the
+// scale spelled `2.0f * scalar * scalar` 152, the half-root ahead of the cross 157 (849 B), the scale after the
+// projection 162, the square in three accumulating steps 175 (829 B); a forced-ranking search on it (16 single
+// decisions) gives nothing below 149.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -1678,12 +1688,8 @@ void function_10d710(long object_index, vector3f const *facing, point3f const *o
             else
             {
                 vector3f side;
-                side.i = facing->j * forward->k - facing->k * forward->j;
-                side.j = facing->k * forward->i - facing->i * forward->k;
-                side.k = facing->i * forward->j - facing->j * forward->i;
-                up.i = facing->k * side.j - facing->j * side.k;
-                up.j = facing->i * side.k - facing->k * side.i;
-                up.k = facing->j * side.i - facing->i * side.j;
+                cross3f(facing, forward, &side);
+                cross3f(&side, facing, &up);
             }
             function_30bf0(&up);
             transform4x3f transform;
