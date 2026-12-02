@@ -3533,6 +3533,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // store read through a `long const &` to the out value 16 (the 16s the same code); the delay stored ahead of the
 // definition index 44. Diagnostic (reverted at once): every NONE read from an `extern long const` defined in another
 // source file 16 (folded at link time, the same code). Body unchanged.
+// The priority, entry and sentinel still rotate through ESI, EBX and EBP. Complete empty request
+// template 118, validation into the template 121, fallback and validation in the template 138,
+// aggregate with selected event 93, prepared event and header 126, branch-filled event and header
+// 105, sound and event from one template 101, validation seed and accepted payload from one
+// template 118, unresolved aggregate after lookup 81.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4702,6 +4707,12 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // 205; with both const bindings 205; with definition declared before control 205. In those early forms the two
 // clears lift the entry block's candidate count from 21 to 23, so control (entry cost 6) ranks 64 and takes EBX from
 // the animation, which retail keeps in EBX.
+// The definition and control homes remain exchanged and the decision bytes clear after the lookup.
+// Admitted set 193, clearing the rejected set 165, preselected soft key 201, soft key from table
+// slot 225, remap by original slot 217, remap the slot before lookup 225, selected table record
+// 197, separate probe key and playback slot 222, admitted set with soft key 202, optional overlay
+// owner 208, selected channel against overlay 210, selected channel against base 31, unit timing
+// subrecord 208, subrecord with overlay owner 206.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

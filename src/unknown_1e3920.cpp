@@ -1493,6 +1493,11 @@ void function_1e3b60(long actor_index);
 // swarm or empty swarm scored 62/60 by dispatch order, selecting the individual actor pointer 57.
 // Initializing the reset region by value scored 134, from static defaults 80, from a local record 152.
 // Each form still pushes the actor for 0x262ba0.
+// The observation call still pushes the actor handle where retail passes it in EAX. Deferred
+// terminal actor 25, deferred individual 25, deferred swarm 40, separate swarm and individual
+// recipients 25, pool-relative reset record 62, reuse the record when the base is stable 80, pool-
+// relative reset field 74, slot and incoming generation for common calls 154, slot and generation
+// for the observation and reset 131.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
