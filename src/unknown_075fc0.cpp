@@ -591,6 +591,16 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // halves at 140 against the channel base's 94 (the update block references ten candidates); a forced-ranking search's
 // best ranks the high half last: 26 (the high half then takes EDI for retail's EBP and is stored before the second add,
 // where retail copies it and stores it after the compare). Body unchanged.
+// M3 lane 14 r181 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245). Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19) and the named step and sum 219. On
+// the lead, the counter update: the named step and sum with the field_470 store after the snapshot test 233; with the
+// second sum named before the test 219 (same code); the sum stored in each arm of the snapshot test (no store ahead of
+// it) 405 (1347 B); the update through a file-local inline helper taking the counter's address, the step and the
+// snapshot (`*counter += step; if (*counter + step <= limit) *counter = limit;`) 185 at 1369 B (aligned 39: the first
+// difference moves to +0x31e, the update block has retail's length, but the sum's halves land in EDI/ECX and the second
+// sum is formed in the step's registers, and three later blocks rotate their scratch registers); the same helper with the
+// sum named inside it 219, with a 64-bit step 185, with the second sum written step first 185, with the counter by
+// reference 185. Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,

@@ -1146,6 +1146,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // cluster slot as the find key scored 135, as the explicit scan key 99. A signed stamp slot
 // with member search scored 122, testing the stored key's high or low half first 153 each,
 // and a named coverage row after the member search 122. The sentinel store still differs.
+// M3 lane 5 r270 (H2M_FAST with 0x163c80 and 0x163d20, MATCH throughout; control 11). On this body: the duplicate
+// branch's entry row read through `data->lists[3]` again 64 (1360 B), with its flag test so too 64; the visibility
+// query's result named in a bool before the test 24; the duplicate branch's bit row through a block-scoped `dword *` 62
+// (1359 B); the entry passed to the append without its cast 11 (same code); the entry typed `short` 50. Ledger on the
+// late store plus the named index (rebuilt 70): the zero-extended instance index (216, loop head to the duplicate
+// search) still colours ahead of the centre pointer and takes EDI. Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

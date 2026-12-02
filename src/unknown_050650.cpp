@@ -2625,6 +2625,12 @@ struct s_actor_looking_structure_view
 // vector addition 150/156. Publishing through the vector setter 150. Only the axial or cosine
 // term staged before per-component publication 146/147, both staged 164. The complete sums
 // recover the early axis.j load but change the trace setup and raise the other rotation score.
+// M3 lane 5 r270 (H2M_FAST with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the actor's
+// facing bound by `vector3f const &` just ahead of the horizontal copy and used for both copies 144 (928 B), declared
+// with the actor lookup 164 (927 B); the horizontal forward read through a `vector3f const &` at the score and the
+// selection test 54; the loop's trace record declared in the loop body 144 (928 B); the best score declared ahead of
+// the best index 25 (re-measured). Rank reading: the candidate's three components, read through the loop's walking
+// pointer, share one rank above all three axis components, so every rotation product stays candidate-first.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
