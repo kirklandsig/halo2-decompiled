@@ -544,6 +544,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // but the test emits `test ebp, ebp`), in the guarded do-while's guard (`index != NONE && data`) 5 (217 B, the same
 // emitted test; a lead, not kept: retail has no such test); the pool pointer or the sound pointer alone added to the
 // audible test 161 each. Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision: no natural second level found.
+// M3 lane 4 r293 (fast with 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x125920 and 0x14a280, all MATCH; control 80):
+// round 88's walk re-measured 161 (281 B); the single step site `while ((index = next_sound_datum(data, index)) !=
+// NONE)` 88 (207 B: its latch scan becomes a call, 0x11bed0 is still expanded); a `for` with next_sound_datum at both
+// sites 98 (236 B); an early return on the first index ahead of round 88's walk 161 (one level, same code); main's
+// body with the first sound as the latch's ternary 80 (same code). 0x11bed0 stays expanded in all five. The matched
+// sibling 0x125920 calls it under three more `&&` levels, and the keyword on 0x11bed0's definition (lane 13 r124)
+// widens its expansion, so this is our link's inline threshold against retail's. Still BLOCKED-BY 0x11bed0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
