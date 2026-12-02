@@ -8,6 +8,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 #include "pool_storage.h"
 #include "render_modes_storage.h"
+#include "selected_source_pass.h"
 #include "material_records_storage.h"
 #include "palette_cache_storage.h"
 #include "device_setup_storage.h"
@@ -2012,26 +2013,10 @@ void function_14ac0(void)
 
 long g_4858b8;
 
-#if 0
-// Retail 0x14b60. The additional clear call changes matched 0x14ac0's stack frame.
-// Modeled on r789 (marker corrected to @retail so it is checked): the reduced-image
-// form is retail's 91 bytes with the flags expression written twice and no local, but
-// the full LTCG build still reserves a 4-byte home slot (`push ecx`/`pop ecx`), shifting
-// the three stack arguments, and schedules the last `or` into esi (35 differences).
-// `const`, one local, the duplicated expression, `!= 0`, moving the definition to the
-// end of the file, and reordering the parameters to (color, depth, stencil, flags)
-// through every declaration, the selected_source_pass.h header and all nine call sites
-// all leave the full code identical (the mangled name changes; the `push ecx` does not).
-// The pad is tied to the `function_14ac0()` call, as the 0x44370 note records. Enabling it costs five functions:
-// 0x13c20, 0x31c80, 0x335e0 and 0x133790 (matched -> todo) and 0x14ac0 (0 -> near),
-// with 0x44370 85 -> 89; game 10,622 -> 10,617. The clear stub convention is not the
-// cause; the slot is a whole-program home decision, not a body error.
-// Re-measured 2026-11-22 (block enabled with its marker and the stub removed, full check on the
-// 10879 base): 0x14b60 itself 37 (93 bytes against 91); lost 0x13c20 (18), 0x14ac0 (2), 0x30ed0 (27),
-// 0x31c80 (47), 0x335e0 (17) and 0x133790 (133), with 0xc2d00 gained (an image flipper): 10874.
-// The functions citing it: 0x44370 85 -> 90 (491 B), 0x132d0 95 -> 66, 0x41cc0 96 -> 268 (992 B),
-// 0x404b0 155 -> 155, 0x31170 212 -> 262 (927 B).
-// Retail 0x14b60
+// MATCH (a stub before): the draft that was disabled here, unchanged. Its 0x14ac0 call used to bring a stack
+// alignment assumption into it and its callers (a `push ecx` pad, six matches lost); see LIBRARY_OUTSIDE in
+// tools/build.py.
+// @retail 0x14b60
 void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil)
 {
     dword clear_flags = (flags & 1 ? 0xf0 : 0) | ((flags & 0x1e) << 3) | ((flags >> 5) & 3);
@@ -2042,7 +2027,6 @@ void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil
         D3DDevice_Clear(0, NULL, clear_flags, color, depth, stencil);
     }
 }
-#endif
 
 // @retail 0x1d4b0
 void function_1d4b0(long format, bool alternate, long *result, bool *linear)
@@ -10075,89 +10059,13 @@ void function_0496f0();
 
 extern bool g_485a74;
 
-// MiniMax C (11-14): no new form, no lower score (85): 0x14b60's first argument still goes on the stack here
-// where retail passes it in eax, and the jump-table bytes it shifts still differ.
-// score 85 (was 122): r136 lane 7: the mode table is a typed const array (retail's is in .rdata and folds where this
-// routine is inlined); the gate is a switch on the mode with raw bool gates (retail's `sub eax,2/6/9` chain and raw byte
-// copies), the cull is two 0x15680 calls (retail's load-first arm order). 80 with three forms kept only with a
-// match (coordinator, 11-08): the cull test in a one-use `bool stipple_enabled`, the final switch in retail's case
-// order with 17 falling into 3/16, and `enabled` declared before the sources pointer.
-// What is left is 0x14b60's register argument (retail `mov eax, flags`; ours pushes it to the stub) and the jump-table
-// bytes it shifts: BLOCKED-BY 0x14b60. `inline` here makes every caller inline it at every pass (retail stops after
-// five or six per caller), so it stays out of line.
-// Alignment model (r802): with the real 0x14b60, 0x44370's frame is `sub esp,8`
-// (retail `push ecx`, 4), so 0x14b60 needs its own 4-byte pad before calling
-// 0x14ac0 and 0x14ac0's frame grows 0x30 -> 0x34; the five demotions follow. The
-// 4-byte difference is 0x44370's entry alignment: retail inlines 0x44370 into the
-// passes (five or six per caller) while this build keeps it out of line, so the
-// out-of-line callee sees a different stack. `inline` over-inlines every caller
-// (above), so reproducing the per-caller inlining pattern is the prerequisite,
-// not a local frame tweak.
-// b11A (11-17) walk against retail, fast build on r843: statement by statement (h2.py disasm, align.py) there is no
-// logic difference: struct offsets (target +0, clear_flags +4, colour +8, depth +0xc, stencil +0x10, cull +0x18, group
-// +0x1c, stride 0x24), the 0xbffdee mask, the 2/8/17 gate (0x443b2-0x443e3), the 0x467130/34/38 stores, the mode-10
-// target and clear tests (g_4ba014 bits 4 and 5), the g_485a75/76 guards, the 4..7 cull test (0x444b2-0x444cc), the
-// case 10/11/17/3/16 tail and 0x15370's (mode == 3 || mode == 1) all agree, with the same jcc senses. What differs: (1)
-// the 0x14b60 flags travel in eax in retail (0x44476 -> 0x444ad, 0x4449b `mov eax, ebx`, 0x444a8 `mov eax, 0x60`) but
-// the stub is __stdcall, so ours pushes at three sites (483 vs 479 bytes) and the jump table moves: BLOCKED-BY 0x14b60
-// (the disabled body above collides with the @stub marker in lane_w.cpp). (2) Retail stores enabled = 1 to [esp+0xf]
-// (0x4438e) before the sources lea (0x44392); ours after. (3) Cull arms: retail lays out `cmp 4; jl cull; cmp 7; jle
-// zero; cull: mov ax,[+0x18]; jmp; zero: xor eax,eax` (0x444b7-0x444cc), ours puts `xor eax,eax` first (`jg`).
-// Measured, none kept: if/else in both senses (85), three ternary senses on one call (85), nested ifs (95), `short
-// cull_mode = cond ? settings->cull_mode : 0` (88), `short cull = 0; if (...) cull = ...` (84, set-then-override, still
-// xor first). Source unchanged.
-// score 70 (was 85): in the second switch, case 17 comes first and falls through into the `enabled = true` store of
-// cases 3 and 16. Retail's jump-table entry for mode 3 lands at 0x44503, the tail of case 17. Still BLOCKED-BY 0x14b60.
+// MATCH (was 70): the body is render_mode_begin (include/selected_source_pass.h), which its expanded copies share. The
+// culling test is a named bool, the enabled flag is declared first, and the last switch lists modes 10, 11, 3/16 and
+// 17, each with its own store.
 // @retail 0x44370
 bool __stdcall function_44370(long mode)
 {
-    long group = g_43fa1c[mode].group;
-    s_render_mode_44370 const *settings = &g_43fa1c[mode];
-    s_record_sources *sources = &g_4c1a48[group];
-    bool enabled = true;
-    if ((1 << mode) & 0xbffdee) enabled = (sources->flags & (1 << mode)) != 0;
-    if (enabled)
-    {
-        switch (mode)
-        {
-        case 2: enabled = g_4ba023; break;
-        case 8: enabled = g_4ba022; break;
-        case 17: enabled = g_4ba024; break;
-        }
-    }
-    if (enabled)
-    {
-        g_467130 = mode;
-        g_467134 = (void *)group;
-        g_467138 = sources;
-        long target = settings->target;
-        if (target == NONE)
-            target = mode == 10 ? ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1) ? 10 : 9) : g_4858b8;
-        g_4858b4 = target;
-        function_14bc0((short)target, 0, true);
-        if (settings->clear_flags)
-        {
-            if (!g_485a75 && !g_485a76)
-                function_14b60(settings->clear_flags, settings->field_8_7, settings->clear_depth, settings->clear_stencil);
-        }
-        else if (mode == 10)
-        {
-            if ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1)) function_14b60(1, 0xffffff, 0.0f, 0);
-            else function_14b60(0x60, 0, 1.0f, 0);
-        }
-        if (g_485898 < 4 || g_485898 > 7) function_15680(settings->cull_mode);
-        else function_15680(0);
-        switch (mode)
-        {
-        case 17: g_485a74 = 1; // falls through: retail shares the store below with cases 3 and 16
-        case 3: case 16: enabled = true; break;
-        case 10: enabled = true; function_0495e0(); break;
-        case 11: enabled = true; function_0496f0(); break;
-        }
-    }
-    else g_467130 = 0;
-    function_15370(mode == 3 || mode == 1);
-    return enabled;
+    return render_mode_begin(mode);
 }
 
 
