@@ -1987,6 +1987,10 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 277, conditional offset 276. Cosine products after normalization 205, from the world direction 239,
 // after transforms 254. Complete cosine from the world direction 255, before the sector test 268.
 // The shared lateral scale kept the 0x3c frame and 1173 bytes; the radius still took XMM4.
+// M3 lane 6 r265 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770, all MATCH; control 198): the result's
+// zero assigned after the radius read 199; the side vector, the type-zero perpendicular and the type-one difference
+// each set member by member 198 / 198 / 198 and the radius `real const` 198 (the same code each). Radius still XMM4.
+// Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

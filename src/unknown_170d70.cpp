@@ -11,6 +11,8 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "unknown_11cc90.h"
+#include "matrix_transform.h"
+real magnitude3d(vector3f const *v);
 
 /* limits read by the range checks below (zero in the retail image; set at run time) */
 real g_54e854;
@@ -1625,45 +1627,34 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 }
 
 /* the rotation of `angle` about `axis` */
-static __forceinline void rotation_matrix_from_axis_angle_171d90(s_rotation_matrix *m, vector3f const *axis, real angle)
+static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, vector3f const *axis, real angle)
 {
-	real i2 = axis->i * axis->i;
-	real j2 = axis->j * axis->j;
-	real k2 = axis->k * axis->k;
+	real ii = axis->i * axis->i;
+	real jj = axis->j * axis->j;
+	real kk = axis->k * axis->k;
 	real s = (real)sin(angle);
 	real c = (real)cos(angle);
-	real one_minus_c = 1.f - c;
-	real tjk = (one_minus_c * axis->k) * axis->j;
-	real tik = (one_minus_c * axis->k) * axis->i;
-	real tij = (one_minus_c * axis->i) * axis->j;
-
-	m->m00 = (1.f - i2) * c + i2;
-	m->m01 = tij - s * axis->k;
-	m->m10 = tij + s * axis->k;
-	m->m11 = (1.f - j2) * c + j2;
-	m->m20 = tik - s * axis->j;
-	m->m02 = tik + s * axis->j;
-	m->m22 = (1.f - k2) * c + k2;
-	m->m12 = tjk - s * axis->i;
-	m->m21 = tjk + s * axis->i;
+	vector3f sine_axis;
+	sine_axis.i = axis->i * s;
+	sine_axis.j = axis->j * s;
+	sine_axis.k = axis->k * s;
+	m->forward.i = (1.0f - ii) * c + ii;
+	real t = 1.0f - c;
+	real tij = (t * axis->i) * axis->j;
+	m->left.i = tij - sine_axis.k;
+	m->forward.j = tij + sine_axis.k;
+	m->left.j = (1.0f - jj) * c + jj;
+	real tk = t * axis->k;
+	real tki = tk * axis->i;
+	m->up.i = tki + sine_axis.j;
+	m->forward.k = tki - sine_axis.j;
+	m->up.k = (1.0f - kk) * c + kk;
+	real tkj = tk * axis->j;
+	m->up.j = tkj - sine_axis.i;
+	m->left.k = tkj + sine_axis.i;
 }
 
-/* `in` rotated by `m` (in may be out) */
-static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, vector3f const *in, vector3f *out)
-{
-	vector3f copy;
-
-	if (in == out)
-	{
-		copy = *in;
-		in = &copy;
-	}
-	out->i = (in->i * m->m00 + m->m02 * in->k) + m->m01 * in->j;
-	out->j = (in->k * m->m12 + m->m11 * in->j) + in->i * m->m10;
-	out->k = (in->j * m->m21 + in->k * m->m22) + in->i * m->m20;
-}
-
-// score 334 (was 334): The 0x50 frame and retail length agree. Unity still starts in XMM7 instead of XMM5, and two first-axis squares spill.
+// score 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -1938,39 +1929,52 @@ static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, 
 // retail's interleaved store/fld/fmul tail in i,j,k order): on HEAD 347/357 (without projected_half 369), on matrix3x3
 // builder 338-356 (with vector3f_scale sine_axis 334 at fr 0x50, sin/cos from caller 328-360); magnitude3d on HEAD 345;
 // dot3f + vector3d_from_points3d + magnitude3d 344-354. Body unchanged.
+// M3 lane GB r44 (34 fast trials across 3 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH;
+// control 334 at 1464 B, frame 0x50, +0x1c, al=378): KEPT 334 -> 325 (1464/1464 B, frame 0x50, +0x5d, al=311, mk=232):
+// matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + natural i/j/k diff with
+// existing magnitude3d and no projected_half local (first 26 insns including XMM5=1.0f and push/pop edi match retail
+// verbatim; plain-confirmed in full check). Also tried on function_2477b1 without projected_half: squares-first + cross3f
+// + magnitude3d 326 (1468 B, fr 0x50, ins 359/359, +0x5d; with flat local transform 326; with (t*j)*i 331; with dot3f 331;
+// with vector3f_scale + vector3d_from_points3d 349; without limit local 344; with projected_half 351; with
+// vector3f_rotate_into_axes 381; with float sqrt 331 at 1464 B, fr 0x50, mk 196; with distance3d(&view->forward, &scaled)
+// or in-place 348/337); s,c-first + function_2477b1 + magnitude3d 289 (1478 B, fr 0x4c, al 268, mk 173; with distance3d
+// right/in-place 345/339, mk 165/203; with dot3f + vector3f_scale + vector3d_from_points3d 346 at 1464 B, fr 0x4c);
+// vector3f squares + scalar si/sj/sk + function_2477b1 302-356 (fr 0x4c); existing decal_matrix3x3_rotation_17fd20 +
+// function_2477b1 + magnitude3d/float sqrt/double dev/projected_half/distance3d 363/396/389/357/341 (fr 0x54; distance3d
+// hits 1464 B and mk 158); vector3f_scale sine_axis + function_2477b1 + magnitude3d 345 (1464 B, fr 0x50).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
 	vector3f original = view->forward;
-	s_rotation_matrix m;
+	matrix3x3 m;
 
 	view->ratio = view->field_of_view / g_54e854;
-	double projected_half = atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0);
-	view->vertical_field_of_view = (real)(projected_half * 2.0);
+	view->vertical_field_of_view = (real)(atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0) * 2.0);
 
 	real half = view->vertical_field_of_view * 0.5f;
 	real angle_a = (real)atan(tan(half) * view->scale_x);
 	real angle_b = (real)atan(tan(half) * view->scale_y);
 
 	rotation_matrix_from_axis_angle_171d90(&m, g_4687b0, angle_a);
-	rotation_matrix_transform_171d90(&m, &view->forward, &view->forward);
-	rotation_matrix_transform_171d90(&m, &view->up, &view->up);
+	function_2477b1(&m, &view->forward, &view->forward);
+	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
-	cross3f(&view->forward, &view->up, &axis);
+	cross3f_staged(&view->forward, &view->up, &axis);
 	rotation_matrix_from_axis_angle_171d90(&m, &axis, angle_b);
-	rotation_matrix_transform_171d90(&m, &view->forward, &view->forward);
-	rotation_matrix_transform_171d90(&m, &view->up, &view->up);
+	function_2477b1(&m, &view->forward, &view->forward);
+	function_2477b1(&m, &view->up, &view->up);
 
 	real dot = view->forward.j * original.j + view->forward.k * original.k + view->forward.i * original.i;
 	real limit = 0.0001f;
 	if (!(dot > limit))
 		dot = limit;
 	real inv = 1.f / dot;
-	real dz = original.k * inv - view->forward.k;
-	real dy = original.j * inv - view->forward.j;
-	real dx = inv * original.i - view->forward.i;
-	view->deviation = (real)sqrt((double)dz * dz + (double)dy * dy + (double)dx * dx);
+	vector3f diff;
+	diff.i = original.i * inv - view->forward.i;
+	diff.j = original.j * inv - view->forward.j;
+	diff.k = original.k * inv - view->forward.k;
+	view->deviation = magnitude3d(&diff);
 }
 
 void function_11bed0(s_location *location, point3f const *point);

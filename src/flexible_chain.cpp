@@ -1134,6 +1134,11 @@ void __stdcall function_1160c0(real dt)
 // Carrying the rotated offset and reconstructing the prediction with an aggregate, a vector sum,
 // or per blend row gives 271/271/267. Rotating into the carried offset gives 315/324/277.
 // Reconstructing before physics with the saved or directly rotated offset gives 374/357.
+// M3 lane 12 r209 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95): the angle as `real
+// const` 95 and the vertical declared at the loop top 95 (same code each); the inverse time step computed just ahead of
+// the velocity rows 293; the segment selected ahead of the node 280 (1372 B); the stiffness product computed after the
+// target in the non-first arm 301 (1356 B). What is left is still the shared rotation's schedule and the low cell it
+// moves; the header spelling that fits here (cross_k ahead of cross_j) costs two matched users, as earlier rounds found.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

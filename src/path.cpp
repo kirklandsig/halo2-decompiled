@@ -1149,6 +1149,22 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // mapped to NONE, to 0xffff, or both failures mapped to NONE score 179/2/178. A nullable validated edge
 // scores 337. NOT kept: the 2 still needs both test-set flags and swaps the scan-index and step-base
 // reloads at +0x51d.
+// GA r44 (fast with 0x270930, 0x270750, 0x26f3f0, 0x2104b0, 0x30bf0 all MATCH unless said; control 286): rebuilt the
+// exact two-flag score-2 lead (`+0x51d`, 1388 B) using a `__forceinline` distance-threshold helper taking 40.0f (score
+// 2; with explicit `origin` local 12 at `+0x3bd`, dot swapped / k-j-i 12, uninit `node` 235 at `+0x19`, without both
+// flags 342). Forms on the lead: `state` parameter moved across positions 1..10 with 0x270930 updated (pos 1/3..7 tie
+// base, pos 8..9 210, pos 10 212; 0x270930 MATCH in all); `byte`/`signed char` `complete` 21/38; `complete` assigned
+// after decl 14; `flags < 0` 324; `((flags & 0x80) >> 7)` tie; real unsigned/signed 1-bit edge bitfield 330/330; struct
+// copy / field copy for link capture tie / 338 (1404 B); `> NONE` 30; `j != 0` 13; `if (initialize_count > 0)` tie;
+// `!count`/`!unknown0a` 13; PIN ternary projection clamp tie; `while` scan loop tie; `__forceinline` point-resolve helper
+// tie; `data` pointer in surface test tie; chained `NONE` fill 23; `max_distance = 40.0f` / `40.0f * 40.0f` / `65535` /
+// `enum` link types / late `input` / scalars before `edge_indices` / `j` before `margin` / `0x270d90` moved after
+// `0x270930` / inline truncate ref helper / `__forceinline` init helper all tie; `real radius = input->radius;` with
+// `margin = radius * 1.2f` at scan-loop top 41 (hoisted, latch unflipped), inside edge `if` 195 (frame 0xe8: confirms a
+// legal 7th live-across-call float flips the scan latch to retail's `j` before `steps`); inverted `depth`/`prev`/`usable`/
+// `dist` `if`/`else` 160/287/327/110; explicit edge/offset 124, scalar offset 213, `a`/`b` by value 448/197; plain `inline`
+// edge/scan/link/init helpers 639/938/43/31; `__forceinline` edge/scan/link/walk-step/full-scan helpers 434 (0x270930
+// DIFF)/118/24/125/119; diagnostic `#pragma inline_depth(255)` tie. Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
