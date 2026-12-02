@@ -1663,6 +1663,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `source->entries` with `first` ahead and the plain vector3d_from_points3d delta, with `count >= 1`, 506 (2122 B,
 // masked 116); `count >= 1` alone 424; the delta written through a pointer local as 0x22c30 writes its difference, on
 // the entries form, 582 (2140 B), with `count >= 1` 535. Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged): the samples local
+// as a const pointer 418 (same code); the delta and scan 2 in their own block with the opposite state declared ahead
+// 419; scan 1 and its closest distance in their own block 418 (same code); a named scan-2 sample pointer for the offset
+// and the distance 593 (2076 B); the first-sample pointer formed right after the samples local and used for the delta
+// 439 (2088 B).
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

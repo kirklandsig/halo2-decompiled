@@ -1873,6 +1873,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (same code), `slope` local 350; Arm 3 `planar_scale` damping 87 (3047 B); flying/low-normal desired
 // `vector3f_add_scaled` 374/160; Arm 1 `cross3f_staged` 247 (no Arm 1 speed 277, `function_1f087b` 277); 3-use top
 // `speed` 611 (frame 0x38); +2 alias diag 46 (resolves all of d2's `normal.j`/`left.j`/`left.i` loads verbatim).
+// M3 lane 15 r170 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198): damping
+// declared after gravity 197; `direct` declared ahead of `damping` 194 (the entry block is then retail's up to the
+// first cross, +0x31: a declaration order, match-only); flying declared after the flag bits 209; the input pointer
+// declared after the flags 214; the first arm's gravity cleared at the arm's start 197; `direct` first with that early
+// clear 193, with the first arm's speed named ahead of the cross 193, with it named just before the input scale 194.
+// Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
