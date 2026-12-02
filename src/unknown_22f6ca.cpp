@@ -476,6 +476,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // failed models 74, skip failed texts 78, skip failures in both final lists 117, skip failed grid
 // children 92, skip failures in all lists 282, pending model 47, pending text 61, pending text and
 // model 74, pending grid child 87, pending child in all lists 167.
+// The model, text, or both live count fields as loop bounds scored 23/23/23. The model table field scored
+// 23, live count and table fields for models, both final passes, or all lists 23/23/23. Carrying the
+// attached parent through models, bitmaps, or both scored 31/165/168. The model parent carried only to
+// the next factory scored 35. The model carry pushes the animation directly from ESI but reloads ESI from
+// the child.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
