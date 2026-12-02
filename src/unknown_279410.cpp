@@ -99,6 +99,23 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // `void *` or `s_havok_property_word *` out-ptr, and projected `if/else` all 9 (600 B, mk 0); on main head: `other_part` + direct
 // `_mm_mul_ps` 110 (612 B), + split tail 89 (611 B, not kept: grows away from 600 B with duplicate component lookup); `speed`
 // declared first on main 149 (same code); `speed`/`absolute_speed` before `{ comp, body }` 90. Body unchanged.
+// M3 lane 16 r215 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH; control 149): the 9
+// lead rebuilt (9). Frame reading: under 0x80 bytes the 4-byte homes go in packing order (references descending), and
+// the absolute speed's 5 (two property stores, the length's address, two loads) beat the speed's 4. A forced compile that
+// reloads the speed at the record block's top counts the speed 6 times and gives retail's homes, and a later pass then
+// deletes the reload after the 0x2792c0 call as dead (one extra reload is left, 37): references are counted before dead
+// reloads are removed, so retail's source most likely left two dead reloads of the speed. The ternary min re-measured 69
+// (counted 6 times, 5 in the code). On the lead: the absolute and relative speeds as one 8-byte record with the speed on
+// its own 7 (every home retail's; the absolute speed's load then waits for the relative store, the record being one
+// object to alias analysis); with `relative < absolute` 7; the relative read into a local after the distance 7; the
+// absolute read into a local before the distance 11 (the load then goes to the block's top); the test on `speed` 74;
+// `relative < speed` 74. On the lead: the property bits stored once through a long cast 89 (zero merged in a register);
+// the speeds read or written through `real const &` or `real &` bindings 9 each (same code); the speed set in both arms
+// 94, with an else store 69 or 82; the kind code named before the speed's definition 9 and the kind test with an empty
+// then-arm 9 (same code each); tails on the lead keep the speed at 4 counted references: the projected arm as one
+// `||` assignment or an if/else 56 (609 B), `result = !0x2792c0(...)` under the speed test 51 (612 B), the record test
+// returning literals 66. A forced-ranking search over allocation costs and reload cuts (207 single decisions) finds none
+// with retail's code, and the permuter on the lead (113 variants) none below 9. Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
