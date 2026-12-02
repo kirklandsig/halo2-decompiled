@@ -1209,6 +1209,13 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // memcpy for the compaction (retail's call is the library memcpy) 256 (763 B); the pass test without the (short)
 // cast 136 (first difference +0x2); the heading declared first in the `== 2` block 123 (match-only: a declaration
 // moved; first difference +0x40); that with `current` declared first as well 123 (same code).
+// M3 lane 3 r337 (fast with 0x239d50, 0x239b80 and 0x239cb0, all MATCH; control 128, 32 after aligning the listings;
+// body unchanged). Re-measured as a base: the heading declared ahead of the lowest scan 123 (aligned 27), with
+// `current` first as well 123. What those 27 are: `current` and the pass test read the scan's register copy of the
+// count where retail reads its home, the loop's entry jump, the closure's fxch, the compaction's scratch rotation and
+// the classifier path's constant zero (retail reads the hull count's home there). On that base: volatile own-parameter
+// reads of the count for `current` and the pass test (diagnostic, reverted) 213 (aligned 91); the closure as
+// `!left_start || points2d_differ(...)` 123 (same code; 128 on main, same code).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
