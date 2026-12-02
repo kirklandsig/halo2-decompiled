@@ -914,6 +914,12 @@ struct s_227af0
 // sibling's dot helper for the first contact scores 4, or 28 with the rotation. Both center moves
 // through the point setter 146; the rigid-body matrix accessor 4; the vector setter for delta 53;
 // the out-of-line second-contact rotation 286. Both 4s retain the two original product orders.
+// A two-axis retry loop scored 414, or 399 with a local tangent. Normalizing before
+// publishing forward scored 448, publishing it after the left cross 468, publishing only
+// the successful first tangent 368. In-place forward axes scored 374, in-place left 313,
+// two local basis axes 491, and a local normalized side 315. The incoming normal and point
+// through their setters scored 399/385/415 separately or together. Two constant-size
+// contact copies scored 4 with the same two reversed products.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

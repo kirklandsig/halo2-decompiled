@@ -2397,6 +2397,12 @@ struct s_unit_motion
 // deceleration, both, and both with conditional durations, using the parameter/running
 // velocity: 88/70, 107/67, 95/64, 95/64.
 // NOT kept: the running-velocity forms inline into 0xc7840 and lose 0x1e5af0 and 0x1faf80.
+// M3 lane 3 r332 (fast with 0xc7840, 0x1e5af0 and 0x1faf80, the last two MATCH; control 86): retail's 0xc7840 makes
+// both calls on its main path with no test or early exit ahead of them, as ours does, so retail's call against our
+// expansion of the 227-byte accumulator form is the inliner's limit (as for 0x25d740 and 0x23690), not a call-site
+// shape. On this body: the clamps as `step = remaining_time > step ? step : remaining_time;` 86 (same code); the field
+// read again in that ternary 108 (266 B); `result = remaining_time > 0.0f;` 108 (271 B); compound `+=` updates 86
+// (same code); velocity stored before position 86 (same code). Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -5715,6 +5721,18 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // uncast 169, all three uncast 169, the forward product cast as a whole 169, as `cosine * cos(yaw)` 169 (all the same
 // code). Operand ranks of the final rows: each scale outranks its matrix component, so every product is (scale,
 // component); retail's forward term is (component, scale).
+// M3 lane 3 r332 (fast with 0xc60c0, 0xde190 and 0x1fe120; control 169, aligned 63, masked 12): retail's final rows
+// multiply the forward term component-first because its scale ranks below the matrix's forward row. The clamped
+// direction's forward component in the input scalar `i` (left and up kept in the vector, the two helpers written out)
+// gives retail's x87 tail exactly (both scales popped at the end) 182 (770 B, aligned 56, masked 5); all three
+// components in i/j/k 191 (776 B: the left term turns component-first too); the `i` form with yaw and pitch as
+// s_view_angles 182 (aligned 34, masked 5); with a new orthonormal-up helper (cross3f_staged then cross3f) 169 without
+// and with the angle pair (aligned 42/20, masked 1 each, 770 B): only left.k's up.j * fwd.i is left, which retail
+// multiplies in up.j's register while ours copies fwd.i (the compiler ranks fwd.i above up.j). On that: both staged
+// 169, both cross3f 182, cross3f then staged 182, the helper's parameters swapped 169, the first cross written out in
+// the helper in five statement orders 186 each (776 B), the helper copying the aim 169, left as an out parameter 169,
+// the normalization fallback inside the helper 169 (all aligned 20, masked 1). NOT kept: a reused scalar, written-out
+// helper bodies and a one-caller helper are match-only. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7700,6 +7718,13 @@ public:
 // The early EBP save and unit/tag spills remain. Typed magazine block reads for the pickup, matching slot
 // or held weapon and their four combinations all score 508. Using a reused pickup magazine block pointer
 // with all three typed lookups also scores 508. The frame stays 0x3c and the refill query remains expanded.
+// M3 lane 3 r332 (fast with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): both entry
+// lookups sort index-first here (the index*12 temporaries rank above the pool data), where retail's unit lookup is
+// data-first and its weapon lookup index-first. Weapon looked up first 469 (aligned 376, masked 132: a positional gain
+// only, the head no closer, a declaration order picked by score, not kept); weapon and its definition before the unit
+// 470 (aligned 351); the second-hand flags read from the same weapon definition 537 (1735 B); the hand loop's held
+// index through the existing function_cbd50 with the weapon first 498 (aligned 292; the call alone is 511 on this
+// body); the hand loop reading the entry `unit` 533 (1825 B). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

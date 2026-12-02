@@ -479,6 +479,17 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // The early strip-record load and count-loop width still differ. Exclusive/inclusive length pointers
 // 567/561, last-strip ordinal 575, admitted length span 622, per-fan origin 406, absolute spoke indices
 // 433, length-range emission 398, four-vertex destination element 91.
+// M3 lane 4 r282 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91; body unchanged). Frame reading (own
+// words): the 4-byte locals are packed into shared slots in order of reference count; the count sum (5 references) is
+// placed before the vertex counter (4), so it joins the strip loop's base slot and the vertex counter pairs with the
+// strip length. Retail's pairs (vertex counter with the base, count sum with the length) need the vertex counter at 5
+// references, reached before the count sum's fifth. Forms: the maximum as `if (local_12 == 0 || local_18 > local_9)`
+// 112; the quad count narrowed once into a named short for the allocation size and the 0x2a store 166; the centre set
+// through the existing vector3f_assign 167, with the short count-loop index 178 (the sums stay lower field first; the
+// short index alone 102); the vertex counter declared beside local_9 and local_10 106. Diagnostic grid: the transform
+// helper in 0x142570's own text (`x = scale * x`, one expression per row) against 0 to 7 unused locals and 0 to 3 paren
+// pairs on the distance terms: best 100 at 2683 B (no locals, one pair), 314 at 2647 B with no pair; its rows are never
+// retail's in any cell.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
