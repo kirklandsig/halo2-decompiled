@@ -741,6 +741,16 @@ struct s_visibility_bound_record
 // form); the views pointer read ahead of the entry 458 (repeat). The zero constant still holds EBX from the head
 // (`cmp eax, ebx` where retail tests with `test`), so the entry is not EBX. The plane array declared at function
 // scope with the workspace 430 (same code). Body unchanged.
+// M3 lane 3 r338 (fast screen; control 430, sequence-aligned unmatched rows 213 ours / 215 retail). Retail loads the bound
+// centre into XMM0-2 and scales it in place by the scale held from its test (`mulss xmm0, xmm3`); ours copies the point
+// through the stack and scales it there. Forms, all on main's body: the centre as three reals scaled in place under the
+// scale test (`x *= transform->scale`), rows unchanged, 432 (1744 B, first +0x12, aligned 167/173: the head then forms
+// the entry first as retail does, in ECX); the rows spelled up, left, forward 432 (same code); the scale named after the
+// three reals 430 at retail's 1742 B (aligned 193/199; the products come out `scale * x` into a fresh register), with the
+// mask pointer read right after the tag 430 (aligned 193/198); the scale named ahead of the three reals 445 (1727 B,
+// aligned 159/170: the products' operand order turns, but the plane loop's inlined transform changes with the symbol
+// count). Lead: the in-place scalar centre is retail's shape for the part loop; it needs the head's entry/table
+// registers before it can show as a gain. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

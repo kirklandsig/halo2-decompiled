@@ -1243,6 +1243,16 @@ void swarm_leader_detach(long actor_index);
 // declared at function scope and assigned in the loop 297. Diagnostics, reverted at once: `value` read once (counter test
 // on another value) 292, `value` passed as a constant 277 (980 B), so the parameter's entry count is not the lever; the
 // handler-named loop calling the stop untested 275 (980 B, still flipped). Body unchanged (59).
+// M3 lane 2 r179 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// the handler-named form 297 at 996 B). Allocator reading of the handler-named form: the actor ranks 18 in the first pass
+// and is coloured ahead of the memory walk's stepped pointer (15), which is then left without a register. Forced compiles
+// of the actor's rank: 15, 13, 10, 8 and 5 MATCH, 16 does not (297), 2 and the bottom 271; a forced-ranking search over
+// the slot loop's other values (index, handler, stop, actor index; 24 decisions) found nothing. So the handler-named form
+// matches once the walk pointer outranks the actor: each value added to the walk's test or latch block gives the walk
+// pointer 4 and costs the actor 2; in the block after the slot loop the actor moves 4 and the walk pointer 2 per value.
+// Forms on the handler-named form: the prop index named for its three uses 297; the node's view index named for its test
+// and release 295; the unit index named for its test and lookup 297; the 0x7c value named for its test and call 297; the
+// handler typed `s_slot_handler const *` 297. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

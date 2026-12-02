@@ -525,6 +525,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // dimensions 72, normalized half spans 30, vertical UV pivot 76, two-axis UV pivot 90, both
 // endpoints measured from the pivot 201, cell boundaries and vertical edges 61, completed cell
 // interval 114, row start from accumulated half spacing 165.
+// M3 lane 5 r274 (H2M_FAST with 0x2008fc and 0x200891; control 14; the half-height copy and the stepped x's piece
+// still tie at 162, the copy coloured first): the corners' x pairs by chained assignment with the y rows separate 89
+// (846 B); the y pairs so with the x rows separate 31; both half extents declared bare at the draw loop's top 14; the
+// position's y read once into a named local for the four rows 14; the running x bound by reference for the step and
+// the corners 14 (the last three the same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

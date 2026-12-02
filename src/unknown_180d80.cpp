@@ -507,6 +507,13 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // count loop 166; the count sum declared just ahead of its loop 625. Body unchanged.
 // The function as a const member of s_180d84 with the first parameter as `this` (it already arrives in ECX): main's
 // body 91, the 40 lead 40, the 51 lead 51 (the same code each).
+// M3 lane 3 r338 (fast screen; control 91; lane 7 r226's leads re-measured on today's main 40 and 51). Rank reading of the
+// centre sums (own words): on main the high field's load ranks above the low field's (weights 4 and 2); the short
+// count-loop index raises only the low field's weight (to 6, the high field stays 4), which is why the sums turn there.
+// Forms: the three random fractions through unknown_0259d0.h's existing random-real helper on the second seed (the
+// file-local copy dropped) 283 (2662 B: the draws are retail's, the four transform copies shorten), with the short index
+// 294; on the short index: the luminance in red, green, blue order 102, the strip loops' three shorts declared ahead of
+// them 102 (same code each), the entry guard's two count tests as `< 1` 107. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
