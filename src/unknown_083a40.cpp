@@ -1230,6 +1230,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // predicate on (players, machine, controller, unknown14) 388 (969 B); both 388. All restored.
 // Also on the swap order: `inline` on the definitions of the five callees (apply, slot search, changed test, mark,
 // swap), one at a time or all together, 32 (they stay calls; no rank moves).
+// Carrying the conflict decision in the collection scored 255/262 with the original
+// swap order / update argument before the alternate slot. Carrying it in the session
+// row scored 28/32, machine address 294/294, resident row 317/317, incoming key 28/32,
+// resident table 317/321. Filtering candidate slots first by machine or by controller
+// and session identity scored 341/573. The post-swap key address still differs.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

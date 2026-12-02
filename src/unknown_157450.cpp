@@ -1203,6 +1203,17 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // playing team 148, lowest new playing team 185, both ends of new playing teams 204, trimmed
 // additions suffix 142, trimmed playing suffix 147, publish changed roster 141, publish roster
 // additions 160, publish changes to the stored word 140.
+// Resolving the notification index after both roster stores scored 23, before the stores 94. Carrying the
+// engine globals across publication scored 99, publishing through the changed roster 23. Moving the
+// new-team bits or the playing roster to a final notification pass scored 100/75. Plain presence storage
+// with the early index, engine globals, or changed roster scored 116/108/69. Early index with a final
+// additions pass scored 104. The old presence word still reloads twice.
+// M3 lane 16 r219 (fast screen with 0xb58c0/0x196780, both MATCH; control 23, aligned 19; all on the volatile present):
+// the flag test as `(player->flags & 2) == 0` 23 (same code); the OR into a `word` local stored uncast 77; the player's
+// team as a `short` local 65 (400 B); one function-scope `long team` shared by the player loop and the counter loop 23;
+// `dword added_teams` declared at the top and assigned in the change block 23 (the 23s the same code). The allocator's
+// cost pass gives the saved mask a conversion use in each of the two tail blocks and no register piece there (retail
+// reloads it once into ECX ahead of the first jne). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

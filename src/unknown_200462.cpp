@@ -530,6 +530,18 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // (846 B); the y pairs so with the x rows separate 31; both half extents declared bare at the draw loop's top 14; the
 // position's y read once into a named local for the four rows 14; the running x bound by reference for the step and
 // the corners 14 (the last three the same code). Body unchanged.
+// With direct bounds / a named first sprite, scaling the pulse in place in both passes
+// scored 111/109, a shared horizontal texture span 77/75, shared pixel size 79/77.
+// Reusing the row span for each occupied half step scored 125/123. Continuing it as
+// the horizontal anchor 60/58. Scaling the pulse before the final height halving
+// scored 87/85. The anchor preserved the length but changed the frame.
+// Scaling the cropped pixel vector in place scored 18, or 16 with a named sprite. A distinct
+// half extent also scored 16. Scaling the bitmap or crop before conversion scored 96/87,
+// the measured diagonal 32. A trailing mask test scored 185 with either bounds form, and
+// ending at the last submitted bit 61/59. A measured draw end scored 241, with the trailing
+// step conditional 258, and limiting only the step 229. Consuming the draw mask scored 153,
+// with a conditional step 181, or 177 with a shifting mask. The bounds-copy source and
+// the advance and half-height registers still differ.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

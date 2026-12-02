@@ -1125,6 +1125,11 @@ extern "C" void _ReadWriteBarrier(void);
 // loop 44 (removed before any hoist). Allocator view of the 31 form: the tail view's +0xc temporary holds EDX when the
 // data base is given its register, though it is folded later, so the base takes ESI; a forced-ranking search over 24
 // decisions finds no match.
+// Rank-specific slot-kind selection through the payload or whole slot scored 85/109.
+// Splitting on fallback availability scored 101/100, splitting off point-only actors 102/126.
+// Joining the point after rank-specific fallback stores scored 65/63. An ordinary actor
+// lookup with the payload scored 95 for rank-specific kinds and 75 for the joined point.
+// The slot still misses the entry load before the actor-index mask.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2479,6 +2484,13 @@ void function_1f86a0(long actor_index);
 // tests 140 (861 B); the 0x20 test named once as a bool there 236 (866 B), as the masked byte 232 (863 B); `same`
 // testing the mask as a plain truth value (the decline keeping `== 0x20`) 123; the slot flag at +0xc through the slot
 // record's member 123 (same code each). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Allocator reading:
+// in the first pass the mask ranks 88, 96 of it from the eight-candidate loop-top block, against the entry's 45 (the
+// entry loses 37 for being live and unreferenced across ten decline and root-compare blocks), so the mask takes EBX
+// and the entry is split later into pieces ranked 28 and 8. Forms: the decline test reading the 0x20 bit from the flags
+// again 244 (868 B); the mask and `same` declared ahead of the loop and assigned in it 123; the actor index read once
+// through its address for the actor lookup 123; the iterator's actor index stored after its two reference fields 123
+// (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

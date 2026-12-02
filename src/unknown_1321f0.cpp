@@ -1170,6 +1170,18 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // arm alone as such a helper 54 / 112 (first +0x13f each: the cluster plane test's products flip); the duplicate
 // search's count named ahead of the loop 18 / 159; on the late store, the visible test in a named bool with the NONE
 // declared between it and its test 235 (1363 B), the instance bound by reference 70 (same code). Body unchanged.
+// Carrying the culling bits across the plane test scored 171/148 with late coverage
+// and a named duplicate row / early coverage. Carrying only the section pair scored
+// 172/147, only containment 171/151. Reusing the culling outputs as plane sides
+// scored 261/249. Packing the plane sides before the light test scored 277/237,
+// or 229/230 with the query bits packed first. All changed the 0x3c-byte frame.
+// The coverage default still precedes the query. With admission-scoped coverage and a named
+// duplicate row / early coverage, a shared light result scored 110/11, its encoded bit 154/57.
+// Hoisting the section word, bit or both scored 297/271, 292/264 and 406/414. A common light
+// query with the stamp comparison scored 269/266/258, with the existing list 304/274.
+// A native signed section scored 70/50, its sorted-record ordinal 413/414, a shared search row
+// 70/50 and a shared cursor 109/50. Cluster membership by result or exhaustion scored
+// 289/323 and 273/261. The duplicate-row address still exchanges its base and index.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

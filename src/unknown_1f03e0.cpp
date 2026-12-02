@@ -1890,6 +1890,21 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // declared at the arm's top and assigned after the cross 55 (its load then sits in retail's slot, but three cross
 // products flip back: their order follows the speed's first reference, not its declaration); the speed declared after
 // `left` 52 (same code). Body unchanged.
+// M3 lane 16 r218 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198; the held
+// 52 form rebuilt 52 at 3048 B). On the 52 form: the speed bands' ten settings reads through one settings pointer
+// declared ahead of the chain 388 (3040 B); main's explicit parenthesised input length 60 (3048 B: the x87 block still
+// loads j, i, k and pops with fmulp, retail loads k, j, i and keeps all three on the stack until after the root, the
+// shape of the inlined magnitude3d); the general arm's step test without the named length 248 (3049 B). On main: the
+// 52 form's direct arm (rotation scaled in place through planar_scale, a separate direction copy, the bounded result
+// from planar_scale, three row stores) alone 574 (3033 B); its general arm's three-object limiting alone 505 (3057 B).
+// Reading: retail's input-length block is magnitude3d's own expansion, so the 52 form's symbol numbering (without that
+// expansion) is not retail's; a faithful form keeps both magnitude3d calls and has to find its ranks around them.
+// Re-measured on the 52 form: the input length through magnitude3d 402 (3050 B: the call expands with retail's k, j, i
+// loads and stack pops, but its sum still comes out (j2 + k2) + i2 where retail's is (i2 + j2) + k2), both lengths 437
+// (3052 B); diagnostic dead locals 1-3 on those 545/545/515 and 570/304/426 (304 at 3047 B, aligned 131 against the 52
+// form's 37). Diagnostic (reverted): 1-32 unused initialised locals at the function's top on the 52 form 339/331/375/
+// 390/553/472/379/550/550/548/375/394/553/507/379/550, then from 17 on repeating every eight 56/255/269/255/476/501/245/52:
+// none below 52, so the 52 form already sits at its best symbol phase. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

@@ -1964,6 +1964,12 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // 788 (3351 B); the first offset pair as one call taking `arg_1->field_0 ? arg_6 : -arg_6` 886 (3286 B); the NONE exit
 // returning the result flag 569 (same code). This function is 0x2108a0's only caller, so the held `inline` on that
 // definition touches no other body. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 14 r185 (reduced-image screens with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569): the definition
+// distance at +0x14 read at each of its six uses 813 (3320 B); the actor's +0x28c field read once ahead of the 0x2108a0
+// call and passed to it 768 (3320 B); the NONE test wrapping the rest of the body for one exit 809 (3332 B); the 0x2108a0
+// result held in a `long` 716; the obstacle distance as magnitude2d of vector2d_from_points2d(centre, pivot) 574. Retail
+// loads the radius from its argument cell inside each pivot arm (XMM1 in the first, a memory operand in the second);
+// ours loads it into XMM5 ahead of the prologue's pushes. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
