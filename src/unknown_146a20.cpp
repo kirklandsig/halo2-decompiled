@@ -499,6 +499,10 @@ bool g_47f05b;
 // what keeps the first one. Forms: the buffer as `(void *)((dword)block + 0x30)` 34, `&((byte *)block)[0x30]` 34,
 // `block + sizeof(c_havok_fixed_memory_base)` 34 (same code each); the pool address named before its construction 34;
 // the storage-holding derived type with the pool placed through `block` 40 (135 B). Body unchanged.
+// Placing the backing byte array inside the fixed construction, before it, or on its nonnull arm scored
+// 36 each (146 bytes, immediate ones and an arena reload at the join). Array placement from the global
+// scored 38 and recovering the fixed header from the payload scored 41. Endpoint capacity scored 60,
+// also 60 with a placed array and 59 with global header placement. The intermediate vtable store still drops.
 // @retail 0x146a20
 void function_146a20(void)
 {

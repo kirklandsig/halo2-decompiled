@@ -779,6 +779,22 @@ void bit_vector_fill(dword *vector, long count, byte value);
 // that order; the NONE piece takes the one low free number (10, the alternate flag's) and the state's piece the
 // unused 26, above the table's 24. The state's piece would need that low number: one piece fewer ahead of it (no
 // NONE piece for the entry tests) or a second low number freed together with the alternate flag's.
+// M3 lane 4 r281 (fast screen with 0x113ba0, 0x113c60, 0x1dcf20, 0x1dcfa0 and 0x1dd560; control 2). Cause found. The
+// state's back-edge reload is a piece the allocator makes when the iterator takes EBP, but the tag table's reload is
+// already in the optimizer's code before allocation (in the first cost pass the table is referenced in the back-edge
+// block, the only candidate there): our compiler loads the table again inside the loop because a call in the loop may
+// write it. Both pair iterators call the sorted-array search 0x1dd560, whose file carries /GL-, and a callee outside
+// link-time code generation may write any global as far as its callers know. Retail's order (state, then table) is
+// what two allocator-made reloads give. HELD LEAD (held as a patch; this function's body does not change): /GL-
+// dropped from src/sorted_array.cpp with the search's result in a local of its own (the search then still takes its
+// three arguments on the stack and matches at 99 bytes; with the parameter reused as the result it is 5 there, the
+// null store taking an immediate) gives MATCH here in the fast, plain and full checks, 0x1dcf20, 0x1dcfa0 and
+// 0x1dd560 MATCH, and 0x1db170 and 0x1dbc80 812 -> 354 each; the full check then loses the layout flipper 0x24cf66
+// (2: its two tied loads swap; its call tree does not reach the search) and 0x41640 (4), so main's code is back.
+// Other forms: the non-alternate arm through a file-local inline step mirroring pairs_iterate 2 (same code, same
+// candidate numbers); with /GL- dropped and the search's body as it is: this function MATCH, 0x1dd560 5; the lower
+// bound declared ahead of the parameter's null store: 0x1dd560 MATCH; the null store after all three locals 41
+// (100 B), after the upper and the lower bound 42.
 // @retail 0x113980
 void __stdcall function_113980(long object_index, long target_index, bool alternate, real weight,
 	s_animation_state *state, s_graph_pair_iterator *iterator, long node_count, transform4x3f *nodes)
@@ -3428,6 +3444,24 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // (213 B). Diagnostic (reverted at once): a favour-size optimize pragma around the function 135 (184 B: a frame
 // pointer and `or dword ptr [..], -1`), so the function was not built for size and the constant's low weight is the
 // speed model's. Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). New reading: retail's roles
+// follow from the NONE constant being limited to EBX in a block where the index and the request priority are live, not
+// from NONE being costed as a variable. Diagnostic (reverted at once): one `char` NONE store into an unused request byte
+// ahead of the sound index gives retail's roles and every other instruction of the function (41 at 250 B, first
+// difference +0x20, only the extra 4-byte store): the constant then needs a byte register, EBX is its last register, the
+// index scores EBX +400 against ESI +1 and takes ESI, the request priority scores EBX +400 against EBP +200 (the unit
+// index's last register) and takes EBP, and NONE gets EBX. The same store in the default arm 38 (251 B, roles ours: the
+// index and the priority are dead there); a byte-sized zero store in the request block 50 (251 B: index ESI but priority
+// EBX, a zero's penalty being under EBP's 200); a byte-sized 1 there 54. Forms looking for a byte-sized -1 reference that
+// leaves no instruction: a byte NONE store overwritten by the sound index's dword store 16, the same on the out value 16,
+// a 16-bit one 16 (each removed before allocation); 0x114520 given a trailing unread `char` parameter with both callers
+// passing NONE 16, 0x20ba00 so 16 (a constant for an unread parameter is gone before allocation; the callees and
+// 0x1147e0 stay matched); the sound index as a short and two chars each NONE 47 (255 B, three stores, roles retail's);
+// the sound index filled by a four-byte memset with 0xff 16; a byte-sized NONE compare of the index with identical arms
+// 16 (folded first; a barred form anyway); the entry test as `(byte)index == 0xff && index == NONE` 80 (251 B); the
+// query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
+// tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
+// Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

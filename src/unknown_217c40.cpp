@@ -326,6 +326,13 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // then both held in registers), on the kept body 538, as a plain `inline` 797 (1772 B: called, not expanded); the
 // first stick's raw coordinates read once into named `short` locals for atan2 and the products 604 (1948 B) on
 // either body (the conversions are then shared and the products move ahead of the trig). Body unchanged.
+// M3 lane 4 r281 (reduced-image screen; control 25, the fabs-at-each-use form re-measured 2: only the two entry loads).
+// Retail's scale literal at 0x43ba70 has two readers in the video library's own code besides the game's three, so the
+// link took that library object's copy; our link has no such object. Forms, all on the at-each-use form and all the
+// same code (2): a per-axis forceinline helper (raw short, boost) holding the scale literal and the clamp; a
+// forceinline unit helper returning `raw * scale` with the products as `boost * unit(raw)`; the boosted product stored
+// into the axis and then scaled and clamped from the axis; the boosted product rounded to real ahead of the scale; a
+// forceinline scaled-clamp helper with the scale as a defaulted second parameter. Still BLOCKED-BY the link's inputs.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

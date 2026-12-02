@@ -374,8 +374,9 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 	return result;
 }
 
-// score 286 (was 286; m3 lane 11 r152 unchanged, its line just above the marker): frame 0xe8 versus retail 0xe4, the folded entry depth read, and the link/special flag
+// score 286 (was 286): frame 0xe8 versus retail 0xe4, the folded entry depth read, and the link/special flag
 // homes remain; retail spills both flags to one byte slot (+0xf), so its source sets them by tests (match-only here).
+// M3 lane 11 r152 unchanged, its line just above the marker.
 // MiniMax B (11-20): no new form, no lower score (286): the link count's increment split out of the copy's index
 // (`memcpy(&links[link_count], ...)` then `link_count++`) measures 298, so the post-increment form is the better one;
 // retail still counts the links in a dword (`inc dword ptr [esp + 0x1c]`) but compares it as a word (`cmp dx, word ptr
@@ -1142,6 +1143,12 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // tests as `(dword)x != 0xffffffff` or plain `x != NONE`; the 0xffff test as `(word)NONE` or `0xffffu`. Diagnostic,
 // restored: 0x210a30 and 0x210850 made inline with the lead calling 0x210a30 426 (0x210850 stays a call; without an
 // inline-depth region around 0x210a30 539 and 0x210a30 itself 120).
+// Completeness from the pre-scan and retained counts, with a shortened bound or immediate break: saved
+// traversal count 362/366, separate retained count 417/364. On the narrow-link two-flag frame with a byte
+// edge shift: 108/367 and 378/365 (control 14). The logical dword edge shift restores 2. Range failures
+// mapped to NONE, to 0xffff, or both failures mapped to NONE score 179/2/178. A nullable validated edge
+// scores 337. NOT kept: the 2 still needs both test-set flags and swaps the scan-index and step-base
+// reloads at +0x51d.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

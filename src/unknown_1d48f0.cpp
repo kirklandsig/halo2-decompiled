@@ -588,6 +588,18 @@ const dword g_455978[81] = {
 // once into a named two-use local 341; the result flag declared at the top beside the two query locals 370; the
 // direction count as `arg_8 ? 27 : 18` 412 (2073 B); the query flag cleared ahead of the translation set 268 (same
 // code); the bounds offset computed ahead of the bounds info 482 (2101 B). Body unchanged.
+// M3 lane GA r43 (18 untried fast trials with 0x11bed0, 0x14a280, 0x279740, 0x1d43d0, 0x1d01c0, all MATCH; control 268
+// at 2085/2083 B): on the clean unrolled-bounds + ray-copy + normalize_inline + vector3f_scale base (324, 2030/2083 B,
+// +0x54, aligned 166, masked 70, 0x11bed0 out of line, no release copy): blend via vector3f_scale + vector3f_add (either
+// order) 291 (2041 B, al=172, mk=66); compound *= / += blend 293 (2039 B, al=168, mk=66); scaling local_14 by arg_7 via
+// vector3f_scale before adding arg_3 250 (2040 B, al=178, mk=80; + vector3f_add_scaled blend 248 at 2042 B, al=183,
+// mk=80; NOT kept: positional shift from extra instructions before pose_write, raises aligned diffs and moves length
+// 41-43 B away from retail's 2083 B while missing the first release's 53 B 0x279740 expansion); fresh blended vector 366
+// (2062 B); presence local inside loop 356 (2026 B); without ray copy 380 (2004 B, al=141, mk=57); local_15 from
+// local_14, direct m_translation(0..3), vector3f_assign blend, flipped bounds compares, commuted arg_3 + local_14 *
+// arg_7, commuted upper.set, arg_4 + local_19, and vector3f_add ray all 324 (same code). On HEAD: vector3f_scale by
+// arg_7 before adding arg_3 317 (2096 B). Reading: retail's normalize_inline j-row is v->j * inv (ours inv * v->j), and
+// retail's blend uses all 8 XMM regs (so a mid-blend xorps xmm5, xmm5 appears). Body unchanged.
 // @retail 0x1d48f0
 bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
