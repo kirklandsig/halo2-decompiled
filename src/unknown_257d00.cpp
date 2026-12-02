@@ -3116,6 +3116,17 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // arms exchanged (`if (!local_3) {...} else local_30 = 1;`, diagnostic) 591 at retail's 2396 B (the decrement block then
 // moves to the end, where retail keeps it after case 1); `local_3` declared first 465 (first difference +0x2); the
 // result initialised at its declaration 429 (same code); case 20's else arm as `unknownd1 != 0` 481 (2420 B).
+// M3 lane GA r54 (24 fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0; all matched peers MATCH; control
+// 429 at 2416/2396 B, +0x51, al 161, mk 125; body unchanged): tail second publish with `unknown456 = true` before the
+// vector copy 427 (al 159, mk 123, -2 under keep bar); dropping case 13 with case 20's else as `local_3 = b0 == NONE ||
+// d1;` (zero gotos) moves `if (local_3)` cleanly after case 0 (0x2597ee), tail-duplicates case 5's merge and matches case
+// 20's else and tail 0x110ab0 reg, cutting mk 125 -> 92 (494 at 2416 B, +0x51; + pub2 flag first 493, mk 90; + case 7/8
+// ternary 492, + case 9/11/iter 492, + tail state_flags 492, + case 20 goto return-1 501 mk 85, + case 20 inline dz/dy/dx
+// 494 al 150); both case 20 arms via `if (...) local_3 = false;` 503 (+ pub2 + member local_20 463, al 155; with case 13
+// 533; + case 1/4 cond-false 502); case 1/4/20-ac cond-false alone 429 each (same code); member-wise point2f copies
+// (local_20 500, local_6 498, all three 522); case 5 split check 676 (+0x9); case 20 player ptr / tail state_flags alone
+// 429 each; clean retail-shaped base with drop-13 + else-or + case 2 agg + case 4 dot3f + case 18 locals + tail state_flags
+// 606 (2372 B, +0x9, mk 72; + inline dz/dy/dx 592, mk 69).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

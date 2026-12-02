@@ -604,6 +604,15 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // missing-input exits joined under one `||` test 412 (1594 B); the data getter's result typed pointer-to-const 376, as
 // a const pointer 376, declared ahead of the value getter and assigned in place 376 (the same code each); the first
 // elapsed time in two steps 417 (first +0x27). Still BLOCKED-BY 0x5b080's expansion at this site. Body unchanged.
+// M3 lane 13 r182 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). Retail makes 52
+// calls (0x5b080 one of them), ours 53 (the getter expanded, the live-state helper called twice). Diagnostic (this
+// function's one compiler-setting probe, an inline-depth pragma around the getter's statement alone): 54 calls, 452
+// (1565 B), so the live-state helper is still called with the getter out of line (no shared budget); with both
+// live-state tests written out as well, 52 calls (retail's set) but 438 at 1555 B. Retail zeroes the property value
+// (seven dword stores) before the player-count test. Forms: the zeroing moved ahead of the player-count test 376; the
+// value brace-initialised at its present place 387 (1597 B); brace-initialised ahead of the player-count test 402; the
+// owner and the two sessions declared at function scope 376; `if (type != 11) return false;` with the body un-nested
+// 457 (1594 B).
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

@@ -1500,6 +1500,14 @@ bool __stdcall function_2399da(long controller_index)
 // copy as a memcpy of the member's identity 90 (still three movsd); the copy through a const reference to the selected
 // identity 90; the identity pointer initialised to NULL at its declaration 90; the empty have_member arm as a null
 // statement 90 (the same code each). Identity ECX / rank EAX remain.
+// M3 lane 13 r182 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH unless said; control 90).
+// The identity's candidate is the inlined selection getter's own result local; its test-to-removal piece (priority 6,
+// a preference for EAX) is coloured in the third pass, after the rank (15) has taken EAX. Forms: the getter written with
+// a return per case and no result local 156 (436 B; 0x239a3d 41); the permission test inverted with the 0x5d refusal as
+// its first arm 90 (same code); the member's rank compared first (`member_rank < own_rank`) 91; the membership call
+// taken out of the bare block around the identity test 90 (same code); the dispatch tested `rank != NONE` first with the
+// over-rank refusal and the rank-3 confirmation as early returns and the removal last 95 (437 B); re-measured: a second
+// identity pointer for the test and the removal 90. Identity ECX / rank EAX remain.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

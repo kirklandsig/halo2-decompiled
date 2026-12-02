@@ -1134,6 +1134,12 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // preference across the player count's range (entry to the fill) would tie the scores and give it EAX. Forms: the
 // party array declared first 34; next_party declared first 34; the loop index declared first 34; the result declared
 // `false` at the top and assigned from the count call 34 (same code each); the clamp as `excess > 0 ? excess : 0` 43.
+// M3 lane 14 r184 (H2M_FAST with 0x91e30 MATCH and 0x7e210 871; control 34). Allocator reading as above (EAX 1, EDI 1,
+// EDX taken); a forced-ranking search's best is the one pick of the player count into EAX (3), and no priority move of
+// the player count, open_slots or the loop pointer changes the code. Forms: the copy loop as a `do`/`while` under
+// `if (i < player_count)` 59 (the rotated down-counter loop is lost); the fill as a `do`/`while` under `if (i < total)`
+// 68 (193 B); the loop index `short` 79; `dword` 36 (unsigned compares); the total built as `total = player_count;
+// total += extra_count;` 34 (same code). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
