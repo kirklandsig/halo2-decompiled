@@ -3384,6 +3384,16 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // + `start_sound` 515, + `fade_in` 576, + `active_flags` 616, without track swap 534, without split start 561); + from-zero
 // impulse 559 (fr 0x3c, mk 109); without `end_flags` + unmerged byte impulse 501 (2520 B, 767/767 insns, fr 0x40, mk 100).
 // Body unchanged at 506.
+// M3 lane 12 r217 (fast screen with the eleven callees of r162's list; control 506 at 2504 B, aligned 294). Entry: with
+// both reads of the flags parameter made memory reads (a diagnostic, reverted) the entry turns retail's: the constant
+// 1 takes EBX (`mov ebx, 1; and al, bl`) once the flags byte is no longer a register candidate (669 at 2487 B), so
+// retail reads that byte from its stack home at each test. Both flag tests through the file's bitfield view of the
+// flags word 728; the alternate bit alone through it 506 (same code). Track loop ledger: track_definition ranks 120
+// against the loop-wide track's 100, and 160 of its points come from the loop-top block, where the element address is
+// formed in place in the variable (five references at weight 2 x 8); retail forms it in a scratch register and keeps
+// track_definition in its stack home. The address formed in a named local and then copied 506, through a file-local
+// forceinline accessor 506 (the copy folds each time); `definition->tracks` read once ahead of the loop 623 (2518 B,
+// aligned 398). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
