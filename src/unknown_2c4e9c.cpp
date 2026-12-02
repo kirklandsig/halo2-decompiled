@@ -3528,6 +3528,11 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // Resolving the saved map first scores 44 for definition identity or 60 for its key; with the widget
 // iterator and definition identity 40, or the record iterator and definition key 57. The identity
 // comparison tests the saved id in EAX, but EBX receives the lookup result.
+// Initially absent observed key with iterator-handle selection 37, returning on exhaustion 36.
+// Carry the resolved definition or observed key and selected handle 49/36. Salt the selected absolute
+// slot inline or through the shared conversion 38/39. Recover the slot from the matched item 45.
+// Resolve each iterated candidate by its salted handle or by its occupied absolute slot 37/37.
+// The observed-key scan keeps the saved id in EBX and changes the caller. Resolving each iterated item adds a lookup.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
