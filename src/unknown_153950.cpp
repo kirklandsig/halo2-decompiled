@@ -408,7 +408,7 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 	slot->flags |= 1;
 }
 
-// score 2 (was 13): one product is left: the inlined rotation's projection dot multiplies v.i by axis.i where
+// Matches retail: the inlined rotation (rotate_vector_170d70) dots axis by v. The notes below are history.
 // retail multiplies axis.i by v.i. M3 lane 2 r161 (h2m fast with 0x170d70 and 0x11cc90, plain check agrees): the
 // dot, clamp, clamped arc-cosine and sign test are matched 0x11cc90's body, and with the update test written in the
 // `if` itself (no one-use bool) the link-time inliner expands the existing 0x11cc90 at this site as retail does; with

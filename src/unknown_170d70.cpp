@@ -219,7 +219,7 @@ void function_170bb0(real const *second, real const *first, real *out)
 PRIVATE inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
 	real cross_i = v->j * axis->k - v->k * axis->j;
-	real projection = (v->i * axis->i + v->j * axis->j + v->k * axis->k) * (1.f - cosine);
+	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
 	real cross_j = v->k * axis->i - v->i * axis->k;
 	real cross_k = v->i * axis->j - v->j * axis->i;
 	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
