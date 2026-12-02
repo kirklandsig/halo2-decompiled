@@ -1639,6 +1639,12 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // references 129, `facing` bound to a const reference for the dot 129, both 129 (same code each); forward read through the
 // marker at each use with the up pointer kept 180 (856 B); the forward pointer declared in each arm 129; one pointer to
 // the marker's matrix for both vectors 129 (same code).
+// M3 lane 13 r185 (fast screens with 0x10b4d0 and the four matched file peers, all MATCH; control 129; body unchanged): the
+// axis address-free with a named reciprocal ahead of the rows, rows i, j, k 155 (848 B, +0x7b: the dot k, i, j and the 1.0
+// constant reloaded for the scale where retail keeps it in a register from the dot); those rows written k, j, i 155 (848 B,
+// fewer aligned rows); that i, j, k form with the stepped dot 168 (848 B); the reciprocal named and passed to the scale
+// helper 204 (889 B); the half-root computed first and the axis scaled by `0.5f / scalar` 134 (862 B); the cross written
+// out unscaled, then the reciprocal and the half-root, then the axis scaled j, i, k in place 128 (859 B, one point).
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {

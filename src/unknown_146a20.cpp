@@ -526,6 +526,12 @@ bool g_47f05b;
 // at an integer sum `(void *)((dword)g_479888 + 0x15040)` 34; `block` held as a dword with integer sums for the placement
 // and the buffer 34; both results built into locals and published after the pool 35 (132 B); `block` reassigned to the
 // pool's address 34. Body unchanged.
+// M3 lane 13 r185 (fast screens with 0x146b80, 0x22c3e0, 0x146ac0 and 0x146de0, later 0x146e30; control 34; header and body
+// restored each time). Combinations of earlier leads on lane 15's storage-holding derived type (its constructor passing its
+// own 0x15000-byte member, placed through `block`; re-measured 35 at 140 B, the arm reload and the join's lea retail's,
+// only the abstract allocator's vtable store missing): with the fixed base storing the count first (header) 33, but 0x146e30
+// 120 -> 121; with the abstract loop counting down (header) 34, but 0x146b80 and 0x22c3e0 lose their match (2 each); both
+// 32, the same two lost and 0x146e30 125. The vtable store is dropped in every form. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
