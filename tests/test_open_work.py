@@ -1,8 +1,12 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 
+import open_work  # noqa: E402
+import ready  # noqa: E402
 from open_work import claim_text, open_files, person_claims  # noqa: E402
 from ready import claim_rows, parse_claims  # noqa: E402
 
@@ -70,3 +74,29 @@ def test_claim_text_range_or_list():
     far = {0x2100: row(0x2100, 30, 'near', 'src/b.cpp'), 0x9000: row(0x9000, 50, 'matched', 'src/b.cpp')}
     assert claim_text(far, ('src/b.cpp', [0x2100, 0x9000], 30, None)) == \
         'Retail range claimed: `0x2100` (the unmatched functions of src/b.cpp)'
+
+
+@pytest.mark.parametrize('command', [open_work, ready])
+def test_cli_accepts_powershell_redirected_claims(command, tmp_path, monkeypatch, capsys):
+    rows = {0x1100: row(0x1100, 8, 'todo', 'src/claimed.cpp'),
+            0x2100: row(0x2100, 10, 'todo', 'src/open.cpp'),
+            0x1150: row(0x1150, 8, 'todo', ''),
+            0x4000: row(0x4000, 10, 'todo', '')}
+    monkeypatch.setattr(command, 'read_rows', lambda path: rows)
+    monkeypatch.setattr(command, 'disabled_addresses', set)
+    path = tmp_path / 'claims.md'
+    monkeypatch.setattr(sys, 'argv', [command.__name__, '--claims', str(path)])
+
+    path.write_bytes(TABLE.encode('utf-8'))
+    command.main()
+    expected = capsys.readouterr().out
+    assert '00004000' in expected
+    assert '00001150' not in expected
+    if command is open_work:
+        assert 'src/open.cpp' in expected
+        assert 'src/claimed.cpp' not in expected
+
+    # Windows PowerShell 5 writes UTF-16LE with a BOM when redirecting gh's output.
+    path.write_bytes(b'\xff\xfe' + TABLE.replace('\n', '\r\n').encode('utf-16-le'))
+    command.main()
+    assert capsys.readouterr().out == expected
