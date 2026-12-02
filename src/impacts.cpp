@@ -932,6 +932,11 @@ struct s_227af0
 // projected points with empty rectangles 45, or with reused spans 169. Staging both reference axes
 // in one vector scored 430, also staging forward 473. A normal snapshot at each cross scored 550,
 // paired normal and reference snapshots 647. The fallback and final products still load in reverse order.
+// Walking contacts to an end pointer scored 257. Rejecting unrelated contacts first scored 4.
+// Separate scans per basis scored 2452. A shared projected-interval expansion, scaled additions
+// for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
+// The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
+// 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
