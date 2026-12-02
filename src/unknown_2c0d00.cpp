@@ -1245,6 +1245,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // head's pool load placed ahead of the index arithmetic, the object-distance terms (radius first in ours), the first
 // marker loop's alignment (retail jumps over a 3-byte pad) with position/direction in EBP/EBX (retail EBX/EBP), and the
 // actor/object registers from the vehicle block on. Body unchanged.
+// M3 lane 11 r192 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718, aligned 165, masked 68): the model definition named for the physics index read 720; the three
+// sphere skip tests as one `||` condition 768 (3722 B); the vehicle index read from the object at both uses 857
+// (3713 B); `bool enabled = true;` declared at the top of the loop body 826 (3734 B); the existing `type` local in the
+// range-priority test 783 (3735 B) and in the vehicle block's `1 << type` test 664 (3732 B, positional only: aligned
+// 216, masked 71, and retail reads the type byte again there). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

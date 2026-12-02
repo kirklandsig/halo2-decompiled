@@ -495,6 +495,11 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // failed actor to the exit scored 228, its flag address 226, the pending wait output 189, both
 // recipients 221, a clear destination with a separate return result 187. Three empty-search
 // dispositions with both publications deferred, only wait deferred, or only clear deferred scored 210 each.
+// Carrying empty, selected and path-bearing results in an enum, signed completion with equality
+// or sign tests, or two availability bits scored 242/223/222/243. Carrying the path-bearing or
+// pathless reference to compare with the selection scored 251/251, with the empty reference
+// 262/262. A common release reached from the empty arm scored 12, or 187 from the selected arm
+// (entry homes agree there, but the effective arm order moves the first difference to +0x14a).
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
