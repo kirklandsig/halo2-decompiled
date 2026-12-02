@@ -494,6 +494,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // their stored widths scored 95/95/95. Consuming newly initialized cursors directly and copying
 // them on resumption scored 83. Copying the signed size at each reservation gave 92/92/92/80.
 // Both resumption forms reached 277 bytes but lost the entry stack slot and EBX-to-EAX transfer.
+// Sharing the ordinal address with a zero-length array scored 87, resolving that case
+// at return 129, testing the allocated byte width 88. Reserving empty and nonempty layouts
+// separately scored 140, with the saved array home 148. Keeping all reservations and selecting
+// the ordinal only for the empty result scored 122/121 with ordinary/saved storage. Sharing
+// the resolved return base with evaluation scored 129, using it directly for the first value
+// 141, publishing it after initialization 100. The 87 and 88 omit the entry stack slot.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

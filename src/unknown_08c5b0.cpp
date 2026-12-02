@@ -531,6 +531,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // replacement arms 68/68, clearing or replacing before common notification 31/35.
 // First-install selection gets the request into ECX but folds the compare into memory;
 // the copied clearance form compares AX to one with the request in EDX.
+// Selecting between the default and received values by completion scored 63 with a plain
+// or copied word, by availability 66. Testing a distinct available override before completion
+// scored 35/35, carrying its change decision 47. Resolving a disagreement between notification
+// outcomes scored 61, preserving an equal installed reply 60/60, paired outcome tables 77.
+// Reset only for a missing successful payload scored 36, only for failed completion 75,
+// only for failure with an available block 40. A word copy before the missing-payload reset
+// scored 41. The 35 forms test block availability before reading the request.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

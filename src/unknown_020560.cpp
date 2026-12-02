@@ -1675,6 +1675,15 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // read through a named sample-source pointer at bsp + 0x38 418; the dot as dot3f(&offset, &delta) with the delta from
 // source->entries 418 (same code each); scan 1 under a redundant `if (0 < count)` 424 (2098 B); the scan-2 samples read
 // through a const reference 418 (same code).
+// M3 lane 2 r180 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged).
+// Allocator reading on lane GA r13's add-scaled form (401, frame 0x2c): the nearest index's first-pass priority is -15
+// against main's -6 (the same references, but one more candidate in each scan-2 block, the second induction pointer,
+// adds live-but-unreferenced weight); both fail that pass, and where main's next pass rebuilds one web over both scans
+// (EDI), this form splits scan 1's assignments off and gives the scan-2 piece EBX. A forced-ranking search over all 46
+// nearest priorities gives nothing below 400. Forms on the entries body (scan 2, delta, first and second on
+// source->entries, first ahead, plain delta; 554): scan 2 skipping the nearest by a pointer compare 593 (2066 B);
+// nearest declared at the top of the function 554; scan 1's update written index first 554; both scans' updates index
+// first 554. On main: both updates index first 428; scan 1's alone 428.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
