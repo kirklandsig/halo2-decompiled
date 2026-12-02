@@ -2598,6 +2598,13 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // frame 0xb964, first +0x2e; masked aligned 39 against 238), held as a patch; a second lead with the distance as one
 // expression and both crosses through cross3f_staged 294 (masked 40). Left on the 184 lead: the first point's home
 // (+0x3c against +0x70), the side cross's operand sides and the inside byte's store placement. Body unchanged.
+// M3 lane 1 r191 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551, masked aligned-equal 487 of 629;
+// the reduced image builds 0x16a440 differently, as before). The prism loop as a `while` with the index stepped at
+// the body's end 551 (same code); the radius square declared at the prism loop's top 548 (2877 B, masked 491: the
+// head is then retail's up to the index home, 0x98 against 0xa4, and radius in XMM4 against XMM5; a declaration
+// move, under the bar); on it: the tallies declared face count, edge count, face radius, edge radius 548 (same
+// code), the index declared ahead of the query call 548 (same code), the plane distance as one expression 548
+// (2878 B, masked 504). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
