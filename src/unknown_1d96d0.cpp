@@ -128,6 +128,13 @@ PRIVATE __forceinline long function_1d96d4()
 // definition 986, `local_10`+`local_11`+`local_7` early 942, 3-caller contact impulse helper by ptr 1067 / by val 985, cached inner
 // loop count 985, `local_21 = true` with assign 997, `local_20 >= local_13` + swapped stores 998, `(mass / local_11) * impulse` on
 // lead 904, post-increment on lead 905.
+// M3 lane 15 r168 (plain checks only, as the fast image calls the iterator; the ten callees and 0x1da540 MATCH in
+// each run; control 1088): the other object's flag (`local_23 = true`) declared ahead of the fixed-body test 1119
+// (3725 B); the mass total's zero ahead of the recency test 1090; the material argument without its `(byte)` cast 1087
+// (3676 B: retail reads the whole long, `mov ecx, [esi+0x8c]`; one point, a lead); the first two 1120, all three 1097
+// (3708 B). Retail zeroes both entry counts side by side after the object lookup, keeps the damage count purely in
+// memory (`inc dword ptr`) and forms each entry and contact address from its index each pass where ours steps
+// pointers. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

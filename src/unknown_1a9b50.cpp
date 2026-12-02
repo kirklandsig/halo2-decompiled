@@ -1074,6 +1074,12 @@ extern point2f *g_468778;
 // difference moves to +0x9 and aligned rows rise 101 -> 133, the actor result taking EBX; positional only, and a moved
 // declaration); the distance test as `limit < prop->unknown28` 280 and `else if (local_3 != NULL)` 280 (same code
 // each); the prop lookup ahead of the clock and limit locals 285. Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280). The prop pointer's NULL at function scope re-measured 262 (1561 B), but its full-operand alignment falls (301
+// equal rows of 411 against main's 338), so not a gain. Forms: the three exits to the final calls as `break` out of a
+// `do { } while (false)` around the facing arm's body instead of the label 280 (the same code); the first prediction's
+// rows in i, j, k order 343 (1554 B); the second prediction's scale in a local of its own 280; the alignment weight's
+// dot and the direction test through dot3f 280 / 280 (the same code each). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
