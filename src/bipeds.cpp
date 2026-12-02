@@ -1970,6 +1970,17 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // 0xdfa60-first / + dist arg all 587; after call 590); 2-caller stun-scale inline left/right 587/588; 2-caller
 // apply_stun taking globals+offset or const-ref penalty first 139 (+0x84, 2828 B; by-val penalty 612, const-ref last
 // 596; match-only since const-ref/globals arg order steers preload across 0xdfa60). Body unchanged.
+// M3 lane 6 r266 (fast with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH; control 158). The 98 lead (r206's
+// parameter order, the walking preload and the joined material store) re-measured 98. Left on it: position and facing swap
+// homes (+0x74/+0x80: position, facing and the target position all have density 833 and the packer's quicksort leaves them
+// facing, position, target), boost and the flags_c0 bit 8 byte swap homes (+0x98/+0xa0), the eye lookup's address operand
+// order, the target z store ahead of the velocity copy, and the velocity address formed after the position's ahead of the
+// 0xe59e0 call. A model of the packer's sort over the slot list reproduces this build's layout; no single or paired
+// reference-count change and no added or removed slot gives retail's, which needs position to reach its count first among
+// the 12-byte locals and the bit 8 byte's slot made between material's and boost's. Forms: material typed `byte *` 158 (same
+// code; on the preload lead 116, that lead's own count); boost as one conditional expression 158 (same code; 98 on the lead);
+// boost initialised to 1.0f at its declaration with no else arm 636 (+0x27: the 1.0f load moves into the prologue; 636 on the
+// lead too). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3313,6 +3324,23 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // The pool-base EBP save and early step widening remain. Component-gated steps 63, step-gated handle 63,
 // one input/output step variable 68, optional query component 84, optional query body 73, body-gated request
 // 92, selected body entry 136, and settled count as the outcome 97.
+// M3 lane 6 r266 (fast with 0xe0d70, 0xe0e00, 0x1c3770 and 0x1d5120, MATCH throughout). LEAD 14 at 246 B (match-only; from
+// m3 lane 1 r142's screens, not recorded before): 0x1d5120 declared (..., rate, count, result) at both declarations and its
+// definition (retail's setup: &settled, the count in EAX, then the rate), the count read again at the call through a second
+// lookup, the rate through a file-local inline holding the tick length in a local, the first clear as a word_flags_set pair,
+// bit_vector_set for the +0x134 bit, and the main rigid body through a getter whose bound test is an inline taking the index
+// as a `long` (used twice, so the compare folds the size). Left: retail tests the body byte (`test al, al`) and sign-extends
+// it after the `jl` for the bound compare; the lead sign-extends first and tests the long. On the lead: the index as char or
+// short 52/50 (EBP borrowed for the compare); (index, count) both long 14 (same code); the char select written in the body
+// 36; (char index, count) 52; the size first 52; the size through a pointer to the rigid-body array 52, through a new size
+// member of it 52; the index as `long const &` with the bound test only 52, with both tests 14, with a char test ahead in the
+// getter 51 (retail's block plus one redundant `test edx, edx`); on that 51: `0 <= index` 51, `!= NONE` 52, the outer test as
+// `> NONE` 52, the outer test on a long cast 51, the inner tests swapped 59, the char test after the inline 52; a `long const
+// &` bound to the char parameter inside `if (index >= 0)` gives retail's exact compare but returns the bool through `setl`
+// 51 (250 B), with a flag 52, with two returns 52; the reference bound in the getter to the field 52, to a char local 52,
+// with a NONE start and no else 94. Reading: a branch compare whose left side is a sign extension made in its own block loads
+// the right side first (and borrows EBP when no scratch register is free); it folds only when the long was defined in an
+// earlier block or the compare yields a value. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4878,6 +4906,10 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // unit_get_current_weapon 626; on kept 422: + clamp cross3f 576 (2704 B, al 355, + inline limit 572 at 2712 B, al 338),
 // + vec2 568 (2713 B, al 343, + clamp cross3f 587), + field_bit_test bit 0 572 (+ clamp cross3f 586), + first two
 // cross3f 588 (2712 B, al 341), + all 4 cross3f 577 (2712 B, al 372); vec2 + weapon + inline limit 566 (2712 B).
+// M3 lane 6 r266 (fast with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 422 at 2722 B):
+// biped_rotate's cross through cross3f_staged 422 (same code); the wall side vector alone through cross3f 569 (2719 B);
+// the projected facing alone through cross3f 448; the planar facing copied member by member 610 (2728 B); its first two
+// members copied as a vector2f, then k = 0, 593 (2712 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

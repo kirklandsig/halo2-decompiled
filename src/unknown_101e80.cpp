@@ -408,6 +408,15 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // return result;` 31; `long first/second` 95 (699 B); `link_index == 0 ? 1 : 0` 31; `1 - link_index` 206 (711 B);
 // `out_a`/`out_b` locals 159 (699 B); named `mult` 31. `sum` and `tag_link` still coalesce into one register and
 // SIB-fold in every form.
+// M3 lane 16 r211 (reduced-image screen with this file's six other markers, all MATCH; control 31). Allocator reading: before
+// registers are chosen the entry already has retail's `movsx; imul 0xec; add [tag + 0x2d4]` steps, but on the tag
+// link itself (it is the movsx copy's destination), so the sum and the tag link are one candidate (ECX) and the copy
+// retail makes from EAX never exists; retail makes the 0x34 product's copy first and the 0xec product in place.
+// Forms: an object link pointer after `object` for the duration's rate only 31 (same code); the lead with that
+// pointer at every use and `result` after the tag link re-measured 211 (714 B; the index then arrives in DX), with
+// the pointer declared after `tag` 209 (713 B); the rate read through a fresh object lookup 29 (only the two child
+// lookups' operand order moves); a named rate scale ahead of the duration 31. A forced-ranking search with pairs of
+// decisions (30 of 627 compiled) found nothing below 31. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -674,6 +674,29 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // projection product, separate tied-priority exits 272. Signed unit-error bands
 // scored 418, measuring absolute error at each normalization 64. Rejecting an
 // invalid incoming projection before view setup scored 265, or 414 with signed bands.
+// M3 lane 16 r212 (fast screen with 0x170d70 and 0x11cc90, both MATCH each run; control 2). Reading of the last product:
+// `forward` is the slot's first member, so the rotation's axis.i is a load through the `slot` parameter itself, whose
+// operand rank is fixed; v.i is a load through a late address temporary for the slot's vector whose rank follows the
+// count of symbols created ahead of it. The two ranks tie here and the tie keeps the helper's text order (v first);
+// retail ranks axis.i higher. Dead initialised locals (diagnostic) move only v's rank, and give the same code at the
+// top, before or after the forward stores and after the draws: 1 6, 5 23, 6 19, 7 19 (5 to 7 put axis.i first but
+// flip the dot's sum order or the j/k rows' term order, whose cosine/projection products follow the same count). A
+// node-count shift (float parentheses or `x * 1.0f` no-ops, 1 to 3, on the update test, the duration or the priority
+// store) crossed with 0 to 7 dead locals scores 37 to 64 in every cell, so no uniform count fixes it: v's temporary
+// would have to move alone. Forms: a vector3f pointer to the slot's vector for the rotate and scale calls (or the cross,
+// normalize, rotate and scale) declared at the top, the block, the draws, the cross or the rotate 234/230, 269/277,
+// 69/98, 19/42, 19; a pointer to the slot's forward for the rotate (or the cross and rotate) at the same places 14 (55);
+// sine and cosine named ahead of the rotate 16; the timer read at each use 10; the duration unnamed 10; both 20.
+// Second pass: the inlined helper's parameters are numbered last to first, so v and the cosine move together under
+// any count change; a cosine named in this function ranks low and puts the j and k rows' projection term first as
+// retail does. Named call results move v's rank two steps for the first and one for each further one, removals one
+// back, and a fourth net added symbol renumbers the late temporaries (the projection then sits too close to the named
+// cosine for the j and k rows). With sine and cosine named, 0-7 dead locals (diagnostic) 16/16/23/13/19/15/21/21 (13:
+// dot and row i retail's, rows j and k flipped by that renumbering); only the cosine named 30/31/31/40/33/39/41/35.
+// All 64 combinations of the rotation's sine and cosine named, the facing cosine and sine named, the timer read at each
+// use and the duration unnamed: best 4 (the rotation's sine and one facing value named: the dot's i term and the k
+// cross's first product left), then 6. The input copy as `{ direction->i, direction->j, 0.0f }` adds two symbols.
+// So with a named cosine retail's ranks need a net three fewer symbols than this body (four removals), not more.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {

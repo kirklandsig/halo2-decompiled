@@ -1228,6 +1228,20 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // step through the existing vector3f_scale 380; the four truncations as plain `(long)` casts 428 (first +0x9: the entry
 // registers change), through a forceinline cast helper 428, with named scaled reals 428. The no-record locals on main's
 // body 447, with the placement block 457, with the 0x4c result type 449 (frame -0x10). Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged).
+// Reading: main's 1652 bytes are a balance: retail expands the in-loop tag lookup (ours calls the out-of-line copy) and
+// keeps the blend and the scaled +0x1c rows in XMM2-4, while ours stores the blend into the grouped record and reloads
+// it. Forms: a position pointer for every +0x1c site with the cache test as `local_2 != arg_0->field_50` 334 (aligned
+// 268); the in-loop lookup through particle_object_for_tag with the blend as its own point3f 361 (1648 B); the six
+// sibling forms with that blend 353 (1664 B, frame 0xa4), with the position pointer 349; with the collision padded to
+// 0x5c (diagnostic wrapper) 347 (frame 0xb4), then the first draw through `last_sample` 411 (1666 B, frame 0xb0), through
+// its own real 410. No record at all (probe point and direction locals, the collision in 0x5c bytes, the placement in its
+// own block, the six sibling forms, the point3f blend): the else arm through the add-scaled helper 381 (1654 B), the else
+// arm's three rows written out (diagnostic: the helper's body) 311 (1654 B, aligned 130, masked 65; the else arm is then
+// retail's exactly, adding the scaled rows from XMM2-4), the same with the collision as a 0x5c byte buffer read through a
+// reference 311, with the shared 0x4c result type 397 (1645 B), with the placement flat 399 (1664 B). Lead: the 311 shape
+// needs a 0x5c collision object (the shared result type is 0x4c and has 26 users) and the else arm without the helper
+// (match-only); the gate's folded address, the field_10 integer move and the scale step's operand order still differ.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

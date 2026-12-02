@@ -2620,6 +2620,14 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // calls the walker directly here). Empty `do {} while (false);` statements between the statements of a straight-line
 // stretch change nothing (measured on 0x177040). The placement query expanded by the link on the early-colour shape
 // (a diagnostic, reverted at once) 190: the same entry.
+// M3 lane 6 r268 (fast screen with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128, difflib-aligned 85;
+// body unchanged). The allocator leaves the definition parameter without a register (its loop piece ranks -16: read
+// at the loop head and the loop bottom, live unread across the seven zone blocks), where retail holds it in EDI from
+// the colour call on. Forms: the 0x1751d0 lookup made through a const reference to the system parameter 128 on this
+// body (same code) and 182 on 0x177040's colour shape (0x177040's shape alone re-measured 182 at 568 B); the type
+// lookup first and both colours read after it, ahead of the queries 182 (568 B: the loads stay after both lookup calls,
+// they are not hoisted above them); the colours read between the 0x1751d0 and 0x137bd0 calls 183; colour B alone named
+// in a block of its own ahead of the location-index store, colour A read at the call 137 (552 B, the listed form).
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
