@@ -1863,6 +1863,12 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // [ebx+0x1d]); value-returning tick/enum operator= or void tick reset() 487-489; reference-returning operator= on
 // unknown1d/1f (68, 2994 B, breaks 0x2264a0), unknown1c/1e/20 (70, breaks 0x2264a0), unknown1f only (58, 2996 B,
 // 0x2264a0 MATCH), active/pending 2-byte state reset (57/55 at 2994 B, one-caller/synthetic).
+// M3 lane 4 r291 (fast screen with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0, 0x22a560, 0x2266a0 and
+// 0x2277b0; control 495): the has-sounds helper's result written through a `bool &` bound to its result local (a store
+// through a reference marks a callee as memory-writing, its bytes unchanged) 510 (2996 B) but its inlined copies change
+// (0x226f80 128, 0x2268e0 103); with the named previous type 524 (3005 B); the named previous type alone 495 (same code);
+// `continuing` tested on the `type` local in place of the +0x1f re-read 495 (2981 B); the level read with `type` 518.
+// Still BLOCKED-BY 0x2284c0. Body unchanged.
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,

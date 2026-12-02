@@ -436,7 +436,9 @@ struct s_slot_object_view
 	short team;
 	byte unknown13a[2];
 	long player_index;
-	byte unknown140[0x1fc - 0x140];
+	byte unknown140[0x18c - 0x140];
+	vector3f unknown18c;
+	byte unknown198[0x1fc - 0x198];
 	short unknown1fc;
 	byte unknown1fe[0x34f - 0x1fe];
 	byte unknown34f;

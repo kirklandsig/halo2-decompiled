@@ -1601,6 +1601,12 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // leaf-first classification with miss reduction 264, leaf admission by traversal kind 283, four
 // leaf kinds beside the world bit 308, leaf kind through marking and cleanup 379, combined
 // admission with surface promotion 244.
+// The full world bit with an empty object-chain head scored 101, with a separately acquired first object
+// 214. Guarding the instance range in its test scored 220, giving it an empty bound 200, guarding the
+// range with an empty object head 159, using an optional cluster entry 151. Carrying the selected
+// instance or object leaf list through stamp release scored 262/258. Recognizing the unfiltered object
+// request from its combined bits scored 41, also 41 with a separately acquired first object. The world
+// bit took EDI.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
