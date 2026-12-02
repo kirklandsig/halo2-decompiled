@@ -924,6 +924,10 @@ struct s_41490_record
 // M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
 // forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
 // early return for them, 72 each (same code, 0x40e10 still expanded).
+// M3 lane 16 r216 (fast screen with 0x41040, 0x40e10 and the callers 0xd4cf0/0x244630/0x2be670; control 72): the type
+// computed into a local ahead of the delta 75 (443 B); the flag byte read once into a local for both arguments 72; the
+// delta computed after the record stores 131 (435 B, the delta leaves its stack cells); the second flag as `& 2` 72;
+// the depth as one negated sum 72 (the same code each where 72). 0x40e10 is expanded in all five: BLOCKED-BY 0x40e10.
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1514,6 +1518,12 @@ long function_40de0(long index, bool first, bool second);
 // pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
 // main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
 // statements, 189 each (same code).
+// M3 lane 16 r216 (fast screen with 0x41490, 0x40e10, 0x40e30 and the four callers; control 189). Retail forms the part
+// pointer ahead of the handle and keeps it in a stack cell for the kind reads; ours folds it into the first kind load.
+// On main: the position copied member by member 314 (1072 B; 0x3fdf0, 0x402b0, 0x44ac0 and 0x44c90 lost); the depth
+// as one sum 189 (same code); the handle computed after the priority 281 (the four callers lost); the group test ahead
+// of the two flags in the first call's condition 192; the material test ahead of the kind tests 189 (same code).
+// Still BLOCKED-BY 0x40e10 (expanded here, a call in retail) and the held form's edit of 0x41640's constant.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
