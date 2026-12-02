@@ -1214,6 +1214,18 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // `dword added_teams` declared at the top and assigned in the change block 23 (the 23s the same code). The allocator's
 // cost pass gives the saved mask a conversion use in each of the two tail blocks and no register piece there (retail
 // reloads it once into ECX ahead of the first jne). Body unchanged.
+// Comparing full playing/presence mask pairs in either order scored 164/165, or 165/150 using the
+// changed halves for publication and counters. Accumulating the pair in the scan scored 143/122, or
+// 141/139 using the changed halves. Comparing persisted word pairs with a separate high-bit test
+// scored 142/141 playing first and 145/141 presence first, for equality and changed-bit forms.
+// Computing additions on the playing-change path scored 100/115 with original/ordinary presence
+// storage. Skipping counters after a transition without additions scored 101/131. Carrying the
+// saved word on a playing-only change scored 139/154, publishing only new presence bits 109/110.
+// Empty observed or saved presence fast paths scored 131/144 and 130/141. First playing-team
+// activation or complete deactivation scored 141/125 and 142/143. The saved presence word
+// still reloads separately for the comparison and the update in the original body.
+// The ordinary-storage new-presence form recovered the EBX update before the player flag test at 399
+// bytes. The paired change set with playing in the high half published through ECX at 402 bytes.
 // @retail 0x158140
 void function_158140(void)
 {
