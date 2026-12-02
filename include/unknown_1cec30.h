@@ -450,6 +450,9 @@ struct s_havok_component
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
 	void rigid_body_transform_set(long rigid_body_index, hkTransform const *transform);
 	bool function_1d5120(long rigid_body_index, long a, long b, real rate, long *result, long value);
+	bool function_1d48f0(point3f *arg_11, long rigid_body_index, long arg_2, point3f const *arg_3,
+		vector3f const *arg_4, struct s_location *arg_5, real arg_6, real arg_7, bool arg_8,
+		point3f const *arg_9, long arg_10);
 };
 
 inline s_havok_component *havok_component_get(long component_index)

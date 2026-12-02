@@ -1755,6 +1755,12 @@ static __forceinline long real_to_long(real value);
 // finds no single decision better than 384, so several are still needed. The three call setups at the end (0x1a9d80,
 // 0x1f4280, 0x1a9e00) use scratch registers one step behind retail's eax/ecx/edx rotation in every form. Body unchanged;
 // still BLOCKED-BY 0x25d740's expansion at this site (or the ruling on the pragma).
+// M3 lane 7 r252 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382, masked aligned 84):
+// the result preset true, the entry test clearing it and jumping to the single return with the body after it 397 (the
+// true store hoists above the entry tests and the exit stays last); that with the result declared first 397; the result
+// preset false and set by the entry test, then `if (result)` around the body 529 (1914 B, frame 0x54); the result
+// preset false with no else arm 495 (frame 0x54: the result keeps its byte and reload, but false is loaded into al
+// ahead of the tests and the exit is shared), declared first 495. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
