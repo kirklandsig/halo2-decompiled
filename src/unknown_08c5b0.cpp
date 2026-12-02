@@ -525,6 +525,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // stored setting read and written through a `long &` to the controller's field 15 (90 B); `changed` set in both arms of
 // an if/else 25 (91 B); the controller index declared bare above the kind read 4; the request parameter as a const
 // pointer 4; the index and the setting as const locals 4 (the 4s the same code). Body unchanged.
+// Treating a zero old setting as the first installation scored 28 with a plain completion
+// read, 26 with a word copy. Classifying a zero new setting as clearance scored 29/22,
+// handling both empty-state transitions 59/66, publishing in separate first-install and
+// replacement arms 68/68, clearing or replacing before common notification 31/35.
+// First-install selection gets the request into ECX but folds the compare into memory;
+// the copied clearance form compares AX to one with the request in EDX.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

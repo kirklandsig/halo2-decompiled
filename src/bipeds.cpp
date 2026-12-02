@@ -1986,6 +1986,15 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // index named once for the case 344 (retail re-reads +0x390 after each call); the doubled radius clamp as one conditional
 // 158 (same code); the eye block's z update as a plain assignment 158 (same code); the contact distance as
 // `distance = 0.0f; if (length > 0.0f) distance = length;` on this body 411 (2832 B). Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH; control 158). On r266's
+// 98 lead (re-measured 98): 0xe59e0 as (index, position, velocity) as well (contributor code, diagnostic) 97; plus the
+// fallback's +0x434, distance and velocity stores ahead of its vector3f_add_scaled 92, where with stack offsets masked
+// only the eye lookup's address operand order is left (`[ecx + esi + 8]`, retail `[esi + ecx + 8]`) and the rest is
+// the frame: position and facing, and boost and the flags_c0 bit 8 byte, in swapped homes. A re-simulation of the
+// packer's slot sort reproduces this build's layout, and no change of one to three reference counts (20 candidates)
+// and no single object removed gives retail's. The flags_c0 bit 8 argument as TEST_FIELD_BIT on the 92 form 512
+// (2816 B), with bit 6 as well 498; bit 8 alone on this body 603 (2812 B). A match needs 0xe59e0's parameter order:
+// BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3346,6 +3355,27 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // with a NONE start and no else 94. Reading: a branch compare whose left side is a sign extension made in its own block loads
 // the right side first (and borrows EBP when no scratch register is free); it folds only when the long was defined in an
 // earlier block or the compare yields a value. Body unchanged.
+// M3 lane 4 r290 (fast with 0x1d5120, 0x1c3770, 0xe0d70 and 0xe0e00, all MATCH; control 63). LEAD 2 at 245 B (match-only):
+// 0x1d5120's last two parameters in retail's setup order (..., rate, count, result: retail pushes &settled, then loads the
+// count into EAX, then the rate) at its definition, both declarations and the call; the count tested in place and read
+// again at the call through a second lookup; the rate through biped_tick_length(); the first clear as a word_flags_set
+// pair; bit_vector_set for the +0x134 bit; and the main rigid body selected in the body from a char local with a `long
+// const &` bound to it ahead of the tests (`if (index >= 0 && wide < size) selected = index; else selected = NONE;`, the
+// short then widened). Left: retail's sign extension follows the `jl` (`test al, al; jl; movsx edx, al; cmp edx, [ecx +
+// 0x74]`), the lead's sits ahead of it. With the header's main-rigid-body getter in place of the in-body selection 52 (249
+// B: the size is loaded into a borrowed EBP, `push ebp; mov ebp, [ecx + 0x74]; ...; pop ebp`); that getter's compare in
+// matched 0xe1a80 is load-first in retail too, so retail's selection here is spelled differently. On the 52 form: the size
+// first 52 (the compare reversed); the long as a `long const &` bound inside the sign test 52 (same code), as a plain long
+// there 52, as a `(long)` cast in the test 52; a plain long ahead of the tests 52 (folded back into the compare); the long
+// reused for the selected value, plain or reference, 49 (245 B, the size loaded first); the reference ahead of the tests
+// with the sign test on the field 2 (same as the lead); a ternary selection 51 (239 B); a NONE start 94; the selection in a
+// new helper with a char parameter, early return or if/else, 52; the ternary inside the sign test 49, with the reference
+// ahead 51; a reference cast in the bound test 52; the sign test as an early NONE arm 55. Without the second lookup at the
+// call 99 (265 B), with the word pair 93; the second lookup with all three clears as masks 59. The keepable pieces alone:
+// the parameter order 63 (same code); with the header getter, biped_tick_length() and bit_vector_set 63 (250 B). Reading: a
+// branch compare folds the size only when its left side is a value made in an earlier block (the reference temporary, in
+// EDX across the branch); a long made in the compare's own block, used once or again later, is compared against a loaded
+// size. A forced-ranking search of 20 scheduling decisions on the lead found nothing lower. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4152,6 +4182,11 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // products through vector3f_scale 305, the centre sums through vector3f_add(&weighted, &center, &center) 305 (each the
 // same code); the hit through real_point3d_set 348 (1925 B); the first three together 362 (1897 B). Still BLOCKED-BY
 // 0xe16b0. Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305): retail sets the
+// flags_348 bits 9 and 8 with `or byte ptr [ebx + 0x349], 2` on memory; the bit 9 set as `flags_348 |= 0x200` 319 (1901
+// B), with bit 8 as `|= 0x100` too 413 (1895 B); through the flags_348_bits members the same, 319 and 413, with the
+// failed-push bit 8 through the member as well 413. The first difference stays the frame (retail's dead flag byte
+// before the 0xe16b0 call): still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -4935,6 +4970,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // + anim switch with early return 413 (2726 B, +0x52: moves changed/special to +0x11/+0x12 via extra read of changed, not kept
 // since it grows away from 2712 B and jumps to epilogue rather than the mode-6 check), + nested bool + node 566 (2716 B, + limit-if
 // 549), + nested bool + clamp cross3f 562 (2712 B). Body unchanged.
+// M3 lane 4 r290 (fast with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 422 at 2722 B): the
+// stationary limit as the threshold sum overridden by 0.99 under the control flag 608 (2724 B, first +0x2); `left` declared
+// at its assignment 422 (same code); the wall cosine as `dot3f(&facing, &biped->forward)` 608 (2730 B); the limit as a 0.99
+// default overridden when the flag is clear, with the node count `long node_count = size / 0x20u` and both transform
+// pointers ahead of its test 560 (2697 B); the planar cosine through dot_product2d 575 (2721 B). Reading: retail's
+// stationary limit is a 0.99 default and an override (`movss xmm1, 0.99; jne; movss; addss`) where ours is a two-arm
+// ternary with a `jmp`; retail keeps the turn-sine negation's zero live in xmm5 (`movaps xmm1, xmm5`). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7425,6 +7467,15 @@ void __stdcall function_b8600(long object_index, long unknown);
 // both 635. 0xb7430 enabled and called for the unparented position update, re-measured on this body: 425 (2195 B), but
 // 0x1d0c20 34, 0x1d1b60 32, 0x1d3fc0 187, 0xe1c40 62 and 0x115b10 57 lose their matches, 0x275380 expands 0xb7430 (919)
 // and 0xb7430 itself is 109 in the reduced image; with both setters as well 535. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302 and 0x1e67a0; control 495). Retail tests
+// the crouch toggle with plain branches (crouched, then crouching, a second crouching test inside the toggle) and reads
+// +0x134 again in each arm; the toggle condition as `(!crouched && crouching) || (crouched && !crouching && released)`
+// 554 (2247 B: the inner crouching test is threaded away), as `crouched ? !crouching && released : crouching` 524 (2277
+// B); bits 13 and 14 as word ORs around the +0x3aa store 495 (same code, still merged into one `or 0x60`); crouched
+// through field_bit_test 495 (same code); a long copy of the physics mode for the 4/5 test 498 (retail's `movzx`/`cmp
+// eax`, 2257 B). The 0x1c4a80 call: retail's sits inside its expansion of 0xb7430 (the move with its bounds test),
+// decided there with variable flags, so it stays a call; this body's written-out move passes constant flags and the
+// link expands it. Still BLOCKED-BY 0xb7430 (disabled for its call cycle). Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

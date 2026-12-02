@@ -2421,6 +2421,15 @@ struct s_unit_motion
 // 0xc7840 takes `limits` in EBX (0x1faa20 then pushes four arguments), where retail's keeps it a stack argument (five
 // pushes; re-read from the stack at 0xc798c, 0xc7f03, 0xc7f58 and 0xc7f6a). BLOCKED-BY 0xc7840's register parameters.
 // Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). The accumulator form in
+// an /Ob1 file of its own (diagnostic) re-measured 28, with 0xc7840 668 and 0xc60c0 382, 0x1e5af0 42, 0x1faf80 228 and
+// 0x1faa20 309 lost. The allocator's first pass over 0xc7840 in that link colours limits and velocity to EBX/EBP
+// (priorities 17 and 19), so both become register parameters; on main the second call's three stack-argument
+// temporaries (priority 20) take EBX/EBP first and both stay on the stack, as in retail, whose call passes XMM
+// arguments and has no such temporaries. With that form: 0xc7840's velocity copy restored 648 (same losses); its speeds
+// zeroed in an else arm 670 (same losses); limits read into four named locals 616 in either link (0x1e5af0 MATCH,
+// 0x1faf80 16, 0x1faa20 259, 0xc60c0 311: velocity then becomes a register parameter, ret 0x10), with the velocity
+// copy as well 606. Still BLOCKED-BY 0xc7840's register parameters and the inliner's limit. Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -5757,6 +5766,14 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // clamped direction declared with the basis vectors 169; that block with yaw and pitch as s_view_angles 169 (aligned
 // 41); all the same cross-product code. Retail 0xf8eb0 (the same two crosses and fallback, written out) loads all six
 // components first, so it is no evidence for a shared helper. Body unchanged.
+// M3 lane 4 r290 (fast with 0xc8290, 0xde190 and 0x1fe120, all MATCH; control 169, aligned 63): in the rank view up.i and
+// forward.i are numbered at the 0xb9fc0 call that takes both vectors' addresses, below forward.j, so the k row's product is
+// forward.j first (a copy of forward.j and an early up.i load: one more row, which shifts every later row); retail's up.i
+// first product needs up.i numbered after forward.j. Forms: the first cross reading the aim from the unit with `forward`
+// assigned after it 208 (797 B); `forward` assigned first and the first cross reading the aim from the unit 210 (792 B);
+// the second cross reading the aim from the unit 203 (786 B); the aim copied through vector3f_assign 179 (767 B, aligned
+// 88: the aim is then read from the unit and the crosses reorder); the tail through matrix_transform_vector 169 (aligned
+// 63, same code). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7755,6 +7772,13 @@ public:
 // empty/loaded declared beside the weapon too 531; the weapon looked up first with the count read at each use 467
 // (aligned 376, masked 133), with empty/loaded declared beside it 469 (aligned 376): positional gains only, the head
 // further from retail's, not kept. Body unchanged.
+// M3 lane 4 r290 (fast with its seven matched callers, all MATCH; control 508): the magazine pass without the outer
+// `magazine_count > 0` test (retail tests the count once, ours again at the loop) 577 (1863 B); the slot loop indexed with
+// the slot read at each use 508 (same code); `weapon_empty = empty && !loaded;` 508 (same code); the held definition index
+// compared at each use 508 (same code); the held weapon's state byte read at each use 526 (1815 B). Reading: the entry's 9
+// extra rows and the slot loop's 15 come from 0x106030's expansion at the slot loop (its `state == 2` read hoisted into a
+// frame cell, an extra guard and spills), where retail calls it out of line as its four callers in src/weapons.cpp do:
+// BLOCKED-BY 0x106030 (that file was another lane's this round). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8847,6 +8871,14 @@ real function_50650(real cosine);
 // product through dot3f/cross3f 603; only the latter two 492; the to-frame helper's components read into locals bound by
 // reference (retail preloads them) 614 (2475 B), with 0x1e5af0 40, 0x1faf80 175 and 0x1faa20 287 lost; that plus
 // 0xc7750's accumulator form in an /Ob1 file of its own 657, the same three lost. Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 491): the velocity copy
+// restored (`vector3f angular_velocity = *velocity;`, retail copies it at 0xc7b5c) 560; the speeds left uninitialised
+// and zeroed in an else arm of the speed test (retail zeroes them at 0xc7dba, after the test; the entry then tests the
+// frame first as retail does, frame 0x88) 544, with the velocity copy as well 608; limits read into four named locals
+// 616 (0x1faf80 16, 0x1faa20 259 and 0xc60c0 311 lost: velocity becomes a register parameter). With 0xc7750's
+// accumulator form kept out of line (diagnostic, see its note) this body colours limits and velocity to EBX/EBP in the
+// first pass, so they become register parameters and all four callers lose; retail's needs both uncoloured there.
+// Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9174,6 +9206,17 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // reused for the subtraction); range named and reused, the others read 111; range for the test only 393; only the
 // maximum 393; range and minimum named with range re-read 132. A forced-ranking search from the 50 form found no single
 // decision. The lead is held as a patch.
+// M3 lane 16 r217 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xbc190, 0x10b4d0, 0x242660 (all MATCH in every
+// form), 0xfc330 29 and 0xfaa60 1146 (1212 with the `inline`); control 62). Lane 14 r182's lead re-measured: 52, and 50
+// with the type byte stored before the owner copy. On the 50 form the shake block: the range bound by reference
+// (`real const &range = *(real *)(definition + 0x58);`) 102 (the divisor is then read from memory as in retail, the
+// subtraction still reuses the test's load), the same reference declared inside the block for the computation only 102;
+// the minimum bound by reference 111 (`movss` +0x60, `subss` +0x5c, `addss` +0x5c as in retail); both references 386,
+// with the maximum too 386, the range reference and the minimum read at each use 386 (the definition then outranks
+// unit_index for EBX, first difference +0x7); the computation through a second lookup of the definition 363 (1590 B:
+// retail's unshared reloads through EAX, but a real lookup where retail copies EDX), with the range named for the test
+// 377, test and computation both through lookups 381 (the loads are shared again); a second pointer with the same
+// lookup initialiser at the top used for the computation 386 (propagated into the definition). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10120,6 +10163,16 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // with 2 / 1 entry lookups 366 / 442 (2218 B: emits `or eax, -1` on else); `ray` and `collision` declared outside the
 // loops 519 (2236 B); `damage.position` ahead of `damage.origin` + `vector3f_negate_ab` 131 (2229 B);
 // `vector3f_negate_ab` alone 127 (same code). Body unchanged.
+// M3 lane 4 r290 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127): the weapon index looked up
+// before the definition, the definition read from the unit pointer 366 (2219 B, first +0x0); the definition from the unit
+// pointer with the weapon through unit_get_current_weapon 333 (2219 B); the rest of the body after the weapon index in a
+// nested block 127 (same code); the weapon index computed after the material, point and normal 148. Diagnostic (another
+// owner's body, not kept): 0xcbd50 doing its unit lookup ahead of the slot test still matches out of line (the lookup is
+// sunk there), and inlined here it then shares the entry's load, so the slot and the weapon are read through the unit
+// register as in retail. That is the 333 allocation: the unit index's register web (entry, weapon block and tail, 82
+// referenced less 32 live and unreferenced = 50) outranks the pool's (entry, weapon and boarding lookups, 60 less 15 = 45),
+// where on main the conditional block's own lookup adds 8 to the pool (58). A forced-ranking search of 12 decisions on that
+// form found nothing better. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
