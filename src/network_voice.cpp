@@ -1548,11 +1548,6 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // nested group loop (four groups of `&channel[i]`, then `channel += 4`) with the inline 112 (365 B); without the inline,
 // flag first and an element pointer 112 (0x54990 1), the element indexed at each use 120 (0x54990 6), the has-player
 // result named 112 (0x54990 1). Body unchanged.
-// @retail 0x56220
-long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
-{
-	long total = 0;
-	if (channels->initialized && voice_channels_have_player(channels, player))
 // M3 lane 8 r264 (fast with 0x54990, 0x56160, 0x56380 MATCH): on lane 5 r268's lead (a bool inline owning the has-player
 // test and returning the contribution through `long *bandwidth`; flag, total, cursor in retail's order; 60 at 348 B): the
 // count named, `size * count`, `count *= size`, the steps through `*bandwidth`, a by-value count helper, 60 each (same
@@ -1567,6 +1562,23 @@ long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 // (358 B, fixed offsets from -0x16c). Reading: the unroller keeps the first copy on `i` and materialises `i + 1` for the
 // other three, so strength reduction anchors at the second copy; a pointer walk gets one combined step only when its
 // increment comes first in the body. Body unchanged.
+// M3 lane 8 r267 (fast with 0x54990, 0x56160 and 0x56380 MATCH unless given; the if/else-size helper lead as the base).
+// Index walk (90, retail's code but for the induction pointer's anchor): the values pointer named at the helper's top moves
+// the anchor to channel 0's mask (+0xc, 90); with it, the element as a local, `channels->channels + i`, the active byte
+// loaded into the result, the mask word named first (the compiler sinks its load back), or pointers to the mask and the
+// active byte: +0xc each (90); `&base[i]` with it +0x17c; the values pointer named inside the test +0x17c; the element and
+// its values as two arguments 146 (0x54990 16); `&values[player]` named 149 (0x54990 16). In every form that reads the mask
+// the anchor is a mask, never the active byte. Pointer walk (81, retail's code but one step per copy): the step between the
+// helper and the add 251; a `continue` arm 121; `current = channel++` 130; `channel - 1` after a first step 130; the step in
+// both arms 81 (same code). Diagnostics (value-changing bodies): with every channel read ahead of the branch the step-last
+// walk folds into retail's addressing exactly (base channel 0, +0x170/+0x2e0/+0x450, one 0x5c0 step); one read inside the
+// branch, or a load the compiler sinks into it, keeps a step per copy, so the fold is local to the block holding the step.
+// The contribution as a conditional expression (four spellings) 114-141 (0x54990 5).
+// @retail 0x56220
+long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
+{
+	long total = 0;
+	if (channels->initialized && voice_channels_have_player(channels, player))
 	{
 		total = 2;
 		s_voice_channel *channel = channels->channels;

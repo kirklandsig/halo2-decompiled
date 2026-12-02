@@ -2395,6 +2395,15 @@ struct s_item_flags_view_10b850
 // arm's angular projection through the existing vector3f_scale 822 (4103 B); the settle dot as `item_dot(normal,
 // angular)` 813 (same code); the case-4 surface test as one `||` expression 853 (4129 B); the carrier delta declared
 // ahead of the tick length 813; the collision record declared ahead of the predicted position 813. Body unchanged.
+// M3 lane GA r58 (17 untried fast trials with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 all MATCH; control 813; body
+// unchanged): mixing existing physics_gravity_get() * dt with direct g_51e9c4->unknown0 * dt (either order 896 at
+// 4142 B, al=813, mk=554; swapped 894) reproduces retail's double [eax] load and double `mulss reg, xmm3` with both
+// velocity.k/local_c01284_3.k stores sunk to the end (both physics_gravity_get() 865 at fr=0x148, commuted dt * grav
+// 813, velocity pointer local 839 at 4078 B all still CSE to one product; g_510c54->rate in second term 885 at 4137 B);
+// `case 4: default:` in the second switch 813 (same code, no `dec eax; je +0` without unreachable default); `bool`
+// 1-bit bitfields 893 (4119 B, mk=509); c_flags member `test(bit)` 898 (4057 B, fr=0x148, no dead byte stores);
+// shared `hit_dot` local 914 (4040 B); `collision.type == 4` cap 881 (4073 B, al=721); `if (value_13a < 254) value_13a++`
+// 860 (4102 B, mk=484); component-wise velocity/angular init 865 (4102 B).
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

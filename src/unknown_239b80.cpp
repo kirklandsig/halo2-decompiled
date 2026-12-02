@@ -1947,6 +1947,13 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f co
 // (same code each); the side-presence flags declared negative first 131; a `long` loop index (as the matched 0x23a430
 // walks its points) 229; a `long point_count = count;` copy for the previous point and the loop 312 (841 B). Body
 // unchanged.
+// M3 lane 14 r188 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85): the loop index declared
+// at function scope 129 (same code); the crossing deltas as one `vector2f delta` initializer read by the denominator and
+// the outputs 129 (same code); the kept point's mask bit as `point_mask && TEST_FLAG(...)` 252 (880 B). On the 42 lead:
+// the function-scope index 42 (same code), the delta initializer 45. Rank reading on the 27 form (dx, then the fraction,
+// then dy): each +4 load in the crossing (the normal's j and the current point's y) weighs 0x8008 and the normal's i
+// 0xa008, against 0x2a0-0x2e0 for the three locals, so `dy * n.j` takes n.j as its destination under any local
+// numbering. A forced-ranking search of 16 decisions on main found nothing below 128. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
