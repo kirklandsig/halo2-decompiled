@@ -466,6 +466,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // or optional cache scored 218/237. Resolving absence at admission scored 242/198, resolving
 // staleness there 233/200, and initializing replacement from absence or staleness 225/215.
 // The child and force homes still differ, as does the reload on the forced branch.
+// Resolving the fastest or slowest sample age before the priority tests scored 202/241,
+// both age limits together 246/230 with late/early update initialization. Counting intervening
+// ticks scored 236. Selecting the first due tick scored 228/227, testing it within each tier
+// 79, or using the signed half-cycle window 259/239. On clock rollback, rebasing the sample
+// origin gave 244/247 with an elapsed or due-tick test; advancing the sample clock gave
+// 232/239. The early update can give the child EBX but exchanges the two clock registers.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

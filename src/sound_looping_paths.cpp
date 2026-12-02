@@ -1188,6 +1188,11 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // expression on the first-choice test 837 (same code); the detail tag as one conditional expression 837 (aligned 1013);
 // the existing scan storing the index ahead of clearing the in-use flag 837 (same code); the override target's decibels
 // stored ahead of its gain 893 (3292 B). Body unchanged.
+// M3 lane 7 r259 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650,
+// 0x18d730 and 0x24cf66, the nine matched ones MATCH each run; control 837, difflib-aligned 1015): the fade scan's step
+// through a two-use fade-time local 838; the choice blend's level named (`inside ? choice->inside : choice->outside`)
+// 837 (same code); the override loop through a pointer to each target 844; the repair block's matched level named once
+// for both overrides 978 (3276 B); the choice-to-target step through a two-use fade-time local 845. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

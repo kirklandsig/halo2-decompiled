@@ -1327,6 +1327,11 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // ahead of the header test 77 (an empty block ends no reach); the deleted test bound to `bool const &` 64 (176 B: the
 // flag is built with shr/and and stored to the stack, f in EBP); the table's data field bound as `void *const &` for
 // both lookups 78 (160 B); the masked index bound as `long const &` for both lookups 77 (160 B). Body unchanged.
+// Reconstructing the accepted handle from its validated slot after initial publication scored 74,
+// at publication 87, with a single full-handle test 89, or with rejection clearing the slot 87.
+// Carrying the admitted generation to publication scored 93, testing it after publication 107,
+// and retaining it after initial publication 86. Joining the high half and slot before a single
+// publication scored 68 at 191 bytes. The second mask and the repeated entity store still differ.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

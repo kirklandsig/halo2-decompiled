@@ -312,6 +312,13 @@ PRIVATE __forceinline real function_112e21(real arg_0)
 // Retail's mixed products (i factor-first into a copy, j and k in place) are scale_particle_vector_2b's written order,
 // which survives only through a pointer the compiler does not resolve to the local (0x142700 expanded across files).
 // Still BLOCKED-BY 0x142700. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x1132f0 MATCH; control 64). Reading: after the join retail stores the direction to
+// its frame in i, j, k order and ours in the zero branch's statement order (j, k, i), while the registers follow
+// candidate creation; in retail both come from the expanded 0x142700 writing through its out pointer. Forms: the
+// zero branch as `memset(&direction, 0, sizeof(direction))` 124 (653 B); the direction declared at the top of the
+// function 64 (same code); both 124; the zero branch i, j, k with the angle pair through the existing 0x11df30 on a
+// vector2f view 91, with the existing normalize_particle_direction_2b as well 91. 0x142700's file is held by another
+// lane this round, so still BLOCKED-BY 0x142700 (retail expands it here). Body unchanged.
 // @retail 0x112e20
 void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f const *orientation)
 {
@@ -3109,6 +3116,14 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // computes in x87; on it the projection input read as three reals k, j, i 843 (3389 B, masked 248), plus the ratio
 // two-step and the conditional `active` clear 863 (3376 B, masked 235). Lead: retail keeps the loop's channel_play out
 // of line while expanding the first 0x11df30; no allowed form found keeps the loop's call out of line. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x111590 MATCH; control 776, aligned 587, register-masked 288): the first 0x11df30
+// call through a one-caller `__forceinline` wrapper (diagnostic) 869 (3363 B: that call then expands as in retail, but
+// the frame shrinks to 0xc8); retail's entry chain (the definition's model tag, its +4 tag, that tag's bytes) as a
+// local with an `__assume` that it is non-null (diagnostic) 776 (same code: the store is still dropped); the aiming
+// block (bit-10 test through the second slot update) as a plain `inline` helper 2878 (1370 B, the helper stays out
+// of line), as `__forceinline` 1051 (3574 B: every nested channel_play and both 0x11df30 calls are then expanded, so
+// a `__forceinline` helper cannot hold retail's call list); the five base-channel samples as a plain `inline` helper
+// 1209 (3038 B, out of line), as `__forceinline` 776 (same code). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3612,6 +3627,12 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // or 146/150 with a sized prefix clear. Using the clear result for submission alone, payload and
 // submission, header and submission, or payload alone scored 64/59/68/69. The 59 form puts entry
 // in ESI and priority in EBP at retail length, but compares against an immediate missing value.
+// M3 lane 3 r340 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16; the allocator still ranks the
+// index 48, the request priority 33, entry_index 32 and the NONE constant 14): the index and the request priority both as
+// long locals (narrowed at the query and the stores) 23 (247 B, movsx loads, 32-bit compares); the unit index read once
+// through a `long const *` to it at the top (0x1147e0's form) 16 (same code); a `bool` for `extra != NULL` taken at the
+// top 94 (261 B: the bool takes BL, so the index gets ESI and the priority EBP as in retail, but NONE becomes an
+// immediate), the same bool taken in the request block 16; the delay stored after the extra block 92 (223 B).
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4043,7 +4064,7 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // forced expansion 702/702/698/699. Original pointer helper, calls and body restored.
 // frame 0x80 agrees; ours passes the request pointer in EAX (ret 4) where retail
 // keeps both arguments on the stack (ret 8) and reloads the request pointer three times; retail keeps the
-// control pointer in ESI early, the force flag in a byte at +0x11 and the force result in a byte at +0x1b,
+// control pointer in ESI early, the `force` flag in a byte at +0x11 and the force result in a byte at +0x1b,
 // inlines every channel-validity test (ours calls it at the three 0x700005c checks) and passes the raw
 // channel words to 0xe6a20 (`movzx`), whose contributor-owned definition takes bools: BLOCKED-BY 0xe6a20.
 // Round 55: retail never enregisters the request pointer and copies the request bools at +8/+9 as plain
@@ -4690,7 +4711,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // comparisons 60 each; set-scoped scalar 44; set-scoped second-short output 39, with the
 // predicate declarations swapped 39. Original executable body restored.
 // Round 65 (m3 lane 1, plain): overlay initialised to NULL at its declaration 46; `*flag = false` after the
-// three table reads 65; the action short in the innermost else block 44 (same code); the force flag in the
+// three table reads 65; the action short in the innermost else block 44 (same code); the `force` flag in the
 // set block 46, with the action short there too 46. The 0xe70b0 two-byte return still waits on held files.
 // Round 209 (m3 lane 3, fast with all six queue functions; a fast check of this address alone builds it
 // differently, 204-218 for any edit): still BLOCKED-BY 0xe70b0 (its file was held again). Tried: the
@@ -4704,7 +4725,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // action and overlay declared before the flags with force before result 44.
 // Round 69 (m3 lane 13, plain; --fast still builds any edit at 687 bytes): still BLOCKED-BY 0xe70b0 (its file avoided
 // again). The state looked up before control and definition 55; definition declared before control 52; control declared
-// after state 52; the action short declared before the two flags 44; the force flag declared before the result 44;
+// after state 52; the action short declared before the two flags 44; the `force` flag declared before the result 44;
 // the `type < 3` test after the state test 84; the set passed directly with no selected-set local 120.
 // M3 lane 16 r97: kept 44 -> 12 (plain): 0xe70b0 now returns its two-byte action state by value (a record with a
 // converting constructor), so the action is the call's temporary, the frame is retail's 0x38 and the BLOCKED-BY is
@@ -4834,6 +4855,19 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // The two timing-field addresses captured at entry, one limit reselected for overlay, or one
 // limit selected at each channel scored 12 each, or 203 each with early clears. At 12 the
 // definition and control homes remain exchanged and the clears still follow the key lookup.
+// M3 lane 3 r340 (fast screens list the eight retail callees 0xc8fc0, 0xe4050, 0xe70b0, 0x10f430, 0x1103a0, 0x1c6390,
+// 0x1cbb50 and 0x1cbcb0: with them the reduced image builds this body at 668 B and 12, as the full check; without them
+// 687 B and 217). Why the flag clears cannot move: retail clears both flags in the entry block, and so does any form
+// that initialises them ahead of the lookup, but the entry block then references two more candidates, which lifts the
+// control pointer (three references there) above the animation (one there), 64 against 57, so the control takes EBX
+// and the animation spills (682 B). A forced compile with that one ranking reversed gives 8 at 668 B (only the
+// definition and control homes and the order of the two clears left). Forms on the early clears: the two flags
+// declared ahead of the lookup 204; that with the control offset read into a named short first 204; with the definition
+// declared ahead of the control 204; the flags declared first, ahead of the flag store 204, ahead of the unit 204; as a
+// two-element bool array 206 (the elements still count as candidates); the `force` flag declared first 205; the selected
+// set copy dropped (`set` tested and passed directly) 190, with the `force` flag first 191; the last `goto done` (a jump
+// to the next statement) dropped 204; the flag7 set written as `flags |= 0x80` 12 (same code), 204 with the early clears,
+// 205 with the `force` flag first (the set still counts two control references). Body unchanged.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

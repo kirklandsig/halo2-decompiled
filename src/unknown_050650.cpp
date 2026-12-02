@@ -3105,6 +3105,11 @@ struct s_actor_looking_turn_request
 // Behaviour: retail calls 0x11cc90 with the forward copy as its first argument (EDI) and the aiming copy as its second
 // (ESI); this body passes them the other way round, which flips the yaw's sign and so the turn side. Retail's order
 // `function_11cc90(&forward, &aiming)` 442 (same count), with the idle pair 440; held as a patch for review.
+// M3 lane 12 r219 (fast with its fifteen companions; control 442, aligned 356): the two opening forward copies as one
+// chained assignment 442 (aligned 355); the animation state as a `long` 447 (2012 B); looking_valid as a `bool` 527
+// (2012 B); the state declared and assigned apart 442 and the combat arm's test against `0.0f` 442 (same code each).
+// BLOCKED-BY 0x1fdd90 (expanded here, called in retail; an implied test alone makes it a call, so the site is the
+// inliner's calibration, not a source form). Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

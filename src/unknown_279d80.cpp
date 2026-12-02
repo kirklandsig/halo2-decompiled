@@ -2382,6 +2382,11 @@ void function_27dd10(void)
 // absolute bit position scored 428, by packet-relative position 461, a shifted end bit 391.
 // Clipping only a short final packet scored 408. The inclusive-last form kept the 0x24 frame
 // and 1726 bytes but reloaded the count into ESI before the flags in ECX.
+// Clipping the encoded byte before consuming its occupied suffix scored 439, only clipping a
+// short byte 475. Finding the highest occupied position from the low bits scored 542, trimming
+// the valid high end 657, trimming the physical byte 587. Carrying holes through the decode
+// scored 303 as a byte mask, 278 as a signed stream, 495 clipped to valid nodes, 484 indexed
+// from the packet origin. Stopping when every remaining valid position is a hole scored 553.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2824,6 +2829,11 @@ void function_2818e0(void)
 // 580/673, skipped prefixes 792/749/846. Shifting the inherited word, alone or with the
 // destination word, scored 211/319. Eight-node lanes scored 389/470, positioning the bit
 // within its lane 394/439, and sixteen-node lanes 389/470.
+// Saving the primary clock by its start and forward span or end and rewind scored 418/418.
+// Saving both primary endpoints relative to the secondary start or end scored 474/474,
+// each relative to its corresponding endpoint 504. A cross-clock offset and primary span
+// scored 427 from the start, 477 from the end. Both clocks as start and advance scored 417;
+// both secondary offsets from the primary start or end scored 418/418.
 // @retail 0x281b60
 void function_281b60(void)
 {

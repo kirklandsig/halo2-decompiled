@@ -542,6 +542,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // step conditional 258, and limiting only the step 229. Consuming the draw mask scored 153,
 // with a conditional step 181, or 177 with a shifting mask. The bounds-copy source and
 // the advance and half-height registers still differ.
+// Keeping native half width at full pulse scored 136, testing it before half height 141,
+// and applying the saturation test in both passes 255. Idle-tick spacing in draw or both
+// passes scored 126/222. Cropping only nonunit spans by axis or by rectangle scored 146/201,
+// testing full UV endpoints by axis or by rectangle 196/234, and using unit-span width in the
+// measurement with the two draw forms 263/285. The bounds-copy source and XMM3/XMM4 roles still differ.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

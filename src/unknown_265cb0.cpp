@@ -2487,6 +2487,17 @@ real function_2683f0(long actor_index, long node_index, short type)
 // threshold computed ahead of the score 163; the far-and-slow test written as `distance <= 3.5f || approach >= 0.5f`
 // (diagnostic: it differs for NaN) 158; the decrease arm's count through a `short &` to the field 158 (same code).
 // Body unchanged.
+// M3 lane 11 r198 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740 and 0x25d810, all MATCH; control 158). Reading
+// (allocator views, own words): the players table's memory-to-memory move takes the first register not live at the move,
+// chosen after colouring; at our move EAX is live, held by a two-reference constant piece coloured EAX over the whole
+// setup block, and code generation emits the move ahead of that piece's `or eax, -1`, so the piece spans the move instead
+// of starting at its first store. Forms: the vehicle-type test written positively around the players loop, the reset in
+// its `else` (one exit), 158 (same code); direction through the existing vector3d_from_points3d 164 (both earlier dots then
+// take direction as their left operand: its fields, named inside the helper, become younger than velocity's and
+// relative's, where retail needs forward older than direction and direction older than velocity); the positive arm with
+// one count store shared by the NONE and decay cases (`short count = 0;`) 221 (the zero hoists above the slot test and the
+// NONE case stores an immediate); the NONE case's clears chained, 0x31e first, 158 (same code); the unit's +0x1fc read as
+// the typed `unknown1fc` 158 (same code). Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
