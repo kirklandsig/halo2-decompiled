@@ -465,6 +465,11 @@ static inline void *function_xc5914d(long thread_index, short size)
 // Array base from the ordinal boundary 85, pending value relative to it 93. End-returning reservations 93,
 // byte extent and offset 101, signature position for the destination 99, both arrays from their ends 93.
 // The ordinal-boundary return spills the ordinary array from EBX, then loses EBX to the second reservation.
+// M3 lane 8 r260 (fast screen with 0x2099f0, which stays matched; control 12): a thread pointer looked up first, the three
+// slots as plain pointers, the type mismatch returning the block, `return NULL` after the evaluation and the block
+// returned at the end (no result local), volatile-free 95 (266 B), with the volatile home 89 (277 B); that with the thread
+// lookup after the three allocations 67 (279 B: the argument-index slot spills instead); the evaluation nested under the
+// type test with one return of the block at the end 90 (277 B); the block pointer `long *const` 95. Body unchanged.
 // With ordinary array storage, carrying the initial or resumed ordinal scored 91, the expression
 // 92, the pending destination 118, and the expected type entry 118. Per-phase readiness scored
 // 154, a per-phase typed destination 153, the signature tail and count 140, separate count exits

@@ -4821,6 +4821,14 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // the accepted and the refused arm 292 (a gain of 3, under the bar; on the 44 lead it gives 179); the identity test as
 // `!memcmp(...)` 295; the host index read at both uses with no `host` local 295; the old version read through `map` 302;
 // the reply time as an if/else of two stores 295.
+// M3 lane 1 r190 (H2M_FAST with 0x5e3f0, MATCH each run; control 295; body unchanged). Round 208's 96 lead rebuilt on the
+// current body (96, first difference +0x94). On it: the received block as a `__forceinline` helper returning its own flag,
+// its result assigned 869 (759 B) or tested under `if` 856 (772 B), kept out of line by the zero inline depth; the same
+// two without the zero-depth region (diagnostic) 736/752 (1562/1575 B: the region's callees expand too); the
+// acknowledgement block ahead of the proceed block 238, with the proceed block as its `else if` 238; a redundant
+// `result = false;` on the refused path 135 (the store stays and the byte homes rotate). Reading: retail's false edge
+// after the disconnect returns the byte it just tested without folding, so its two exits are different blocks in the
+// intermediate code (one shared with the state-8 return); none of these forms leaves such a pair.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

@@ -456,6 +456,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // kinds, the field address and nullable destination scored 23/191. Splitting active from inactive
 // texts or models scored 97/108, also 97/108 with a retained model ordinal address. Both 23s keep
 // the reversed offset resets and the extra screen copy.
+// M3 lane 8 r260 (fast screen with 0x22facd, MATCH each run; control 23): the model loop on its own `unsigned long` counter
+// 23 (the compares become `jbe`/`jb`, the reset stays `and` and the EAX copy stays); the text loop so 25; both 25; `long i
+// = 0;` above the pane lookup with the unsigned model counter 25 (model reset still `and`); the block-18 inner counter
+// `unsigned long` 25. Allocator view: the model loop's screen piece has priority 4 in the first pass (+10 over its three
+// referencing blocks, -6 over three blocks it lives through) and later stays uncoloured. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
