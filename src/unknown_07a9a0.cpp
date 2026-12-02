@@ -2037,6 +2037,13 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // call). The loop's lookup with the range test as an outer `if` 871 (same code); through a `valid` bool set by the
 // validity call 877; the player's group named for its copy and the highest-value query 877; the type-5 scan through a
 // walked pointer 871 (same code); the rated minimum and maximum as two `if` statements 900 (2764 B). Body unchanged.
+// M3 lane 7 r257 (h2m fast with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH unless noted; control 871, aligned 1016): `result` declared ahead of the session reads 871 (same
+// code); the capacity read ahead of the summary 867 (2800 B; 0x73530 MATCH -> 8); the rated-count test with its arms
+// swapped 871 (same code); the validity test with `!variant` first 871 (same code); the type-5 scan's memcmp with the
+// constant first 871 (same code); re-measured the summary read ahead of the lookup 858 (2796 B; 0x73530 -> 8). The top
+// lookup sits after the accessor's join at the lowest site frequency, so its expansion is the link's calibration. Body
+// unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

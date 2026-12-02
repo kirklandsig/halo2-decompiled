@@ -1898,6 +1898,11 @@ PRIVATE inline long projectile_object_root(long object_index)
 // retail's expansion of 0xfbfd0 after the 0xfbd40 call (index * 12 in EBP from entry, the pool global re-read into EDI
 // there, so the owner tail reads `[edi + 0x44]`; NONE as immediates); the owner tail matches instruction for
 // instruction 50 bytes on. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 4 r291 (fast screen with 0xfaa60, 0xfbfd0, 0xfbd40 and 0xfd8b0; control 280): reference-bound forms: the
+// definition pointer as `*const &` 280, the forward vector as `vector3f const &` 280, the +0x16c scale bound by `real
+// const &` for both speed products 280, the owner index bound to its data field 280 (same code each); the projectile
+// pointer as `*const &` 340 (1261 B: the datum slot is read again at every use). Retail reads the tag again for 0xfd8b0
+// because its root walk uses EAX, where ours keeps the entry tag there. BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
