@@ -523,6 +523,13 @@ static __forceinline long real_to_long(real value);
 // the high-bit test and 499 with the random index. Copy then conditional negation scored 489.
 // Orienting after the range draws, after the angular caps, or at the output projections scored 447,
 // 449 and 463. All retained the 0x4c frame against retail's 0x48.
+// M3 lane 11 r189 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0; control 373; all restored, body
+// unchanged). Retail's call graph has no cycle from this function through 0x2104b0, 0x1fe410 or 0x1fdce0, so no call cycle cuts
+// their summaries. Diagnostics: no sign flip 477 (1818 B), no normalisation 535 (1756 B): both still load and store the seed at
+// every draw. Forms: one seed pointer named at the top for every draw 439; named at the sign step for it and the three range
+// draws 438 (1856 B); that with a four-member limits record copied from +0x10 ahead of the draws 382 (1832 B: retail's entry,
+// the third input in ESI, the state in ECX and one seed store, but the record goes through the stack where retail reads four
+// scalars, and the frame stays 0x4c).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
