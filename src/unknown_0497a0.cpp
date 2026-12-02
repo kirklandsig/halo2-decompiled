@@ -1891,6 +1891,11 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // pixel through a two-use `pixel` stored to vertex 0 then the outer vertex 215 (re-measured, the colour store order only);
 // the visibility factor named before the alpha product 217; the outer vertex as `vertex + 1` 217 (same code); the tail
 // through a strip pointer formed from the cursor and the vertex count 624 (2604 B). Body unchanged.
+// M3 lane 14 r188 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217, aligned 138,
+// masked 43): the colour chain written `outer->color = vertex[0].color = ...` (retail's store order) 215 (a store
+// order, a gain of 2, not kept); the state pointer indexed by the clamped state index 301; the next state as `state + 1`
+// 569 (2572 B); both indexed by the clamped index 546 (2572 B); the state test with its operands swapped 218. Body
+// unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
