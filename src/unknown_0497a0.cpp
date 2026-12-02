@@ -1827,6 +1827,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
 // edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
 // retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
+// M3 lane 11 r190 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217): both vertex
+// positions stored as aggregate copies of the edge points 656 (2724 B), only vertex 0's 593 (2628 B); the alpha clamp
+// as an if/else-if pair 217 (same code); the state index clamp as one if/else-if/else chain on the point's state 222;
+// the colour scale as a ternary 503 (2600 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
