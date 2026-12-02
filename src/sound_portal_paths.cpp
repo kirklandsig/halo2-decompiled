@@ -886,6 +886,11 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // environment pointer const 280, the path list pointer const 280 (same code each); the order store after the
 // validity test in the sort-prep loop 283; the output limit as an assignment and an `if (limit > 2)` clamp 280 (same
 // code). Still BLOCKED-BY 0x14b240's write summary for the walk; body unchanged.
+// M3 lane 3 r335 (H2M_FAST with 0x18d730 (287), 0x14b240, 0x249d60 and 0x222150 (MATCH); control 280): the path list
+// formed right after the valid clear 355; nearest_distance declared first 280 (same code); the fill loop's order store
+// after the distance reset 283; the count clear ahead of the sort call 316 (1378 B); the sorter declared at the top 280
+// (same code). The may-write form on 0x249d60 instead of 0x14b240 (0x18ae80 does not call it) was not tried: 0x249d60
+// has six more callers that would read memory again after it. Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
