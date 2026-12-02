@@ -920,6 +920,13 @@ struct s_227af0
 // two local basis axes 491, and a local normalized side 315. The incoming normal and point
 // through their setters scored 399/385/415 separately or together. Two constant-size
 // contact copies scored 4 with the same two reversed products.
+// Staged scalars published through the vector setter, or determinants supplied directly 4/4. A complete
+// perpendicular aggregate, or a vector filled in reverse component order 432/432. The direct cross into a
+// separate result 432. Staged positive products, or two cyclic product vectors 431/51. Capturing both
+// inputs, or staging only on output overlap 643/627. Separate scalar determinant accumulators, or the
+// basis normalizer products as vector differences or accumulations 20/432/431. Component publication from
+// the staged vector or from a direct cross into a temporary 8/32. The fallback and final cross each retain
+// one reversed product.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -1619,6 +1626,9 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 // Reading: in the swapped-store lead the kept self-store has the index load scheduled between its load and store;
 // retail keeps it with nothing between, so retail's second material is a separate object that only shares the
 // parameter's cell.
+// M3 lane 5 r269 (fast screen with 0x2285d0 MATCH and 0x2294a0 495; control 81): the per-component helper returning
+// the bool `+0x58 entry != NONE` for both tests 81 (same code). First difference is still the impact's register (EAX
+// for retail's ECX), set by 0x2285d0's declared parameter order (contributor code): BLOCKED-BY 0x2285d0.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1797,6 +1807,18 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // earlier lead (the local with the pending ticks cleared through a pointer local) re-measured 68 at 2994 B; on it
 // the stop call's flag named (`bool stop_looping_sounds = !continuing;`) 68 (same code), on this body 495.
 // Diagnostic with the held 0x2285d0 reorder and 0x2284c0's swapped-store lead applied: this body 484, the 68 lead 57.
+// M3 lane 5 r269 (fast screen with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0 and 0x22a560; control
+// 495). New reading of the previous-type byte: the link keeps a value read before a call for a use after it only when
+// it knows the callee writes no memory, and 0x22a0e0 is a pure leaf here, so our build re-reads the field after the
+// two has-sounds calls; retail keeps the byte (+0xe) and reads it back, as for a callee summarised as writing memory.
+// Diagnostic (reverted): a dead store through a pointer to a local of 0x22a0e0's own (its bytes unchanged, MATCH;
+// 0x226f80 and 0x2268e0 MATCH) with the named previous type for the test and the continuing check 115 at 2992 B (alone,
+// without the named type, 499 at 2983 B); a bool result written through a pointer 115 (0x22a0e0 5: `mov al` returns).
+// Forms: 0x22a0e0 reading through a copy of its parameter, with the named type, 495 (same code); 0x22a0e0 as a loop
+// walking the four indices 185 (2997 B; 0x22a0e0 22, 0x226f80 150, 0x2268e0 57); the named type alone 495; with 0x22a0e0
+// defined after this function 495 (same code: the callee's summary is there either way). So retail's
+// 0x22a0e0 is summarised as writing memory although its bytes are a pure leaf; no natural spelling of it found yet.
+// Still BLOCKED-BY 0x2284c0 (and that by 0x2285d0's declared order, held).
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,
@@ -2557,6 +2579,18 @@ s_impact_component_iterator g_5021bc;
 // form on this body 163. Diagnostic (four files, restored at once): an unread fourth parameter on 0x1d5460 handed
 // the other component at every call 162, on the 164 form 164 (the same code: the argument is dropped before
 // colouring, and 0x1d5460, 0x226a60, 0x277b80 and 0x2078f0 keep their match).
+// M3 lane GB r47 (24 fast trials with 8 matched peers MATCH; control 162 at 672/672 B, +0x1c; body unchanged): on the
+// 164 form (`movsx` count ternary + impact pointer ahead of store, 198/198 insns, al=41, mk=5): `while (next)` +
+// `++count > 0x20` break 164, `count++ >= 0x20` 157 (673 B), `do/while(true)` break 164, `for (; count <= 0x20; count++)`
+// 164; `data_find_index` outer walk 164; 3 nested creation ifs 164; `other_has` bool flag 169 (676 B); byte-arith
+// `component_b` 164, `(word)` mask 168, explicit `(idx*5)<<5` 164; `1.1f * distance` 164; `impact_count` local 164;
+// `c_type_47f957` material locals 164; hand-expanded `impact_data_set` diag 182; `s_havok_array48 *constraints` 164;
+// `g_5021bc.component` in loop 174 (693 B); `components = g_51e9b8` top local 183; `g_5021bc.iterator.data->data` in
+// `component_b` 165 (al=33, mk=3: fixes `component_b` index EDX / `material_a` CX); `datum_get_absolute_inlined` /
+// `datum_get_inlined` 197/201. Structural confirmation: `* g_51e9b8->size` in `component_b`'s lookup (reads `g_51e9b8`
+// twice, adding the 6th candidate in that block) drops `al 41 -> 16` (`138`, 672 B, all 104 inner/tail insns verbatim:
+// `component` EBP, `component_b` ESI, `component_b` index EDX, `material_a` CX, `high_water` EDI; NOT kept: runtime
+// `imul [eax+0x24]` instead of retail's `*160` shift; same 138 with `1u` shift or direct `iterator.data` outer walk).
 // @retail 0x226ce0
 void function_226ce0(void)
 {

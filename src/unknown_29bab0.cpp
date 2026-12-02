@@ -1157,6 +1157,14 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // view same 675); `local_21 = (local_22 == side_pos)` 672; side-select helper inline 721 / branched 719 (fr=0x90);
 // `if (local_22)` per-arm `.x/.y` with `neg` on main 752 (fr=0x8c) / on combo 773 (`.y` first 773); two-ternary side on
 // combo 706 (3499 B, +0x4e).
+// M3 lane 16 r211 (reduced-image screen with GB15's companion list; control 462, aligned 193, masked 66). Frame reading from the
+// packer: the 4-byte cell of local_2 (13 refs, density 3250) ties local_6's 12-byte cell (39 refs, 3250) exactly, behind
+// local_5 (40, 3333); any form that gives local_6 one more reference ties it with local_5 instead and moves every
+// 4-byte home (the +0x60 first difference of many earlier forms). local_8 has 7 references (583) against the cell of
+// local_14 (4), the local_5 snapshot (3) and the 0x1f9760 output (1), 8 (666). Forms: the side flag flipped on a byte
+// temp converted with `!= 0` re-measured 665 (3499 B, first +0x60); the mode-2 k scale as one conditional expression
+// 462 (same code, counts unchanged); both together 665; the steering sum `local_6 += local_7` through the existing
+// vector3f_add 664 (3499 B, +0x60), with the byte flip 664. Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

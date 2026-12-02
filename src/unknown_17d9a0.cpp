@@ -406,6 +406,22 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // (breaks 0x17d9a0); dword edge_index, vector3f_add_scaled offset, first_face copy, vertex_index local,
 // vector2d_from_points2d + cross_product2d UV (u-first or v-first) all 387 (same code; reversed cross 395, direct
 // UV stores 387, point2f_set UV 400); clip.n.j before i 388; long reverse 434 (fr 0x58).
+// M3 lane GA r49 (33 valid fast trials across 3 batches with 0x22bbca/0x120790/0x17d900/0x17d9a0/0x17e490/0x17ed70/
+// 0x14a300/0x11cf50 MATCH; control 387 at 1799/1799 B, +0x4a, al 119, mk 72; body unchanged): structural finding:
+// `(iteration & 1) ? g_55ec10[1] : g_55ec10[0]` spills `iteration` out of EDX into retail's `[esp+0x18]` (`cmp word ptr
+// [esp+0x18], 0`) and immediately flips the loop head to retail's exact `mov edx, [mesh+0x34]; lea ecx, [eax+eax*2];
+// movsx eax, word [edx+ecx*4+0xa]; lea edi, [edx+ecx*4]; mov ecx, [mesh+0x3c]` without changing `edge_index` or `mesh`
+// (414 at 1811 B from the ternary branch), proving the loop-head diff follows `iteration` staying in EDX across the
+// back-edge rather than `edge_index` symbol rank. Other trials: `edge_index` declared after `iteration`/`points`/
+// `point_count`/`point_mask` (with or without `previous`/`polygon_points` or `max_angle`) 392 (+ call-first 386; +
+// `long iteration` 391; + `plane2d_from_points2d` 411/405 at al 85/81); `polygon_points` after `reverse` 330 (positional
+// only, +0x3, al 166, mk 101; before `edge` 397; + `plane2d_from_points2d` 324 at al 125, mk 74); `plane2d_from_points2d`
+// + `long iteration` 406 (al 81, mk 48; + call-first 400 at al 77, mk 44), + indexed `reverse` 406, + `long other_side`
+// 406; `bool other_side` 403 (fr 0x58); `edges` inside `then` 418 (fr 0x60); signed `iteration % 2` 409; direct
+// position offset without pointer 425; `iteration++ == 0` 394; same code (387): `max_angle` local, `else` arm first,
+// `long other_side`, unary `-` on `v`, `inverse_determinant` first, `edges[1].j * x`, output `point` ptr, `face` ref,
+// separated `polygon_count++`, latch `point_count > 0` first (al 127), `else if (gather) ... else return;`, whole-body
+// `if (face_index != NONE)`, `(dword)iteration % 2`.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1066,6 +1082,16 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // alone 835 (-2 under bar; + `real angle` + seq store 835 at exact 3591 B); `matrix->left` via `vector3f_scale` +
 // `vector3f_add_scaled` 872 (3609 B); `planar_normalize` + `dot_product2d` in 8-dir loop 844 (3583 B, frame 0x8c);
 // `selected == 8` arm swap 884 (3564 B); explicit De Morgan texture guard 837.
+// GA49 (18 untried fast trials across 2 batches on faithful 12-VA fast list, control 837 at 3592/3591 B, fr 0x90, al 668,
+// mk 381, all 8 matched peers MATCH throughout; body unchanged): `s_random_globals *random = g_4e7408` before `normal`
+// (retail loads `g_4e7408` into EDI there) 847 (exact 3591 B, al 666, mk 376; at top 858; `dword *seed` 864); 0x17e490
+// staged `dist_sq` in loop 1 867 (3603 B, mk 376; + `random` 837 at exact 3591 B, 865/865 insns, mk 371); existing
+// `function_2477b1` in `decal_vector_17ef10` 965 (3679 B, fr 0x9c); by-value `decal_vector_17ef10` scaling `v` in place
+// 899 (3550 B, fr 0x90, mk 363; without `input` or `input`/`output` 927 at 3518 B, fr 0x90, al 640, mk 352; + `random` +
+// staged `dist_sq` 931 at 3513 B, fr 0x90, mk 323; + `placement_position` ptr 932); direct ternary sequence clamp 837
+// (same code); basis `dir_ptr` 876 (3572 B); `half_x`/`half_y` bounds 854 (3574 B); nested texture `if` 837 (same code);
+// `fabs >= 0.0001f` + `selected < 8` 852; `short k`/`selected` 866; 2-use `placement_position` ptr 837 (same code).
+// Frame stays 0x90 (vs retail 0x60) while `vector3f_scale` takes `&v` and the real transform helpers' file stays /Ob1.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

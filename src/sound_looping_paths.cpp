@@ -1158,6 +1158,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 2-use choice_count kept 0x24cf66 and all 10 other matched peers MATCH at 806 (3264 B, LCS masked 83; plain check 809),
 // but restoring HEAD's exact choice/target/muted statement orders returns to 837 (3219 B, +0x27; without the repair
 // flags 4|2 guard 889; real gains[64] breaks stack overlay with existing to 0x5e4, 858).
+// M3 lane GB r46 (26 untried fast trials across 2 batches with 0x18bb80, 0x16b840, 0x188f90, 0x18a5a0, 0x2195f0,
+// 0x2197f0, 0x219650, 0x2197b0, 0x18d730, 0x18dc90 and 0x13cb40; all 9 matched peers MATCH throughout; control 837
+// at 3327/3327 B, +0x2, al 673, mk 554; body unchanged): on main's 837 base: existing `function_13cb40()` for the
+// `g_510c50` audible test 837 (exact same code; if/else 895; `flag240 || !function_13cb40()` 843), `-64.0f` literal
+// in decibel helpers 837 (same code; + `function_13cb40()` 837), override `target` pointer 844, 3-use detail `slot`
+// pointer 838, 2-use `fade_time` in both loops 843, 4-use target `step` local 846, all three 881, `!(fabs(-range) <
+// 0.0001f)` 913; named `u_loop_path_decibels` union 850 (3336 B; + `fabs(range)` 903; + `!(fabs(-range)<0.0001f)` 911;
+// + `loop_path_pin` 869); `existing`-only POD list + union 886 (+0xf, 3340 B); all-3 count-first POD lists (HEAD
+// orders) 986 (+ `function_13cb40()` 986, + `-64.0f` 986, + fade iterator 980 at al 527/mk 386, + 2-use `fade_time`
+// and `slot` 969, + target `step` 988; with `u_loop_path_decibels` 968, + `!(fabs(-range)<0.0001f)` 958, +
+// `function_13cb40()` 964, + `loop_path_pin` 956).
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

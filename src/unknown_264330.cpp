@@ -1147,6 +1147,16 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // use 443, the sample and update flags declared once at function scope 443 (the same code each). A forced-ranking
 // search on the walk form (40 forced compiles) found only scratch-register picks (best 441); the actor index stays a
 // stack argument while the index value keeps EBX in the loop pass. Body unchanged.
+// M3 lane 3 r334 (fast with 0x1e34e0 25 each time, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0 MATCH; control
+// 404 at 1624 B, aligned 317). Lead: retail loads, stores and compares the prior state as a 16-bit word (`mov ax, [ebp +
+// 0x24]`, `mov [esp + 0x2c], ax`, `cmp ax, [ebp + 0x24]`); `short old_state` gives that shape here, 404 (same count,
+// aligned 317), so it is not kept alone. Forms: the prior state as `word` 423 (1628 B); the update flag as the named
+// sampling test (`bool update = !sampled_one && ...; bool sample = update;`) 453 (1636 B), with the short state 453; the
+// sample and update flags declared at function scope and cleared per pass by `sample = update = false;` 402 (1620 B: the
+// cleared flags share BL's zero), the same declared ahead of the maximum 402, as two separate clears 404, with the short
+// state 406; the two flags declared update first 402; the sampling call's test written `update && sample` 402 (the same
+// 1620 B code each). The colouring order still gives EBX to the update flag in the loop's pass while the actor index is
+// split into five pieces, so it stays a stack argument. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

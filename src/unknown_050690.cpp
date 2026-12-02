@@ -778,6 +778,18 @@ void __stdcall function_508d0(void *payload_data)
 // with the sum offset-first or bracketed 52 / 52, the seed through a by-value inline 109, chained state and seed
 // assignments 109 / 95; the start weight's square written in both sums 368 (2368 B), declared last 367, squared in
 // place 367; both squares through a by-value square inline 46 (the same code as `x * x`). Body unchanged.
+// M3 lane 12 r211 (H2M_FAST with 0x508d0 and 0x13bb90 listed; main 626 unchanged). On lane 6 r265's 46 lead (held as a
+// patch, re-measured 46 at 2384 B): the horizontal scale passed straight into the forward vector3f_add_scaled with the
+// vertical scale still named 36 (2384 B, first difference +0xbb: the forward block's three products take retail's
+// operand sides; LEAD, match-only, held as a patch); both scales passed straight in 61 (the left block's sides invert).
+// On the 36 form: the vertical scale as `vertical * curve * amplitude` 36, as a curve local multiplied by `vertical *
+// amplitude` 36 (same code each); without the named horizontal sum 215 (first difference +0x73); a named position
+// pointer for the three helper calls 103; the start weight written as `remaining * remaining` in both rows 370 (2368 B);
+// the start weight computed after the end weight 368 (2368 B: the square is then retail's late `mulss b, b`, but the
+// 1.0 constant moves from XMM3 to XMM2 and the window cells follow). A forced-ranking search over 30 single decisions on
+// the 36 form found none below 36. Left on 36: the level entry (word sum built in EDX where retail uses EAX and `lea
+// edx`, the square as `mulss b, a`), the cursor and index loads in the other order, the start weight computed early as
+// `mulss b, a`, and the left block's i and j product sides.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,

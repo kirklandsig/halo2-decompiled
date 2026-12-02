@@ -994,7 +994,8 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-// score 11 (was 69) in a stand-in image: the cluster radius is passed straight to function_132fd0 (no local), and the
+// score 11 (was 69): the full check confirms the reduced-image score.
+// The cluster radius is passed straight to function_132fd0 (no local), and the
 // entry local is declared with its NONE before the function_132e60 call, which gives retail's registers in the instance
 // loop (the centre pointer in edi at 0x134693). Left: that NONE store is scheduled ahead of the call (retail stores it
 // after the visible test, 0x1346c0), and the else arm's entry read is `movsx edx, word ptr [eax + esi]` where retail
@@ -1129,6 +1130,22 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // 199, on this body 191; the instance list named for the append call 110, on this body 11 (same code); the entry
 // lookup tested on `!contained` 148, on this body 133; the stamp compare's operands swapped 70 (same code), on this
 // body 12; the bsp local declared ahead of the instance index 70, on this body 11 (same code each). Body unchanged.
+// B541: The missing-entry store still precedes the cull and the duplicate read uses the reversed address sum.
+// Stamped-instance continuation 209, first-hit break with last row retained 122, both 211, empty definition exit
+// 71, unsuccessful query exit 70, signed slot entry 70, center from array 376, all instance fields from array
+// 385, stamped path before instance lookup 229, plane center snapshot 236, visibility center snapshot 264,
+// signed stamp slot 246, plane sphere snapshot 454, shared coverage index 124, shared signed slot index 109,
+// shared index at stamp test 143, shared index at query 67, cluster-scoped coverage index 124.
+// Filter-pool list selection 230, with admission-scoped coverage 231, at the query 213, after
+// geometry admission 253. Duplicate key cursor 173/126 with early/late coverage, last-key
+// fallback 141/132, fallback row index 111 or 201 with typed lists. Cluster membership by column
+// 276, both column searches 309. Coverage between query and override 24, with named row 64,
+// refined visibility 160, rejection by continue 64, selected bit vector 65. The early store remains.
+// The duplicate list's find member with last-row fallback scored 133, with coverage initialized
+// after admission 122, and with a nonempty-list guard 167. On the late initialization, the
+// cluster slot as the find key scored 135, as the explicit scan key 99. A signed stamp slot
+// with member search scored 122, testing the stored key's high or low half first 153 each,
+// and a named coverage row after the member search 122. The sentinel store still differs.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

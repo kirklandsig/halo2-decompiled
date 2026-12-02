@@ -2724,11 +2724,12 @@ real function_30bf0(vector3f *vector);
 void function_192ce0(point3f const *direction, real *gains, bool linear);
 // MiniMax S (11-20): no new form, no lower score (597): retail reads the flags byte after the four pushes and masks it with the constant 1 there, where this build hoists the byte load to the entry; four explicit listener-gain stores instead of the memset score 767.
 // MiniMax B (11-20): no new form, no lower score (597): the entry still hoists the flags byte into BL where retail masks it with 1 after the pushes (reading `alternate` inside the definition guard reproduces retail's entry but measures 615) and the track loop still holds the index in ESI, the track definition in EBP and NONE in EBX where retail keeps the index in memory, the track in EBP and NONE in ESI; what still differs is that entry mask, the creation arm's compare order and the track loop's register roles.
-// score 597 (was 597): The 0x3c frame and 2518-byte extent agree. At +0x4 this build reads the request byte
-// into BL before saving EBP. Retail saves EBP first, compares the requested state before admitting the
-// definition, and loads the request byte after that gate. One in EBX then serves the initial writes and state
-// logic. The trials test the fallback result’s dependence on definition admission and availability while
-// keeping the lookup, creation and playback paths intact.
+// score 506 (was 597): Frame 0x3c agrees (2504/2518 B). At +0x4 this build still reads the request byte
+// into BL before saving EBP (retail saves EBP first, compares the requested state before admitting the
+// definition, and loads the request byte after that gate with 1 in EBX). In the track loop state is now
+// in EBX and NONE/old_end in ESI with the loop tail aligned, while track_definition still holds EBP
+// instead of track. Earlier at 597: the trials test the fallback result's dependence on definition
+// admission and availability while keeping the lookup, creation and playback paths intact.
 // Earlier at 597 (was 597): Retail delays the request-byte load until after the definition test, then keeps one in EBX. The track and state register roles still differ.
 // Earlier score 597 (was 597): retail length recovered; saved-register order, record homes, energy-loop
 // MiniMax G (11-20): no new form, no lower score (597): the entry still differs - retail tests the state before the definition index and reads the flags byte inside the definition guard, masking it with 1 kept in ebx, while this build reads the flags byte into bl at the top and computes the alternate flag before the guard; a constant-one local is folded away and swapping the two top statements changes nothing.
@@ -3333,6 +3334,28 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // pointer `const` 597 (same code); the end arm's `current_alternate` as a bool (`!= 0`) 656 (2530 B); the end arm's
 // `alternate_end` replaced by a `char end_state` (6 or 2) stored directly 653 (2500 B); the looping definition pointer
 // `const` 597 (same code). Body unchanged.
+// M3 lane GB r47 (fast with both callers and 12 callees, control 597 at 2518 B; plain-confirmed 501 at 2504 B,
+// frame 0x3c, aligned 463 exact / 201 masked, all 12 matched callers/callees MATCH). Held 501 form (-96; review below): caching
+// `dword end_flags = track_definition->flags;` in the end arm (4 uses; alone 507) lowers track_definition's
+// reference count enough to put `state` into EBX, NONE/old_end into ESI, and align the loop tail, combined with
+// `word_flags_set(&playing->flags, 7, true)` (504), `s_short_bounds *bounds` (507), swapped fade arms (505), and
+// `s_type_99c531 *stored_source = &sound->source` in the final listener test (506), together 501. Still differs:
+// entry flags-byte hoist into BL, track_definition in EBP instead of track (with track in [esp+0x60]), merged
+// impulse_states branches, and start-arm field_c_4 store/reload. Other trials (48 fast, not kept): split start
+// field_c_4 store 681; impulse_states as ternaries / direct ifs / bit-setter helper 667/675/667, byte
+// impulse_states via byte_flags_set 680 (frame 0x40); track_flags across active arm 663 (frame 0x40), both arms
+// 631 (frame 0x48), post-walk 622; on end_flags: alternate-state helper 631, guard-scoped alternate 655, clean
+// stack + helper 628 (+ guard 690), fade_in local 620, alt_end local 508, start_sound local 507, fade_in +
+// alt_end 629 (2486 B, aligned 437: moves track into EBP and track_definition to EDI; with helper/clean 636,
+// aligned 416), all track_definition drops 624; on the kept 501 form: no bounds 501, 3-use end_flags 501,
+// sound_index local in end arm 501, inline fade-out duration 501, lower local in pitch 501, hoisted stored_source
+// 504, four zero listener-gain stores 600, ternary seed 552 (aligned 400 / masked 174), explicit else
+// replacement = NONE 608.
+// Machine 3 review of GB r47: kept only the two ordinary locals, `end_flags` (4 uses) and the listener test's
+// stored source pointer (3 uses): 506 in the fast set with the 13 callers and callees (597 control, 501 for GB's
+// form). The loop flag through word_flags_set and the swapped fade arms (503 without the arms, 506 without both)
+// are a respelling and a statement order that count only with a match; the bounds pointer gave nothing (506 either
+// way). GB's full 501 form is held as a lead. The register notes above describe the 501 form.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
@@ -3566,17 +3589,18 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 							bool alternate_end;
 							long end_definition;
 							bool impulse_end;
-							if (current_alternate && ((track_definition->flags & 0x10) || track_definition->alternate_end_sound_index != NONE))
+							dword end_flags = track_definition->flags;
+							if (current_alternate && ((end_flags & 0x10) || track_definition->alternate_end_sound_index != NONE))
 							{
 								end_definition = track_definition->alternate_end_sound_index;
 								alternate_end = true;
-								impulse_end = TEST_FIELD_BIT((track_definition->flags >> 4) & 1);
+								impulse_end = TEST_FIELD_BIT((end_flags >> 4) & 1);
 							}
 							else
 							{
 								end_definition = track_definition->end_sound_index;
 								alternate_end = false;
-								impulse_end = TEST_FIELD_BIT((track_definition->flags >> 1) & 1);
+								impulse_end = TEST_FIELD_BIT((end_flags >> 1) & 1);
 							}
 							if (track->sound_index != NONE)
 							{
@@ -3584,7 +3608,7 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 									continue;
 								if (impulse_end || end_definition == NONE)
 								{
-									real duration = current_alternate && (track_definition->flags & 0x10) ?
+									real duration = current_alternate && (end_flags & 0x10) ?
 										track_definition->alternate_fade_out_duration : track_definition->fade_out_duration;
 									looping_sound_fade_out(duration, track->sound_index);
 								}
@@ -3605,8 +3629,9 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 							}
 						}
 					}
-					if (sound->playing_sound_count == 0 && function_127d00(&sound->source, TEST_FIELD_BIT(((s_looping_source_flags *)&sound->source)->flag3) ?
-						((s_looping_source_tail *)sound->source.unknown30)->value38 :
+					s_type_99c531 *stored_source = &sound->source;
+					if (sound->playing_sound_count == 0 && function_127d00(stored_source, TEST_FIELD_BIT(((s_looping_source_flags *)stored_source)->flag3) ?
+						((s_looping_source_tail *)stored_source->unknown30)->value38 :
 						((looping_sound_definition *)g_4e3b44[sound->definition_index & 0xffff].bytes)->maximum_distance, NULL) == NONE)
 						function_21b070(index);
 					else
