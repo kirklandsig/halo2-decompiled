@@ -1216,6 +1216,20 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // the classifier path's constant zero (retail reads the hull count's home there). On that base: volatile own-parameter
 // reads of the count for `current` and the pass test (diagnostic, reverted) 213 (aligned 91); the closure as
 // `!left_start || points2d_differ(...)` 123 (same code; 128 on main, same code).
+// M3 lane GA r56 (22 fast trials + 3 diagnostics across 2 batches with 0x239d50, 0x239b80 and 0x239cb0, all MATCH
+// unless noted; control 128 at 784/784 B, +0x2c; body unchanged). On HEAD 128: `short span = i - j; hull_count = span;
+// memmove(..., sizeof(short) * span);` 122 (784 B, -6 under bar; on GA r50's 104 base drops 104 -> 99 at 784 B and
+// matches the compaction scan registers edx/ax/ecx verbatim, leaving only `movsx ebx, ax; lea edx, [ebx+ebx]` vs
+// retail's `sub ebx, esi; movsx edx, bx; shl edx, 1`); `short hull_count = 0` 255 (on 104 base 203; 0x239d50 80 in both,
+// though compaction emits retail's exact `sub`/`movsx`/`shl` without widening `hull_count`); `hull_count = (short)(i - j)`
+// 253 (on 104 206, 0x239d50 80); `switch (function_239b80(...))` 239 (single-exit 236 on 104: recovers `mov ax, word
+// [esp+0x10]` at the fail epilogue instead of `xor ax, ax`); single-exit `break` compaction 238 (on 104 210, +span 209,
+// `goto done` 175 at 758 B, inner `goto` + outer `break` 226: single exit removes zero-folding at fail epilogue but lets
+// `count` keep EBX); inline `distance2d` 128 (same code). On 104 base: `memmove` before `hull_count = i - j` 226; inner
+// `break` only 133; `short span` with `(short)hull_count` arg 206 (0x239d50 80); forceinline lowest helper 105;
+// forceinline `points2d_equal` at both sites 262; forceinline compaction taking `&hull_count` 133; `while (current !=
+// NONE && current != indices[0] && ...)` 104 (same code). Diagnostics (volatile count, reverted): short/long hull +
+// single exit 219/211, long hull + span 214.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
