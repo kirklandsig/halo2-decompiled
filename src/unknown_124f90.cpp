@@ -4355,6 +4355,12 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 // Walking absolute slots with handle or slot playback lookup 173/171. Finish unsuccessful outcomes first 147.
 // One eviction/playback reason 109. Callback using the installed voice owner, with either mode dispatch 169/169.
 // The branch-selected reason passes through EAX. The pool still reloads before the next-slot choice.
+// M3 lane 4 r284 (fast screen with 0x128020, 0x126df0, 0x12a810, 0x127320 and 0x127fc0, MATCH each; control 8):
+// `case 1: break;` in place of `continue` 49; case 0 ending in `continue` 8 (same code); the waiting test as a plain
+// else with `if (sound->value_ac != NONE) continue;` at its top 8 (same code); `case 1:` sharing a reachable
+// `default: continue;` 49; no default label with the mode's two values stated by a range assumption ahead of the
+// switch 78 (the no-default code). Reading: on the waiting-test path no call runs, so ours keeps the pool in EBP
+// there and reloads it only on the paths that clobber EBP; retail loads it at the join on every path. All restored.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
