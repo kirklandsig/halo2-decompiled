@@ -2957,6 +2957,12 @@ struct s_actor_looking_turn_request
 // The shared turn-request type scores 442. Forward then aiming at the signed-angle call also
 // scores 442 and places the retail vectors in EDI/ESI. Held for behavior review. The 0xcc frame,
 // combat call boundary and animation-state home still differ.
+// M3 lane 14 r176 (plain checks; the reduced image builds this function differently, 548 for the control; 0x1fdd90
+// MATCH each run; control 442): `bool valid` alone 543 (2000 B); the forward vector through a named pointer for the two
+// opening copies 442 (same code); the aiming publication as a ternary with `aiming = valid != false` 548 (2040 B);
+// the four cosines declared at the top 442 and the direction declared at function scope 442 (same code each). Retail
+// threads the aiming arms' validity through jumps to one shared test (the combat arm jumps back to it from its
+// normalize) and keeps it in BL only in the marker arm. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
