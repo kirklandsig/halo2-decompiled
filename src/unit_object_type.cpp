@@ -2412,6 +2412,15 @@ struct s_unit_motion
 // change` 28; the change written out twice 28; `time = time - step` 28; third phase `if (time <= step)` 47; `field <
 // time ? field : time` 28; velocity parameter updated in place 107, position in place 101; a remaining-time copy
 // tested through the parameter 28, through the copy 28. A /Ob1 move is kept only with a byte match (flags rule).
+// M3 lane 14 r182 (fast with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc7300 and 0xc75d0; control 86). A per-caller
+// inline budget does not keep the accumulator form out of line: in place 28 but expanded into 0xc7840 (1060, 2840 B;
+// 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298); with 0xc7840's prediction through normalize_inline and dot3f ahead of the
+// calls 28, still expanded (1047); with dot3f/cross3f after them as well, the same. In a file of its own built /Ob1
+// (re-measured) 28 out of line, but 0xc7840 668 and 0x1faa20 309, 0x1e5af0 42, 0x1faf80 228; with the prediction
+// helpers too, the same (0xc7840 680). Cause of the losses: with this body out of line in retail's XMM convention our
+// 0xc7840 takes `limits` in EBX (0x1faa20 then pushes four arguments), where retail's keeps it a stack argument (five
+// pushes; re-read from the stack at 0xc798c, 0xc7f03, 0xc7f58 and 0xc7f6a). BLOCKED-BY 0xc7840's register parameters.
+// Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -8833,6 +8842,11 @@ real function_50650(real cosine);
 // turn with the angle pairs is 229. Diagnostic: 0xc7750's accumulator form in a file of its own built /Ob1 stays a call
 // as in retail (28 there); this body is then 668 and loses 0x1e5af0 (42) and 0x1faf80 (228), while the pair forms give
 // 626-630 with both callers matched (the turn with the angle pairs 628, masked 214). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 14 r182 (fast with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc7300 and 0xc75d0; control 491): the
+// prediction's axis through normalize_inline and its projection through dot3f 603 (2441 B); plus the final dot and cross
+// product through dot3f/cross3f 603; only the latter two 492; the to-frame helper's components read into locals bound by
+// reference (retail preloads them) 614 (2475 B), with 0x1e5af0 40, 0x1faf80 175 and 0x1faa20 287 lost; that plus
+// 0xc7750's accumulator form in an /Ob1 file of its own 657, the same three lost. Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9145,6 +9159,21 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // 0x15cbf0 test as nested ifs 56; the owner stored object first 52; plus the type byte stored before the owner copy 50
 // (statement orders, match-only); all three 50. A forced-ranking search (30 candidates) found nothing. Left: retail
 // loads the unit's +0x13c ahead of the player test's branch, the shake block, and the ECX/EDX roles after it.
+// M3 lane 14 r182 (fast with 0xbc190, 0x10b4d0, 0x242660, 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH in every
+// form; 0xfaa60 1146 -> 1212 with the `inline`; control 62). Lead, match-only, not kept: `inline` on 0xbc190's definition
+// with the owner through function_bc190(unit_index, &owner) 135 (1598 B; the owner block becomes retail's: +0xc4 loaded
+// first, stores object, player, team); 0xc98a0 as (unit_index, type, value, direction) everywhere 56; the unit's +0x13c
+// named once (`long player_index`) for the 0x15cbf0 test and call 62 (same code); the first two 129; all three 52 (1602
+// B, first +0x14b: the +0x13c load moves ahead of the branch as in retail); plus the type byte stored before the owner
+// copy 50 (first +0x478). Left on 50: the shake block, where retail tests the range through the reloaded definition
+// (EDX), copies the pointer (`mov eax, edx`) and re-reads every field through the copy, and the stun block's and the
+// 0xcaa60 call's scratch rotation (likely following it). On 50: the shake fields read at each use 385, through a new
+// inline helper (definition, distance) 385, through a second named pointer 392, through a pointer bound by reference (in
+// the block, for the test too, as a reference parameter) 386 each: the extra references lift the definition (rank 20
+// over B1..B70) above unit_index (7-11) for EBX. Only the minimum named 102 (first +0x478: the test's range value is
+// reused for the subtraction); range named and reused, the others read 111; range for the test only 393; only the
+// maximum 393; range and minimum named with range re-read 132. A forced-ranking search from the 50 form found no single
+// decision. The lead is held as a patch.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
