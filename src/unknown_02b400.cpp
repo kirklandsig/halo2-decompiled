@@ -735,6 +735,24 @@ s_28580_view g_4b9a04[5];
 // `if (!(magnitude != 0.0f))` 151 (same code each: the zero arm still jumps straight to the (1, 0) stores);
 // `if (fabs(magnitude) == 0.0f)` keeps the test at the join but runs it on x87 with a stored copy, 163 (858 B).
 // Body unchanged.
+// M3 lane 4 r288 (fast screen; control 151). The join: `length` normalized in place (`else length = 0.0f;`) and tested
+// through `real magnitude = length;` gives retail's join (the zero arm copies 0.0f into the result register, the test at
+// the join) 100 (846 B); a separate result set in both arms, the zero arm first, and `do {} while (false);` at the join
+// or in the zero arm 151 each (same code). On 100: `target` declared after the x, y or keep read 82 at 855 B (the x
+// blend row and the tail products in retail's order); after the stores or blend, or between the blend rows, 193. On 82:
+// the side terms named (`side_x = side * cross_x; side_y = cross_y * side;`) 67 (retail's second direction->x load);
+// speed lerp through definition->blend at both uses 110, the old speed named 99, product spellings 82; a point2f
+// perpendicular, direct or through a new inline helper, 82; cross locals ahead of side 129; keep named 124. On 67: a
+// paren pair around the x blend row's product (`(target->x * blend) + x`) ranks speed_blend above the target_speed load
+// (retail's speed lerp) 91; with keep = 1.0f - turn named after the side terms 29; with changed_time stored after
+// target_speed 13 at 855 B (lead held as a patch; every piece is a match-only form: the copy at the join, the
+// declaration move, the paren pair, the statement move). Left at 13: retail forms side * cross_x with side ranked
+// above the negation (a negation outranks any plain local, so retail's cross_x is a local not folded into its use)
+// and schedules 1 - turn after the side terms. On 13 (none below): cross values ahead of the sign's branch 52 / 116;
+// the perpendicular through the existing point2f_set, 20 statement orders 32-101; a perpendicular with side between
+// its two member stores 95 (both side terms ranked as retail, 1 - turn scheduled early); scaled in place (`*= side`)
+// 13 / 100; the negation as `-y` 13; side as an unnamed parenthesized product 13; a forced-ranking search found no
+// single allocator decision below 13.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
