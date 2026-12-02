@@ -1454,6 +1454,10 @@ void function_1e3b60(long actor_index);
 // through `bool &` 404; the update flag alone 404; all of these with the sampled-one flag as well 404 (the same code
 // each: every reference folds, the update flag keeps BL and the actor index stays a stack argument). Still BLOCKED-BY
 // 0x262ba0.
+// B537: the swarm leader and squad actor lookups each tie 25. Runtime pool stride for the initial actor,
+// reset target, or both 82/57/53; leader or squad dispatch with the runtime-stride reset 57/57.
+// Initial runtime-stride actor with a named reset span 82; leader or squad dispatch with that span 27/27.
+// All still push the handle for 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

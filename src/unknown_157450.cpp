@@ -1150,6 +1150,10 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // first, the OR on `low`, one statement or in place; the mask read through a file-local inline getter of the field
 // pointer, with present first or at its usual place; the store inside a file-local inline helper taking (field, mask,
 // teams) or (teams, mask, field). Body unchanged.
+// B537: native player byte flags 23, with ordinary mask storage 63. Separate playing/excluded sets 107,
+// indexed by exclusion 108, from native flags 107, or selected by destination pointer 112. Full roster
+// then filtered roster 160, filtered then full 189, filtered plus excluded 207. Testing added/absent
+// membership bits after merging the two classes 115.
 // @retail 0x158140
 void function_158140(void)
 {

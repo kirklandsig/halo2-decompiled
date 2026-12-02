@@ -1571,6 +1571,13 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // 236. Native colliding-object iterator 311, with the dword bit 291, with the vector getter 321. Default
 // object filters at admission 270, passed separately to the collectors 284, also using the vector getter
 // 284.
+// B537: the intersection of the world bit and query result scores 202 at retail length. The full-width
+// bit stays in EBX through the call, then TEST BL,AL replaces the two retail tests at +0x84.
+// Clearing through the returned output pointer 241; count-record initialization 213 (boolean bit 9);
+// clearing the bit on a miss 214; optional hit list 214, optional geometry 224, hit list chosen before
+// the result test 250. Available category mask 285, independent world and leaf masks 226, removing
+// empty categories 248. Scanning the three counts after the returned clear 209, after initialization
+// 227. Native camera shape collection 4, full world bit 214, conditional hit list 250.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

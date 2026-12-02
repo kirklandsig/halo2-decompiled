@@ -4164,6 +4164,10 @@ bool g_55e6bc;
 // 31; `k` declared ahead of the pointers 25, at the function's top 25; `scale` ahead of the matrix selection 28;
 // the matrix defaulted by an if 19; the output defaulted by a ternary 19 (same code each). On this body the near
 // and far planes in two one-use locals re-measured 10 (match-only, not kept). Body unchanged.
+// B537: one depth fraction shared with the output scale 142; separate clipping calls for the two modes 204,
+// ordinary mode through the existing plane setter 145. Scaling four shader vectors in place 176, sharing the
+// clip fraction 256. Shared, SDK and ordered dot products for the four components 140/157/140. Named shader
+// vector components 170, with vector scaling 223.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {

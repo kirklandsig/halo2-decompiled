@@ -3462,6 +3462,10 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
 // tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
 // Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
+// B537: validating with priority in the request 85, resolving the entry in the request 79, both inputs and
+// the tag output in the live request 76. After fallback: aggregate header with tag output 102, separate
+// tag output 83, entry field and tag output with priority supplied directly 78. Constructing the three-field
+// header after validation 110, complete default payload 86, aggregate header before fallback 116.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
