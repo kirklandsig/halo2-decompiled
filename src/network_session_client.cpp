@@ -1181,6 +1181,11 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // next-present-slot walk 333, with the pair 328. The live-membership query for count and members 100,
 // with players 102, with the published pair 109, with the original counted copy 23. Querying each
 // slot's mask 128, mask and players 143, mask and players with the pair 137.
+// The SDK hardware-address copy and the controller-or-NONE selection each score 22, together 22.
+// Publishing from the matching ranges of session options scores 164, clearing that range once 147,
+// with the SDK address 164. Returning an eligible participant scores 109. Scanning directly for the
+// next assigned participant scores 217, with the options destination 225. The player address still
+// follows the machine branch on the 22 forms.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

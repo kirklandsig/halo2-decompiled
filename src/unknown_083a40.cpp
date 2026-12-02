@@ -1187,6 +1187,12 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // 263, with shared keyed application 341. Join the final apply 184, join the configuration
 // copy and apply 269, shared configuration publisher at the two sites 28. Separate second
 // pass 286, per-slot reconciliation with the session row passed or looked up inside 301/301.
+// The swap setup and occupied-key address still differ. Collection live mask for departures 316, conflicts
+// 325, a complete incoming row 293, both passes 296. Displaced key from the swap update 140, copied before
+// the swap 307, selected from a saved swap record 252. Saved swap record with the incoming row's live mask
+// 330, displaced key with the conflict scan's mask 323.
+// Native network player with its complete identity 28, copying its account and flags separately 153,
+// also reading the SDK machine address 28, native network row with the saved swap record 252.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

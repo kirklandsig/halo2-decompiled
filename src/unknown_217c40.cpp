@@ -338,6 +338,10 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // using absolute/signed tests 458/485. Existing gamepad-state getter 578, with per-use
 // absolutes 578, with native stick and trigger fields 578. Two-axis conversion loop 577,
 // also 577 with per-use absolutes. The getter stays a call and the loop grows the frame to 0x50.
+// The entry constant loads and first angular subtraction still differ. Heading-vector conversion 570.
+// Shared planar scale for the boundary gain 324, device units 521, and both 516. Restoring the signed snap
+// direction's magnitude 651, with absolute offsets at use 651, with planar device conversion 576. Heading
+// conversion with planar boundary gain 588, with snap absolutes at use 570.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

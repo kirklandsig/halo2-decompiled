@@ -1566,6 +1566,11 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // lookup after the early return scores 239. Separating the leaf walk scores 214, or 239 after that return. Passing
 // the complete world query's hits into the separate leaf walk scores 214. Optional world output 246, querying leaves
 // separately on the no-world path 259, one category mask throughout 262, its world bit retained separately 285.
+// The world bit still occupies BL across the query. BSP vector getter 75, with a dword world bit 226. World
+// geometry from the collision reference reader 241, with the dword bit 239, also using the vector getter
+// 236. Native colliding-object iterator 311, with the dword bit 291, with the vector getter 321. Default
+// object filters at admission 270, passed separately to the collectors 284, also using the vector getter
+// 284.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

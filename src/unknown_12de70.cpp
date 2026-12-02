@@ -930,6 +930,13 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // returned by value for release 115, for test and release 139. Typed section-clear operation
 // 51, with returned release entry 115. Linked group/base output query 41 with either offset
 // spelling. Wait returning the block for cleanup 51. The whole-entry copy allocates stack space.
+// The linked-group test still loads ESI directly. Salt-checked cache and physical lookups 145/208, physical
+// lookup by absolute slot 170. Resource base from the installed section root 101, with the group read at
+// each use 101, with a common section accessor for release and cleanup 101. Pool iterator for the cache
+// entry 72, also using its handle for the busy test and release 85. Salt-checked physical lookup by the
+// geometry handle 164.
+// The root with a fresh group read gives the EDX test, EDX-to-ESI copy and ECX cleanup load, but uses
+// the section offset for the base instead of the allocator's page offset (233 bytes).
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
