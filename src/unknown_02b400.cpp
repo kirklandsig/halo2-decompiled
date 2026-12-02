@@ -730,6 +730,11 @@ s_28580_view g_4b9a04[5];
 // after blend 205, blend add order 151, direct blend mul 184, staged bx/by 192; tail two-step out->i/j *= delta 143
 // (859 B, NOT kept: extra stores retail lacks), adjacent *= 151, delta-left/speed-left/vx-vy 151, point2f/vector3f
 // velocity 155, speed local 156; combined struct 167.
+// M3 lane 11 r190 (h2m fast with 0x27aa0, 0x2b400, 0x2f970, 0x22bbca, 0x17d9a0 and 0x25a10; control 151): the first
+// normalize's zero arm and test spelled `magnitude = -0.0f` 151, `if (!magnitude)` 151, an integer zero in both 151,
+// `if (!(magnitude != 0.0f))` 151 (same code each: the zero arm still jumps straight to the (1, 0) stores);
+// `if (fabs(magnitude) == 0.0f)` keeps the test at the join but runs it on x87 with a stored copy, 163 (858 B).
+// Body unchanged.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
@@ -993,6 +998,9 @@ inline void point2f_set(point2f *point, real x, real y);
 // split into its own statement, a hand-written clamp in place of PIN and several operand and declaration order changes;
 // not kept (order changes are kept only on a byte match; the assignment form imitates the compiler). The last two
 // instructions left there were a stack adjust swapped with a 1.0f load.
+// M3 lane 11 r191: round 190's byte match of this function (its own commit, 0 lost on that day's main) is held as
+// a patch: merged with 2026-12-02 main it gains 0x27aa0 but loses the layout flipper 0x24cf66 (2 at +0x3bd) in the
+// full check; with this body restored the full check loses nothing and 0x27aa0 is 222 again. Re-test it on a later main.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -1269,6 +1277,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // local `volume_count > 0` guard fixes the late `push edi`, `camera` at [esp+0x3c..0x44], `fade` at [esp+0x1c] and
 // `[esp+0x10]=0` (830 at 3433 B, aligned 354; with transform 2 through `vector3f_rotate_into_axes` 829, aligned 337;
 // through `transform4x3f const *` 838 at 3420 B, aligned 328, masked 194).
+// M3 lane 11 r190 (h2m fast with 0x36b50, 0x38390, 0x391f0, 0x27aa0 and 0x22bbca; control 832, 0x36b50 242 here):
+// the volume scan through a `volume` pointer to the element (four uses) 832 (same code); the exclusion scan as
+// `for (k = 0; !inside && k < nearby_count; ++k) inside = function_38390(...)` 848 (3470 B); the exclusion distance
+// from the camera copy 841, with the volume scan from it as well 866; the player clamp through PIN 832 (same code).
+// Still the expanded 0x38390 call (retail calls it, the state then arrives in EBX); body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
