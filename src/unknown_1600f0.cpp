@@ -1918,6 +1918,10 @@ PRIVATE inline long score_string_list_1608e0()
 // declaration and statement order, the re-read of panel->team_count). The ordinary forms alone (plain height,
 // `(real)total_rows`, long team_row, with or without a short point struct) give 752, so main's body stays at 679
 // and the 579 form is held as a lead. The height volatile predates the volatile rule; take it out with a real gain.
+// M3 lane 12 r212 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679): the time flag's arms swapped
+// (`!flag1128` first) 682; x written left edge first 679 (same code); the team gap as `+= team_count ? 0x15 : 0` 679;
+// the title foreground's alpha stored after its colour 679; the player colour passed as `&colors[0]` with no copy 721
+// (2842 B). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

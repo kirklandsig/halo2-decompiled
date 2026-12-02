@@ -1985,6 +1985,11 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // 395, through magnitude2d 436 (2153 B). Left: the probe loop's hoisted matrix stores and 1.0, the disabled arm's
 // velocity.i store order, the moving object's component register, the target products' operand order (retail
 // f4*ti, f8*tj, f4*tj, ti*f8), the x87 pops after the planar root and the closing adds' j and k operand order.
+// M3 lane 16 r214 (fast; control 323; body unchanged): the radius clamp through this file's MAX 323 (the margin is then
+// stored first, as retail, but nothing else moves); the probe's rotation copies through rotation_part() 323 (same
+// code); the matrix filled by an inline helper taking the matrix and the transform by pointer 323 (same code: the
+// 1.0 stores and the copies still leave the loop); the probe loop written in place of its helper 323 (same code);
+// the component address formed ahead of the field_13 store (retail's load order there) 398.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

@@ -422,6 +422,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `long other_side`, unary `-` on `v`, `inverse_determinant` first, `edges[1].j * x`, output `point` ptr, `face` ref,
 // separated `polygon_count++`, latch `point_count > 0` first (al 127), `else if (gather) ... else return;`, whole-body
 // `if (face_index != NONE)`, `(dword)iteration % 2`.
+// M3 lane 12 r212 (fast screen with 0x22bbca, 0x120790, 0x1689b0, 0x17d900, 0x17d9a0, 0x17e490 and 0x17ed70, MATCH each
+// run; control 387): the held lead (`inline` on 0x120790, the 0x17d900 call first) re-measured 295 (1783 B); with the
+// clip plane as the 0x239b80-style valid flag 375 (1799 B, masked 36); with GA r49's plane-from-points __forceinline
+// helper instead 376 (1799 B, aligned 63, masked 28). On that 376 form: the reverse test read through
+// `mesh->edges[edge_index]` 376; the counter as `long` 373; the edge index declared after the counter 381; the
+// previous-point copy ahead of the step 376; u written `edges[1].j * x` 376; unused initialised locals ahead of the edge
+// index (diagnostic) 376. One edge index for both walks initialised after the face pointer 435 (1781 B; 393 on this
+// body). Allocator reading on the 376 form: the counter's loop piece ranks 128 (loop head +96, latch +24, entry +14) and
+// is coloured late into EDX, the only free register; retail's head holds the edge table's base in EDX (loaded while the
+// index is still live), so its counter has no register there and is read from its slot. Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1092,6 +1102,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // (same code); basis `dir_ptr` 876 (3572 B); `half_x`/`half_y` bounds 854 (3574 B); nested texture `if` 837 (same code);
 // `fabs >= 0.0001f` + `selected < 8` 852; `short k`/`selected` 866; 2-use `placement_position` ptr 837 (same code).
 // Frame stays 0x90 (vs retail 0x60) while `vector3f_scale` takes `&v` and the real transform helpers' file stays /Ob1.
+// M3 lane 12 r212 (reduced-image screen with 0x17e490, 0x17ed70 and 0x12ccf0, MATCH each run; control 841): BLOCKED-BY
+// 0x142570 (the transform helpers' file is /Ob1, so they stay calls; retail expands them here, scale test and rows in
+// registers from +0x20). Forms on the other blocks: the nearby count's step as its own statement 841; the oldest-slot
+// test with `!oldest` first 869 (3582 B); the direction length as `sqrt(a * a + b * b)` 841; the transformed position
+// written position first 841; the nearby distance written radius first 841. Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1452,6 +1467,19 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // `definition` 388 (1796 B), after `saved_seed` 353 (with ternary `placement` 352), `short cluster` before seed 409,
 // `direction = *vector` before seed 385; ternary `placement` from `source` 357; `if (placement == &collision) ; else`
 // 245 (al 50); only `collision` in head block 245 (al 55).
+// M3 lane 14 r180 (fast screen with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0; control 363, the matched ones
+// MATCH unless noted). Reading from the allocator: the placement pointer (priority 165) takes EBX because 0x17ee20
+// takes it in EBX, and the sixth argument as a `bool` parameter gets no register candidate (its four uses are
+// memory operands, cost 0), where retail loads it whole into EBX at entry, tests BL and pushes EBX at the first
+// 0x17ee20 call, then re-reads the stack byte; a forced-ranking search on the bool shape lists eight register
+// moves, best single decision the placement EBX -> ESI. Forms: the bool parameter (callers' declarations too) with
+// the neighbour direction through vector3d_from_points3d, both origins through vector3f_add_scaled and both scalings
+// through vector3f_scale 387 (1774 B); the bool parameter with the two mesh pointers as the 0xc8-byte records and
+// + 0x70 at the 0x17ee20 calls 396 (1787 B); the bool parameter with the tail guard in retail's order (radius,
+// parameter, hit or excluded) 409 (0x17a8a0 6 and 0x23aad0 32: both lost); the bool parameter with the query under
+// `placement && placement->unknown00 != 4 || query` and the missing-or-type-4 test repeated inside to pick the
+// collision record 368 (1771 B). Lead, match-only forms (the repeated test and the guard's operand order): those
+// two with the bool parameter and the mesh records 282 (1766 B, first difference +0x21, callers MATCH). Restored.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
