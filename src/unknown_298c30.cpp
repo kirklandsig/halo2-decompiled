@@ -1905,6 +1905,20 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // signed scale, scored 776/867 at entry, 834/865 after the sweep pivot and 834/866 after sector
 // admission. Capturing the input coordinates and side at entry and forming the center at the scan
 // scored 850/819 (0x120 frame). The entry forms still carry the radius across the lookup.
+// M3 lane 11 r189 (fast screen with 0x29a190, 0x298c30, 0x2108a0, 0x210770 and 0x298d90; main 569, unchanged). Lane 16 r180's
+// held 95 lead re-applied on this main 95 (3374 B; 0x2108a0, 0x210770, 0x298c30 and 0x29a190 MATCH). Its two open points,
+// measured: (H) frame packing: 8-byte objects are packed by reference count, the second obstacle difference (6 references) ahead
+// of the rotated side (4: two x87 stores, two loads), so the difference joins the reverse sweep pair's slot (+0x44) and the
+// rotated side opens the slot the direction vector joins (+0x18); retail needs the rotated side packed first (diagnostic: two
+// extra reads of the rotated side give exactly retail's two homes). (S) the four obstacle sine/cosine products: the left
+// operand is the higher-ranked one; the direction's components rank by their load class (x low, y high) whatever the
+// rotation helper's parameter order, the pointer's type, casts, paren pairs or unused locals, and the sine and cosine
+// temporaries rank by their symbol numbers (803 and 805 here); retail's trig-first products need both above y's class, about
+// 735 more symbols numbered ahead of them. Forms on the 95 lead: the second difference written into the dead direction vector
+// 104 (the rotated side takes +0x44, but a three-way density tie then puts the definition distance first); the rotated side
+// scaled in place and then added to the centre 249 (3380 B), through planar_scale 249; sine and cosine named ahead of the
+// rotation call 232; double sine/cosine locals with double helper parameters 284; double parameters with the trig calls as
+// arguments 156; one helper for rotation, scale and offset 95 (same code). Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
