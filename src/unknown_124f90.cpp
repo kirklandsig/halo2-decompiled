@@ -23,6 +23,7 @@
 #include <float.h>
 #include <math.h>
 #include "matrix_transform.h"
+#include "vector_products.h"
 
 #define k_pi 3.14159274f
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
@@ -2013,6 +2014,16 @@ long function_2197f0(real gain);
 // difference first and then `time += fade_out * ((elapsed - hold) * inverse)` 87; the same with the product in
 // retail's order 87 (aligned 52); the ambience fade read into a local declared after the reciprocal 87; the ambience
 // difference named after the reciprocal 87; each of these three with the ternary clamp 143/144/143 (681 B).
+// M3 lane 7 r253 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH unless said; control 87). Forms: the
+// function returning the existing decibel record by value (`return gain;`, 0x1251e0 taking the record) 153 (678 B,
+// first +0x11: the record comes back through a hidden pointer, `mov [edi], eax; mov eax, edi`, and 0x1251e0 drops to 6;
+// retail returns a plain dword); the header's decibel `operator+` as `return s_decibels(value + other.value);` 184
+// (638 B), on lane 1 r179's 76 lead (re-measured 76 at 679 B) 133 (682 B); that operator as a named copy plus `+=` 153
+// (678 B, first +0x0; 0x1251e0 27), on the 76 lead 206 (710 B); on the 76 lead, arm 1's gain operand built from its value
+// (`... + s_decibels(gain.value)`) 163 (695 B), the same on this body 177 (704 B); on the 76 lead, arm 1 adding the
+// class's current gain read again from the table (the gain is still unmodified there) 76 (same code). Reading on the 76
+// lead: its extra frame dword is the by-value operand copied from EDI (the gain's integer copy) into a new slot, where
+// retail loads the gain's home into XMM1. Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4947,7 +4958,7 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Review (m3, 11-20): not kept: the three stores in another order is a statement-order change, kept only on a
 // byte match; code back to i, j, k (484). Lead: the k, j, i order gives 432.
 // MiniMax B (11-20): no new form, no lower score (484): our frame is 0x130 against retail's 0xe8, the fallback reverb is copied into a 48-byte stack block where retail reads the existing table, and 0x16f3a0, 0x1420f0 and 0x11c120 still expand here although retail calls them out of line; their noinline declarations live in other files.
-// score 484 (was 484; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
+// score 472 (was 484; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
 // 0x155760 result is spilled (frame 0xec against retail's 0xe8, every slot 4 off) while this build keeps NONE in EBX
 // through the loop head, where retail keeps that result in EBX and compares with immediates; the expanded rotate
 // block's term order and XMM homes; the two fallback copies' shared tail; and the scale test ahead of the velocity
@@ -5146,6 +5157,17 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // lead, re-measured 432 at 2312 B) leaves it at +0x30. Forms: the state pointer through the existing 0x16f3a0 getter in
 // both arms 541 (2286 B: the getter stays a call); the fallback's two NONE stores chained 484 (same code); the up copy
 // after the position stores 484 (same code); the zone test through the existing 0x11c120 function 583 (2186 B, called).
+// M3 lane 7 r253 (fast screens with 0x220790 and 0x125b40, both MATCH; control 484, 471 rows differing when the
+// listings are aligned). Kept: the listener's left axis through the existing cross3f (up x forward, as 0x109a00 forms a
+// transform's left) 472, aligned 333: the listener pointer is a reduced induction pointer and now starts at retail's
+// +0x20 (`lea ebp, [edx + 0xa8]`), so every listener displacement in the loop is retail's. The same through
+// cross3f_staged 472 (same code). On the kept form: the position cleared through the existing real_point3d_set 493 (2325
+// B, aligned 307); the velocity rows in 0x1427f0's scalar form (its body written out, a lead only) 478 (2307 B, aligned
+// 259), with real_point3d_set too 484 (aligned 255); the state pointer set up ahead of the unit fetch 490 (2311 B); the
+// zone test stored straight into the listener byte with no named bool 470 (2314 B, aligned 292; a 2-point gain, not
+// kept), with the scalar velocity rows 466 (2303 B, aligned 243), with real_point3d_set as well 472 (aligned 239). Left:
+// retail's inline copies of 0x1420f0 and 0x1427f0 (its scaled velocity stays in XMM1 to XMM3 where this body scales the
+// local in memory), the 0x155760 result spilled with NONE in EBX, and the rotate helper's operand orders.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -5221,9 +5243,7 @@ void function_127400(bool arg_0)
 			transform4x3f *local_23 = (transform4x3f *)&local_1->velocity_scale;
 			local_23->scale = 1.0f;
 			local_23->forward = local_7;
-			local_23->left.i = local_8.j * local_7.k - local_8.k * local_7.j;
-			local_23->left.j = local_8.k * local_7.i - local_8.i * local_7.k;
-			local_23->left.k = local_8.i * local_7.j - local_8.j * local_7.i;
+			cross3f(&local_8, &local_7, &local_23->left);
 			local_23->up = local_8;
 			local_23->position.x = 0.0f;
 			local_23->position.y = 0.0f;

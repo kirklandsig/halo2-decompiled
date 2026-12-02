@@ -367,6 +367,11 @@ __forceinline long portal_path_gain(real distance, real range)
 // its three matched callers staying matched. Forms: the valid words cleared by two stores 363 (1355 B); as `= {0, 0}`
 // with no memset 363 (1355 B); the sorter declared with the other locals, no block 287 (same code); the output loop
 // reading `order[i]` at each use 338 (1378 B). Still BLOCKED-BY 0x14b240's write summary.
+// M3 lane 7 r253 (fast screens with 0x18dc90 (280 throughout), 0x14b240, 0x249d60 and 0x18ae50; control 287, 166 rows
+// differing when aligned): the walk's sound test written `cluster->sound_index != other->sound_index` 287 (same code);
+// the nearest test with the NONE test first 292; the portal index as `encoded & 0x7fff` without the short cast 287
+// (same code); the path list read through the table at each use (no `paths` pointer) 358 (first +0x28); the distance
+// written travel first 287 (same code). Still BLOCKED-BY 0x14b240's write summary.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
