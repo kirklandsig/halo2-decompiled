@@ -1810,6 +1810,13 @@ void function_1f86a0(long actor_index);
 // loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in memory), so the tail's
 // frame offsets stay four bytes low, and in the head retail takes the actor index in EDX and reads the object table's
 // data ahead of the actor's index arithmetic.
+// M3 lane 8 r261: the allocator ranks the mask byte (88) far above the loop entry, whose pieces rank 28 and 8, so the
+// mask takes EBX; a forced-ranking search (40 links) found no single decision that moves it. Retail's loop lays the
+// decline call out right after the 0x40 test and reaches one shared `same` test from both arms. Measured: the decline
+// test as (unknown86 && !0x40) || ((unknown86 || mask) && !same) 235 (863 bytes, the flag is tested again instead of
+// the jump being threaded); as unknown86 ? !(0x40 && same) : ... 123 (same code); its negated accept form 123; the
+// iteration as a for loop 123; the entry declared in the while condition 123; the mask read before the element
+// lookup 242.
 // MiniMax D (11-20, round 132): no new form, no lower score (123): the body is unchanged. The frame is still 0x10
 // against retail's 0x14 (retail spills the masked flags byte to its own stack byte and keeps the loop entry in EBX, this
 // build keeps the mask in BL and the entry in memory), the actor index still arrives in ECX where retail keeps it in

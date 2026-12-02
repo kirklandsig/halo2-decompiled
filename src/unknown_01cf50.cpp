@@ -121,6 +121,12 @@ void __stdcall function_1c710(void *state);
 // score 188 (was 188): the body is 35 bytes longer than retail's 1422 and the first difference is at +0x335, where
 // retail inlines only the first of the four SetVertexData2s and calls the other three out of line; the only lever for
 // that is an inline_depth pair, which may not be added.
+// M3 lane 8 r261: the six render states through function_0222d0 188 (same code); that plus the alpha blend through
+// function_142f0(10) 188; the shader load through function_1cc30(1) 253 (our link calls it out of line); the twenty
+// stage states through function_0224f0 316 at 1422 bytes (their dirty-flag updates merge, and the vertex calls are
+// still inlined as before, so the earlier inlining does not move that decision); both pragma pairs removed 297
+// (all four vertex calls inlined). Our link inlines more per function than retail's here and in 0x46ea0 (its
+// second ten stage states): a calibration gap, not a spelling.
 // MiniMax S (11-16): no new form, no lower score (188): this body is 35 bytes longer than retail's, the value 1
 // goes through edi where retail stores the immediate twice, and retail keeps three of the four SetVertexData2s
 // calls out of line where this build inlines them.
@@ -4772,6 +4778,17 @@ long __stdcall function_2e540(s_slot *slot, byte *data);
 // score 285 (was 285): retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
 // position's stack slots for the corner coordinates while we keep two slots of our own, and
 // retail tests the definition's flag byte where it lies while we copy the byte into bl.
+// M3 lane 8 r261: retail keeps the four floor results as one 16-byte object at +0x8 in x0, x1, y0, y1 order,
+// sharing the position's slot: the existing box2f. With the corners as box2f the frame is 0x34 and every slot is
+// retail's, 285 (aligned rows 157 -> 79); plus the scale as if/else (retail's diamond) 284; plus one inline
+// point-along-vector helper for both switch arms (case 0 then takes retail's products) 270 at 1160 bytes, but the
+// full check then loses 0x24cf66 (2 at +0x3bd): held as a patch. Also measured: the definition formed inside a tag
+// block (with or without the two arrays there) 284 and 298; a named scaled radius in case 1 284; case 1 in x, y, z
+// row order 154 (100 with box2f), a positional gain only (aligned rows unchanged, and retail stores x, z, y); case 1
+// scaling the offset in place 288 to 302. A dead-local scan on box2f + if/else: K 0-2 284, K 3-32 272 (case 0 takes
+// retail's products); on the helper form flat 270. What is left there: the 1.0 constant takes XMM0 because case
+// 1's scaled radius is each product's destination and ranks first (retail multiplies the offsets in place), and
+// the two definition lookups are merged.
 // Round 2 of #1066: logic walk against retail 0x2e540-0x2e9d2 found no behaviour difference (tag and flag tests, the
 // two-lookup flag byte, scale, radius, the size table by the short at +0x16, both switch arms, the extent and depth
 // clamps, floor order left/top/right/bottom, area test and the four vertices all agree; every float constant checked
@@ -5494,6 +5511,15 @@ void function_48010(real const *color);
 // score 244 (was 244): retail copies the mode parameter into ebp in the prologue and keeps the
 // flag scratch in esi, while we keep the flag scratch in ebp and load the mode into esi later;
 // retail is also 17 instructions longer than ours, and the two drift apart in the mode branch.
+// M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
+// through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
+// calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
+// more (the 4/5 arm's blend op) than retail; that plus the mode chain as if/else-if with || (retail's compare chain)
+// 308 [112]; plus the chain as the if-arm and the zero mode as the else-arm (retail lays the zero arm out last)
+// 294 [110]; plus the format as a switch with case 0 and default copies 259 [97] (held as a patch); the 4/5 arm as
+// function_142f0(0) (its table row 0 is 0x302, 0x303, 0x8006) 335, 366 with the other states as calls; the shader
+// loads through function_1cc30(10) and (4) 294 (called out of line). Diagnostic: the late flag tests on the low
+// byte puts the mode in EBP as retail does [82], but the flags then arrive in EAX and matched 0x4fe20 breaks.
 // Round 2 of #1066: logic walk against retail 0x47930-0x47e9d found no behaviour difference (cull, colour write, depth
 // states, the 2f vertex data, stipple, format and mode arms, every pixel shader field and constant checked). Retail's
 // layout: `switch (format)` with case 0 and default as two separate copies of the 0x54 arm (so that is a switch, laid out
