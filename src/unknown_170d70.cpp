@@ -589,6 +589,16 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // `k + (i + j)` 67 (1396 B); the group loop as a do-while on `++group < 6` 134 (1404 B). Frame reading: the counter and
 // the time-step pointer both have four references and the counter reaches its fourth first (its latch increment ahead
 // of the pointer's), so it packs lower. Body unchanged.
+// M3 lane 14 r185 (reduced-image screens with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 65). The counter as `long`, as
+// the matched 0x1701f0 has it, 194 (1395 B, aligned 89; retail keeps a word counter in its stack cell). The matched
+// 0x16ff10's cursor (declared after the coefficient pointers, stepped in the for step ahead of the counter) 125 (1413 B,
+// loop exact, aligned 35). On it, the tail in the shape of the orthonormal-pair check (two 0xa0190 tests, the near-zero
+// test of dot3f, two cross products, two normalizes) with the vectors written as the cast member addresses at each
+// call: dot3f(forward, up) with cross3f twice 126 (1402 B), cross3f_staged twice 65 (1398 B), cross3f then staged 64;
+// dot3f(up, forward) with cross3f twice 118, staged twice 57 (1397 B), cross3f then staged 55; this file's length tests
+// with staged crosses 65 / 57 for the two dot orders; up and forward pointer locals with staged crosses 124 (1413 B).
+// A forced-ranking search of 20 decisions on lane 4 r275's lead (6) finds nothing lower: its three pairs are operand
+// rank, not colouring. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -2016,6 +2026,19 @@ static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, v
 // masked 180; swapped decls / renamed / top decls 292 each, `sine_axis` first 348, `(t*j)*i` 291, `cross3f_staged` 293);
 // `vector3f squares` + `sinf`/`cosf` + `real angles[2]` + `cross3f` 274 at exact 1464/1464 B, frame 0x50, 359/359 insns
 // (aligned 216, first diff +0x2a; `(t*j)*i` 276).
+// M3 lane 14 r185 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325, aligned 311,
+// masked 232). On this body: the tail's dot and differences through a forward pointer declared before the dot 342 (1469
+// B); one forward pointer for the copy, the four transforms, the cross and the tail 366 (1479 B); the differences
+// assigned k, j, i 325 (same code). LEAD (held as a patch; a declaration moved, so match-only): the builder's sine and
+// cosine declared ahead of the squares, the helper's order as first written and the matched 0x1544e0 builder's, 286
+// (plain-confirmed; 1478 B, frame 0x4c, first +0x2, aligned 272, masked 167): the first rotation is then retail's
+// instruction for instruction but for stack offsets and three schedule swaps (squares in XMM0/XMM2/XMM7, unity in XMM5
+// through the closing divide). Left on it: one 4-byte cell (retail keeps the difference vector in a 12-byte cell at +0x8
+// shared with the stored second angle and the second rotation's sine products), each transform's sum order, the second
+// rotation's spills (ours two squares, retail the sine products) and the tail's forward reads (retail through the
+// transform's output pointer). On the lead: the second axis through cross3f 289, through the file's cross product helper
+// 289 (aligned 274); the closing dot through dot3f 336 (1479 B); the tail forward pointer 359 (aligned 286); the
+// deviation as distance3d from the scaled original to the forward 344 (1468 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
