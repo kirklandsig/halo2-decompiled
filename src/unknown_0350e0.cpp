@@ -4893,6 +4893,29 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // through the entry pointer after a pointer store 198 (1338 B); decay clamp through `*initial` 271-274 (1255-1259
 // B); the decay sum `*initial += state->entries[i].elapsed` 224. Lead: the growth sum needs initial loaded first and
 // both values reloaded without an escaping entry address.
+// coldspear (12-02) ordinary-forms check, fast build on c832f57fe (with 0x4b160, 0x31910, 0x33400): body kept at 317.
+// Review ruling: a function-like macro in place of the helper is ordinary code, so clamp_cached_input became
+// `CLAMP_CACHED_INPUT(entry)` over PIN (its only users are the two calls here); 0x4b160 matched in every run and the
+// callers 0x31910 (149) and 0x33400 (50) never changed. Best ordinary form 316, one below 317 and short of the bar
+// of 8, so the helper and the body are unchanged. 19 variants, each the macro on the old body or the decay/growth
+// loops spelled one way each (no always-true test, no mixed spellings, no one-use locals):
+//  1 macro only, old body 316 (1324 B); 2 decay through state->entries[i] with `real *initial` and `real *elapsed`
+//    (each used three times), clamp CLAMP_CACHED_INPUT(&state->entries[i]) 366 (1336 B); 3 that decay with an index
+//    growth loop over the same two pointers 898 (1737 B); 4 old decay, index growth loop through state->entries[i]
+//    only 368 (1335 B); 5 old decay, index growth loop with an entry pointer 782 (1644 B); 6 old decay, pointer-walk
+//    growth loop (`entry < state->entries + limit`) 376 (1340 B);
+//  7 decay with the entry pointer alone 405 (1271 B); 8 decay through the table with no pointers 418 (1255 B);
+//    9 decay with `real *elapsed` alone 421 (1255 B); 10 decay with `real *initial` alone 363 (1335 B); 11 decay with
+//    both pointers and PIN written on `*initial` 418 (1255 B); 12 decay with `initial` and entry pointers and the same
+//    PIN 414 (1262 B); 13 form 2's decay with an index growth loop and an `elapsed` pointer 812 (1673 B);
+//  14 old decay with the entry pointer declared first and `initial` taken from it 367 (1335 B); 15 same, `initial`
+//    taken from the table 316; 16 growth sum as `entry->initial += entry->elapsed` 316; 17 decay as a pointer-walk
+//    countdown over entry 352 (1351 B); 18 decay counted from count with entries[i - 1] 320 (1335 B); 19 growth
+//    counter declared before the entry pointer 316.
+// So the macro costs nothing and gains one; what moves the decay loop's base (an entry or index pointer set up ahead
+// of `initial`, or the clamp reading through an entry pointer) either undoes the unrolling (1255-1271 B) or lengthens
+// the body (1335 B and up). The 41 of the earlier note needs the always-true `last >= i` test in pass 3, which is
+// not ordinary; without it the same decay and growth shapes give 366-375 (rows 2 and 4 above).
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
