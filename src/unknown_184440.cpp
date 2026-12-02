@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "floor_to_long.h"
 #include "effects.h"
 #include "sound_sources.h"
 #include <float.h>
@@ -128,20 +129,7 @@ __forceinline real function_184443(real arg_0, real arg_1, real arg_2)
 {
     return arg_0 < arg_1 ? arg_1 : (arg_0 > arg_2 ? arg_2 : arg_0);
 }
-__forceinline long function_184444(real arg_0)
-{
-    __asm
-    {
-        movss xmm0, arg_0
-        cvttss2si eax, xmm0
-        cvtsi2ss xmm1, eax
-        cmpneqss xmm1, xmm0
-        cmpltss xmm0, g_45dbd8
-        andps xmm0, xmm1
-        movmskps ecx, xmm0
-        sub eax, ecx
-    }
-}
+
 __forceinline void function_184445(transform4x3f const *arg_0, point3f *arg_1)
 {
     point3f local_0 = *arg_1;
@@ -666,6 +654,16 @@ __forceinline bool function_184448(long arg_0)
 // themselves) 1062 (4477 B), with cross3f as well 1061 (4461 B); the plane flip's normal through the existing
 // vector3f_negate_ab 965 (same code); the effect definition through the TAG_GET macro 965 (same code). 0x48e70's file is
 // another lane's this round. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r292 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// Retail draws each random cell offset as fmul 1/65535, fmul 1.5, fsub 0.75 (the two products kept apart), where
+// this file's helper folds them into one constant. Forms: the helper rounding through a named real 984 (4573 B); the
+// offset through the header's function_x82e52f times 1.5 minus 0.75, either operand order, 965 (same code, still
+// folded); through the existing inline range function 0x259d0 with bounds -0.75/0.75 975 (retail's x87 sequence, but
+// the column add folds into fiadd); that with the two offsets named ahead of the two scaled sums 993, with retail's
+// frame 0x11cc, the first difference at +0x1d and the material count loaded into EBX as retail (a lead: the named
+// offsets are one-use locals); /Op on the file (diagnostic) 1151 (4657 B); the two offsets as one point2f drawn x then y
+// (retail's float homes +0x120/+0x124 are adjacent) 983 (4591 B, frame 0x11d4). Kept, 965 (same code): the upper cell
+// bounds floored through the shared floor_to_long_inline in place of this file's identical inline-asm copy.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
@@ -809,8 +807,8 @@ void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, lo
                 real local_43 = 1.0f / local_38;
                 local_39 = (short)function_48e70(function_184443(local_43 * local_33[0].lo, -1000.0f, 1000.0f));
                 local_40 = (short)function_48e70(function_184443(local_43 * local_33[1].lo, -1000.0f, 1000.0f));
-                local_41 = (short)function_184444(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
-                local_42 = (short)function_184444(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
+                local_41 = (short)floor_to_long_inline(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
+                local_42 = (short)floor_to_long_inline(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
             }
             else
             {

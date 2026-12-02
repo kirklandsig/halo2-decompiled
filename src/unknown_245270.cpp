@@ -1246,6 +1246,11 @@ void function_245400(s_source_245400 const *source, long index,
 // facing test's two comparisons exchanged (the same values) 158 (783 B: the cross rows move, but the equal-sides arm then
 // compares the other constant first, which retail does not), with the short side tests 222. 0x142640's file is another
 // lane's this round, so its inlining lead was not re-measured. Body unchanged.
+// M3 lane 15 r173 (fast screen with 0x245aa0, 0x245400 and 0x244de0, MATCH each run; control 163; 0x142640's file is
+// another lane's this round again). Forms: the first surface index read after the second material (retail's load
+// order) 165; the equal-materials test as an early return with the body unindented 163 (same code); the material table
+// read first 165; the plane table read after the edge vector 165; the two side bits in the other order 163 (same
+// code). Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
