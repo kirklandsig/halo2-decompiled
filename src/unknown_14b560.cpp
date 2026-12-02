@@ -2477,6 +2477,11 @@ static __forceinline long player_round_ticks(real value)
 // two shorts behind one pointer 703; the three target references declared in reverse 703; the unit pointer declared
 // ahead of the player pointer 703 (the same code each). Still BLOCKED-BY 0xccd20 (its site is expanded one level
 // deeper than retail's), 0xe68c0's file flags and 0x151b80 (its constant-argument call expands).
+// M3 lane 6 r273 (H2M_FAST; control 703 at 2742 B, frame 0x4c against retail's 0x74): the lunge distance named and
+// compared 703; the seat index read ahead of the parent index 703 (the same code each); the last request cleared by
+// value-initialising it in place of the memset 824 (2859 B); the two state-2 button tests each with their own state
+// test 719 (2756 B); the attack target as one conditional initialiser on the input word read twice 707 (2746 B). Still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80 (the frame difference comes from their expansions).
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

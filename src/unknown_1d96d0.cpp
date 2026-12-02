@@ -68,7 +68,7 @@ PRIVATE __forceinline long function_1d96d4()
  return local_1;
 }
 
-// score 1087 (was 1088): BLOCKED-BY 0x20670: the full build expands the compiler's array-constructor helper for
+// score 986 (was 1087): BLOCKED-BY 0x20670 until r197: the full build expands the compiler's array-constructor helper for
 // the 16 damage entries into an in-line loop where retail calls 0x20670 (`push 0x1da540; push 0x10; push 0x94`);
 // the reduced image keeps the call (985, 3660 bytes). Beyond it: retail's frame is 4 bytes smaller, its zero register
 // is EBX (ours EBP) and the entry count's zero is stored after the array is built (ours at entry). Round 158 (m3 lane
@@ -152,6 +152,13 @@ PRIVATE __forceinline long function_1d96d4()
 // written directly 1115 (3740 B, masked 621), assigned from its test inside the `if` (`local_21 = m_fixed || kind == 6`)
 // 1075 (3675 B; a flag form whose direct spelling scores 1115, so a lead only); the other component chosen by an `if`
 // with a NULL initialiser 1087 (masked 789). Still BLOCKED-BY 0x20670 (the link's iterator copy). Body unchanged.
+// M3 lane 11 r197: the block is lifted by calling the existing vector_constructor_iterator (0x20670) for the 16
+// entries, as matched 0x221a70 and 0x2f3030 call it with the fastcall 0x31bc70; the entry constructor 0x1da540 is that
+// fastcall function (retail pushes it as a plain pointer: `push 0x1da540; push 0x10; push 0x94`), 1087 -> 986 in the
+// plain check, which now builds this function as the reduced image does (fast 986). Leads on it, all declaration moves
+// (match-only): `bool local_23 = true;` ahead of `if (local_19)` 948 (3691 B); `long local_7 = 0;` beside `local_8` (retail
+// zeroes both counts there) 952; both 911 (3691 B); those plus `real local_11 = 0.0f;` ahead of the speed 902 (3691 B:
+// frame 0xc64 for retail's 0xc5c, so the homes and the xmm numbers still differ).
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
@@ -167,6 +174,7 @@ void function_1d96d0(long arg_0)
    return;
  }
  s_collision_damage_entry local_3[16];
+ vector_constructor_iterator(local_3, sizeof(s_collision_damage_entry), 16, function_1da540);
  byte *local_4 = (byte *)havok_object_get(local_1);
  s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)local_4 & 0xffff].data;
  bool local_6 = (definition->flags & (1 << 5)) == 0;

@@ -1140,6 +1140,18 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // `if (i < player_count)` 59 (the rotated down-counter loop is lost); the fill as a `do`/`while` under `if (i < total)`
 // 68 (193 B); the loop index `short` 79; `dword` 36 (unsigned compares); the total built as `total = player_count;
 // total += extra_count;` 34 (same code). Body unchanged.
+// M3 lane 12 r218 (fast screen with 0x91e30 MATCH; control 34). Allocator reading: the player count (priority 63)
+// sees EAX 1, EDI 1, EDX 0 and takes EDX; with the party list declared first the scores are the same, so the
+// parameters carry no convention preference of their own; a forced-ranking search over the player count and the copy
+// loop's party value and party + 1 (12 decisions) finds nothing under 34. Forms: the copy stored ahead of a ternary
+// maximum 82; a ternary maximum ahead of the copy 34 (same code); the copy first with the maximum read back from
+// `parties[i]` 75; the ternary maximum written `p + 1 >= next_party ? p + 1 : next_party` 35; the next party value
+// named once and used twice 34 (same code); the fill guarded by `if (extra_count > 0)` 74. Body unchanged.
+// LEAD (forced decision, not source): the player count ranked 45, between the copy loop's party value (48) and
+// next_party (42), gives 3 with retail's roles (the party value then takes EDX, party + 1 EDI, the count EAX); ranked
+// 41 it gives 62 and 30 gives 71, so the count needs 16 to 20 fewer points with every other rank kept. Its 63 is
+// B1 +56 (two references in an entry block that references 14 candidates, the ten parameters among them), B2 +10,
+// B8 +4, B9 +16, less 23 over the loop blocks. Redundant guards around the copy loop, the fill or both 34 (same code).
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
