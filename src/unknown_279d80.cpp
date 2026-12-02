@@ -2752,6 +2752,10 @@ void function_2818e0(void)
 // reversed component array 393. Packed product with an immediate or rotated sign 347/329,
 // direct input shuffles 341, scalar/vector composition through either shared cross 570.
 // The constant initializer preserves the original flag/count reload order.
+// Separating full flag bytes from the last partial byte by node boundary, packet ordinal, source
+// address or remaining byte count scored 407/561/544/533. A stop bit above the valid nodes scored
+// 447, stopping at the node's byte boundary 428, deriving the end from consumed flag bytes 309,
+// and carrying the next packet boundary 345. Each changed code before the two rotation reloads.
 // @retail 0x281b60
 void function_281b60(void)
 {

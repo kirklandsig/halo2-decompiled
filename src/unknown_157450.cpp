@@ -1175,6 +1175,10 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // 145 by mask. Carrying the changed set by insert/erase or bit replacement scored 84/86, tracking departures
 // alongside all playing teams 122, accumulating arrivals alongside all playing teams 115. The old presence
 // word still has a separate reload at the comparison.
+// Caching the last present team, last playing team or both scored 54/55/131. Reusing the last
+// team's bit scored 120 with plain presence storage and 82 with the original storage. Publishing
+// completed same-team runs scored 232/234 with plain/original storage, the first eligible player
+// in each run 182, and intersecting run flags 350. The separate old-mask reloads remain.
 // @retail 0x158140
 void function_158140(void)
 {

@@ -4164,6 +4164,10 @@ bool g_55e6bc;
 // camera and clip matrix views 17/10/8. Complete record with far-first or raw adjusted bounds 129/131. NOT
 // kept: one-use plane values and operand order. All four 8s keep retail length and load the far plane into
 // XMM2 after the near multiply, with three product orders still reversed.
+// Three directional coefficients followed by a separate origin coefficient scored 29, or 20
+// with effective clip bounds. Walking the axis span scored 229/227 without/with bounds. Reading
+// the three basis vectors scored 31, writing by shader row 170, writing the span to a moving
+// output 192, and writing basis vectors by row with effective bounds 170. The far load stays late.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {

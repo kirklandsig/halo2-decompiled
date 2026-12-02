@@ -451,6 +451,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // Ordinal from the retained model/bitmap/group/grid definition 180/177/129/107, all four 245. Looking up
 // the owning screen for model animation 29, text 53, every child 153. Text ordinal from its selected tag
 // element 72. Consuming the ordinal at definition fetch for text/model/both 59/41/70, all five passes 208.
+// Retaining the model ordinal field address across animation scored 23, a nullable field
+// destination 78, and independent animation and publication tests 43. Across all indexed child
+// kinds, the field address and nullable destination scored 23/191. Splitting active from inactive
+// texts or models scored 97/108, also 97/108 with a retained model ordinal address. Both 23s keep
+// the reversed offset resets and the extra screen copy.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
