@@ -10,6 +10,16 @@ matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
 ```
 
 0 new matches, none lost:
+- @kierzo89's #1681, #1682: closer scores and notes, no new match.
+
+## 2026-12-02: 11065 functions match
+
+```
+matched 11065 of 11326 game functions (2374444 of 2786206 bytes, 85.22%)
+matched 1435 of 1436 Havok functions (282693 of 290362 bytes, 97.36%)
+```
+
+0 new matches, none lost:
 - @NiceLikeTryce's #1678: closer scores and notes, no new match.
 
 ## 2026-12-02: 11065 functions match
