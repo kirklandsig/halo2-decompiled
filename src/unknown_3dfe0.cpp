@@ -416,6 +416,9 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // operation 295. Returning cache validity from the stationary or sampled path 362. A visibility lookup
 // returning the eligible object 251, with shared squared distance 251. An optional previous position 192,
 // with a separate sample commit 289. Position-based interpolation 549, with validity-returning sampling 643.
+// Full replacement carried as the copy destination 214 or its source 190; optional interpolation destination
+// 178 or target 235. Priority selected by age bracket 285, age/priority admission pairs 133. Wrapping update
+// age window 200; replacement initialized from freshness 244, freshness kept until the blend decision 257.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

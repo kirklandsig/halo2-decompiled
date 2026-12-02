@@ -342,6 +342,10 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // Shared planar scale for the boundary gain 324, device units 521, and both 516. Restoring the signed snap
 // direction's magnitude 651, with absolute offsets at use 651, with planar device conversion 576. Heading
 // conversion with planar boundary gain 588, with snap absolutes at use 570.
+// Magnitude of the signed attenuation at use 481, weighted once on acceptance 463, magnitude prepared
+// before the test 335, signed product kept across it 504, weight by side of the diagonal 491. Clamping
+// in device units 573, direct saturated endpoints 180, device clamp with snap distances at use 573.
+// Angular distance by ordered subtraction 550, upper minus lower 460, oriented by side of center 537.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

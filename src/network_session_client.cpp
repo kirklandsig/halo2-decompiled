@@ -1186,6 +1186,10 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // with the SDK address 164. Returning an eligible participant scores 109. Scanning directly for the
 // next assigned participant scores 217, with the options destination 225. The player address still
 // follows the machine branch on the 22 forms.
+// Publishing the machine/player/both destinations returned by the clears 145/170/165. Clearing the machine
+// payload separately from its mask 24, its unused suffix 188; clearing each player at its slot 164, passing
+// that clear result 142, building and committing a local record 223. Starting the summary and player clear
+// together after the address copy 136. The separate payload clear leaves the opening branch at +0x31.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
