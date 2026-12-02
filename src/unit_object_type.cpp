@@ -9985,6 +9985,27 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // through a typed real pointer formed once 127 (folds back); the three third products each in an explicit real
 // conversion 151 (aligned 57: the j row's product then loads the aim first as retail, the i and k rows keep the reach
 // first and each row's sum order changes).
+// M3 lane 8 r258 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127). The entry is two
+// instructions longer than retail's, so the positional count hides what is left; the two listings aligned (targets
+// masked) differ in 40 rows, in six groups: the entry (ours re-derives the unit for the weapon read, retail reads the
+// slot and the weapon through EBX), the normal's last two stores (retail's follow the NONE defaults), the across/up
+// scaling schedule (retail stores across.i and across.j after the up products), the loop padding, the ray rows (the i
+// row's sum order and the three third products) and the tail's four stores (retail stores the direction's j and k
+// ahead of the position's y and z). Counts below are positional / aligned rows. Rank reading of the rows: a product
+// ranks a + b + min(a, b); the (real)j conversion sits 6 ids above the (real)i one; `up` and `across` are numbered at
+// their first assignment (29 at the cross, 30 at the scale) and their j and k components get fresh ids in the rows
+// (194/196 and 200/202); so retail's across-first i row with up-first j and k rows needs `across` at least 4 ids above
+// `up` with the components as they are. The third products' operands tie in the last sort and keep the first sort's
+// order, where the reach (base id 19, +0x1b8) outranks the aim (base id 5, +0x168). Forms: named half width and half
+// height ahead of the two scales 511 / 71; the ray rows and the 0x1697c0 call as one `__forceinline` helper (unit index,
+// unit, weapon definition, center, across, up, i, j, collision) 519 / 83 (2213 B: the cross then multiplies from memory
+// and the third product moves to the front), with its i row across-first 519 / 83 (same code); the shared entry lookup
+// (definition from the unit pointer, weapon through unit_weapon_in_slot) re-measured 390 / 235 (2217 B: the pool is
+// then a scratch value re-read at each lookup), with the helper 541 / 261 (2201 B). A grid of 31, cross (cross3f or
+// written out) x scale (direction_scale, named halves, `*=` with named halves, `*=` reading the field) x row spelling
+// (all up-first, all across-first, i across-first, j and k across-first): nothing below the body (127 / 40; j and k
+// across-first is the same code); i or all across-first 132 / 47; named halves 511 / 71 to 86; `*=` with named halves
+// 509 / 76; `*=` reading the field 636 / 118 (2331 B); the written-out cross 527 to 629 / 194 to 256.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
