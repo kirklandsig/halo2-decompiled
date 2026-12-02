@@ -1167,6 +1167,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 432; that with a short prior state 432; the short prior state alone re-measured 404; the current-target test named
 // once for its two uses 437; sample and update declared at function scope with two separate clears re-measured 404;
 // `view` declared in each block that uses it 404; the sampling tests nested 404. Body unchanged.
+// M3 lane 3 r338 (fast screen; control 404). Reading: retail keeps the sample and update bytes in memory (+0x11, +0x12,
+// immediate stores) and the actor index in EBX throughout; ours gives BL to the update flag inside the loop. Forms: the
+// update flag as a `long` 404 (same code: it still takes EBX), both flags as `long` 425 (1628 B); the motion and context
+// records declared at function scope 404, with the case-2 position there too 404, at the top of the loop body 404 (same
+// code each). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
