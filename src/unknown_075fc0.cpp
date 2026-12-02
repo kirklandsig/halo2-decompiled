@@ -2,6 +2,7 @@
 #include "unknown_11c920.h"
 #include "unknown_075870.h"
 #include "globals.h"
+#include "unknown_08b110.h"
 
 extern short g_485ac0;
 extern s_connection_counter g_4e6398;
@@ -606,6 +607,11 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // assigned directly from the pending-send test (`local_7 = local_16;`) 416 (1356 B, first difference +0x5); both 402
 // (1369 B); the reliable-window base as one conditional initialiser 397 (1369 B); the tick read as an if/else 356 (same
 // code). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). Kept, 356 (same code): the current time through the existing inline time_now() in place of its body
+// written out. Constant-initialiser placements: the two early NONE locals in the other order 356 (same code); local_5's
+// NONE beside them 398 (1376 B); the -1.0 rate default beside them 480 (1435 B); local_18 and local_13 beside them 405
+// (1355 B). Body otherwise unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
@@ -629,7 +635,7 @@ bool s_network_observer::connection_v05(long arg_1,
 	}
 	long local_9;
 	bool local_10 = function_76520(local_0, false, &local_9);
-	long local_11 = g_510548 ? g_51054c : GetTickCount();
+	long local_11 = time_now();
 	__int64 counter_snapshot = (__int64)(((unsigned __int64)g_4e6398.high << 32) | (dword)g_4e6398.low);
 	long local_18 = NONE;
 	long local_13 = NONE;

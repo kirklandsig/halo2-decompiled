@@ -4056,6 +4056,14 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // NONE and kind tests as two returns; the route declared at the relay arm's top; the plain arm as `else if (packet[0] <
 // 2)` with the return in a final else; the plain payload named at the plain arm's top; that with the relay payload
 // named at the relay arm's top for the submit and the route's packet.
+// M3 lane 13 r184 (H2M_FAST with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run; control 139; body unchanged).
+// Ledger on the packet-cursor form (re-measured 164 at 478 B): the member's definition block counts two referenced
+// candidates (the value and the NONE constant), worth +16; its test as `member < 0` re-measured 165 (477 B) keeps two
+// (the zero counts as the NONE did), so the member stays at 20 against the channel's 14 or 15. On the cursor form: a
+// second named header pointer for the kind and members tests (the cursor kept for the payload addresses) 164 (same
+// code), with the setup ordered size, stride, consumed, cursor 167; the plain arm first 157 (488 B: a derived `packet
+// + 3` pointer then takes EBP and the members word and the plain payload are addressed at -2 from it), that with the
+// relay payload named once 157 (same code), that with size, stride, consumed, cursor 156.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
