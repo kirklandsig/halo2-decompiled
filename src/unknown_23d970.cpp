@@ -1097,6 +1097,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // direction copied to the output first and normalised there 331 (1261 B); the else arm's yaw and pitch read once into
 // named locals 157 (1264 B); the camera arm's default vector through one named pointer for both copies 45 (same code).
 // Body unchanged.
+// AC671: the first cross still puts forward.k in xmm1 instead of xmm2. Both products through the copy's
+// returned destination 223; up or forward published after both camera modes 191/224 (forward gives 1261 B).
+// The ordinary forward stores through a component cursor 158, a polar aggregate 186, or the angle helper's
+// local result passed to the up calculation 189. A single missing-object fallback 358; a selected position
+// source with one position write 414. Body unchanged.
+// Forward construction with a pending reference up 93, a pending side 218, or normalization pending 212.
+// Storing the reference up in the output 366. Correcting the saved up and normalizing before/after
+// publication 262/261; correcting the displacement workspace and normalizing before/after publication
+// 254/253. The extra transfers leave the second cross scheduled differently.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

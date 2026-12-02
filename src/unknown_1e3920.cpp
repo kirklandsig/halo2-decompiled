@@ -1448,6 +1448,12 @@ void function_1e3b60(long actor_index);
 // (1624 B, retail's frame): the actor index is still read from its stack home in both, so keeping the loop's values in
 // memory is not what makes it a register argument. Still BLOCKED-BY 0x262ba0 (0x25c820 expanded at its release site,
 // 0x2641c0 called).
+// M3 lane 7 r248 (fast screen with 0x262ba0, 0x263210, 0x264330 and 0x265680; 25 here in every form; 0x262ba0 control 404 at
+// 1624 B). In 0x262ba0, loop values bound by reference to keep them in their own cells as retail's are: the prop index
+// read through a `long const &` at every use 404; the next link through a `long &` 404; the sample and update flags
+// through `bool &` 404; the update flag alone 404; all of these with the sampled-one flag as well 404 (the same code
+// each: every reference folds, the update flag keeps BL and the actor index stays a stack argument). Still BLOCKED-BY
+// 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2253,6 +2259,10 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // a fresh lookup at each use 306 (1218 B); block 2's unit at each use 254 (1231 B, first +0x26); both 315; block 2's
 // grenade query alone 251 (same code); the +0x23e store alone through a fresh lookup 254 (1231 B, aligned 164 against
 // 183, first +0x26: a lead, a re-read after a call, match-only). Body unchanged.
+// Retaining the header array across the two guarded slot probes, using short-circuit
+// queries or a selected weapon result, scores 251/251. Retaining one unit header scores
+// 332/332. Fraction bounds, round limits or both addressed for the settings lifetime
+// give 251/251/251, and for each valid weapon 251/251/251. Actor and pool registers differ.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

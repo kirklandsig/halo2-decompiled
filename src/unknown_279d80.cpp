@@ -2328,6 +2328,14 @@ void function_27dd10(void)
 // wrapper's index and bit-flags locals initialised 2; function_288573 taking the node index as its first parameter 2
 // (all six the same code everywhere); the wrapper passing the inheritance through a named const reference 2 (0x281b60
 // 62); re-measured the blend-1 arm's decode target in a named source pointer 307 (1731 B). All restored.
+// M3 lane 3 r330 (fast screen with 0x281b60, 2 unless said, and the matched
+// 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/ 0x2898b0; control 2): an explicit real conversion (a node that folds
+// late) on the method-1 rotation's weight argument 2; in the scale blend on the whole sum 2 (0x288570 120, 0x289580
+// 78), on its product 2 (120, 78), on its difference 2; in the vector blend's rows on the sums 2 (0x289580 78), on
+// the products 2 (0x289580 78); on the saved frame fraction's initialiser 2; on the restored fraction 2; on the
+// second-frame blend's fraction argument 2; on interpolate_real's result 2 (0x281b60 39, 0x288570 3, 0x289580 78).
+// The pair is the same in all ten: the conversion is gone before the split pass. The hand-out needs two more entries
+// ahead of the count's piece for retail's order. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

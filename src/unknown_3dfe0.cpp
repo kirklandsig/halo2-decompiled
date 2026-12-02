@@ -395,6 +395,20 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // call through it 209, the copy only 209 (the timestamps still swap ESI/EDI in each); the two pointers declared ahead
 // of the blend test on main's order 94. Diagnostic (a volatile local, restored at once): update volatile after the
 // return re-measured 208. Body unchanged.
+// M3 lane 14 r175 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Diagnostic (a reused variable, not
+// keepable): one variable carrying the current time and then reduced in place to the update elapsed (`update_elapsed =
+// g_4ba034; elapsed = update_elapsed - sample time; ...; update_elapsed -= update time`), with `bool update = false;`
+// right after the zero-elapsed return, 208, aligned 1: every instruction is retail's except the force arm's `mov ebx,
+// [esp + 0x14]` reload (the same state as round 137's volatile diagnostic). So retail's entry block references eleven
+// candidates with the false store in it, and update can be an ordinary candidate there: any one candidate fewer in
+// that block gives the two timestamps their ESI/EDI. The same with update ahead of force 210; on the kept order 28. A
+// forced-ranking search on that 208 form (27 reload decisions and 14 others): none adds the reload. Forms,
+// each the same code as its base: a second pointer copied from the object in both arms of the force test for the three
+// position uses 21, with update after the return 216; that pointer initialised from the object and assigned again in
+// the force arm only 21; force declared bare and set by an if/else with update's initialiser ahead of it 218; the rest
+// of the body in a bare block that declares update 216; the update time read into the elapsed variable and subtracted
+// in place 216; both times as named dwords 216; the force block as a file-local inline taking update by reference, by
+// pointer, or the object by const reference as well: on the kept order 21, after the return 216, on the diagnostic 208.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

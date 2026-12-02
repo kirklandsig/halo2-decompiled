@@ -1272,6 +1272,39 @@ real function_30bf0(vector3f *vector);
 // Lead: the direct maxima with the pinned amount are the form whose frame is retail's; what is missing is one fewer
 // counted reference (or one more reload point) on each maximum, so that the loop's part stays in memory while the
 // tier's part keeps XMM1 and XMM2.
+// M3 lane 11 r188 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84, aligned 55;
+// body unchanged). Why this build carries the maxima round the loop: on lane 16 r206's direct form (re-measured 183
+// at 1334 B) each maximum is one register candidate over the seat loop, the plain arm and the tier tests, because
+// the occupant lookup 0xc8f60 is known to leave the XMM registers alone and the value survives the loop's two skip
+// paths (cost 2 = 2 x (5 references - 4 load and store points)). When that one call is taken to clobber every XMM
+// register the candidate is cut at the loop: the loop compares and stores in memory, both exits of the facing arm
+// load primary, secondary and the squared distance, the plain arm sets XMM2 / XMM1 with no stores, and the frame
+// is retail's. Measured on the direct form: the lookup through a file-local out-of-line `inline` wrapper
+// (diagnostic) 71 (1311 B: retail's loop, exits and tier; left the wrapper's own argument setup and the cross
+// products); `inline` on 0xc8f60's one definition (a contributor's function, measured only) 115 (1313 B, aligned
+// 20: frame, loop, exits and tier are retail's; left one product of the first seat cross and the second cross's
+// operand sides), but 0x274470 then drops to 238 (retail keeps XMM1 / XMM2 live across its own 0xc8f60 call), so
+// retail knows the lookup's registers there and not here; held as a patch, not keepable. Inert (183, the direct
+// form's code): an `inline` declaration of 0xc8f60 in this file only; the lookup through a file-local forwarding
+// wrapper that is inlined, plain `inline` or `__forceinline`. Diagnostics on the direct form: a wrapper that uses
+// XMM0-XMM3 182 (the maxima move to XMM6 / XMM7); each maximum read once at the tier (no squares, a behaviour
+// change) 130 at 1308 B (cost 0: memory everywhere and the plain arm stores, so the cut has to come from the call
+// and not from the count). The tier test written in both arms with scoped maxima re-measured 164 (1343 B), with
+// the pin 185 (1340 B): the facing arm's copy loads at each use, so the two copies do not merge. On the
+// `inline`-definition form: unused initialised longs at the top K = 336 128, K = 345..351
+// 130/130/132/124/124/124/124, K = 352 57 (1309 B), K = 353..360 130/130/132/124/124/124/124/128, K = 400 124
+// (1308 B), no matching count; the first delta through vector3d_from_points3d 123; the plane distance through
+// dot3f 119; the clipped point through vector3f_add_scaled 123; either cross through cross3f_staged 115 (same
+// code); the b maximum first 117; the plain arm's secondary first 115; split `mode == 0` 126; a two-use seat
+// pointer 121 (1310 B); the range read after the delta 123; the squared distance through dot3f 115 (same code);
+// without the pin 145 (1310 B).
+// BLOCKED-BY 0xc8f60: this call needs the lookup's register use unknown here while 0x274470 keeps it known.
+// The same case as 0x104150 with 0xb7930 (src/weapons.cpp): there too one retail caller does not carry a float
+// register across a call that another retail caller (0x293130) does.
+// An optional player object or facing vector, a selected vector after skipping empty seats,
+// and a selected occupant before the player test scored 150/166/166/180. Seeding two separate
+// seat maxima from the actor outputs with those admissions scored 221/228/228/243, growing the
+// frame to 0x358. All eight still store the initial result at ESP+0xc against retail's +8.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -3354,6 +3387,10 @@ real function_2683f0(long actor_index, long node_index, short type)
 // started NULL at the loop top 365; that plus the found slot in a long local 372; the relative difference ahead of the
 // velocity copy 253; the distance test right after the direction normalize 172; the reference query after the two
 // vectors 283 (2898 B). Body unchanged.
+// P674: Gate the unit handle on the player result, by conditional value or guarded assignment
+// 158/158. Gate the datum pointer instead, testing its unit directly or selecting the handle
+// 363/363. With the existing player getter the four forms score 838/838/833/833 and reserve
+// 0x84 instead of 0x80. The two scans, contact-head addressing and later direction reloads remain.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

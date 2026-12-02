@@ -641,6 +641,9 @@ __forceinline bool function_184448(long arg_0)
 // expression 972; the worklist append as a store and a separate increment 965 (the same code); the start face's
 // plane offset written `d - (dot)` 959 (4592 B; six lower at another length, not kept). Body unchanged; still
 // BLOCKED-BY 0x48e70.
+// Gathering world bounds with each transformed vertex, just after the edge ring, before
+// the projection scan, or after it gives 1027/1006/975/991. A coordinate loop at the same
+// four points gives 991/997/974/979. All retain the 0x11d4 frame against retail's 0x11cc.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

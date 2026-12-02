@@ -638,6 +638,26 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // j squared and the complement exchanging XMM4/XMM5, the shared complement times k, the second matrix's xy and xz
 // temporaries in the second sine's dead home where retail parks them in forward.j and forward.k's cells, and five
 // schedule differences in the passes. Body unchanged.
+// M3 lane 15 r166 (h2m fast with 0x137ed0, MATCH throughout; control 334, aligned 321 / 305 with stack offsets masked /
+// 209 with registers masked too; lane 11 r183's 132 lead rebuilt: 132 at 1771 B, aligned 42/35/32). Reading from the
+// CC0 Halo CE matrix source: its axis-and-angle builder for a scaled transform has exactly the statements retail's
+// second matrix shows (the three squares, the three sine products, the scale, forward.i, then the complement, then
+// each cross term stored into its first entry, the opposite entry formed from that entry, and the first entry
+// adjusted in place, and the position cleared z, y, x). Forms: that builder (member names, the complement declared
+// bare and assigned after forward.i, `sine * axis->i`, `axis->j * axis->i * complement`) with the rows through an
+// in-place transform that tests the scale as 0x142640 does: sine and cosine taken at the calls, (sine, cosine)
+// parameters 340 (1783 B, frame differs, aligned 234/195/92), (cosine, sine) 339 (aligned 227/194/94); with the four
+// trig values named ahead of both builders 349 (1796 B, frame 0x90, aligned 178/168/67); each with the rows as
+// running sums 340/339/349 (same code). On the 132 lead: `sine * axis->i` for the sine products 132 (same code);
+// the cross terms written `axis->j * axis->i * (1.0f - cosine)` 132 (same code); the (sine, cosine) parameter order
+// 132 (same code); the three pairs stored and adjusted in place 169 (1773 B, aligned 98/92/89: the second matrix
+// then stores xy and xz in forward.j's and forward.k's cells and reloads them as retail does, but the complement's
+// spill joins the second sine's cell where retail's joins the first sine's, so the first sine and the second cosine
+// exchange cells and every x copy of the passes moves), that without the rotation pointer 318 (retail's 1779 B,
+// aligned 195/167/71); the rows as single sums behind the scale test 313 (1785 B); left.k ahead of up.j 312 (1793
+// B). The in-place pairs with the complement named: declared first 341 (1792 B, frame differs), after the squares
+// 344 (1795 B, aligned 76/63/52), after the sine products 338 (1795 B, aligned 82/65/52), after forward.i 335 (1783
+// B, aligned 129/113/93); each with the yz pair as two expressions the same code. Body unchanged.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -3227,6 +3247,27 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // records and their count as one aggregate, an edit in 0x2df00). The copy at the top of the admitted block 68 (its
 // store moves there), ahead of the visibility test 162, after the opacity arms 90. The permuter cannot search this body
 // (its reduced image scores the 43 form 341). Body unchanged.
+// M3 lane 15 r166 (fast screen with 0x2f2d0, 0x2e3f0, 0x222d0, 0x2df00 and 0x20d80; control 281; A = aligned unmatched
+// rows, addresses masked). Lane 3 r327's copy-form lead rebuilt on today's tree: with the one-statement callee clamp
+// and three unused locals 49 at 2288 B (A 11); without the unused locals and with main's two-step callee 51 (A 8:
+// the expanded clamp block, 7 rows; the forward-scale block, 5; the 0.0/1.0 reload order after the vertex call, 2;
+// the count store, 4); the one-statement clamp without the unused locals 64 (A 23: the delta loads then run z, y, x
+// and the forward sum adds its k product second). Plain check: 0x20d80 itself still matches with its clamp written
+// as one statement (`result = PIN(slot->f * g_5234c8, 0.0f, 1.0f);`), so that spelling is free for the callee.
+// Diagnostic grid on the copy form with the one-statement clamp (unused initialised locals at the top): 0 -> 64, 1
+// and 2 -> 70, 3 to 7 -> 49 each (no count gives every side); with main's two-step clamp 1, 2 or 3 -> 56; one to
+// three redundant parenthesis pairs around the visibility in its test change nothing (64 with none, 49 with three
+// locals). The context alpha written in the body again (main's test and range macro) on the copy form 321 at 2288 B
+// (A 14: the expanded block is then retail's, but the unoccluded product copies the attenuation where retail loads
+// the context alpha first, and the forward and camera sums' k products exchange sides), the same with the unused
+// locals. Reading of the ranks: the forward sum's order is a wrap of the k product's rank (the camera axis k load
+// is numbered 810 with the two-step clamp and 842 with the one-statement clamp, the range macro repeating its
+// argument; the k product stays below the j product only while that number is under about 819), so the expanded
+// clamp and the sum order cannot both be retail's on this body without about 24 fewer expression numbers ahead of
+// the dot. On the 43 lead (rebuilt, 43 at 2285 B, A 35): the size expression written twice, in the admission test
+// and as the admitted block's first local, 341 (2312 B: it is evaluated twice, the entry's reads are not shared
+// across the opacity arms); the test on the expression with the named size kept ahead 330 (2312 B); the test held
+// in a bool with the size taken inside the block 592 (2334 B). Body unchanged.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -6438,6 +6479,14 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 // corners the ranking did not move for: the alpha as `opacity * (1.0f - collision.t)`, four separate offsets, a named
 // negated radius (entries 491 to 493). A forced-ranking search on main's body and on the 211 lead found no single
 // decision below 198. Held as patches: the running-sum form and the alpha-first form. Body unchanged.
+// M3 lane 15 r166 (h2m fast with 0x141710, 0x1697c0 and 0x142570, all MATCH; control 231, aligned 165 / 160 with
+// stack offsets masked / 61 with registers masked too; "col" = the alpha stored in a color4f local and read back at
+// the call, 225 at 1826 B re-measured, aligned 155/156/57). Forms on the corner helper: the matrix scale read once
+// into a helper local for the test and the three products 403 (1802 B), with col 365 (1822 B, aligned 174/156/44);
+// the offset copied into a point3f local of the helper and scaled there 610 (2012 B: the copy is not folded), with
+// col 610; the scale applied as `x *= matrix->scale` 231 (same code); the offset passed as three reals by value
+// (the calls written with `radius * -1.0f` and `radius`) 412 (1799 B), with col 400 (1805 B); the offset's z
+// assigned again ahead of every corner 231 (same code). Body unchanged.
 // @retail 0x32ce0
 void function_32ce0(long object_index, real opacity)
 {
