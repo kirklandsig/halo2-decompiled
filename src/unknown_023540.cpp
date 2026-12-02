@@ -3533,6 +3533,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // 165 (2010 B); the coordinate arrays declared second-first (re-measured on this base) 54 and declared with the bounds 54
 // (same code each). Read: the two sets lag in opposite directions (first set: our coordinate-3 x87 store ahead of the
 // SSE subtract; second set: retail's sine store ahead of the -1 multiply, ours after it). Body unchanged.
+// M3 lane 12 r218 (fast screen with 0x144f0, 0x1cc30 and 0x2a2f0; control 54). Scheduler reading: at the contested
+// cycle the coordinate-3 x87 store (height 193) and the `subss` reading the sine slot (height 7) are both ready and the
+// store goes first; retail's order follows if that store waits for the sine read, as a memory edge between the sine
+// slot and the coordinate buffer would make it; a forced-ranking search over the call alias ids and 40 ready/height
+// decisions moved nothing. Forms: each set's trig pair in its own `{}` block with the names reused 54 (same code); the
+// first sine kept in the bool parameter's slot through a reference (as 0x2a2f0 keeps its locals in parameter slots)
+// 54 (same code), both sines that way 54 (same code); the first cosine kept in the tag parameter's slot that way, with
+// or without the sine, 253 each. Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

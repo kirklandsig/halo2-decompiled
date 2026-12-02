@@ -2399,6 +2399,10 @@ real function_30bf0(vector3f *vector);
 // and the luminance/brightness XMM names and colour0's scale order. A forced-ranking search over 30 decisions on 100
 // finds no match. On main: colour1 through that pointer for its copy and scale 467 (1888 B), and in the blend too
 // 381 (1882 B).
+// M3 lane 12 r218 (fast screen with 0xd37f0, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80 and 0x30bf0; control 378): direction0
+// through the existing vector3f_negate_ab 471; the turn input through vector3f_negate_ab 466; both 454; the rotation
+// angle named just ahead of the rotation 378 (same code); the mobile flag computed ahead of the length call 394. Body
+// unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
