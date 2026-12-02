@@ -125,6 +125,23 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // comp; }` return without `{ abs, rel }` struct 174 (615 B with clean tail) / 114 (611 B on do-while lead); split break
 // on lead 149 (610 B); ternary projected on lead 100 (615 B); `if (opposite_slot != NONE)` other_part + direct length3
 // on main 172 (624 B). Body unchanged.
+// M3 lane 2 r181 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH; control 149; the 9
+// lead rebuilt, 9). Frame reading: the speed is a spilled register value, its four references the two definition
+// stores and two reloads; one edge block carries the reload for both the kind-7 path and the failed relative test.
+// The ternary min (or `else speed = absolute_speed`) is counted 6 because its else arm is a block of its own that
+// hosts a second reload, which cross-jumping later merges with the kind-7 one; its extra store stays (69, 606 B), and
+// a forced-ranking search over cut and cost decisions on it finds nothing below 67. So retail's packer most likely
+// saw two speed references that vanish later, with no store in that else path. On the lead: the minimum as a
+// forceinline helper writing through a pointer or a reference 9 each (speed still 4); returning the minimum 69 (the
+// ternary's code); a plain `inline` helper 159 (534 B, out of line); the relative speed declared outside the kind block
+// 9; `relative_speed < absolute_speed` 9; `speed = absolute_speed` in a kind-7 arm with the relative block as its else
+// 107 (612 B; absolute speed counted 6 too); `speed -= reduction` before the record call 9 and a zero initialiser 9
+// (both dead stores go before packing); the two speeds as a two-element array 7 (every home retail's, but the absolute
+// load waits for the relative store, one object to alias analysis, as with lane 16's record); that array with the
+// absolute value passed by value to a forceinline relative-speed helper 11 (the load hoisted to the block's top);
+// the absolute and relative speeds as one-member float records (diagnostic) pack like plain floats (no change); the
+// relative test as a forceinline bool helper joined to the kind test with `&&` (bool returned directly or through
+// if/else) 9 each (speed still 4: the failed test still shares the kind-7 path's reload block).
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
