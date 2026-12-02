@@ -47,7 +47,7 @@ const dword g_455978[81] = {
  0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a,
  0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
 };
-// score 268 (was 298): r286, r239 and r331 unchanged. Earlier rounds' entries follow in order, m3 lane 9 r142's last, then m3 lane 4 r230's.
+// score 246 (was 268): a member of s_havok_component since r177 (that round's entry is the last); r286, r239 and r331 unchanged. Earlier rounds' entries follow in order, m3 lane 9 r142's last, then m3 lane 4 r230's.
 // MiniMax G (11-20): no new form, no lower score (298): the first difference is still at +0x21, where 0x11bed0 is expanded here but called out of line in retail, so the optional-state homes stay four bytes off.
 // MiniMax B (11-19): no new form, no lower score (298): the first difference is still at +0x21, where 0x11bed0 is
 // expanded into this body but called out of line in retail; that expansion boundary belongs to src/unknown_11bed0.cpp,
@@ -612,8 +612,36 @@ const dword g_455978[81] = {
 // (2101 B); the transform volume added to the world inside the block that builds it 292; the direction count declared
 // just ahead of the presence object 373; the transform info's filter stored ahead of its shape 268 (same code). Body
 // unchanged; still BLOCKED-BY 0x11bed0's expansion here.
+// M3 lane 2 r177 (H2M_FAST with 0x11bed0, 0x14a280, 0x279740 and 0x1d01c0, all MATCH; control 268). Kept, 268 -> 246:
+// the function is a member of s_havok_component with the component as `this`, as its sibling 0x1d5120 is (the same
+// convention in retail: `this` at [ebp+8], a pointer argument in EAX, `ret 0x2c`); its rigid-body fetch then reads
+// retail's index-first [edx + ecx + 0x40] as matched members 0x1d5120 and 0x1d08e0 do, and the bounds block's and the ray
+// end's x rows take retail's operand order (the out pointer declared last instead goes on the stack, 298).
+// HELD as a patch (78 at retail's 2083 B, first difference +0x372; the full check then loses the layout flipper
+// 0x24cf66): on this member form, (2) the bounds clipped per axis through the vector's element accessor (0x11bed0 is
+// then called out of line as in retail); (3) the ray end copied from the result and then offset by `+=`; (4) the planar
+// part as the table entry with its height cleared, made unit length by the shared normalize_inline and scaled by
+// vector3f_scale; (5) the blend as vector3f_scale of the direction by the ratio, then the radial added per component
+// (the blended trio then colours i, j, k as retail); (6) the transform volume released through 0x1d01c0's
+// component_body_release, moved with its size helper into include/havok_reference.h (retail expands the range test at
+// that release only, as 0x1d01c0 does; 0x1d01c0 keeps its match). Without (2) 301; without (6) 182; without both 241.
+// Tried on the way: the blend as three rows 255, rows k, j, i 255, vector3f_scale with vector3f_add 231,
+// vector3f_add_scaled 253, `*=` then `+=` 229; normalize3d for normalize_inline 283 (2098 B); 0x29b2e0's planar
+// normaliser copied in (diagnostic) 86; normalize2d_fast with the height term in the caller 279 (2104 B); the planar copy
+// through vector3f_assign(i, j, 0) 363 (2049 B), from the direction copy 78, through one entry pointer for both copies
+// 78; the ray end via vector3f_add, as `x = x + i` rows, declared with its copy, at the loop top or at function scope
+// 78-79 each. Rank reading (own words): the two x rows are loads at offset 0 through arg_3 and arg_4, ranked by the
+// parameter's number mod 8; on the free function an unread parameter more declared after arg_4 (the link drops it) gave
+// the same order (main's body 246; one to seven such parameters the same, eight not); the member form does it itself.
+// Left on the 78 form: the planar normaliser's j row (retail loads j and multiplies it by the reciprocal; the copy's j
+// ranks below the helper's reciprocal here), and from the 0x168f40 call setup on one scratch rotation (retail's lea of
+// the ray end takes EAX freed by the object-index push; a forced compile that lowers the z copy store's schedule height
+// moves the store behind the pushes but the lea keeps ECX).
+// On the kept member form alone: the per-axis bounds 350 (2011 B), the ray end copy 329 (2111 B), the planar part
+// through normalize_inline 288 (2078 B), the scale-then-add blend 248 (2090 B), the first release with the header
+// helper's statements in place (diagnostic) 246 (same code).
 // @retail 0x1d48f0
-bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long arg_2, point3f const *arg_3,
+bool s_havok_component::function_1d48f0(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
  point3f const *arg_9, long arg_10)
 {
@@ -634,7 +662,7 @@ bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long
    if (arg_9->n[local_5] > ((real *)&local_3.upper.m_quad)[local_5] - 0.001f)
     ((real *)&local_3.upper.m_quad)[local_5] = arg_9->n[local_5] + 0.001f;
   }
-  local_3.filter = ((arg_0->object_index + 1) << 16) | arg_2;
+  local_3.filter = ((object_index + 1) << 16) | arg_2;
   local_1 = new c_contact_query_bounds_volume(&local_3);
   ((c_contact_query_world *)g_51e9a4)->add(local_1);
   if (arg_10 != NONE) local_2 = havok_object_get(arg_10)->havok_component_index;
@@ -645,13 +673,13 @@ bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long
  c_contact_query_transform_volume *local_8;
  {
   c_contact_query_transform_info local_9;
-  hkRigidBody *local_10 = havok_component_rigid_body_get(arg_1, arg_0);
+  hkRigidBody *local_10 = havok_component_rigid_body_get(arg_1, this);
   c_contact_shape_view *local_11 = *(c_contact_shape_view **)((byte *)local_10 + 0xc);
   if (local_11->type() == 0x17) local_11 = *(c_contact_shape_view **)((byte *)local_11 + 0x30);
   local_7.set(local_10->m_motion->m_transform);
   local_9.shape = local_11;
   local_9.transform.set(local_7);
-  local_9.filter = ((arg_0->object_index + 1) << 16) | arg_2;
+  local_9.filter = ((object_index + 1) << 16) | arg_2;
   local_8 = new c_contact_query_transform_volume(&local_9);
  }
  ((c_contact_query_world *)g_51e9a4)->add(local_8);
@@ -684,7 +712,7 @@ bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long
   if (local_12.found) continue;
   point3f local_19;
   real_point3d_set(&local_19, arg_11->x + arg_4->i, arg_11->y + arg_4->j, arg_11->z + arg_4->k);
-  if (function_168f40(0x1480040d, (s_vehicle_ray const *)&local_19, arg_0->object_index, NONE)) continue;
+  if (function_168f40(0x1480040d, (s_vehicle_ray const *)&local_19, object_index, NONE)) continue;
   if (local_1)
   {
    s_1d48f0 local_20;
@@ -705,7 +733,7 @@ bool function_1d48f0(point3f *arg_11, s_havok_component *arg_0, long arg_1, long
   local_21.up.j = local_7.m_rotation.m_col2(1);
   local_21.up.k = local_7.m_rotation.m_col2(2);
   real_point3d_set(&local_21.position, local_7.m_translation(0), local_7.m_translation(1), local_7.m_translation(2));
-  function_1d43d0(arg_0, &local_21, &local_22);
+  function_1d43d0(this, &local_21, &local_22);
   *arg_11 = local_22.position;
   function_11bed0(arg_5, arg_11);
   local_0 = arg_5->cluster_index != NONE;

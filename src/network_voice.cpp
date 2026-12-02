@@ -3237,6 +3237,11 @@ finish:
 // Clearing absent runs, the suffix or the prefix scored 336/352/268. An empty-roster word scan
 // scored 222, with a bulk clear 267. Testing cached words in absent runs scored 215, with run
 // clearing 316. The two post-format reloads still differ on the original 582-byte copy loop.
+// Returning the differing identity, cache address, or slot from the comparison scored
+// 154/134/125. Carrying the observed source into publication by cache address or slot
+// scored 356/325, with one selected-source copy 339. Reusing its occupied bit scored 350.
+// Publishing that identity before or after the other slots scored 322/333. The mask and
+// player-array reload order after formatting still differs.
 // @retail 0x54590
 void function_54590(void)
 {

@@ -872,6 +872,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // type in EBX (instruction distance 35 of 66) and the kind in EBP (35); the rigid body's own register pick 39.
 // On main: the kind route's type read from `component->object_index` with the main switch's through the local 96 [0]
 // (same code). On the 24 form: the kind route testing the header field itself (`== 1`), the switch on the byte local 94 [0].
+// M3 lane GA r53 (22 fast trials with 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 MATCH; control 96 [0]; body
+// unchanged): round 60's byte/long forms rebuilt 24 [0] (al=21, mk=10) / 89 [0] (al=24, mk=11, single movzx + 2-byte
+// mov edi,edi pad where retail has mov esi,ecx); byte-offset rigid-body split on byte/long 96 [0] / 94 [0] (hdr-first
+// 118 [194], after-type 119 [194]); no entry rigid-body local (CSE from cases 1/7) long/byte/hdr-first 98 [122] / 97 [122]
+// / 94 [120] (gives exact retail object_index=ECX/headers=EDX and byte-exact case 0, but moves rigid_body_index to ESI);
+// rigid_body after kind-7 long 106 [172]; rigid_bodies array local long 89 [14]; reverse mask (`& 0xffff` entry + `(word)`
+// case 0) 97 [13]; unsigned mask `(dword)& 0xffff` 136 [213]; datum union 95 [13]; enum type 89 [0]; switch(kind)
+// long/byte 97 [0] / 94 [0]; default:break long 128 [213]; forceinline rb+type helpers 141 [213]; rigid-body bit3 view
+// 89 [0]; kind-7 default return 89 [0]; header element pointer + long type 24 [0] (lea+movzx replaces missing mov esi,ecx).
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
