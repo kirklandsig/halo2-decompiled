@@ -2579,6 +2579,18 @@ s_impact_component_iterator g_5021bc;
 // form on this body 163. Diagnostic (four files, restored at once): an unread fourth parameter on 0x1d5460 handed
 // the other component at every call 162, on the 164 form 164 (the same code: the argument is dropped before
 // colouring, and 0x1d5460, 0x226a60, 0x277b80 and 0x2078f0 keep their match).
+// M3 lane GB r47 (24 fast trials with 8 matched peers MATCH; control 162 at 672/672 B, +0x1c; body unchanged): on the
+// 164 form (`movsx` count ternary + impact pointer ahead of store, 198/198 insns, al=41, mk=5): `while (next)` +
+// `++count > 0x20` break 164, `count++ >= 0x20` 157 (673 B), `do/while(true)` break 164, `for (; count <= 0x20; count++)`
+// 164; `data_find_index` outer walk 164; 3 nested creation ifs 164; `other_has` bool flag 169 (676 B); byte-arith
+// `component_b` 164, `(word)` mask 168, explicit `(idx*5)<<5` 164; `1.1f * distance` 164; `impact_count` local 164;
+// `c_type_47f957` material locals 164; hand-expanded `impact_data_set` diag 182; `s_havok_array48 *constraints` 164;
+// `g_5021bc.component` in loop 174 (693 B); `components = g_51e9b8` top local 183; `g_5021bc.iterator.data->data` in
+// `component_b` 165 (al=33, mk=3: fixes `component_b` index EDX / `material_a` CX); `datum_get_absolute_inlined` /
+// `datum_get_inlined` 197/201. Structural confirmation: `* g_51e9b8->size` in `component_b`'s lookup (reads `g_51e9b8`
+// twice, adding the 6th candidate in that block) drops `al 41 -> 16` (`138`, 672 B, all 104 inner/tail insns verbatim:
+// `component` EBP, `component_b` ESI, `component_b` index EDX, `material_a` CX, `high_water` EDI; NOT kept: runtime
+// `imul [eax+0x24]` instead of retail's `*160` shift; same 138 with `1u` shift or direct `iterator.data` outer walk).
 // @retail 0x226ce0
 void function_226ce0(void)
 {
