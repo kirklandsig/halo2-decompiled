@@ -3767,6 +3767,11 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // rows' whole values cast 92; both trig pairs through a file-local cosine-and-sine helper with out-parameters 137 (2009
 // B); `(real)cosf(...)`/`(real)sinf(...)` 54 (same code). Compile-only (exact for this block): casts at five places in
 // each row (24 combinations) 52-91 lines out of place against main's 52, none closer. Body unchanged.
+// M3 lane 7 r252 (fast with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): a permuter run of 600 s with those
+// callees and 0x222d0/0x131fc0 as context (its reduced image then scores 54; without them 531) made 1174 tries, best 54;
+// both trig pairs declared const 54 (same code); the corner helper's parameters output first, then cosine, sine, scale,
+// x, y 54 (same code); the corner constants as two named const locals 266 (2001 B); the helper's u row written
+// `-(y * sine) + x * cosine` 179 (2008 B). Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
