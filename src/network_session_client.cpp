@@ -1227,6 +1227,16 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // 212 with the stored pair and a machine, player, or session receiver. Reusing the stored machine,
 // player, or both pointers as actual rebuild destinations scored 46 each, both with an indexed copy 108.
 // All took the session in ESI and changed both callers.
+// M3 lane 5 r276 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the 8 and 36 forms rebuilt
+// 8 / 36). Reading: the 8 form's six register differences are one scratch temporary short ahead of the summary lea
+// (the opening's two address tests are scratch temporaries, EAX then ECX, so the summary lea starts the cycle at EDX;
+// the stored pair makes them register candidates and the cycle starts at EAX); on the 36 form a forced-ranking search
+// gives a byte match with the session 99 -> 89 or the player index 90 -> 100. Forms on the 36 form: the player loop's
+// bound held in a local bound by a const reference 36 (folded to the constant; the latch keeps its six candidates);
+// `i += 1` 36; the build block through a reference-bound copy of the session 74 (489 B: the copy is folded back and
+// the session rises to 118); the variant bound as an array reference 36. On the 8 form: the opening's address tests
+// through a file-local inline predicate taking both addresses 8 (the arguments sink into their own tests). Body
+// unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
