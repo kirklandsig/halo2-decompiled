@@ -2290,6 +2290,15 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // constructor; the write's wait through the existing 0x120d50; the flags default-constructed and cleared by a set-bit
 // member (shared header, diagnostic). A user copy constructor on the flags type (diagnostic) 133, and it costs 0x7fb50
 // (33) and 0x2141f0 (359): the argument is then built in its stack slot. Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x213800, 0x2138f0, 0x2149c0 and 0x213760, all MATCH each run; control 33). The resize's
+// success flag declared `bool volatile` (completed by the other thread, cast at the call as 0x214f10 does) 33 (same
+// code). The 7 form rebuilt (write success set by its own test, the header read as `else if` with `valid = true`, the
+// checksum through a `long const &`) 7; its success as `written = bytes_written == 0x800;` 111; either with the volatile
+// resize flag 7/111 (same code); the checksum reference bound ahead of the 0x213800 call 7 (same code). On the 7 form
+// with a named write handle (114, 917 B): the write's wait through the existing 0x120d50 114, the handle named at the
+// resized block's top 114, the checksum reference ahead of the 0x213800 call 114. Allocator reading: once the write
+// handle is a named candidate the close's argument copy becomes a coalescing temporary (it takes the tested value's
+// EAX and the `mov ecx, eax` copy goes). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

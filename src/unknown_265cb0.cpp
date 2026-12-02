@@ -1316,6 +1316,11 @@ real function_30bf0(vector3f *vector);
 // r206: the maxima need 5 references (4 here), the squared distance 3 (2 here; the clip amount then joins it instead of
 // the seat count), the range 4 (5 here: a reload on the clipped path and one on the clip-failure paths ahead of the
 // join, while the no-endpoint path keeps the first load in XMM2). Body unchanged.
+// M3 lane 2 r175 (fast screen with 0x263740, 0x26d370, 0x25c9d0 and 0x263d70, all MATCH; control 84): the facing flag as
+// `use_facing && !actor->unknown007` 86; the plain arm assigning secondary before primary 101; the outer range test
+// inverted with its out-of-range arm first 152 (1312 B); the actor lookup moved inside `if (settings)` 208 (1308 B);
+// the clip test as `!actor->unknown007 && endpoint` 88. Retail sets up 0xc8f60's arguments here as at its callers that
+// keep XMM values across it (0x274470, 0x200ee0, 0x9efa0), so nothing at the call explains the clobber. Body unchanged.
 // @retail 0x263810
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
@@ -3416,6 +3421,20 @@ real function_2683f0(long actor_index, long node_index, short type)
 // EAX); both together 385 (ECX); a label between the table store and the NONE stores, entered by a jump from the end,
 // 626 (2907 B: NONE is hoisted into the table store's block, ECX); the two NONE stores typed unsigned through a cast of
 // the fields' addresses 158 (same code: the constant's pieces do not follow its type).
+// M3 lane 1 r190 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740 and 0x25d810, all MATCH; control 158; body
+// unchanged). LEAD, match-only, 75 (2880 B; held as a patch). Its parts: `vector3f forward = {0.0f, 0.0f, 0.0f};` (the
+// initialiser emits no code but names forward's three fields before direction's stores, the same effect as round 186's
+// unused sum: the whole dot block becomes retail's) 180 alone; the far-and-slow test nested as `if (established ||
+// !(far && slow)) { if (established) { bonus } positive = score > 0.0f; }` (one shared score test, the bonus laid
+// after the far test as retail) 224 alone, 86 with the initialiser; plus `else positive = false;` on that test (retail's
+// branch sense: the slow test jumps to the score test and falls to the jump to the negative arm) 75. Both the repeated
+// established test and the redundant store are match-only. Left at 75: the head's address order, the players
+// iterator's table register, the two written-out player searches (BLOCKED-BY 0x1c8180's file flags) and the positive
+// arm's NONE case (retail lays it after the arm's closing jump and jumps back to the count store). Tried on the 86/75
+// forms: the far-and-slow test as `!(d > 3.5f) || !(a < 0.5f)` 86, as `!(!established && ...)` 86 (same code), with
+// `approach >= 0.5f` 185; the positive assignment as one `&&` expression 183, with `else positive = false` alone 180;
+// the NONE case first 92 (86 form) / 81 (75 form), as an else-if chain 92, with the slot store in both arms 167 (2894 B),
+// written on separate lines, the count read into a short, the two NONE-case stores swapped 75 each (same code).
 // @retail 0x266640
 void function_266640(long actor_index)
 {

@@ -1101,6 +1101,15 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // retail re-reads +0x100 in the call arm, `mov esi, [esi+0x100]; mov eax, esi`), with the in-place mask 170; the four
 // cache zeros stored together at the first zero's place 148, with the mask 150, with the material tag local 169. Body
 // unchanged.
+// M3 lane 6 r267 (h2m fast with 0x2243c0, 0x224d90 and 0x173ba0, MATCH unless given; control 117; body unchanged). The
+// score-8 reference chain rebuilt 8 (first +0x9e); a forced-ranking search over 20 pick, priority, cut and flag decisions
+// and 30 scheduler decisions found no match (the first difference lies in a scheduler region). Lane 8 r256's lookup
+// record (filled by a `__forceinline` helper) rebuilt 39; with the +0xd8 flags read just before the 0x173ba0 call 60 (551 B,
+// 0x224d90 36: arg_0 ranks 124 under local_11's 148 and goes to the stack); on that, the template, entry, range, pass
+// and records fields each folded into the next expression 62/118/106/100/86 (0x224d90 36 each). Ledger on the late-read
+// form: arg_0 entry +20, head +38 (19 candidates), call block +90, flush +16, -40 over 13 unread blocks; local_11 head
+// +114, +30, +4. Retail reads arg_0 in exactly those blocks, so retail's head block carried fewer candidates (at 12 or
+// fewer arg_0 ranks first), not one more read.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

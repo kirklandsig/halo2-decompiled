@@ -1225,6 +1225,14 @@ void function_245400(s_source_245400 const *source, long index,
 // of pairs counts, not the place); 1 to 7 longs inside the plane test just ahead of the cross with one pair 46 every time,
 // either cross. On the 46 form a forced-ranking search (30 single decisions) finds nothing under 46: the cross's doubly
 // loaded first-normal k and the rows' operand sides are settled before allocation. Body unchanged.
+// M3 lane 7 r251 (h2m fast with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH unless noted; control 163, aligned 200):
+// lane 5 r213's saved lead re-measured 50 (789 B, aligned 40) and lane 13 r166's 44 form 44 (787 B, aligned 29; left: the
+// first normal's k loaded twice where retail loads it once and copies it, the two `movaps` copies ahead of the scale test
+// in the other order, the rows' operand sides in both transforms). On the 44 form: the cross through cross3f_staged 44
+// (same code); the cross written out inside one dot expression 57 (789 B); the first normal's k named once for both of
+// its products 166 (790 B: the second normal's k becomes the shared register instead); the plane pointers declared as
+// pointers to their normals 44 (same code); the two normals bound by const references for the cross 206 (0x245aa0 48).
+// Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

@@ -1484,6 +1484,15 @@ void function_1e3b60(long actor_index);
 // reset target, or both 82/57/53; leader or squad dispatch with the runtime-stride reset 57/57.
 // Initial runtime-stride actor with a named reset span 82; leader or squad dispatch with that span 27/27.
 // All still push the handle for 0x262ba0.
+// B541: The caller still pushes the actor for 0x262ba0, which retail passes in EAX. Swarm-specific cleanup 32,
+// individual cleanup 46, sentinels through cleared span 68, clear around sentinel fields 71, three fill ranges
+// 81, latch published actor 25, lookup from published actor 25, published actor for common phases 25, propagate
+// reset sentinel 60, paired stdcall declarations 25.
+// B545: Retaining the absolute slot for both actor lookups scored 85, retaining the byte displacement 25,
+// and carrying the admitted actor pointer 87. Classifying the terminal update as individual, populated
+// swarm or empty swarm scored 62/60 by dispatch order, selecting the individual actor pointer 57.
+// Initializing the reset region by value scored 134, from static defaults 80, from a local record 152.
+// Each form still pushes the actor for 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2299,6 +2308,25 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // draw first 251; `ticks` declared at the top of the first block 251 (same code each). Retail keeps the seed pointer in
 // EBX across the 0x259a0 call and ours reloads it after the call (BLOCKED-BY 0x259a0's file flags, as recorded above).
 // Body unchanged.
+// GA51 (m3 fast with 0x1e5240/0x1e5280/0x1e53e0/0x1e1f20/0x1e1fd0/0xcbd50/0x1e3b60, all MATCH; control 251, 1216 B,
+// aligned 178 exact / 69 register-masked): `for (long i = 0; i < 2; i++)`, `short minimum` and `short upper = (short)(hi + 1)`
+// before `_random` (matches all 31 rounds insns) alone on baseline 300 (1216 B, aligned 124 / 57); combined with per-query
+// `long unit_index = actor->unknown018;` + 0xcbd50 (0x1e1f20/0x1e1fd0's idiom per slot, re-reading actor->unknown018 after
+// 0x1e53e0 and between slots) and `s_clump *clump = (s_clump *)element_502420_get(actor->unknown07c); clump->unknown3e++;`
+// (drops the dead `lea` and matches all 21 tail insns) 224 (1225 B, aligned 89 / 39, actor ESI / options EBP; held as a
+// patch), without `clump` local 230 (1230 B); with `random_next` instead of `short upper` 246 (1231 B, aligned 55 / 33;
+// held as a patch), or 238 (1231 B, 319/319 insns, aligned 65 / 38) with `+= 1` on `element_502420_get`; same 238 via the
+// existing private queries taking `s_actor_view *` and calling 0xcbd50 (251 ternary, 280 result-first, 298 when `unit_index`
+// is used twice); 2-slot loop with `unit_index` + 0xcbd50 259..260 (1216 B, aligned 91..107 / 36..45; 267 with `short i`,
+// 312 with `random_index`); 2-use `min_fraction` or `max_fraction` local 244 (1216 B, frame 0x18); 3-use `option_delay` 284
+// (1199 B), with `min_fraction` 330; 2-use `maximum` rounds local 301; `random_index` with `short minimum` 300. Diagnostics
+// (restored): src/unknown_0259a0.cpp with `inline` and without `/GL-` or `/Ob1` keeps 17/18 other callers matched (all eight
+// broken by `/Ob1` match; only 0xfc330 differs at 29, 2190 B), takes the non-volatile 246 form to 229 (1227 B, aligned 51 /
+// 30, 80 block-1 insns exact), and combined with volatile `g_4e0300->data` on block-1 `unit` + block-2's two weapon lookups
+// and volatile `actor->unknown018` on those two lookups gives a byte match (0, 1216 B; 18 at +0x48d without `clump` local;
+// 258 with 9 aligned diffs when 0x259a0 stays `/GL-`; 189 when only `g_4e0300->data` is volatile; 300 without volatile on
+// block-1 `unit`). Not kept: the 224/238/246 forms use match-only one-use locals and grow past 1216 B, and the 0-diff
+// diagnostic needs `volatile` plus a cross-file flag change (BLOCKED-BY 0x259a0 and `g_4e0300->data` CSE). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

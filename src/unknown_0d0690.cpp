@@ -1909,6 +1909,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the aggregate normal and the pointer rotation 531 (aligned 280/262/130, 0xd4080 498), with vector3f_negate_ab 592
 // (aligned 256/217/121, 0xd4080 500): the aligned counts fall with every natural form while the positional score
 // and 0xd4080 rise, so nothing here is kept.
+// M3 lane 13 r178 (fast screen with 0xd4080 378, 0x3db00 and 0xd1e10 MATCH, 0x3dfe0 21 on main; control 529; body
+// unchanged). Existing shared helpers on main's parameter order, one at a time: the first normalize through
+// normalize3d 540 (2174 B); both normalizes through it 544 (2174 B); the normal as an aggregate copy of the query's
+// vector 578 (2172 B; 0x3db00 8, 0x3dfe0 35, 0xd4080 508); that copy with normalize3d for the first normalize 550
+// (2189 B; the same three callers move); the length taken from normalize3d's result with no separate magnitude call
+// 579 (2149 B; 0xd4080 457); direction0 written by vector3f_negate_ab from the normal 552 (2156 B; 0x3db00 8,
+// 0x3dfe0 35, 0xd4080 508). The aggregate copy and the negate helper change this function's argument registers
+// (they cost matched 0x3db00), so they belong with the held retail-order lead and not with main's order.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
