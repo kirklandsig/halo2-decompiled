@@ -1128,6 +1128,12 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // whole head, the table in EDI and the in-place mask; then arg_3 in EBP and arg_4 in EDX where retail has ESI and EBP,
 // and no dead pass `lea`). A forced-ranking search on that 129 form: best single decision 99 (the fallback's scratch in
 // EDX), no match. Body unchanged.
+// M3 lane 11 r197 (H2M_FAST with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117; the reference chain rebuilt 8,
+// first +0x9e, the same eight lines). Two forced-ranking searches on the chain (24 pick, priority, cut and flag decisions;
+// 30 height, ready, alias and cost decisions in the scheduler regions) found none below 8. Forms: the fallback reading the
+// tag again from the object, masked `& 0xffff` (the matched 0x224d70 getter's spelling) 152; that re-read on the chain 8;
+// on the chain both aggregates, or the value cache alone, declared just ahead of the cache zeros 8 (same code each); the
+// tag bound as `long const &` to its field 135, with the `& 0xffff` fallback 156. Body unchanged.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
