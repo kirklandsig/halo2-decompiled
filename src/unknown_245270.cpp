@@ -1204,6 +1204,17 @@ void function_245400(s_source_245400 const *source, long index,
 // all 55; ((code & 0x8000) >> 15) 57, v0/v1 locals 57, k,j,i edge subtraction 73, scale local 147, vector3f_rotate_into_axes
 // 239, vector3f scaled copy 196; clean bindings (vertices, second_idx, first pointer) move offset-0 cross ranks to mk=37
 // (55 each), and all five bindings (with planes and v0/v1) reach 53 (789 B, al=54, mk=38, fixing b.j*a.i). Body unchanged.
+// M3 lane GA r43 (19 fast trials with 0x245270, 0x244de0, 0x245400 and 0x245aa0, peers MATCH unless noted; main 163
+// unchanged). On main: named plane indices 163 (same code), `function_245400_transform` rows `forward+up+left` 163
+// (`0x245400` still MATCH), point transform before edge transform 208 (785 B), ternary facing test 209 (786 B),
+// split facing early returns 221 (768 B), second material pointer + masked indices + `((dword)code >> 15) & 1` 224
+// (765 B), `((dword)code >> 15) & 1` alone 226 (760 B), `s_material_245400` struct copy 242 (744 B). On the 0x2c-frame
+// flat-row lead (112 at 783/783 B, +0x35, aligned 95 [58]): `function_245400_transform` point + `0x142640` `up+left+forward`
+// edge 112 (same code), `i*i+j*j+k*k` dot 112 (same code), `s_vertex_245400` pointers `v0`/`v1` 114, `first` material
+// pointer at call 114, `basis_dot_xzy` 119, point before edge 132, swapped cross (`&local_9->n, &local_8->n`) with
+// negated dot 164 (796 B, aligned 50 [51]), `vector3d_from_points3d` + `function_245400_transform` 172 (791 B),
+// split facing early returns 209 (`0x245aa0` DIFF), ternary facing test 213 (`0x245aa0` DIFF). Still BLOCKED-BY
+// 0x142640 (`/Ob1`). Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

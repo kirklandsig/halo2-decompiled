@@ -1038,6 +1038,9 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // the pitch axis's cross written forward-first in its i row and up-first in its j and k rows 130 (same code); the pitch
 // axis as a brace initialiser 130 (same code). A forced-ranking search over 30 scheduler decisions in the region of the
 // first difference finds none that moves it. Body unchanged.
+// Planar pair first, with the yaw sine before the pitch delta, before its clamp, before adding current
+// pitch, or after the add: 251/140/128/128. With the pitch sine before the final side-axis subtraction:
+// 253/141/131/131. All reach the guard displacement at +0x179. NOT kept: order; 128 gains two.
 // M3 lane GB r40 (20 fast trials across 3 batches with 0x29b990, 0x170d70, 0x11cc90, 0x11ce20, 0x1e5450 and 0x146320 MATCH
 // unless noted; control 130 at 1707/1706 B, +0x101, al 214, mk 127; body unchanged): putting `PIN_126660` in both arms of
 // both turn-rate sign tests (`if (!(0.0f > cur * d)) { limit *= arg_4; d = PIN_126660(...); } else d = PIN_126660(...);`)
@@ -1050,6 +1053,11 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // each arm (angle stores after `if/else`) 228 (1706 B), + planar-first 228, + `rotate_vector_146320` 228; rotating directly
 // in `*arg_5` 441 (0x29b990 diff); `cross3f_staged` + planar-first 222; `local_17` by value 203; turned facing in `local_5`
 // on `rotate_vector_170d70` 188; diagnostic `p3 = &local_3` hiding `local_3.k` 399 (1692 B), + `up` + planar 410.
+// With the planar pair first, selecting defaults in degrees before conversion scored 139 for
+// deflection, 219 for the two turn steps and 235 for both. Sharing the selected turn rate in
+// degrees or radians scored 290/228, selecting the scaled step from the common radian rate 243.
+// Converting both deflection endpoints scored 212, or 245 with that common step (1706 bytes).
+// The last form reaches retail length but still diverges at the branch displacement at +0x179.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

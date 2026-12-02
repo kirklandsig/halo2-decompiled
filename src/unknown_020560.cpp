@@ -1640,6 +1640,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // the same way too 418 (the homes go again); with the distance as length_sq3f(&offset) 649 (2039 B); with scan 2 reading
 // source->entries[i] 859 (2366 B). Also: the offset filled by a component loop 1184 (1467 B, scan 2 no longer unrolled);
 // `samples` taken before scan 1 and used by both scans 623 (2071 B). Body unchanged.
+// A shared bounded search with an optional axis scored 1911. Specializing by pass with an ordinal, a winning
+// record or a range cursor scored 1900/1896/1914. With __forceinline, the optional-axis, specialized ordinal
+// and range searches scored 1623/1900/1914. Returning eligibility with an independent distance or the retained
+// offset norm scored 418/646. Returning the bound on rejection scored 570 and sharing its update scored 1609. A
+// K/J planar dot for projection alone or with distance scored 593/646, and the I/J versions scored 418/646.
+// Both ties kept the 0x1c frame.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

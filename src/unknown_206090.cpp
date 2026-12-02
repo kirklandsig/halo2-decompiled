@@ -1113,6 +1113,21 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // file's k-first cross helper 1619 (6022 B); the three products summed i, j, k 1566 (same code); the three components
 // read into named doubles 1605 (6022 B). On this body: the snapshot kept with its three products cast to double and
 // the k-first wheel cross 1446 (6238 B, retail's length).
+// M3 lane 15 r166 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B, aligned 967 / 881 with stack offsets masked / 563 with registers masked too; body unchanged). Re-measured:
+// the magnitude helper reading its argument directly with `(double)k * k + (double)j * j + (double)i * i` 1566 (6022
+// B, aligned 971/828/581), with each whole product cast to double 1613 (5974 B); the wave term as a float tree 1360
+// (6243 B, aligned 957/870/568), with its 0.1 written `(1.0f - 0.9f)` 1360 (same code). New forms: the direct double
+// magnitude with the float wave tree 1566 (6022 B, aligned 962/816/585); the snapshot kept with its three products
+// started in double 1393 (retail's 6238 B, aligned 1002/869/622), with the float wave tree 1393 (6246 B). Frame
+// reading on the direct form (frame 0x590, retail 0x58c): the excess 0x44 of this body is the five expanded snapshot
+// copies (five 12-byte slots that never share) plus two cells. On the direct form the packer has two byte slots, 17
+// dword slots and 13 vector slots, laid out densest first (references per byte): the impact direction's vector (23
+// references) sits after only 12 dword cells, the three counters and the object pointer (4 references each) share
+// the 1000 level with two vectors, and the component pointer (2 references) is below six vectors, where retail has
+// about twenty dword cells under its first vector at +0x60; so what is left on that form is the reference counts of
+// the spilled dwords against the vectors, not the instructions (1458 against 1455). Both builds read all three
+// argument homes to the end, so no local takes an argument's home in either.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

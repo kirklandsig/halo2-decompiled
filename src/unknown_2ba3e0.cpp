@@ -297,6 +297,9 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // 46 (both loads still folded); the cluster index widened to long 68 (654 B); the cluster declared ahead of the wind
 // cell index 46; the amount in two steps (`phase - 0.5f`, then `*= scale`) on main's body 46 (the 46s the same code).
 // Body unchanged.
+// Phase offset before wind sample or cell selection, raw phase property at those points, offset between ticks or
+// duration and the product, curve input accumulated in the same two orders: 46/60/46/46/46/46/56/56. The clock
+// operands still fold and the wind products differ.
 // M3 lane GB r40 (22 fast trials with 0x2b8da0 and 0x2ba3a0 MATCH throughout; control 46 at 664/664 B, +0xc9, al=40,
 // mk=15; body unchanged): a constructor-initialised `(long ticks, real rate)` pair (or with a `.sec()` method, or fed
 // by `function_146650()`) unfolds both clock loads verbatim without reference-bound locals, scoring 10 (665 B, mk=6) on
@@ -307,6 +310,10 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // by-value return 262 (765 B), wind by-value arg 232 (737 B), `real wind[3]` 7, plain non-union struct wind 7 (also via
 // `&wind.i` 7), inline wind-sampling wrapper returning `&wind` 7, `&wind.n[0]` 7, early unused `real const &` to
 // `wind.i` 29 (664 B, flips velocity.i add) and used in `delta.i` 7, inline `amount * properties_values[0]` 7.
+// First +0xc9 is the loop exit displacement. Holding the tick, duration, or converted tick across
+// the wind call gives 51/47/47; retail loads both clock fields after it. System location field 46.
+// Scaled add into a new velocity or the wind buffer 214/62, constant value cursor 212, dynamic
+// descriptor cursor 252, publishing only the missing input bits 75.
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
@@ -1232,6 +1239,10 @@ real g_55e618;
 // the velocity copy ahead of the normal pointer 102 (same code); the rows through a `real const &` bound to the dot 102
 // (same code); 6/12/18/24/30 dead initialised longs right before the dot 102 each; the dot accumulated in three
 // statements (`dot = v.i * n.i; dot += n.k * v.k; dot += n.j * v.j;`) 103. Body unchanged.
+// The scaled difference of velocity and perpendicular as the tangential response, with the normal scaled separately:
+// tangent before/normal after placement, both after, both before, tangent after/normal before gave 190/188/211/238.
+// The i/k/j dot gave 191/188/210/237. Both after match the length but shrink the frame to 0x118. Both before match
+// the 0x124 frame and the sweep/collision homes (+0x44/+0xb0) but leave the body twelve bytes long.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
