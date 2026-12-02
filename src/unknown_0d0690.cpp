@@ -1929,6 +1929,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // MATCH, 0xd4080 380: the pointers keep the record homed as the helper does); that with the bias read first in the block
 // 587 (the entry flips back, 0xd4080 455). Left on the entry lead: the scan test's operands, the early bias load, the
 // length's home in the record argument's slot and the normalize's k, j, i squares.
+// M3 lane 2 r180 (reduced-image screens with 0xd4080 378, 0x3db00 MATCH and 0x3dfe0 21 unless noted; control 529; body
+// unchanged). Lane 2 r146's retail-order lead re-applied 182 (0xd4080 295, 0x3db00 MATCH). On it: (type, query, block)
+// with 0xd4080's call updated 178 (+0x19; 0xd4080 310); that with the bias read at each use 513; with the normal copied
+// ahead of the lightmap 187; with colour1 pinned straight into the record 618 (0x3db00 8, 0xd4080 481). On main: the
+// bias read once into a local 559 (0x3db00 8, 0xd4080 508).
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
