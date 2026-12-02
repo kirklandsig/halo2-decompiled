@@ -1242,6 +1242,21 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // reference 311, with the shared 0x4c result type 397 (1645 B), with the placement flat 399 (1664 B). Lead: the 311 shape
 // needs a 0x5c collision object (the shared result type is 0x4c and has 26 users) and the else arm without the helper
 // (match-only); the gate's folded address, the field_10 integer move and the scale step's operand order still differ.
+// M3 lane 6 r269 (reduced-image screens with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334, aligned 246). New
+// reading: the gate's effect pointer named and then read through a const reference bound to it (`effect` read as
+// `kept_effect`, match-only) gives retail's unfolded `add eax, edx; mov dl, [eax+2]` and every instruction to the four
+// draws except the gate byte's and the definition pointer's swapped homes (+0x1f/+0x18 against retail's +0x1b/+0x1c):
+// on main 355 (1652 B, aligned 233, first difference +0x43; the first draw's store to the record's member then shifts the rest);
+// with all four draws through `last_sample` 317 (1665 B), with the cache test as `local_2 != arg_0->field_50` too 316.
+// On the r267 no-record lead (311, aligned 130) the gate form gives 308 (1670 B, aligned 123: the cache block and
+// everything to the 0x173ba0 call setup are then retail's), with main's cache order 226 (1655 B, aligned 128), with
+// main's in-loop lookup 309 (aligned 160), with the plain 0x4c collision result 333, with the placement flat 317; a
+// const reference to the definition pointer or to the scale argument on it 309 / 308 (same code). Also on main: the
+// unknown0c test with its arms exchanged 349; a const reference to the definition pointer for the kind test 335.
+// What the 308 lead still lacks: the definition pointer in EDI from the scale step (ours keeps the field_28 address in
+// EDI and reloads the definition), the scale rows as `arg_7 * field` with the memory operand, field_10 copied through
+// XMM0, the 0x173ba0 setup's register rotation, the blend's field_34-first loads and the blended rows kept in XMM2-4.
+// Held as a patch. Body unchanged.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)
