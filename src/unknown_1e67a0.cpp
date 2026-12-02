@@ -1437,6 +1437,14 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // Traversing the two headings after the alignment test, paired cross vectors with the original/staged cross gave 195/193,
 // and paired signed sides gave 220/220. Using the same headings for alignment gave 195/197 and 222/222.
 // The cross pair reached 1382 bytes with a 0x24 frame. The side pair used 0xc. Retail reserves 0x18.
+// M3 lane 4 r282 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B; body unchanged). Diagnostic
+// grid, unused initialised longs at the top (0 to 7) against redundant paren pairs on the velocity rows (0 to 3): 111/109/122/189
+// with no locals, 147 to 194 elsewhere (1362 to 1393 B); in no cell does any of the rotation's four j/k products become
+// retail's register-copy form, so those products follow neither phase. Diagnostic on a file-local copy of the rotation
+// helper with only the vector's j named (the one naming lane 5 r242 did not measure) 118, products unchanged. Forms: the
+// six flag updates through the existing bit_vector_set 361 (1400 B); the component's bit test through the existing
+// bit_vector_test 111; the velocity rows spelled `scale * movement.i` 111; `scale` as `real const` 111; the trig calls
+// through the float overloads without the `(real)` casts 111 (same code each).
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
