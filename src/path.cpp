@@ -1183,6 +1183,12 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // guard testing `!= 0xffff` first 9 (first +0x2c7); `0 <= edge_index` 2 (same code); the explicit `origin` pointer
 // dropped (start point read through the input at each use) 370 (1408 B); re-measured `margin * 2.0f` named before the
 // scan loop 89 (1392 B). Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH each run; control
+// 286). Lane 16 r194's two-flag lead (held as a patch) re-applied, 2 at 1388 B (first +0x51d, the latch pair). Aimed at
+// one more float value across the length call, on the lead: `real minimum_length = margin * 2.0f;` named in the edge
+// block ahead of the call 2 (same code); `projection` declared ahead of the call and assigned after it 2 (same code);
+// the dot product taken ahead of the call 185 (1376 B); the offset vector formed ahead of the edge vector 49 (first
+// +0x2ba); the margin computed with the function's top locals 315 (1372 B). Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

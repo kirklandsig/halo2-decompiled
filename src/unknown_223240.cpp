@@ -576,6 +576,13 @@ void function_2232a0(void)
 // one) 125; the view count declared with the top locals and assigned after the layout 47 (same code); the terminal record
 // and the stub's views through one `views = g_47f0f8 + 1` base indexed by the player count 183 (583 B). The base still
 // adds before the six stores; the stub (fastcall, count in EDX) cannot take retail's EAX. Still BLOCKED-BY 0x2b5d0.
+// M3 lane 8 r265 (fast screen with 0x223240 and 0x2232a0, MATCH each run; control 47). 0x2b5d0's disabled body sits
+// in a file another lane holds this round, so the tail stays BLOCKED-BY 0x2b5d0. Forms on the terminal record: indexed
+// by the loop counter (`&g_47f0f8[local_0 + 1]`) with the view count kept 182 (584 B); no view count local, `local_2 + 1`
+// written at both uses 120; the view count taken from the loop counter after the loop (`local_0 + 1`) 42 (the
+// count's `lea` then reads EDI where retail reads EBP; the base is still added before the six stores; not kept, five
+// points above 30); the source pointer's clear at the loop top dropped 191 (592 B); the view count declared with the
+// top locals and assigned in place 47 (same code). Body unchanged.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
