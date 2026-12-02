@@ -541,6 +541,13 @@ static __forceinline long real_to_long(real value);
 // a copy of the third input at entry used at every read 415 (1852 B, the pointer keeps ESI, frame 0x4c); +0x1c named for
 // its two uses 437 (1866 B); the copy with the masked `> 0` sign test 410 (1855 B); the copy with +0x1c named 437; the
 // sign step's state pointer declared at the top and assigned at the sign step 373 (same code). Body unchanged.
+// M3 lane 2 r179 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Diagnostics in
+// 0x2104b0, restored: its success flag set through a pointer to its own local 373 (0x2104b0 MATCH: an unknown store in the
+// callee does not make this function reload the random-state global); an import call the linker cannot see through 359
+// (1852 B; 0x2104b0 49); 0x210d60 without `inline` 414 (0x2104b0 49, 0x2105b0 44). Forms: the resolved point declared at
+// the top 373; the stored-point pointer typed const 373; the prop count test as `<= 0` 373 (same code each); the +0x30
+// limit named for its test and copy 440 (1851 B); the timer draw's random part named before the count product 378. Body
+// unchanged; BLOCKED-BY 0x2104b0's link-time summary as above.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

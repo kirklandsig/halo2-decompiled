@@ -924,6 +924,10 @@ struct s_41490_record
 // M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
 // forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
 // early return for them, 72 each (same code, 0x40e10 still expanded).
+// M3 lane 16 r216 (fast screen with 0x41040, 0x40e10 and the callers 0xd4cf0/0x244630/0x2be670; control 72): the type
+// computed into a local ahead of the delta 75 (443 B); the flag byte read once into a local for both arguments 72; the
+// delta computed after the record stores 131 (435 B, the delta leaves its stack cells); the second flag as `& 2` 72;
+// the depth as one negated sum 72 (the same code each where 72). 0x40e10 is expanded in all five: BLOCKED-BY 0x40e10.
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1363,6 +1367,16 @@ s_3c9a0_matrix g_4c1b68;
 // row-1 `(y+z)+x+t` fixes lines 232-243 verbatim but flips `corners[0..1].y`, 14 / al 5). Also tried: clean `for (r=0..2)`
 // matrix fill on HEAD 287 (al 196), `for (r=0..2)` 4-pt transform 230/223 (x87 reloads, mk 178), nested r/i loops 596/534,
 // `dot3f` rows 277, `point3f *pts` 212, `double tangent2` 250 (breaks 0x3c3c0), partial tanf/sqrtf mixes 26-35.
+// M3 lane 12 r217 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8 at
+// 1387 B, main 285). Reading of the last 8: in the y row the four-term sums of corners 2 and 3 sort the two shared
+// temporaries by their numbers, the far-x product (numbered after) ahead of the zero-z product; the x and z rows have the
+// same order and retail keeps it there, so only the y row's pair is the other way round. Dead initialised locals at the
+// top (a diagnostic, reverted) move that pair across the temporaries' numbering wrap between 754 locals (ours) and 758
+// (the x product drops below the zero product and the position term); 16 locals keep 8, 64 and more also move the
+// matrix-fill schedule. So the pair follows the body's whole IL size, not that row's spelling. Forms on the held 8 form:
+// the y loop counting down 105; all three loops counting down 225 (1358 B); the y loop ahead of the x loop 64; the y row
+// written y, z, x, t 140 (1395 B); the corner array declared after the camera copy 8 and the far x stored by one chained
+// assignment after the far y 8 (same code each). Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1529,6 +1543,12 @@ long function_40de0(long index, bool first, bool second);
 // pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
 // main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
 // statements, 189 each (same code).
+// M3 lane 16 r216 (fast screen with 0x41490, 0x40e10, 0x40e30 and the four callers; control 189). Retail forms the part
+// pointer ahead of the handle and keeps it in a stack cell for the kind reads; ours folds it into the first kind load.
+// On main: the position copied member by member 314 (1072 B; 0x3fdf0, 0x402b0, 0x44ac0 and 0x44c90 lost); the depth
+// as one sum 189 (same code); the handle computed after the priority 281 (the four callers lost); the group test ahead
+// of the two flags in the first call's condition 192; the material test ahead of the kind tests 189 (same code).
+// Still BLOCKED-BY 0x40e10 (expanded here, a call in retail) and the held form's edit of 0x41640's constant.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -2407,6 +2427,15 @@ void function_4d720(short, long);
 // shader only 354; with typed 12-byte bitmap ref still 298; texture first in arm 2 400; hoisted `data` 433; `short
 // part_index` 421; `short part_index` + `visible_entry_geometry` 407, al 146; definition first + `short part_index`
 // 413, al 185, mk 194). Not kept without a match (depends on match-only per-path `bitmap = NONE`).
+// M3 lane 12 r217 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0 and 0x4dc60, all MATCH; control 370, aligned
+// 246, masked 113). Retail's mask arms keep the mask in a register zeroed inside the arm (`xor ebx, ebx` ahead of the
+// buffer test) and store it to the outer mask unconditionally: each arm through a named local set under the buffer
+// test, written through twice and then assigned to the mask 402 (aligned 240, masked 109); with the 0x100000 test as
+// a shifted bool and the shader read inside the 0x1caa0 call as well 413 (aligned 216, masked 96); the top byte as a
+// 4-byte long 391; the geometry choice as one conditional expression 370 and the part index as a dword 370 (same code
+// each). Reading: the unread byte in packed's home (0 after the entry pointer is formed, 1 right after the palette
+// call inside the texture test) is a palette-set flag whose consumer retail no longer has; every callee that could
+// take it (0x4d640, 0x4d720) sits in a file another lane holds, and an unread parameter is a steering form. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

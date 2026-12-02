@@ -577,6 +577,13 @@ extern real g_4c9798[36];
 // distance test 313 (1481 B); the negated direction rows as unary minus 172 (same code); mode, size and extent
 // renamed to sort elsewhere 172 each (same homes). Still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
 // As a member of a record standing for the state, with the state as `this` (diagnostic) 172 (same code).
+// M3 lane 3 r338 (fast screen; control 172; still BLOCKED-BY 0x48e70, whose file is on this round's avoid list). Reading:
+// the distance test's `ucomiss`/`lahf` uses AH between the tag word (EAX) and the flags load in both builds, so the
+// flags register is decided by the scratch cursor, not by that test. Forms: the far plane's scale computed ahead of the
+// first plane block 222 (1489 B); the two planes through their own pointers (no reused `plane`) 172 (same code); both
+// limits set by one if over the 512 defaults 336 (1463 B, the entry changes at +0x3); the four stage clears as a loop
+// 180 (1491 B); the limits' product named once as a capacity for the test and both quotients 172 (same code). Body
+// unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

@@ -3566,6 +3566,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // aggregate with selected event 93, prepared event and header 126, branch-filled event and header
 // 105, sound and event from one template 101, validation seed and accepted payload from one
 // template 118, unresolved aggregate after lookup 81.
+// M3 lane 15 r172 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16): a forced-ranking search
+// (72 decisions) again has exactly one byte match, NONE ranked first (14 -> 49). Forms: the extra's two NONE stores as
+// one chained assignment 16; the extra copied by aggregate assignment 16 (both the same code); the request
+// zero-initialised with `= {0}` 65 (248 B); the query's result in a named bool 16; the index resolved by a ternary on
+// the entry index 18. Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4764,6 +4769,16 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // lookup 190, provisional key with decisions initialized first 200, absent key from failed arm
 // 174, absent key with decisions initialized first 174, optional key cell at lookup only 226,
 // optional key cell with decisions initialized first 226.
+// Definition and control homes still exchange, and the decision bytes clear after the lookup.
+// Independent probe result 12, overlay decision from missing set 179, presence from slot/key 248/242,
+// common output/result reset 205, three-way reset 205, positive/negative playback guard 105/105.
+// Missing key on unsupported remap 12, separate probe/playback keys 197, dispatch key snapshot 12,
+// early clears with split/dispatch keys 219/205, overlay until base admission 212, early clears
+// with missing-key remap 205, four-name request at dispatch 12. Current overlay checked before
+// destination selection 208, nullable current overlay 218, current set compared to requested
+// set/key 197/31, key comparison with early clears 207, four-name request from entry 36,
+// base-first dispatch with alternate overlay guard 121. Saved tag index resolved after the unit
+// blocks 22, with early clears 205, at both time checks 165, after the request table reads 178.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

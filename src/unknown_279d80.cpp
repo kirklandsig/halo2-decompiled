@@ -2369,6 +2369,13 @@ void function_27dd10(void)
 // skipped channels per pass 564, selected output record 392, selected record installed in the
 // cursor 409, bounded mapping cell 387, cell with captured bound 387, lowest unconsumed channel
 // bit 527.
+// M3 lane 5 r274 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2): the
+// allocator places a block's reloads in ascending candidate number, so the count's and the bit flags' numbers have to
+// swap. Forms: the walk's bit flags typed `byte` 286 (1729 B, every walk user lost); the flags pointer stepped in the
+// outer loop's increment 414 (1751 B); the bit-flags pointer selected ahead of the output-cursor store 2 (0x288570 3,
+// 0x289580 78); the empty-group step after the output advance 2 (0x288570 10, 0x289580 9); the walk's index and flags
+// pointer as its own locals in place of the wrapper's two shared locals 44 (0x281b60 90, all four users lost). Body
+// unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
