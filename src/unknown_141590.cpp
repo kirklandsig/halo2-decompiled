@@ -1479,6 +1479,15 @@ void function_143250(
 // band's block) 1197 (10744 B); band one's matrix as its own 9-real array at function scope 1197, in its own block
 // 1197; bands one and two sharing a 25-real array with band three's 49 in its block 939 (same code); band two's roots
 // declared s5 first 939 (same code). Body unchanged.
+// M3 lane 12 r215 (fast screen with 0x143250 MATCH each run; control 939; lane 4 r279's held 442 form re-applied 442 at
+// 10773 B). Scheduler reading of its first difference (band two's first two entries): retail emits the r6 * r4 product
+// (stored to the home band three shares) ahead of entry 0's store; ours issues the store first because both are ready
+// in the same cycle at equal priority (10: the store's height 6 plus 4 successors, the product's copy 9 plus 1) and the
+// store comes first in code order. The two calls' register setup (output in EAX, then the count in EBX) is the same in
+// both builds, so it gives no parameter order. Forms: the helper's parameters as (count, matrix, coefficients, output)
+// on main 935 (under the keep bar); on the 442 form, band three's r6 * r4 declared at the top of its block, after
+// r4 * r0 or after r3 * r1 1464 each (10759 B, the frame repacks); band two's r6 * r4 named ahead of entry 0 or of entry
+// 1 1028 each (10736 B). Body unchanged.
 // @retail 0x143600
 real *function_143600(real const *rotation, unsigned long order, real const *coefficients, real *result)
 {
