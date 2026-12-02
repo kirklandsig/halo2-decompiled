@@ -3571,6 +3571,14 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // one chained assignment 16; the extra copied by aggregate assignment 16 (both the same code); the request
 // zero-initialised with `= {0}` 65 (248 B); the query's result in a named bool 16; the index resolved by a ternary on
 // the entry index 18. Body unchanged.
+// Comparing the fallback with the unresolved entry scored 16, also with the explicit entry first.
+// Filling and submitting through the destination returned by the clear scored 72, fixed fields
+// only 73, also with the replacement test. Sizing the clear to the supplied event or sound field,
+// from the start or the first reserved word, scored 110 with either fallback test. A four- or
+// six-byte missing-key fill by size or end pointer scored 110/108, also with the replacement test,
+// or 146/150 with a sized prefix clear. Using the clear result for submission alone, payload and
+// submission, header and submission, or payload alone scored 64/59/68/69. The 59 form puts entry
+// in ESI and priority in EBP at retail length, but compares against an immediate missing value.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4779,6 +4787,13 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // set/key 197/31, key comparison with early clears 207, four-name request from entry 36,
 // base-first dispatch with alternate overlay guard 121. Saved tag index resolved after the unit
 // blocks 22, with early clears 205, at both time checks 165, after the request table reads 178.
+// Using the seat-query result after an idle action scored 66, with a shared header slot 215,
+// with the scaled displacement 239. Clearing both decisions before lookup scored 211/228/239.
+// Discarding the occupied seat's mode scored 12, an optional mode cell 97, an optional seat
+// field 87, reading the mode cell on admission 193. With early clears these scored 203/212/210/192.
+// The two timing-field addresses captured at entry, one limit reselected for overlay, or one
+// limit selected at each channel scored 12 each, or 203 each with early clears. At 12 the
+// definition and control homes remain exchanged and the clears still follow the key lookup.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

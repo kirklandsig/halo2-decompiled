@@ -943,6 +943,12 @@ struct s_227af0
 // `side` pointer local for the third cross's output 12; a `direction` pointer local for the third cross's forward 10, the
 // same declared at the top, ahead of `normal`, after it or at its use 10 each, with an `axis` local for the second cross
 // (any of those places) 20. Body unchanged.
+// Carrying the destination returned by the normal, origin or both contact copies scored 12/14/24.
+// Sharing the zero extents through the saved shape test scored 427, or 428 through the selected
+// normal, including with the returned normal. Selecting by the rigid transform, tangent or contact
+// flag scored 341/378/418. Fixed-size copies for the rigid axes, rigid transform, selected axes
+// or both transforms each scored 4. A read-only copied normal for the crosses scored 8 with
+// either rigid-copy form. At 4 the fallback normal.j/axis.i and final normal.i/forward.j still reverse.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

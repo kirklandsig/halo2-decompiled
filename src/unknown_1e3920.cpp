@@ -1509,6 +1509,11 @@ void function_1e3b60(long actor_index);
 // handle field 50, individual first through that field 51, adjacent sentinel fill 47, two state
 // blocks with their own sentinels 67, clear prefix then handle-bearing suffix 70, saved handle
 // field with paired fill 47.
+// Passing the admitted actor to the remaining updates before observation, after observation,
+// or after the reset scored 25/25/25. Using the refreshed slot to admit reset and behavior scored 79.
+// Clearing the paired target descriptors before the following state scored 108, with the actor
+// carried across observation 108, with the refreshed reset receiver 124. Clearing the state first
+// scored 101/101/118. The observation call still pushes the handle that retail passes in EAX.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
