@@ -3566,6 +3566,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // aggregate with selected event 93, prepared event and header 126, branch-filled event and header
 // 105, sound and event from one template 101, validation seed and accepted payload from one
 // template 118, unresolved aggregate after lookup 81.
+// M3 lane 15 r172 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16): a forced-ranking search
+// (72 decisions) again has exactly one byte match, NONE ranked first (14 -> 49). Forms: the extra's two NONE stores as
+// one chained assignment 16; the extra copied by aggregate assignment 16 (both the same code); the request
+// zero-initialised with `= {0}` 65 (248 B); the query's result in a named bool 16; the index resolved by a ternary on
+// the entry index 18. Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

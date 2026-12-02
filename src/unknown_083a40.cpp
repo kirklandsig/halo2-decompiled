@@ -1216,6 +1216,20 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // Conflict rows by pointer difference scored 377. Testing controller identity before the machine
 // scored 266, with walking conflict rows 391. Incoming session and conflict cursors scored 433.
 // Walking owner rows in both passes with the current removal key scored 444. The key sum still differs.
+// M3 lane 15 r172 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Lead: the key sum is a
+// symbol-count state. Unused initialised locals (diagnostic) at the top: 8 28; 30/60/100 28; 150 to 320 25 (the occupied
+// key becomes retail's (collection + inverse) + cursor + 4); 330 27; 400/700 28; 1200 25. With the swap callee as
+// (collection, player, update, other) at its definition, declaration and call (alone 32), 150/200/250/300 of them give a
+// byte MATCH (0x84e90/0x84c90/0x83c90 still MATCH; the tool's own fast check agrees at 200). They work anywhere ahead of
+// `collection` (after the machine fill, in a block before the second loop, at the loop top), not after it (ahead of the
+// slot search 32) or at the end (32), and
+// locals added to another function of this file move nothing. Rank reading: the two strength-reduction temporaries step
+// up 64 ordinals for every ~30 added locals (none for 1 to 8) and need five more steps to wrap past 2048 and fall below
+// `collection`, so retail's body had roughly 300 more symbols ahead of them than this one. Forms on the swap order: a
+// forceinline update allocator at the five record sites 32 (same code, ranks unchanged); the conflict scan as an inline
+// predicate on (players, machine, controller, unknown14) 388 (969 B); both 388. All restored.
+// Also on the swap order: `inline` on the definitions of the five callees (apply, slot search, changed test, mark,
+// swap), one at a time or all together, 32 (they stay calls; no rank moves).
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

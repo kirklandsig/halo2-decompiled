@@ -1804,6 +1804,10 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // candidates[candidate_index] 65 each, swapped !load arm 72, request inside the aggregate 72, exit_type++ 77, and
 // short exit_type 18 (847/846 B, al=3, mk=4: only dl/bl and movsx ecx,ax vs mov ecx,eax; not kept: width cast without
 // match). Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane 15 r172 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the append's test split
+// into nested ifs 32 (same code); the count bound written as 64 33 (first +0x9d); the candidates array declared ahead
+// of the seats 32; the position declared after both arrays 32; qsort's element size as `sizeof(candidates[0])` 32.
+// Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
