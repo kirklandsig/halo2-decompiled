@@ -2418,6 +2418,10 @@ void function_1f86a0(long actor_index);
 // site); `same` as `specified == 0x20 ? roots equal : false` 223; the decline's bit 6 as `!((flags >> 6) & 1)` 123
 // (same code); the decline ternary's arms swapped with the test negated 232 (863 B); re-measured the tail's byte flags
 // local 140. Body unchanged.
+// P674: Typed slot data alone 148. Typed data/full slot: retaining the matching selection bit
+// 247/252, producing it on equal roots 247/252, clearing a conflicting bit on equality 243/247,
+// producing the conflict on inequality 252/257. Six forms recover frame 0x14, but spill the
+// derived bit at +0x13 while BL still holds the requested bit. The entry and mask homes differ.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

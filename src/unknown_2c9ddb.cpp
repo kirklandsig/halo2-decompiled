@@ -580,6 +580,14 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // the next use in each arm still share one scratch register (`mov eax, address; mov edi, eax`) where retail loads the
 // address again at each use, so retail's copy destination is not the same address value as the arguments. On main's
 // one-load body, the variant declared per half with 0x238c69 controller-first 76 (574 B). Body unchanged.
+// Decode and publish returning the edited variant scored 235/233 for shared/split loads. Returning the
+// source name scored 220/225, and the split Boolean form scored 186. Inlined edited variant/source
+// name/Boolean scored 179/179/174. Both pointer results kept the name-copy call with this in ESI and a 0x254 frame.
+// Name generation and save returning the index scored 226/239 for shared/split loads. The channel request
+// constructor and build method with shared decode/Boolean helper/direct split/split with named count scored
+// 76/187/174/177. Private decoded records for the existing/default edit scored 62/235, and inlining the
+// existing/default/both preparations scored 179/181/174. Outlining the existing edit kept the biased
+// 0x250 frame but added a call in the selected arm.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -1888,6 +1888,17 @@ PRIVATE inline long score_string_list_1608e0()
 // the scroll test 709; the width as a `long` 679 (same code); the screen height computed between the width and x 680
 // (retail's load order for the width, the two rectangle dwords and x, but the left edge still loaded once, into EBP);
 // on that, x written left edge first 680, and the width written inside x's expression 680. Body unchanged.
+// Viewport-relative horizontal edges, vertical edges or both gave 688/691/694. Advancing the translated viewport
+// corner in the title origin, directly in the row cursor or with a whole-point cursor copy gave 700/703/699.
+// Translating the screen-space title anchor after scrolling or translating x before scrolling with a whole-point
+// copy gave 690/696.
+// Both whole-point copies recovered the 0x79c frame at retail length. Translating x before the clamp also selected
+// EBX for the viewer and moved the first difference to +0x20, where the panel load into EBP still differed.
+// Caption row from the title bottom plus four 688, from the title top plus 0x18
+// 679. Setting the two caption edges once 757, from the title bottom 758.
+// Translating a copy of the title rectangle 758, translating the rectangle in
+// place 774. With whole-point origin transfer, shared caption edges 784,
+// translated title rectangle 741. The separate origin and panel homes still differ.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

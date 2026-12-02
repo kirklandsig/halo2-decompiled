@@ -1484,6 +1484,9 @@ bool __stdcall function_2399da(long controller_index)
 // one decision that gives the byte match. Forms: the rank dispatch as one flat chain (NONE, over-rank refusal, rank 3, set)
 // 90; the rank stored and passed through a pointer to the member record 90; the identity test as an early-return guard with
 // its 0x5c dialog 90; the permission refusal as the first arm 90; the own rank declared with the function's locals 90.
+// The selected identity reload and requested rank still compete at dispatch. Protected target-rank floor 94,
+// effective actor rank 105, optional update record 106, requested-rank limit 131, separate operation
+// permissions 154, delegated rank ceiling 113, staged manager qualification 112, excessive-assignment guard 131.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

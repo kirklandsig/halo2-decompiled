@@ -1106,6 +1106,8 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // extra count 67 (191 B); a `slots` pointer for the copy, the fill and the call 34 (same code); the fill bound `total >
 // i` 35; `total` and `open_slots` const 34; the maximum test as `!(next_party > party_indices[i] + 1)` 34 (same code).
 // Body unchanged.
+// With the original 0x48 frame, the player count still arrives in EDX. A suffix-only maximum over the input/copied roster 86/87,
+// first/last copied player seeding the source/destination maximum 109/72/110/84, separate no-extension copy by loop/memcpy 83/83.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
