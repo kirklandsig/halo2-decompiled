@@ -506,6 +506,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // with the kind bound by const reference 4; the volatile read through a `*const &` view of the request pointer 4; the
 // index read first with the kind bound by const reference 5; the kind held as `long`, bound by const reference and
 // narrowed at the selector, 4. All restored.
+// B545: With ordinary result reads, carrying the request or controller to notification scored 27/25.
+// Default restoration with an overwritten change decision scored 29, with a pending request 43, with
+// changed bits 31. Classifying the old or selected default first 41/51. Computing changes in each source
+// arm 32, publishing there 31, default classification with a notification request 60. Routing all
+// selected defaults through reset 77, applying only custom payloads 61, direct custom comparison 65.
+// The completion word still folds into the comparison in the controller-recipient form.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

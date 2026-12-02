@@ -874,6 +874,12 @@ struct s_24e9c7_points
 // its two uses (no scale local) 141; the bitmap pointer to const 125; `result = height;` without the cast 125; the bounds
 // height and width named ahead of the two conversions 125; the back point as `0.0f - side` 125 (the last four the same
 // code). Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged). Retail builds the
+// side pair in place: `size * (0 - forward_j)` in a register and `size * forward_i` spilled to [ebp-8], the cell the scaled
+// side's j is stored back to. Forms: the side set in place from the size and scaled by `*= (real)half_width` 139 (742 B);
+// scaled as `side.x = (real)half_width * side.x` 139 (same code); with the unary minus on forward_j 144 (746 B); with the
+// scale read ahead of the size 140; with the size and the in-place side ahead of the bitmap pointer 139 (same code). In
+// each the compiler forms the j product first and keeps both in registers, so the spill and the result's home still differ.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

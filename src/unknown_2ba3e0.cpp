@@ -1281,6 +1281,25 @@ real g_55e618;
 // the x sum first and stores the position after the argument set-up, which needs the stores through the particle not
 // to alias the record. The record reaches 0x244980's callback object (`callback.field_1c = result`) and 0x169510's
 // self call through 0x1697c0 (all three matched), so ours keeps the load behind the stores: BLOCKED-BY that capture.
+// M3 lane 13 r180 (fast screens; control 102). New: the collision record's address-taken scope. Declared in the
+// countdown block (not at the function top), the particle stores no longer alias it, so the value argument and the
+// record's NONE word move as retail. Lead, held as a patch (match-only forms): the particle record typed (identifier
+// and flags words, the reals at +8 and +0x34), the velocity through a pointer, the normal pointer, the dot written in
+// each perpendicular product, plain position stores: 73 (1538 B); with the record declared in the countdown block 55
+// (at the top of the loop body 73, ahead of the NONE store 55); the final velocity stores direct to the particle 39,
+// the position stores plain 52, the NONE store ahead of the start rows 52, all three 33; the impact and its index ahead
+// of the position stores 29; the velocity pointer declared ahead of the normal 26 (velocity, keep, normal 26; normal,
+// velocity, keep 40; keep, normal, velocity 29; keep, velocity, normal 44). Left on 26: one product of the dot
+// (retail multiplies a copy of n.k by v.k from memory, ours loads v.k and multiplies it by n.k) and the byte that
+// costs. A rank reading of the dot: n.i, n.j and n.k sit between two steps of the velocity loads' ranks, which cycle
+// with symbol numbering; with the normal declared first v.j ranks above n.j, with the velocity first v.k ranks above
+// n.k. Not moved by: the dot's six term orders 29 each, the j or k operands swapped 33/33, the j term through the
+// particle 42, `vector3f const *` velocity 26, the tangent through the particle 43, the record declared at four other
+// places in the countdown block 26 each, the normal through a reference 26, the pointers at the hit block's top
+// 26/26/40, perpendicular and tangent declared first 26, the dot through dot3f at each product 136, through
+// basis_dot_xzy at each product 31/31, a named dot 193 (frame changes), dot3f or basis_dot_xzy into vector3f_scale
+// 193/144, a named dot from basis_dot_xzy 194; the record typed as a plain record type that names the normal 644 (frame and
+// registers change from the entry). Body unchanged.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
