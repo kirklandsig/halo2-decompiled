@@ -1201,6 +1201,14 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // with a match and were taken out. Without the declaration order (left_start, previous_angle, lowest_y before lowest_x,
 // current first) the score is 111; without the positive closure as well 127; with `left_start = left_start ||
 // points2d_differ(...)` for the `if (!left_start)` form 128 (kept); the (short) casts on hull_count change nothing.
+// M3 lane 16 r214 (fast with 0x239d50, 0x239b80 and 0x239cb0, all MATCH; control 128; body unchanged). The register
+// webs differ only in the compaction (retail's scratch order edx/eax/ecx against ours eax/ecx/edx); the rest is order:
+// the heading's zero store ahead of the lowest scan, `current` read from count's home, the pass test reading count
+// from memory where ours keeps the scan's EDX copy, and the closure's fxch. Forms: one final return for the pass
+// loop's exits and the classifier test (retail returns the hull count from its home on that path) 185 (756 B);
+// memcpy for the compaction (retail's call is the library memcpy) 256 (763 B); the pass test without the (short)
+// cast 136 (first difference +0x2); the heading declared first in the `== 2` block 123 (match-only: a declaration
+// moved; first difference +0x40); that with `current` declared first as well 123 (same code).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
