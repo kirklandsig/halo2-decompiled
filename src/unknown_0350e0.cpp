@@ -7100,6 +7100,8 @@ bool __stdcall function_391f0(void *state);
 // written `value < 0.0f` 226 (all the same code: the zero stays hoisted to the entry). Reading: in our reduced build
 // the update call re-loads g_509418 each iteration (`mov edx, [0x586544]`), where retail holds it in ebp loaded after
 // the loop guard at 0x36e49; the whole-program build probably knows 0x37260 leaves it alone.
+// coldspear (12-02, review): kept only g_509418 passed at the call (258 -> 242). The state pointers formed
+// before the flag tests and the byte-offset loop are match-only, so they were taken out.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -8428,6 +8430,8 @@ PRIVATE __forceinline void shadow_cross_32350(vector3f const &a, vector3f const 
 // Second pass: a one-use `PRIVATE inline real component_32350(real const &)` accessor on one forward component of
 // the dot 398/398/397 (k/i/j: order k,j,i / k,j,i / i,k,j) and on one axis component 398/398/397 (same orders): never
 // retail's k, i, j, and each raises the score (1849 B), so none is kept.
+// coldspear (12-02, review): kept the chained origin copy and the ABSOLUTE_32350 macro (415 -> 379). The
+// cross store order in shadow_cross_32350 is match-only, so it was taken out.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

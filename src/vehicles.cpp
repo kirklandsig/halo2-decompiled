@@ -2306,6 +2306,9 @@ long function_10f5f0(long object_index);
 // 0xf049d; (4) retail calls 0x113e40 (0xf05e8) and inlines 0x10f5f0 (0xf060a), ours the reverse. Dropping /Ob1 from
 // this file's @flags does not flip it (559, 2256 B: 0x113e40 still inlined, 0x10f5f0 still called). Lead: (1) and (2)
 // look like the same inlining difference as (4).
+// coldspear (12-02, review): none of the forms above is kept. At #1674's review the two-definition bit test is a
+// steering form, and the rolled loop and the late `changed` are match-only; one TEST_BIT macro alone scored 595, so
+// the body stays as it was (561).
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -3917,9 +3920,8 @@ real g_47ff30 = 2.5f;
    desired speeds along the facing, its left and its up, friction where a
    control is idle, and a torque that turns the vehicle to face its
    facing, banked into its turns */
-// score 693 (was 672; see the second pass note below): earlier 682; current transform position cleared as one
-// twelve-byte region; native has three consecutive four-byte zero stores. Frame 0x100 versus 0xfc and scalar/vector
-// homes remain.
+// score 672 (was 672): earlier 682; current transform position cleared as one twelve-byte region; native
+// has three consecutive four-byte zero stores. Frame 0x100 versus 0xfc and scalar/vector homes remain.
 // M3 lane 15 r138 (H2M_FAST; frame map: retail stores the three mass products into the cells 0x04-0x0c the angular
 // velocity leaves after its call, loading the mass field once into a register as `mass * (f * f)`, and reads the
 // field again for each of force and torque at the end, `mass * x`; ours keeps a mass local live to the end, the extra
@@ -4494,6 +4496,8 @@ real g_47ff30 = 2.5f;
 // (0xf4); point2f planar copies with the slip through them 744 (3282 B, 0x104). Declaration order does not move
 // the layout, so the slot colouring is by lifetime; retail's acceleration at +0x34 (after up/quaternion at
 // 0x20-0x2f) is still not reached.
+// coldspear (12-02, review): the field-read form above (693) is not kept, since it raises the score; the body
+// stays as it was (672).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8131,6 +8135,8 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // round, and the index is re-read from [esp+0xec] after 0xf44a0. A one-use `tilt` local for PIN(..) * dive restores
 // retail's multiply order (dive before g_4678d8, 0xf497a..0xf497e) and scored 990 on the 1003 form (-13), but it is a
 // match-only local, so not kept.
+// coldspear (12-02, review): the four forms above (988) are not kept, since they raise the score, and the write
+// into the dead `flipped` matrix is a dead store; the body stays as it was (959).
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
