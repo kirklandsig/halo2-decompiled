@@ -2479,6 +2479,13 @@ void function_1f86a0(long actor_index);
 // tests 140 (861 B); the 0x20 test named once as a bool there 236 (866 B), as the masked byte 232 (863 B); `same`
 // testing the mask as a plain truth value (the decline keeping `== 0x20`) 123; the slot flag at +0xc through the slot
 // record's member 123 (same code each). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Allocator reading:
+// in the first pass the mask ranks 88, 96 of it from the eight-candidate loop-top block, against the entry's 45 (the
+// entry loses 37 for being live and unreferenced across ten decline and root-compare blocks), so the mask takes EBX
+// and the entry is split later into pieces ranked 28 and 8. Forms: the decline test reading the 0x20 bit from the flags
+// again 244 (868 B); the mask and `same` declared ahead of the loop and assigned in it 123; the actor index read once
+// through its address for the actor lookup 123; the iterator's actor index stored after its two reference fields 123
+// (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
