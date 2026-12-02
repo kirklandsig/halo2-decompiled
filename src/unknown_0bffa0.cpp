@@ -1411,6 +1411,13 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // first row value of the cone block moved to XMM7 254 (the search's best). Forms: `real const radius` 290; the vertex
 // table `const` 290; `real const scale` 290; the half extents `real const` 290 (same code each); the centre projected
 // through `entries->matrix` 600 (2777 B).
+// M3 lane 1 r190 (H2M_FAST with 0xc1a80, MATCH each run; control 290; body unchanged). Size map from the jump targets:
+// ours is level with retail to +0x352, one byte short after the first sphere projection and about two more per
+// projection (memory operands where retail loads a register), eight short at the cone arm, four of them won back there
+// and ten short at the end. Forms: the entry pointer declared ahead of the bounds copy (alone) 288 (a gain of 2, a moved
+// declaration: not kept); the bounds declared then assigned 290 (same code); the entry pointer and its clear ahead of the
+// bounds copy 305; the reference axis copied ahead of the up negate 340 (2831 B); the sphere depth stored after the two
+// false flags 352.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
