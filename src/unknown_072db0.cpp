@@ -2576,6 +2576,12 @@ bool function_1900a5(long index);
 // the slot test after the two identity-flag tests 728; the properties copied ahead of the identity read 635; the
 // variant loop index as long re-measured 714. Body unchanged; still gated by the slot test's cmovne (the SSE flag) and
 // the inlined session-user getters.
+// M3 lane 3 r339 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Retail's
+// request loop adds a constant 6 to the used property count (an induction step, so the property pointer is carried in
+// EBP, `add ebp, 0x60`) and bounds the fill by a register holding 6, where ours re-reads the record's count. Forms: the
+// append test as `existing >= records_used` 646 (2878 B); the read request's failure arm first (`task == NONE`) 637
+// (2878 B); the team flag declared at its computation 633 (same code); the record's properties pointer stored ahead
+// of its count 633 (same code); the failed read's flag set ahead of the pending restore 632. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
