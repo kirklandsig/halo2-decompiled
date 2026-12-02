@@ -3651,6 +3651,13 @@ struct s_ammo_conversion_entry
 // match-only forms 207 (735 B), with the conversion-pointer scan 207. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
+// M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
+// rebuilt r157 51 lead at 731 B, +0xa1, aligned 59, masked 2): on the 51 lead, `source->rounds_loaded` first in total,
+// `else if` leftover-rounds test, `<=` if-form loaded clamp, named conversion block fields in
+// `s_weapon_magazine_definition`, named max/current capacity locals, and `transfer = 0` inside `else` 51 each (same
+// code); both sum operands via `other->magazines[i]` 56, with `source` assigned after total 59; `rem_u`/`rem_l`
+// temporaries 190; `mode != 4` tail inversion 118 (735 B); clean named conversion fields + single exit on main 210
+// (720 B). Body unchanged.
 {
     s_weapon *weapon = WEAPON_GET(weapon_index);
     s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
@@ -4425,6 +4432,22 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // 1412): `result` as a bool (its first value is a bool call) 1494 (5616 B); the complement computed after the owner
 // lookup 1412 (same code); the complement written out at its two uses 1436; the bool result with the late complement
 // 1494; the flag-27 select as an if/else 1412; the owner's player index tested and read from the owner directly 1412.
+// M3 lane GA r54 (71 fast trials; a 1261 form, 5728/5684 B, +0x23, aligned 1176->146, masked 900->89, HELD at review,
+// body as on main: it mixed field typing with forms kept only on a byte match, namely the trigger/barrel case order,
+// the barrel request written out at each site, per-use trigger-entry reads and statement order; the field-typing part
+// alone is the next step):
+// eliminated `const &` in `weapon_visible_model_owner` while keeping retail's 0x38 frame and weapon in EBP using a
+// named `hidden` sub-expression (`(header_flags & 0x10) || (flags & 1)`), called existing matched
+// `c_animation_channel::function_1c6440()`, replaced `resolved_player_index` with two-use `s_weapon_unit *owner`
+// (fixing lines 55-89), typed `s_weapon_barrel::state` and `s_weapon_trigger::state` as `char`, named
+// `s_weapon_header::flags`, matched retail's trigger/barrel switch case orders and `bool` locals, and removed
+// one-use `ch_flags`, `req` pointer locals, `else if (secondary)`, and `wait` flag-in-test. Other forms tried (not
+// kept): `weapon_get_barrel` helper 1328 (5736 B, aligned 141), `weapon_mark_barrel_triggered` helper 1314 (5644 B),
+// `if / else if / else if` in `weapon_visible_model_owner` 1269/355 (with `req` pointer locals 355 at 5680 B, aligned
+// 23, masked 11), `goto done` in `weapon_visible_model_owner` 1736 (5928 B), dropping `has_effect` 1779 (5964 B),
+// `weapon->status_flags |= 2` 1269 (`word` CSE), `0x16c` 8-bit tests 1246, `0x190` toggle with `&= ~0x10` in both arms
+// (matches opening +0x0..+0x357, 1250), diagnostic 32-bit `WEAPON_BIT_AT` on `0x16c` + `ch_flags` + `req` 19 (5684 B,
+// aligned 19, masked 4; width mismatch across `0x16c..0x16f`, not kept).
 // Codex GA r50's reconstruction re-measured 1247 (5676 B). Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
