@@ -1114,6 +1114,17 @@ extern "C" void _ReadWriteBarrier(void);
 // by value scored 96, fallback first 91, data block 100, ordinary actor lookup 100. Selecting
 // the fallback mode or kind before the point scored 51 each, mode through the data block 52.
 // The fallback selectors retain the 205-byte length but change the actor tests.
+// M3 lane 6 r271 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the slot parameter typed `void *` (table entry
+// cast), with/without the barrier 6 (same code)/44; the slot's data block as a two-use tail view with the pool's data
+// bound to a `byte *const &`, barrier, 29; the pool's data named, then the barrier, then the tail view and the actor
+// arithmetic 18 (205 B: the slot loads in the entry block with no ESI push, retail's shape, but the pool and data load
+// ahead of the index into EAX/ECX, the slot takes EDX and the constant 4 ECX); the index named first in that form 18;
+// data, actor, tail view, barrier 31 (207 B: slot and pool both ECX as retail, the data base ESI); data, tail, actor,
+// barrier 29; data, barrier, actor, tail, barrier 8 (the slot loads after the add); a `do {} while (false);` marker
+// after the lookup with the plain cast or the tail view, no barrier, 44/49/50; the NONE block in a one-trip counted
+// loop 44 (removed before any hoist). Allocator view of the 31 form: the tail view's +0xc temporary holds EDX when the
+// data base is given its register, though it is folded later, so the base takes ESI; a forced-ranking search over 24
+// decisions finds no match.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

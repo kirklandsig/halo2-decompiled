@@ -960,6 +960,10 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // A boolean owner query scored 27, in both phases 51, returning only a linked owner 51.
 // The two header views in the returned link state scored 94/107. Returning the group and
 // installed section for the two phases scored 134. The owner and flag return adds an eight-byte frame.
+// Carrying the linked group, owning cache entry, physical allocation, or group and resource
+// address across task-count publication scored 78/51/84/86. Clearing an optional terminal
+// section with those forms scored 77/63/83/89. The entry reaches EDX on the 51 form, but
+// the linked flag is read before the count store.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

@@ -1088,6 +1088,15 @@ extern point2f *g_468778;
 // fall to 152, under the slot. Forms on the 414 form: the alignment weight's dot and the direction test through dot3f
 // 414 (same code); the prop pointer's NULL at function scope 400 (1560 B); the dot named ahead of the facing pointer's
 // definition 377 (the ledger unchanged: the helper's pointer and the facing pointer are one value). Body unchanged.
+// M3 lane 12 r217 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280, aligned 101, masked 41). Ledger on main: the prop pointer ranks 18 (8 references, 17 blocks crossed unreferenced),
+// so EBX goes to the view pointer (44) and EDI to the facing value (152); retail clears EBX for the prop and keeps it
+// there. Forms: the field_12 arm reading the unit index from the actor with the local kept for the facing arm 280
+// (same code); LEAD, match-only (a declaration moved into a branch): the unit-index local declared in the facing arm
+// only, the field_12 arm reading the actor, 394 at 1567 B but aligned 63 and masked 26 (retail's field_12 arm and
+// facing call; left: the prop's home, the view in EBX and the facing pointer formed after the dot); on it the first dot
+// as `dot3f(&local_7->unknown2c, &local_0->unknown290)` 362 (1550 B, aligned 191, masked 25) and as
+// `dot3f(local_8, &local_0->unknown290)` 366 (1551 B); no unit-index local, read at both calls, 389 (1563 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

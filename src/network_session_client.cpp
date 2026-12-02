@@ -1217,6 +1217,10 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // stored pair with source range 170, stored pair with destination range 152, stored pair with
 // reverse copy 117, input player range 142, stored pair with input player range 144, output player
 // range 136, stored pair with output player range 131.
+// Looking up the summary for an occupied roster scored 151, guarding the summary and player
+// loop together 237, fetching once on the first assigned player 181, or at each emission 147.
+// With both stored addresses selected under their flag these scored 150/236/180/146. All
+// eight moved the session to ESI and changed both matched callers.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
