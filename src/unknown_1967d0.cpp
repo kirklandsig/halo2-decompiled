@@ -1205,6 +1205,14 @@ static inline long team_score_195ed0(long team)
 // both 206. Publishing rank and score together from team/place or table/ordinal scored
 // 100/192/191 for either interface with local, native or mixed score queries.
 // The tied forms retain the early teams-byte load and the expanded third score query.
+// M3 lane GA r48 (10 untried fast trials + 2 inline_depth diagnostics with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310 all MATCH; control 100 at 1211/1210 B, +0xc, al 67, mk 44; body unchanged): PIN bounds written `lo > v`
+// and `hi < v` on inline/native/mixed score reads 100/100/192/191 (same code on inline, native still expands
+// 0x1587f0 with +0x7 at 1241 B); real s_input_device_view copy 100; g_511bf4.all[index * 0x1b5] counter 100;
+// `(short)` cast inside PIN 101 (1212 B); `(short)` bounds with native arm 3 191; `rank != ranking.team_count` 100
+// (al 69, mk 46); `short` team_is_active + statborg local + native arm 3 198 (1241 B, al 107). Diagnostics:
+// `#pragma inline_depth(2)` on inline/native 100/192 (same code). Still blocked on g_510cb0 vs 0x196470 and arm 3
+// LTCG inline threshold.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

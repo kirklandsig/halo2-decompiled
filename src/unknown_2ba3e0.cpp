@@ -185,7 +185,12 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
     }
 }
 
-// score 46 (was 46): everything up to the wind call matches. Left: retail loads the clock's ticks into ECX and
+// score 7 (was 46): M3 lane GB r43 (35 fast trials, confirmed plain): kept 7 (665/664 B, 174/174 insns, al=2, mk=2):
+// time computed via existing function_146650() * device_tick_length() (existing inline rate getter in src/devices.cpp;
+// unfolds both `mov ecx, [eax+8]` and `movss xmm0, [eax+4]` without reference-bound locals, wrapper structs, or any new
+// helper), and velocity updated via existing vector3f_scale + vector3f_add.
+// Only the i-row multiply still differs (`movss xmm1, [esp+0x28]; mulss xmm1, xmm0` vs retail `movaps xmm1, xmm0;
+// mulss xmm1, [esp+0x28]`). Earlier header: score 46 (was 46): everything up to the wind call matches. Left: retail loads the clock's ticks into ECX and
 // its rate into XMM0 before `cvtsi2ss xmm1, ecx; mulss xmm1, xmm0` (six bytes longer than the folded loads, a
 // sequence no other retail function has), and in the velocity scale retail stores +0x34 first and forms the i row
 // as the scaled amount times wind.i (copy, then the memory operand) where ours loads wind.i and runs the j/k products
@@ -314,6 +319,20 @@ void function_2ba3a0(s_particle_entry_group_2ba const *group, long first,
 // the wind call gives 51/47/47; retail loads both clock fields after it. System location field 46.
 // Scaled add into a new velocity or the wind buffer 214/62, constant value cursor 212, dynamic
 // descriptor cursor 252, publishing only the missing input bits 75.
+// M3 lane GB r43 (35 fast trials with 0x2b8da0 and 0x2ba3a0 MATCH throughout; control 46 at 664/664 B): two same-file
+// inline getters (ticks + rate) 10 on main tail (665 B, mk=6), + vector3f_scale + vector3f_add 7 (665 B, al=2, mk=2;
+// same with __forceinline getters, ptr getters, inline `amount * properties_values[0]`, nested add(scale), loop add,
+// thiscall, inlined 0x211b30 helper, ticks_to_seconds helper, scale_svo helper, or existing function_146650() +
+// existing cross-file device_tick_length / biped_tick_length / component_time_step - kept device_tick_length form);
+// rate-first 44 (664 B, al=5, mk=5); linear before spin / named angular+linear 16; on
+// function_146650() + inline rate with inline `amount * prop[0]` + three `+=` 11 (664 B, +0x226, al=8, mk=4: flips j
+// row to movaps+mulss while i stays movss+mulss; same with prop[0]-first or scale_svo), + vel pointer `+=` 10 (664 B,
+// al=5, mk=2); register clock 46 (+ scale/add 47); rate-first 2-arg inline 46; function_146650() + register rate 46;
+// periodic_at_time helper 44; double product 70 (637 B); on unfolded clock: register linear / wind_ptr / scale_slast /
+// member scaled 7 each, apply_wind method 16, repeated `wind.* * amount * prop[0]` 41.
+long function_146650(void);
+real device_tick_length(); /* inline in src/devices.cpp */
+
 // @retail 0x2ba100
 void function_2ba100(s_particle_properties_2ba const *definition, void *system, long first, real scale)
 {
@@ -368,18 +387,14 @@ void function_2ba100(s_particle_properties_2ba const *definition, void *system, 
                 wind_index = *(short *)(*(byte **)((byte *)g_4e0348 + 0xa0) + cluster * 0xb0 + 0x76);
             vector3f wind;
             function_211b70(wind_index, particle->position.n, 8, &wind);
-            real time = g_510c54->game_time * g_510c54->rate;
+            real time = (real)function_146650() * device_tick_length();
             real phase = function_17c900(10, time + properties_values[1] * scale);
             real amount = (phase - 0.5f) * scale;
             *(real *)((byte *)particle + 0x34) += amount * properties_values[2];
             amount *= properties_values[0];
             vector3f delta;
-            delta.i = amount * wind.i;
-            delta.j = wind.j * amount;
-            delta.k = wind.k * amount;
-            particle->velocity.i += delta.i;
-            particle->velocity.j += delta.j;
-            particle->velocity.k += delta.k;
+            vector3f_scale(&wind, amount, &delta);
+            vector3f_add(&particle->velocity, &delta, &particle->velocity);
         }
     }
 }
