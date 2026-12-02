@@ -1215,6 +1215,13 @@ struct s_physical_block_iterator
 // > offset && best.offset < offset + pages`, aligned 23). The second insertion stage tested on the new entry's
 // predecessor link (`entry->previous == NONE`) with the first a direct test 93 (first difference +0x338). Body
 // unchanged.
+// M3 lane 12 r216 (fast screen with 0x13d170, 0x13d230, 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run;
+// control 201). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356); on it the deletion's overlap
+// test written as its negation, `!(offset >= best.offset + pages || offset + block pages <= best.offset)`, 40, and as a
+// `continue` past non-overlapping blocks ahead of the delete call 40 (both the lead's code: best.offset is still read
+// twice, the sum built in its copy, where retail keeps it in EDI and adds into the page count's register). On main: the
+// best flag typed `long` 288 (1217 B, first +0x11); the two overlap tests in the other order 203 (first +0xcc);
+// `oldest_time` declared beside `oldest` 201 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

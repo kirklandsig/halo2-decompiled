@@ -1263,6 +1263,13 @@ struct s_collision_result_buffer_1697c0
 // 4); best_fraction declared after the best vector (236, aligned 161) or after the pitch axis assignment (236): the zero
 // is then stored after the three best-vector stores as retail does, but it still takes XMM1 (match-only: a declaration
 // order). Body unchanged.
+// M3 lane 12 r216 (reduced-image screens with 0x297660, 0x297a50, 0x2980d0 and 0x24590 MATCH unless noted, 0x297d30
+// 23 throughout; control 239): best_fraction and the best vector declared after the pitch axis's normalisation, just
+// ahead of the loop, 339 (1423 B, first +0xa; 0x297660 4); `clear` initialised true once at its declaration with the
+// per-attempt reset dropped (the same results: the flag is rewritten by every collision test) 315 (1423 B, frame
+// 0xac, the pitch-axis length then comes from a magnitude3d call); the fraction test written `best_fraction <
+// fraction` 239 (same code); the ray copied from the candidate and scaled in place 355 (1438 B; 0x297660 1); the
+// collision buffer declared ahead of the ray 239 (same code). Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)

@@ -144,6 +144,14 @@ PRIVATE __forceinline long function_1d96d4()
 // Forms: the three contact pointers const 986 fast (same code); both entry bounds as the arrays' element counts (unsigned)
 // 1087 plain-equivalent (same code); the other object's flag declared ahead of the fixed-body test 1096 plain-equivalent
 // (948 fast at retail's 3691 B: the lead stays behind the helper's expansion).
+// M3 lane 7 r255 (fast screen with 0x14741b and the eight matched callees, which reproduces the plain 1087; aligned 866 /
+// masked 864). Retail keeps the other object's flag as a local: `mov bl, 1` right after the fixed-body flag's `sete`,
+// then `mov bl, [def+2]; shr bl, 5; not bl; and bl, 1` when there is another object, so main's flag is retail's shape.
+// Forms: that flag written directly into its bool (`local_18 == NONE || ...`) 1087; the test written into the `if` with
+// no flag 1086 (plain check 1086, masked 784; not kept: one point, and retail has the flag); on that, the fixed-body flag
+// written directly 1115 (3740 B, masked 621), assigned from its test inside the `if` (`local_21 = m_fixed || kind == 6`)
+// 1075 (3675 B; a flag form whose direct spelling scores 1115, so a lead only); the other component chosen by an `if`
+// with a NULL initialiser 1087 (masked 789). Still BLOCKED-BY 0x20670 (the link's iterator copy). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
