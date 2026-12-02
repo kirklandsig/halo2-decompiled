@@ -3609,6 +3609,21 @@ struct s_ammo_conversion_entry
 // count bound through a `long const &`, the clamp operand bound as `long const &`, the source's unloaded count named
 // for its clamp; the two debit stores swapped 148; the debit through a reference to the source magazine 188 (732 B).
 // Body unchanged.
+// M3 lane 8 r258 (fast screen with 0xa88a0 and 0x1896c0 MATCH; round 157's 51 lead rebuilt, 51 at 731 B; aligned, 53
+// rows: one ECX/EDX swap through the loop and the tail's scratch rotation from the 0xa88a0 setup on). Reading on the
+// lead: the magazine offset (166) is coloured ahead of `source` (156) and takes ECX, the first free register; the
+// scratch load of the definition's magazine array and the destination-magazine address then land in EDX. Candidates
+// referenced per block: loop head 8 (the extended counter, the offset, the definition, the magazine definition, the
+// weapon, the destination-address temporary, `available` and the shared zero constant), same-definition test block 5
+// (`source`, the other definition's index, the weapon, the other weapon, zero), debit block 6. The zero constant is one
+// candidate for the whole function (21 cost-free references) and counts in every block that compares with or stores
+// a zero. In the tail the rounds pointer's piece outside the loop (the entry store and the 0xa88a0 count) is not
+// coloured, so its load is a scratch temporary and moves the cursor one step where retail's does not. Forms on the
+// lead: `source` picked by one conditional with the arms on its value 219 (746 B); `transfer` cleared in the
+// conversion arm instead of at its declaration 51; the leftover-rounds test as two tests with a store each 51; the
+// scan's key in a named local in the `available > 0` block 51; the notification's count spelled `rounds[0]` 51; the
+// mode test nested under the transfer test 51 (the 51s the same code); the credit to the destination magazine ahead
+// of the debit 202 (738 B). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4360,6 +4375,15 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // across 0xd1490. Forms: `complement` declared in each of the two barrel arms 1436; the player default declared after
 // the flag-27 select 1437; both 1446; the player default declared first in the function 1422; the owner unit index
 // passed straight to 0xd1490 1412 (same code). Body unchanged.
+// M3 lane 8 r258 (fast screen alone; control 1412). The two listings aligned (targets masked) differ in 1451 rows in
+// 243 runs, most of it block order: retail lays a 291-row run of the trigger loop's state and action arms ahead of
+// code this build places after it, so the positional count sees no local fix past the first shifted row (row 102,
+// where retail loads the animation state's byte 0x11 once with `movzx`). Forms: control bit 7 read through an unsigned
+// word (`((word)weapon->value_16e >> 7) & 1`) 1412, aligned 1450 (retail's `shr al, 7` for this build's `sar al, 7`:
+// a lead for the field's type); the overheated flag as a shifted bit 1412 (same code); the effect's wanted state
+// started false and set by a test 1412 (aligned 1453); the trigger's input selector as a long 1416 (5680 B); the
+// overheated effect's tag read at each use 1412 (same code); the item flag tested where it is used, no local, 1473
+// (5652 B). Body unchanged.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
