@@ -628,6 +628,17 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // a pending destination 82. Concatenations deferred past the scan 89, copy and concatenations
 // deferred after conversion 91, all three string spans selected together 82, plain return with a
 // pending decorated entry 80. Both destination forms reach frame 0x28 but differ at +0x8.
+// M3 lane 2 r172 (reduced-image screens with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67; lane 4
+// r274's lead rebuilt 37 at 204 B; body unchanged). Retail is 6 bytes longer than the lead, exactly the terminator's
+// own `imul ebx, ebx, 0x248`: its optimiser never saw the arm's product and the terminator's as one value, so i stays
+// in EBX to the end and ESI is only a saved window inside the found block. On the lead: the arm's entry through a
+// file-local inline taking the index as a `dword`, as a `long`, or forming a named byte offset first, 37 each (same
+// code: a copied index is not a value of its own, unlike a value read from memory); the terminator through an inline
+// taking (entries, index) 37 (same code); the arm as a plain inline taking (entries, index) and returning the built
+// name, with the terminator and the plain name left in the caller, 167 (114 B: at this file's settings it stays a
+// call, and the caller's two multiplies are then separate as in retail); that inline expanded 81 (217 B: the index
+// gets a frame home); the search loop first and the found block after it under `i < count` 66 at retail's 210 B
+// (re-measure: a second bound test, the product still shared).
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {
