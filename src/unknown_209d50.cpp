@@ -490,6 +490,10 @@ static inline void *function_xc5914d(long thread_index, short size)
 // address passed to a trivial function in another file (as `void *` or as `long **`) 95/95 (link-time inlining
 // promotes it like a same-file inline); the existing volatile local copied from a register result (`result` taken from
 // the allocation, the volatile home set from it) 71 (277 B). Body unchanged.
+// With an ordinary array pointer, copying the frame ordinal, the expression link or both at
+// their stored widths scored 95/95/95. Consuming newly initialized cursors directly and copying
+// them on resumption scored 83. Copying the signed size at each reservation gave 92/92/92/80.
+// Both resumption forms reached 277 bytes but lost the entry stack slot and EBX-to-EAX transfer.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
