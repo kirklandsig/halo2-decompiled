@@ -1611,6 +1611,12 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // unchanged; the register-masked aligned difference is 37 rows, all load order and the frame): the axis scaled in place
 // through normalize3d.h's vector3f_scale 130 (same code); the marker up and forward pointers non-const 130; the axis
 // declared ahead of the square 130; the item test as an early return 130; the square as a double 190 (853 B).
+// M3 lane 13 r180 (fast screens): the parameters as (object index, facing, origin, position), the definition and both
+// calls, 129 (retail's call in 0x10b4d0 sets up the facing register before it pushes the object index; part of that
+// function's held match, so not kept here). On it: the cross through the file's item_cross_product 129 (same code); both
+// default tests after the dot 184 (862 B); the dot doubled as `2.0f * (...)` 129 (same code); a named alignment dot
+// with the axis written address-free (a named reciprocal, rows j, i, k) 170 at 848 B and frame 0xb4 (the dot is then
+// j, i, k but facing->k is folded into the product where retail loads it); the axis scaled through vector3f_scale 129.
 // @retail 0x10d710
 void function_10d710(vector3f const *facing, long object_index, point3f const *origin, point3f *position)
 {
@@ -3011,6 +3017,22 @@ static __forceinline void item_release_impulse_10b4d0(long object_index)
 // and is stored as a word, 252 ([42]). Diagnostic only: a compiler barrier ahead of each bitfield clear (the pragma
 // scope 0x10c850 uses) gives retail's two byte read-modify-writes, 183 (908 B, [17]); left then: the z product of
 // each release stays in its path where retail computes it in the shared tail, and the scratch rotation.
+// M3 lane 13 r180: HELD, a byte match (fast and plain checks, every file peer and callee kept) that costs the layout
+// flipper 0x24cf66 in the full check, so main's body stays; held as a patch. The cause of the read-modify-write: the
+// flag clear's load is merged with the word the flag tests loaded (only read-only calls lie between), so a bit-field
+// clear keeps the word in EBX (951 B) and a byte mask splits; a clear through a pointer is not merged. The match, all
+// together: a `word` member added to the flags at +0x12c and both clears through the existing word_flags_set; the
+// gravity release written in each path through the existing vector3f_scale and the call (the flag-5 path clearing
+// first, the flag-6 path after the velocity: the two copies and the shared tail), the one-caller release helper
+// dropped; the spin damping through vector3f_scale with the result set in its branch; the event record's +0x7c member
+// typed as the material class (its constructor is the NONE store ahead of the fill call) and origin and position
+// copied from the position local; the event's byte 4 stored ahead of the owner copy; 0x10d710's parameters as (object
+// index, facing, origin, position) with both calls; the final test written in each arm (no `parent` local). Steps:
+// per-path release and direct spin 206 (920 B); bit-field clears 258; byte tests with bit-field clears 182; a clear
+// through a word pointer 82; through word_flags_set 86; the gravity scale first 66, through vector3f_scale 50; the
+// member type alone 91, with the whole copies 9; spin through vector3f_scale 7; byte 4 first 7, both 5; the parameter
+// order 3; the joined `parent` local declared at the top, as dword, renamed, the block pointer named 3 each; a 600 s
+// permuter run 3.
 // @retail 0x10b4d0
 bool __stdcall function_10b4d0(long object_index)
 {

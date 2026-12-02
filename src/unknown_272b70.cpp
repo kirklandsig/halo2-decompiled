@@ -1783,6 +1783,10 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // read through object_get at each use, no unit local 32 (same code); the candidate's unit index named once for its four
 // uses in place of the actor pointer 150 (830 B); the unit looked up before the chosen seat is named 42; the slot's two
 // far limits set before its seat and vehicle 32 (same code). Body unchanged; the match still needs the held callee order.
+// M3 lane 13 r180 (fast screen; control 32): the load flag read through a `bool const &` for both tests 32 (same
+// code); the leave type from a two-entry constant table indexed by the flag 81; the load request filled in place
+// without the helper, the request still at the outer scope 72 (first +0x11); the unit pointer const 32; the leave
+// test split into two nested ifs 32. Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
