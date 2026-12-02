@@ -2794,6 +2794,12 @@ void function_2818e0(void)
 // by an if / else-if chain 2; in function_288573's method-2 rotation arm a two-operand in-place multiply whose asm
 // stores through its first operand (diagnostic: one inline parameter symbol fewer) 2; in node_destination_get the
 // inheritance map and its flag words through named pointers 2 / 2 (each the same code). All restored.
+// The count still reloads before the rotation flags at the encoded-node join. Consume equal-bit
+// runs 642, look ahead for the end of each run 703, four-node subgroups 601, skip empty four-node
+// subgroups 660, two-node subgroups 601, skip empty two-node subgroups 660, remaining packet count
+// 494, end pointer of the flag stream 536, complete packet count and partial tail 618, component
+// loop with clamp at translation 954, rotation followed by two root-bounded passes 439, component
+// loop with full and inherited counts 954.
 // @retail 0x281b60
 void function_281b60(void)
 {

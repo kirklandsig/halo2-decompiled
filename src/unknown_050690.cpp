@@ -792,6 +792,12 @@ void __stdcall function_508d0(void *payload_data)
 // by copy and squaring it in place (`x *= x; return x;`), `__forceinline`, at both sites 39, plain `inline` 39, squaring a
 // named result copy 39, at the phase site only 39, at the start weight only 39 (each square stays `mulss b, a`; the
 // helper's symbols move the forward block's first product). Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x508d0 and 0x13bb90 listed; main 626 unchanged). On lane 12 r211's 36 lead (held as a
+// patch, rebuilt from its source and re-measured 36 at 2384 B, first difference +0xbb): the level body under `if (active)
+// { ... }` in place of the `continue` 36; the stride computed ahead of the phase read 36; the factors array declared
+// after the coefficient table 36 (the same code each); one loop index declared once ahead of the level loop for both
+// loops 135 (first difference +0x8d); the inner weights in the order middle, start, end 368 (2368 B), start, end, middle
+// 65. Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
