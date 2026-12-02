@@ -5135,6 +5135,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // 353, masked 279; frame 0xe8, scale test kept, the result still spilled); with the state pointer ahead of the unit
 // fetch 529 (aligned 352, masked 257); with the left row in 0x1420f0's own statement form 543, or stored k, j, i 441
 // (2315 B, aligned 337, masked 291). Body unchanged.
+// M3 lane 6 r268 (fast screen with 0x220790 and 0x125b40, MATCH each run; control 484; body unchanged). The listener
+// pointer is a reduced induction pointer: retail starts it at the listener's +0x20 (`lea ebp, [edx + 0xa8]`), this
+// build at +0x30 (+0xb8), so every listener displacement differs by 0x10; dropping the dead position clears (a
+// diagnostic only, retail keeps them) moves the start to +0x14 (478), and the left row stored k, j, i (the listed 432
+// lead, re-measured 432 at 2312 B) leaves it at +0x30. Forms: the state pointer through the existing 0x16f3a0 getter in
+// both arms 541 (2286 B: the getter stays a call); the fallback's two NONE stores chained 484 (same code); the up copy
+// after the position stores 484 (same code); the zone test through the existing 0x11c120 function 583 (2186 B, called).
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
