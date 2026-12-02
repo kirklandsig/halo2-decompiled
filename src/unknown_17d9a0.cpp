@@ -458,6 +458,15 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `dword iteration` 386 (+0x12, al=136); `byte iteration` 395; passing `end`/`face` to adjacent helper 402 (1812 B);
 // ternary `count`/`other_count` 418; `texture.y` before `texture.x` 387 (al=140); direct `position.{x,y,z}` without
 // ptr 425 (1829 B); `short other_side` 408 (1814 B); `byte`/`short reverse` 411/441 (fr=0x58). Body unchanged.
+// M3 lane 1 r196 (fast with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70, all MATCH; control 387). Lead (a
+// statement moved, kept only with a match): `++iteration` right after the first-vertex block 387 (first difference +0x4a
+// -> +0x91: the frame cells then run count, face, iteration, the mode temp, other_count as retail's), right after the
+// current vertex's projection or after the clip normal 386, the first of these with the 0x17d900 call first 381. On the
+// projection form: the buffer selection after the first-vertex block 370 (1792 B, positional only), `points =
+// polygon_points;` first at the latch 386. Allocator reading on it: the counter's loop-head piece ranks 110 (its two head
+// uses) and still takes EDX in a late pass, where retail reads its cell at the head; a forced-ranking search over 30
+// decisions on the call-first form gets no lower than 374. Also: `bool clipped` at the top of the loop body or beside
+// point_mask before the loop, the angle test as `angle <= ...`, 387 each (same code). Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
