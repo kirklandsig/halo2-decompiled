@@ -1130,6 +1130,11 @@ extern "C" void _ReadWriteBarrier(void);
 // Joining the point after rank-specific fallback stores scored 65/63. An ordinary actor
 // lookup with the payload scored 95 for rank-specific kinds and 75 for the joined point.
 // The slot still misses the entry load before the actor-index mask.
+// M3 lane 1 r196 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the definition `static` (reached only through
+// the handler table) 6 (same code); no barrier with `s_actor_view *const actor` first and a `s_slot_4c const *const`
+// state after it 44 (208 B); with the barrier, the flags arm last behind a negated flags test 38 (209 B); no barrier,
+// actor and state declared bare and assigned in order 44 (208 B); the busy test as `NONE == actor->unknown26c` 6, the
+// flags test as `(state->flags & 4) == 4` with the barrier 6 (both the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
