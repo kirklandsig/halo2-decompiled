@@ -535,13 +535,15 @@ def test_run_tool_retries_once_after_a_timeout(tmp_path, monkeypatch):
     assert len(calls) == 2
 
 
-def test_running_a_tool_times_out_its_whole_process_group(tmp_path, monkeypatch):
-    """The tool is started in its own session and a timeout kills the group,
-    so a wedged wineserver cannot survive into the retry."""
+def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):
+    """On POSIX kill the Wine process group; on Windows kill the native tool."""
     started = {}
 
     class Hung:
         pid = 4242
+
+        def kill(self):
+            killed.append(self.pid)
 
         def communicate(self, timeout=None):
             if timeout is not None:
@@ -554,11 +556,15 @@ def test_running_a_tool_times_out_its_whole_process_group(tmp_path, monkeypatch)
 
     killed = []
     monkeypatch.setattr(build.subprocess, 'Popen', fake_popen)
-    monkeypatch.setattr(build.os, 'killpg', lambda pid, sig: killed.append((pid, sig)))
+    if os.name == 'posix':
+        monkeypatch.setattr(build.os, 'killpg', lambda pid, sig: killed.append((pid, sig)))
     with pytest.raises(subprocess.TimeoutExpired):
         build._run_tool_once(['CL.Exe'], str(tmp_path), {})
-    assert started['start_new_session'] is True
-    assert killed == [(4242, signal.SIGKILL)]
+    assert started['start_new_session'] == (os.name == 'posix')
+    if os.name == 'posix':
+        assert killed == [(4242, signal.SIGKILL)]
+    else:
+        assert killed == [4242]
 
 
 def test_build_refuses_a_source_named_like_a_d3d_member(tmp_path):

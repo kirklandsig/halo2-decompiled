@@ -508,6 +508,11 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // the velocity address is reloaded from its slot into EBX and tested against NULL, the rate is loaded once, the
 // object index is read from the state a second time for the position move, and the flag block sits straight after
 // the shape match with the other shape arms out of line. Body unchanged; BLOCKED-BY 0x1ec690.
+// The case-3 callee now takes input in EDI. The caller keeps it in EAX until dispatch and keeps state
+// in ESI. Using the first case's contact record for both axes and dispatch, for settings and position,
+// or throughout scored 348 each. Using the setup record for the axes and component, for all available
+// fields, or with named move destinations also scored 348 each. Shared scaled-add integration from
+// the contact point or setup point scored 353 each (1180 bytes). The aligned 0x94 frame agrees.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -710,6 +710,9 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // score, not kept); the turn-dot ternary (listed, 283 at 1863 B) with the `<=` test 307, the `<=` test with the late
 // flag 299, all three 308. Site 1 is still 0x2b400's body, which main keeps out of line: BLOCKED-BY 0x2b400.
 // Body unchanged.
+// The output bounds in two coordinate passes, lower first: conditional stores or selections 299/332, with
+// the first pass in the blend 298/326. Upper first: 299/332 and 299/308. The object and settings still
+// occupy +0x24 and +0x14 after the key push and lookup respectively.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

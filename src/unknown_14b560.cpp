@@ -2449,6 +2449,10 @@ static __forceinline long player_round_ticks(real value)
 // the bar); both activity masks tested on the buttons with no `activity` copy 721 (2714 B); the two later weapon
 // lookups in block locals of their own 703 (the same code). Body unchanged; still BLOCKED-BY 0x151b80, 0xccd20 and
 // 0xe68c0's file flags.
+// A typed melee request, a typed grenade request or both, cleared with memset, scored 806 each (0x6c
+// frame). The melee aggregate initialized with its type scored 800, with all fields 802. The grenade
+// aggregate with its type scored 800 and both aggregates 797 (2838 bytes). Typed melee with the argument-free
+// throw helper scored 725 (0x4c frame, 2698 bytes). The separate request homes still leave 8 bytes missing.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

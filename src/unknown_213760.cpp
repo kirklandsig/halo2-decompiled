@@ -2273,6 +2273,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // the stored checksum through a reference-bound local alone 31 (two under the bar, match-only); the header read as `else
 // if (cache_file_header_read(index))` with `valid = true` alone 103 (932 B); the empty header declared at the top of the
 // size-mismatch block 33 (same code); the count zeroed at its declaration with no else arm 85 (as listed). Body unchanged.
+// DL281: Query size and write count still exchange homes. Slot-to-type result 277, selected validity byte 52,
+// existing inverse lookup 283, physical-slot validity 239, dependency skips 33, failure continue 86,
+// checksum and timestamp checks nested 33, publish the failed validation result 211.
+// Close at invalid-file cleanup, handle checked there or during repair: outer count
+// 136/118, write-scoped count 116/135. A single retain/clear/close result gives
+// 158/119 and 138/155 respectively. The write-scoped count recovers the query's
+// +0x24 slot, but the cleanup branches and write flags still differ.
 // @retail 0x213970
 void function_213970(void)
 {
