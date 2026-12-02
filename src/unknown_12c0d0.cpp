@@ -1422,6 +1422,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // too) tie 220 (all 8 peers MATCH); `result` first in early-return test 234; shift-extracted bools 220; `else result =
 // NULL` 231; uninit `priority` with `else priority = 2` 223 (on HEAD 214); `short`/`long` switch type 220; `D3DResource
 // *result` 220; 5-bool `(flags & 8/16)` 249 (breaks `0x12c450`); `result = NULL` after `0x200` 224.
+// M3 lane 6 r272 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; control 193). Reading: retail's own 0x12c990 masks the block index once and tests the resident byte by a load
+// and `test`; inlined into this loop it masks twice and compares against the zero register. Forms: the fallback loop's
+// call passing the first call's wait, restricted and priority (unused when nothing is requested) 193 (same code), with
+// the getter's result set before the build call 220, with the switch setting `failed` 191, with both 214, with both and
+// the repeated priority arm 220, with the switch and the arm 191, with the arm alone 190 (646 B), with the getter order
+// and the arm 209 (651 B); the loop's result kept in `loaded` with those arguments 193 (same code), with the switch and
+// the arm 191; the call passing `wait, restricted, 0` 193 (same code), with the getter order 220. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
