@@ -533,6 +533,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // Diagnostics, reverted at once: one implied test in the audible condition 162, two
 // a byte match, so the site still sits two frequency halvings colder in retail's link (a calibration, as for 0x25d740;
 // the remaining body is retail's). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 16 r216 (fast with 0x11bed0, 0x16bc00, 0x219d90 and 0x125920, all MATCH; control 80). The link's inline cost
+// counts the conditional levels written around the call: on round 88's walk (161 re-measured, 0x11bed0 expanded) one
+// more level that emits no code leaves it expanded (161) and two give a byte match; written as a guarded do-while (161,
+// the guard counts as one level) one more level matches. So retail's site has two more written levels than the while
+// walk, or one more than the guarded do-while (each `&&` term counts as a level: matched 0x125920 keeps the same call
+// under an outer three-term test). Forms: the walk as a `for` 161; the audible test as a
+// one-case switch 162; an `index != NONE` test inside the loop 163 (291 B: it emits a compare); the pool pointer
+// tested after the first lookup around the while 161, around the whole walk 24 (217 B: the call stays out of line,
+// but the test emits `test ebp, ebp`), in the guarded do-while's guard (`index != NONE && data`) 5 (217 B, the same
+// emitted test; a lead, not kept: retail has no such test); the pool pointer or the sound pointer alone added to the
+// audible test 161 each. Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision: no natural second level found.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
