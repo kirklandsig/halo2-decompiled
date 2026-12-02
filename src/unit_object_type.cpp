@@ -5774,6 +5774,17 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // the second cross reading the aim from the unit 203 (786 B); the aim copied through vector3f_assign 179 (767 B, aligned
 // 88: the aim is then read from the unit and the crosses reorder); the tail through matrix_transform_vector 169 (aligned
 // 63, same code). Body unchanged.
+// M3 lane GB r53 (28 untried fast trials across 2 batches with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169 at
+// 768/767 B, fr=0x50, +0x4a, al=63, mk=12): dropping `(real)` on `sqrt(...)` alone or with `s_view_angles` 169/169 (same
+// code); existing cross-TU cross helpers `matrix_cross` (both/first/first+angles) 169/169/169, `cross_out_11ea30`
+// (both/first) 169/169, `cross_11e130` (both) 169 (all same code), by-value `cross_11ea30` (both/first) 254/193 (fr=0x68);
+// `matrix_cross` first + `s_view_angles` + reused-`i` tail 182 (770 B, mk=6); existing `function_2477b1` tail 306 (879 B;
+// + `direction_from_angles` + `s_view_angles` 305); `vector3f world = *direction` 229 (716 B; + `dot3f` 228); `static
+// __forceinline` on `unit_direction_from_angles`/`unit_vector_from_frame` 169; `unit_vector_from_frame` forward-first,
+// v-first, x/y/z locals, z/y/x locals all 169; `unit_direction_from_angles` k/j/i 181 (770 B), inline `cos(pitch)` 169,
+// `double cosine` with `(real)` casts 205 (fr=0x54); `local` dot i/j/k 169; `local` rows k/j/i 169 (al=89, mk=33);
+// `if (!looking)` first 174; `pitch` before `yaw` 131 (767 B, rows 214/212, al=73, mk=26: worse aligned/masked, statement
+// order, not kept); `sqrt(local.i*local.i + local.j*local.j)` 169. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -10173,6 +10184,19 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // referenced less 32 live and unreferenced = 50) outranks the pool's (entry, weapon and boarding lookups, 60 less 15 = 45),
 // where on main the conditional block's own lookup adds 8 to the pool (58). A forced-ranking search of 12 decisions on that
 // form found nothing better. Body unchanged.
+// M3 lane GB r53 (22 untried fast trials across 2 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH;
+// control 127 at 2229/2229 B, fr=0x17c, +0xf, al=38, mk=30): typed weapon-definition struct pointer (`s_weapon_melee_def *`
+// and `const *`) on 127 127/127 (same code: typed pointer still aliases address-taken across/up in the same scope; +
+// normal-after-NONEs + direction-first 123 at al=30/mk=24; + nested block 123 at al=24/mk=18; on 333 form 333);
+// `local_67e06b = NULL` at top 127 (same code); `local_67e06b = NULL` + 7 NONE locals ahead of `unit` 579 (2272 B: flips
+// ray.j and ray.k third products to retail aim-first `[ebx+0x16c/0x170] * [esi+0x1b8]`, ray.i still 1 symbol short; +
+// dir-first 579); definition + weapon_index + `local_67e06b = NULL` + 7 NONEs ahead of `unit` 519 (2235 B, also flips
+// ray.j/k third products); definition + weapon_index ahead of `unit` 522 (2234 B); rebinding `melee_unit = UNIT_GET`
+// before 0xcafc0 552 (2262 B, fr=0x180: flips ray.i third product via `[ebp]`); swapping direction_scale up/across on 127
+// 127 (al=47); definition from unit + slot from `UNIT_GET`, weapon via `unit_at_masked_index`, weapon/boarding via
+// `unit_weapon_view_get`, `unit_weapon_in_slot(unit_weapon_view_get(...))` with 2 entry lookups, raw-offset aim diagnostic,
+// and boarding `parent_index` local all 127 (same code); 333 form + masked or view lookups 333/333; `unit_get_current_weapon`
+// ahead of `unit` 366 (2219 B, +0x0); `unit_get_current_weapon` after material/point/normal 548 (2202 B). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
