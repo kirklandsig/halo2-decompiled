@@ -1876,6 +1876,11 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // lead: the rows first-then-second 305, all second rows then all first rows 350 (the closest shape), the first rows
 // written product first 350, named x, y and z offsets 351, the side scaled in place 351. Every case writing the vertex
 // positions directly (no first and second points) 635 (2616 B, frame 0x9c). Body unchanged.
+// M3 lane 1 r193 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217). Allocator reading
+// (own words): the half width ties at 292 with two edge-point values created after it, which colour first, so it takes
+// XMM5 where retail has XMM4. Forms (all 217, the same code): case 0's points through the existing real_point3d_set; the
+// half width as `width / 2.0f`; case 4's side scaled in place through vector3f_scale before the rows, or by three `*=`
+// rows; case 1/2's side scaled in place instead of the two offset locals. Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

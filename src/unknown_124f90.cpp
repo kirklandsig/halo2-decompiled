@@ -4702,6 +4702,12 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // kept), with the scalar velocity rows 466 (2303 B, aligned 243), with real_point3d_set as well 472 (aligned 239). Left:
 // retail's inline copies of 0x1420f0 and 0x1427f0 (its scaled velocity stays in XMM1 to XMM3 where this body scales the
 // local in memory), the 0x155760 result spilled with NONE in EBX, and the rotate helper's operand orders.
+// M3 lane 1 r193 (fast screens with 0x220790 and 0x125b40, MATCH; control 472). Allocator reading (own words): the
+// 0x155760 result's first-pass weight is -6 (+28 at its call, +8 at its test, -42 over the five blocks between, the
+// unit/state block with eleven referenced values costing -22), so it is spilled. Forms: the rotate helper's quaternion
+// reads in j, k, i, w order 472 and in w, j, k, i order 472 (same code each); the result as a `long` local tested as
+// `(short)local_4 != 0` 462 (2304 B, still spilled; a width cast on a comparison, lead only), as a plain `long` 497; its
+// narrowing as an implicit conversion 472 (same code). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

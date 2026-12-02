@@ -2002,6 +2002,12 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 198; the adjustment declared ahead of the type chain 198; the centre declared between the side vector and the side test
 // 198 (the same code each); the actor fetched after the entry lookup 273 (first +0x5, and the matched 0x29a190 52).
 // Radius still XMM4. Body unchanged.
+// M3 lane 13 r182 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198; the calls
+// are retail's six, 0x2b400 included). Forms through the header's existing planar normalize (its scale multiplies
+// `scale * component`, retail's operand order): for the direction 198 (same code); for the desired point 267 (1194 B);
+// both 267; the type chain's last arm as `else return result;` 224 (1175 B); the sector and trace tests joined into one
+// condition around the cosine block, without the goto, 198 (same code). Radius still XMM4: the colouring follows the
+// two transforms' link-time summaries (the held `inline` lead above).
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

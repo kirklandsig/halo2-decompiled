@@ -3043,6 +3043,13 @@ struct s_unit_event
 // (its entry moves away from retail's); the region pointer `const` 420; the region index bound to a `long const &` 420;
 // the region and permutation pointers both `const` 420; the object pointer `*const` 420 (same code each); the region
 // pointer from the parameter directly 510 (re-measured). Body unchanged.
+// M3 lane GA r54 (16 fast trials with all 10 matched damage.cpp peers MATCH; control 420 at 1868/1868 B, +0xc, al 220,
+// mk 51; body unchanged): indexed section/seat scans + player ptr 420 (al 211, mk 47; on L with byte type 523 at al 113,
+// mk 46); byte-indexed type reads in 0x60/0x300/0x20000/vehicle 420 (on L 523), byte object_type local per drop block 420
+// (on L 523), inline unit weapon lookup with byte type 420 (on L 523), region_state element ptr 420, word byte-offset
+// update 420, 2-use region_index copy 420, flags18 ptr on L 523 (all same code as base/L); region_base byte ptr triggers
+// L's exact 523 (+0x5a, 1852 B); L without region local 560; L with DAMAGE_OBJECT body_vitality 524 (mk 102); calling
+// 0xe68c0 directly 628 (1696 B, stays out of line due to /Ob1).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6089,6 +6096,15 @@ struct s_damage_object_creation
 // has a positive weighted cost and takes ESI in an earlier pass than the node count, where the while form leaves it
 // uncoloured with its home, as retail; with its own loop index 223, with both loops' indices declared in their `for`
 // 223 (same code). Body unchanged.
+// M3 lane GA r54 (14 fast trials with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, all MATCH; control 167 at
+// 795/808 B, aligned 41, masked 11): section `while` loop, `i` before `section_count`, `(dword)(word)` section masks
+// with `(word)section_mask_a != 0` guard, and `(section_mask_a & 0xffff) != 0` guard 167 each (same code); signed
+// `(short)(1 << i)` section tests 225 (779 B); typed 8-byte node-record struct + two-use `piece` 168 (794 B, aligned
+// 31, masked 9); named object fields for `unknown28`/`unknown2c`/`forward`/`up` + `piece` 168 (794 B, aligned 31,
+// masked 9). On NONE-start for/break search + `piece`: typed node-record struct, merged `&&` node test, two-use
+// inverted `remaining_mask`, `while (detached_nodes > 0)`, and named object fields + typed records 224 each (792 B,
+// frame 0x13dc, `detached_nodes` still takes ESI); `detached_nodes &= ~piece_nodes` moved after 0xb7930 234 (783 B).
+// Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

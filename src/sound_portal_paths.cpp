@@ -904,6 +904,11 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // after the distance reset 283; the count clear ahead of the sort call 316 (1378 B); the sorter declared at the top 280
 // (same code). The may-write form on 0x249d60 instead of 0x14b240 (0x18ae80 does not call it) was not tried: 0x249d60
 // has six more callers that would read memory again after it. Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
+// M3 lane 1 r193 (fast screens with 0x18d730, 0x14b240, 0x249d60 and 0x222150; control 280): the seed block through a
+// named `short` copy of the start cluster's environment index 333; the walk's range bound renamed (it shadowed the output
+// loop's `limit`) 280 and the output bound renamed 280 (same code each); in both twins the side bit as `((dword)encoded
+// >> 15) & 1` 281 (twin 308), as `(encoded & 0x8000) != 0` 281 (twin 308), the start cluster as `bsp->clusters +
+// cluster_index` 280 (same code). Still BLOCKED-BY 0x14b240's write summary. Body unchanged.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
