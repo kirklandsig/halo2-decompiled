@@ -2324,6 +2324,12 @@ struct s_item_flags_view_10b850
 // vector3d_from_points3d + settle-first/if-else correction/single-store value_13a + bit_vector_test gives 891 (4061 B,
 // fr=0x13c, al=584, mk=193; without bit_vector_test 892/893, mk 314/321), matching the flags_12c RMW, flag4 shift-test and
 // spin tail while still blocked on the entry dead-byte stores, double gravity reload and noinline 0x16a040.
+// M3 lane 7 r250 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 and 0x170d70, MATCH throughout; control 813).
+// Frame packer reading: our extra 0x28 bytes come from separate 12-byte slots for the ray, the cross product's returned
+// temporary and the carrier delta (none shares one), with the bytes and 4-byte cells in eight more slots. Forms: the side
+// vector through the existing pointer cross product (no returned temporary) 924 (4029 B); the ray in a block of its own
+// around the collision call 814 (4096 B); both 943 (4011 B); the first flag test held in a named bool 813; one bool
+// reused for the first two flag tests 813 (same code). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

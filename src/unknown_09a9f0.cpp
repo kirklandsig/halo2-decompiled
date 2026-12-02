@@ -1298,6 +1298,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // object lookup with an immediate, uncancelled or carried update scored 72 each.
 // The existing entity-update method with a carried mask, accepted entity or
 // uncancelled mask scored 71/53/71. None recovered the second header lookup.
+// M3 lane 7 r250 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): retail's shape with the
+// header looked up in a block of its own that closes ahead of the object read (a flagged bool carried out) 77 (160 B); the
+// second store kept with the object read on `entity->object_index & 0xffff` 42; the second store kept with the object
+// pointer named (plain index) 42; the entity store moved into the valid arm ahead of the object read and into the NONE
+// arm 78 (188 B); no second store with the object pointer named and the attach on the re-read field 82 (157 B). Body
+// unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

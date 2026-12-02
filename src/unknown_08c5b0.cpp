@@ -499,6 +499,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // through the notifier's accessor scored 32. Decoding before flag validation scored 47 with
 // the suffix, 59 with byte comparison and publication, 32 with the notifier's accessor.
 // Recovering the ordinal from the controller scored 65 with the suffix and 49 with the accessor.
+// M3 lane 7 r250 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator ledger unchanged in every
+// form: request and kind 20 each from the entry block, the request ahead on its tie stamp, 8 against 6): a plain read
+// bound to `short const &` and passed to the selector 4 (the same code as the volatile read with no volatile: a lead for
+// removing the cast once a match is found); bound to `short &` 4; the request read through a `const &` view of the record
+// with the kind bound by const reference 4; the volatile read through a `*const &` view of the request pointer 4; the
+// index read first with the kind bound by const reference 5; the kind held as `long`, bound by const reference and
+// narrowed at the selector, 4. All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
