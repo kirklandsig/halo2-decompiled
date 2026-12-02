@@ -2031,6 +2031,18 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // arm with each axis scaled and subtracted together 326; each component scaled as it is copied 495 (2147 B, the dead
 // add goes). Left besides the notes above: the velocity test's squares sum k, j, i (leaf ranks) where retail sums
 // i, j, k, and the closing adds are formed in the stack copies where retail forms them in the velocity fields.
+// M3 lane GA r56 (19 clean fast trials + 3 diag across 3 batches with 0x1ed340/0x1c5210 MATCH, control 323 at
+// 2140/2140 B; body unchanged): `real a, b` (or `b, a`) in the planar speed block 323 (fixes `fsqrt; fstp st(2);
+// fstp st(0); fstp [esp+0x18]` verbatim, masked by the 1-insn shift from hoisted `xmm6`); clearing `rigid_body_index
+// = NONE` on contact-loop break 315 (same jump-threaded exit as r169's match-only `found` flag; variable reuse, not
+// kept; with `real a, b` 315); combined `while` contact loop 395 (with helpers; keeps post-loop count test); `real
+// a, b` + `vector3d_from_points3d` 395 (fixes `add eax, 0x50` / `[eax+4]` / `[eax+8]` verbatim); probe returning by
+// value 467; `inherited = *source_velocity` 531 (2179 B); probe copy helpers + identity diagonal on transform 323;
+// probe position stores first 323; `velocity->j`/`k` replacing raw output offsets 387; reversed `velocity` square
+// order 323; closing add operand order 323. Diagnostics (reverted): keeping all 10 invariant matrix stores inside the
+// probe loop drops the 384 helper form to 363 (-21, kills hoisted `xmm6` 1.0f at the planar block and matches the
+// planar block and probe loop header verbatim; scale-only 441), confirming LTCG hoisting invariant matrix stores
+// across 0x1c5210 is the cascade cause.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

@@ -663,6 +663,14 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // with `result` declared ahead of the items call 83, i and the pointer stepped in a `while` 83 (the same code each);
 // the stepped pointer for the index test only with the found block indexed 84 (the indexed-terminator code); an entry
 // pointer `entries + i` named at the found block's top for the arm 90 (184 B). Body unchanged.
+// M3 lane 11 r196 (fast screen with 0x24a64d, MATCH each run; control 67). Diagnostic on the indexed terminator (84):
+// a sixth library call (a fourth concatenation) between the arm's entry and the terminator 73 (209 B), the entry
+// address still kept in EBX across all six calls, so no call or distance limit ends the sharing. Forms, each with the
+// terminator indexed: the result read back as `entries[i].field_1e4` after it 84 (same code); the plain name named
+// as a `word const *` at the arm's top for the copy 84 (same code); the tag named as a `char const *` ahead of the
+// append test for the test and the conversion 90 (184 B); the append test held in a named bool 84 (same code); the
+// search loop alone, then `if (i >= count) return result;` and the found block after it 81 (198 B: the exhaustion
+// test is threaded for the loop's own exit only, the break path still compares again). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

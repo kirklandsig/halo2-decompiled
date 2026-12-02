@@ -2314,6 +2314,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // form: the flag is address-taken, so the result is stored (`sete al; mov [esp + 0x12], al`, frame 0x1140) where retail
 // stores nothing. On the 5 form, 5 each (same code): the header initialiser returning the header and passed as the
 // write's buffer; the close as nested tests; the write count declared ahead of the empty header. Body unchanged.
+// M3 lane 2 r180 (reduced-image screens with 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's 5 form
+// rebuilt at 5). Allocator reading on the 5 form: the write's flags is a two-reference candidate (priority 40) with no
+// register scores and takes EAX; the scratch cursor then hands out the header address EDX, the write handle EAX and the
+// close copy ECX, retail's three. Inline blocking helpers (call and wait, handle by value): the write alone 114 (917 B,
+// the write is retail's, the close copy coalesces); write and close 114; size, resize, write and close 118; on main the
+// write alone 35 and all four 39; the write helper returning `bytes_written == size` assigned to the written flag 107
+// (930 B, a `sete` where retail branches), returning the count or the bool tested 114 / 114; the count helper with a
+// close helper owning the handle test 114; the write helper with that close helper 114. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

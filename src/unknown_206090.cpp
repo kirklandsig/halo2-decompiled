@@ -1149,6 +1149,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // output vectors declared first 1346, the ray record declared at the first loop body's top 1346, the force vector
 // declared beside it 1346 (the same code each); the two output clears through one named read of the zero-vector
 // global 1370; the component looked up after the 0xba1d0 call 1434. Body unchanged.
+// M3 lane 11 r196 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B): the closing test as one initialiser (`bool result = !local_34 && ...;`) 1359 (6256 B); the query buffer
+// declared ahead of the impact list 1346; the three counters declared one per line in reverse order 1346; the three
+// counters renamed by role (static count, contact count, impact count, which changes their order by name) 1346; the
+// magnitude helper's snapshot renamed so it sorts first among the vectors 1346 (the same code each: names and
+// declaration order do not move these homes). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
