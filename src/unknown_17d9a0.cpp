@@ -1149,6 +1149,15 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // pointer, the bitmap group read back through the preparation's field and the up-row bounds 873 (3577 B, frame 0x64
 // against retail's 0x60, the closest frame so far; preparation still not in EBP from entry). Body unchanged; still
 // BLOCKED-BY 0x142570 (retail expands it, 0x142640 and 0x1427f0 here; their file is /Ob1 and another lane's this round).
+// M3 lane 13 r186 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; without 0x22bbca listed the reduced image builds 0x17d9a0 and 0x17ee20 differently and
+// this function at 841; control 837). Still BLOCKED-BY 0x142570 (its file is another lane's this round). With registers
+// and frame offsets masked, 384 aligned differences remain, the largest the oldest-slot loop's second fill and the
+// basis block's expanded transforms. Tried: the nearby radius (maximum radius times the nearby scale) named once for
+// the distance test and the fill 869 (3577 B; retail multiplies again at the fill); the first recent loop's entry test
+// as an early `continue` 850; the projection radius named for its five uses 871 (3560 B); the sequence count named for
+// its three uses 863 (3584 B); the chain state's reuse flag read once into a local for its three tests 851 (3616 B).
+// Body unchanged.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
