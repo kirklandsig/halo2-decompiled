@@ -555,6 +555,30 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // the unlimited payload scores 402 at 1369 bytes with the same 0x38 frame. Validating wire capacity first
 // scores 403, publishing the next tick once 365, naming the queued byte total inside the pending arm 356,
 // and carrying the header-inclusive budget to the payload calculation 406.
+// M3 lane 16 r210 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356; aligned = difflib rows, masked = registers and stack offsets masked, control aligned 245). LEAD 190 at
+// 1369 B, aligned 19 (check.py --fast agrees; held as a patch, not kept: it needs match-only forms): lane GA r8's zero-goto
+// body (send flag, fields through `channels[local_0]`, 64-bit view of the counter global) with the has-host flag started
+// false and set in the call's arm, local_18's NONE declared beside local_5's (after the -1.0 default), a pointer to the
+// channel's counter block at +0x470 (a file-local view holding field_470 to field_4dc) declared after the two NONE locals
+// and used for field_470 and field_478 only, and 0x75910 returning bool as `return owner && owner->active;` (0x75910
+// still matches). Every row is then retail's (frame 0x34, NONE in ESI, `this` in EDI, the index in EBP, the channel base
+// formed right after the connection) except the 64-bit counter update. Steps: GA r8's body 367 (aligned 161); with the flag
+// 384; with the connection fetched after the NONE locals 361 (aligned 152; a forced decision ranking the connection one
+// lower gives frame 0x34, 308; local_18 ranked higher 247); local_18's NONE moved 293; with the counter-block pointer 194
+// (aligned 22), the connection early 190; the bool callee 190 (aligned 19). Left on the lead: retail loads the counter's
+// high word into EBP first, adds, stores the low word, forwards both halves into `+ local_13`, compares the snapshot's high
+// word from memory and reloads both halves for the copy; ours lowers `field_478 += local_13` to a memory add/adc, reloads
+// the high word and keeps the snapshot's high word in EDX. A forced decision ranking the sum's low half last gives 48 (left:
+// the update's register order, the reliable-bytes `lea` operand order and the scale arms' layout). Forms on the lead: the
+// sum named (`next_time`, used twice) 221 (retail's add/adc order, but its high half outranks the channel base: ESI/EDI
+// swap; ranked one lower 185); with the widened step named too 219; `x = x + step` 190; the test written snapshot-first 192,
+// as `!(sum > snapshot)` 190, as `field <= snapshot - step` 195 (other arithmetic; diagnostic: retail's first five rows of
+// the update); the compound assignment's value in the test 190; the snapshot as the counter record, as the file's counter
+// overlay, read through an address cast, or filled by memcpy 190 each (same code); the counter field typed as that overlay
+// with record copies, eight combinations 190 each; the update's three field accesses through pointer or index, seven
+// combinations 185 to 195 (index for the first two 185, aligned 39); a channel pointer for field_470 only and no counter
+// pointer 185 (aligned 40); no pointer 305; the counter-block pointer for every channel field 473.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,

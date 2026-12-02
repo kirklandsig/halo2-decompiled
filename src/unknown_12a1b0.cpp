@@ -521,6 +521,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // the location call at 93 bytes. Skipping gaps at the latch scored 93, scanning a cached
 // or live bitmap word 125 or 107, and walking occupied runs 129. Testing the adjacent slot
 // before scanning past a gap scored 90 with an absolute slot and 173 with a salted datum.
+// M3 lane 8 r259 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90 and 0x125920, all MATCH; control 80): the walk driven by
+// the index (`while (index >= 0)`, the sound formed in the body) 88 (197 B); the index as `short` 85 (226 B); a pointer
+// to the sound's source for the audible test and both arguments 80 (same code); both index tests as `!= NONE` 83; a
+// `for` over the index with the inline step as its increment 88 (197 B). 0x11bed0 stays expanded in all five. Still
+// BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3321,6 +3326,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // scored 653/661/683. Indexing the selected table at both reads 608. For-loop step
 // with the two indexed reads 597, with one table 653. Guard-scoped alternate with
 // one table or two table selections 680/670. Both moved the first difference to +0x1c.
+// M3 lane 8 r259 (H2M_FAST with the eleven callees of r162's list, control 597 at 2518 B, aligned 336):
+// a forced-ranking search of 24 single decisions on the guard-scoped `alternate` form (615, retail's entry) found
+// nothing below 615. Forms:
+// the post-walk `continue` test reading the `current_alternate` bool already computed 674 (2501 B); the track definition
+// pointer `const` 597 (same code); the end arm's `current_alternate` as a bool (`!= 0`) 656 (2530 B); the end arm's
+// `alternate_end` replaced by a `char end_state` (6 or 2) stored directly 653 (2500 B); the looping definition pointer
+// `const` 597 (same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

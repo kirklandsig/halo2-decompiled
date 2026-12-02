@@ -11,6 +11,7 @@
 #include "index_cache_storage.h"
 #include "unknown_0494b0.h"
 #include "selected_source_pass.h"
+#include "reset_storage.h"
 #include <string.h>
 #include <xtl.h>
 
@@ -133,7 +134,6 @@ extern s_record_sources *g_467138;
 extern byte g_485a75, g_485a76, g_4858bc;
 extern long g_4858b8;
 extern real g_485adc, g_485ae0;
-extern vector3f g_485950;
 extern bool g_4ba022;
 byte g_4ba018;
 

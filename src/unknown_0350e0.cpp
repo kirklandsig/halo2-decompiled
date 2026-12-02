@@ -1316,18 +1316,7 @@ long function_35510(long format)
 }
 
 extern byte g_485a77;
-real g_48597c[36];
 extern byte g_4858bc;
-extern real g_485a0c[8], g_485a34, g_485a40;
-extern long g_485a2c;
-long g_4858cc;
-bool g_4858d0;
-real g_485934[4];
-vector3f g_485944, g_485950;
-real g_48595c, g_485960;
-real g_485964[6];
-real g_485a38, g_485a3c;
-byte g_485a44;
 void function_1be50(void);
 void function_1bd50(void *state);
 bool __stdcall function_16610(long tag, long stage, long wanted_pass, long variant,
@@ -1721,7 +1710,6 @@ void function_4b3d0(s_vector_perturbation *state)
 	state->step = state->step_scale * g_509418;
 }
 
-real g_485a30;
 real g_4e69c0[4];
 real g_4c19b0, g_4c19b4;
 
@@ -6837,6 +6825,22 @@ void function_32ce0(long object_index, real opacity)
 // blocks, worse layout); the second colour as three member assignments with the address-taken probe on the five light
 // reals, as a diagnostic 306 (the probe's own stores sit in the prologue, so only the later code is comparable). NOT
 // kept: the negation raises the score and the probe is a diagnostic only.
+// coldspear (12-02, second pass) the light block as retail's data: 0x4858cc to 0x485a44 are now members of the
+// existing reset storage aggregate (include/reset_storage.h; 0x4858c4 and 0x485a60 were already members, so the span
+// in between was a byte array): the scales and the old vectors at 0x485a0c to 0x485a40 (and the long at 0x485a2c), the
+// long and the bool at 0x4858cc and 0x4858d0, the real[4] at 0x485934, the two light colour vectors at 0x485944 and
+// 0x485950 as one pair, the reals at 0x48595c and 0x485960, the real[6] at 0x485964 and the real[36] at 0x48597c. The
+// old separate globals are gone (unknown_0350e0, unknown_03f2b0, unknown_0494b0, unknown_48ee0 and unknown_03fdf0 now
+// use the aggregate through the same g_ names). Retail's stores to this block are address-taken stores, and the then-
+// arm now keeps retail's order of store and source load (0x4a29f to 0x4a379), which no local form reached. Results
+// (fast, control 323, 0x4a1e0 only): aggregate alone 341 (1374 B, the register choice still flips: the index in eax);
+// with the second colour as three member assignments 314 (first difference +0x7f; the registers are retail's but the
+// values stay in XMM, retail reloads them from memory); with the second colour through a typed frame struct 341; with
+// both colours as one 24-byte pair copy 307 (kept: retail's two sources and destinations are contiguous, and the block
+// copy is a real form). Reading: retail's copy takes the first 12 bytes through a lea base that its last load
+// clobbers, then the next 12 from eax directly (0x4a242 to 0x4a274): one 24-byte block copy with a base switch, not
+// two 12-byte copies; ours emits one lea base for all 24 bytes. Still differs: the index in eax and the frame in edx,
+// that block copy, the clamp and mapping register homes and the two default blocks laid out inline.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -6856,8 +6860,7 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
     else
         g_4858cc = NONE;
     byte *input = (byte *)source;
-    g_485944 = *(vector3f *)(input + 0x50);
-    g_485950 = *(vector3f *)(input + 0x5c);
+    g_485944_pair = *(s_vector_pair_485944 *)(input + 0x50);
     g_48595c = *(real *)(input + 0x68);
     g_485960 = 0.0f;
     g_4858c8 = *(short *)camera;
