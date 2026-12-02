@@ -975,6 +975,13 @@ inline void point2f_set(point2f *point, real x, real y);
 // real conversion ahead of or after the negation 511 (the turn then subtracts from the angle field as retail, three
 // instructions shorter, aligned 131), the whole turned angle in a real conversion 476 (same code); that turn form with
 // round 185's diagnostic span mix 436. No four-real setter exists in the headers for the weights and coordinates rows.
+// M3 lane GB r42 (fast trials, plain check 222; 0x27520, 0x25a10 and the flippers MATCH): the near and far depths read
+// as one real_bounds through frame storage +0x1dc (field_1dc_bounds) 476 -> 345 through a cast pointer, then with the
+// header field and the sample point set through real_point3d_set 222 (the subtractions stay apart as retail). A probe
+// reached 2 at retail's 2782 bytes only with an assignment inside the floor value's expression, the weight product
+// split into its own statement, a hand-written clamp in place of PIN and several operand and declaration order changes;
+// not kept (order changes are kept only on a byte match; the assignment form imitates the compiler). The last two
+// instructions left there were a stack adjust swapped with a 1.0f load.
 // @retail 0x27aa0 standard
 void function_27aa0(void)
 {
@@ -1015,14 +1022,13 @@ void function_27aa0(void)
     function_142a60(&identity, &relative, &relative);
     function_142a60((transform4x3f *)g_48568c, &relative, &relative);
     *previous = *(transform4x3f *)g_48568c;
-    real far_distance = g_4857e0;
-    real near_distance = g_4857dc;
-    if (!(far_distance > near_distance)) return;
-    real step = (far_distance - near_distance) * 0.25f;
-    real inverse_span = 1.0f / (0.0001f > far_distance - near_distance ? 0.0001f : far_distance - near_distance);
+    real_bounds const *bounds = &g_frame_storage.field_1dc_bounds.value;
+    if (!(bounds->hi > bounds->lo)) return;
+    real step = (bounds->hi - bounds->lo) * 0.25f;
+    real inverse_span = 1.0f / (0.0001f > bounds->hi - bounds->lo ? 0.0001f : bounds->hi - bounds->lo);
     real aspect = ((real)(short)g_48564c - (real)(short)g_485648) /
         ((real)(short)g_48564e - (real)(short)g_48564a);
-    real largest_distance = 0.0001f > far_distance ? 0.0001f : far_distance;
+    real largest_distance = 0.0001f > bounds->hi ? 0.0001f : bounds->hi;
     real radius = (real)(*(real *)(definition + 0x10) * 0.5f /
         (tan(g_485640 * 0.5f) * largest_distance * aspect));
     vector3f forward_axis = { 1.0f, 0.0f, 0.0f };
@@ -1071,14 +1077,16 @@ void function_27aa0(void)
     for (long j = 0; j < 4; ++j)
     {
         long index = (*ring + j) % 4;
-        real distance = (j + state->phase) * step + g_4857dc;
-        real fraction = (distance - g_4857dc) * inverse_span;
+        real distance = (j + state->phase) * step + bounds->lo;
+        real fraction = (distance - bounds->lo) * inverse_span;
         real centered = fraction * 2.0f - 1.0f;
         real offset_from_center = centered >= 0.0f ? centered : 0.0f - centered;
         real cubed_offset = (real)pow((double)offset_from_center, 3.0);
         real weight = (real)(pow((double)(1.0f - cubed_offset), 2.0) * g_4b9d98);
-        real size = *(real *)(definition + 0x10) / (g_4857e0 < 0.0001f ? 0.0001f : g_4857e0) * distance;
-        real x = 0.0f, y = 0.0f, z = 0.0f - distance;
+        real size = *(real *)(definition + 0x10) / (bounds->hi < 0.0001f ? 0.0001f : bounds->hi) * distance;
+        point3f pt;
+        real_point3d_set(&pt, 0.0f, 0.0f, 0.0f - distance);
+        real x = pt.x, y = pt.y, z = pt.z;
         if (relative.scale != 1.0f) { x *= relative.scale; y *= relative.scale; z *= relative.scale; }
         real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
         real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;

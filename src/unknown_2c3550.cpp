@@ -1061,6 +1061,12 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // Carrying the first unchecked pointer between steps gives 687, or 734 with a predecessor.
 // The original short index with both endpoints read through the current record gives 675.
 // Selecting start and sector together gives 707, or 770 with ordinary-step index capture.
+// M3 lane 12 r209 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675, aligned 418, masked 313): the
+// step loop's four work aggregates (both obstacle lists, the search, the inserted steps) declared at function scope 675;
+// `blocking` declared ahead of the local obstacle list 675; the inserted steps declared first 675; the actor flags
+// built with `|=` (1, 2, 4, 8) 675 (the same code each); the pathfinding pointer read just ahead of the step loop 710
+// (first difference +0xa); `bool result` re-measured 754 (retail's byte store of 1 at entry and NONE in EBX, but the
+// state pointer then takes ESI and object_index EDX, where retail keeps the state in EDX and object_index in ESI).
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

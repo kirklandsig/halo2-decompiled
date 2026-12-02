@@ -1069,6 +1069,11 @@ extern point2f *g_468778;
 // All three give a 0x4c frame. Publishing the selected mode at the join scores 375, or 373 with eligibility
 // tested on that mode. Using the request for angle-test scratch scores 335 and vector3f_assign for both
 // predictions 343. The prop still spills at the index test where retail clears EBX.
+// M3 lane 6 r265 (fast screen with 0x265d30 and 0x25d740, both MATCH; control 280): the absent-prop arm first 286
+// (1556 B); the prop pointer's NULL declared at function scope ahead of the outer test 262 (1561 B, but the first
+// difference moves to +0x9 and aligned rows rise 101 -> 133, the actor result taking EBX; positional only, and a moved
+// declaration); the distance test as `limit < prop->unknown28` 280 and `else if (local_3 != NULL)` 280 (same code
+// each); the prop lookup ahead of the clock and limit locals 285. Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

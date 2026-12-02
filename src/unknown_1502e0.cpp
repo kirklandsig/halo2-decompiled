@@ -1418,6 +1418,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Diagnostics, removed at once: the held handle-record accessor rebuilt three ways on today's main (a plain record
 // filled and returned by value, one built by a constructor, the record as the object getter's by-value parameter)
 // 17 / 17 / 17: each folds into the plain read, so the held form's exact spelling matters and none of these has it.
+// M3 lane 13 r177 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5): the lookup's index as
+// `player[0].unit_index` 17 (the plain-read code); the getter reload assigned to a second player pointer inside the
+// lookup's argument 5 (same code); plain read with the player fetched again after the weapon test for the two calls
+// 41 (142 B); the test and both calls through the getter with the player fetched inside the block for the lookup 46;
+// the getter reload with the lookup and the slot ahead of the hand 42 (143 B); a `long const` unit index read once
+// for the test and the calls with the lookup reading the field 43. No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

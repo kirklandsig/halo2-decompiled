@@ -1487,6 +1487,10 @@ bool __stdcall function_2399da(long controller_index)
 // The selected identity reload and requested rank still compete at dispatch. Protected target-rank floor 94,
 // effective actor rank 105, optional update record 106, requested-rank limit 131, separate operation
 // permissions 154, delegated rank ceiling 113, staged manager qualification 112, excessive-assignment guard 131.
+// M3 lane 6 r265 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): no own-rank local
+// (the membership's rank read at its uses) 90; the set-rank update through a pointer to the member record 90; the
+// identity test with an all-ones mask on the id 90; the progress call behind an early return on NONE 90 (the same code
+// each); the have-member test on both halves of the member id 142 (439 B). Identity ECX / rank EAX remain.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {
