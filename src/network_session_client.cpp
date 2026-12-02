@@ -1221,6 +1221,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // loop together 237, fetching once on the first assigned player 181, or at each emission 147.
 // With both stored addresses selected under their flag these scored 150/236/180/146. All
 // eight moved the session to ESI and changed both matched callers.
+// Choosing the rebuilding session directly or from the stored tables scored 218/212. Carrying the
+// session, machine table, or player table from preparation to publication scored 218 each, carrying both
+// prepared tables with the stored pair 212. Staging the player pass through the session scored 218, or
+// 212 with the stored pair and a machine, player, or session receiver. Reusing the stored machine,
+// player, or both pointers as actual rebuild destinations scored 46 each, both with an indexed copy 108.
+// All took the session in ESI and changed both callers.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

@@ -1184,6 +1184,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // break and `inside = k < nearby_count;` 849; the search with `!inside && active <= limit` 839; the search with the three
 // jitter draws through random_real_range_28580(-1.0f, 1.0f) 829 (aligned 215), with all nine plus-or-minus-one draws 858,
 // with every draw through the file's helpers 891. Body unchanged.
+// M3 lane 7 r257 (h2m fast with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, aligned 745): the volume
+// loop in the else arm of `if (exclusion > 0.0f && exclusion * exclusion > distance) inside = true;` (retail's hit jumps
+// straight to the flag store) 845; the flag set in a nested `if` instead of assigned from the comparison 845; the file's
+// random fraction helper plain `inline` 832 (same code: its fifteen sites spend no inline budget); 0x38390's definition
+// placed below this function 832 (same code); the exclusion distance through the existing vector3d_from_points3d and
+// length_sq3f 833. The 0x38390 call still expands in every form. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
