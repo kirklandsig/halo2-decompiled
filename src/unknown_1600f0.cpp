@@ -1894,6 +1894,11 @@ PRIVATE inline long score_string_list_1608e0()
 // copy gave 690/696.
 // Both whole-point copies recovered the 0x79c frame at retail length. Translating x before the clamp also selected
 // EBX for the viewer and moved the first difference to +0x20, where the panel load into EBP still differed.
+// Caption row from the title bottom plus four 688, from the title top plus 0x18
+// 679. Setting the two caption edges once 757, from the title bottom 758.
+// Translating a copy of the title rectangle 758, translating the rectangle in
+// place 774. With whole-point origin transfer, shared caption edges 784,
+// translated title rectangle 741. The separate origin and panel homes still differ.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

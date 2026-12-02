@@ -1053,6 +1053,11 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
 // each arm (angle stores after `if/else`) 228 (1706 B), + planar-first 228, + `rotate_vector_146320` 228; rotating directly
 // in `*arg_5` 441 (0x29b990 diff); `cross3f_staged` + planar-first 222; `local_17` by value 203; turned facing in `local_5`
 // on `rotate_vector_170d70` 188; diagnostic `p3 = &local_3` hiding `local_3.k` 399 (1692 B), + `up` + planar 410.
+// With the planar pair first, selecting defaults in degrees before conversion scored 139 for
+// deflection, 219 for the two turn steps and 235 for both. Sharing the selected turn rate in
+// degrees or radians scored 290/228, selecting the scaled step from the common radian rate 243.
+// Converting both deflection endpoints scored 212, or 245 with that common step (1706 bytes).
+// The last form reaches retail length but still diverges at the branch displacement at +0x179.
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

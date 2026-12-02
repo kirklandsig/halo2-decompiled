@@ -1198,6 +1198,13 @@ static inline long team_score_195ed0(long team)
 // DL281: The teams read still precedes the copy and address-index store. Publish activity twice 321,
 // skip inactive teams 321, typed channel 100, typed watcher 100, both 100, channel state as result 116
 // (1210 bytes), address comparison as both output bytes 139, machine-address record alone or with typed channel 100.
+// A player-record operation for the configuration copy and address reset scored 100, or
+// 281 returning the copied team. Team registration alone or with the copy/reset scored
+// 100/100. Owning the destination lookup and active counter scored 905, and owning the
+// player lookup as well scored 938. Team-ID and player-place cursor walks scored 200/177,
+// both 206. Publishing rank and score together from team/place or table/ordinal scored
+// 100/192/191 for either interface with local, native or mixed score queries.
+// The tied forms retain the early teams-byte load and the expanded third score query.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

@@ -717,6 +717,13 @@ struct s_visibility_bound_record
 // pointer 430; the views pointer read first 458; the view-range pointer formed inside the geometry test 451; the parts test
 // as `count * 2` 430; the bottom arm's object index read ahead of the tag 430; the entry index widened once into a long
 // for the entry pointer 430. Body unchanged.
+// Selecting the transform's returned plane scored 459, or 418 with the in-place copy.
+// Assigning the returned aggregate scored 418, transforming into the destination 402, and
+// transforming the copied destination 436. NOT kept: the 402 and returned-aggregate forms
+// bypass the four input copies before the transform branch. The in-place normal copy uses integer stores.
+// Count-relative and first-index-relative cursors scored 458 and 433, paired rows 426.
+// Preserving the input copy with direct output scored 456, with a separate result 438,
+// and with scalar stores from the in-place result 426. The entry and table still change registers.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

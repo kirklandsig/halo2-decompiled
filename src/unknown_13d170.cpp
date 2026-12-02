@@ -1179,6 +1179,10 @@ struct s_physical_block_iterator
 // through a `blocks` local and only the predecessor read afresh 215 (1198 B). Left on the 203 form: the default
 // arm's product order, the deletion walk (retail adds into the pages register and compares a copy of best.offset)
 // and the insertion's data reloads (retail reloads only for the predecessor after the arms). Body unchanged.
+// Ordering the two records by timestamp and then pages scored 287. Three-way timestamp order with a direct or
+// three-way page tie scored 247/247. A weight per candidate and an age per candidate each scored 209. Comparing
+// the page/age ratios scored 201, returning the earlier record 256, and reporting equality separately from the
+// timestamp comparison 201. Both ties kept the first branch difference at +0x1cc.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

@@ -991,7 +991,7 @@ void function_3d000(real const *state)
         direction[3] = 0.0f;
         D3DDevice_SetVertexShaderConstant(-72, direction, 1);
     }
-    D3DDevice_SetRenderState(D3DRS_TEXTUREFACTOR, pack_color3f((color3f const *)(state + 22)));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f((color3f const *)(state + 22)));
     real parameters[4];
     memcpy(parameters, state + 36, sizeof(parameters));
     if (parameters[2] > 0.0001f)
@@ -2057,63 +2057,68 @@ bool __stdcall function_3bd00(real height, dword color);
 bool __stdcall function_3c3c0(bool render, bool clear)
 {
     byte *structure = (byte *)g_4e0348;
-    if (*(long *)(structure + 0x214) <= 0) return true;
-    byte *state = *(byte **)(structure + 0x218);
-    if (*(real *)(state + 0x7c) == 0.0f || !render) return true;
-    function_3ca90(state);
-    long tag;
-    if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+    if (*(long *)(structure + 0x214) > 0)
     {
-        s_tag_instance *instance = g_4e3b44 + (short)tag;
-        byte *material_reference;
-        switch (*(dword *)instance->unknown00)
+        byte *state = *(byte **)(structure + 0x218);
+        if (*(real *)(state + 0x7c) != 0.0f && render)
         {
-        case 0x5052544d:
-        case 0x70727433:
-            material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
-            break;
-        default:
-            material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-            break;
-        }
-        byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
-        byte *table = *(byte **)(material + 0x5c);
-        long first = **(word **)(table + 4) & 0x1ff;
-        long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
-        long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-        byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
-        long shader_index = *(long *)(shader + 0x100);
-        dword flags = *(dword *)(shader + 0x118);
-        render = (bool)((flags >> 19) & 1);
-        if ((bool)((flags >> 20) & 1)) function_3bea0();
-        if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
-        if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
-        byte *geometry = *(byte **)(state + 0xc);
-        function_1cbb0(1, 1, shader_index);
-        function_151c0((real const *)g_4c1b38);
-        function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
-        function_1c710(g_51f0f0);
-        memset(g_4c1a90, 0, 0x78);
-        function_1bd50(g_4c1a90);
-        function_1cdd0(0, 0);
-        function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
-        function_12d50(false, 0, 0);
-        function_3bf00(state);
-        function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
-    }
-    tag = *(long *)(state + 4);
-    if (tag != NONE)
-    {
-        byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-        for (long i = 0; i < *(long *)(references + 4); ++i)
-        {
-            long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
-            if (bitmap_tag == NONE) continue;
-            byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
-            for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+            function_3ca90(state);
+            long tag;
+            if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
-                if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                s_tag_instance *instance = g_4e3b44 + (short)tag;
+                byte *material_reference;
+                switch (*(dword *)instance->unknown00)
+                {
+                case 0x5052544d:
+                case 0x70727433:
+                    material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
+                    break;
+                default:
+                    material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                    break;
+                }
+                byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
+                byte *table = *(byte **)(material + 0x5c);
+                long first = **(word **)(table + 4) & 0x1ff;
+                long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
+                long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
+                byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
+                long shader_index = *(long *)(shader + 0x100);
+                dword flags = *(dword *)(shader + 0x118);
+                render = (bool)((flags >> 19) & 1);
+                if ((bool)((flags >> 20) & 1)) function_3bea0();
+                if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
+                byte *geometry = *(byte **)(state + 0xc);
+                function_1cbb0(1, 1, shader_index);
+                function_151c0((real const *)g_4c1b38);
+                function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
+                function_1c710(g_51f0f0);
+                memset(g_4c1a90, 0, 0x78);
+                function_1bd50(g_4c1a90);
+                function_1cdd0(0, 0);
+                function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
+                function_12d50(false, 0, 0);
+                function_3bf00(state);
+                function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+            }
+            tag = *(long *)(state + 4);
+            if (tag != NONE)
+            {
+                byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                for (long i = 0; i < *(long *)(references + 4); ++i)
+                {
+                    byte *reference = *(byte **)(references + 8) + i * 12;
+                    if (*(long *)reference == NONE) continue;
+                    long bitmap_tag = *(long *)reference;
+                    byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+                    for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+                    {
+                        byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
+                        if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                    }
+                }
             }
         }
     }

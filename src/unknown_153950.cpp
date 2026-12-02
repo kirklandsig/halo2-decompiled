@@ -649,6 +649,10 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 // the slot copy 222, using it for the cross and rotation 250. Writing the activation bitfield
 // alone 2, with those four heading forms 193/226/222/250. Shared rotation retaining vector k
 // with scalar heading stores 69, with the zero-pitch helper 187. The projection's i load still differs.
+// With the slot heading, publishing the perpendicular after normalization scored 302, rotating in
+// its workspace and scaling into the slot 299, copying the normalized slot vector before rotating 86,
+// and publishing after scaling 275. With a constructed heading the same four forms scored 318, 304,
+// 231 and 334. The in-place rotation still differs only in the load and multiply for the i projection.
 // @retail 0x154df0
 void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
