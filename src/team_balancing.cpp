@@ -1129,6 +1129,11 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // zero init (46), /O2 /arch:SSE /Gr without /Ob1 (34), tautological fill ternaries (72/61), and sole-caller LTCG links without
 // stand-in in both link orders all confirm player_count stays EDX whenever the fill operand is a direct symbol and EDX is free.
 // Body unchanged at 34.
+// M3 lane 15 r171 (fast screen with 0x91e30 MATCH; control 34). Allocator reading: the player count (priority 63) sees
+// conflict scores EAX 1, EDI 1, EDX 0 and takes EDX; registers are tried in the order EAX, ECX, EDX, so a pending EDX
+// preference across the player count's range (entry to the fill) would tie the scores and give it EAX. Forms: the
+// party array declared first 34; next_party declared first 34; the loop index declared first 34; the result declared
+// `false` at the top and assigned from the count call 34 (same code each); the clamp as `excess > 0 ? excess : 0` 43.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

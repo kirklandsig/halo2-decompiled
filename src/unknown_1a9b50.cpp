@@ -1080,6 +1080,14 @@ extern point2f *g_468778;
 // `do { } while (false)` around the facing arm's body instead of the label 280 (the same code); the first prediction's
 // rows in i, j, k order 343 (1554 B); the second prediction's scale in a local of its own 280; the alignment weight's
 // dot and the direction test through dot3f 280 / 280 (the same code each). Body unchanged.
+// M3 lane 12 r214 (fast screen with 0x265d30, MATCH each run; control 280): the -0.4 dot through the facing pointer 413
+// (1562 B); lane 3 r321's form (the unit index read at each call, the first dot as `dot3f(&local_7->unknown2c,
+// &local_0->unknown290)`) re-measured 414 at retail's 1549 B. Allocator ledger on it: the facing candidate 176 against
+// the slot 157; in the dot block it counts its definition and all three reads (cost 8 x 6 candidates, 48), although
+// the k and j reads are emitted through the view before the in-place add; counted as the view's (cost 4, 24) it would
+// fall to 152, under the slot. Forms on the 414 form: the alignment weight's dot and the direction test through dot3f
+// 414 (same code); the prop pointer's NULL at function scope 400 (1560 B); the dot named ahead of the facing pointer's
+// definition 377 (the ledger unchanged: the helper's pointer and the facing pointer are one value). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1747,6 +1755,12 @@ static __forceinline long real_to_long(real value);
 // finds no single decision better than 384, so several are still needed. The three call setups at the end (0x1a9d80,
 // 0x1f4280, 0x1a9e00) use scratch registers one step behind retail's eax/ecx/edx rotation in every form. Body unchanged;
 // still BLOCKED-BY 0x25d740's expansion at this site (or the ruling on the pragma).
+// M3 lane 7 r252 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382, masked aligned 84):
+// the result preset true, the entry test clearing it and jumping to the single return with the body after it 397 (the
+// true store hoists above the entry tests and the exit stays last); that with the result declared first 397; the result
+// preset false and set by the entry test, then `if (result)` around the body 529 (1914 B, frame 0x54); the result
+// preset false with no else arm 495 (frame 0x54: the result keeps its byte and reload, but false is loaded into al
+// ahead of the tests and the exit is shared), declared first 495. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

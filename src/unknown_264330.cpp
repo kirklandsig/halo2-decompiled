@@ -1163,6 +1163,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // through `next` before the index copy 404; the context declared ahead of the motion 404 (same code); the walk as
 // `for (long index = first; index != NONE; index = next)` 473 (1580 B: frame 0xa0 and the flags in memory as retail,
 // but the index then takes EBX and the actor index stays a stack argument). Body unchanged.
+// M3 lane 8 r262 (fast with 0x1e34e0 25 each time, 0x263210 and 0x265680 MATCH; control 404): `maximum` a plain short
+// 432; that with a short prior state 432; the short prior state alone re-measured 404; the current-target test named
+// once for its two uses 437; sample and update declared at function scope with two separate clears re-measured 404;
+// `view` declared in each block that uses it 404; the sampling tests nested 404. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

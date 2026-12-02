@@ -2784,6 +2784,11 @@ void function_2818e0(void)
 // Sharing the full and weighted overlay product, weighting inside or before dispatch, scored
 // 2/2 (0x285750 rose to 33). Staging each overlay operand scored 191/191, or 203 with unit weight.
 // The full overlay still reloads the node count before the rotation flags.
+// M3 lane 3 r336 (h2m fast with 0x27dff0 and the five matched walk users; control 2): in function_288572 the inner
+// node loop as a do-while (it always runs once) 399 (1637 B, every walk user regresses); the bit-flags pointer chosen
+// by an if / else-if chain 2; in function_288573's method-2 rotation arm a two-operand in-place multiply whose asm
+// stores through its first operand (diagnostic: one inline parameter symbol fewer) 2; in node_destination_get the
+// inheritance map and its flag words through named pointers 2 / 2 (each the same code). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

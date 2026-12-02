@@ -600,6 +600,10 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // live-and-host test nested as `if (live) { if (flag49e8) ... }` (0x72170's shape); the second session's test as `else { if ...
 // else ... }`; the member identity scan through a row pointer stepped by three dwords; the fallback balance attempt as two nested
 // tests; the members-ready output declared with the count locals. Body unchanged; still BLOCKED-BY 0x5b080's call-site cost.
+// M3 lane 11 r193 (fast screen with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376): the two
+// missing-input exits joined under one `||` test 412 (1594 B); the data getter's result typed pointer-to-const 376, as
+// a const pointer 376, declared ahead of the value getter and assigned in place 376 (the same code each); the first
+// elapsed time in two steps 417 (first +0x27). Still BLOCKED-BY 0x5b080's expansion at this site. Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
