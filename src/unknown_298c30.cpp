@@ -1047,6 +1047,14 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // y-orders all tie 50/24; `sin(ternary)` 179; `long local_20` 205; pointer loop 215; `local_27` inside emitter 70/90
 // (`fr=0x6c`); `local_0->velocity` direct 52; inline `double` / `float` dist 209..479; helper-free far `point2f_set`
 // 131 (`1734 B`, `fxch`); near `for` loop 484; clean subset without `dist2d`/`if`-dup 445-449 (`0x29a190` diff).
+// M3 lane 15 r173 (fast screen with 0x29a190 and 0x298c30, MATCH unless noted; control 305). Ranking ledger for the first
+// difference: unity 38 = normalisation block 8 (four candidates) + near-arm stores 8 + 8 + far clamp 8 + 8 + 4, less 6
+// for two live-only blocks; the scaled x 24 (normalisation block only, cost 6 x four candidates). Unity needs 24 or less
+// (the tie then goes to the later-created scaled x). With the count a short, the count takes EBP as retail but the
+// facing pointer is one candidate from the entry to the end (priority 103, only EBX left), so it is passed in EBX.
+// Forms: the count and the inner far-arm counter both short 469 (1686 B, 0x29a190 684); the count as a signed char
+// 305 (same code); the direction copy member-initialised with the count short 474 (1684 B, 0x29a190 684); the side
+// flag declared ahead of the loop distance 305, as the loop body's first statement 305 (same code each). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
