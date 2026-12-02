@@ -506,6 +506,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // Previous half-step carried to admission or to centering 144/144. Axis intervals at submission
 // or admission 177/149, opposing UV corners at submission or measured at admission 176/141.
 // Double half or division by 2.0 for the pixel and row spans 138/138. The XMM pair still differs.
+// The draw copy and advance/height registers still differ. Measuring sprite spans at selection
+// from the source scored 118, from the submitted copy 70, with the shared 2D difference 135.
+// A separate optional region for measurement scored 146. Cropping full pixel dimensions scored
+// 130, delaying the bounds copy until submission 166, copying during the crop 144. Separate full
+// and cropped pixel extents scored 157; submitting the source rectangle directly scored 154.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

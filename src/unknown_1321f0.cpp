@@ -994,7 +994,8 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
-// score 11 (was 69) in a stand-in image: the cluster radius is passed straight to function_132fd0 (no local), and the
+// score 11 (was 69): the full check confirms the reduced-image score.
+// The cluster radius is passed straight to function_132fd0 (no local), and the
 // entry local is declared with its NONE before the function_132e60 call, which gives retail's registers in the instance
 // loop (the centre pointer in edi at 0x134693). Left: that NONE store is scheduled ahead of the call (retail stores it
 // after the visible test, 0x1346c0), and the else arm's entry read is `movsx edx, word ptr [eax + esi]` where retail
@@ -1140,6 +1141,11 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // fallback 141/132, fallback row index 111 or 201 with typed lists. Cluster membership by column
 // 276, both column searches 309. Coverage between query and override 24, with named row 64,
 // refined visibility 160, rejection by continue 64, selected bit vector 65. The early store remains.
+// The duplicate list's find member with last-row fallback scored 133, with coverage initialized
+// after admission 122, and with a nonempty-list guard 167. On the late initialization, the
+// cluster slot as the find key scored 135, as the explicit scan key 99. A signed stamp slot
+// with member search scored 122, testing the stored key's high or low half first 153 each,
+// and a named coverage row after the member search 122. The sentinel store still differs.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

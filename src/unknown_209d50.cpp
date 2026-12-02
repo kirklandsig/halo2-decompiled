@@ -465,6 +465,10 @@ static inline void *function_xc5914d(long thread_index, short size)
 // Array base from the ordinal boundary 85, pending value relative to it 93. End-returning reservations 93,
 // byte extent and offset 101, signature position for the destination 99, both arrays from their ends 93.
 // The ordinal-boundary return spills the ordinary array from EBX, then loses EBX to the second reservation.
+// With ordinary array storage, carrying the initial or resumed ordinal scored 91, the expression
+// 92, the pending destination 118, and the expected type entry 118. Per-phase readiness scored
+// 154, a per-phase typed destination 153, the signature tail and count 140, separate count exits
+// 96, and both resumed cursors 90. The latter lost the argument-array spill at entry.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

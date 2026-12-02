@@ -1432,6 +1432,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // held player pointer 17. Runtime player stride for all reads, dispatch, or equipment 48/59/69.
 // Optional inventory cell 37, from the shared player view 42. Carrying that cell to dispatch
 // through the tail, shared, or pool-sized player record 49/49/48. The first add still uses EDX.
+// The folded player-base add still differs. Slot/salt admission with a captured unit key scored
+// 55, salt-first 54, reconstructing the dispatch key 74, with an independent equipment lookup 92.
+// A two-word key copy for admission and lookup scored 67, for lookup and dispatch 86, for
+// reconstructed admission and dispatch 58. Full-key admission with a saved header slot scored 48.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

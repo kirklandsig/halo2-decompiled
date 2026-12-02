@@ -17,7 +17,8 @@ bool function_1f4a20(s_1f4a20_entry const *arg_2, long arg_0, s_reference arg_1,
 bool function_1af530(long arg_0, long *arg_1, long *arg_2);
 void function_265c30(long arg_0, long arg_1, bool arg_2);
 
-// score 12 (was 12): the three dword homes still rotate against retail's (ours: flag,
+// score 12 (was 12): the actor and its offset exchange stack homes, as do the node and completion byte.
+// Earlier: the three dword homes rotated against retail's (ours: flag,
 // temp, actor, result; retail: actor, temp, result, flag); this round's source
 // permuter (19 tries, 670 s) found no lower form of that order.
 // Earlier: the frame homes for the actor, the result and the completion flag
@@ -482,6 +483,10 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // inside the record's store 12 (same code each). Re-measured: the equal arm's inner test positive with the clear
 // first 29; the result flag declared after the 0x261280 call 62. Lead: retail's order needs the clear's lookup after
 // the not-equal arm in statement order with the block still laid out ahead of that arm.
+// The actor-offset and completion homes still exchange with the actor and node. Carrying the
+// failed actor to the exit scored 228, its flag address 226, the pending wait output 189, both
+// recipients 221, a clear destination with a separate return result 187. Three empty-search
+// dispositions with both publications deferred, only wait deferred, or only clear deferred scored 210 each.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
