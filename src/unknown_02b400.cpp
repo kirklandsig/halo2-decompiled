@@ -1120,6 +1120,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `for (k = 0; !inside && k < nearby_count; ++k) inside = function_38390(...)` 848 (3470 B); the exclusion distance
 // from the camera copy 841, with the volume scan from it as well 866; the player clamp through PIN 832 (same code).
 // Still the expanded 0x38390 call (retail calls it, the state then arrives in EBX); body unchanged.
+// M3 lane 11 r192 (fast screen with 0x36b50, 0x38390, 0x391f0, 0x27aa0 and 0x22bbca; control 832, aligned 745, masked 367):
+// the velocity's squared length through the existing length_sq3f and the position step through the existing
+// vector3f_add_scaled, in place of their bodies written out, 832 (same code; kept); the inverse lifetime applied with
+// `*=` 832 and the player clamp as an if/else chain 832 (same code each). Still the expanded 0x38390 call.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
@@ -1184,8 +1188,7 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
             particle->velocity.i += delta * vx;
             particle->velocity.j += delta * vy;
             particle->velocity.k += delta * vz;
-            real magnitude = particle->velocity.k * particle->velocity.k +
-                particle->velocity.j * particle->velocity.j + particle->velocity.i * particle->velocity.i;
+            real magnitude = length_sq3f(&particle->velocity);
             real maximum = *(real *)(state + 0x18);
             if (magnitude > maximum * maximum && magnitude > 9.99999905104687e-09f)
             {
@@ -1195,9 +1198,7 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
                 particle->velocity.j *= scale;
                 particle->velocity.k *= scale;
             }
-            vertex->position.x += particle->velocity.i * delta;
-            vertex->position.y += particle->velocity.j * delta;
-            vertex->position.z += particle->velocity.k * delta;
+            vector3f_add_scaled((vector3f const *)&vertex->position, &particle->velocity, delta, (vector3f *)&vertex->position);
             real x = vertex->position.x, y = vertex->position.y, z = vertex->position.z;
             if (g_48568c[0] != 1.0f) { x *= g_48568c[0]; y *= g_48568c[0]; z *= g_48568c[0]; }
             real px = z * g_48568c[7] + y * g_48568c[4] + x * g_48568c[1] + g_48568c[10];

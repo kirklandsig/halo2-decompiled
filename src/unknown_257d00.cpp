@@ -3109,6 +3109,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // aggregate copy with the two parameter reads and no case 4 change 608 (2404 B). Allocator reading on the first form
 // (reduced image): the datum ranks 227 (EBP), the state 192 (the only free register then EBX), the actor 179 (EDI).
 // Body unchanged.
+// M3 lane 16 r214 (fast with 0x258a00, 0x258cf0 and 0x25a130, all MATCH; control 429; body unchanged). Reading: case 7/8
+// falls into case 0's `sete` and the post-switch test follows it, then the 32-bit return-1 block that case 13, the
+// default and case 12's default share; every return in retail is 32-bit (`mov eax, 1` / `xor eax, eax`). Forms: case 13
+// through the function's own exit idiom (`{ local_30 = 1; goto local_31; }`, as case 2) 477 (2404 B); the post-switch
+// arms exchanged (`if (!local_3) {...} else local_30 = 1;`, diagnostic) 591 at retail's 2396 B (the decrement block then
+// moves to the end, where retail keeps it after case 1); `local_3` declared first 465 (first difference +0x2); the
+// result initialised at its declaration 429 (same code); case 20's else arm as `unknownd1 != 0` 481 (2420 B).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

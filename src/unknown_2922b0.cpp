@@ -1235,6 +1235,11 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `local_11` for tail up drops the 2nd-cross phase shift and reaches 34 (2887/2886 B, 667/667, al 16, mk 10: leaves
 // only `local_9` reload order, rays 0/1 operand order, 1-byte rot2 fold and tail cross/up order; without `ak` 55; with
 // parenthesized kji up dot 218; on 76 lead without `up_part` 393; reusing `local_10`+`local_11` 445).
+// M3 lane 4 r287 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265; without 0x1eb8a0
+// in the image this function builds differently, 1093 at 2434 B). The ray counter declared after the remaining count 265;
+// the collision record and its NONE store ahead of the clamped-distance array 265; the fraction output's 1.0 stored
+// ahead of the origin copy 266; the minimum's test as `local_4 < max` 265; the success flag declared after the object
+// lookup 265 (the 265s the same code). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

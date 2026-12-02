@@ -3233,6 +3233,10 @@ finish:
 // extracted by ordinal shift, cached or live identity first 175/176. Walking by three-word cache offsets
 // for comparison, publication or both 194/353/345. Collecting differing player bits or counting matching
 // identities 195/65. The player-array and membership-mask reloads after formatting still exchange order.
+// Clearing an empty roster in bulk scored 223; clearing before copying occupied slots 384.
+// Clearing absent runs, the suffix or the prefix scored 336/352/268. An empty-roster word scan
+// scored 222, with a bulk clear 267. Testing cached words in absent runs scored 215, with run
+// clearing 316. The two post-format reloads still differ on the original 582-byte copy loop.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -4315,6 +4319,12 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // On it: `long const packet_size` 164, the stride chosen by `relay != false` 164, the member in a block of its own that
 // ends after the clear (the members word declared before it) 164 (same code each); on main `long const packet_size` 139
 // and the member block 139 (same code each).
+// M3 lane 6 r269 (reduced-image screens with 0x564c0, MATCH each run; control 139). Values bound to a const reference (the #1225
+// form, match-only) on the packet-cursor form (re-measured 164 at 478 B): the channel read through a const reference in
+// both delivery arms and the route call 164; the member through a const reference for the bit test and the clear 164;
+// the members word through a reference 164; the size test as `packet_size > size` 164 (same code each); on main the
+// channel through a const reference 139 (same code). The reference adds no reference count of its own, so the member
+// (20) still outranks the channel (14) for EBP. Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

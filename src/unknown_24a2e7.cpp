@@ -646,6 +646,14 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // terminator cast, and static inline terminator helper 37 each (same code); early returns from both arms 72 (203 B);
 // entry local bound inside field_4c test 50 (205 B). On plain locals: goto-plain layout with indexed terminator 82
 // (197 B, frame 0x24).
+// M3 lane 1 r191 (fast screen with 0x24a64d, MATCH each run; control 67). Reading: retail's arm forms the entry from i
+// (`mov ecx, ebx; imul`) while the terminator and the plain arm multiply again, which is what a loop pointer
+// rematerialised at the loop exit would give (the arm's product then never meets the terminator's). Forms: a
+// per-iteration pointer for the index test only, the arm's own pointer inside `if (append)`, the terminator and the
+// plain name indexed 84 (197 B); without the loop pointer 84 (same code: the arm's entry in EBX also serves the
+// terminator, `and [ebx + 0x246]`); lane 15 r101's per-iteration pointer used through the arm re-measured 75 (196 B:
+// prologue, spill and frame retail's, the pointer kept in ESI across the loop), declared at function scope 75 (same
+// code); a pointer stepped beside i in the for increment with the arm through it 83 (196 B). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

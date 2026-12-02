@@ -604,6 +604,12 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // success block after `create_default ? load(saved) : load(selected)` 178 (574 B); two arms with the variant declared
 // per half 174 (595 B) or in each second-half arm 172 (600 B). Diagnostic: two arms on a file-local copy of the storage
 // record 174 (where the record is defined does not move the hoist). Body unchanged.
+// M3 lane 13 r181 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4 and 0x1489b5, all MATCH each run; control
+// 61), aimed at r189's open question (one more use of `this` in the second half): the failure report written at each
+// failure with its own return (it reads user_flags each time; the copies merge again): on this one-load body 74 (570 B);
+// with two load arms 166 (587 B, `mov ebp, esp` frame and `this` in EDI with a spill, as the plain two arms); with the
+// variant declared per half 166; that with the default arm's count named for the copy and the request 188 (572 B); two
+// arms with the named count alone 188. Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
