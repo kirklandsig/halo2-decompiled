@@ -1306,6 +1306,14 @@ void __stdcall function_25eea0(
 // band excess named where it is computed 111; the 1.5 band test written `range * 1.5f < distance` 111 (the same code
 // each); the weapon's range in a four-use local 334 (1322 B); `scored` declared just ahead of the leader block 324.
 // Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Float ranking: the weight (57, blocks 1-16) is placed with no score on any register, and nothing ranked
+// above it holds XMM1 there; 0x1e5240's chain (0x1e1f20, 0x1e5280) uses no float register, so the call the weight lives
+// across adds no score either. Forms: loop 1 through a `position` pointer with the geometry taken from it 245 (1322 B);
+// the factor as `fraction = distance / range; factor = 0.f; if (fraction < 1.f) factor = 1.f - fraction;` 229 (1322
+// B); the weapon band as `if (excess > 1.5 range) weight = 4.f; else if (...) weight *= ...;` 111 (same code); the
+// weight declared with the function's top locals 130; the context range named per position ahead of the guard 248
+// (1322 B). Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

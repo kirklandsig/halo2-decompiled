@@ -1253,6 +1253,16 @@ void swarm_leader_detach(long actor_index);
 // Forms on the handler-named form: the prop index named for its three uses 297; the node's view index named for its test
 // and release 295; the unit index named for its test and lookup 297; the 0x7c value named for its test and call 297; the
 // handler typed `s_slot_handler const *` 297. Body unchanged (59).
+// M3 lane 13 r185 (fast screens with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// the handler-named form 297 at 996 B). Allocator reading: on the 4 form the actor ranks 14 against the walk pointer's 15,
+// so one point decides it; each value referenced in the prop walk's body (where the actor is live but unused) costs the
+// actor 2. The 4 form with the node's view index named for its test and release 295 (the node pointer stops being a
+// value there, the actor rises to 16 and the whole allocation flips); with the unit index, the 0x7c value or the prop
+// index named 4 each. Diagnostic, reverted at once: `value` read once (the counts test on another value) 296 on the
+// handler-named form, 14 on the 4 form: the entry block still counts nine values, so the parameter is not the lever. On
+// the handler-named form: the view index named 295, with the unit index 295, with the unit index and the 0x7c value 295,
+// with the 0x7c value 295 (the actor 20); the prop index named 297; the NULL-or-slot argument named inside the stop test's
+// block 297. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
