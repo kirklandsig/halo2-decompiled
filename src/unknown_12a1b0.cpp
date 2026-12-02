@@ -551,6 +551,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // body with the first sound as the latch's ternary 80 (same code). 0x11bed0 stays expanded in all five. The matched
 // sibling 0x125920 calls it under three more `&&` levels, and the keyword on 0x11bed0's definition (lane 13 r124)
 // widens its expansion, so this is our link's inline threshold against retail's. Still BLOCKED-BY 0x11bed0.
+// M3 lane 5 r277 (fast with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x1d48f0, 0x14a280, 0x11be90 and 0x219cc0;
+// control 80): the walk in matched 0x219cc0's spelling (datum index, next_sound_datum first, the inline scan through
+// data_datum_index at the latch with a start local) 161 (281 B); with a pointer to the sound's spatial part for both
+// arguments 162; as a `for` with the latch in its header 138 (265 B); with the sound through datum_get_absolute_inlined
+// 184 (297 B); main's walk as a `for` forming the next sound in its increment 80 (same code). 0x11bed0 is expanded in
+// all five. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
