@@ -2652,6 +2652,14 @@ struct s_actor_looking_structure_view
 // failure 155, independent outputs at both conversions 158, weight on impact only 158, clamped
 // alignment through the query 246, optional impact distance 188, separate incumbent alignment and
 // clearance 200.
+// M3 lane 7 r256 (h2m fast with 0x296e60 at 239, 0x297660, 0x2980d0 and 0x24590 matched; control 23): the rotation
+// written out in the loop body (sine, cosine, projection and cross locals) on the candidate's members with an up-axis
+// pointer 242 (896 B), reading the global axis at each use 245 (893 B), through vector and axis pointer locals 174
+// (910 B), the axis pointer declared ahead of the vector pointer or both ahead of the trig 70 (924 B: every product
+// then axis-first); the shared helper's dot accumulated j, i, k in three statements 60 (0x296e60 257); its rows written
+// cosine term, cross term, projection term 31 (first difference +0x172: the dot's axis-j-first product and cross k
+// become retail's, so the rows' spelling reaches the dot's ranks; 0x296e60 305 at 1447 B, and that add order is not
+// retail's); its cross terms declared k, j, i 39 (0x296e60 244). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
