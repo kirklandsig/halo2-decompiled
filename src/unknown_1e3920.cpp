@@ -2289,6 +2289,12 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // queries or a selected weapon result, scores 251/251. Retaining one unit header scores
 // 332/332. Fraction bounds, round limits or both addressed for the settings lifetime
 // give 251/251/251, and for each valid weapon 251/251/251. Actor and pool registers differ.
+// M3 lane 8 r259 (H2M_FAST with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251, aligned 183): the weapon loop as `for (long i = 0; i < 2; i++)` 278 (1191 B, aligned 168); its index as
+// `word` 251; the draw compare written draw first (`function_259a0(...) < probability`) 251; the grenade compare written
+// draw first 251; `ticks` declared at the top of the first block 251 (same code each). Retail keeps the seed pointer in
+// EBX across the 0x259a0 call and ours reloads it after the call (BLOCKED-BY 0x259a0's file flags, as recorded above).
+// Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
