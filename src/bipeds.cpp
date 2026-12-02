@@ -1981,6 +1981,11 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // code; on the preload lead 116, that lead's own count); boost as one conditional expression 158 (same code; 98 on the lead);
 // boost initialised to 1.0f at its declaration with no else arm 636 (+0x27: the 1.0f load moves into the prologue; 636 on the
 // lead too). Body unchanged.
+// M3 lane 14 r182 (fast with 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, all MATCH; control 158): case 6's root and header
+// lookups through one two-use pool local (for the eye lookup's `[esi + ecx + 8]` order) 459 (2840 B); the grab target's
+// index named once for the case 344 (retail re-reads +0x390 after each call); the doubled radius clamp as one conditional
+// 158 (same code); the eye block's z update as a plain assignment 158 (same code); the contact distance as
+// `distance = 0.0f; if (length > 0.0f) distance = length;` on this body 411 (2832 B). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4142,6 +4147,11 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // vector3d_from_points3d 369; the scans on the size field 435; the query value in an inner block with hit_body preset to
 // NONE 305 (no gain); the hit copy as its declaration's initialiser 330. Lead: `1.0f / farthest` named inside the third
 // scan 296 (a one-use named part). Still BLOCKED-BY 0xe16b0 for the frame and the flag byte.
+// M3 lane 14 r182 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305): parts of round 186's held
+// form measured alone on this body: the centre's reciprocal scale through vector3f_scale 305, the weighted position's
+// products through vector3f_scale 305, the centre sums through vector3f_add(&weighted, &center, &center) 305 (each the
+// same code); the hit through real_point3d_set 348 (1925 B); the first three together 362 (1897 B). Still BLOCKED-BY
+// 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -7409,6 +7419,12 @@ void __stdcall function_b8600(long object_index, long unknown);
 // MATCH), but 6 lost: 0x1d0c20 takes its matrix on the stack (retail eax), costing 0x1d1b60, 0x1d3fc0, 0xe1c40 and
 // 0x115b10, and 0x275380 then expands 0xb7430 where retail calls it; with 0x2902b0 enabled too, 317 lost (0xb75a0 takes
 // the cycle's default convention).
+// M3 lane 14 r182 (fast with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302 and 0x1e67a0; control 495): bits 13 and 14
+// through word_flags_set on this body 563 (2261 B; retail keeps two ORs either side of the +0x3aa store); the crouch bit
+// through bit_vector_set(&flags_134, 23, crouching) 623 (2281 B; retail re-reads +0x134 in each arm and stores once);
+// both 635. 0xb7430 enabled and called for the unparented position update, re-measured on this body: 425 (2195 B), but
+// 0x1d0c20 34, 0x1d1b60 32, 0x1d3fc0 187, 0xe1c40 62 and 0x115b10 57 lose their matches, 0x275380 expands 0xb7430 (919)
+// and 0xb7430 itself is 109 in the reduced image; with both setters as well 535. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

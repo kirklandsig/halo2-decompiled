@@ -500,6 +500,19 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // pathless reference to compare with the selection scored 251/251, with the empty reference
 // 262/262. A common release reached from the empty arm scored 12, or 187 from the selected arm
 // (entry homes agree there, but the effective arm order moves the first difference to +0x14a).
+// M3 lane 15 r171 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Frame-packer reading:
+// references are counted on the final code in block order, so the clear's offset reload gives the temporary its
+// second reference ahead of the bool output's read for 0x2626b0, and a model of the density sort gives retail's layout
+// only when the bool output's cell is made first. The not-equal arm written first gets that frame and retail's clear
+// block registers (ECX, EDX, EAX) but lays the arms out the other way round. Forms: the not-equal arm as an early return
+// (its own release and `return local_5`) ahead of the equal arms 190 (974 B, the result then in BL); the not-equal arm
+// first with the clear arm ahead of the default arm 187 (978 B); the equal arm's else storing the false result first
+// and the field from it 12; the clear through a reference to the looked-up actor 12; the unknown227 test written
+// `== false` 12 (same code each). Re-measured: round 164's post-if clear 31 (its clear block stores the result first
+// and takes EAX, ECX, EDX); a separate lost flag with the clear and the result store after the if/else 173 (977 B, the
+// clear block laid out last). Also: `if (!equal || !unknown227) { if (equal) default arm; else not-equal arm } else
+// clear` 29 (the clear laid out ahead of the default arm, the same two swapped pairs); `if (equal && !unknown227)
+// default arm; else if (!equal) not-equal arm; else clear` 173 (977 B).
 // The actor and its displacement exchange homes, as do the prop node and completion byte. Admitted
 // prop node 12, optional search origin 23, optional prop position 53, publish scalar rejection
 // first 157, publish the measured or scalar test 187, optional radius field 134, three range

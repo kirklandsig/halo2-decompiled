@@ -436,6 +436,17 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // same interval with early refresh 67, sample age from update age 229, update-clock origin with
 // early refresh 183, update age from sample endpoint 67, retained start and endpoint 67, same-tick
 // test after both ages 229, raw timestamp comparison before endpoint recovery 241.
+// M3 lane 8 r262 (fast with 0x3d2c0 and 0xd1850, both MATCH; control 21). Frame reading: the frame is under 0x80, so
+// slots keep their creation order, and same-size homes are packed by reference count: here the object's home has 4
+// (first at the lookup) and the force flag's 3, so the object's slot is created first and sits lowest, where retail has
+// the force flag; on update-first the object's home has 2 and the order is retail's. Both builds' final code touches the
+// object's home three times and the flag's twice, so the counts differ through where the object's reload is placed
+// (ours ahead of the force branch, retail's in the force arm). On update-first the update time ranks 20 against the
+// sample time's 8 (its block holds twelve candidates), so it takes ESI; on main it carries an ESI penalty and falls to
+// EDI as in retail. A forced-ranking search over 97 single decisions moves nothing. Forms: update first with the force
+// flag from a named readiness bool 211; the force flag testing valid before initialized 229 (829 B), with update first
+// 187; the force arm braced with the hidden test through a char read 21 (same code); update first and initialised from
+// the update-time test, the force arm setting it 267 (799 B). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

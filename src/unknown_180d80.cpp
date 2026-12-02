@@ -499,6 +499,14 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // one, two or three pairs in the vertex loop's distance terms 293/98/298 (the distance pairs move the prologue too); the
 // definition pointer declared after the centre block 637 (long index), 143 (short index), 93 (51 form: the definition
 // load goes late, the sums stay turned); the luminance condition as two nested tests 91 (short index 102, same code).
+// M3 lane 2 r177 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91). Unread parameters added after the
+// last one (diagnostic for the parameter numbering behind the operand ranks; the link drops them): one to eight give
+// 166/376/197/197/167/211/214/214 (the rows and sums move with the count, not mod 8); on lane 7 r226's 51 short-index
+// lead one more gives 53, two 364, five to seven 133; on its 40 long-index lead the count loop's index as `word` or
+// `unsigned short` 537 (the short index is that lead's 51). The strip length read into a named short inside the
+// count loop 166; the count sum declared just ahead of its loop 625. Body unchanged.
+// The function as a const member of s_180d84 with the first parameter as `this` (it already arrives in ECX): main's
+// body 91, the 40 lead 40, the 51 lead 51 (the same code each).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

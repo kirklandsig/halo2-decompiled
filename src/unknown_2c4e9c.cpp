@@ -3539,6 +3539,11 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // guard 30; the guard also testing the list's pool 33 (84 B); a NONE arm that assigns NONE again with the walk in the
 // else 30 (the 30s the same direct EBX load). Re-measured: the iterator declared first 30, the NONE-default id 13,
 // `map_id = NONE;` after the selection 30, `continue` on a mismatch with `return` at the hit 33. All restored.
+// M3 lane 8 r262 (fast screen with 0x2c9a58 and 0x2c9ac4, matched in each; control 30). A forced-ranking search finds no
+// range-cut decision here (one colour pass, three picks), so retail's EAX temporary and copy need a second value for the
+// id in the source, not an allocator choice. On the NONE-default id (re-measured 13, 80 B, match-only): the loop compare
+// written id first 14; the iterator's stores ordered datum index, index, pool 13; `return` at the hit 13; the id typed
+// dword 13; the pool stored first 15 (the id still loaded straight into EBX, NONE in EAX). Body unchanged.
 // Optional pool for the datum walk 39, guarding its pool member 33. Optional first occupied
 // handle 39, first absolute position 59, bounded absolute range 54, counted live handles 63.
 // Publishing the optional pool's hit after the scan 47, retaining an absolute slot through
