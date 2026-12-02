@@ -68,7 +68,7 @@ PRIVATE __forceinline long function_1d96d4()
  return local_1;
 }
 
-// score 986 (was 1087): BLOCKED-BY 0x20670 until r197: the full build expands the compiler's array-constructor helper for
+// score 976 (was 986): BLOCKED-BY 0x20670 until r197: the full build expands the compiler's array-constructor helper for
 // the 16 damage entries into an in-line loop where retail calls 0x20670 (`push 0x1da540; push 0x10; push 0x94`);
 // the reduced image keeps the call (985, 3660 bytes). Beyond it: retail's frame is 4 bytes smaller, its zero register
 // is EBX (ours EBP) and the entry count's zero is stored after the array is built (ours at entry). Round 158 (m3 lane
@@ -159,6 +159,23 @@ PRIVATE __forceinline long function_1d96d4()
 // (match-only): `bool local_23 = true;` ahead of `if (local_19)` 948 (3691 B); `long local_7 = 0;` beside `local_8` (retail
 // zeroes both counts there) 952; both 911 (3691 B); those plus `real local_11 = 0.0f;` ahead of the speed 902 (3691 B:
 // frame 0xc64 for retail's 0xc5c, so the homes and the xmm numbers still differ).
+// M3 lane 16 r221 (fast with the same ten callees, all MATCH each run; control 986): kept, the damage-entry call folded
+// into its block's condition (`if (flag && count < 16 && function_1da550(...)) ++count;` for a nested `if`) 986 -> 976
+// (plain 976): NONE is no longer held in EAX, so the link block's tests and the search's NONE start are retail's
+// immediates. Reading: retail strength-reduces every loop here except the main contact loop, whose contact index (`lea
+// ecx, [eax+eax*8]`), damage count (`imul esi, esi, 0x94`, `inc dword ptr`) and link count (`imul eax, eax, 0x2c`) are
+// formed from the index each pass; this build steps an offset or pointer for all three. Diagnostics (not kept): three
+// extra conditional stores in the main loop body make this build form all three retail's way and the loop body is then
+// retail's row for row up to register numbers (874-912 even with 48-80 bytes of added code); two such stores do not;
+// three unconditional stores do not; three after or ahead of the loop do not; extra branches inside inlined helpers (an
+// if/else mass inverse), a `MAX` ternary and if/else forms of register values do not; the three strongest-contact values
+// as one local record do not. So retail's main loop carries about three more conditional blocks than this one at the
+// loop-optimisation stage, gone from its final code. Forms: local_13's update as `MAX` under `if (local_21)` 986 (same
+// code); the existing `havok_component_rigid_body_get` at all five fetches 986 (same code); on the 902 lead, the other
+// component chosen by an `if` with a NULL initialiser 903 and that with the fixed-body flag set by an `if` 908; on the
+// kept body, the entry early-return test as one condition 976 (same code); the second-object flag passed straight into
+// 0x1da9e0 989; the link block's count bound nested 976; the inner search's two tests nested 976; the third loop's
+// second search tests nested 976 (all the same code).
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
@@ -217,11 +234,9 @@ void function_1d96d0(long arg_0)
    local_14 = local_20;
    local_15 = local_18;
   }
-  if ((((byte *)local_17)[0x44] & 8) && local_7 < 16)
-  {
-   if (function_1da550(local_0->object_index, local_16, &local_3[local_7]))
-    ++local_7;
-  }
+  if ((((byte *)local_17)[0x44] & 8) && local_7 < 16 &&
+   function_1da550(local_0->object_index, local_16, &local_3[local_7]))
+   ++local_7;
   if (local_21 && local_6 && local_18 != NONE && local_20 >= 0.001f && local_8 < 16)
   {
    real local_26 = local_13;
