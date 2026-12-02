@@ -1850,6 +1850,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // omitting the direct arm's one-use `length` drops `movaps xmm1, xmm0` after `0x2b400`, shifting lines 108-627 by 1.
 // On main: `slope` 485, `normal_k` 482, ground `settings` 465, `vector3d_from_points3d` 500, low-normal
 // `vector3f_add_scaled` 479, direct `facing` 494, `planar_scale`+`vector3f_scale` 198, `vector3f_scale` alone 198.
+// M3 lane GB r46 (57 untried fast trials across 5 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and
+// 0x2b400 all MATCH throughout; control 198 at 3047/3047 B; body unchanged). On the held 54/52 three-object lead
+// (planar_scale on Arm 2 delta/limited, direction before step, direct speed after rotated -> 52 at 3048 B, 54 without
+// Arm 2 speed): swapping both speed-band mul operands, swapping low-normal shape_dot/d*normal operands, cross3f at
+// Arm 1/flying/low-normal, history offset/relative before maximum, vector3d_from_points3d on history offset, and
+// input `i*i + (j*j + k*k)` or `i*i + (k*k + j*j)` all tie at 54 (same code: reassociation ignores source operand
+// order); `(j*j+i*i)+k*k` / `k*k+(i*i+j*j)` / `k*k+(j*j+i*i)` / `(i*i+j*j)+k*k` / 2-param `dot_ijk` helper 62 (60 with
+// Arm 2 speed); bare `i*i+j*j+k*k` / `dot3f` / `length_sq3f` / `magnitude3d(input)` 402 (3050 B, same j/k/i x87 sum
+// order, phase shift); `magnitude3d(&change)` 267 at exact 3047 B (natural unparenthesized k/j/i x87 sum, phase shift;
+// both `magnitude3d` 437; + history helpers 428-437); history `vector3d_from_points3d` diff/rel 247/74 (3047 B),
+// `vector3f_add` out 74 (3047 B), all 4 256 (3052 B), inline max arg 283, manual `change` 263, `(k*k+j*j)+i*i` 74,
+// double add 97, double terms 272; low-normal `vector3f_add_scaled` 410 (3040 B), 2-site plane-project helper 119
+// (3047 B), inline d1/d2 248 (d2 only 250), `dot3f` d1/d2 72 (3047 B), `side.j` first 54; speed bands `+ 1.0f` 52
+// (same code), `slope` local 350; Arm 3 `planar_scale` damping 87 (3047 B); flying/low-normal desired
+// `vector3f_add_scaled` 374/160; Arm 1 `cross3f_staged` 247 (no Arm 1 speed 277, `function_1f087b` 277); 3-use top
+// `speed` 611 (frame 0x38); +2 alias diag 46 (resolves all of d2's `normal.j`/`left.j`/`left.i` loads verbatim).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
