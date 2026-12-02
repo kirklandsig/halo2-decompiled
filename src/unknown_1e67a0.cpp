@@ -1461,6 +1461,12 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // 336 (1391 B); the animation test through a channel pointer (`&animation->channels[0]`, as the animation-access file
 // spells it) 151 at retail's 1382 B (the rotation rescheduled, products unchanged); both 151; the animation state
 // parameter typed as the state record (no cast local; the two callers' declarations to match) 145. Body unchanged.
+// M3 lane 15 r173 (fast screen with 0x1e5af0, MATCH; control 111 at 1393 B). The rotation's j and k products need the
+// copy's components ranked above the axis loads (0x14008); the copy's ranks follow its symbol numbers, so they need
+// about 260 more symbols ahead of the rotation: diagnostic only, 300 unused locals at the top give retail's copy-first
+// j/k products and 1382 B (179: the i product and the frame cells then move), 150 give 140, 500 give 177. Forms: a dead
+// read of a global at the top (g_4e0300, g_510c54 or g_4687a4) 111 (same code); the up parameter as the rotation's axis
+// 292 (1398 B); `state->up` copied ahead of `state->forward` 119; the sine named ahead of the call 111. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

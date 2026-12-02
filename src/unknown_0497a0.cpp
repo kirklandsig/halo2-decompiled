@@ -1886,6 +1886,11 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // XMM5 where retail has XMM4. Forms (all 217, the same code): case 0's points through the existing real_point3d_set; the
 // half width as `width / 2.0f`; case 4's side scaled in place through vector3f_scale before the rows, or by three `*=`
 // rows; case 1/2's side scaled in place instead of the two offset locals. Body unchanged.
+// M3 lane 16 r219 (fast screen with 0x42c50/0x42b20/0x43720/0x43740, all MATCH; control 217, aligned 143, masked 48): the
+// loop as `for (; index != NONE; index = point->next)` with the point declared ahead of it 217 (same code); the packed
+// pixel through a two-use `pixel` stored to vertex 0 then the outer vertex 215 (re-measured, the colour store order only);
+// the visibility factor named before the alpha product 217; the outer vertex as `vertex + 1` 217 (same code); the tail
+// through a strip pointer formed from the cursor and the vertex count 624 (2604 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

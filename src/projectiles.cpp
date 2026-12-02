@@ -3621,6 +3621,19 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // vector3d_from_points3d 1146 (same code), with the 1187 form 1187. Most of the rest is frame layout (the sound and
 // effect arrays at +0x60 for retail's +0xe8, frame 0x21c for 0x218) and the definition kept in EDX and a stack copy
 // where retail keeps it in EDI. Body unchanged.
+// M3 lane 13 r184 (H2M_FAST with 0xf8eb0 and 0xf8200; control 1146 at 4828 B, 750 rows differing when aligned).
+// Frame: retail packs the effect parameters (96 B) into the 136-byte slot of the two damage records at +0x50, so the
+// sound and effect arrays follow it at +0xd8/+0xe4, then the sound position (+0xf0), the request (+0x118) and the
+// markers (+0x170); ours packs the request with the damage records and gives the parameters a slot of their own at
+// +0x68, because an address-taken local interferes over its whole declaring block and the parameters are declared at
+// function scope. The parameters declared at their initialisation in the same block 1146 (same code); the effect
+// section (initialisation to the end of the effect calls) in a block of its own that declares them 1211 (4748 B,
+// aligned 672: retail's layout for every large object, frame 0x214, retail's count of four-byte displacements); the
+// stop arm's three flag sets through the existing bit_vector_set 1158 (4840 B, retail's three stores); both 1187
+// (4764 B, aligned 660); that block opened at the marker direction copy with the markers in it, with bit_vector_set,
+// 1186 (aligned 676). Diagnostic, not kept (0xfaa30 is contributor code): `inline` on 0xfaa30 1159 (4852 B), with
+// the block and bit_vector_set 1155 (4800 B, aligned 644). The block is a lead held as a patch (a scope change is
+// kept only with a byte match). Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
