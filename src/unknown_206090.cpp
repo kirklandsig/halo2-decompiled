@@ -1145,6 +1145,10 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // as `if (...) return true; return false;` 1390 (6256 B: two exits, but the pops stay after the tests and the
 // constants are `mov al` where retail pops first and returns `mov eax, 1` / `xor eax, eax`); the magnitude through three
 // named components 1624 (the in-place code). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x2056e0, MATCH each run; control 1346 at 6243 B, frame 0x5d0): the two 0xba1d0
+// output vectors declared first 1346, the ray record declared at the first loop body's top 1346, the force vector
+// declared beside it 1346 (the same code each); the two output clears through one named read of the zero-vector
+// global 1370; the component looked up after the 0xba1d0 call 1434. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

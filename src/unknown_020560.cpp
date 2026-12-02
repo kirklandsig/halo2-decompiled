@@ -1668,6 +1668,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // 419; scan 1 and its closest distance in their own block 418 (same code); a named scan-2 sample pointer for the offset
 // and the distance 593 (2076 B); the first-sample pointer formed right after the samples local and used for the delta
 // 439 (2088 B).
+// M3 lane 2 r178 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418; body unchanged). Reading: retail's
+// scan 2 sums its dot as (k + j) + i and its distance as (k*k + j*j) + i*i, the sum order of the matched 0x22c30, while
+// scan 1 keeps distance_sq3f's (k, i, j); written with those terms on the offset's members the products still sort i,
+// j, k by symbol rank. Forms: the dot and distance on the offset's members in k, j, i order 646 (2039 B); the count
+// read through a named sample-source pointer at bsp + 0x38 418; the dot as dot3f(&offset, &delta) with the delta from
+// source->entries 418 (same code each); scan 1 under a redundant `if (0 < count)` 424 (2098 B); the scan-2 samples read
+// through a const reference 418 (same code).
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -1148,6 +1148,13 @@ void __stdcall function_1160c0(real dt)
 // same-size slots by name: the axis as `rotation_axis` 95 and as `bend` 95, the offset as `rest` 95, the position as
 // `current` 95, the segment pointer as `link` 95 (same code each: over 0x80 bytes the frame does not order by name, the
 // segment/sine cell and the axis stay swapped). Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x116750, the rotation's users 0x2551f0, 0x1ff360, 0x117dd0, 0x1e5bb0 and 0x26d570; control
+// 95, with 0x2551f0, 0x1ff360 and 0x26d570 matched, 0x117dd0 130, 0x1e5bb0 111). The shared in-place rotation's rows
+// written into a result local and copied back at the end 292 (1442 B; 0x2551f0 199, 0x1ff360 156, 0x26d570 248); that
+// with the three cross terms as one local vector 400; the helper declared `__forceinline` 95 (the same code in all six).
+// Diagnostic, a second copy taking a separate const input and a result pointer, called with the offset for both: 95, and
+// with cross_i written in its row 95 (the same code: the in-place form is not what holds axis i out of a register).
+// Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {
