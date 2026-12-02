@@ -1542,6 +1542,12 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // the track restart code below writes it 16 (first difference +0xbb); three more unread long parameters after the
 // first index, passed at both calls, 2 (same code: unread parameters get no number); the walk's index as a `long &`
 // bound to the iterator's index with the loop on the step's result 2 (same code). All restored.
+// M3 lane 1 r189 (fast screen with 0x21be20, 0x21b870, 0x126df0 and 0x12a810, MATCH each run; control 2). Split pass
+// as before (first index piece 14, count 21). Forms: the iterator declared at the function's top and built in the guard
+// 2; the promotion entry's flag word read through the table's typed entries (header lookup in place) 2; the walk as a `for`
+// with the step as its initialiser and increment 116 (318 B); the promotion index and the curve unnamed 45; the
+// playing element unnamed with the promotion byte passed straight 43; the loop on the step's result with the index
+// read once from the iterator and the curve passed straight 28. All restored.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

@@ -2315,6 +2315,19 @@ struct s_item_flags_view_10b850
 // `settled` and `surface` at main's places 855, with main's settle test 892, that with main's bounce count 908, with main's
 // correction 886, without the unreachable default 892. On main's body: the bounce count stored once 893, the correction as
 // an if/else 867, both 867, the gravity flag tested directly and the update flag declared where it is set 813.
+// M3 lane GB r44 (18 fast trials across 2 batches with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x10c880, 0x10d710 and
+// 0x170d70, all matched peers MATCH; control 813 at 4096/4096 B, fr=0x154, al=868, mk=545; body unchanged): retail's spin
+// tail matches the existing cross-file rotate_vector_170d70 (src/unknown_170d70.cpp, i/j/k dot order) plus cross3f_staged.
+// On main's body: flags_12c direct byte RMW 813 (same code), + TEST_FIELD_BIT bit 14/flag4 834; existing rotate_direction +
+// cross3f_staged 827 (mk 429), + cross3f & SSE ternary abs flow 930 (fr=0x13c, al 731, mk 365; + dot3f 930), + typed
+// s_collision_result_1697c0 867 (fr=0x148, mk 441); full clean rotate_direction / function_x84d9e8 combos 901/875 (fr=0x13c,
+// al 655/695, mk 326/383); existing rotate_vector_170d70 alone 845 (mk 451), + cross3f_staged 828 (mk 459), + word_flags_set
+// 891 (fr=0x148, al 588, mk 332), + SSE >=0.0f abs alone 882 (fr=0x150, al 627, mk 340), + early s_item_impact record 878
+// (fr=0x148, mk 403). Clean structural record (no new helpers, no __assume): early s_item_impact (c_type_47f957 ctor) +
+// word_flags_set + rotate_vector_170d70 + cross3f_staged + cross3f/SSE >=0.0f abs/dot3f + vector3f_add_scaled/
+// vector3d_from_points3d + settle-first/if-else correction/single-store value_13a + bit_vector_test gives 891 (4061 B,
+// fr=0x13c, al=584, mk=193; without bit_vector_test 892/893, mk 314/321), matching the flags_12c RMW, flag4 shift-test and
+// spin tail while still blocked on the entry dead-byte stores, double gravity reload and noinline 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

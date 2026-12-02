@@ -1143,6 +1143,20 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // Planar scale for the pitch cap 665, bounded turn floor 691, steering sum in the correction vector
 // 691, shared scale for projected velocity 471, planar side-offset and displacement helpers 710.
 // Per-axis response loop 772; full turn input shared with the early planar normalization 683.
+// M3 lane GB r43 (20 fast trials with 0x29b990, 0x170d70, 0x11ce20, 0x11cc90, 0x1e5450, 0x1f9e70, 0x22bbca and
+// 0x1f38c0 MATCH throughout; control 462 at 3504/3499 B, +0x100, al=224, mk=66; body unchanged): dropping `local_28`
+// pointer local (direct `(vector3f const *)((byte *)local_1 + 0x7c)` into cross3f/dot3f) 465 (al=195, mk=67; fixes
+// forward/up dot product operand sides; orig dots 467), + both `MIN(1.0f, ratio)` 464 (al=186, mk=63), + `dot_product2d`
+// before `local_26` 653 (3499 B); turn-weight `half_r = local_2->field_1c * 0.5f; local_26 = (half_r * half_r) /
+// local_25 * 0.5f;` matches retail's turn-weight block without `movaps` 662 (3499 B, +0x60 slot swap; + drop `local_28`
+// cancels the slot swap: 471 at +0x100, al=186, mk=59); `(local_26 * local_26 / local_25) * 0.5f` 662 (3510 B, mk=62),
+// + drop `local_28` + `MIN(1.0f, ...)` + early `field_50` 662 (al=175, mk=52), + mode-2 `local_6.i/j` early 670 (3481 B,
+// 840/844 insns, al=118, mk=38), + `half_r` turn-weight 673 (3478 B, 839/844 insns, al=112, mk=34: only side-select
+// -3 insns, byte-flip -2 insns and cross3f operand order remain semantically); `byte side_pos` + `!= 0` recovers exact
+// `test al, al; setne al` on the combo 671 (842/844 insns, al=124, mk=56; with `half_r` 675 at +0x60; typed `up` struct
+// view same 675); `local_21 = (local_22 == side_pos)` 672; side-select helper inline 721 / branched 719 (fr=0x90);
+// `if (local_22)` per-arm `.x/.y` with `neg` on main 752 (fr=0x8c) / on combo 773 (`.y` first 773); two-ternary side on
+// combo 706 (3499 B, +0x4e).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

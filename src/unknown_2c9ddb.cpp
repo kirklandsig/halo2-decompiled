@@ -588,6 +588,13 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // 76/187/174/177. Private decoded records for the existing/default edit scored 62/235, and inlining the
 // existing/default/both preparations scored 179/181/174. Outlining the existing edit kept the biased
 // 0x250 frame but added a call in the selected arm.
+// M3 lane 12 r209 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61; one-load
+// body): the source index set by an `if` after starting from `selected` 62; the choice written in the load call's
+// argument with no source-index local 61 (same code); `saved` declared at the function's top 61 (same code);
+// `create_default` started false and set with the source index under `if (selected == NONE)` 62; the index store and
+// the variant copy written in each arm with the one load 167 (576 B, first +0x1: the frame flips as in the two-arm
+// forms). Retail's default arm calls 0x13fac0 out of line (count 0x20 in ESI, reused with EDI for the request) where
+// our link expands it at the same nesting depth, the calibration case other functions show.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
