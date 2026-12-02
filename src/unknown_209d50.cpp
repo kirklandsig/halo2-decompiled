@@ -457,6 +457,10 @@ static inline void *function_xc5914d(long thread_index, short size)
 // optional expected type 85, optional expression node 86. A pending expression/destination returned by value
 // 137, filled only on success 95, passed by value to a step returning the completed array 137; a typed
 // destination lookup returning the slot or NULL 94.
+// Ordinary argument storage with pool-stride lookup of threads 81, nodes 90, both 90. Frame-relative
+// reservations on each owning frame 92 or one current frame 130. A typed frame allocator for script values
+// and cursor slots 127. Counting outstanding parameters 94. Evaluation returning the next live link 95,
+// with typed frame reservations 127. None retained the initial array spill and register copy together.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

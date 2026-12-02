@@ -444,6 +444,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // returned by a query 159. Selecting the recipient at each creation 148. Starting each child from the
 // optional record 152, forced inline 152, from the optional screen 139. Separate inlined creation loops
 // for texts 23, models 23, both independently 23, or both together with a common index 23.
+// Animation from the attached parent for models 24, texts and models 32, every child 35. A child-returning
+// animation step for models 46, all factories 188, both final factories 79. All attached parents through
+// that step 172, forced inline 35. A whole creation pass specialized on animation activity 520.
+// The model's parent load replaces the extra screen copy, but still needs a separate pointer load.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

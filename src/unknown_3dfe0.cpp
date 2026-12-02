@@ -412,6 +412,10 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // A skip/track/refresh selection 221, from an eligibility query 221, carried to the update-time test 203.
 // Sampling and replacement decisions together 39; both filled at the visibility test 234, with the timestamp
 // decision included 301. Both ages measured at one tick 238, with the three-way eligibility query 230.
+// The shared squared point-distance call 21. Timestamping and publishing through a position-taking sample
+// operation 295. Returning cache validity from the stationary or sampled path 362. A visibility lookup
+// returning the eligible object 251, with shared squared distance 251. An optional previous position 192,
+// with a separate sample commit 289. Position-based interpolation 549, with validity-returning sampling 643.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
