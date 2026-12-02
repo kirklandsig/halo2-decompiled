@@ -1155,6 +1155,11 @@ void __stdcall function_1160c0(real dt)
 // Diagnostic, a second copy taking a separate const input and a result pointer, called with the offset for both: 95, and
 // with cross_i written in its row 95 (the same code: the in-place form is not what holds axis i out of a register).
 // Body unchanged.
+// M3 lane 6 r273 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH; control 95): the segment pointer as
+// `s_chain_segment const *` 95; the vertical as `vector3f const` 95; the axis declared ahead of the vertical 95;
+// `previous = node->position = position;` 95 (the same code each); the normalized length named and tested 155 (1376 B);
+// a `vector3f const *` to the axis passed to the rotation, declared at the call 95 or beside the axis 95, and a pointer to
+// the offset passed instead 95 (the pointers fold). Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

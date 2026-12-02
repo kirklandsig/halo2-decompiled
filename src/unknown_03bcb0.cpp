@@ -928,6 +928,14 @@ struct s_41490_record
 // computed into a local ahead of the delta 75 (443 B); the flag byte read once into a local for both arguments 72; the
 // delta computed after the record stores 131 (435 B, the delta leaves its stack cells); the second flag as `& 2` 72;
 // the depth as one negated sum 72 (the same code each where 72). 0x40e10 is expanded in all five: BLOCKED-BY 0x40e10.
+// M3 lane 4 r293 (fast screen with 0x40e10, 0x41040, 0x40e30, 0x40de0, the callers 0xd4cf0/0x244630/0x2be670 and
+// 0x41040's four callers, all MATCH; control 72). Retail's body is ours up to the record block (+0xc9); from there the
+// only cause is the expanded 0x40e10. The keyword in place with the plain delta re-measured 132 (411 B); 0x40e10 moved
+// as an `inline` function into this file, next to 0x40e30 as retail places it, 72 (still expanded here, 0x41040 calls
+// it: 156), with the plain delta 132; that definition after this function instead of ahead of it 72; `static inline`
+// there 72 (and 0x41040 expands it too, 189). So neither the callee's file flags nor its position decides it: our link
+// expands an `inline` 0x40e10 at this site's depth where retail's calls it (an inline-threshold calibration, as for
+// 0x41040's held match at a deeper site). Still BLOCKED-BY 0x40e10.
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1556,6 +1564,16 @@ long function_40de0(long index, bool first, bool second);
 // as one sum 189 (same code); the handle computed after the priority 281 (the four callers lost); the group test ahead
 // of the two flags in the first call's condition 192; the material test ahead of the kind tests 189 (same code).
 // Still BLOCKED-BY 0x40e10 (expanded here, a call in retail) and the held form's edit of 0x41640's constant.
+// M3 lane 4 r293 (fast screen with 0x41490, 0x40e10, 0x40e30, the four callers, 0x41640, 0x174420 and 0x156b60; control
+// 189). HELD MATCH, re-tested on this day's main (needs the owner's OK for one call line in contributor 0x41640): round
+// 285's held form, applied as it stood, is a byte match in the fast and the full check, and the full check loses only
+// 0xc2d00 (an accepted whole-image flip; 0x24cf66, 0x1c4590 and 0x185be0 stay matched). Retail pushes the kind with
+// `movzx edx, word ptr [ecx]` exactly like the long level argument beside it, and 0x41640 pushes -1, so 0x40e30's kind
+// parameter is 32-bit and 0x41640's 0xffff has to become NONE; that edit inside the contributor's body is why it is held.
+// Ablations on the held form (callers MATCH unless said): the values copy tested on context->active 42 (1092 B); the
+// delta written out by hand 10; the depth written out by hand 16; without `inline` on 0x40e10 126 (1053 B); a word kind
+// local 33; the long kind local passed at both calls 193 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 at 1 each). Every part
+// is needed. Body back to main; the whole form is held as a patch.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,

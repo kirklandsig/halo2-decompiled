@@ -548,6 +548,11 @@ static __forceinline long real_to_long(real value);
 // the top 373; the stored-point pointer typed const 373; the prop count test as `<= 0` 373 (same code each); the +0x30
 // limit named for its test and copy 440 (1851 B); the timer draw's random part named before the count product 378. Body
 // unchanged; BLOCKED-BY 0x2104b0's link-time summary as above.
+// M3 lane 13 r185 (fast screens with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the 1/count
+// scaling through normalize3d.h's vector3f_scale 373; the sign flip through vector_products.h's vector3f_negate_ab 373;
+// `local_0` declared after the actor pointer 373; the timer result initialised at its declaration 373 (same code each);
+// the doubled +0x3c limit named for its cap test and its tan 431 (1870 B). Body unchanged; still BLOCKED-BY 0x2104b0's
+// link-time summary (retail reloads the random-state pointer after that call).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

@@ -1261,6 +1261,19 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // insns verbatim; `cross3f` 22, no `ak` 41, `local_10` dot-only 445, `k,j,i` fwd 167; on HEAD 214, NOT kept: match-only
 // manual `up_part` and mixed pointer/direct forward reads). Left on the 22 lead: `local_9.i` reload order, rays 0/1 `angle
 // * root`, 1-byte rot2 fold, and 2 tail-cross operand pairs.
+// M3 lane 7 r258 (fast screen with 0x1e5450, 0x30bf0, 0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading: retail
+// re-reads the half-width field for every ray and computes the two negations separately (`xorps`, `subss` from the
+// field, twice), because the point array is declared in a block open where the definition pointer is formed; declared
+// inside the active block it is outside that pointer's alias group, so ours shares one negation and keeps the entry
+// zero in a register up to it (eight bytes shorter). Forms: the active block ending in `return local_0` with `return
+// true` after it 627 (2878 B, aligned 204 -> 177; the prologue becomes retail's); an early `return true` ahead of it 651;
+// with the definition pointer non-const 627 (same code); with the rays written through a pointer to the array 653;
+// with the array at function scope as well 266 (2888 B, aligned 98, both negations now retail's); the array at
+// function scope alone 539; the two returns, the array at function scope and the range read ahead of the output's
+// zero stores 223 (aligned 97; two declaration moves, so match-only); on that, cross3f at the arg_6, up or side cross
+// 421 each, at the tail cross 235. The 76 and 22 leads rebuilt on today's tree: 76 and 22 (2887 B, aligned 14). On the
+// 22 lead the side vector's three join reloads follow split-piece numbers (k, j, i in retail, i, k, j here). Body
+// unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
