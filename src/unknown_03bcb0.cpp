@@ -1405,6 +1405,18 @@ s_3c9a0_matrix g_4c1b68;
 // `(x+y)+(z+t)` on all three rows 211 (1330 B); `y+(z+x)+t` on all three rows 110 (1387 B); forceinline matrix-fill
 // helper 8, forceinline 3-loop corner-transform helper 8, `[3]` stored before `[2]` 8, `camera.x`/`y` in `matrix[0..1][3]`
 // 8, typed state struct 8, and diagnostic move earlier in file 8 (same code each).
+// M3 lane 6 r274 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8
+// at 1387 B, main 285). Rank view of the held form: corners 2 and 3 of each row sum [far-x product temporary,
+// zero-z product temporary] by their numbers (x 394/314, y 528/448, z 662/582); retail needs the y pair the other
+// way round only. The numbering is not program order of first reads: with the y statements written corners 3, 2,
+// 1, 0 the pair is 162/154 (still far first) while the x row drops to 106/26. Forms on the held form: the y loop
+// counting down 105 (as r217), the y row as four statements in order 2, 3, 0, 1 106, 0, 1, 2, 3 8, 3, 2, 1, 0 105
+// (frame: the corner-block spill temporaries change refs, so half angle and aspect change cells); the y sum written
+// t+x+y+z 8, z+x+y+t 8, x+(y+z)+t 14 (corners 2/3 retail's, 0/1 flipped, as GB r50's (y+z)+x+t), y+x+z+t 134,
+// (x+z)+y+t 125, x+y+(z+t) 144; the field of view named for its five reads 252; the distance sign flip as unary
+// minus 8, the row tangent through tanf 8, the view tangent through tanf 8 (same code each); the camera x/y read
+// from g_485618 at the stores 92; the distance through fabs 296; the far z stores chained 8, both rows' negated y
+// as unary minus 8, corner 3 stored ahead of corner 2 8. Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -2488,6 +2500,14 @@ void function_4d720(short, long);
 // != NONE) function_015c90(3, texture)` in arm 2 and arm 3 (374 on HEAD, 398 with tail; 354 with shared-section
 // geometry, 297 at 1399 B with bit20 + direct shader, same with typed ref): not kept (duplicates shared code and moves
 // length away from retail's 1418 B).
+// M3 lane 6 r274 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH;
+// control 370 at 1418 B). Frame reading: packed's dead home is the only argument home a byte fits; `value` (2
+// references, its second at the 0x4d9c0 call) takes it here, where retail's unread palette flag (2 stores, its second
+// right after the palette call) reaches its count first and takes it, leaving value its own cell. Forms: compound
+// through TEST_FIELD_BIT 370 (same code); the top byte decoded ahead of the index 402; that with a short part index
+// 416; the instance bit named once for the geometry test and the 0x44940 argument 418 (1402 B); the 0x4000 test as
+// `TEST_FIELD_BIT((entry->unknown00 >> 14) & 1)` 421 (1427 B). BLOCKED-BY 0x449e0's per-site expansion (retail
+// expands it here; our link then expands it at 0x44ac0 and 0x3fdf0 as well).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

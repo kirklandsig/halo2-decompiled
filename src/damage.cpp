@@ -3054,6 +3054,14 @@ struct s_unit_event
 // pointer as `*const &` 420, the region pointer 420, the region state reached through a reference for the destroyed
 // update 420 (same code each); the object pointer as `*const &` 554 (1916 B); the permutation pointer defined after the
 // mode block 573 (1896 B; 0xdaaa0 92, 0xdae60 69, 0xdb760 4). Body unchanged.
+// M3 lane GA r57 (14 fast trials with all 10 matched damage.cpp peers; control 420 at 1868/1868 B, +0xc, al 349,
+// mk 51; body unchanged): on L (named region_states, no &region_index): dword +0x18 stores 532, word +0x18 stores 548,
+// and region_state element pointer 510 all drop 0xdaaa0/0xdae60/0xdb760 (confirming only region_states[region_index]
+// keeps region_index on the stack without &region_index); two-use datum ptrs in 0x60/0x300/vehicle 529 (1884 B; on
+// HEAD 530 at 1852 B); function-scope shared child iterator 523 (on HEAD 420, same code each); region/permutation
+// before object 565 (+0x4); uninitialized destroy_body bool across both arms+else 495 (1884 B; on HEAD 524 at 1900 B);
+// datum type at seat-eject check 504 (1868 B, +0x5a, al 255, mk 53, object still ESI); mode-4 current = object 539
+// (1836 B); on HEAD: inline notify helper 420 (same code); numeric 0..4 switch case order 457 (1876 B).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6118,6 +6126,14 @@ struct s_damage_object_creation
 // count's block lifts info to 52, info takes EAX first, the count's preference for info's register then puts a penalty
 // on EAX for the bit, which takes EDX, and the count gets EAX. Retail's registers need info three points above the bit
 // (or the bit three lower) without the one-use local. Body unchanged.
+// M3 lane GA r57 (16 fast trials with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, all MATCH; control 167 at
+// 795/808 B, +0x58, al 79, mk 11; body unchanged): `short`/`byte` section loop index 187/198 (811 B, +0x37);
+// function-scope `states` 167, `node_states`/`node_count`/`node_records` 167, `creation` 161 (795 B, al 96, mk 27),
+// all at function scope 161 (on NONE-start for/break 223); `if (node_count > 0)` wrapping node+piece loops 159 (811 B,
+// +0x37, al 89, mk 13: shifts stack slots and gains only from 13->3 byte length padding, NOT kept; on for/break 214 at
+// 800 B); `do/while (detached_nodes > 0)` on for/break 223; two-use `piece_node` 167 (on for/break 223); two-use
+// `node_index` + `piece_node` 167; signed `long attached_nodes` 167; `i < info->unknowne0` with `(word)(1 << i)` ORs
+// 179 (811 B); forceinline two-caller section-bit helper 167 (same code).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

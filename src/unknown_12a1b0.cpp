@@ -3431,6 +3431,16 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `track_definition` at retail's 0x3c frame: 629 (2486 B, al 259, mk 203; + `(bool)` alt cast 636, al 251, mk 190; +
 // guard-scoped `bit_vector_test` 682, mk 184; + `post_flags` 624/627; + `track` before `track_definition` 648; + byte
 // bit-0 init 661 loses EBP; + unmerged impulse 649-702 shrinks frame to 0x38 and loses EBP).
+// M3 lane 6 r274 (fast screen with the eleven callees of r162's list; control 506 at 2504 B). Frame reading: the two
+// dead parameter homes retail reuses are tried in order of their reference counts, a tie going to the parameter that
+// reaches its count first; sound_flags (creation call, then the store to sound_class) reaches 2 ahead of source (flag test,
+// then the copy), so its home (+0x54) is tried first and takes track_alternate, maximum and minimum, where retail's
+// order is the other way round (source's home +0x60 first: maximum/minimum and track_alternate there, distance and
+// the spilled track definition at +0x54, track in EBP). LEAD, match-only (statement order): the sound_class store
+// after the source copy gives retail's homes, track definition spilled and track in EBP, 499 (aligned rows 229 -> 210);
+// with `alternate` inside the definition guard as well 653 (2488 B, aligned 202). Forms: the 0x10 test as
+// `TEST_FIELD_BIT((flags >> 4) & 1)` 728 (one instruction more); `alternate` as `TEST_FIELD_BIT(flags & 1)` 506
+// (same code); the sound record through the existing datum_get_inlined 769 (2488 B), with that store moved 769.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

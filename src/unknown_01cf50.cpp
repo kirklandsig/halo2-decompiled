@@ -133,6 +133,16 @@ void __stdcall function_1c710(void *state);
 // calls out of line where this build inlines them.
 // MiniMax R (11-17): no new form, no lower score (188): the body is 35 bytes longer than retail's 1422 and the first difference is at +0x335, where retail inlines only the first of the four vertex-data writes and calls the other three out of line; the only lever for that is an inline_depth pair, which may not be added.
 // M3 lane GA r55 (23 fast trials with 0x467c0 MATCH; control 188 at 1457/1422 B): D3DDevice:: wrappers keeping pragmas 188 / no pragmas 297; 32 explicit constants 188 / no pragmas 297; direct/member SetTextureStageState 316 (1422 B); 2-use bounds locals 204; function_1ccf0 164 (called out of line, 1432 B); IDirect3DDevice8_SetVertexData2s 297; 4-vertex loop 262 (1327 B); 2D constants[8][4] 188. Replacing ALPHABLENDENABLE=0 with function_142f0(10) plus function_0222d0/D3DDevice:: moves the LTCG inliner wall without pragmas (178 at 1387 B, 173 at 1446 B, 165 at 1400 B), but SetVertexData4f (95 B) stops inlining before SetVertexData2s (69 B), opposite to retail; not kept. Body unchanged.
+// M3 lane 16 r220 (fast screens, confirmed with the fast check): the cause is the link's estimate of how often the last
+// three vertices run, not a size budget. Without the pragma pairs, two tests in front of those three vertices give
+// retail's calls exactly (only the first two-short vertex write expanded, all four four-float writes expanded): two
+// real tests 122; two tests that fold away MATCH (a constant local tested twice, or a success test on the first
+// vertex's two wrapper results, which always return the success code). Both are always-true tests, so not kept: held
+// as a patch. One test in front of the whole block leaves all four expanded (297 shape); two make every two-short
+// write and the begin call out of line (195); 200 bytes more inlined code ahead of the vertices moves nothing. Also
+// measured: the quad as a static helper 561 (990 B, called out of line), as an inline helper 561, as a forceinline
+// helper 297 (1547 B); the corners as a loop over four local corner tables 190 (1426 B, not unrolled, frame 0xb8).
+// Body unchanged.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -4655,7 +4665,10 @@ void function_4d720(short index, long mode)
 #include "visibility_slot.h"
 typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
 void __stdcall function_20bb0(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw);
-long __stdcall function_2e540(s_slot *slot, byte *data);
+struct s_2e3f0_record;
+void function_2e3f0(s_2e3f0_record const *record, long *tag, point3f *position,
+    vector3f *direction, color3f *color, real *alpha, real *amount, real *scale);
+long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record);
 
 // MiniMax E (11-16): no new form tried this round, no lower score (285): the frame is still 0x38 bytes against retail's 0x34 because
 // retail reuses the position's slots for the corner coordinates, the definition's flag byte is still copied into bl where retail tests
@@ -4698,7 +4711,11 @@ long __stdcall function_2e540(s_slot *slot, byte *data);
 // for the four corners, the definition's flag byte is still copied into bl where retail tests the byte where it lies, and the 1.0f constant still
 // rides in xmm0 where retail holds it in xmm3; the permuter (annealing, 433 s, 37 tries, the first run over this body)
 // found no variant below 285.
-// score 285 (was 285): retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
+// score 213 (was 285): the head is the record decoder 0x2e3f0 expanded in place (its own definition lookup, the
+// 0x40 test in memory and the scale diamond are retail's) and the four floor results are a box2f (frame 0x34, every
+// slot retail's); what still differs is case 0, where the direction's members outrank the negated radius, so each
+// product loads the global into a register (one instruction more, and everything after sits one row late).
+// Before round 220: retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
 // position's stack slots for the corner coordinates while we keep two slots of our own, and
 // retail tests the definition's flag byte where it lies while we copy the byte into bl.
 // M3 lane 8 r261: retail keeps the four floor results as one 16-byte object at +0x8 in x0, x1, y0, y1 order,
@@ -4732,71 +4749,88 @@ long __stdcall function_2e540(s_slot *slot, byte *data);
 // byte in place, and the 1.0f constant still rides in xmm0 where retail holds it in xmm3; the forms tried before (a shared
 // scaled local, a ternary scale, the four corners in an array) are under the keep bar or rebuild the body.
 // MiniMax R (11-17): no new form, no lower score (285): the frame is 0x38 against retail's 0x34, so every stack slot sits four bytes off, and the reduced image leaves three of the globals unresolved, so the fast score is not faithful here.
+// M3 lane 16 r220 (fast screens): the head as a call to 0x2e3f0 (the record parameter typed as its record, as
+// 0x2e9e0's) 272; plus the corners as box2f 267; the lookup after the NONE test 267, ahead of it 270; plus case 1's
+// scaled radius named once and used three times 213 (kept; the same without the box2f 234, frame 0x38). On that
+// body: `scaled_radius * offset.i` 213; case 0 as `-radius * g.i` 274, `x -= radius * g.i` 274,
+// `g.i * negative_radius` 267, through vector3f_scale into a displacement 235, into offset 261, the direction
+// through a pointer local 213, copied into a local 264; the negated radius declared at four block tops 213; area
+// operands swapped or named 213; case 1 in x, y, z order 211 (2, not kept). The direction's members get
+// later symbols than the negated radius, so it needs a value created later: `(0.0f - radius) * g.i` at each use 226,
+// and with both arms in x, y, z order 3 at 1173 B; both arms through a file-local copy of the engine's point-along-
+// vector routine (result = vector * t + point, the body three other files already copy) 3 at 1173 B (case 0 only 5,
+// in x, z, y order 226). Both 3 forms are match-only (a value written at each use; a new helper), held as patches.
+// The last 3 is the area: retail subtracts the left edge before storing the bottom edge, the scheduler here pairs
+// that store with the right-edge load; area spellings, scalar corners (75, frame differs) and 55 permuter tries
+// did not move it.
 // @retail 0x2e540
 // MiniMax R (11-17): no new form, no lower score (285): the frame is still 0x38 bytes against retail's 0x34 - retail reuses the position's slots for the corner coordinates and keeps the area in the data argument's dead home, this build gives both homes of their own - the definition's flag byte is still copied into bl where retail tests the byte where it lies, and the 1.0f constant still rides in xmm0 where retail holds it in xmm3.
 // MiniMax C (11-17): no new form, no lower score (285): the frame is 0x38 bytes against retail's 0x34 because retail reuses the position's slots for the corner coordinates, the definition's flag byte is copied into bl where retail tests the byte where it lies, and the 1.0 constant takes xmm0 where retail holds it in xmm3; the array-shaped corner form that reached 272 is a banned stack-home steer, so the body stands.
-long __stdcall function_2e540(s_slot *slot, byte *data)
+long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record)
 {
     long result = 0;
-    long tag = *(long *)data;
-    point3f position = *(point3f *)(data + 4);
+    long tag;
+    point3f position;
     vector3f offset;
-    offset.i = data[0x10] * (2.0f / 255.0f) - 1.0f;
-    offset.j = data[0x11] * (2.0f / 255.0f) - 1.0f;
-    offset.k = data[0x12] * (2.0f / 255.0f) - 1.0f;
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
-    real scale = 1.0f;
-    if (definition[0x28] & 0x40)
-        scale = *(real *)(data + 0x14);
-    if (tag != NONE && !(g_4e3b44[tag & 0xffff].bytes[0x28] & 2))
+    real scale;
+    function_2e3f0(record, &tag, &position, &offset, NULL, NULL, NULL, &scale);
+    if (tag != NONE)
     {
-        real radius = *(real *)(definition + 0x10) * scale;
-        if ((*(dword *)slot & 0x38) == 0x20)
+        byte *definition = g_4e3b44[tag & 0xffff].bytes;
+        if (!(definition[0x28] & 2))
         {
-            real sizes[7] = { 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f, 0.015625f };
-            radius *= sizes[*(short *)(definition + 0x16)];
-        }
-        switch (*(short *)(definition + 0x14))
-        {
-        case 0:
+            real radius = *(real *)(definition + 0x10) * scale;
+            if ((*(dword *)slot & 0x38) == 0x20)
             {
-            real negative_radius = -radius;
-            position.x += negative_radius * g_4b9dac.i;
-            position.z += negative_radius * g_4b9dac.k;
-            position.y += negative_radius * g_4b9dac.j;
+                real sizes[7] = { 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f, 0.015625f };
+                radius *= sizes[*(short *)(definition + 0x16)];
             }
-            break;
-        case 1:
-            position.x += offset.i * (radius * 1.4142135381698608f);
-            position.z += offset.k * (radius * 1.4142135381698608f);
-            position.y += offset.j * (radius * 1.4142135381698608f);
-            break;
-        }
-        real screen[4], extent[2];
-        if (function_48b00(&position, radius, screen, extent))
-        {
-            if (extent[0] < 2.0f) extent[0] = 2.0f;
-            else if (extent[0] > 128.0f) extent[0] = 128.0f;
-            if (extent[1] < 2.0f) extent[1] = 2.0f;
-            else if (extent[1] > 128.0f) extent[1] = 128.0f;
-            real left = (real)floor((double)screen[0] - extent[0]);
-            real top = (real)floor((double)screen[1] - extent[1]);
-            real right = (real)floor((double)screen[0] + extent[0]);
-            real bottom = (real)floor((double)screen[1] + extent[1]);
-            real area = (bottom - top) * (right - left);
-            if (area > 0.0f && area <= 2147483648.0f)
+            switch (*(short *)(definition + 0x14))
             {
-                if (screen[2] < 0.0f) screen[2] = 0.0f;
-                else if (screen[2] > 16777215.0f) screen[2] = 16777215.0f;
-                if (screen[3] < 0.0f) screen[3] = 0.0f;
-                else if (screen[3] > 16777215.0f) screen[3] = 16777215.0f;
-                D3DDevice::Begin(D3DPT_TRIANGLEFAN);
-                D3DDevice::SetVertexData4f(0, left, top, screen[2], screen[3]);
-                D3DDevice::SetVertexData4f(0, right, top, screen[2], screen[3]);
-                D3DDevice::SetVertexData4f(0, right, bottom, screen[2], screen[3]);
-                D3DDevice::SetVertexData4f(0, left, bottom, screen[2], screen[3]);
-                D3DDevice::End();
-                result = (long)area;
+            case 0:
+                {
+                real negative_radius = -radius;
+                position.x += negative_radius * g_4b9dac.i;
+                position.z += negative_radius * g_4b9dac.k;
+                position.y += negative_radius * g_4b9dac.j;
+                }
+                break;
+            case 1:
+                {
+                real scaled_radius = radius * 1.4142135381698608f;
+                position.x += offset.i * scaled_radius;
+                position.z += offset.k * scaled_radius;
+                position.y += offset.j * scaled_radius;
+                }
+                break;
+            }
+            real screen[4], extent[2];
+            if (function_48b00(&position, radius, screen, extent))
+            {
+                if (extent[0] < 2.0f) extent[0] = 2.0f;
+                else if (extent[0] > 128.0f) extent[0] = 128.0f;
+                if (extent[1] < 2.0f) extent[1] = 2.0f;
+                else if (extent[1] > 128.0f) extent[1] = 128.0f;
+                box2f bounds;
+                bounds.x0 = (real)floor((double)screen[0] - extent[0]);
+                bounds.y0 = (real)floor((double)screen[1] - extent[1]);
+                bounds.x1 = (real)floor((double)screen[0] + extent[0]);
+                bounds.y1 = (real)floor((double)screen[1] + extent[1]);
+                real area = (bounds.y1 - bounds.y0) * (bounds.x1 - bounds.x0);
+                if (area > 0.0f && area <= 2147483648.0f)
+                {
+                    if (screen[2] < 0.0f) screen[2] = 0.0f;
+                    else if (screen[2] > 16777215.0f) screen[2] = 16777215.0f;
+                    if (screen[3] < 0.0f) screen[3] = 0.0f;
+                    else if (screen[3] > 16777215.0f) screen[3] = 16777215.0f;
+                    D3DDevice::Begin(D3DPT_TRIANGLEFAN);
+                    D3DDevice::SetVertexData4f(0, bounds.x0, bounds.y0, screen[2], screen[3]);
+                    D3DDevice::SetVertexData4f(0, bounds.x1, bounds.y0, screen[2], screen[3]);
+                    D3DDevice::SetVertexData4f(0, bounds.x1, bounds.y1, screen[2], screen[3]);
+                    D3DDevice::SetVertexData4f(0, bounds.x0, bounds.y1, screen[2], screen[3]);
+                    D3DDevice::End();
+                    result = (long)area;
+                }
             }
         }
     }
@@ -4837,7 +4871,7 @@ void function_2dd30()
     function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
     function_1c710(g_51f0f0);
     if (g_485898 < 4 || g_485898 > 7)
-        function_20bb0(g_4b9ed4, 0x1f, NULL, 0, true, function_2e540);
+        function_20bb0(g_4b9ed4, 0x1f, NULL, 0, true, (visibility_draw_callback)function_2e540);
 }
 
 short function_1358c0(short format);
@@ -5467,6 +5501,14 @@ void function_48010(real const *color);
 // its eighteen calls out of line where this build inlines them.
 // MiniMax R (11-17): no new form, no lower score (244): the prologue differs - this build pushes esi where retail loads the stack parameter into ebp - and the register choices follow from that.
 // M3 lane GA r55 (56 fast trials with 0x4fe20 MATCH; control 244 at 1392/1392 B, +0xa, aligned 114): replacing the two shift expressions `((flags & 0x10) << 12) | 0xd0` and `((flags & 0x40) << 10) | 0xd0` with plain if/else-if drops the live `movzx ebp, bx`, putting mode in EBP and flags scratch in ESI in the prologue while keeping flags in EBX (0x4fe20 MATCH): alone on main 228 (1356 B, +0x135, aligned 80); with `if (mode != 0)` + if/else-if compare chain (dropping main's jump table, no format duplication) 233 (1347 B, aligned 55; all 18 states via function_0222d0 244 at 1339 B, aligned 54); with retail's `switch (format)` (separate case 0 and default) 179 (1369 B, +0x21e, aligned 42, 144 matching opening insns; all 18 states via function_0222d0 193 at 1361 B, aligned 41, 4 out-of-line 0x222d0 calls; `if (mode == 0)` first 211 at 1349 B, 5 out-of-line 0x222d0 calls); alpha output local matches all 27 insns of the 3/5/8 block (189 at 1360 B); 5-branch D3DDevice_SetPixelShaderProgram leaves 2 out-of-line calls (163-175), 5-branch function_15180/1ccf0 stay out of line (163-170), 5-branch D3DDevice::SetPixelShaderProgram inlines all 5 (188-195, 1357-1363 B) but keeps `&g_484f68` in EDX instead of 1; function_142f0 313-316. Held as a lead (non-matching forms move length away from 1392 B, and the 179/193 forms duplicate case 0 and default); body unchanged.
+// M3 lane 16 r220 (fast screens; out-of-line 0x222d0 calls counted, retail 6): the mode switch as an if/else-if chain
+// with `||` 288 (no calls); all eighteen states through function_0222d0 298 (5 calls: the default arm's four and the
+// trailing alpha test; retail also calls the 4/5 arm's blend op), with the chain 308, with `switch (format)` case 0
+// and default copies 270, both 275 (5 calls each). Diagnostics: folding tests around the non-zero-mode branch leave
+// every site expanded (244); more expanded head code ahead of the chain leaves them expanded too; one or two extra
+// head 0x222d0 calls give 4 then 5 calls, so it is neither a frequency limit nor a plain size budget. The two flag
+// outputs as constant ternaries (`(flags & 0x10) ? 0x100d0 : 0xd0`) 244 (same code). Retail re-extends the low byte
+// for the late flag tests (`movzx ecx, bl`); ours keeps the head's zero-extended word in EBP, so mode loses EBP.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -7561,12 +7603,11 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 real function_30bf0(vector3f *vector);
 void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
+// score 552 (was 576): one note (the MiniMax lines here were stacked above the earlier header line, Round 1 below).
 // MiniMax R (11-17): no new form, no lower score (576): retail's four screen bounds still come off the x87 stack through a temporary each and overlap the direction at +0x14, our body is still shorter than retail's 2507, and the second group of ten stage states and the three render-state calls stay inlined here where retail calls them.
 // MiniMax E (11-17): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18 against retail's frame+0x14), the dot product's three products are still summed in the other order, and retail's four bound temporaries, copied into the slots that overlap the dead direction, are still missing; the four bounds computed on the x87 stack through double (558) only steers the code and is not kept.
 // MiniMax G (11-13): no new form, no lower score (576): the diff re-read this round shows retail summing the dot product's products in a rotated order and giving the two constants after the normalize call the other registers, with the call's result slot four bytes higher here than in retail, so the body stands.
 // MiniMax I (11-11): no new form, no lower score (576): the three direction components still sit four bytes higher in the frame than retail's (ours at frame+0x18, retail's at frame+0x14, so every slot above them is four bytes out) and the dot product's three products are still summed in a rotated order; retail keeps the second rounded screen coordinate on the x87 stack and narrows each bound through a temporary, and the double forms tried for that score 614, 586, 576, 614, 612 and 583; retail calls 0x224f0 out of line for the second group of ten stage states where our build inlines it, and the only lever for that (an in-body inline_depth pair) is not allowed.
-
-// score 576 (was 695): one note (the MiniMax lines here were stacked above the earlier header line, Round 1 below).
 // MiniMax E (11-15): no new form, no lower score (576): our body is still shorter than retail's, retail's second group of ten stage states and its three render-state calls stay out of line where ours inlines them, and the dot3f adds still take i, j, k where retail takes k, i, j.
 // MiniMax H (11-13), NOT kept (coordinator: `(real)(double)(...)` round-trip casts change no value and only steer the
 // compiler; not a form the source would have; a natural double context, such as a double literal `32.0` or bounds
@@ -7676,6 +7717,17 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // nested-ternary form the opacity clamp uses 576 (same code as the if/else); the direction through
 // vector3d_from_points3d (camera position to the point) 590; the 16-pass loop as a plain `for (i = 0; i < 16; i++)`
 // with `strength / (i + 1)` 595 (2422 B, still `cmp esi, 16` where retail counts a second copy down in memory).
+// M3 lane 13 r186 (fast; control 576). Kept: the thirteen hand-written shadow-store-and-state pairs as calls to
+// function_0222d0 (its body): 552 (2484 B). The link then calls 0x222d0 at retail's ten sites (the second group's
+// alpha-test, depth-function and depth-write states, all seven of the third group) and 0x224f0 at the ten second-group
+// stage states, and expands the rest, exactly as retail. Frame reading: retail's four x87 bound temporaries are one
+// 16-byte object at frame+0x24, laid out x0, x1, y0, y1, that shares the projected point's slot, so bounds takes the
+// direction's slot at frame+0x14; ours keeps four 4-byte temporaries and bounds in the projected slot. Tried: the pass
+// loop top-tested (`while (i < 16)`) 552 (same code); the pass offset as `(real)i / 16.0f * 80.0f - 4.0f` 552 (same
+// code: retail multiplies by 0.0625 and 80.0 separately, ours folds both forms into one multiply and carries
+// `(real)(i + 1)` into the next pass where retail converts `i` again and counts a second copy down); the loop as
+// `for (i = 0; i < 16; ++i)` with `strength / (i + 1)` 576 (2466 B); as `for (i = 1; i <= 16; ++i)` with the offset
+// from `i - 1` 575; the rounded centre y as a double local 575.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -7708,12 +7760,12 @@ void function_46ea0(long tag, point3f const *position)
         bounds[1] > (real)(short)g_48564a && bounds[3] > (real)(short)g_485648)) return;
     function_1cc30(10);
     function_1c710(g_51f0f0);
-    g_4b8448 = 0x901; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
-    g_4b8308 = 0x1000000; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1000000);
-    g_4b82e8 = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-    g_4b82ec = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_4b82e0 = 0x207; D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x207);
-    g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    function_0222d0(D3DRS_CULLMODE, 0x901);
+    function_0222d0(D3DRS_COLORWRITEENABLE, 0x1000000);
+    function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
+    function_0222d0(D3DRS_ALPHATESTENABLE, 0);
+    function_0222d0(D3DRS_ZFUNC, 0x207);
+    function_0222d0(D3DRS_ZBIAS, 0);
     memset(&g_484f68, 0, sizeof(g_484f68));
     g_484f68.PSCombinerCount = 1;
     g_484f68.PSFinalCombinerConstant1 = 0;
@@ -7740,14 +7792,14 @@ void function_46ea0(long tag, point3f const *position)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    g_4b8448 = 0x901; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
-    g_4b8308 = 0x1000000; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1000000);
-    g_4b82e8 = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+    function_0222d0(D3DRS_CULLMODE, 0x901);
+    function_0222d0(D3DRS_COLORWRITEENABLE, 0x1000000);
+    function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
-    g_4b8438 = 2; D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+    function_0222d0(D3DRS_ZENABLE, 2);
     function_0222d0(D3DRS_ZFUNC, 0x203);
     function_0222d0(D3DRS_ZWRITEENABLE, 0);
-    g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    function_0222d0(D3DRS_ZBIAS, 0);
     memset(&g_484f68, 0, sizeof(g_484f68));
     g_484f68.PSTextureModes = 1;
     g_484f68.PSCombinerCount = 1;
@@ -7784,7 +7836,7 @@ void function_46ea0(long tag, point3f const *position)
     function_0224f0(0, D3DTSS_MAXMIPLEVEL, 0);
     function_0224f0(0, D3DTSS_COLORSIGN, 0);
     function_0224f0(0, D3DTSS_ALPHAKILL, 0);
-    g_4b8448 = 0x901; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+    function_0222d0(D3DRS_CULLMODE, 0x901);
     function_0222d0(D3DRS_COLORWRITEENABLE, 0x10101);
     function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
     function_0222d0(D3DRS_SRCBLEND, 0x302);
@@ -7792,7 +7844,7 @@ void function_46ea0(long tag, point3f const *position)
     function_0222d0(D3DRS_BLENDOP, 0x8006);
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
     function_0222d0(D3DRS_ZFUNC, 0x207);
-    g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    function_0222d0(D3DRS_ZBIAS, 0);
     memset(&g_484f68, 0, sizeof(g_484f68));
     g_484f68.PSTextureModes = 1;
     g_484f68.PSCombinerCount = 2;
@@ -8217,7 +8269,7 @@ void function_1cf80();
 
 PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 
-// score 529 (was 624): one note (the MiniMax lines here were stacked above the earlier header line, b4A's walk below).
+// score 409 (was 529): one note (the MiniMax lines here were stacked above the earlier header line, b4A's walk below).
 // MiniMax I (11-15): no new form, no lower score (529): a second pair of inline-depth pragmas around the two
 //   ZWRITEENABLE/ZFUNC calls would need a new pragma line, which is not allowed, and it moves the stage loop out of
 //   line as well (653). What still differs: retail calls 0x222d0 out of line for ZWRITEENABLE and ZFUNC
@@ -8254,6 +8306,22 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // (diagnostic, the test is not folded) 604 (2407 B, still expanded). The two per-stage tables through typed
 // pointers (offsets[stage].x, strengths[stage]) 544 (2317 B: no stepped pointers at all, where retail steps
 // input+0x48 in memory and view+0x120 in EBX; ours has them the other way).
+// M3 lane 13 r186 (fast; control 529). Kept: the ten hand-written shadow-store-and-state pairs as calls to
+// function_0222d0 (its body), after which the link calls it at the depth-write and depth-function sites as retail
+// does (0x380b7, 0x380c6), 516 (2333 B); the per-stage input value named for both products, so its stepped pointer is
+// created first and the view pointer takes EBX as in retail (the allocator ranks the two pointers 85 each and the
+// later-created one wins), 417; the z and w clamps as `z = value; if (z < 0) z = 0; else if (z > max) z = max;`
+// (retail stores the value and then overwrites it, 0x37e07..0x37e45, unlike the colour clamps), 409. BLOCKED-BY
+// 0x1cbe0: the `inline` on its definition expands the call retail makes at 0x3816f; without the keyword (a diagnostic:
+// 0x26880, 0x34a90 and 0x34d90 lose their match) z is re-read at each vertex, z/depth/w take retail's slots, and the
+// lead forms below leave 56 aligned differences (the extents block's float registers and the stage loop's single
+// read). Tried: PIN on the three input clamps 550 on the 516 body and 536 on the 417 body (retail's exact clamp
+// blocks; the rest one stage-loop read out of step); the input factor spelled first in both products 516 (same code);
+// the per-stage value as a const reference 550 and as a pointer local 516 (both fold back and the view pointer loses
+// EBX); z renamed to sort first 409 (names do not set these slots); width and height not named, the spans converted
+// at each use 384 (match-only: the spans and the x/y corner values then take retail's slots); left, top, right and
+// bottom named instead 604 (2245 B); the second stage loop bounded `stage <= 3` (retail's jle) 409; the first
+// configuration byte stored after the colour products 409.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
@@ -8297,8 +8365,9 @@ bool __stdcall function_37a60(void *context)
     for (long stage = 0; stage < 3; ++stage)
     {
         real constants[4];
-        constants[0] = *(real *)(view + 0x11c + stage * 8) * *(real *)(input + 0x48 + stage * 4);
-        constants[1] = *(real *)(view + 0x120 + stage * 8) * *(real *)(input + 0x48 + stage * 4);
+        real strength = *(real *)(input + 0x48 + stage * 4);
+        constants[0] = *(real *)(view + 0x11c + stage * 8) * strength;
+        constants[1] = *(real *)(view + 0x120 + stage * 8) * strength;
         constants[2] = 0.0f;
         constants[3] = 0.0f;
         D3DDevice_SetVertexShaderConstantFast(-75 + stage, constants, 1);
@@ -8326,8 +8395,12 @@ bool __stdcall function_37a60(void *context)
         false, false, true, true, &depth))
     {
         real ratio = g_485ad4.hi / (g_485ad4.hi - g_485ad4.lo);
-        real z = clamp_callback(((ratio * depth - ratio * g_485ad4.lo) / depth) * 16777215.0f, 0.0f, 16777215.0f);
-        real w = clamp_callback((depth / g_485ad4.hi) * 16777215.0f, 0.0f, 16777215.0f);
+        real z = ((ratio * depth - ratio * g_485ad4.lo) / depth) * 16777215.0f;
+        if (z < 0.0f) z = 0.0f;
+        else if (z > 16777215.0f) z = 16777215.0f;
+        real w = (depth / g_485ad4.hi) * 16777215.0f;
+        if (w < 0.0f) w = 0.0f;
+        else if (w > 16777215.0f) w = 16777215.0f;
         real x = (real)(short)g_48564a;
         real y = (real)(short)g_485648;
         g_4670bc = true;
@@ -8351,21 +8424,21 @@ bool __stdcall function_37a60(void *context)
         sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
         sampler_state_write(0, D3DTSS_COLORSIGN, 0);
         sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-        g_4b8308 = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
-        g_4b82e8 = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_4b82f4 = 1; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
-        g_4b82f8 = 0x303; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0x303);
-        g_4b8324 = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
+        function_0222d0(D3DRS_COLORWRITEENABLE, 0x10101);
+        function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
+        function_0222d0(D3DRS_SRCBLEND, 1);
+        function_0222d0(D3DRS_DESTBLEND, 0x303);
+        function_0222d0(D3DRS_BLENDOP, 0x8006);
         function_0222d0(D3DRS_BLENDCOLOR, 0xffffff);
-        g_4b82ec = 1; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
+        function_0222d0(D3DRS_ALPHATESTENABLE, 1);
         function_0222d0(D3DRS_ALPHAFUNC, 0x204);
         function_0222d0(D3DRS_ALPHAREF, 0);
-        g_4b8448 = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-        g_4b843c = 0; D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-        g_4b8438 = depth > g_485658 ? 2 : 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, g_4b8438);
+        function_0222d0(D3DRS_CULLMODE, 0);
+        function_0222d0(D3DRS_STENCILENABLE, 0);
+        function_0222d0(D3DRS_ZENABLE, depth > g_485658 ? 2 : 0);
         function_0222d0(D3DRS_ZWRITEENABLE, 0);
         function_0222d0(D3DRS_ZFUNC, 0x203);
-        g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+        function_0222d0(D3DRS_ZBIAS, 0);
         for (long stage = 1; stage < 4; ++stage)
         {
             function_143c0(*(long *)(input + 4 + (stage - 1) * 8), 0, (short)stage, 0.0f);
