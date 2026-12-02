@@ -519,6 +519,13 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `within_limit` branch 527; renamed 4-byte locals 265; split break ifs + `continue` on !0x2600a0 265; `range` read
 // before `delta` 265; direct x*x+y*y+z*z in main loop 458 (3021 B); sorted loop as `while` 265; `long i` in index fill
 // 321. Body unchanged.
+// M3 lane 16 r215 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH;
+// control 265 fast, 266 plain): `source.unknown4c` stored before the 0x270590 call 262 (-3); the owner looked up from
+// `positions[selected].reference` 314; both 311. Diagnostic: the sorted path (index fill, sort, first pass, sorted loop)
+// as a file-local helper returning the pick stays out of line when plain `inline` (1188) and, as `__forceinline`, gives
+// 781 with the sorted-loop site still expanded, so a helper boundary does not explain retail's call there. 0x11e000 now
+// matches; its expansion here still subtracts and sums i, k, j where retail's goes j, k, i. Body unchanged; still
+// BLOCKED-BY 0x262a30.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)

@@ -385,6 +385,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // and the return as conditional expressions 103 at 26 B (96); a plain store and `return !!palette;` 99 (96); the flag
 // set in each arm of the NULL test with one plain store 101 at 28 B (96); the result and flag declared ahead of a named
 // size 99 (77). The library call stays out of line in each: still BLOCKED by the link-wide threshold.
+// M3 lane 12 r215 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0; control 99 (77)). The
+// library copy this build keeps out of line has retail's inlined instructions (the same two allocations, free and
+// header words), so the library's version is not the cause. Forms: the call's result as a const pointer local 99 (77);
+// one result pointer and `return result != NULL;` 99 (96); the size read through a pointer to its table element 99
+// (77); the flag as a byte returned as `created != 0` 79 at 50 B (96: compare padding, not retail's code); `out` as a
+// const pointer parameter 99 (77); the table index as unsigned 99 (77). Still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

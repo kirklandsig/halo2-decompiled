@@ -1032,6 +1032,12 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // if/else followed by a second `if (flag)` for the erase 60 (170 B; 0x274f30 115, 0x2a55a0 10); the erase called ahead
 // of the value reset 44 (0x274f30 112); the erase's lookup written as an array index into the pool 47 (same code). The
 // product is still shared. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47), the update step written out
+// here only: the erase given `(word)(actor_index & 0xffff)` 43 (196 B: the two products split, but the zero-extend
+// stays); given `actor_index & 0xffff` 47 and `flag ? actor_index : NONE` 47 (both fold before the product is
+// shared); given `flag ? (actor_index & 0xffff) : 0` (diagnostic) 38 (197 B: retail's two products, but the erase's
+// own mask stays as a second `and`); the arms swapped under `if (!flag)` 53 (176 B); the update called with
+// `flag != false` 47. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {

@@ -4762,6 +4762,13 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // 197, separate probe key and playback slot 222, admitted set with soft key 202, optional overlay
 // owner 208, selected channel against overlay 210, selected channel against base 31, unit timing
 // subrecord 208, subrecord with overlay owner 206.
+// The control and definition homes still exchange, and the decision bytes clear after the lookup.
+// Optional hard limit 177, timed base channel 12, optional soft limit 100, timed overlay channel
+// 215, validated frame-position field 101, playback mask at probe 209, mask from probe success
+// 208, mask from lookup ordinal 214, mask and key resolved together 209, provisional key from
+// lookup 190, provisional key with decisions initialized first 200, absent key from failed arm
+// 174, absent key with decisions initialized first 174, optional key cell at lookup only 226,
+// optional key cell with decisions initialized first 226.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
