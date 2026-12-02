@@ -381,6 +381,10 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (28 B, 77); `result = NULL; created = false;` ahead of call + single `if (palette != NULL)` arm 90 (38 B, 72,
 // non-retail branch padding, NOT kept); `IDirect3DPalette8 **` with success-first flag-first 2-arm tail 99 (77); diag
 // `/O2 /G7 /Gr` 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 15 r170 (fast, 0x1d3f0 in brackets; control 99 (77)): `out` spelled as an array parameter 99 (77); the store
+// and the return as conditional expressions 103 at 26 B (96); a plain store and `return !!palette;` 99 (96); the flag
+// set in each arm of the NULL test with one plain store 101 at 28 B (96); the result and flag declared ahead of a named
+// size 99 (77). The library call stays out of line in each: still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

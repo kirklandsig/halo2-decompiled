@@ -474,6 +474,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // 92, the pending destination 118, and the expected type entry 118. Per-phase readiness scored
 // 154, a per-phase typed destination 153, the signature tail and count 140, separate count exits
 // 96, and both resumed cursors 90. The latter lost the argument-array spill at entry.
+// M3 lane 5 r270 (H2M_FAST with 0x2099f0, which stays matched; control 12). Volatile-free forms: the pointer kept
+// through a `long *const &` for the result copy and the element 95 (266 B), for the element only 95, for the result copy
+// only 95, an `array` reference for both 95 (all promoted); `result = NULL` ahead of the call with `++argument_index` 83
+// (277 B). With the volatile home: the array size written `sizeof(long) * parameter_count` 12 (same code). Diagnostics
+// (reverted at once): the pointer in a two-member overlay local written as `void *` and read as `long *` 95, stored as a
+// dword and read back through the local's address 95 (both promoted). Body unchanged.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

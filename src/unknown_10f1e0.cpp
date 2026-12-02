@@ -3525,6 +3525,14 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // with an object-key fill 88. Clearing unused fixed fields and the absent event separately 120;
 // initializing its contiguous keys and flag/data tail 128. Prefix clear ending at the sound key
 // 120, with the adjacent-key fill 128. The 22 form keeps the frame and the original register roles.
+// M3 lane 5 r270 (H2M_FAST with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Ledger re-read: NONE 14
+// (its stores cost 1 each in blocks of 5, 5 and 2 values, its two compares 0), the index 48, the request priority 33;
+// costed as a variable (2 per reference, compares included) NONE would total 50 and colour first. Forms: the request
+// priority bound as `short const &` to the narrowed parameter 16; the resolved index kept through a `short const &` for
+// the query and the request 16; the request record declared at the top with that priority reference 16; the definition
+// store read through a `long const &` to the out value 16 (the 16s the same code); the delay stored ahead of the
+// definition index 44. Diagnostic (reverted at once): every NONE read from an `extern long const` defined in another
+// source file 16 (folded at link time, the same code). Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
