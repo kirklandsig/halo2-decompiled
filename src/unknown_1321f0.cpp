@@ -1182,6 +1182,17 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // A native signed section scored 70/50, its sorted-record ordinal 413/414, a shared search row
 // 70/50 and a shared cursor 109/50. Cluster membership by result or exhaustion scored
 // 289/323 and 273/261. The duplicate-row address still exchanges its base and index.
+// Late/early coverage with a signed duplicate row: forward scan before the fallback 136/145,
+// reverse earliest-key scan 131/140, singleton shortcut 92/101, successor-bounded row 173/182,
+// predecessor key by successor ordinal 130/139, first row peeled 86/95, fallback after a prefix
+// miss 171/180. Peeling row zero kept the center in EDI and the NONE store after admission.
+// Late coverage: previous hit tested at loop entry 70, row stored before comparison 129;
+// missing-key predicate in the bound or at entry 73/73. Testing the previous signed row or
+// predecessor ordinal 89/76, with the previous row in the bound 89. First-key match or miss
+// carried through the rest 109/109; next row admitted by mismatch then bound 88, bound first
+// 137. Carrying the stamp-hit predicate into the scan or entry exit 197/197, from row zero 122.
+// Named signed candidate 110, full counter subscript 125; key held across row assignment
+// with a signed or full subscript 168/164.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

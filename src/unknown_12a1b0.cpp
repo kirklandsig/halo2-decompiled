@@ -544,6 +544,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // but the test emits `test ebp, ebp`), in the guarded do-while's guard (`index != NONE && data`) 5 (217 B, the same
 // emitted test; a lead, not kept: retail has no such test); the pool pointer or the sound pointer alone added to the
 // audible test 161 each. Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision: no natural second level found.
+// M3 lane 4 r293 (fast with 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x125920 and 0x14a280, all MATCH; control 80):
+// round 88's walk re-measured 161 (281 B); the single step site `while ((index = next_sound_datum(data, index)) !=
+// NONE)` 88 (207 B: its latch scan becomes a call, 0x11bed0 is still expanded); a `for` with next_sound_datum at both
+// sites 98 (236 B); an early return on the first index ahead of round 88's walk 161 (one level, same code); main's
+// body with the first sound as the latch's ternary 80 (same code). 0x11bed0 stays expanded in all five. The matched
+// sibling 0x125920 calls it under three more `&&` levels, and the keyword on 0x11bed0's definition (lane 13 r124)
+// widens its expansion, so this is our link's inline threshold against retail's. Still BLOCKED-BY 0x11bed0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3418,6 +3425,16 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `track_definition` at retail's 0x3c frame: 629 (2486 B, al 259, mk 203; + `(bool)` alt cast 636, al 251, mk 190; +
 // guard-scoped `bit_vector_test` 682, mk 184; + `post_flags` 624/627; + `track` before `track_definition` 648; + byte
 // bit-0 init 661 loses EBP; + unmerged impulse 649-702 shrinks frame to 0x38 and loses EBP).
+// M3 lane 6 r274 (fast screen with the eleven callees of r162's list; control 506 at 2504 B). Frame reading: the two
+// dead parameter homes retail reuses are tried in order of their reference counts, a tie going to the parameter that
+// reaches its count first; sound_flags (creation call, then the store to sound_class) reaches 2 ahead of source (flag test,
+// then the copy), so its home (+0x54) is tried first and takes track_alternate, maximum and minimum, where retail's
+// order is the other way round (source's home +0x60 first: maximum/minimum and track_alternate there, distance and
+// the spilled track definition at +0x54, track in EBP). LEAD, match-only (statement order): the sound_class store
+// after the source copy gives retail's homes, track definition spilled and track in EBP, 499 (aligned rows 229 -> 210);
+// with `alternate` inside the definition guard as well 653 (2488 B, aligned 202). Forms: the 0x10 test as
+// `TEST_FIELD_BIT((flags >> 4) & 1)` 728 (one instruction more); `alternate` as `TEST_FIELD_BIT(flags & 1)` 506
+// (same code); the sound record through the existing datum_get_inlined 769 (2488 B), with that store moved 769.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

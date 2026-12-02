@@ -1235,6 +1235,13 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // row scored 28/32, machine address 294/294, resident row 317/317, incoming key 28/32,
 // resident table 317/321. Filtering candidate slots first by machine or by controller
 // and session identity scored 341/573. The post-swap key address still differs.
+// M3 lane 2 r181 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28), all on the swap order
+// (collection, player, update, other), 32 alone, key ranks read from the last sort: one shared player index for both
+// passes 32 (inverse 0x1e380, cursor 0x1d480, collection 0x10140: the temporaries move but stay below the wrap); the
+// conflict scan as a search ended by its index (no flag) 230 (1073 B); the machine fill through memcpy from the member's
+// unaligned address 32; the first pass written with the second pass's `continue` guards 32; the machine fill through a
+// file-local forceinline helper 32 (collection 0x10160, temporaries unchanged: inlined symbols do not move them). All
+// restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
