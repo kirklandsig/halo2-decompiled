@@ -1185,6 +1185,19 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // playing and inactive teams separately scored 120/120. The original scan with symmetric differences, current
 // inactive-only membership, a saved inactive group, or an unchanged early exit scored
 // 108/122/122/122. The saved word's join reload remains.
+// M3 lane 3 r336 (h2m fast; control 23): retail's compare block loads present into ESI before comparing, where a
+// volatile read folds into the compare as ours does, and its engine-index load sits above both stores and the present
+// read: present is most likely a plain local. With present plain and the allocator ranking it below the player data
+// pointer (a forced decision, not source) the entry and the player loop are retail's byte for byte to +0x54 and the
+// tail ORs into present's register where retail ORs into the old mask's: so two counts must move, present's
+// whole-function rank (15 against the data pointer's 11 and the globals pointer's 3; its change-block use weighs 42,
+// a plain `(word)present_teams` store there drops it out) and the old mask's tail piece. Forms with present plain:
+// the mask stored as `old_team_mask | present_teams`, through `globals`, as `old_team_mask | (word)present_teams`,
+// as `(word)present_teams | old_team_mask`, as `old_team_mask |= present_teams` (also with the word cast) then
+// stored, the dword update local written present first, a team-bit carrier, present declared first: 63 each;
+// `*team_mask |= present_teams` 130. On the volatile body: the mask stored through `globals` 23 (same code: the
+// engine-index load stays below the stores and the volatile read); the update local computed and both fields stored
+// at the block's top 131 (374 B). All restored.
 // @retail 0x158140
 void function_158140(void)
 {
