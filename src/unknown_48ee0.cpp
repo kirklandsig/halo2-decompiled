@@ -555,6 +555,11 @@ extern real g_4c9798[36];
 // assumption as it was); 0x48e70's file without /arch:SSE (diagnostic) 174; the rounded width and height aligned in a
 // second statement each 174; the size clamp as one conditional expression 174; the inverse as an if/else 174 (all the
 // same code); the small-target test named once for its three sites 333 (1489 B). Still BLOCKED-BY 0x48e70.
+// Capturing border eligibility after mode selection, before rounding, or at publication scored
+// 360, 351 and 264. Computing the border after the dimension fit scored 238. Clearing stages
+// by index scored 180, by chained assignment 174, and by an advancing texture pointer 173.
+// A provisional mode 1 scored 174, using the tag comparison as the mode 285, and writing
+// the border constants in separate mode arms 340. The rounding calls still keep the size live.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

@@ -1894,6 +1894,9 @@ void function_150820(dword *bits, bool local_only)
 // true;` 47; the hand computed right after the player, ahead of the result, 62 (202 B); the slot and weapon index
 // declared bare at the block top 43; the unit held as the generic object with the casts at its two reads 43; the hand
 // declared with the result and assigned in the block 43.
+// The two named hand slots selected before the pointer-based or handle-based weapon lookup gave 96/96. The
+// current-weapon getter for primary with the two secondary lookup forms gave 104/104. Computing the hand after
+// slot or policy selection gave 80/79. An indexed secondary slot or a secondary-only unit receiver gave 104/120.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

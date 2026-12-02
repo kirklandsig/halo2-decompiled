@@ -643,8 +643,8 @@ bool function_1012c0(long weapon_index);
 long function_baf80(long object_index);
 struct s_location;
 #include "impacts.h"
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index, long variant,
-	c_type_47f957 material, long effect_value, s_location const *location, real scale);
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale,
 	long tag_index);
 
@@ -3326,8 +3326,8 @@ void __stdcall function_ceee0(long unit_index, long definition_index, short mate
 			{
 				byte *root = (byte *)UNIT_GET(function_baf80(weapon_index));
 
-				function_188180(point, forward, tag_index, unit_index, 0xf, 0, c_type_47f957(material_index), (long)(root + 0x70),
-					(s_location const *)(root + 0x28), 1.0f);
+				function_188180(tag_index, unit_index, 0xf, 0, c_type_47f957(material_index),
+					point, forward, (long)(root + 0x70), (s_location const *)(root + 0x28), 1.0f);
 			}
 			return;
 		}

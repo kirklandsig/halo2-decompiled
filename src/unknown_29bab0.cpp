@@ -1121,6 +1121,9 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // from its two members 509 (3512 B), the facing's 501 (3515 B); the perpendicular as a unary negation 462 (same code);
 // the turn factor's cap as `MIN(local_20, local_27)` 463; the translated target computed inside the side-select arm
 // that reads it 770 (3445 B, first difference +0x4e).
+// Turn rejection throughout. Combined or split facing gate, conditional inversion or side comparison, then the
+// same forms with opposite-side selection: 463/686/662/515/480/686/663/515. The position and path-output homes
+// and the normalized input squares still differ.
 // M3 lane GB r40 (30 fast trials across 3 batches with GB15's companion list, 0x1f38c0 and 0x29b990 MATCH throughout;
 // control 462 at 3504/3499 B, +0x100, aligned 349, masked 117; body unchanged): mode-2 `local_6.i = 1.0f; local_6.j = 0.0f;`
 // ahead of `if (local_2->field_1c > local_16)` 676 (3475 B, al 284, mk 83), plus early `local_27 = local_2->field_50` 676
@@ -1135,6 +1138,11 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `local_8` moves to retail's +0x80), `point2f local_25` `.y` before `.x` 715 (mk 95), inline without `local_25` 689 (3499 B);
 // on main: `point2f` ternary helper 838, `if/else` `.x/.y` with neg 752, `if` `s`+`cy` with `local_26` assigns 699, `local_26` in
 // `if` arms 595, `j*j + (i*i + k*k)` inline normalize 747 (3499 B, `j*j` last), `local_8` before `local_5` 462 (same code).
+// The position output still takes ESP+0x8c versus +0x80. Separate fallback floor 676, motion mode
+// from the query 661, one motion query 715. Early unit planar heading 749 (position at +0x80).
+// Planar scale for the pitch cap 665, bounded turn floor 691, steering sum in the correction vector
+// 691, shared scale for projected velocity 471, planar side-offset and displacement helpers 710.
+// Per-axis response loop 772; full turn input shared with the early planar normalization 683.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

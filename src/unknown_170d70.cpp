@@ -571,6 +571,9 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // by a level, and a product ranks (high level + 2 x low level) mod 8; the j and k reads of one vector sit 8 numbers apart
 // in a flat three-term squared length or dot, so the k and j products of a flat dot always tie and its terms can never
 // come out k, i, j: only a grouped dot reaches retail's order. Body unchanged.
+// The deadline and ordinal still exchange stack homes. Shared current/target offset 320, packed coefficient
+// and scratch offset 415, derivative indexed from the scratch span 361, scratch reused per group 411,
+// delta-span application 274, target-span copy 370, normalized up-vector publication 262, indexed scratch slice 493.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1424,6 +1427,16 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // an array of 0x1bc-byte rows 105 (same code). Allocator reading of the 11 form re-measured (11): the key (read twice,
 // one candidate, priority 84) takes ECX as the first free register; the table is a scratch temporary, so retail's
 // table in ECX at the block top needs the table to be a ranked candidate above 84.
+// M3 lane GB r41 (16 fast trials with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH unless noted; control 105 at
+// 434 B, al 28, mk 10): inverted entry->unknown28 != NONE with continue 187 (479 B; 0x1730a0 broken); positive
+// volume_index < 512 105 (same code); long volume_index 108; long portal_index 117 (423 B); swapped plane_index == NONE
+// first 105; 2-use short *head = &cluster->heads[group] 105 (same code); unsigned long key 105 (same code); long key
+// before volume_count store 105 (al 36); typed portal struct + long portal_index 117 (423 B); swapped cluster_slot ==
+// NONE first 144 (418 B); hoisted volumes pointer 88 (434 B, al 55: collection leaves EDI); hoisted entries pointer 119
+// (436 B). Match-only camera-local probes: rect at block top + camera after volume 22; camera at block top + long
+// portal_index 112 (424 B); unsigned long key + camera after volume 105; positive volume_index < 512 + camera between
+// count store and volume 13 (mk 7, plane lookup and mov edi,edi pad match verbatim, key=ECX/cameras=EDX still swapped).
+// Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
@@ -1911,7 +1924,20 @@ static inline void rotation_matrix_transform_171d90(s_rotation_matrix const *m, 
 // (1469 B), sine and cosine from the caller 351, with flat sums 351, the real-local doubling on the lead 363; the lead
 // with the double local there 367 (the plain number). Adding the callers' callers (0x3f660, 0x16f280) or the file's other
 // 32 functions to the small image, or moving this definition next to 0x170fd0 in the file (a plain check), moves nothing.
-// Body unchanged.
+// M3 lane GB r41 (38 fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 334 at 1464 B,
+// frame 0x50, aligned 378). LEAD, not kept (frame 0x4c vs 0x50, length 1478 vs 1464 B; held as a patch): 0x1544e0-style
+// matrix3x3 builder (s, c, scalar squares, vector3f sine_axis, named t, (t * axis->i) * axis->j, shared tk) + flat sums +
+// no projected_half local + inlined existing magnitude3d(&diff) gives 289 (aligned 279, masked 171; matches opening and
+// first rotation verbatim with XMM5=1.0f, XMM0/XMM2/XMM7 squares, retail push/pop edi, divss xmm5,xmm0, and retail's
+// interleaved store/fld/fmul tail in i,j,k order; diff.i/j/k same 289). Also on that builder without projected_half:
+// vector3f squares + vector3f sine_axis + float sqrt((diff.k*diff.k + diff.j*diff.j) + diff.i*diff.i) 286 (1478 B, fr 0x54,
+// al 272, mk 142); scalar squares + vector3f sine_axis + scalar dz/dy/dx float sqrt((dz*dz+dy*dy)+dx*dx) 284 (1477 B, fr
+// 0x4c, al 244, mk 173; unparenthesised 333, grouped 316); vector3f squares + scalar si/sj/sk + magnitude3d 303 (grouped 319)
+// or + scalar float sqrt 291/334/319; magnitude3d + grouped transform 310 (1464 B, fr 0x4c); vector3f_scale(axis, s,
+// &sine_axis) + magnitude3d 345/335 (1464 B, fr 0x50); inlined existing distance3d on scaled/in-place original (reproduces
+// retail's interleaved store/fld/fmul tail in i,j,k order): on HEAD 347/357 (without projected_half 369), on matrix3x3
+// builder 338-356 (with vector3f_scale sine_axis 334 at fr 0x50, sin/cos from caller 328-360); magnitude3d on HEAD 345;
+// dot3f + vector3d_from_points3d + magnitude3d 344-354. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

@@ -1753,6 +1753,24 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // chosen-seat block 190 (the frame changes); the best seat index declared ahead of the best score 32 (same code); the
 // parent compared seat-first 33; the squared distance through dot3f 32 (same code); the slot's flag pairs set by
 // chained assignments 32 (same code).
+// M3 lane 16 r209: HELD (needs the owners' OK), a match with nothing lost in a full check, held as a patch. Four changes
+// together: (1) 0xe68c0 takes (unit_index, type) at its definition, every declaration and every call (89 sites; the
+// contributor bodies among them are 0xe68c0 itself, 0xd0c10, 0xcc590 and 0x204010); it and every matched caller keep
+// their bytes in both orders, and retail's leave block here computes the type ahead of the unit push, which only this
+// order gives; (2) the load request written in place and the one-caller helper dropped, with the request declared in the
+// load arm (or in the chosen-seat block: same code); (3) the slot filled as the matched 0x274470 does (seat, extents,
+// vehicle, flags); (4) the slot and the iterator as one aggregate at the outer block, also as 0x274470. Ablation on the
+// reorder: (1) alone with the helper 55; (1) and (2) 31 with the request at the top; with (3) 7 (seat, vehicle, flags,
+// extents 7; seat, vehicle, extents, flags 7; vehicle first 11); with (4) and the request at the top 7; the request local
+// to the helper 199 (three forms). The request's load of the unit moves above its stores only when the request's block
+// opens after the actor pointer is formed, and then the frame keeps 0x6ac only with the iterator in the aggregate.
+// Without (1), fast screens (0x274a10, 0x274da0, 0x274470 all MATCH): (2)+(3)+(4) 65; on it the leave through an inline
+// (unit, type) wrapper 65, the type bound by const reference 79, named 65, if/else 79, `load != false` named 65. On (2)
+// alone (72): leave type by if/else into a long local 74, else first 74, declared at the block top 74, raised or lowered
+// from a default 77, through a two-return inline function 74 (47 with the helper kept), int/dword/unsigned/enum 74,
+// char/byte 70, short or word 34 (the leave block is then retail's but for movsx in place of mov), the argument cast to
+// short 34, wrappers in both parameter orders 74, the unit index named 74; slot orders 68 to 73; request and slot in inner
+// scopes 191 to 198, with the iterator declared at the top 194. The helper with scalar parameters in three orders 32 each.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

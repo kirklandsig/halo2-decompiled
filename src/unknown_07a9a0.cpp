@@ -1997,6 +1997,11 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // first, ahead of the variant lookup, 870 (2796 B, 0x73530 8); the capacity read first 873 (2784 B, 0x73530 8); the
 // summary read first 860 (2796 B, 0x73530 8); the type-5 machine scan ending in `break` 887 (2768 B); `result`
 // declared between the summary and the capacity read 871 (same code). Body unchanged; still the link's inline split.
+// Admission over the acquired inputs scored 1013, the capacity interval 886, the complete machine-user scan 990
+// and both admission phases together 933. Returning session inputs together scored 1047, clearing the output
+// during admission 959, calculating admitted ratings separately 3279 and returning the validated variant 973.
+// Admission and separate calculation with the existing player-rating call scored 977/3279. Only the capacity
+// interval preserved the caller, with the frame still at 0xd0.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

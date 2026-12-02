@@ -33,10 +33,6 @@ struct s_visibility_sphere_query;
 struct transform4x3f;
 
 
-// @stub 0x14b60
-void __stdcall function_14b60(dword, dword, real, byte) {}
-
-
 struct s_view_camera;
 struct s_view_source;
 

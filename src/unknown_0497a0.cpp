@@ -803,6 +803,25 @@
 // at function scope ahead of the special test and assigned in the arm 536; the mixed wave's product grouped as the
 // fast sine times (cosine times sine) 536; the mixed wave rounded to a real before the half 536 (the same code each);
 // the wave point's two coordinates as named reals 619 (2608 B).
+// M3 lane 11 r188 (fast screen with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536
+// at 2622 B, aligned 420; body unchanged). Reading of retail's special arm, product by product: the first cross runs in
+// the staged helper's order with its k and j in cells of their own (+0x24, +0x20) and only its i stored, into w's
+// first member (+0x4c), so it is the staged cross written into `w`, whose j and k stores are dropped because the
+// second cross overwrites them and the second scaled add reads the helper's own j and k; the first product of each
+// row is stored (+0x28, +0x2c, +0x30) and the second stays in XMM1 to XMM3 for the second cross (second minus stored
+// first). This build keeps the j or k store into `w` as that value's home instead. Forms: the first cross staged into
+// `w` with the second add reading `w` re-measured 533; that with both scaled adds written out on the locals 650
+// (2654 B, frame 0x50), with only the second written out 646 (2646 B, frame 0x58); the adds written out with the
+// cross in its own vector re-measured 663; both crosses staged, the first into `w`, re-measured 533. On lane 14
+// r149's split lead (re-measured 476 at 2630 B, frame 0x60, retail's row count; match-only, its second
+// `if (special)` repeats a test): the first cross staged into `w` with the second add reading `w` 479; both crosses
+// staged 482; sin x and the two cosines as named doubles ahead of the mixed wave 580 (2654 B), the same with the
+// staged cross 582 (2653 B). Left on the 476 form: v3 and v4 change homes (+0x64 / +0x58 for retail's +0x58 / +0x64),
+// the reciprocal in XMM3 for XMM5, the cross's evaluation order and the x87 factor order.
+// Projection direction between the wave and displacement blocks, with the first cross in
+// the wave/displacement block, 716/646. Reciprocal selection there 705/684, both selections
+// 732/668, shape selection with both 702/699. The 646 form keeps the length and starts
+// with fsin, but the 0x58 frame and mixed wave's x87 operand lifetimes still differ.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1804,6 +1823,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // state width and the next width each as a ternary select 503 (2600 B) / 518 / 509 (2588 B); the u advance moved up
 // to just after the vertex u stores 605 (2604 B). A forced-ranking search over those float candidates' costs and ranks
 // found no single decision that moves the count.
+// P674: One perpendicular for modes 0/1/2, vertical or horizontal edges first: separate
+// neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
+// edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
+// retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
