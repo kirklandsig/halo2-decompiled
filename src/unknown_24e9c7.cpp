@@ -880,6 +880,13 @@ struct s_24e9c7_points
 // scaled as `side.x = (real)half_width * side.x` 139 (same code); with the unary minus on forward_j 144 (746 B); with the
 // scale read ahead of the size 140; with the size and the in-place side ahead of the bitmap pointer 139 (same code). In
 // each the compiler forms the j product first and keeps both in registers, so the spill and the result's home still differ.
+// M3 lane 3 r335 (H2M_FAST with 0x22a664 and 0x24e59f, both MATCH; control 125). A store into the address-taken corner
+// array between the across products and the side does not keep them early: with corner 0 copied right after the result
+// the compiler still sinks them and reads the forward components again after the store. Forms: corner 0's base copy
+// right after the result 123 (two points, not kept); that with `size * (0.0f - forward_j)` 138 (739 B); corner 0 copied
+// and summed with up ahead of the half width 158 (765 B); corner 0 early with forward_i named for across j and up.x 140
+// (742 B); corners 0 and 1 copied early 134 (741 B); the kinds global read once into a typed local 135 (744 B); forward_i
+// named, `0.0f -` across, all four corner copies after the result and the half width after up 152 (734 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

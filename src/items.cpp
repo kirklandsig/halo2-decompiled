@@ -1621,6 +1621,15 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // (same code); a named alignment dot with the axis written address-free (a named reciprocal, rows j, i, k) 170 at 848 B
 // and frame 0xb4 (the dot is then j, i, k but facing->k is folded into the product where retail loads it); the axis
 // scaled through vector3f_scale 129 (same code).
+// M3 lane GA r53 (50 fast trials with matched peers 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 and caller 0x10b4d0 MATCH;
+// control 129 at 859/848 B, fr=0xc0; body unchanged): on the new parameter order, address-free union vector3f/quaternionf
+// still keeps fr=0xc0/0xc4 (cross-before-inv i,j,k 129, j,i,k 128, quaternionf 132, else-first 184, markers[1] 129,
+// non-union 3-real struct 127 mk=28); scalar cross-before-inv recovers fr=0xb4 and 848/848 B (orig dot 155, +0x7b,
+// k,i,j); direct marker.matrix.up/forward with stepped `square = j*j; square += i*i; square = (square + k*k + 1.0f)*2.0f`
+// recovers retail's exact j,i,k alignment dot with unfolded facing->k at fr=0xb4 and 848 B: j,i,k scale 154 (+0x7f,
+// 194/194 insns, al=109, mk=31..39, 1.0f drops out of xmm7), separate ci/cj/ck -> i,j,k scale 158 (+0x2b, mk=29, 1.0f
+// stays in xmm7 through subss, 4 B short in if-branch without retail's 3 movaps copies); single-expr/stepped projection,
+// scale-first, inline 1/root, named w2, up term reorder, vector3f side, forward ptr, and helper form 154..172.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -2350,6 +2359,13 @@ struct s_item_flags_view_10b850
 // dead byte stores return, 877 (4070 B, frame 0x144). Forms on main's body: the tick length read from its global at
 // each use (no local) 888 (4127 B); the predicted position through the existing add-scaled helper 861; the settle test
 // with `slow` first 853; `slow` as `dot > -1.5f` 854. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813). Frame
+// reading: retail keeps the side vector in XMM1-XMM3 (no home), shares the ray's home with the flow vector's and
+// tests the side dot through a compare-and-negate absolute value; ours gives the side, the cross product's returned
+// copy and the ray their own 12-byte homes. Forms: `settled` declared right after the tick length 812; the collision
+// record and its NONE store ahead of the carrier call 812; both 813; the side through cross3f, its dot through dot3f
+// and the absolute value as a compare-and-negate 902 (4053 B, frame 0x13c); that with the ray in a block of its own
+// around the collision call 903 (4052 B, frame 0x130). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

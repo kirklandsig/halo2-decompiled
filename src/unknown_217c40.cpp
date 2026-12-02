@@ -356,6 +356,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // both spans for the test 539, orienting the spans 535. Clipping unsigned device magnitudes
 // before restoring their signs scored 577, or 568 with magnitudes prepared ahead of the gain.
 // Per-use snap absolutes gave the same scores. The latter keeps the frame but loses the scale load.
+// Taking the magnitude before or after the signed boundary reciprocal scored 585/585. Dividing the
+// signed unit edge by the boundary scored 545. Choosing the boundary by squared components scored
+// 609/559 for magnitude or signed-unit division. Signed or absolute device-quantum division scored
+// 328/530, the projected device span 563. With snap distances at use the two reciprocal forms
+// scored 583/583, signed-unit division 544, signed-quantum division 306. The quantum and span
+// divisions round at a different stage. The two original entry loads still differ.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

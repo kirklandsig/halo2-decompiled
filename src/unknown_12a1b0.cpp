@@ -526,6 +526,13 @@ void function_11bed0(s_location *location, point3f const *point);
 // to the sound's source for the audible test and both arguments 80 (same code); both index tests as `!= NONE` 83; a
 // `for` over the index with the inline step as its increment 88 (197 B). 0x11bed0 stays expanded in all five. Still
 // BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 12 r213 (fast with 0x11bed0, 0x16bc00, 0x219d90 and 0x125920, all MATCH; control 80): on round 88's datum walk
+// (161 re-measured) the source bound by reference for the test and both arguments 160; the sound bound by reference 161;
+// the slot index named for the sound and the latch's start 161; the walk as a `for` with the latch in its header 161
+// (281 B each, 0x11bed0 expanded); 0x125920's spelling of the walk (direct first scan, `sounds`/`sound_index`) 161.
+// Diagnostics, reverted at once: one implied test in the audible condition 162, two
+// a byte match, so the site still sits two frequency halvings colder in retail's link (a calibration, as for 0x25d740;
+// the remaining body is retail's). Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3364,6 +3371,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // under the test, which is this if form); `track` declared ahead of `track_definition` 615 (2503 B). Allocator reading:
 // track_definition (priority 120, 29 references) is coloured when only EBP is free and the loop-wide track gets no
 // register; retail has the two the other way round. Body unchanged.
+// M3 lane GB r50 (25 fast trials with both callers and 12 callees; control 506 at 2504 B, fr 0x3c, al 306, mk 204):
+// `(bool)(((1 << track->field_c_4) & 0x58) != 0)` at both post-walk sites reproduces retail's `setne`/`cmp` byte compares
+// without a one-caller helper (631, 2496 B, al 297, mk 187; identical to a bool local 631 and lane 12 r212's helper 631);
+// `dword impulse_states = (byte)track_definition->flags & 1` with four unmerged `if (TEST_FIELD_BIT(...))` reproduces
+// retail's unmerged impulse branches (615, 2490 B, mk 194; with `(bool)` alt cast 616, mk 177; with bool locals 677;
+// as `byte impulse_states` 647); `active_flags` in active arm moves `track` to EBP (631, 2518 B, fr 0x48; + unmerged
+// impulse + alt bool 667, fr 0x44, al 278, mk 165; + alt guard 625; + track first 633); `track_flags` loop-wide 688;
+// split `next_state = 0` 506; clean unmerged impulse + alt cast + start/fade locals 613, without `end_flags` 598 (mk 164).
+// Match-pursuit replay of lane 2 r104's stack on HEAD (`end_flags` + `stored_source` + clean `(bool)` alt cast, no helper):
+// 591 (2473 B, fr 0x3c, +0x1c, al 172, mk 115); + unmerged byte impulse 515 (2518/2518 B, fr 0x40, al 208, mk 112;
+// + `start_sound` 515, + `fade_in` 576, + `active_flags` 616, without track swap 534, without split start 561); + from-zero
+// impulse 559 (fr 0x3c, mk 109); without `end_flags` + unmerged byte impulse 501 (2520 B, 767/767 insns, fr 0x40, mk 100).
+// Body unchanged at 506.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -1998,6 +1998,13 @@ long function_cbd50(long unit_index, short weapon_index);
 // second query clearing depleted (`if (second != NONE && count > 0) depleted = false;`) 345 (1299 B); `controlling`
 // read before `name` 164 (same code); the clearing second query with interruptible first and its direct test 349
 // (1305 B). Still BLOCKED-BY 0xcbd50's lookup spelling (contributor). Body unchanged.
+// M3 lane 15 r171 (fast with 0x1103a0 and 0x298370; control 164). Retail keeps the depletion flag in a stack byte and
+// reads it back when the first slot or weapon is NONE (`mov bl, [esp + 0x12]`), so its first query only sets the flag
+// and its second only clears it, as 0x1103a0 writes them; each half alone here: the first query as `if (first !=
+// NONE) depleted = ...` 328 (1294 B), the second as `if (second != NONE && count > 0) depleted = false` 345 (1299 B).
+// Also: the 0xc70b0 result assigned to `result` and the name switch under `if (!result)` 332 (1277 B); the controlling
+// field tested in place (no local) 164 (same code); the overlay read at its switch (no local) 172 (1287 B). Still
+// BLOCKED-BY 0xcbd50's lookup spelling (contributor).
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -3061,6 +3068,14 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // stays 0xcc. With it, the overlay ratio as the product then `ratio += 0.5f` 847 (3414 B); the ratio two-step with the
 // overlay loop as a `for` copying the id inside the index test 893 (3333 B), with the entry chain too 893; the entry
 // chain with the projection reading its input in place 860 (3430 B). Body unchanged.
+// M3 lane 15 r171 (fast with 0x111590 MATCH; control 776). Reading: retail's frame has three unreferenced areas (4 bytes at
+// +0x28 and +0x70, 12 bytes at +0x98 after the up vector), which look like homes whose references all went to
+// registers (retail's first projection reads the unit's +0x168 vector straight into XMM0-XMM2); the final seat test
+// is laid out with the else arm first here (the else arm jumps into the then arm's shared sample tail) where retail
+// lays the then arm first and jumps from it into the else arm's tail. Forms: the projection helper's input read into
+// three named reals 879 (3360 B, frame 0xc8, both 0x11df30 still calls); the overlay id `const` 776 (same code); the
+// 0x10c flags as one conditional initialiser 788 (3388 B); the overlay play test as `fabs(ratio - 0.5f) >= 0.0001f`
+// 829 (3420 B); the first aiming activity as one `&&` expression with the state test 850 (3417 B).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3546,6 +3561,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // store read through a `long const &` to the out value 16 (the 16s the same code); the delay stored ahead of the
 // definition index 44. Diagnostic (reverted at once): every NONE read from an `extern long const` defined in another
 // source file 16 (folded at link time, the same code). Body unchanged.
+// The priority, entry and sentinel still rotate through ESI, EBX and EBP. Complete empty request
+// template 118, validation into the template 121, fallback and validation in the template 138,
+// aggregate with selected event 93, prepared event and header 126, branch-filled event and header
+// 105, sound and event from one template 101, validation seed and accepted payload from one
+// template 118, unresolved aggregate after lookup 81.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4159,6 +4179,12 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // channel pointers declared ahead of the first channel block 617 (2578 B, aligned 284). Allocator reading: in the
 // channel blocks the control pointer's tail range (priority 3) takes EBX and the unit index is split into four ranges,
 // where retail holds the unit index in EBX from the periodic block on and re-reads the control pointer. Body unchanged.
+// M3 lane 15 r171 (fast with 0x111590 MATCH; control 557). A stack-reference map of retail's listing puts the decision
+// byte alone at +0x1b (bytes at +0x11..+0x13, the dword at +0x14, +0x18..+0x1a padding), so retail's one extra 1-byte
+// home is the whole 4-byte frame difference; in this body the decision folds into the branches and owns no home.
+// Forms: local_30 declared (not initialised) with the other flags at the top 557; local_28 declared there 557 (same code
+// each); local_29's false initialiser moved up there 622 (2580 B); local_28 folded into local_30's expression 623
+// (2563 B); local_9 declared ahead of local_8 557 (same code).
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
@@ -4725,6 +4751,12 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // the animation's NONE ahead of `*flag = false` with the clears after the lookup read 203; the animation's NONE ahead
 // of the lookup read 203 (all 682 B); the lookup table read at each use with no lookup local 12 (same code), that with
 // the clears early 182 (688 B). Body unchanged.
+// The definition and control homes remain exchanged and the decision bytes clear after the lookup.
+// Admitted set 193, clearing the rejected set 165, preselected soft key 201, soft key from table
+// slot 225, remap by original slot 217, remap the slot before lookup 225, selected table record
+// 197, separate probe key and playback slot 222, admitted set with soft key 202, optional overlay
+// owner 208, selected channel against overlay 210, selected channel against base 31, unit timing
+// subrecord 208, subrecord with overlay owner 206.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

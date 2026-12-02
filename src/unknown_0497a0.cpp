@@ -1859,6 +1859,17 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // positions stored as aggregate copies of the edge points 656 (2724 B), only vertex 0's 593 (2628 B); the alpha clamp
 // as an if/else-if pair 217 (same code); the state index clamp as one if/else-if/else chain on the point's state 222;
 // the colour scale as a ternary 503 (2600 B). Body unchanged.
+// M3 lane 7 r252 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the two edge
+// points as six scalar locals 219 (frame 0xa0: the case 0 spill then takes a 4-byte home, so retail's 8-byte top cells are
+// not the points' home); the V end summed at the outer vertex's store 219 (hoisted after the loop guard into a 4-byte
+// home); case 0's second edge first in y, x, z order with first's x and y copied from it 327; case 4's direction through
+// the existing vector3d_from_points3d in both arms 229. LEAD (a statement order, match-only): case 4's neighbour lookup
+// ahead of the else arm's view rows makes both case 4 arms retail's (`lea ecx, [ebp+0x1c]` is then formed in each arm
+// after its first read, where ours hoists it above the branch) but scores 350 at 2600 B, because the case 4 join is four
+// bytes longer: first.y loads the point's y afresh where retail adds it from memory into the offset's register. On that
+// lead: the rows first-then-second 305, all second rows then all first rows 350 (the closest shape), the first rows
+// written product first 350, named x, y and z offsets 351, the side scaled in place 351. Every case writing the vertex
+// positions directly (no first and second points) 635 (2616 B, frame 0x9c). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
