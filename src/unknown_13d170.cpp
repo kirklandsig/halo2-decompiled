@@ -1229,6 +1229,16 @@ struct s_physical_block_iterator
 // clamps alone); the switch with `default` written first and case 0 last 204 (1214 B, the cases still sit at the end).
 // Lane 1 r124's 40 lead re-applied (40 at 1213 B, first +0x356); on it the deletion walk as a `__forceinline` step taking
 // the best candidate by value with the pages 184 (1236 B: the candidate is copied to the frame). Body unchanged.
+// M3 lane GB r55 (23 fast trials with 0x13d320 and the file's six other functions, all MATCH; control 201 at 1214/1213 B,
+// fr 0x1054, +0x1cc, al 195, mk 86): on main (clean), if/else-if state dispatch + dual MAX(x,0) 236 (1180 B), bool
+// better = true with case-0 clear/set if (single/dual MAX) 201/209. On the match-only case-0 helper + two-stage insert
+// base (96/83 with first_block, 95/90 without): replacing at_head with a two-use pool local 105, early entry_offset 95,
+// early head+pool 108 (mk 17), early clock 95, early head alone 96, two-use prev+pool 108 (mk 17), stage-2/stage-1 `< 0`
+// 106/91, ternary `before` pointer 69/64 (1213 B, lifts result to EDI and NONE to EBX after cmp -1 without sete, leaving
+// the null test on `before`); on the 83 lead, case-0 helper by values 213, chosen=&best 83, overlap helper taking
+// &best.offset 83, s_data_datum_iterator inline step 83, start=best.offset across walk and entry->offset 83, and second
+// overlap test as `(offset+pages)-best.offset > 0` 47 (1216 B, +0x3aa, mk 15: aligns tail by +3 B, still re-reads
+// best.offset). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
