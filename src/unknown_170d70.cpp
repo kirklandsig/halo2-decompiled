@@ -576,6 +576,12 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // The deadline and ordinal still exchange stack homes. Shared current/target offset 320, packed coefficient
 // and scratch offset 415, derivative indexed from the scratch span 361, scratch reused per group 411,
 // delta-span application 274, target-span copy 370, normalized up-vector publication 262, indexed scratch slice 493.
+// M3 lane 4 r283 (H2M_FAST with 0x16fe90 and 0x170d70, both MATCH; control 64, aligned 65). Lane 4 r275's lead rebuilt on
+// today's tree: 6 at 1395 B (first +0x34b). Operand-rank reading of its three pairs: the first cross's loads rank up.i
+// with up.k and up.j with forward.j (equal levels), forward.i and forward.k lowest; retail needs up.i below every forward
+// read and up.j, up.k at or above every forward read, so up.i and up.k have to separate, which no uniform renumbering
+// does. On the lead: `left` declared at the function's top 6, ahead of the check 6, the time cursor writable 6 (same
+// code each); the forward length test through dot3f(v, v) 171 (1390 B), the up length test so 144, both 172.
 // @retail 0x170630
 void function_170630(long player_index)
 {
