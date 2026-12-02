@@ -1222,6 +1222,13 @@ struct s_physical_block_iterator
 // twice, the sum built in its copy, where retail keeps it in EDI and adds into the page count's register). On main: the
 // best flag typed `long` 288 (1217 B, first +0x11); the two overlap tests in the other order 203 (first +0xcc);
 // `oldest_time` declared beside `oldest` 201 (same code). Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x13d320 and 0x13d830, MATCH each run; control 201). On main: both ages clamped as
+// `MAX(x, 0)` (retail's default arm clamps the second age with the same `cmp; sbb; and` as the first) 209 (1228 B);
+// that with case 0 as `if (time != best.time) better = time < best.time; else better = pages < best.pages;` 279
+// (1182 B); that with the default arm's test as `candidate->pages * best_age < best.pages * age` 209 (same code as the
+// clamps alone); the switch with `default` written first and case 0 last 204 (1214 B, the cases still sit at the end).
+// Lane 1 r124's 40 lead re-applied (40 at 1213 B, first +0x356); on it the deletion walk as a `__forceinline` step taking
+// the best candidate by value with the pages 184 (1236 B: the candidate is copied to the frame). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

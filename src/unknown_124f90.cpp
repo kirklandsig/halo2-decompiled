@@ -4708,6 +4708,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // reads in j, k, i, w order 472 and in w, j, k, i order 472 (same code each); the result as a `long` local tested as
 // `(short)local_4 != 0` 462 (2304 B, still spilled; a width cast on a comparison, lead only), as a plain `long` 497; its
 // narrowing as an implicit conversion 472 (same code). Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472). Ledger (own words): the
+// 0x155760 result totals -6 (B6, the unit and state block, costs it 22 at eleven candidates); a forced-ranking search
+// raising it to 11 or 17 changes nothing (472), and only ranking it first gives retail's 0xe8 frame, at 484 (first
+// difference +0xb), so the spill is not one count. Forms: the state pointer as one conditional expression in each arm
+// 576 (2359 B); one state pointer chosen ahead of the branch for both arms 508 (2305 B); the unit's parent index read
+// at each use instead of its local 557 (2334 B); one fallback block after the branch behind a computed flag 584 (2228
+// B); the inactive listener handled first with `continue` 448 (2292 B, frame 0xe8, but the inactive stores then come
+// first where retail places them after the active code: the arms swapped, not kept). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -561,6 +561,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // reading the parameter 302, the state local `byte *const` 302 (same code each: the reads merge). Kept (same code, 302):
 // the velocity's squared length through the existing dot3f, whose body it was. The position rows through
 // vector3f_add_scaled 302 (same code, not applied). Still BLOCKED-BY 0xb7430.
+// M3 lane 14 r186 (fast screens with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0xb7740 and 0x118700, all MATCH;
+// control 302). Allocator reading (own words): the state's head piece runs from the countdown to the 0x1e5b50 call
+// across the case calls, where ESI is the only register still free, so it takes ESI whatever its ranking; retail's
+// state never holds a callee-saved register there. Forms: no state local, the parameter cast at every use 302; the
+// velocity as a pointer local (tested and passed as itself) 302; both 302; the case 6 tick count stored straight from
+// real_to_long with no named locals 302 (same code each); the countdown as `!= 0` with a post-decrement 303.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
