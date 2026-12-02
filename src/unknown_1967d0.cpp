@@ -1223,6 +1223,12 @@ static inline long team_score_195ed0(long team)
 // `team_is_active_195ed0` 100 (same code); upper-first clamp (`> 0x7fff` before `< 0`) inline/native-3rd 248/263;
 // `!= 16` loop bounds 749 (773 B, unrolling lost); swapped `memcmp` args 101; direct `connected = ...` 165;
 // `team_is_active_195ed0` tested first 180; extra `engine` check in `team_score_195ed0` 234.
+// M3 lane 11 r192 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100, aligned
+// 67, masked 45): the score helper taking a `short` team (the team test `long`) 171 (1225 B, aligned 60, masked 41);
+// the first loop's team entry through a pointer for its test and store 100 (same code); the outer test as an early
+// `if (!g_510ca0 || g_510cb1) return;` 100 (same code); the score read once into a local for the clamp 225 (1148 B);
+// the rank loop's entry written through the table at each use 105. Left: the teams flag read ahead of the copy
+// (the results block modelled as one global) and the third score read's inline decision. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
