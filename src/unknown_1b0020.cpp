@@ -49,10 +49,11 @@ void __stdcall function_1b06f0(long actor_index, s_slot *slot, bool active)
 		state->reference = g_470fa0;
 }
 
+// retail sets mask at start-up (0x377af0) from the constant at 0x46f664
 s_slot_handler_2 g_47dec0 =
 {
 	{
-		0x3a, 2, 0, -2, 0,
+		0x3a, 2, 0xfff, -2, 0,
 		function_1afde0, function_1b0270, function_1afe50, slot_proc_nothing, 0x38, {0},
 		function_1c0b60, 0, 0, 0, function_1b06f0, 0, 0
 	},

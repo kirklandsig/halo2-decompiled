@@ -402,6 +402,18 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // Full angular span for gate and response, response only, signed gate, or gate only scored 340/344/547/344.
 // Signed error divided by the common window, or division with at-use distances, scored 481/2.
 // The 2-point forms still load unity before the device step. NOT kept: repeated angular-distance calculation.
+// Wide absolute of a real offset, rounding the distance, loss or response, scored 521/521/521.
+// A rounded gate with wide loss or response scored 521/521. A direct absolute gate with stored
+// distance scored 10. With double subtraction those six forms scored 509/558/558/569/569/532.
+// Sharing component squares for radius and fallback, by direct comparison, saved direction or signed
+// excess, scored 380/330, 482/514, 538/551 (stored/direct gate). Absolute sizes scored 282/422,
+// 392/390, 473/515. A saved direction can put +1 and -1 in the retail entry registers.
+// Projecting a device count onto both edges, the larger edge or only the chosen arm scored
+// 532/534/572/572, 518/519/576/574, 518/519/549/549 (real then double, saved/at-use distances).
+// Signed projections scored 533/535/569/569, a separate gain per projected edge 533/535/567/565.
+// Projecting both edges as real loads the retail constants in order but adds an x87 multiply after each trig absolute.
+// NOT kept: the 10-point form repeats the absolute at the gate. The subtraction precedes both
+// square roots, but the entry loads and eight stack-slot operands still differ.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

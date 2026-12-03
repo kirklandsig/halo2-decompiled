@@ -558,6 +558,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // fill dropped with two guards 635 or with the sort in an always-inlined helper 326/630: loops ahead of the site do not
 // set its level. Result as a long (diagnostic) 439. Body unchanged; the guards and repeated test are steering, so a
 // natural source shape for the colder sorted path is still open (BLOCKED-BY 0x262a30 for the held inline).
+// M3 lane 11 r201 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all
+// MATCH each run; control 265 fast, aligned 173): the target point named once for its six uses 781 (3053 B); the
+// actor position named once for the main loop's two uses 269 (the expanded 0x11e000 still sums i, k, j where retail
+// goes k, j, i); both 784; the two direction loops through an element pointer like the main loop 609;
+// `source.unknown4c` set ahead of 0x270590 (the order of matched 0x261280 and 0x1b3590) with the named actor
+// position 266. Body unchanged; still BLOCKED-BY 0x262a30.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)

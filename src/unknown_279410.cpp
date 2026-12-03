@@ -149,6 +149,13 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // projected minimum tested `speed < projected` 9 and as an if/else into an uninitialised local 9 (same code each);
 // the speed copy written in each kind arm (`speed = absolute_speed;` ahead of the relative test, and in an else) 100
 // (606 B, first +0x130). Body unchanged.
+// M3 lane 11 r201 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH each run; the 9
+// lead rebuilt, 9). Frame reading: references are counted on the allocated code in block order, and on equal counts
+// the first to reach the count packs first; the absolute speed reaches 5 at the relative compare, ahead of the speed's
+// fourth reference, so retail's homes need the speed at 6 (or the absolute speed at 3). On the lead: the length helper
+// returning its stored value with the speed initialised from the call 9, the distance helper returning it and compared
+// directly 9, both 9, a pointer local to the length's slot read at both loads 9, the three speeds renamed 9 (same code
+// each; names do not order these homes). Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

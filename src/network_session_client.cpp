@@ -1244,6 +1244,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // With one flat scan, skipping the empty low/high/both octets scored 128/143/161, refreshing the
 // upper slot bound after each emitted player 190. Grouped scans with the pair can keep EBX
 // and the retail address tests, but add stack spills across the player loop.
+// M3 lane 16 r222 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH but 0x6e720; control 22). The
+// copy loop through a named member pointer with a post-increment index 22 (same code); the opening test held in a named
+// `stored` bool 218 (361 B: the tail setters stay calls); the players cleared ahead of the machines 26; the build
+// block (buffers, copy loop, player loop, setter) as a file-local inline helper 530 (97 B, stays a call), as a
+// __forceinline one 218 (361 B). Re-measured: the plain `for` copy loop 100 (477 B: the mask read folds into the test).
+// Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

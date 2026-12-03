@@ -1332,6 +1332,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // Carrying the admitted generation to publication scored 93, testing it after publication 107,
 // and retaining it after initial publication 86. Joining the high half and slot before a single
 // publication scored 68 at 191 bytes. The second mask and the repeated entity store still differ.
+// M3 lane 16 r222 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, matched throughout; control 8). Lane 5 r236's lead measured:
+// the field-read form with a compiler barrier between the header test and the 0xbb780 call 69 (the barrier also re-reads the
+// entity's index from memory, where retail takes it from EAX). On retail's shape (no second store, plain index): the object
+// read masked with an unsigned constant 77, the table's data read through a const-qualified access at the object read 77;
+// that access on the field-read form 82 (157 B); the entity's first field named ahead of the object lookup 77 (160 B); the
+// header test through a bit-field member 77 (160 B). That bit-field test on main's body 8 (same code). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
