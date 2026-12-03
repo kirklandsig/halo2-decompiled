@@ -140,8 +140,8 @@ byte g_4e61b9;
 s_input_state g_4e61dc[3];
 s_input_state g_4e630c;
 byte g_485af0;
-long g_470a3c, g_470a40, g_470a44, g_470a48, g_470a4c, g_470a50, g_470a54, g_470a58;
-byte g_470a38;
+long g_470a3c = NONE, g_470a40 = NONE, g_470a44 = NONE, g_470a48 = NONE, g_470a4c = NONE, g_470a50 = NONE, g_470a54 = NONE, g_470a58 = NONE;
+byte g_470a38 = 1;
 
 void __stdcall function_23d260(void *a, void *b, void *c);
 void __stdcall function_23d790(void *a, void *b, void *c);
