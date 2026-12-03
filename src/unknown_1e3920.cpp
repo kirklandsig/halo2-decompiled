@@ -1543,6 +1543,14 @@ void function_1e3b60(long actor_index);
 // does. In 0x262ba0: the tracked index named once for the two closing guards 25 (404, same code); `update` declared
 // ahead of `sample` 25 (402 at 1620 B); the prior state as `short` 25 (404), with `update` first 25 (406); `maximum`
 // declared ahead of the actor pointer 25 (404). Still BLOCKED-BY 0x262ba0 (stacked actor).
+// M3 lane 13 r191 (h2m fast with 0x262ba0 (control 404 at 1624 B, 35 calls against retail's 34), 0x263210, 0x264330,
+// 0x265680, 0x25c820; 25 here in every form; all five in 0x262ba0, diagnostics): the release pair under an always-true
+// `index != NONE` test 439 (1620 B, 0x25c820 still expanded); only the 0x25c820 call under that test 449 (1640 B, 34
+// calls: 0x25c820 is then called as retail, so one enclosing test separates our link's expansion from retail's call, a
+// calibration case); that with the walk through 0x26be00/0x26be30 432 (1628 B); with the walk and `update` at function
+// scope cleared after its one use 451 (1632 B: the actor index then arrives from the stack into EDI); the guard and the
+// function-scope `update` without the walk 464 (1640 B). The actor index stays a stack argument in each. Still
+// BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
