@@ -924,6 +924,16 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // Left on the 628 form: the second flag pair's schedule, the `movzx` of the object type, and the float product and sum
 // orders of the limit blocks (the first block's step product, the projection dot, the second block's scale).
 // Body unchanged.
+// M3 lane 7 r264 (fast screens, single address; control 705, aligned 228, masked 103). Retail evaluates the first block's
+// double-precision dot as spelled (k, then j, then i, the velocity operand first); this build sums i, j, k with the
+// direction operand first, and the reassociation ranks of the nine loads do not follow their spelling. Forms: the dot
+// helper's sum with its first two products parenthesised 714 (4229 B); every product and the pair parenthesised 709
+// (4230 B: j, k, then i); the single-precision dot helper's sum parenthesised 705 (other code, aligned 232), every term
+// parenthesised 705 (same code); the object type in a `long` local tested by both masks (`(1 << type) & 1`, `& 0x1000`)
+// 700 (4234 B; the mask then at each test, match-only, under the bar); the projection residual factor-first (`local_1 *
+// arg_2->i`) 705 and the projection dot's operands swapped 705 (same code each); the residual through the scale helper and
+// vector3d_from_points3d 711 (4236 B); the second limit test spelled `rate * field_28` 705 (same code), with the type
+// local 700. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

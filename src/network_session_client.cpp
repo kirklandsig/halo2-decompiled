@@ -1274,6 +1274,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // occupied slot scored 172/158, counting pending bits 247/228, decoding the lowest bit
 // 196/151, filtering by controller into a mask 342/342, or collecting slot indices 321/303.
 // The occupied-bit iterator scored 206/191, refreshing it after each emission 177/196.
+// M3 lane 8 r271 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). Ledger on the NULL-preset
+// pair (46): the session 95 (pair arm +16, the variant/summary block +16, the two setter blocks +12 each) against the
+// index 86, the latch the only block between them. Forms: the tail's 0x5dd0 value read into a live-gated short (0x6ec80's
+// form) on this body 52 (session ESI); on the pair, the variant named just before the player loop 46 (session 99, its
+// definition block then counts six candidates), the summary fetched ahead of the pair 55, the team argument as a char
+// counter stepped beside the index 132 (497 B, not merged), the summary held as the getter's byte pointer 46. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
