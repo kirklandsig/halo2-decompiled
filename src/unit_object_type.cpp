@@ -3392,6 +3392,17 @@ void function_c5740(long unit_index, bool start)
 // (same code); the material and definition sounds as a file-local `static inline` helper taking (unit, definition,
 // material) 259, taking (unit, material, definition) 259, with an early return on a NONE definition 259 (the helper is
 // kept out of line each time, 0xcf040 still MATCH); the same helper `__forceinline` 97 (same code). Body unchanged.
+// M3 lane 1 r205 (fast with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80; control 97, 0xcf3d0 526 in that
+// image; body unchanged). Diagnostics (scratch copies, restored at once, nothing kept): 0x1012c0 defined `inline` 97
+// (the same code here, so retail's re-read of the pool data after that call is not the missing summary of an
+// inline-defined callee); lane 8's own-local pointer store in 0x1012c0 re-measured 98 (retail's EDI/ESI head); on it,
+// the material parameter typed c_type_47f957 with both call lines changed 88 (0xcf040 MATCH, 0xcf3d0 526 as the
+// control), and the unit index as a one-member handle parameter with a converting constructor 98 (88 with the typed
+// material; 0xcf040 215 because the caller then builds a temporary; 114 at 336 B without the callee diagnostic), so a
+// handle type is not what keeps retail's unit index in its stack home. Form: the unit index and the material read
+// through const references bound at the top 97 (the same code; 98 on the callee diagnostic). Evidence for the typed
+// material: 0xcf3d0 already holds a c_type_47f957 and passes its member here. Still BLOCKED-BY 0x1012c0 (its file is
+// another lane's this round) and 0xcf040's call line.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
