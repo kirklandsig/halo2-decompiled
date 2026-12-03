@@ -3464,6 +3464,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `start_sound`+`fade_in` 592, `tracks` base 601, creation `goto` 740, `alt_end` without `stored_source` 560, `tf` + `fi`/
 // `ae`/`ss` 583..586 at fr 0x38, `tf` + `fi` + `ae` 573 at fr 0x40 mk 85, `tf` + outer `start_sound` + `fade_in` 523 at
 // exact 2518 B, fr 0x3c, +0x11c, matching 224 of the first 225 insns and putting `state` in EBX). Body unchanged.
+// M3 lane 16 r226 (fast screen with the eleven callees of r162's list; control 506 at 2504 B). Retail forms the pitch
+// bounds' address with its +8 (`lea eax, [esi + eax*4 + 8]`) and converts the lower bound once, as the file's matched
+// 0x21b940, 0x21b0e0 and 0x21c400 do through an `s_short_bounds *` and a named `lower`: that idiom here 506 (the lea and
+// loads are retail's; the block still runs one instruction off because track sits in a frame home); with
+// `sound_class` stored after the source copy (lane 6 r274's lead, re-measured alone 499) 499; with `track` declared
+// ahead of `track_definition` 612 (2503 B); with `alternate` inside the definition guard 655 (2488 B); with
+// `sound_class` after the copy and `track_alternate` declared first in the track loop 624 (2505 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
