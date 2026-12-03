@@ -2009,6 +2009,22 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // declared inside the sweep loop 569 (same code). Reading: retail lays the NONE exit's `return true` epilogue out last
 // (`je` to it from the sector test) where ours falls into it in place; retail and ours both re-read nothing XMM across a
 // call inside one block, so the radius held over the 0x2108a0 / 0x210770 calls is still the open point. Body unchanged.
+// M3 lane 8 r269 (H2M_FAST with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569 at 3333 B, 369
+// rows differing of retail's 810 after alignment, 197 with registers and offsets masked; all restored, body unchanged).
+// Lane 16 r180's held lead (`inline` on 0x2108a0's definition and its body forms) rebuilt on today's file without its
+// header pair: 124 (3373 B, aligned 33, masked 31). On it: the obstacle bounds formed ahead of the distance 104 (3374 B,
+// aligned 27; the bound sum then adds the clearance and the radius to field +0x10 in retail's order); the second
+// difference in a pair of its own 189 (aligned 39); the rotated side declared with the shared difference 124 (same code);
+// the obstacle sine and cosine named ahead of the rotation helper 251 (aligned 48); the clearance sum named once for both
+// bounds 287 (3359 B). LEAD, match-only: that lead with this body's own first distance (two named differences and the
+// `sqrt`, the bounds after it, the second difference's pair declared in the else block) 174 at retail's 3372 B with 18
+// aligned rows left (patch held by machine 3). Its frame homes for the rotated side and the
+// difference agree with retail and the obstacle distance block is retail's; three spots remain: the normalizer keeps y on
+// the x87 stack (`fst`, y squared first) where retail stores it and squares x first; the obstacle dot takes y first; the
+// second product of each rotation row loads the component first (`fld [mem]; fld st(k); fmulp`) where retail copies the
+// trig value and multiplies by memory. On that lead, 174 each (same code): the second difference's pair declared at loop
+// scope ahead of the differences; the normalized pair declared ahead of them; the squares written y first; the dot's
+// arguments swapped; the differences read from a vector2d_from_points2d pair. Main's body stays BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

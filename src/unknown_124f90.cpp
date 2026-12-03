@@ -4745,6 +4745,11 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // blend factor passed to 0x11d950 as the field read instead of its one-use local 449 at 2314 B (frame slots repacked:
 // aligned 295, masked 102, so not a gain). A forced-ranking search over live-range cuts and priorities found nothing
 // below 472. Body unchanged.
+// M3 lane 8 r269 (H2M_FAST with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 266, 132 with registers
+// masked). The recorded leads do not add up: the inactive listener first with `continue` 448 (2292 B, frame 0xe8, the
+// result still spilled with NONE in EBX; arms swapped); that with the rotate helper's quaternion locals declared w, j, k,
+// i 448 (same code); that with the blend factor passed as the field read 588 (2351 B); all three 575 (2340 B); the
+// declaration order and the field read without the `continue` 477 (2309 B). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
