@@ -4213,6 +4213,14 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // named before its test 305 (same code); the held test written into the 0x138fa0 argument 398, or as its negated
 // `||` form in a named bool 395 (1894 B each); the centre scaled by `/= total` 305 (same code). Still BLOCKED-BY
 // 0xe16b0. Body unchanged.
+// M3 lane 13 r189 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH): 0xe16b0 is still contributor code, and
+// it is this function's only caller-side partner (no wrapper with an unread flag exists to expand instead). Round 186's
+// held form rebuilt on this body (its scan block spliced onto the r179 changes) is 21 at 1908 B, +0x396, 7 aligned rows:
+// the mass loop's x product, the projection dot's i product and the push scale's i row. Forms on it, looking for a
+// natural spelling of the diagnostic's two missing pieces: the projection dot written out in x, z, y order with
+// direction first 205 (1894 B; the projection folds), with along first 202; the third scan's scale stored in the
+// centre's `scale` 21 (same code), with the written-out dot 209; on the shared scale, the clamp input named (`real
+// headshot`) 28, and with a named body count for the mass loop as well 28. Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -7215,6 +7223,15 @@ void function_188180(long tag_index, long object_index, long index, long variant
 // name read as `*(address + marker)` 44 (same code).
 // Without the typed zone (`short zone = NONE;`, `&zone`, `material = c_type_47f957(zone);`, pin test and global kept) 51: the
 // NONE then goes out as a dword store from ESI where retail stores the word from SI, the constructor's 16-bit write.
+// M3 lane 13 r189: HELD MATCH (needs the user's word: its last step is a local that nothing reads, which only steers
+// registers). Fast and plain byte match, 0xe4450, 0xe45e0, 0xe4c50 and 0xe5040 still matching, with three changes on
+// the 45 form: the probe offset as `g_47f05c + probe.z` (retail reads the global first) 44; `down` copied component by
+// component from g_4687bc (retail's three transfers between the pushes) 29, both together 28; then the contact-point name
+// assigned to a named `long name` in the marker query's second argument. The named value is a colouring candidate, so
+// the load takes EAX without moving the scratch cursor, and the later picks (the marker copy, the flag byte, the material
+// word, the first call's material load) fall back to retail's ecx/edx/eax: 0. Other forms on the 28 form: the biped through
+// `object_get` 28 and through the header's object 28 (same code), the name under its own count block with a found flag
+// 160, the name table through a `long *names` local 31. Body unchanged.
 // @retail 0xe4d90
 void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marker)
 {
@@ -7550,6 +7567,18 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 194, the arms then reload as retail but the lookup is repeated); the condition as `crouched ? !crouching && released :
 // crouching` 524 (as lane 16 r217); the +0x3aa store ahead of both flag bits 495 (same code, still one `or 0x60`).
 // Body unchanged.
+// M3 lane 13 r189 (fast with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302 and 0x1e67a0; control 495, aligned 174). The
+// 0x1c4a80 expansion comes from its two literal flags: written as 0xb7430 computes them, `&position == NULL` and false,
+// it stays a call as in retail, 426 (2196 B, aligned 127), but that argument is always false and only steers (match-only).
+// On it: animation_id declared with the lookup as its initialiser after the names[1] store plus the +0x10a bit through
+// s_biped_flags_10a_view 398 (2194 B, aligned 98), with the physics mode in a `long` for the 4/5 test 397; held as a
+// patch (match-only). Left there: the index and the definition swap ESI/EDI late in the body, the `still` head stores,
+// the toggle's inner crouching test threaded, and retail's `return true` exit placed before `return still`. Other forms:
+// the toggle as `(!crouched && crouching) || (crouched && !crouching && released)` with the arm re-reading
+// `control_flags & 1` 497, with the bit stored once through a conditional select 554, through bit_vector_set 523;
+// `resting` started false and set under its test 499; on 426: `still = false` then true under the query 542, the bit
+// view alone 502, both 549; on 398: the head stores 534, the `||` toggle 406, both with the mode local 404, the crouch
+// ticks through BIPED_DEFINITION fetched again 476. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

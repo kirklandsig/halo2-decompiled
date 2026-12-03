@@ -14,15 +14,3 @@ struct s_session_options;
 
 struct s_voice_position_batch;
 
-
-
-
-
-
-
-
-
-
-
-// @stub 0x3361a4
-void function_3361a4() { }

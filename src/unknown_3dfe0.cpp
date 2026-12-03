@@ -484,6 +484,13 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // one prior position or cache for refresh admission and movement gave 260/248 or 239/244.
 // Testing the slowest pair by its shorter or longer age first gave 239/220 or 238/220
 // with late/early replacement. Testing the three slowest at their minimum ages gave 233/230.
+// Carrying the child, its position, the current record or the target record from visibility
+// admission to interpolation scored 234/236/166/184. Retaining each at entry and clearing it
+// on replacement scored 235/235/178/235. Admitting each after the clock tests scored
+// 222/182/202/175. The child then loaded in EBX with the clocks in ESI/EDI, but the frame
+// shrank to 0x10 and the force byte moved to +0x24. Keeping the original force arm scored
+// 235/213 for the child/position selected after replacement and 213/214 when admitted by
+// the early replacement decision and update stamp together.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
