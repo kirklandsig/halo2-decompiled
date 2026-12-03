@@ -490,6 +490,16 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // offset 0 from a pointer ranks by that pointer's number mod 8); the two helper sites are four numbers apart, and in every
 // form and diagnostic phase (1-8 unused locals) one of them has the wrong side, so the second site needs a different count
 // of temporaries numbered between the two sites, not a different phase.
+// M3 lane 15 r174 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). Reading (the compiler's operand ranks): each steering-helper site numbers four temporaries (the record and
+// direction arguments, then the current and previous vector addresses), so the second site's pair is always the first's
+// plus four; retail needs the first site's pair at 0/1 (mod 8) and the second's at 7/0 with this spelling, or with the
+// previous dot vector-first the first at 1/0 and the second two lower, a relative shift no global count supplies
+// (1-8 unused locals, diagnostic: the first site is right at 6-8, the second at 2-4, the walk term only at 5). Forms: the
+// object read straight from the object pool (the flock files' spelling) 212 (same code, ranks unchanged); the wander clamp
+// through the clamp helper with the still-zero total 215 (3718 B; it renumbers the first site, which breaks); the path
+// step's add through vector3f_add_scaled 212 (same code); that clamp with the previous dot vector-first 410 (3716 B); the
+// previous dot vector-first re-measured 408 (3716 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
