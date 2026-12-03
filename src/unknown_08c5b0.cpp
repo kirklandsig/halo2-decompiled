@@ -605,6 +605,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // Separate success and fallback arms after kind or commit refinement scored 4/7, also 4/7
 // with a distinct payload result. Inactive, missing and delivered states scored 11 with the
 // load at selection or receipt. The 36 form has the ECX request and AX result but retests AX.
+// M3 lane 2 r190 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). This handler sits in the received
+// slot of its definition, so 0x81050 calls it for every receive result (1, 6, 7 and the rest), with no other value given
+// an arm of its own. Forms: a second const request name defined after the kind read and used for the index 4 (same
+// code); the existing read as `word` 4 (same code); the setting read through a pointer to a const default or to the
+// payload's field 38 (106 B); the selector given the request and testing the existing read in its condition, the
+// index read after it, 30 (95 B: that load folds into the compare too). Diagnostic: a plain read plus `if (kind == 6)
+// setting = 1;` after the selector 35 (109 B). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
