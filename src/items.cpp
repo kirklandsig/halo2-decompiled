@@ -1112,6 +1112,14 @@ struct s_item_collision_bsp
 // plane_distance_to_point 196; plane_distance_to_point alone 191; the instance normal through the existing
 // matrix_transform_vector 190. Operand ranks of the contact products: the offset is numbered after the plane's
 // components, so it is each product's first operand and is copied (`movaps`) where retail scales the components in place.
+// M3 lane 16 r225 (H2M_FAST; control 190). On the r209 lead (spin k scaled in each arm, the draw's fraction named;
+// re-measured 235 at 1364 B): `real offset;` declared at the top 235 (same code); `real offset = 0.05f;` at the top
+// with `offset -= distance;` at the contact 233 (1358 B: retail's three in-place contact products, as with the
+// plane-distance diagnostic); on that form the normal rows as a loop over the three axes 235 (expression and
+// accumulating spellings), the normal through function_2477b1 236 or matrix_transform_vector 235, and eight orders of
+// the distance sum 233-234. Allocator reading: the marker's x, y, z tie at priority 32 and the one referenced last in
+// the distance sum loses its register (ours x, retail y); the plane's i, j, k tie at 54. Retail 0x1822f0 shows the
+// same plane-transform copy, so it comes from a shared transform form. Nothing under 190; body unchanged.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
