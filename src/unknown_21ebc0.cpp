@@ -7,7 +7,8 @@ struct s_47f0d0
 	void *field14;
 };
 
-s_47f0d0 g_47f0d0;
+class c_wma_codec;
+extern c_wma_codec g_47f0d0;
 
 void function_2ae1d0(s_47f0d0 *p);
 
@@ -16,15 +17,15 @@ void __stdcall function_21ebc0(long stage)
 {
 	if (stage == 1)
 	{
-		function_2ae1d0(&g_47f0d0);
+		function_2ae1d0((s_47f0d0 *)&g_47f0d0);
 	}
 }
 
 // @retail 0x21ebe0
 void function_21ebe0(void)
 {
-	if (g_47f0d0.field14)
+	if (((s_47f0d0 *)&g_47f0d0)->field14)
 	{
-		g_47f0d0.field14 = 0;
+		((s_47f0d0 *)&g_47f0d0)->field14 = 0;
 	}
 }
