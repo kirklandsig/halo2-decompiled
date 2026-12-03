@@ -5,68 +5,41 @@
 
 #include "unknown_11c920.h"
 #include "unknown_058dd0.h"
+#include "session_searches.h"
 
 void function_6b640(long task_index);
 
-struct s_session_search
-{
-	long unknown00;
-	s_session_owner *owner;
-	bool active;
-	bool unknown09;
-	bool unknown0a;
-	byte unknown0b;
-	long task0c;
-	long value10;
-	long task14;
-	long value18;
-	long value1c;
-	long value20;
-	byte unknown24[8];
-	long type;
-	bool unknown30;
-	byte unknown31[0x9c - 0x31];
-};
-
-struct s_session_searches
-{
-	bool initialized;
-	s_session_search search_a;
-	c_session_state_matchmaking *matchmaking;
-	s_session_search search_b;
-};
-
 s_session_searches g_477088;
 
-static inline void session_search_initialize(s_session_search *search, s_session_owner *owner, long type)
+static inline void session_search_initialize(c_helper_a *search, s_session_owner *owner, long type)
 {
-	search->owner = owner;
-	search->unknown0a = false;
-	search->task0c = NONE;
-	search->value10 = 0;
-	search->task14 = NONE;
-	search->value18 = 0;
-	search->value1c = NONE;
-	search->value20 = 0;
-	search->type = type;
-	search->unknown30 = false;
-	search->unknown09 = false;
-	search->active = true;
+	search->source = (s_helper_source *)owner;
+	search->ba = false;
+	search->lc = NONE;
+	search->l10 = 0;
+	search->l14 = NONE;
+	search->l18 = 0;
+	search->l1c = NONE;
+	search->l20 = 0;
+	search->l2c = type;
+	search->b30 = false;
+	search->b9 = false;
+	search->b8 = true;
 }
 
-static inline void session_search_dispose(s_session_search *search)
+static inline void session_search_dispose(c_helper_a *search)
 {
-	if (search->task0c != NONE)
+	if (search->lc != NONE)
 	{
-		function_6b640(search->task0c);
-		search->task0c = NONE;
+		function_6b640(search->lc);
+		search->lc = NONE;
 	}
-	if (search->task14 != NONE)
+	if (search->l14 != NONE)
 	{
-		function_6b640(search->task14);
-		search->task14 = NONE;
+		function_6b640(search->l14);
+		search->l14 = NONE;
 	}
-	search->active = false;
+	search->b8 = false;
 }
 
 // @retail 0x72c80
