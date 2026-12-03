@@ -190,6 +190,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // and with the complete result score 1602/1602. Separate node-up, converted-normal output, or both give
 // 1603/1608/1608. Named sine/cosine, real trig calls, or named trig with both vectors give 1602/1614/1608.
 // The point-pair helper at the object, marker, both, or both with the full collision gives 1602/1614/1614/1614.
+// Sharing the world direction, sector direction, result, or all three between the two traces gives
+// 1599/1614/1610/1650. Turning the live heading and restoring it on rejection gives 1600. Committing the
+// clear trace first gives 1602. Carrying the facing result, deferring it, or revoking admission gives
+// 1603/1616/1617. The state getter at path entry, at the movement veto, or at both gives 1602/1610/1610.
+// With the complete collision destination, the shared world direction gives 1595 and the restored heading
+// gives 1596. Both have the retail 0x1b0 frame and first differ at +0x13 on the actor-table load. The
+// restored heading also puts both trace results at ESP+0x68. Both forms are held as patches.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
