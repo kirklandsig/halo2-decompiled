@@ -2029,6 +2029,16 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // trig value and multiplies by memory. On that lead, 174 each (same code): the second difference's pair declared at loop
 // scope ahead of the differences; the normalized pair declared ahead of them; the squares written y first; the dot's
 // arguments swapped; the differences read from a vector2d_from_points2d pair. Main's body stays BLOCKED-BY 0x2108a0.
+// M3 lane 12 r225 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 8 r269's held
+// 174 lead (3372 B, 26 aligned rows; restored afterwards): the two differences named y first 178; the distance sum written y
+// first 174 (same code); the far arm's pair declared at the loop top 174 (same code); the facing dot written out on the
+// pair's members y first 241 (3374 B), both dots written out 241; the angle dot alone written out 172, the facing dot
+// alone written out x first 172; the rotation helper taking the cosine first 176; taking the point by value 266. Reading
+// of the compiler's operand ranks: the normalizer's squares and the angle dot take y first because the pair's x
+// member is numbered late (0x300, its square's rank wraps below y's); with the first distance through a pair of its own
+// it is numbered 0x25f and both sums come out x first. Writing the facing dot on the members y first fixes both sums but
+// the scaling then loses its early y load. In the rotation rows, the y load outranks the sine temporary, so its product
+// loads y first where retail copies the sine. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

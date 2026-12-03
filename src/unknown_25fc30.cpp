@@ -1320,6 +1320,15 @@ void __stdcall function_25eea0(
 // weight test as `weight > 0.f && count > 0` 245; the loop clamp as `factor < 0.f` 111 and the weapon fetch folded
 // into the 0x618 test 111 (the same code each); the context's +0x61c distance in a three-use local 319 (the weight
 // still XMM1). Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Dead initialised locals as a diagnostic, 1 to 32 at the top or 1 to 8 just ahead of the weight loop:
+// 111 at every count; the loop's quotient named with 0 to 8 of them 246 (1322 B) at every count, so neither the
+// weight's register nor the score-add form is a symbol-count state. Allocator reading: the weight is placed with only
+// XMM0 taken and takes XMM1; retail's weight XMM2, 0.0 XMM3, 1.0 XMM4 and quotient XMM1 are what a quotient coloured
+// as a candidate ahead of the weight would give. Forms: the weapon ramp written range first 111 (same code); the actor
+// pointer formed after the early return 251 (1308 B); the cover bonus ramp as `cover_bonus *= 1.f - ...` 245 (1322 B:
+// the cover loop and epilogue are then retail's to the instruction, aligned 48 -> 43, but the leader loop's add turns
+// to three instructions); the leader block's flag set ahead of its loop 150. Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

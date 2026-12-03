@@ -1120,6 +1120,13 @@ struct s_item_collision_bsp
 // the distance sum 233-234. Allocator reading: the marker's x, y, z tie at priority 32 and the one referenced last in
 // the distance sum loses its register (ours x, retail y); the plane's i, j, k tie at 54. Retail 0x1822f0 shows the
 // same plane-transform copy, so it comes from a shared transform form. Nothing under 190; body unchanged.
+// M3 lane 2 r189 (fast screen; control 190; body unchanged). On the lead with spin k scaled in each arm (197, 1358 B): the
+// plane normal through function_2477b1 200, through matrix_transform_vector 199, as 0x168b40's x, y, z locals 199, each
+// row in one expression 199; the normal rotated in place through function_2477b1, the distance from the rotated fields,
+// 269 (1382 B: the plane is first copied through integer registers); the plane distance through dot3f 196 (on main 193);
+// the impulse test through length_sq3f on main 190 (same code). A forced-ranking search over cut, pick and priority
+// decisions on the plane's i, j, k (tied at 54, coloured k, j, i) has as the search's best only cuts that lengthen the
+// lead to 1361 B (113, no aligned change): the 3 missing bytes are retail's plane-transform copy of j to a second register.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
