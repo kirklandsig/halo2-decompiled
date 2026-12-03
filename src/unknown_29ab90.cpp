@@ -761,6 +761,11 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // local_13 289; site 1 through 0x2b400 with a `__forceinline` declaration here 407 (the declaration is ignored, the
 // call stays out of line); all three sites through the existing planar_normalize 286 (same code); diagnostic, not
 // kept: the square named right after site 1 292. Still BLOCKED-BY 0x2b400. Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with lane 2 r148's 18-callee set: 286 at 1865 B as the full build; 0x29b2e0 MATCH). Forms:
+// the file's magnitude helper with an early zero return 393 (1877 B) and returning a conditional expression 393 (same
+// code); in the 0x47c arm, the length floor tested on the square written twice (aiming at a fourth reference on site
+// 1's length) 286, the floor as the square with a lower clamp 286, and the half-width square divided in one
+// expression 326 (1871 B). Still BLOCKED-BY 0x2b400 for site 1. Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
