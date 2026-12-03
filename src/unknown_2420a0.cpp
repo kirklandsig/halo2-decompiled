@@ -226,6 +226,8 @@ public:
 
 /* Retail stores this engine object at 0x47f788. */
 c_game_engine_markers g_47f788;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_470a5c = &g_47f788;
 
 /* the copy of the slot table a client keeps */
 struct s_marker_update
