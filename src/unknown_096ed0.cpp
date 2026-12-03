@@ -185,12 +185,6 @@ static inline void free_block(void *block)
 	allocator_globals_release(g_4d87f8, block);
 }
 
-// @retail 0x99820
-const char *function_99820()
-{
-	return "slayer-engine-globals";
-}
-
 __declspec(noinline) long function_98480(long handle, c_handle_table_450cd0 *self);
 
 /* the next live handle after `handle` (NONE starts at the first), or NONE;

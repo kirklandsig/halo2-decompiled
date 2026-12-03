@@ -588,6 +588,14 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // Signed local edges scored 126, scaled 175. Splitting the occupied span into two bearings
 // scored 150/189/170/123/155/91. Centering the bearings on the texture midpoint scored 236/246.
 // Either submitted edge recovered the draw registers but saved the pulse instead of the product.
+// M3 lane 11 r206 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Allocator reading on main: the half
+// height's copy and the stepped x's draw-block piece both rank 162 (9 units in the draw block of 18 candidates); equal
+// ranks go to the value whose first definition comes earlier in the block, and the half height's copy (made where it
+// is assigned) precedes the step, so it takes XMM3. Re-measured: the half height computed after the first step 20
+// (the pair is then retail's, but the 0.5 factor lives across the step and takes XMM7 and the running x XMM4). Forms:
+// the corner array declared at function scope 14; both half extents declared bare at function scope 14 (both the
+// same code); the draw loop with its own index copied into `entry_index` 38; the corners written rows 2, 3 first 90
+// (852 B); the pulse call after the half extents 55. Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
