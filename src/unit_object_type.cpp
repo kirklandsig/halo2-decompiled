@@ -5822,6 +5822,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // both final pops included, since the matrix is then read only inside helpers), but it moves 0xc7840 491 -> 621. On
 // that 182: both crosses in a one-caller helper 182 (same code); the aim copied member by member 175 (768 B, the copy
 // becomes float loads from the unit). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169): the basis build (the frame call, the
+// aim copy, both crosses, the fallback and the matrix call) in a forceinline helper that fills the transform 169 (same
+// code); the three local rows through a new forceinline transposed-rotation helper (component locals first, each row
+// i + j + k) 182 (770 B: the x87 tail is then retail's exactly, the forward term component-first and both scales popped
+// at the end, and so are the forward and left rows; the up row multiplies up.i first, that member being numbered late);
+// that with yaw and pitch as s_view_angles 182; the helper reading the vector at each use 262 (684 B); the helper on the
+// transform's rotation member 182. Operand ranks: the inlined crosses' members are numbered after every body symbol (the
+// three first members as the cross binds them, then up.j, forward.k, forward.j and up.k by first read); retail's orders
+// need forward.i and forward.j below up.i and left.i, and forward.k above them. NOT kept: a new one-caller helper is
+// match-only. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -10284,6 +10294,14 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // pass and kept in new slots), with the up scale ahead of it 570. Re-measured as a reading: the weapon through
 // unit_weapon_in_slot on the unit pointer 333 (2219 B; the unit index's register web, entry, weapon block and tail,
 // outranks the pool's, so the index takes EDI and the pool EDX). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127): `up` declared ahead of
+// `across` 127; the weapon definition pointer declared at function scope ahead of `unit` (assigned in the weapon block)
+// 127; `center` declared after `across` and `up` 127 (all the same code: declaration order does not move the operand
+// ranks, first use does); the three rows reading the aim through a fresh unit lookup 667 (2354 B, diagnostic); 0xcbd50
+// doing its unit lookup ahead of its slot test (a contributor's body, diagnostic, restored) 333 (2219 B, as before).
+// Operand ranks: each row's third product follows the rank of its address base, the unit pointer (numbered first)
+// against the weapon definition (numbered later), so the range leads; the i row's sum order needs across.i numbered at
+// least four symbols above up.i, where both are first read in the i row and adjacent. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
