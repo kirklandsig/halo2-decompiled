@@ -2054,6 +2054,20 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // scan 927 (2732 B, fr 0xd4, al 1029, mk 470); re-measured cached `allowed` imbalance 975 (2648 B, fr 0xd4); combo 2+3
 // split + 2-case switch min + `memcmp == 0` 873 (2784 B). Still BLOCKED on the link-wide inlining split (`0x192e60` vs
 // `0x193300`/`0x631f0`).
+// M3 lane GA r59 (20 untried fast trials across 2 batches with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0,
+// 0x1931a0, 0x193250, 0x631f0 and 0x91e30 all MATCH, 0x91f00 34 throughout; control 871 at 2780/2828 B, fr 0xd0, al
+// 1211, mk 508; body unchanged): `add_mask` minimum via `type <= 3 ? 1 : (type == 4 ? field_5fc : height)` ternary or
+// if/else-if/else 872 each (2784 B; + early return before `add_mask` + nested `count <= available` 872); `use_parties`
+// in `2 || 4 || 5` order 879 (al 1208, mk 505); team type checks in `5 || 4 || 3` order 871 (mk 610); group identity
+// copy ahead of zeroing 896 (2764 B); positive `if (out->rated_counts)` branch order 871 (mk 513); pointer-end loops
+// for both histogram/party scans 941 (2704 B, fr 0xd4, al 1076, mk 483); indexed loop for the second party scan only
+// 952 (2700 B, fr 0xd4, al 1047, mk 475); swapped `group_mask` spread tests 871 (2796 B, al 1173); cached tail `long
+// type = variant->type` 877 (al 1128, mk 502); `average`/`rated_count` ahead of min/max 871 (mk 520); player loop
+// stores in struct order (`first`, `second`, `groups`) 893 (2764 B); `rated_counts[i]++` ahead of `averages[i] +=`
+// 871 (mk 510); full 5-case `switch (variant->type)` for `add_mask` 880 (2780 B, al 1185, mk 555); early return before
+// `add_mask`, outer `rating_variant`, `memcpy` for player/group identities, `type == 5 && machine_count > 0`, and
+// `add_mask` `while` loop all 871 (same code). Still BLOCKED on the link-wide inlining split (`0x192e60` vs
+// `0x193300`/`0x631f0`).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
