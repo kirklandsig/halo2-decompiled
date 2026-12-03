@@ -1708,7 +1708,7 @@ void function_178360(long effect_index, long object_index, long unknown58, s_eff
 }
 
 /* the last time effect locations ran out */
-long g_47ff8c;
+long g_47ff8c = -1000;
 
 // @retail 0x1785c0
 long function_1785c0(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool field_b4)
