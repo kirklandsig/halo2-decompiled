@@ -1687,6 +1687,23 @@ struct s_133f70;
 // 394 (1325 B, aligned 53) with both callers MATCH (a read that is not an address leaves their schedule as retail's).
 // Retail reads neither that slot nor record + 0x190, so what kept the parameter there emits no code and does not let
 // the point escape. Body and callers unchanged.
+// M3 lane 11 r203 (reduced-image screens with lane 10 r128's caller/callee list; control 93, aligned 58, register-masked
+// 29). Cause of the head: retail's callers push the point this function never reads, so the original read it with no
+// code left; passing it on to 0x23690 as an unread trailing parameter (dropped there by the link: 0x23690's own code and
+// its `ret 0x1c` unchanged) keeps it here, and with 0x133790/0x133ab0 calling directly (no function-pointer cast) all
+// three stay MATCH while the head is retail's through +0x5f: 344 at 1309 B (aligned 44, masked 22; the missing dead entry
+// lea shifts the count). On that base: lane 4 r259's lockstep set (entry and cache-record getters, a signed-char
+// previous, `success` first, the drawn object as `long const &`) 72 at 1311 B [38, 10]; without the reference 286,
+// without `success` first 74, without the entry getter 348; its first-guard form (the previous level through an inline
+// getter taking the object index) 285 at 1313 B [39, 11] (first guard line for line as retail, but the previous test
+// then loads AL). Held as a patch (72), not kept: without the match-only forms the score rises. Second guard (the
+// inlined 0x3d430): retail loads its argument ahead of the mode test, ours in the arm; the argument becomes a temporary
+// ahead of the test only when the inlined result is used (a test or a store of it, diagnostics) or the argument is a
+// local used twice (then in EBX). `inline` on 0x3d430 285, its parameter's address taken 285, a named one-use argument
+// 285, the getter called in its place 285, the result named and unused 285, the result passed on as an unread
+// parameter of 0x4c190 or of 0x23690 357 (the result is then computed, unlike retail). Left on the 72 form: the header
+// global in ECX (retail EDX), the two guard loads, the third object load (retail ESI), the reuse test's ECX/EAX, the
+// 0x4c190 argument registers and the last object load.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)

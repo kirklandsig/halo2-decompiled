@@ -8,8 +8,11 @@
 #include "unknown_146a20.h"
 #include "stream_holder_2d8e70.h"
 
-/* frees a block too large for the pool (holds 0x2d6fb0) */
-void __cdecl function_2d6fb0(void *address);
+/* frees a block too large for the pool (0x2d6fb0 jumps to 0x1edf40's int 3 in retail) */
+void __cdecl function_2d6fb0(void *address)
+{
+	__asm int 3
+}
 void (__cdecl *g_461ddc)(void *address) = function_2d6fb0;
 
 /* the pool keeps no statistics: says so on the stream */

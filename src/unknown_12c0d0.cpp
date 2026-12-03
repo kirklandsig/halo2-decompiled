@@ -1442,6 +1442,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // ours the reverse): the flag word read once into a named local for both flag tests 202 (650 B); the cache format read
 // once for its two tests 195 (649 B); both 194 (661 B); the switch's type in a named short 193 (same code); all three
 // 194 (661 B). Body unchanged.
+// M3 lane 2 r186 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and
+// 0x12cb80, all MATCH; control 193): the getter and the throttle test under two separate `if (!unscaled)` tests 193
+// (same code: the tests merge); the fallback switch choosing a resource local returned directly, the result left
+// alone, 193; that with the getter setting its result ahead of the build call 220, with that and the repeated
+// priority arm 209 (651 B); with the priority arm alone 190 (646 B). Allocator reading unchanged: the result's
+// loop-spanning webs weigh <= 0 and stay in memory, the bitmap is coloured last into ESI. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
