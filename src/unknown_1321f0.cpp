@@ -1241,6 +1241,13 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // first 70; the centre bound by `point3f const &` for both calls 109 (first +0x13f); the else-arm row named `entry` as
 // in the matched 0x133050's duplicate branch 70; the three call bools declared at the top of the instance-loop body 70;
 // a `word const` instance index 70 (the 70s the same code). Body unchanged.
+// With late/early coverage, reading the signed section map once per cluster or instance scored
+// 391/392 and 388/393. Carrying the published byte scored 276/356, fetching it only for duplicate
+// coverage 238/320, fetching it at each consumer 412/415. Sharing the stamp generation across
+// the pass, cluster, instance walk or single instance scored 388/386, 379/379, 290/256 and 109/24.
+// Passing the observed list membership to the cull scored 242/198, also 242/198 when the append
+// updated that membership. Refining its result with the override scored 244/238, carrying the
+// observed visibility through the call 242/236. The per-instance generation retains the early store.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

@@ -2897,6 +2897,14 @@ void function_2818e0(void)
 // interpolate_real 2 (0x27dff0 159, 0x288570 120); interpolate_real's two ends by `real const &` 2 (same code);
 // component_interpolate given the blend fraction as a parameter at all four calls 2 (0x288570 120); the blend frame's
 // state set, second decode and interpolation behind one inline helper 2 (same code). All restored.
+// The scale overlay product in scalar SSE from two values, a destination load or two field loads
+// scored 54/57/67. A scalar SSE store of the native product scored 39, of the two-load or
+// destination-load product 54/44. Copying the sampled scale, the product or both as four bytes
+// scored 2 each. The copied sample with an SSE product scored 54. Finishing interpolation
+// with a scalar SSE sum scored 56 with a native product, 74 with an SSE product. Two field loads
+// put the rotation reloads in retail order but grew the scale pass. A scaled vector difference
+// and sum scored 405/400 with native/shared overlay addition. A point difference and scaled
+// addition scored 135/169.
 // @retail 0x281b60
 void function_281b60(void)
 {
