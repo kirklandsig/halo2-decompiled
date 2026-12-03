@@ -4,9 +4,10 @@
    vtables 0x450fa0, 0x451058, 0x451188, 0x451240, 0x451318 and 0x451410) and
    of the game engine statborg (vtable 0x4516a8).
 
-   The entity definitions have 27 slots. Slots shared with other vtables
-   (identical code the linker folded) are owned by the class listed first;
-   slots that no decompiled function owns keep placeholder bodies. */
+   The entity definitions have 27 slots, and each table holds retail's slots.
+   A slot whose code is identical to another function's (a constant, `return
+   true`) is written as that code here; the linker folds the two, as retail's
+   did. */
 
 #include "unknown_11c920.h"
 #include "globals.h"
@@ -74,6 +75,7 @@ public:
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
+	virtual const char *v1();
 	virtual long v2() { return 0x24; }
 	virtual long v4() { return 5; }
 	virtual long v5();
@@ -247,6 +249,12 @@ bool c_slayer_globals_entity_definition::v15(long a, dword *flags, long c, void 
 		result = false;
 	*flags = read;
 	return result;
+}
+
+// @retail 0x99820
+const char *c_slayer_globals_entity_definition::v1()
+{
+	return "slayer-engine-globals";
 }
 
 // @retail 0x99830
