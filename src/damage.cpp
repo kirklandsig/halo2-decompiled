@@ -3074,6 +3074,14 @@ struct s_unit_event
 // 502 (1868 B, al 245, mk 50), all four +0x19 bits 505 (1884 B, +0x32, al 236, mk 49: flips ESI from object to
 // datum_offset at 2nd notify/mode-4 join and restores accumulator to EAX, confirming datum_offset sits only a few refs
 // behind object on L because 0x60/0x300 CSE `lea edi, [data+offset]` instead of holding g_4e0300 in EDI).
+// M3 lane 7 r261 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420; body unchanged). Retail and this
+// body reference the permutation pointer the same 44 times, so the ranking gap (66 against the region index's 58) is
+// in the blocks' candidate counts; retail also keeps the object pool global in EDI across the 0x60, 0x300 and 0x20000
+// blocks where this body reads it again in each (nothing takes that global's address, so it is allocation, not
+// aliasing). Forms: the region update's bit as `1u << permutation_index` 420 (same code); the seat-eject block's `&&`
+// as nested ifs 420; `byte at_marker` 467; the vehicle's first flag store through `short` 420; those with
+// `(flags & 0x10000) != 0` and a post-increment seat scan 467. A permuter run's best, 358, needs a local holding the
+// constant 8 at four sites (steering) and the 0x100390 call's two arguments swapped (wrong code): not a lead.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6157,6 +6165,12 @@ struct s_damage_object_creation
 // ORs all 167 (same code). On NONE-start for/break: `detached_nodes = 0` after `ba690` 225 (791 B); outer `creation`,
 // separate `long j` with `detached_nodes = detached_nodes & ~piece_nodes`, split nested `if`/`while`, and `piece_havok`
 // all 223 (793 B, `detached_nodes` still takes ESI).
+// M3 lane 7 r261 (fast screen with 0xdb810/0xdbb40, both MATCH; control 167; body unchanged). The node loop's missing
+// alignment pad follows the section loop's rotation: the object reload before the node loop loads the pool global into
+// EAX (the one-byte-shorter encoding) where retail uses EDX. Forms: the node loop's two tests merged with `&&` 167; the
+// piece guard as two nested ifs 167; both masks as named `word` locals ahead of the loop 167; the section bit named once
+// for the two tests 167 (same code each); both masks as named `dword` locals ahead of the loop 113 (811 B, first +0x5d,
+// one-use locals: the 112 lead's mechanism, match-only).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
