@@ -1193,6 +1193,10 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // 137. Carrying the stamp-hit predicate into the scan or entry exit 197/197, from row zero 122.
 // Named signed candidate 110, full counter subscript 125; key held across row assignment
 // with a signed or full subscript 168/164.
+// M3 lane 13 r187 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11): the late store (`long entry = NONE;`
+// at the top of the visible block) with the named else-arm index re-measured 70; the stamp table's index named as a
+// `short` for the stamp test and the stamp store 24, with the late store 109; the visible test as an early `continue`
+// (`!visible && sign clear`) with the NONE after it 70, without the named index 70. Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

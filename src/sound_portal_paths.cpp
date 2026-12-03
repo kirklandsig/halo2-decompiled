@@ -925,6 +925,14 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // in EBX and the start cluster in EBP. Forms: the valid bits cleared by one chained assignment 365 (1350 B); the start
 // cluster's environment index in a named `long` for the seed block 333; the portal index as a `short` 353; the side
 // as `encoded < 0` 353; the flag and environment tests split, the second as a `continue` 280 (same code). Body unchanged.
+// M3 lane 3 r342 (H2M_FAST with 0x18d730 (287), 0x14b240, 0x249d60 and 0x222150 (MATCH); control 280, 126 rows unmatched
+// when the listings are aligned, 57 with registers and offsets masked). Reading: retail reads the packed portal entry
+// sign-extended and takes the side bit with `shr 15; and 1`, and the portal index is sign-extended again from its masked
+// 16 bits (`and 0x7fff; movsx`); this build zero-extends and drops both. Forms: the packed entry as a `long` 282 (masked
+// 56, a `sar`); that with the side bit through a `dword` shift 281 (masked 55, retail's `shr; and`); with the portal
+// index also a `short` 353 (aligned 121, masked 55: the walk head is then retail's but for registers); the portal index
+// without its `short` cast 280 and the distance sum spelled travel first 280 (the same code each). Still BLOCKED-BY
+// 0x14b240's write summary (the table bases cached across the walk). Body unchanged.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

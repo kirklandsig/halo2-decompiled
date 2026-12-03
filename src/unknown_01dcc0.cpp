@@ -743,6 +743,13 @@ long g_55e6c0;
 // levels clamped lower-first then `if (levels > 4) levels = 4;` 141; the linear byte stored before levels' store 29
 // (same code); the 0x40001 header word stored before the linear byte 31; the level loop bounded by levels 158 (frame
 // +8); the linear byte stored ahead of the packing 40.
+// Free surface slots or excess requests with original/late signed packing scored 166/180 and 181/176.
+// Partitioning the request in the clamp arms scored 191/189.
+// Carrying its difference from the attached count scored 29/29. Height and count still exchanged registers.
+// Sharing column bytes between the height field and level storage scored 166/138, or 165/149 using the last
+// row's byte displacement.
+// Byte/short attached counts scored 158/130, or 166/142 with late signed packing. The dimension setter for the
+// first attached surface scored 171 before parent format setup and 195 after registration.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
