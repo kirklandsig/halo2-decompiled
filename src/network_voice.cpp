@@ -4132,6 +4132,16 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // with the member's NONE test split from it 164; consumed derived from the cursor at the tail (`packet +=
 // packet_size; consumed = packet - data;`) 157 (476 B); the last two together 163 (474 B). On this body the stride
 // spelling 171 (473 B). Body unchanged.
+// M3 lane 11 r204 (fast screen with 0x564c0, MATCH each run; control 139). A colouring trace of the packet-cursor form
+// (rebuilt 164 at 478 B) gives the member 20 against the channel's entry web 14, and each delivery block counts four
+// referenced candidates (the packet, the channel, the settings address and the 10). With both kind arguments as 0
+// (diagnostic, wrong code) the pushed 0 is a fifth candidate there: the channel ranks 32 against the member's 16, the
+// compiler walks `data + consumed` itself (`add edi, 3` after the guard) and spills the member as retail, 127 at 473 B.
+// Forms on the cursor form: the kind byte read into a local inside both delivery blocks 164, inside the relay one only
+// 164 (same code: a named load adds no candidate); the stride computed at the loop-body top 164 (same code); the
+// remaining size as a local `size - consumed` 159 (479 B). On this body: `data` itself advanced as the cursor with the
+// count read through a header pointer 142 (488 B; `data` then arrives in EAX and the function returns `ret 0xc`, a
+// convention change). Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

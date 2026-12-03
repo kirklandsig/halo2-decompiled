@@ -256,6 +256,11 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 long g_4b72c0;
 
 #if 0 // costs matched 0x12b450, 0x12b690, 0x137ed0 and 0x223240 (their frames pad around the call chain to it; the same in an /arch:SSE file, which gives retail's own and esp, -8 frame at 332 bytes, score 67)
+// r184 (fast check, score 60 here): the calls to 0x2b790 (direct, and through 0x25820, which calls it) give this body its 8-byte
+// stack alignment need; the link knows every caller, so 0x2234e0's callers pad. Removing both calls (a probe only) leaves the four
+// matched; removing either one does not. Not the double local: a static parameters block (probe) still realigns and still costs.
+// Tried: retail's loop shape (2c790 arm last) 77, `= {0}` for the memset 85; both cost the same four. Retail realigns here and its
+// callers do not pad, so retail's link knew no alignment for this entry; the fix is outside this body.
 #include "timed_effect.h"
 #include "render_memory.h"
 #include "cluster_mask_storage.h"

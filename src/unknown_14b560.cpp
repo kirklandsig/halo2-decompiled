@@ -2487,6 +2487,13 @@ static __forceinline long player_round_ticks(real value)
 // declarations 703; the candidate pointer declared const 703 (same code each); the unit fetched ahead of the player 713
 // (2743 B); the unit fetched after the candidate pointer is formed 703 (same code). Body unchanged; still BLOCKED-BY
 // 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 3 r347 (H2M_FAST with 0x14e970 and 0x151940, MATCH each run; control 703 at 2742 B, frame 0x4c): the target
+// candidate bound by a reference and passed by its address 703; the action and button references formed ahead of the
+// player and unit lookups 703; the first `actions & 4` test with the 0x151c10 call nested under it 703; the target
+// latch's expiry test nested under `target != NONE` 703 (the same code each); the animation-progress test as `ready =
+// progress >= 1.0f` 705 (2734 B). 0xb8540 is still a stub because writing it lets the link enter the object code's
+// call cycle there (its own file's note), so the expanded 0xccd20 keeps calling a stub. Body unchanged; still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags, 0x151b80 and 0xb8540.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
