@@ -536,6 +536,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // ordinal before or after creation scored 188/91, for animation alone 54/48, for
 // numbering alone 191. Resolving both bitmaps and models scored 203. The final push
 // uses ESI but the child lookup remains. The offset clears are still exchanged.
+// A closed last ordinal for models, texts, both, grid cells, grids with their cells, groups,
+// bitmaps or all lists scored 37/68/75/86/103/124/160/205. The model alone gives the MOV
+// reset and direct ESI animation push, with extra branches for the empty interval. A wide
+// last ordinal for models, texts or both scored 92/114/170, a wide remaining count
+// 54/68/99 and a wide required count for models or texts 57/75. Reading the pane-selection
+// delegate's owner for model animation scored 171. Using it for creation and animation of
+// models, texts, both or all children scored 33/43/146/182. The model adds an owner load.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
