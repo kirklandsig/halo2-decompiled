@@ -608,6 +608,23 @@ extern real g_4c9798[36];
 // its test 172; the flags word assigned to a declared local inside the bit test 172; both 172 (same code each: the
 // unread locals fold away); the bit test as `((flags >> 10) & 1) == 0` 299 (1482 B); the distance read after the
 // offset test 330 (1485 B, the entry convention moves). Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172; 0x48e70 is machine 3's and its
+// file was open this round). LEAD (match-only, restored): `inline` on 0x48e70's definition alone 173 (1493 B: the size
+// and aspect are then read back from their homes after each rounding call, as retail); with lane 7 r178's held forms
+// (long height limit, the raw size and one nested conditional clamp, the border product in parentheses, the near
+// distance read at each use, the second normal straight into the plane with the dot on the plane) 143 (1488 B: the
+// clamp, both rounding calls and the limits' product are then retail's instruction for instruction); that with the near
+// distance in its named local 164 (1482 B: the first plane's rows take retail's load-first shape but one XMM register
+// higher, the 1.0 constant in XMM2 where retail keeps XMM6). Left on the 143 form: the flags in EDX (4 rows), the
+// distance and extent homes exchanged (5 rows) and the second plane's rows. Frame reading on the 143 form: locals pack
+// by reference count, so the extent (3 references: its store, the tangent arm's add, the other arm's load) goes ahead of
+// the distance (2) and joins the newest free slot, the height limit's; retail's pairing (extent with the width limit,
+// distance with the height limit) needs the extent packed ahead of the height limit (4 references) or the distance ahead
+// of the extent, which no form here gives with retail's instructions. On the 143 form: the distance declared const and
+// the tangent sum written tangent-first leave the frame as it is; the height limit computed ahead of the width limit 345
+// (1493 B, the entry changes at +0x2); the fixed-size arm converting the width limit for its first constant 349 (1501 B).
+// A forced-ranking search on the 143 form (20 builds): nothing below 143, and no single decision moves the flags to
+// EAX. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

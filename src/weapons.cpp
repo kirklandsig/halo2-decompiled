@@ -12,6 +12,7 @@
 #include "unknown_1cafc0.h"
 #include "unit_requests.h"
 #include "object_tag_definitions.h"
+#include "bit_vector.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
@@ -4500,6 +4501,7 @@ bool function_138880();
 void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 long __stdcall function_b7b40(void *data);
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
+vector3f *function_11d000(vector3f const *v, vector3f *out);
 void __stdcall function_a7870(long object_index);
 void function_fa100(long projectile_index);
 transform4x3f *function_b8c00(long object_index, long *node_count);
@@ -4536,7 +4538,7 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 1121 (was 1121): The first difference at +0x1 is the 0x1ea4-byte stack probe against retail’s 0x1e98.
+// score 1120 (was 1121): The first difference at +0x1 is the 0x1ea4-byte stack probe against retail's 0x1e98.
 // Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
@@ -4887,6 +4889,21 @@ struct s_weapon_projectile_creation
 // six-bit field written 1154 (5188 B: retail's xor/and/xor insert, but into a register and then through memory, where
 // retail inserts into the stack byte's value and clears bits 6-7 with a 32-bit and before the push). Retail's own
 // 0x138880 compares the mode as a byte; only its expansion here compares the widened mode.
+// M3 lane 8 r273 (fast screen with 0x1055b0, 0xb7930, 0x293130 and 0x11d000, all MATCH; control 1121; aligned exact /
+// stack-masked / register-masked rows 771 / 501 / 293). Kept, 1120 in the plain check: the up vector through the
+// existing 0x11d000 in place of its body written out here (retail's code there is that function's expansion instruction
+// for instruction: three fabs cells, `0 - x` in each arm, the z >= y arm second), 1136 alone; with the projectile's bit-1
+// clear through the existing bit_vector_set (retail forms the flags' address and reads, masks and writes through it)
+// 1120 (759 / 482 / 284; the clear alone on the old body 1120). Reading: our code is 5201 bytes plus 11 bytes of padding
+// against retail's 5212 bytes of code, and retail pads three loop heads (average, marker and projectile loops) where ours
+// pads only the parent walk. The actor block (the 0x1fddd0 call) sits about 900 bytes later than retail's, inside the
+// projectile loop; diagnostics, not source: without its `continue` it sits where retail has it (1198), and so it does
+// with the three loop-top float resets as integer stores (1135), so the float zero's one register piece across both
+// loops decides that layout. Forms on the kept body: each marker position read through a `point3f const *` in the
+// average loop 1120 (retail's loop instruction for instruction; a pointer local, match-only); the unit flag through the
+// existing 0x10a bit view, `TEST_FIELD_BIT(...->bit2)`, 1121 (retail's byte load, `shr dl, 2` and `test dl, 1` exactly),
+// with the position pointer too 1121; the parent walk through a `long const *` to the parent field 1160 (5190 B: the
+// pointer folds back, retail's `add eax, 0x24c` does not appear); the game mode read at both compares with no local 1125.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5113,10 +5130,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                     if (!i) repeated_direction = creation.forward;
                     else creation.forward = repeated_direction;
                 }
-                real ax = (real)fabs(creation.forward.i), ay = (real)fabs(creation.forward.j), az = (real)fabs(creation.forward.k);
-                if (ax <= ay && ax <= az) { creation.up.i = 0.0f; creation.up.j = creation.forward.k; creation.up.k = -creation.forward.j; }
-                else if (!(ay <= az)) { creation.up.i = creation.forward.j; creation.up.j = -creation.forward.i; creation.up.k = 0.0f; }
-                else { creation.up.i = -creation.forward.k; creation.up.j = 0.0f; creation.up.k = creation.forward.i; }
+                function_11d000(&creation.forward, &creation.up);
                 normalize_inline(&creation.up);
                 function_1055b0(&creation.forward, &creation.up, i, WEAPON_SHORT_AT(barrel_definition, 0x68),
                     WEAPON_REAL_AT(barrel_definition, 0x6c), projectile_count);
@@ -5152,7 +5166,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                         WEAPON_SHORT_AT(projectile, 0x1a8) = (short)projectile_code;
                         if (actor_speed > 0) WEAPON_LONG_AT(projectile, 0x12c) |= 0x100;
                         *(s_entry_pair *)((byte *)WEAPON_GET(index) + 0x144) = target;
-                        if (!tracer) WEAPON_LONG_AT(WEAPON_GET(index), 0x12c) &= ~2;
+                        if (!tracer) bit_vector_set((dword *)((byte *)WEAPON_GET(index) + 0x12c), 1, false);
                         if (network_projectile) function_a7870(index);
                         WEAPON_LONG_AT(projectile, 0x1a4) = weapon->definition_index;
                         function_fa100(index);
