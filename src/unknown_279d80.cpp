@@ -2391,6 +2391,11 @@ void function_27dd10(void)
 // named deltas 123 (0x27f530 182), the scale blend through a named delta 2, both 123; the quaternion blend's asm reading
 // a local copy of its fraction 2; the vector and scale blends as `+=` of the weighted delta 2 / 2 (same code). All
 // restored; the count still reloads ahead of the rotation flags in pass 0.
+// The shared bitmap test on the inheritance map, the destination, or both scored 2/2/2.
+// Addressing map entries and mask bits in one 32-node word scored 458, or 474 from its aligned
+// first node. Output transforms and mask bits in the same word scored 442/439, both lookups 521.
+// Eight-node packet coordinates scored 506/520 at the map, 482/487 at the output, and 602 at both.
+// The separate fully inlined mask tests still reload the node count before the rotation flags.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2843,6 +2848,11 @@ void function_2818e0(void)
 // product's operands swapped 2 (same code); the rotation through a named pointer to the output's rotation, passed
 // twice, 352 (1685 B); the multiply's sign mask as `{ 0 }` then the last lane set 297 (every walk user regresses). All
 // restored; the pass-0 reload pair is unchanged.
+// Selecting the decoder member by channel scored 39, the flag-stream member 2, both 39.
+// A one- or two-frame decode loop with the clock installed before the second callback scored
+// 469 with interpolation afterward, 525 inside the loop. Installing it after the first callback
+// scored 457/538. Restricting the loop to the interpolation arm scored 468/542 and 457/533.
+// The stream-member form keeps the 0x34 frame and the count-first rotation reloads.
 // @retail 0x281b60
 void function_281b60(void)
 {
