@@ -1127,6 +1127,15 @@ struct s_item_collision_bsp
 // the impulse test through length_sq3f on main 190 (same code). A forced-ranking search over cut, pick and priority
 // decisions on the plane's i, j, k (tied at 54, coloured k, j, i) has as the search's best only cuts that lengthen the
 // lead to 1361 B (113, no aligned change): the 3 missing bytes are retail's plane-transform copy of j to a second register.
+// M3 lane 13 r192 (fast screen with the four matched file peers; control 190). Held lead, 188 (plain check 188, the
+// file's other functions unchanged): the hand-written helper bodies replaced by the existing helpers: the spin axis through
+// cross3f, the impulse test through length_sq3f, the contact point through vector3f_add_scaled and both velocity sums
+// through vector3f_add (the sums alone 196, with cross3f the same code as cross3f alone). The full check with it loses the
+// layout flipper 0x24cf66 (2) and gains 0x41640, so main's body is restored. Also not kept: the transformed plane
+// declared ahead of the queried plane 190, the instance matrix through a reference 190, the marker position through a
+// const pointer 190 (all the same code); on the helper form `real offset = 0.05f;` at the top or at the marker block with
+// `offset -= distance;` 233 (1360 B: retail's in-place contact products, the rest shifted), the pending spin k product
+// moved into the last angular store 188 (1362 B).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1700,6 +1709,13 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // else arm through item_cross_product 105 and with the `== NULL` defaults 105; on it the alignment summed in three steps
 // (j, then i, then k with the 1.0f) 177 (832 B). On the 105 lead the alignment products still come out i, k, j and the
 // rotation's registers differ from the first product on. Body unchanged.
+// M3 lane 6 r282 (fast screens with 0x10b4d0, MATCH; control 129; body unchanged). Rank reading: the alignment
+// products sort by the facing loads' ranks (k 0x18008 > i 0x16008 > j 0x14008; a product ranks as its facing load plus
+// twice the old load), and the dot spelled k, i, j keeps those ranks (129, same code). Forms: the marker call folded into
+// the item test with `&&` (the marker declared first) 129 (same code); `scalar * 2.0f` named once for the three rows 185
+// (860 B); the else arm's crosses through cross3f_staged 129 (same code); the old vector's three components read into
+// named scalars for the dot 129. GB r58's held 105 lead re-measured 105; a forced-ranking search on it (40 single
+// decisions) gives nothing below 104, the dot's product order being no allocator decision.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -2459,6 +2475,14 @@ struct s_item_flags_view_10b850
 // (4029 B). Frame reading: nine 12-byte vectors; the ray's address goes to the query, so it stays live to its block's
 // end, and the by-value cross adds a 12-byte temporary. Body unchanged; BLOCKED-BY 0x16a040 (kept out of line here,
 // inlined in retail).
+// M3 lane 5 r285 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 and 0x109a00, all MATCH; control 813).
+// With the second collision-type switch written `case 4:` plus `default: __assume(0)`, named bools for the entry
+// tests keep retail's dead byte stores without a bit-test helper: the active and bit-29 tests in two named bools 873
+// (4069 B); with the flags_c1 test in a third 870 (4077 B: three stores, but in two homes where retail uses one, and
+// the flags dword still read once where retail reads it again after each store); one bool assigned in turn by the
+// three tests 844 (4096 B, only the third store kept); the three named bools with the +0x112 test and the bit-29 set
+// through a fresh item lookup 873 (4121 B: retail's `or dword ptr [item + 4]`, but the lookup is recomputed); with
+// `settled` and the collision record's NONE store declared ahead of the carrier call 873 (4077 B). All restored.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

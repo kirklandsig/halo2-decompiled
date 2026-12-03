@@ -1269,6 +1269,14 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // same code). Allocator reading on the plain forms: present ranks 15 against the globals pointer's 3; in the change
 // block the OR's result is assigned to present itself (a use, a def and the store's use, cost 6 of its +42 there), so
 // it outranks the globals pointer and takes EDI. Body unchanged.
+// Comparing the stored presence word by representation with a separate upper-bit test scored
+// 119/119/121, the playing word 126, both words 146/147/147. Native-word copies scored 119/119/147.
+// Full playing or presence storage compared alone scored 96/117, with the union or copies 103/120/110.
+// Separating the eight scoring and nine mapped teams at comparison scored 137/172/179/137/157/142.
+// Splitting out the ninth presence bit scored 149/139, collecting it separately 179/178,
+// and collecting the eight or nine low teams separately 141/109. Scalar tests with word transfers
+// at publication scored 77/77/23/24, at entry 23/58, at both ends 77. Transferring the word from
+// the in-place bitset union scored 21 with either transfer pattern. ECX still reloads observed presence.
 // @retail 0x158140
 void function_158140(void)
 {

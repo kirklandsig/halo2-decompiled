@@ -592,6 +592,15 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // Reading the sector through the shared definition prefix, also using the evaluator candidate,
 // selecting the sector or NONE, or loading it inside the candidate guard each scored 12.
 // With the actor clear deferred, all four scored 31 with the retail stack homes.
+// M3 lane 4 r301 (H2M_FAST with 0x1e1f20, MATCH; control 12). Reading of round 164's post-if clear (re-measured 31, homes
+// and layout retail's): in the merged clear block the scheduler keeps the two stores in source order, so the result
+// store written in the equal arm ahead of the threaded clear stays ahead of the field store (retail stores it after the
+// field store and the release argument load); the result store must sit after the clear in the late block while the
+// equal arm keeps a non-empty block of its own. Forms: the clear sub-arm ending in its own release and `return
+// local_5;` 261 (958 B); the unflagged sub-arm so 51 (its return folds to the constant true); on the post-if clear, the
+// result flag declared just ahead of the 0x261280 result 78, the bool output declared first 31, the equal arms as `if
+// (equal && !unknown227) ... else if (equal) local_5 = false; else ...` 31. Re-measured: the equal arm assigning
+// `local_5 = !unknown227` and testing it, with the post-if clear, 199 (981 B). Body unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

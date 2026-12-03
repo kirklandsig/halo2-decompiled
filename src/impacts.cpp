@@ -966,6 +966,12 @@ struct s_227af0
 // the count compared as `1 >= impact->reference_count` 4 (same code each); `up` in the first two crosses with `normal`
 // declared just ahead of the third 6; the shape arm's two zero stores ahead of its four copies 39; the two copies at
 // the top exchanged 8. Body unchanged.
+// Native component-array reads and the planar XY cross each scored 4, with both original products reversed.
+// Separate XY/ZX/YZ projections scored 493, two reusable planar vectors 407. Transposing the operands into
+// three coordinate pairs scored 324 with named pairs or a fixed gather loop. Positive-face table pairs scored
+// 626. The oriented-plane projector for staged scalar areas or a three-plane walk scored 645/617, compile-time
+// plane indices 442. Direct XY/YZ views scored 18, also gathering ZX 323. Capturing the normal or reference
+// projections while viewing the other operand's contiguous planes directly scored 371/370.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -1705,6 +1711,13 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 // second_material first 52, with the declarations swapped 52; without the use-b arm swap, the declarations swapped 50,
 // with the else arm swapped 7; second_material initialised at its declaration (to a or b) 6 (the dead store is not
 // counted). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x2285d0 and 0x2294a0, both MATCH each run; control 50; the use-b arm's stores swapped
+// re-measured 6). Retail's own self-copies elsewhere (a byte scan finds a dword one in matched 0xaa4d0, where a hoisted
+// copy of a parameter is spilled back into that parameter's home) survive as spills; here ours loads material_b and
+// drops the store. Forms: second_material bound by reference to material_b, so the use-b arm assigns the parameter to
+// itself, 41 (match-only: a reference that renames a parameter; the compiler then drops the load as well as the store);
+// the use-b arm's second store after component_index 50, the else arm's 50, both 50 (same code); second_material
+// initialised to material_a at its declaration with the else arm's store dropped 84 (272 B). Body unchanged.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -2779,6 +2792,11 @@ s_impact_component_iterator g_5021bc;
 // set and the closing call 151 positional only (aligned 50 -> 76, masked 9 -> 20: retail reads the global again at
 // the closing call); the reference count pre-incremented, `+= 1`, and an already-linked constraint skipped by
 // `continue`, 162 each (same code). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 50, masked 11). An empty
+// `do {} while (false);` statement (a compiled-out check) to add a block where the component is live: at the top of
+// the unlinked-constraint arm 162, after the second component's lookup 162, after the impact data set 162, after the
+// iterator's NULL test 162 (same code each: a marker in straight-line code merges into its block); after the
+// constraint loop 186 (674 B). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

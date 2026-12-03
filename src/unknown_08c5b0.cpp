@@ -598,6 +598,20 @@ static inline long bungienet_user_voice_setting(short kind)
 // registered header and 39/43 through the callback. Callback availability with the fixed payload scored
 // 38/16. Carrying an accepted descriptor for availability and payload scored 31/35, with the request
 // in ECX but a folded memory comparison or a DX completion word.
+// With native/copied completion words, refining only successful receipts to missing scored
+// 11/11. Refining by inactive kind before the commit test scored 36/36, by commit before kind
+// 37/37. Publishing by the refined result scored 11/11. Copying the admitted four-byte setting
+// or zero bytes scored 77/81, with a transfer-sized span 80/87, with a cache-sized span 76/80.
+// Separate success and fallback arms after kind or commit refinement scored 4/7, also 4/7
+// with a distinct payload result. Inactive, missing and delivered states scored 11 with the
+// load at selection or receipt. The 36 form has the ECX request and AX result but retests AX.
+// M3 lane 2 r190 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). This handler sits in the received
+// slot of its definition, so 0x81050 calls it for every receive result (1, 6, 7 and the rest), with no other value given
+// an arm of its own. Forms: a second const request name defined after the kind read and used for the index 4 (same
+// code); the existing read as `word` 4 (same code); the setting read through a pointer to a const default or to the
+// payload's field 38 (106 B); the selector given the request and testing the existing read in its condition, the
+// index read after it, 30 (95 B: that load folds into the compare too). Diagnostic: a plain read plus `if (kind == 6)
+// setting = 1;` after the selector 35 (109 B). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

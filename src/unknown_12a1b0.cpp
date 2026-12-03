@@ -3471,6 +3471,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `sound_class` stored after the source copy (lane 6 r274's lead, re-measured alone 499) 499; with `track` declared
 // ahead of `track_definition` 612 (2503 B); with `alternate` inside the definition guard 655 (2488 B); with
 // `sound_class` after the copy and `track_alternate` declared first in the track loop 624 (2505 B). Body unchanged.
+// M3 lane 6 r283 (H2M_FAST with the eleven callees of r162's list, plus 0x18a7b0 and 0x21d630 for the first; control
+// 506 at 2504 B): the flags parameter typed byte at the definition and both declarations 558 (2496 B, caller 0x21d630
+// 143); `alternate` and the restart bit named inside the definition guard 748 (first +0x1c); the sound_class store
+// after the source copy with `(bool)` on the two post-walk alternate compares 626 (2496 B); the walk's next and
+// impulse definitions declared after the impulse bits 687 (2493 B); the walk's previous state read first and used to
+// index the step tables 630 (2506 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

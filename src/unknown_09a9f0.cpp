@@ -1365,6 +1365,16 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // parameter copies are merged like the macro's); the flagged clear as its own test with 0xbb780 under a retest of the
 // field 53 (177 B, the retest stays); the header test on the stored field with 0xbb780 on the local 77; the flagged arm
 // clearing and returning false, 0xbb780 after it 75 (160 B). Body unchanged.
+// Selecting the entity identity address for attachment, filtered handle publication
+// or the success result scored 75/83/79. Selecting the forward object field for
+// the same roles scored 69/74/56. Carrying the forward field to the optional update
+// before or after dispatch scored 34/34 at retail length. Both merged the header
+// lookups. Selecting it only for pending state scored 72, and using it for success 44.
+// M3 lane 2 r190 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the object read and
+// attach through the existing 0xbb780 with no second store 77 (160 B: its inlined body shares the header address),
+// with the second store 42 (re-measured); the header test as `switch (flags & 0x10)` (case 0 attach, default clear)
+// with the second store and word index 33, with neither 75 (160 B), through 0xbb780 75, the flagged case first 77;
+// the header test as `(flags >> 4) & 1` with neither 77 (160 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

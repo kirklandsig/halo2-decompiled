@@ -1178,6 +1178,12 @@ extern "C" void _ReadWriteBarrier(void);
 // fallbacks or the low fallback alone. Publishing the common command before the deferred
 // receiver's test scored 56/59 (payload/whole slot), or 56/58 with eligibility decided first.
 // The payload hoisted the slot before the index mask but also saved ESI ahead of the gate.
+// M3 lane 14 r195 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags arm's point copied through a
+// `u_actor_target *` to the actor's 0x424 target formed in the arm 9; actor, state, then a `point3f const *` to the
+// slot's point ahead of the barrier 6; the state as a const reference bound to the slot after the barrier, used through
+// its address 6; the vehicle index read into a named long after the actor and state, ahead of the barrier 49 (210 B);
+// a `byte const *` view of the slot ahead of the barrier with the state cast from it at the head of the busy block 6
+// (the 6s the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2562,6 +2568,11 @@ void function_1f86a0(long actor_index);
 // B); that with the 0x40 bit read through the slot state view 235 (866 B: the shared 0x20 mask then takes BL); the
 // object headers' data read into a pointer local ahead of the actor lookup 123 (same code); the actor looked up again
 // in the found block 264 (881 B). Body unchanged.
+// M3 lane 2 r190 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123), on the head:
+// the unit read written as the object-table expression in place 123; through the existing object_header_get 123 (both
+// the same code: retail's early object-data load follows its ESI home, taken as soon as ESI is saved, where ours
+// waits for EAX); the mask local typed `char` 123 (same code); the slot state and selection pointers declared ahead of
+// the actor 126; the early return ahead of those two declarations 234 (862 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

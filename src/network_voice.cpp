@@ -3006,6 +3006,15 @@ finish:
 // A pending identity flag, format or destination scored 2 each. Using the returned message buffer
 // for publication scored 126 for each of three format placements. It restored the post-format
 // player-before-mask reload but moved the comparison loop and grew the body to 595 bytes.
+// Typed player-array and mask getters scored 2 singly and together (plain 2 for both). Holding the membership for
+// both player accesses scored 171, or 2 with a pointer to its bounded array. The typed mask getter
+// gave the same 171/2. Reading the live selection mask scored 336 with the original player source,
+// 333 with the membership owner. The shared bit-vector reader scored 325 with either the player
+// source or the bounded array. Refreshing only changed rows scored 248 with separate copies, 353
+// with a selected source and 288 with separate occupied/vacant masks. Selecting the field at the end
+// of the player, mask or both getters scored 157/168/89, or 168 for the mask with the bounded array.
+// Those late selections also changed other getter users. The array and scalar mask still reload in
+// the opposite order after formatting on the two-difference forms.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -4142,6 +4151,15 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // remaining size as a local `size - consumed` 159 (479 B). On this body: `data` itself advanced as the cursor with the
 // count read through a header pointer 142 (488 B; `data` then arrives in EAX and the function returns `ret 0xc`, a
 // convention change). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x564c0, 0x54810, 0x55b40 and 0x53720, all MATCH each run; control 139, aligned 70).
+// The packet-cursor form re-measured 164 (478 B). Header-size family (`relay ? 3 : 1`, the packet size as the header
+// size plus 10): one payload pointer at the loop top for the three payload uses on the cursor form 167 (496 B); the
+// same with retail's setup order (consumed, `size -= consumed`, the cursor, then the sizes) 138 (488 B: the member is
+// spilled as in retail, but the payload pointer takes EBP and the channel stays in its slot); that with the cursor
+// advanced as `payload + 10` 142; `packet + header_size` at the three uses 133 (488 B; retail's per-arm `lea [edi + 3]`
+// and `lea [edi + 1]` show constant offsets); a payload local per arm 143. Retail-order cursor form with the header
+// consumed in each arm as the writer 0x55c40 does (`packet += 3` / `packet += 1`, `packet += 10` after) 164 (479 B,
+// member in EBP); with the kind test between the member fetch and its NONE test 164 (478 B). Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
