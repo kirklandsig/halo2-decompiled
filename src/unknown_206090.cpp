@@ -1190,6 +1190,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1343 (6238 B; not kept: that block then sums k, j, i where retail sums i, k, j, as the written-out form does); the
 // wheel loop's torque cross through cross3f_staged 1373; on the kept form, the release loop through the existing
 // impact_release 1398 (6265 B); the tangent difference (local_58 minus local_61) through vector3d_from_points3d 1346.
+// M3 lane 6 r284 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1346 at 6243 B, frame 0x5d0). Diagnostic: the magnitude helper's snapshot in one function-scope vector passed by
+// reference to every expansion 1510 (6134 B, frame 0x5a0: the five snapshot slots are 48 of the 68 excess bytes).
+// Forms: the snapshot declared `const` 1346 (same code); the snapshot bound as a const reference 1686 (5958 B); the
+// three counters declared one per statement 1346 (same code); the last loop's member count read through the named
+// list pointer, as the inner loop reads it, 1349 (6238 B, retail's length). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

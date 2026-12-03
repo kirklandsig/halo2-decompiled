@@ -1933,6 +1933,13 @@ PRIVATE inline long projectile_object_root(long object_index)
 // 280 (still one merged `or`); the water test's centre through a typed member at +0x30 280; the velocity add through
 // the forward member 280; the tag in a named local for the definition and the 0xfd8b0 call 280 (the 280s the same
 // code). BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 6 r284 (fast screens with 0xfaa60 1146, 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH; control 280). Retail keeps the
+// index * 12 in EBP from the entry for its copy of the speed setter (the pool read again there), so EBP is not free for
+// the pool and NONE as in ours; this file inlines only functions marked `inline`, and retail calls the setter from
+// 0xfaa60, so its copy here needs the setter's owner. Forms: the two equal timer arms joined with `||` 361 (1175 B);
+// the attachment scan's index as `long` 280 (1195 B); the forward pointer declared ahead of `speed` 280 (same code);
+// the cluster table read from the global at each use 280 (same code); the random-range selection as a conditional
+// expression 286. BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
