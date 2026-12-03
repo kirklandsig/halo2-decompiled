@@ -2578,6 +2578,12 @@ bool __stdcall function_1e700(word first, word second, void const *context)
 // be taken. Forms: the SDK's member form of the stipple call 2, its interface form 2, 0x1c290 called through the member
 // form 134 (a call), the render-state table and the opacity global as one aggregate (a partial-model diagnostic) 2, the
 // clamp testing the upper bound first 9.
+// Selecting the low, high or indexed pattern 26, carrying the selected row past the tolerance branch 11,
+// staging the 32-word pattern 137. Caching the bounded coverage 47, with staging 150, or caching the rounded
+// level with only the row subscript clamped 26. Direct full-coverage row 147, staged full row 131. Scalar SSE
+// rounding 99, existing floor operation with a half-level bias 116, SSE opacity publication 142. The final
+// command pointer still advances before the copy in all eleven forms.
+// The shared x87 rounding helper could not be included with the renderer's slot type.
 // @retail 0x1e370
 void function_1e370(void)
 {
@@ -4122,6 +4128,15 @@ bool g_55e6bc;
 // M3 lane 3 r348 (plain check): 17 -> 8 with this body unchanged. 0x13450 now stores the two plane globals through
 // its clamp helper's pointer, so they are address-exposed as in retail (the far plane's load is retail's, as with the
 // held record lead) without a partial record; the plane-block blocker above is gone.
+// SDK clip endpoints constructed from the effective values 21, raw values scaled at the call or in place
+// 138/138, selecting the complete interval 217. Packed endpoints scaled in the low lane 226, packed after
+// the multiply 228. Scalar SSE endpoints 209, near alone 186, stores into the bounds 210, far store alone
+// 187, near product in the SDK pair or through a scalar store 186/186.
+// Two counted walks emit right/up then forward/origin. With direct planes/effective bounds, axis pointers
+// scored 31/20, triples 23/20, vector components 23/20, first two terms summed together 27/20. SDK and shared
+// planar dot products both 155/148. Direct local-array upload 30/23. Four shader registers through the
+// selected pointer 23/16, directly 36/29. Direct device matrix upload 30/23. NOT kept: the
+// one-point gain with four registers and effective bounds. The far load into XMM2 still follows the near multiply.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
@@ -6717,6 +6732,12 @@ dword g_4b8430;
 // dc, k, size (a near-reversed numbering, size last). On that form: forward.k assigned ahead of forward.j 171; the
 // perpendicular and cross declared ahead of the up decode 9 (same code). A forced-ranking search on the reference
 // form (40 single decisions: heights, ready times, alias) found nothing below 10.
+// M3 lane 1 r202 (fast; control 137, aligned 9: the only shift is retail's lea + separate model load). Plain forms:
+// the record table typed as tag references and the model folded into the definition lookup 137 (same code); a new
+// inline helper taking a const tag-reference pointer and returning the definition 137 (same code: the pointer
+// parameter still folds into one load). On the reference form (9, aligned 6, reloads only): the alpha folded into the
+// clamp's argument 376 (2388 B); the decoded vector used through the returned pointer 404 (2428 B); the first-index
+// pointer formed before the flush call 45.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7792,6 +7813,17 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // float rounded through memory, including the floor arguments, which retail does not do, so retail is not built with
 // it). Retail's pass loop converts `i` each pass and multiplies by 0.0625 then 80.0 with a down-counter in memory;
 // ours carries `(real)(i + 1)` into the next pass and folds the two constants.
+// M3 lane 1 r202 (fast; control 552, 0x46230 188 throughout). Lead, not kept (new one-caller helper): the bounds
+// built by a static inline helper that takes x0, y0, x1, y1 and returns the existing four-real box record by value,
+// with 0x46230 taking a const pointer to that record, 284 (2507 B, aligned 93): the bounds block becomes retail's
+// x87 store into a temporary plus the ECX copy into a second record, instruction for instruction, but our copy and
+// temporary take each other's frame slots; with the helper args in x0, x1, y0, y1 order 286; plus the pass loop as
+// `for (i = 0; i < 16; i++)` with `strength / (i + 1)` 292 (2485 B, frame 0x44 as retail), and with the offset from
+// a named `(real)i / 16.0f` 283 (2493 B, aligned 55: retail's two separate multiplies); its counter as a short 286
+// (2507 B: retail's down-counter in memory, but the frame grows to 0x48), char/word 286, dword 309, `i != 16` 283;
+// do-while forms 295. Left in the 283 form: the dot product order, the strength clamp's early store of 1.0, the
+// slot swap and the down-counter. Other forms: named x0/y0/x1/y1 locals used twice 549 (2507 B); the record with
+// member stores 552 (same code); filled through a pointer helper 553.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -8395,6 +8427,16 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // the reset pair as the existing 0x1bbd0 call 545 (2306 B: the link calls it out of line, retail has the pair inline),
 // with the blend-mode setter as well 450 (2322 B); the clamp helper as plain `inline` 409 (same code); the depth
 // query's failure as an early `return true;` 506 (2344 B, aligned rows 277 -> 285, 0x1cbe0 still expanded).
+// M3 lane 1 r202 (fast; control 409, aligned 173). Readings on the 0x1cbe0 blocker (diagnostics, restored): its site
+// here expands at any written nesting (inside a real test, or after a two-way split ahead of it, the expansion
+// threshold stays the same); seven more state-setter sites ahead of it stay calls (the allowance is spent) while it
+// still expands; 0x1cbe0 moved without `inline` into an /O2 file 409 with the same code (still expanded; it and
+// 0x26880, 0x34a90, 0x34d90, 0x3bf20 and 0x391f0 still match), with a test around the call 533, with the inline-depth
+// pair removed as well 1766 (3352 B, every vertex call expanded where retail calls them all). Forms: the input
+// strengths through a `real const *` table read at each use 522 (2330 B; the view row stepped in EBX and both reads
+// from memory as retail, but no stepped input pointer); the view row through a `point2f const *` element pointer used
+// twice 409 (same code), with the strength read at each use 514; the colour products passed straight to the clamps
+// 463; the colour clamps through PIN 409 (same code).
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
