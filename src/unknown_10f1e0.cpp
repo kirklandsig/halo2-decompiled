@@ -244,6 +244,9 @@ PRIVATE __forceinline real function_112e21(real arg_0)
     return local_0;
 }
 
+// Held: M3 lane 5 r278 matched this function (the direction through a file-local copy of function_142700's body,
+// normalised by the existing normalize_particle_direction_2b, the angle pair by the existing function_11df30). In the
+// full link on r1177 and later it costs the layout-sensitive 0x24cf66, so main's body stays until a set measure decides.
 // score 64 (was 133): the frame, the offset's arithmetic and the direction's registers (i, j, k
 // in xmm3, xmm1, xmm2) now match. Retail clears and stores the direction in i, j, k order (ours
 // j, k, i), and its normalisation scales j and k in place where ours copies the factor first
@@ -4292,6 +4295,15 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // retail re-forms the bit owner's address after the void 0x1c7380 call where ours keeps it in EDI (the callee-side
 // reload pattern seen at other callers of void buffer fillers), and in the channel blocks the unit index (split into
 // ranges, the longest at priority -4) loses EBX to the control pointer's tail range (priority 3). Body unchanged.
+// M3 lane 5 r278 (fast with 0x111650; control 557). 0xe6b00 now matches and takes the unit index in EBX as retail, so
+// it no longer blocks this function. Forms: the three channel blocks without their channel pointer locals (the
+// address at each use) 778 (2722 B); the decision as a flag cleared and then set by `if (local_6 || !local_28)` 527
+// (2579 B: frame 0x80 and every stack home are then retail's; a flag set in a test, a lead, not kept); that with
+// local_28 computed first and the flag cleared beside local_29 704 (2603 B: local_4 then lives in ESI where retail
+// keeps it in its slot); that flag form with the threaded clear test `((local_5 == 0x7000101 && unknown7c ==
+// 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
+// `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
+// unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
