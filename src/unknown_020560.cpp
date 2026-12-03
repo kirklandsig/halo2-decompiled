@@ -1693,6 +1693,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (2124 B, fr=0x2c, mk=75); direction lerp through `vector3d_from_points3d` + `vector3f_add_scaled` 418 (al=274);
 // direction lerp through `scaled_difference3f` + `vector3f_add` 407 (2106 B, NOT kept: adds 3 loop insns that worsen
 // aligned/masked distance 256->277 / 255->270).
+// M3 lane 7 r260 (fast screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418). Retail's 0x2c frame holds
+// two 12-byte vectors, offset at +0x14 (only its x stored, each pass, never read) and delta at +0x20 (its k spilled at
+// +0x28). Scan 2's offset written out (not through the inline difference helper) gives that dead x store and retail's
+// length: by fields 433, through the array member 433, with only the position or only the sample side read through the
+// array member 433 (2122 B each, frame 0x28, 259 aligned rows against 273); with the dot then written through the
+// array member for either vector 433 (same code). Delta written out as well, by fields or through the array member,
+// 418 (both vectors scalarised again, frame 0x1c); delta alone written out 418 (same code). The offset difference
+// through a file-local inline helper that returns its output, passed straight to the dot (either argument order),
+// 418; with scan 2's distance as length_sq3f of the offset 646 (2039 B). Unused initialised locals (1 to 8) at the top
+// (diagnostic) 418 each; a dead difference into an unused vector at the top or ahead of scan 2 (diagnostic) 418 each, at
+// the top with the written-out offset 433 (no numbering effect). Left with the written-out offset: delta's home, the pass counter in its cell and the second
+// sample walker. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
