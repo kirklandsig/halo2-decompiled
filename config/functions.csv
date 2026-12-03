@@ -9513,7 +9513,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00274a10,63,game,speed,a16 pad,,,,src/unknown_272b70.cpp,matched
 00274a50,846,game,speed,a16 pad,,,000b9dd0 000badc0 000c8200 000e68c0 000e6900 001a6fe0 001a80e0 001b8c80 002116f0 00272d90 00272e20 00321460,src/unknown_272b70.cpp,todo
 00274da0,206,game,speed,a16 pad,,,000e6900 00211830 00272d90 00272e20,src/unknown_272b70.cpp,matched
-00274e70,192,game,speed,a16 pad,,,001e31b0 00272d90 00272e20 00290040,src/unknown_272b70.cpp,todo
+00274e70,192,game,speed,a16 pad,,,001e31b0 00272d90 00272e20 00290040,src/unknown_272b70.cpp,matched
 00274f30,556,game,unknown,a16,,,001dee80 001e31b0 00290040,src/unknown_272b70.cpp,matched
 00275160,264,game,speed,a16 pad,,,001dee80,src/unknown_272b70.cpp,matched
 00275270,264,game,speed,a16 pad,,,001dee80,src/unknown_272b70.cpp,matched

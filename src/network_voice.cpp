@@ -1239,8 +1239,8 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // score 94 (was 94): the flag stays in bl (retail al), so the loop temporaries take eax/al where retail uses
 // ebx/cl; retail loads the count into ebp before the multiplier and adds 2 before the total (ours folds the load
 // into imul and uses one lea). Frame, prologue, unrolling and cursor agree (347 bytes).
-// MiniMax I (11-17): no lower score (94): a permutation run over this function's source (4 tries in 375 s) left the
-// score at 94; the total, the cursor and the flag in the orders total-cursor-flag, total-flag-cursor and
+// MiniMax I (11-17): no lower score (94): a permutation run over this function's source (4 tries in 375 s) left
+// the score at 94; the total, the cursor and the flag in the orders total-cursor-flag, total-flag-cursor and
 // cursor-flag-total measure 94, 108 and 99, the channels walked by position with the flag read before the total
 // measure 120, and the channel value read into a named local compiles to the same code.
 // MiniMax R (11-16): no new form, no lower score (94): the identity flag still lands in BL where retail keeps it in AL, and the flag-first order moves the channels pointer into EBP and still leaves the flag in BL (111), so the kept mask, the value load and the accumulate follow that allocation; the flag, pointer and total order still reaches only 93.
@@ -1574,6 +1574,11 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // walk folds into retail's addressing exactly (base channel 0, +0x170/+0x2e0/+0x450, one 0x5c0 step); one read inside the
 // branch, or a load the compiler sinks into it, keeps a step per copy, so the fold is local to the block holding the step.
 // The contribution as a conditional expression (four spellings) 114-141 (0x54990 5).
+// M3 lane 11 r201 (fast screen with 0x54990, 0x56160, 0x56380 and 0x55c40, all MATCH each run; control 94): the
+// loop controlled by the channel pointer (`channel < channels->channels + 16`) 290 (162 B, not unrolled), with the
+// flag first 283, against a named end pointer with `!=` 290; the player's count read ahead of the membership test
+// 141 (383 B, the load is not sunk into the branch); the contribution summed as `2 + value * size + total` 94 (same
+// code). Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
@@ -4087,6 +4092,22 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // code), with the setup ordered size, stride, consumed, cursor 167; the plain arm first 157 (488 B: a derived `packet
 // + 3` pointer then takes EBP and the members word and the plain payload are addressed at -2 from it), that with the
 // relay payload named once 157 (same code), that with size, stride, consumed, cursor 156.
+// M3 lane GB r56 (23 fast trials + 2 no-`/Ob1` diagnostics across 3 batches with 0x564c0, 0x54810, 0x55b40, 0x54a20,
+// 0x565c0, 0x56df0, 0x53890, 0x53720 and 0x57360 all MATCH on every source trial; control 139 at 488/488 B, al=150,
+// mk=47; body unchanged): dropping `/Ob1` (`/O2 /arch:SSE /Gr`) with real `voice_has_remote_talker` in both arms
+// automatically calls `0x53720` in the relay arm and inlines it in the plain arm as retail does (164 cursor / 139 main,
+// breaks 3 file peers needing `/Ob1`). On the cursor form: `routing`/`settings` pointer locals 164/164; `== true` on
+// relay talker check 164; 2-callsite inline delivery helper taking `(channel, packet, payload)` 192 (457 B, fr=0xc);
+// `payload_size = 10` var 164; route constructor 164; `byte count = data[1]` for clamp 164; split relay checks 164;
+// single `fail:` goto 164; plain-arm `long id = channel->index` before `voice_available()` 164; `packet_size - 3/1`
+// payload size in both / relay / plain 151/160/165 (replaces constant 10, keeping 4 candidates, chEBP=0). With `long
+// header_size = relay ? 3 : 1; long packet_size = header_size + 10;`: unused in payload addresses 135 (488 B, al=114,
+// mk=34, chEBP=0; on main 150; with zero-trip guard 175); `packet + header_size` in both arms 133 (al=120, header_size
+// steals EBP; with independent `packet_size = relay ? 13 : 11` 161 at fr=0x14); `packet + header_size` in relay delivery
+// (with or without route) hits 132 (488/488 B, first +0x44, fr=0x10, al=66..67, mk=21..22, chEBP=1: first zero-spill
+// form putting `channel` in EBP from entry, spilling `member` to +0x1c, placing `route` in `channel`'s dead +0x24
+// parameter slot and matching the plain arm byte-for-byte; with `czsp` setup 135, with zero-trip guard 161 at 504 B;
+// NOT kept: -7 under 8-pt bar, asymmetric relay/plain payload offset and `add esi, edi` / `lea [esi+0xa]`).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

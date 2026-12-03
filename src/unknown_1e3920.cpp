@@ -2388,6 +2388,18 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // Form: the grenade query's unit argument through a fresh lookup 251 (same code). Re-measured listed forms: block 1's
 // slot queries through `unit` 361, the `for (long i ...)` loop alone 278. Still BLOCKED-BY 0x259a0 (its file's no-LTCG
 // flag) and by the summaries of 0x1e53e0 and contributor 0xcbd50. Body unchanged.
+// M3 lane 16 r222 (fast screen with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, 0xcbd50, 0x1e1f20
+// and 0x1e1fd0, all MATCH; control 251). The rounds drawn through 0x192eb0's random_range (its file's own inline, copied here
+// for the trial) gives retail's rounds block, alone 300. On it, with the current weapon through the existing
+// unit_get_current_weapon and the next one through unit_weapon_in_slot on fresh unit_weapon_view_get lookups: 240 (1218 B),
+// with a `long` index 240 (1216 B), with the rounds pair initialised `= { 0, 0 }` too 238. Not kept: the gain needs the two
+// parallel queries in different forms. Both through unit_weapon_in_slot 304 (1236 B), with the `long` index 311, as a loop over
+// the two slot bytes 295, with the `long` index 291; both private queries result-first 327, with the `long` index 333; the slots
+// read through the named unit 327 / 333; both through 0xcbd50 with one shared `unit_index` 298 (1249 B), with the `long` index
+// 276, with element_502420_get for the tail 274. Also not kept: a one-use `unit_index` for each query with the `long` index,
+// random_range and element_502420_get 227 (1228 B); the 240 form with the second block's unit looked up at each use 192
+// (1235 B; retail keeps that unit in its frame, so the re-fetch is not retail's). Leads only; still BLOCKED-BY 0x259a0 (its
+// file's no-LTCG flag). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
