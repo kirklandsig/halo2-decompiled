@@ -1223,6 +1223,16 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // register); the ticks-per-second conversion through one 567 (same code); both 726; the read-only pointer parameters
 // (a, b, d, q, pos) declared const 567 (same code). Diagnostic: the caller passing `state` without its address-taken
 // reference 567 here (0x1eb6f0 4), so the callee does not follow the caller's escape of the state. Body unchanged.
+// M3 lane 11 r203 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567, aligned
+// 681, register-masked 268). On lane 1 r194's held 524 set (re-measured 524, aligned 518, masked 185): the step helper
+// taking the 12/8 factor as its argument (`ease_step(distance, factor)`, each caller passing `s->fast ? 12.f : 8.f`, so
+// the factor is formed ahead of the 3/8 product with no declaration ahead of the `if`) 557 at 2859 B (aligned 500,
+// masked 171); its two parameters swapped 557 (same code); with qr through a pointer ternary 557 (same code); qr copied
+// in an if/else 612; copied whole, then replaced on the first tick 732 (caller 0x1eb6f0 22); a named source pointer with
+// a member copy 636; main's reassigned q with its member copy 753 (caller 22); the 524 set with main's reassigned q and
+// an aggregate copy 744 (caller 22), with the factor argument as well 754. Held as a patch (557): it still needs qr as
+// a whole-point copy. Left on it: d in EBX at entry (retail q), the clamp's xmm numbering, the ramp's up/down products
+// (retail forms both before halving them) and the output stage.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2087,6 +2097,16 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // without vector3d_from_points3d; the flag with the dropped locals alone 434, with the helper and `real a, b` 371).
 // Left on it: register choice in the moving-object arm, the field_50 copy, the target block and the contact scan, the
 // entry stores' order and the disabled arm's store order.
+// M3 lane 12 r222 (fast screen with 0x1ed340 and 0x1c5210, MATCH each run; control 323, aligned 164, masked 71). Reading:
+// in the disabled arm retail stores velocity.i right after inherited.i, ahead of the velocity.j load, where this build
+// sinks the i store to the end of the arm; one of the two accesses written through `output` instead of `velocity`
+// makes the store and the load may-alias and gives retail's order row for row, so in retail the i store and the j
+// load go through different base pointers. Forms: the j and k subtractions through `output + 0x10` / `+ 0x14` 469
+// (2128 B: `output` then takes ESI); only j that way 478 (2128 B, the arm itself retail's); all three through `output`
+// 473 (2128 B); j and k through `output` in the subtraction and the closing adds 483 (2124 B); the subtraction through
+// the existing vector3d_from_points3d with (inherited, velocity, velocity) 323 (same code: the inlined pointers resolve
+// to one base). Lead (a mixed spelling, kept only with a match): only the i subtraction through
+// `*(real *)(output + 0xc)` 316 (the address is shared with `velocity`'s register, the arm is retail's). Body unchanged.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

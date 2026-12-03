@@ -2582,6 +2582,14 @@ bool function_1900a5(long index);
 // append test as `existing >= records_used` 646 (2878 B); the read request's failure arm first (`task == NONE`) 637
 // (2878 B); the team flag declared at its computation 633 (same code); the record's properties pointer stored ahead
 // of its count 633 (same code); the failed read's flag set ahead of the pending restore 632. Body unchanged.
+// M3 lane 5 r281 (whole-file screen; control 633). The earlier match-only lead (held as a patch: the SSE file flag,
+// `inline` on 0x647d0, the logon switch flag, the elapsed-time helper and the request due/duplicate flags) rebuilt on
+// current main is 544 at 2862 B (aligned 144 rows, main 564); its users loop is retail's but for the cursor's slot
+// (+0x14, retail +0x18). Forms on it: the duplicate test as the record's type against the variant's +8 field 544; the
+// record identity stored in each type arm 615; the key filled by memcpy 544 (same code); the identity copied member by
+// member from the key 621; the key filled member by member 619; the identity set from the key ahead of the scan 608;
+// the identity set first and the key copied from it 606. Left on the lead: the request loop's key reload from its
+// stack copy, the type-5 compare against a register and the used-property count in EDI. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

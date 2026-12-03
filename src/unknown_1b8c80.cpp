@@ -1143,6 +1143,30 @@ extern "C" void _ReadWriteBarrier(void);
 // 48 with its address selected by eligibility. Preserving null for either payload view scored 60.
 // The whole flags byte or NONE scored 43/41 (whole slot/payload). Testing its point bit before
 // an out-of-range sentinel scored 54, or 53 with actor eligibility kept separately.
+// Returning the slot with the full occupancy handle scored 40 at 207 bytes with or without the lookup
+// barrier. The slot loads into ECX before the index mask. The only aligned instruction difference is a
+// separate load of the occupancy field into EDX followed by a register comparison (held as a patch).
+// Whole slot/payload scores for the two field addresses were 41/41 at entry, 38/44 returned after lookup,
+// 42/43 filled on admission and 52/61 for an empty pair on a busy actor. Returning the actor through an
+// output scored 44/50. Returning the updated actor from separate field addresses or their pair scored
+// 216/215.
+// Returning the source with just the point address scored 43/43, with just the flag address 38/43.
+// Returning eligibility with the optional point as output scored 39/25, reversing the outputs 58/58.
+// Pairing the source with the eligibility value, occupancy handle or field address scored 84/89, 40/44 and
+// 43/48.
+// Returning the handle after the barrier scored 44. Returning the field address after it or with an
+// ordinary lookup scored 54/43. Directly initializing the slot and handle before, after or without the
+// barrier scored 49/6/44.
+// With an ordinary lookup then with the barrier, returning the whole owner and slot scored 50/29. Testing
+// the returned handle immediately scored 40/40. Returning the slot with the handle as output scored 44/49,
+// reversing the outputs 44/49. An enumerated admission status scored 47/47, a borrowed occupancy field
+// 43/43.
+// A read-only owner returned with the slot for the gate alone scored 49/31 with an ordinary lookup or the
+// barrier, for all three predicates 49/31. Returning the occupancy value or its field address before the
+// slot scored 44/47.
+// Using a typed payload on the declared slot itself scored 6/29 through direct members or a payload
+// pointer, 44/50 without the barrier. The native slot returned with the occupancy handle scored 40/40
+// without or with the barrier.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2509,6 +2533,13 @@ void function_1f86a0(long actor_index);
 // again 244 (868 B); the mask and `same` declared ahead of the loop and assigned in it 123; the actor index read once
 // through its address for the actor lookup 123; the iterator's actor index stored after its two reference fields 123
 // (same code each). Body unchanged.
+// M3 lane 4 r297 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Allocator reading
+// unchanged: the element 200 (ESI), the selection 125 (EBP), the mask 88 takes EBX ahead of the actor 67 (EDI); the
+// entry is split, its loop-top piece 28. Forms: the iterator brace-initialised 123 (its two reference stores swap); the
+// selection formed from the slot's byte address instead of the state view 123; a second entry local for the loop-top
+// read and the accept read 123; the entry read through a `const &` at the loop top 123; the iterator and the loop in a
+// block of their own (the found block then outside the iterator's scope) 123 (same code each but the first). Body
+// unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

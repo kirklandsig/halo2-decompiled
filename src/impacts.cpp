@@ -2749,6 +2749,19 @@ s_impact_component_iterator g_5021bc;
 // loop as a plain file-local function taking the component 613 (253 B: LTCG keeps it out of line); the impact data
 // declared at the top of the constraint loop body 200 (682 B), with the count ternary and the impact pointer 182
 // (681 B). Body unchanged.
+// M3 lane GA r61 (26 fast trials across 2 batches with 10 matched peers MATCH; control 162 at 672/672 B, +0x1c, fr=0x4c):
+// on the 164 form (`movsx` count ternary + `s_impact *impact`, al=41, mk=5), reading `long salt = *(short *)result;`
+// BEFORE `iterator->index = index;` in the inlined iterator's found arm raises `pool` above `bitmap` without spilling
+// (`fr=0x4c`, 672/672 B, 158 at +0x74, al=38, mk=8; on main 159 at +0x74, 673 B; matching all 39 outer-walk insns
+// `0x226ce0..0x226d51` verbatim, with `movsx` folded ahead of `add` in the found arm); keeping `iterator->index = index;`
+// first with `salt`/`size`/`base`/`datum_index` locals stays 164 (+0x1c); `data_datum_index(data, index)` in found arm
+// 170 (681 B, +0x74); direct `g_5021bc.iterator.data` walk 164; `1u << (index & 0x1f)` 299 (563 B); `component_b`
+// scoped pool/idx/base locals 164, `comp_try_get(g_51e9b8, idx)` 165, byte-sizeof arith 164; wrapped `impact_data_set`
+// 288 (575 B); `g_5021bc.component` at outer checks / size / make_room+add 183/175/84 (681-694 B; make_room+add drops
+// component below component_b into EBP/ESI, al=24, mk=5); combined creation `if` on 164 164; `component_iterator_next`
+// helper 164; `salt`-before-`index` combined with `g_5021bc.component` at first find 144 (676 B, +0x74, al=21, mk=9),
+// with `g_5021bc.iterator.data->data` 159 (+0x74, al=30, mk=6), with both 144, with `while` or `data + i` 158 each.
+// Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

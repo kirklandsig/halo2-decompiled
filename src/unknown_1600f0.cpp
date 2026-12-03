@@ -1975,6 +1975,9 @@ PRIVATE inline long score_string_list_1608e0()
 // fr 0x79c, al 498, mk 144 -- drops `height` below `panel`, putting `panel` in EBP from entry through title and widths
 // and reloading `origin` after 0x15f120 with no helper or panel methods; with counted 4 divss 687 at 2879 B, +0x20,
 // mk 139..140; with plain PIN 680 at 2879 B; with if/else limit 698). Body unchanged at 679.
+// M3 lane 12 r222 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 412, masked 133): x
+// declared `long` 703 (2856 B); y declared `short` 707 (2856 B); the time flag as `flag1128 || score_to_win != 1` 687;
+// the score flags' else arm storing the alternate flag first 681; the width and x both `long` 703 (2856 B). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
