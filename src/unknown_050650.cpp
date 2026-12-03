@@ -1349,6 +1349,26 @@ struct s_collision_result_buffer_1697c0
 // normalizing the lateral direction before or after saving it 342/388, sharing the first draw's seed
 // 409. Recording both draw locations on the seeded and two lateral forms gave 371/342/388.
 // NOT kept: order. The 16s retain the yaw projection and clear-path length differences.
+// An axis-and-angle table walked forwards, indexed at fixed positions, or walked in draw order
+// backwards scored 500/316/492. Paired trig values with a loop or two fixed turns gave 333/286,
+// and a table owning the axes gave 498/377. A counted interval draw with direct turns scored 251,
+// with a reverse axis walk 496, with a separate trig pass 234. The world axis copied at yaw or
+// before pitch gave 418/422. Copying the clear direction, keeping an immutable sample through
+// the trace, or copying the tested direction after the trace scored 344/381/343 on either store
+// order. The yaw projection and clear length still exchange j and k.
+// A fixed-size copy of the turn input, or of every whole vector, scored 24/24. Passing the two-turn
+// input by value, returning a local, or writing a caller destination scored 808/836/851. Drawing inside
+// the returned or destination form 973/1001, with a block copy 973. The lateral pitch helper in the
+// by-value or sampling destination form scored 808/1001. Forced inlining scored 356/356/252/356/253.
+// The horizontal quarter-turn with a setter, aggregate or planar length scored 24/329/347.
+// NOT kept: order. The fixed-size input copy or the horizontal quarter-turn with direction first and
+// sentinel before ray scored 16/16. A j-leading lateral pitch with the recorded draws on either
+// input scored 64/64. It recovered the yaw sum and clear-path length but exchanged the draw scratch.
+// The shared dot-first turn on pitch or both scored 248/248, the cross-first turn 248/253.
+// Separating the pitch dot and complement, finishing the dot with i, or using dot3f scored 248/248/248.
+// Using either dot for both turns, or the complement at use, 248/248/248. The rotation sibling rose
+// from 13 to 124. Float trig functions or implicit conversion with the lateral pitch scored 73/64,
+// with the separate pitch dot and complement 256/248. The retained yaw and clear length still exchange j and k.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)

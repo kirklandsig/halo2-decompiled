@@ -1836,8 +1836,7 @@ void obstacle_list_group(s_obstacle_list *list, real radius)
 	}
 }
 
-point2f const g_440b3c = { 0.0f, 1.0f };
-point2f const *g_46877c = &g_440b3c;
+point2f const *g_46877c = (point2f const *)&g_440b2c.left;
 
 PRIVATE __forceinline void scale_offset_direction_2c(real scale, point2f const *v, point2f *out)
 {

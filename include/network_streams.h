@@ -59,7 +59,7 @@ public:
 	virtual long v3(long a, long b) { return 0; }
 	virtual bool v4(long identifier, s_bitstream *stream, long unused, long reserved_bits) { return false; }
 	virtual long v5(long const *identifier, s_bitstream *stream) { return 0; }
-	virtual void v6() {}
+	virtual void v6() { __asm { int 3 } __assume(0); }
 	virtual void v7(long identifier, bool delivered) {}
 };
 
@@ -93,6 +93,7 @@ public:
 	virtual bool v2(bool *pending);
 	virtual long v3(long a, long b);
 	virtual long v5(long const *identifier, s_bitstream *stream);
+	virtual void v7(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
 	void advance_acknowledgements();
 	bool get_next_send(long *type, long *sequence, long *size, long *time);
 	long function_965e0(long *sequence, long *size, long *time);

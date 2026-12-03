@@ -96,6 +96,19 @@ static inline real normalize_inline(vector3f *v)
 	return 0.f;
 }
 
+/* retail's shared math constants at 0x440af4-0x440b93, four objects in a row
+   that the pointers at 0x468760-0x4687d8 point at or into: 24 zero bytes
+   (every origin, zero vector and zero angle), the identity orientation, the
+   identity matrix (its rows are the x, y and z axes) and the negative
+   identity matrix (its rows are the negative axes). g_440b0c is defined in
+   unknown_1dacb0.cpp, which has its type; the others in globals.cpp. */
+struct real_quaternion_transform;
+extern color4f const g_4409e0, g_4409f0, g_440a00, g_440a10, g_440a20, g_440a30, g_440a50, g_440a70, g_440a90;
+extern real const g_440af4[6];
+extern real_quaternion_transform const g_440b0c;
+extern transform4x3f const g_440b2c;
+extern transform4x3f const g_440b60;
+
 /* retail's table at 0x440b94: for each side (axis * 2 + positive) the three
    coordinate indices, the projection axes last. Defined in unknown_11fc80.cpp. */
 extern short const g_440b94[6][3];

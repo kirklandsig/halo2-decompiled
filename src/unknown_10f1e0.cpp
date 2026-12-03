@@ -3659,6 +3659,20 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // failure as a `goto` 52 (249 B); the lookup un-nested with nested ifs (no `&&`) 16; the index alone as a `long` local
 // narrowed at the query 16 (movsx loads, 32-bit compares, roles unchanged); the request priority alone as a `long`
 // local 16 (same code); the fallback lookup in its own short local copied to the index after its test 17.
+// M3 lane 16 r232 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Register scores re-read
+// from the colouring listing: a register is charged 100 times the cost of each uncoloured neighbour that has no other
+// register left. EBP's 200 is the unit index's (cost 2, EBP its only register); the byte-store diagnostic's 400 on EBX
+// is the constant's (cost 4, then limited to EBX); the single-exit flag form charges EBX 600 (the result byte, cost 6).
+// So retail's roles need EBX charged above EBP's 200 for the request priority by a value that NONE still beats to EBX,
+// or NONE coloured first; the cost sums allow neither with retail's four stores (the default arm would need about
+// twenty values referenced in it). Forms: every NONE read from the member of a one-member local record 16 (folded, same
+// code); the delay's x87 conversion written in the request block instead of through the helper (diagnostic) 16, with
+// its two locals at function scope 16 (same code each: where that block comes from does not move the roles); the unit
+// index read once through its own address with a `bool result = false` returned at the fallback's failure exit 16
+// (same code); the single-exit flag form re-measured 57 (the result byte takes EBX and the zero joins it).
+// Diagnostics (reverted at once): the unit index read through its address plus a byte zero store in the request 50
+// (251 B), plus a byte NONE store 41 (250 B), the same counts as without that read, so it does not lift the unit
+// index's charge on EBP. Body unchanged.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4620,7 +4634,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // still first 205 (the animation then needs a home and the frame grows to 682 bytes), and the lookup
 // written as a ternary with the flags before it 207 (681 bytes) are all worse than the kept 12.
 // MiniMax R (11-16): no new form, no lower score (12): the animation still takes a four-byte home at +0x14, so the set, control and mode homes sit four bytes above retail's, and the two flag bytes are still cleared after the lookup's branch where retail clears them before it (retail +0x11, then +0x10).
-// score 12 (was 12): earlier 12 (was 44): earlier BLOCKED-BY 0xe70b0 (its return type) for the frame 0x3c versus 0x38, lifted in lane 16 r97. Measured from
+// score 0 (was 12): matches retail (m3 lane 16 r232, the last paragraph of this note). Earlier header: score 12 (was 12): earlier 12 (was 44): earlier BLOCKED-BY 0xe70b0 (its return type) for the frame 0x3c versus 0x38, lifted in lane 16 r97. Measured from
 // MiniMax b (11-06): no new form, no lower score; the action short's four-byte slot is the whole frame
 // difference, and it can only be a two-byte compiler temporary if 0xe70b0 returns its two-byte result
 // through a hidden pointer in EAX, as retail's 0xe70b0 does (its definition is in src/unknown_0a76b0.cpp
@@ -4914,6 +4928,22 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // With early clears, using the base channel directly for timing and copying scored 158/193
 // on retirement/set dispatch, or 167 when selected at the probe. The corresponding
 // scratch receiver forms scored 158/213/179.
+// M3 lane 16 r232 (fast screen with its nine callers and callees, each matched but 0x1103a0; control 12): MATCH, plain
+// check with every function of this file, 0xc98a0 and the callees. Two changes, both needed. (1) The set reset written
+// in each rename arm (`animation = 0x600008b; set = NONE;` / `animation = 0x600008d; set = NONE;`, the `else goto done`
+// as before) instead of once after the chain: 12 -> 6 at 668 B, and the definition and control homes become retail's
+// (the reset written first in each arm 6, same code). (2) `bool force_overlay = false; bool result = false;` declared
+// ahead of `long animation = NONE;`, retail's clear order ahead of the lookup branch: 6 -> 0. Without (1) that
+// declaration order is 205 (682 B). On (1): the flags between `animation = NONE` and the lookup test 192 (the control
+// pointer loses EBX to the animation as in retail, but the second colouring pass then cuts the entry block off from
+// every memory value's range: the control pointer's entry piece ends at its store, and its later piece takes EBP from
+// the set); the force flag alone early 191, the result alone early 190; the flags first with the animation as a
+// conditional expression 208 (681 B); the flags in the other order where main had them 6 (same code); the flags
+// declared ahead of the `*flag = false` store 0 as well (not the kept spelling). Earlier this round, on main's body:
+// both flags memory-resident (diagnostics, reverted at once) cleared early force first 111 (670 B), late 116, early
+// result first 112; the early clears with the unit index, the flag pointer, the two out pointers (0xc98a0 then 29) or
+// the side and value read through their own addresses 203 each (same code as the early form), those reads on main's
+// form 12 (same code).
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
@@ -4926,10 +4956,10 @@ bool function_10ff40(long unit_index, long type, short side, short value,
     long set = g_440918[type];
     long mode = g_440938[type];
     long lookup = g_4408f8[type];
+    bool force_overlay = false;
+    bool result = false;
     long animation = NONE;
     if (lookup != NONE) animation = g_46fc30[lookup];
-    bool result = false;
-    bool force_overlay = false;
     c_animation_channel *overlay;
     if (set != NONE)
     {
@@ -4956,10 +4986,18 @@ bool function_10ff40(long unit_index, long type, short side, short value,
         }
         if (force_overlay)
         {
-            if (animation == 0x600008c) animation = 0x600008b;
-            else if (animation == 0x600008e) animation = 0x600008d;
-            else goto done;
-            set = NONE;
+            if (animation == 0x600008c)
+            {
+                animation = 0x600008b;
+                set = NONE;
+            }
+            else if (animation == 0x600008e)
+            {
+                animation = 0x600008d;
+                set = NONE;
+            }
+            else
+                goto done;
         }
     }
     if (set == NONE)

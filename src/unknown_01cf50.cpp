@@ -24,6 +24,7 @@
 #include "view_context_storage.h"
 #include "unknown_11c920.h"
 #include "tag_links.h"
+#include "vector_products.h"
 #include "globals.h"
 #include "index_cache_storage.h"
 #include "depth_groups_storage.h"
@@ -3272,7 +3273,7 @@ extern s_unknown_485a88 g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 
 s_runtime_device_configuration g_runtime_device_configuration;
-long g_467008, g_46700c;
+long g_467008 = NONE, g_46700c = NONE;
 bool g_5093bc;
 
 // MiniMax H (11-04): the settings are copied with memcpy, the depth format tests the low flag byte
@@ -4670,10 +4671,12 @@ long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record);
 // for the four corners, the definition's flag byte is still copied into bl where retail tests the byte where it lies, and the 1.0f constant still
 // rides in xmm0 where retail holds it in xmm3; the permuter (annealing, 433 s, 37 tries, the first run over this body)
 // found no variant below 285.
-// score 213 (was 285): the head is the record decoder 0x2e3f0 expanded in place (its own definition lookup, the
+// score 3 (was 213): both switch arms move the position along a vector with point_offset_along_vector
+// (vector_products.h; 0x1a83e0 uses the same helper), which gives retail's case 0 and case 1 code and its 1173 bytes.
+// Left: in the area product retail subtracts the left edge before the fourth floor result is stored, ours after it
+// (one pair of rows). The head is the record decoder 0x2e3f0 expanded in place (its own definition lookup, the
 // 0x40 test in memory and the scale diamond are retail's) and the four floor results are a box2f (frame 0x34, every
-// slot retail's); what still differs is case 0, where the direction's members outrank the negated radius, so each
-// product loads the global into a register (one instruction more, and everything after sits one row late).
+// slot retail's).
 // Before round 220: retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
 // position's stack slots for the corner coordinates while we keep two slots of our own, and
 // retail tests the definition's flag byte where it lies while we copy the byte into bl.
@@ -4747,20 +4750,10 @@ long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record)
             switch (*(short *)(definition + 0x14))
             {
             case 0:
-                {
-                real negative_radius = -radius;
-                position.x += negative_radius * g_4b9dac.i;
-                position.z += negative_radius * g_4b9dac.k;
-                position.y += negative_radius * g_4b9dac.j;
-                }
+                point_offset_along_vector(&position, &g_4b9dac, -radius, &position);
                 break;
             case 1:
-                {
-                real scaled_radius = radius * 1.4142135381698608f;
-                position.x += offset.i * scaled_radius;
-                position.z += offset.k * scaled_radius;
-                position.y += offset.j * scaled_radius;
-                }
+                point_offset_along_vector(&position, &offset, radius * 1.4142135381698608f, &position);
                 break;
             }
             real screen[4], extent[2];
@@ -6178,8 +6171,7 @@ extern real g_4c19b0, g_4c19b4;
 real g_4c19b8, g_4c19bc;
 byte g_55e6c5;
 struct s_filter_vector { real x, y, z, w; };
-static s_filter_vector const s_default_filter_coordinate = { 0.0f, 0.0f, 0.0f, 0.0f };
-s_filter_vector const *g_4687c0 = &s_default_filter_coordinate;
+s_filter_vector const *g_4687c0 = (s_filter_vector const *)g_440af4;
 void function_01ddd0(long index, dword width, dword height);
 long function_21360(long count, long source, real radius, real low, real high, long target,
     long alternate, long output, bool configure, bool full_surface, real scale);
@@ -6488,7 +6480,6 @@ void function_4b2d0(long tag, long first, long third, long second, long fourth)
 }
 
 #include "geometry_cache.h"
-#include "vector_products.h"
 dword g_55ee58, g_55ee5c;
 real g_55e6cc, g_55e6d0, g_55e6d4, g_55e6d8, g_55e6dc, g_55e6e0;
 real g_55e6e4, g_55e6e8, g_55e6ec, g_55e6f0, g_55e6f4, g_55e6f8;
@@ -7024,7 +7015,7 @@ void __stdcall function_35b90(void *material)
 }
 
 byte g_51080c;
-short g_4670c0;
+short g_4670c0 = 12;
 typedef void (__stdcall *t_1f070_glyph)(long, long, long, long, long,
     real, real, real, real, real, real, real, long, long);
 void __stdcall function_1f490(long, long, long, long, long,
@@ -7423,6 +7414,11 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
+// score 134 (was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
+// values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
+// body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
+// after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
+// Left: the far bound's register (xmm1 copied to xmm0 at 0x12b51 in retail) and the stand-in gamma ramp upload.
 // MiniMax I (11-16): no new form, no lower score (153): the timestamp is still copied as a double here, where retail copies one dword into a four-byte global (the shared global is declared as a double in a header this lane may not edit), and the gamma ramp's bytes still go through the device's ramp call where retail uploads them inline against the device's own ramp buffers.
 // MiniMax S (11-15): no new form, no lower score (153); the gamma ramp's 255.0 multiplier is a float in retail's data, and writing 255.0f gives our fmul retail's dword operand width, but the score stays 153, so the body stands.
 // MiniMax H (11-13): no new form, no lower score (153).
@@ -7521,25 +7517,18 @@ void function_22850(void);
 void function_12a50(s_frame_parameters_12a50 const *parameters)
 {
     g_frame_parameters = *parameters;
-    real inverse = 1.0f / g_485ad4.hi;
-    real lower = inverse * g_485ad4.lo * 16777215.0f;
-    real upper = inverse * g_485ad4.hi * 16777215.0f;
-    if (lower < 0.0f) lower = 0.0f;
-    else if (lower > 16777215.0f) lower = 16777215.0f;
-    if (upper < 0.0f) upper = 0.0f;
-    else if (upper > 16777215.0f) upper = 16777215.0f;
-    g_485adc = lower;
-    g_485ae0 = upper;
+    depth_value_store(&g_485adc, (1.0f / g_485ad4.hi) * g_485ad4.lo * 16777215.0f);
+    depth_value_store(&g_485ae0, (1.0f / g_485ad4.hi) * g_485ad4.hi * 16777215.0f);
+    if (g_485ad4.lo == 0.0f) g_485ad4.lo = *(real const *)&g_467014;
+    if (g_485ad4.hi == 0.0f) g_485ad4.hi = *(real const *)&g_467018;
     real lower_bound = *(real const *)&g_467014;
-    real upper_bound = *(real const *)&g_467018;
-    if (g_485ad4.lo == 0.0f) g_485ad4.lo = lower_bound;
-    if (g_485ad4.hi == 0.0f) g_485ad4.hi = upper_bound;
     if (g_5093e0)
     {
         real value = *(real *)((byte *)g_5093e0 + 0x190);
         if (value > 0.0f) lower_bound = value;
     }
     g_485ad4.lo = lower_bound;
+    real upper_bound = *(real const *)&g_467018;
     if (g_5093e0)
     {
         real value = *(real *)((byte *)g_5093e0 + 0x194);
@@ -7571,7 +7560,7 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
         D3DGAMMARAMP ramp;
         for (long i = 0; i < 256; ++i)
         {
-            byte value = (byte)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0);
+            byte value = (byte)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0f);
             ramp.red[i] = value;
             ramp.green[i] = value;
             ramp.blue[i] = value;
@@ -10464,7 +10453,7 @@ void function_020eb0();
 extern dword g_468848[256];
 extern long g_4b72c0;
 #define g_485a88 (g_unknown_485a88.flag)
-long g_4670f8;
+long g_4670f8 = NONE;
 point3f g_4b72b4;
 
 __declspec(noinline) bool function_1d3f0(long index, void const *colors, D3DPalette **out);
