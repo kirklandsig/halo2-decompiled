@@ -2761,6 +2761,16 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // members destination first (their store address is formed before the loads), so only x follows the argument order.
 // Retail needs x and y in argument order and z destination first, which no spelling of one in-place add gives. Body
 // unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 16 r226 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters with the three store orders, the
+// centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0xf8eb0 1017 at 4683 B).
+// Reading: the operand temporaries of the add follow the members' symbol numbers, and a member named directly in the
+// source (`child_position.y`) is numbered when the source is read, under every member the add creates, wherever the
+// mention stands. LEAD (diagnostic, not keepable: a dead read): `real child_y = child_position.y;` with `(void)child_y;`
+// on that 2 base gives a byte MATCH (ahead of the add or after it alike; 17 without the held parameters), so retail's
+// source names the child position's y member (and not its z) somewhere. Same mention of x 2, of z 4. Forms on the 2
+// base: the add as vector3f_add_scaled(child, centre, 1.0f, centre) 4; the child passed as `&child_position.x` 2; the
+// add written as a local three-member macro 188 (frame moves); x and y summed into locals ahead of the stores with z
+// in place 4. Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

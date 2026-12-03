@@ -1718,6 +1718,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `first` 665 (2006 B, fr=0x24, `nearest` returns to EDI, loses offset.x spill); late `first` on `entries` or `samples`
 // 549 (fr=0x20, loses offset.x spill); `g_5093f4` early return 578 (2122 B); `0 < count` 403 (mk=58); shared `long i`,
 // `count == 1` else, `continue`, `dot3f(&diff, &diff)`, `nearest` first in scan 1, `(k+j)+i`/`j+k+i` diff 402 each.
+// M3 lane 6 r280 (h2m fast with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418, aligned 273): the blend tail (the
+// three channel blends and the direction blend) as a same-file inline helper beside copy_light_sample 440 (2111 B,
+// aligned 251: scan 1 swaps XMM4/XMM5, scan 2 keeps one pointer); the fallback vector declared at the function's top
+// 593 (2082 B); the fallback `const` 418 (same code); the direction blend written base first 418 (same code); scan 2's
+// distance computed ahead of the projection test 668 (2220 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

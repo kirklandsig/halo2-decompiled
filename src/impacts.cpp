@@ -959,6 +959,13 @@ struct s_227af0
 // member 403 (1708 B, the copies become float loads and stores); the shape arm's four matrix copies member by member
 // 113 (1756 B); both 447 (1752 B); `normal` bound as a `vector3f const *const &` to `up` 245 (`up` then gets a stack
 // home); the cross and bounds arms nested under one `else` 4 (same code). Body unchanged.
+// M3 lane 16 r226 (fast screen with 0x227810 MATCH each run; control 4). Rank reading of the third cross: retail
+// needs the normal's i read at or above forward's j and forward's j above the normal's k, and forward's k at or below
+// the normal's i; the offset reads move together with the node count, so no shift of the nodes ahead of that cross
+// gives all three. Forms: the cross-arm test as `!(impact->reference_count > 1 || (impact->unknowne && unknown))` 4;
+// the count compared as `1 >= impact->reference_count` 4 (same code each); `up` in the first two crosses with `normal`
+// declared just ahead of the third 6; the shape arm's two zero stores ahead of its four copies 39; the two copies at
+// the top exchanged 8. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

@@ -2000,6 +2000,13 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // (same code); the spread call folded into the speed product without its local 574 (the named spread is retail's order);
 // the boost product's factors swapped 158 (same code); material declared without its zero and zeroed right before its
 // block 665 (2796 B, first +0x2: the zero store leaves the prologue, where retail has it). Body unchanged.
+// M3 lane 3 r346 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, MATCH each run; control 158): a
+// one-use pointer to the globals' +0x78 field ahead of the 0xdfa60 call 586 (first +0x84); the penalty `1.0f - a * b`
+// named ahead of the call 588; the +0x134 block as a one-use const byte pointer ahead of the call 587 (the ESI preload
+// is retail's, the product then takes 1.0f first); the fallback's +0x434, distance and velocity stores written ahead of
+// vector3f_add_scaled with `moved = true` after it 154 (that block's store schedule is then retail's, only frame offsets
+// differ there; lane 16 r217's 92 piece, measured here on this body), with `moved = true` ahead of the call as well 155.
+// Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3396,6 +3403,14 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // the reorder (getter and lane 4's pieces) 74 at 251 B, aligned 14, with the index through a named local 73, the
 // tests nested 74; a forced-ranking search of 30 decisions on that form found nothing lower. With the reorder and
 // only the getter 99, with the helpers 93. Body unchanged.
+// M3 lane 3 r346 (H2M_FAST with 0x1d5120, 0x1c3770, 0xe0d70 and 0xe0e00, all MATCH; control 63; lane 4 r290's lead
+// re-measured 2, lane 12 r219's 52). On the getter form the size load into a borrowed EBP is already a separate
+// instruction in code-generation order (not a scheduling move) and the colourer never colours the size; a forced-ranking
+// search of 12 decisions found nothing lower. On r290's pieces and the reorder: the byte sign test, then a by-value long
+// helper doing the bound test and returning the short 49 (245 B, the long feeds the result); a named validity bool 52
+// (the getter's code); the condition as `index >= 0 ? index < size : false` 99 (265 B, folded compare, `setl`). On the
+// 2-lead: `settled` declared ahead of the index 2, the reference bound to the field itself 2 (same code each).
+// Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5034,6 +5049,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 344): one `side` vector in the turn block shared by the wall cross and the clamp arm's cross 566 (2713 B); `bool const
 // wall` 408; the stationary limit as an if/else statement 408; the flying rate so 408 (all three the same code); the
 // mode-6 yaw's sine and cosine named ahead of the rotation like the pitch's 565 (2713 B). Body unchanged.
+// M3 lane 3 r346 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH; control 408 at 2722 B,
+// register-masked aligned 98). Frame reading: under 0x80 bytes the slots keep packing order, bytes by reference count;
+// a byte `special` with two references (one store, one read) packs after changed and before wall, retail's +0x11 /
+// +0x12 / +0x13. Forms: the animation word read into a named local used for both tests, nested under `mode != 5`, 565
+// (2713 B, masked 93), the same with an early `return changed` 565 (same code); that with `bool special = animation ==
+// 0x7000039` 597 (2712 B, masked 91, retail's byte slots but `sete`); plus the node count as `size / sizeof(orientation)`
+// with both node pointers ahead of the test 597 (2712 B, masked 86: the node block is retail's and the tail runs three
+// rows short); the nested local with that node count 572 (2716 B, masked 88). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
