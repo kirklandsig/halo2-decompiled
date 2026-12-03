@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11100 functions match
+
+```
+matched 11100 of 11326 game functions (2414006 of 2786206 bytes, 86.64%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @Roasted-Codes's #1778: game build: the tables `0x450cf4` and `0x450cd0` hold retail's members (`0x98120` in slot 0, and `0x97ab0`, `0x97d80`, `0x97f00` and `0x97f30` in slots 4 to 7) on one class instead of three views of it.
+
 ## 2026-12-03: 11098 functions match
 
 ```
