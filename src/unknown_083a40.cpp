@@ -1283,6 +1283,13 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // scored 557/545/591/548 with the same four layouts. Searching consecutive owner slots for
 // conflicts scored 469 with absolute indices, 493 with a resident slice. The bounded walks
 // enlarged the frame. The occupied key still needs the collection added before the row cursor.
+// The post-swap key still adds the inverse row start to the cursor first. With the opening
+// swap order or the update before the alternate slot, admitting a physical slot or NONE scored
+// 280/279, returning a blocking or requested slot 256/256, and admitting on table exhaustion
+// 305/304. A circular walk ending at the requested slot scored 299/299. Searching below the
+// incoming slot then above scored 349/349, above then below 364/364. The shared membership
+// accessor for machines, the full membership, or a fresh incoming membership each scored
+// 28/32. Requesting just the two table addresses from the live-membership query scored 78/84.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
