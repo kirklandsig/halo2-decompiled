@@ -195,10 +195,11 @@ short __stdcall function_1b8c60(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// retail sets mask at start-up (0x377ce0) from the constant at 0x46fb88
 s_slot_handler_2 g_47e908 =
 {
 	{
-		0x23, 2, 0, -2, 0,
+		0x23, 2, 0xffc, -2, 0,
 		function_1b84a0, function_1b8c60, function_1b8540, slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},

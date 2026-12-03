@@ -1187,6 +1187,14 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // as an early `continue` 850; the projection radius named for its five uses 871 (3560 B); the sequence count named for
 // its three uses 863 (3584 B); the chain state's reuse flag read once into a local for its three tests 851 (3616 B).
 // Body unchanged.
+// M3 lane 1 r198 (fast screen with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B, aligned rows 567, 498 with stack offsets masked, 241 with
+// registers masked too). The lockstep count is misalignment from the first block on (37 to 50 differing rows in every
+// 50), so the aligned counts are the guide. Tried: the bitmap group's field given the bitmap view's type and read
+// through the preparation at each use, as retail re-reads it from there, 839 at retail's 3591 B (aligned 511/438/229:
+// a lead, the lockstep count rises 2); the matrix read through the preparation's member at each use 867 (3581 B); both
+// 913 (3645 B; aligned 501/434/219); the sequence parameter typed `short` (retail loads it as a word) 838 (3593 B),
+// with the bitmap form 840. Body unchanged; still BLOCKED-BY 0x142570.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

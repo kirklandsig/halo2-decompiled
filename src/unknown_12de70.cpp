@@ -995,6 +995,16 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // 41, capturing or returning the pool, group and row displacement 50/53.
 // NOT kept: the 26 forms exchange the cache entry and row displacement between EBP and EDI,
 // and copy EAX to ESI after the pool data load. Retail copies EDX before that load.
+// Addressing the group by slot in the captured cache array scored 24 in either direction of the two reads.
+// Recovering the slot from the cache row, clock row or release row scored 150/164/157, using the installed
+// handle 131, and resolving both release inputs through paired rows 170/147. Capturing the cache storage
+// with the clock scored 113/166. Capturing it after the entry lookup scored 111, before the lookup 14.
+// NOT kept: the 14 form uses two paths to the same group and is one byte long. It tests EDX and reloads
+// ESI from the row after the physical table load. Retail copies EDX to ESI before that load.
+// Publishing a task count paired with geometry, the cache row or the handle scored 121/123/142. Reading
+// the group again after that publication scored 129, through the captured table 147. A paired allocator,
+// linked flag or independently tested owner scored 122/132/127. Constructing the indexed group with a
+// base, allocation, physical pool or allocator scored 136/135/118/134, returning those pairs 131/127/127/131.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

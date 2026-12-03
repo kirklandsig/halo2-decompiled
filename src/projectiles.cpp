@@ -2727,6 +2727,20 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // same code); only the child bound 201 (frame moves), with (centre, child) 201; the centre read through a
 // `vector3f const &` and written through the cast 199; the child read through a `vector3f const &` 201. Body unchanged;
 // still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 1 r198 (fast screen with 0xf8eb0 and 0x1ca690; control 29). The held 16-bit parameters re-measured 12, 0xf8eb0
+// 1017 at 4683 B; that rise is lockstep shift only (0xf8eb0 runs four instructions short of retail ahead of the call, and
+// its aligned, register-masked rows stay 543 against 544 with the call setup now retail's `xor; mov cx`). On the held
+// base with the three store orders and the centre scaled through vector3f_scale (2 with the add's inputs as (child,
+// centre)): the add into a separate local copied back to the centre 436 (2220 B; all three adds load the centre, z
+// wrong); the three sums as one comma expression, child + centre, 188 (frame moves; x and y retail's, z loads the
+// centre); the add (child, centre) with no scale 507; with the per-member scale 4 (x and y load the child); the add
+// (centre, child) with the scale helper 4; the scale's result spelled as the centre's first member 2 (same code); the
+// scale through a pointer to the centre 199; the add's result through a `vector3f &` 199 (x and y retail's, z loads the
+// centre); its centre input through a `vector3f const &` 199; vector3f_add_scaled(centre, child, 1.0f) 2 (same code).
+// Reading: a sum into another destination numbers its operands in argument order; an in-place sum numbers the +4 and +8
+// members destination first (their store address is formed before the loads), so only x follows the argument order.
+// Retail needs x and y in argument order and z destination first, which no spelling of one in-place add gives. Body
+// unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

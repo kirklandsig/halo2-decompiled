@@ -411,6 +411,18 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // and stored through it 99 (77); the palette pointer declared first and assigned by the call on its own line 99 (77).
 // The SDK call stays out of line in each: still BLOCKED by the link-wide threshold. (The three texture siblings read 3
 // each on the reduced image in both fast tools while they match in the full build.)
+// M3 lane GB r57 (13 untried fast trials with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5 peers
+// MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): uninitialized 6-entry `D3DPALETTESIZE
+// g_43e8d8[6]` 99 (77); `dword g_43e8d8[6]` 99 (77); `(D3DPALETTESIZE)(g_43e8d8[index] & 3)` 96 (33 B, 77);
+// `bool created = palette != NULL; result = created ? palette : NULL;` 93 (36 B, 96); pre-init `result = NULL` with
+// `if (palette != NULL) result = palette;` and `return result != NULL;` 93 (36 B, 96); success-first `if/else` with
+// both arms storing and returning 99 (77); pre-init `result = NULL` + `bool created = palette != NULL; if (created)
+// result = palette;` 98 (31 B, 77); `result = palette; bool created = result != NULL; if (!created) result = NULL;`
+// 101 (28 B, 77); non-inline static 1-statement pointer leaf and non-inline static bool leaf (testing bottom-up LTCG
+// inlining without the table read) 99/99 (77/77); reversed subscript `index[g_43e8d8]` with fail-first / success
+// flag-first asymmetric tail 99 (77); `D3DDevice_CreatePalette(..., out)` with `*out == NULL` 2-arm tail 97 (32 B,
+// 77); `if (g_43e8d8[index] >= 0)` guard around `CreatePalette2` 87 (42 B, 72: non-retail branch padding, call still
+// out of line, NOT kept). Still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

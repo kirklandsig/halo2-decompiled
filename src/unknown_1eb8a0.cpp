@@ -1214,6 +1214,15 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // all three clamps 767 (2827 B, 0x1eb6f0 22); a target pointer for both activation arms and the refresh 567 (same
 // code); that with s->limit read at each use 680; with both direction refreshes through vector3d_from_points3d 597
 // (2875 B, aligned 582, masked 247); that with s->limit read at each use 661 (aligned 565, masked 237). Body unchanged.
+// M3 lane 5 r280 (reduced-image screen with all of this file's functions and 0x30bf0, all MATCH unless noted; control 567,
+// aligned 681, register-masked 289). Allocator reading: q has one candidate, from the output copy on (priority 38, EDX); d's
+// over the update block scores 16 (+54 from its references, 30 of them from the alignment dot's block, where five
+// candidates are referenced; -38 from 21 blocks it spans unreferenced) and takes the one free register left, EBX. So
+// retail's EBX for q from entry needs d's candidate at or below zero (it never gets a register in retail). Forms: the
+// tick length read through a file-local inline accessor at every use 726 (2860 B: the clock is no longer held in a
+// register); the ticks-per-second conversion through one 567 (same code); both 726; the read-only pointer parameters
+// (a, b, d, q, pos) declared const 567 (same code). Diagnostic: the caller passing `state` without its address-taken
+// reference 567 here (0x1eb6f0 4), so the callee does not follow the caller's escape of the state. Body unchanged.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2062,6 +2071,22 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // target products and target length test). Left: the `output + 0x10` loads rank under the local in the slowdown's
 // second product and the target add's j add (retail loads the field first, ours folds it), which shifts every row after
 // the slowdown block; then the contact scan's exit and the probe exit's byte store.
+// M3 lane 4 r295 (fast; control 323; body unchanged). The tail rows line up only while the blocks' length differences
+// cancel: the contact scan is three instructions longer than retail's (retail's break jumps straight to the counter
+// clear, and a skipped loop still reaches the rigid-body test), the target and probe blocks are shorter. The velocity
+// pointer's symbol number (a multiple of 8 here) puts its field loads under every local; one local more or fewer ahead
+// of it gives retail's field-first slowdown product, target add and closing adds, but one more instruction: the
+// component index and data locals dropped (one, the other or both, or the component through havok_component_get) 399
+// each, one to seven unused locals at the top (diagnostic) 399. Forms: the contact exit as `i >= count` 393 (no
+// threading, the count is tested again); vector3d_from_points3d for the change 395; with the dropped locals,
+// `real a, b` and the exit 393 to 399; 0x1c5210 through a file-local copy of the frame helper (standing for the
+// existing one moved into its header) 408, with `real a, b` 403, with the dropped locals too 397, and `>=` 399; the
+// scan as a loop assigning its test to a bool each pass 388. Lead (match-only: a found flag set in the scan, and the
+// frame helper moved into its header): the dropped locals, 0x1c5210's frame helper, `real a, b`,
+// vector3d_from_points3d for the change and a found flag put every block at retail's offset, 174 at 2140 B (187
+// without vector3d_from_points3d; the flag with the dropped locals alone 434, with the helper and `real a, b` 371).
+// Left on it: register choice in the moving-object arm, the field_50 copy, the target block and the contact scan, the
+// entry stores' order and the disabled arm's store order.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
