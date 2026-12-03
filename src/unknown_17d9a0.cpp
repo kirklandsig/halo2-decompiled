@@ -467,6 +467,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // uses) and still takes EDX in a late pass, where retail reads its cell at the head; a forced-ranking search over 30
 // decisions on the call-first form gets no lower than 374. Also: `bool clipped` at the top of the loop body or beside
 // point_mask before the loop, the angle test as `angle <= ...`, 387 each (same code). Body unchanged.
+// M3 lane 7 r260 (fast screen with 0x22bbca and 0x120790, both MATCH each run; control 387). Re-built the 376 form
+// (`inline` on 0x120790, the 0x17d900 call first, the clip line through a file-local forceinline helper returning a
+// valid flag): 376 at 1799 B, 63 aligned rows; left are the counter carried in EDX into the loop head (its late piece
+// over entry, head and latch ranks 128 with only EDX free), the head's edge-table base in EAX, `reverse` reloaded from
+// its home for the first projection (retail keeps it in DL) and the u product's schedule. On that form: `++iteration`
+// right after the first-vertex block 375 (1800 B, frame cells as retail's, the counter still in EDX at the head); the
+// buffer selection right after the edge pointer 357 (1813 B); u computed ahead of v, u written `edges[1].j * x`, or
+// `y * edges[1].i` 376 each (same code); the face read through `mesh->faces[face_index]` at each use 374 (1814 B).
+// On this body the face read at each use 395 (1814 B). A forced-ranking search over 30 decisions on the 376 form found
+// nothing below it (an edge-index pick 396, a pick of another value into EDX 391). Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
