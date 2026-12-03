@@ -1195,6 +1195,16 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // a lead, the lockstep count rises 2); the matrix read through the preparation's member at each use 867 (3581 B); both
 // 913 (3645 B; aligned 501/434/219); the sequence parameter typed `short` (retail loads it as a word) 838 (3593 B),
 // with the bitmap form 840. Body unchanged; still BLOCKED-BY 0x142570.
+// M3 lane 3 r350 (H2M_FAST with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B). The position, its transform and the nearby-decal block in a
+// scope of their own 837 (same code: the frame stays 0x90 though retail reuses the position's cells for the tangent);
+// the transformed position through real_point3d_set 837 (same code); the second axis's input formed after the first
+// axis's transform 860 (3568 B); the texture block as a call of the existing 0x12360, whose body retail expands here,
+// 902 (3521 B: it stays a call in our link); the scaled copy declared inside the scale branch 1045 (3745 B: the rotate
+// is emitted in each arm). Reading: past the bitmap choice retail reads the bitmap group and the matrix's up row back
+// through the preparation (in EBP from entry) and returns false straight from the texture failure, the shape of an
+// expanded helper taking the preparation; no other retail function touches the recent-decal array, so a fill or check
+// helper would have this one caller. Body unchanged; still BLOCKED-BY 0x142570.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
