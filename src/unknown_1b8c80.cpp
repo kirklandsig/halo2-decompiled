@@ -1184,6 +1184,14 @@ extern "C" void _ReadWriteBarrier(void);
 // its address 6; the vehicle index read into a named long after the actor and state, ahead of the barrier 49 (210 B);
 // a `byte const *` view of the slot ahead of the barrier with the state cast from it at the head of the busy block 6
 // (the 6s the same code). Body unchanged.
+// Returning the unresolved actor handle with the slot payload or whole slot scored 50/29,
+// or 55/50 with an ordinary lookup. Forming either slot view after the lookup scored 29.
+// Pairing the handle with the flag and point addresses scored 43 for both views, or 50
+// without the barrier. Returning the actor from target installation scored 218/221.
+// Carrying the selected source past both fallbacks scored 38/41 (whole slot/payload),
+// or 41/42 when only the point copy was deferred. Pairing the pool with the slot scored
+// 30/52, or 33/49 with the handle included. The whole-slot forms loaded the slot early
+// but folded the pool-data read into the actor address addition.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2568,6 +2576,11 @@ void function_1f86a0(long actor_index);
 // B); that with the 0x40 bit read through the slot state view 235 (866 B: the shared 0x20 mask then takes BL); the
 // object headers' data read into a pointer local ahead of the actor lookup 123 (same code); the actor looked up again
 // in the found block 264 (881 B). Body unchanged.
+// M3 lane 2 r190 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123), on the head:
+// the unit read written as the object-table expression in place 123; through the existing object_header_get 123 (both
+// the same code: retail's early object-data load follows its ESI home, taken as soon as ESI is saved, where ours
+// waits for EAX); the mask local typed `char` 123 (same code); the slot state and selection pointers declared ahead of
+// the actor 126; the early return ahead of those two declarations 234 (862 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

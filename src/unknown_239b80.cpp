@@ -1280,6 +1280,16 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // file's polygon difference helper (moved above) 119 (same code); a short hull count with one exit (every exit a `break`
 // to one `return hull_count;`, no casts) 202 (784 B; 0x239d50 80). A forced-ranking search over the count's and the hull
 // count's ranks on the short forms: the search's best 217. Body unchanged.
+// M3 lane 1 r203 (fast with 0x239d50, 0x239b80 and 0x239cb0, all MATCH; control 119; body unchanged): the first-index
+// exit folded into the do-while condition ahead of the closure 119 (same code); the closure as an in-loop exit after the
+// first-index exit, the loop `do ... while (true)`, 224 (784 B, first +0xc); the two exits as one `if (current ==
+// indices[0] || left_start && <closure>)` 224; the first hull index read once per pass into a named short for both exits
+// 224; the first hull point named once for the departure and the closure 261 (763 B). Ranking read: on main the count is
+// split before colouring and its piece over the classifier block, the lowest scan and the pass-loop head (18) takes EDX
+// after the long hull count's loop piece (34) has taken EBX; with a short hull count the hull count is split only after
+// the indices take EBP, its pieces go uncoloured (weighted cost at or below zero) and the whole count (-6) takes the
+// last free register, EBX, so it becomes a register argument. Only six webs sit elsewhere than retail's: an EAX/ECX
+// scratch swap from the first-index exit through the closure, and the compaction's span and size pair.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

@@ -1254,6 +1254,14 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // The shared cluster flag builder scored 281/280 before capacity, 258/255 at publication,
 // and 70/10 with the front-plane bit left to publication. Using it for both lists scored
 // 286/263 with late coverage. The 10 retains the early NONE store and gains only the signed row.
+// M3 lane 2 r190 (fast screen with 0x132fd0, 0x133050, 0x163c80 and 0x163d20, all MATCH each run; control 11, the late
+// store plus the named else-arm row rebuilt 70 with the same ledger: index 216 against centre 204, the centre losing 8
+// over the sign-test block and 20 over the plane-flag block). On the late store plus the named row: 0x132fd0's plane-flag
+// test written `(flags >> 9) & 1` 70 (0x132fd0 and 0x133050 still MATCH); the sign test as `(char)flags < 0` 71; both
+// 71; the second call's radius named at the top of the visible block 109. On this body: the stamped arm's `short index`
+// declared ahead of its list local 11 (same code). Aimed at one more integer candidate in the plane test (where only the
+// centre of the pair is referenced): 0x132fd0's outputs built in local bools and stored at its end 334 (0x132fd0 28),
+// 336 on the late store; its two false stores chained 266 (0x132fd0 2), 266 on the late store. Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

@@ -563,6 +563,19 @@ void function_11bed0(s_location *location, point3f const *point);
 // (same code); with the sound from a new inline accessor testing the index against NONE 151 (271 B: the test is
 // emitted in the loop, 0x11bed0 still expanded); with 0x125920's query into a local location then copied into the
 // sound 170 (286 B). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 3 r350 (H2M_FAST with 0x11bed0, 0x125920, 0x14a280, 0x1697c0, 0x1d48f0 and 0x1e1500, all MATCH in the
+// control; control 80). 0x1d48f0 matches since r278 and calls 0x11bed0, so round 113's /Ob1 reading was re-measured:
+// 0x11bed0 moved into its /Ob1 neighbour file (src/unknown_11bff0.cpp; retail calls it at all 46 sites) with round
+// 88's walk is a byte match here (217 B), but 0x14a280 then takes its bsp on the stack (`ret 4`): 0x14a280 14,
+// 0x11bed0 19, 0x125920 11, 0x1697c0 111, 0x1e1500 42 (not kept); the move with main's body 156 (137 B), same losses;
+// the moved body placed after 0x11c010 the same as the first; moved into an /Ob1 /arch:SSE file the same. Diagnostics,
+// reverted at once: the move with 0x1d48f0's call removed matches everything listed, and the cold-site form (implied
+// tests) keeps 0x14a280 too, so a 0x11bed0 the link may never expand, called from 0x1d48f0's own aligned frame, is
+// still what moves 0x14a280's bsp; 0x14a280's file built /Ob1 as well is worse (0x14a280 45). Matched 0x16f120
+// keeps the same call out of line only under an inline-depth pragma, so our link expands 0x11bed0 at loop sites where
+// retail never does. With 0x11bed0 in place, round 88's walk with its latch start written without the ternary
+// (`(index & 0xffff) + 1`) 138 (265 B, 0x11bed0 expanded). BLOCKED-BY 0x1d48f0 on the /Ob1 route, BLOCKED-BY 0x11bed0's
+// inline calibration otherwise. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3471,6 +3484,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `sound_class` stored after the source copy (lane 6 r274's lead, re-measured alone 499) 499; with `track` declared
 // ahead of `track_definition` 612 (2503 B); with `alternate` inside the definition guard 655 (2488 B); with
 // `sound_class` after the copy and `track_alternate` declared first in the track loop 624 (2505 B). Body unchanged.
+// M3 lane 6 r283 (H2M_FAST with the eleven callees of r162's list, plus 0x18a7b0 and 0x21d630 for the first; control
+// 506 at 2504 B): the flags parameter typed byte at the definition and both declarations 558 (2496 B, caller 0x21d630
+// 143); `alternate` and the restart bit named inside the definition guard 748 (first +0x1c); the sound_class store
+// after the source copy with `(bool)` on the two post-walk alternate compares 626 (2496 B); the walk's next and
+// impulse definitions declared after the impulse bits 687 (2493 B); the walk's previous state read first and used to
+// index the step tables 630 (2506 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

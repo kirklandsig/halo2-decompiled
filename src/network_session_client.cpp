@@ -1292,6 +1292,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // entry block). The summary filled through an inline out-pointer helper moves no ledger entry. A forced-ranking search on
 // the pair: only the rank flip matches; the session in EBX alone gives 9; on the one-pass form nothing below 8. Retail
 // still needs about 8 points off the session with its own two-reference pair block. Body unchanged.
+// Resolving the occupied ordinal, the controller-eligible ordinal, or the table-end sentinel
+// scored 111/89, 110/89, 111/89 with the counted copy or the stored pair and indexed copy.
+// A signed-byte slot scored 128/125, the highest occupied bit 140/130, a one-bit walk with
+// logarithmic slot decoding 143/142. Returning presence and the ordinal separately on the pair
+// scored 108, with controller admission 108, a byte ordinal 75, or both record and ordinal 108.
+// At 89 both opening addresses and the member copy agree, but the player mask folds into the
+// test and the slot sentinel adds a branch. The 75 form changes both callers.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

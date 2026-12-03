@@ -2428,6 +2428,11 @@ void function_27dd10(void)
 // shared scale. Reading rotation, translation, scale or all channels from the installed decoder
 // output scored 351/169/49/357, a single output pointer for all channels 356, and reading
 // its scale through the key interpolator 49.
+// M3 lane 2 r190 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): in function_288573's blend-1 arm (only this function reaches it) the scale row written destination-first,
+// `d + (s - d) * w`, 2; the translation rows so 2; both 2 (0x281b60 2 each); in function_288572 the second-frame target
+// set right after the three frame-state saves, ahead of the sets, 14 (0x281b60 14, 0x285750 12, 0x288570 12); the
+// destination-mask test as `arg_2 ? node_flags_test(...) : true` 2 (0x281b60 39, 0x288570 120). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2913,6 +2918,17 @@ void function_2818e0(void)
 // put the rotation reloads in retail order but grew the scale pass. A scaled vector difference
 // and sum scored 405/400 with native/shared overlay addition. A point difference and scaled
 // addition scored 135/169.
+// With normalized keyframes the shared scale blend scored 39, the decoded scale alone 4.
+// Returning or storing each translation coordinate scored 62, walking the axes 333. Using
+// keys for scale and translation scored 62, in the shared vector blend 62 or 333 by axis,
+// and in both shared blends 62. The scale-only form reverses the translation reloads too.
+// Full scalar SSE interpolation scored 55/63 with a lane store/scalar assignment. Adding the
+// SSE overlay scored 62/76 with a lane store there, 75/89 with an assignment. Only the SSE
+// difference, weighted difference or weighted addition scored 62/71/58, by-value inputs 57.
+// Carrying one interpolant into both writes scored 39 with the native or keyframe helper,
+// 39 each with a low-lane product. Keeping it in SSE for two scalar assignments or two lane
+// stores scored 68/58. The latter keeps XMM0 across the store and fixes the rotation reloads,
+// but materializes field addresses in the scale pass and loses two matched walk users.
 // @retail 0x281b60
 void function_281b60(void)
 {
