@@ -1989,6 +1989,13 @@ PRIVATE inline long score_string_list_1608e0()
 // the fade-count local kept 685 (the reciprocal stays, one division); `++row_number` right after the row alpha in both
 // loops 679. Reading: retail's inlined team query keeps the same dead stack byte as this build; the header's place
 // bounds share retail's origin cell at +0x10 (the origin dies at the title). Body unchanged.
+// AO r8 (fast with 0x161420; control 679): the title bounds read from the row position 679 (same code); x and y
+// replaced by a two-short origin copied into the row position with memcpy 704 (frame 0x79c, 2888 B), plus plain
+// height 717 (2856 B), the origin renamed 704; x and y kept and copied into the origin first 677; that with the title
+// bounds and the row's y step read from the origin 671 (frame 0x79c, retail's prologue through +0x45 with the local
+// player in EBX; retail stores x/y as a word pair at the frame bottom and copies it as one dword into the row
+// position; NOT kept: grouping of named locals, only with a match); the scroll limit named before the pin 738 (2840 B;
+// retail computes it once, after the zero test, from one read of the height slot).
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -613,10 +613,9 @@ void function_222150(long cluster_index, real const *values, point3f const *poin
 
 	if (environment_index != NONE)
 	{
-		s_sound_environment_disk_view *const volatile *local_2 = &bsp->environments;
-		s_sound_environment_disk_view *local_0 = environment_index + *local_2;
-		real value = ((volatile real const *)values)[index];
-		real local_1 = function_14b240((s_14b240_owner const *)bsp, (s_bsp3d_disk const *)local_0, listener);
+		s_sound_environment_disk_view *disk = &bsp->environments[environment_index];
+		real value = values[index];
+		real local_1 = function_14b240((s_14b240_owner const *)bsp, (s_bsp3d_disk const *)disk, listener);
 		result[1] = value;
 		result[0] = (real)(1.0 - 1.0f / (local_1 + 1.0f));
 	}

@@ -61,6 +61,9 @@ public:
 	virtual bool can_submit(s_sound_stream *stream, bool submitted);
 };
 
+c_wma_codec g_47f0d0;
+c_pcm_codec g_47f0f0;
+
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *data);
 
 // @retail 0x2ae170

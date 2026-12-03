@@ -64,7 +64,7 @@ struct s_206090
     byte *field_4;
     transform4x3f field_8;
     matrix3x3 field_3c;
-    vector3f field_60;
+    point3f field_60;
     real field_6c;
     real field_70;
     vector3f field_74;
@@ -538,7 +538,7 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1346 (was 1346): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
+// score 1344 (was 1346): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a second stacked score line merged here in m3 lane 13 r149: 1346 (was 1346; m3 lane 2 r139, m3 lane 8 r221 and m3 lane 1 r154 unchanged, their lines just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a stack merged here in m3 lane 2 r139: 1346 (was 1346; m3 lane 8 r221 and m3 lane 5 r234 unchanged, its line just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // header line, 1375 (was 1375), sits further up this file).
@@ -1183,13 +1183,19 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // three 1350. Retail pads two joins of the contact pass (0x207420, 0x207640) like loop heads although every branch to
 // them is forward. Body unchanged.
 // M3 lane 7 r267 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; plain-confirmed).
-// Held at review (in batch 460 with 0x1e370's match it turns layout flipper 0x24cf66; measured as a set): the centre
+// Kept 12-03 in a set measured together (its full check loses only the layout flipper 0x24cf66, an accepted loss): the centre
 // (+0x60) typed as a point, and both lever arms (the wheel loop's and the contact loop's) through the
 // existing vector3d_from_points3d in place of its body written out by hand, 1346 -> 1344 (6243 B; 1455 instructions
 // like retail, register-masked aligned rows 1100 -> 1082). Forms: the last magnitude through the existing magnitude3d
 // 1343 (6238 B; not kept: that block then sums k, j, i where retail sums i, k, j, as the written-out form does); the
 // wheel loop's torque cross through cross3f_staged 1373; on the kept form, the release loop through the existing
 // impact_release 1398 (6265 B); the tangent difference (local_58 minus local_61) through vector3d_from_points3d 1346.
+// M3 lane 6 r284 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1346 at 6243 B, frame 0x5d0). Diagnostic: the magnitude helper's snapshot in one function-scope vector passed by
+// reference to every expansion 1510 (6134 B, frame 0x5a0: the five snapshot slots are 48 of the 68 excess bytes).
+// Forms: the snapshot declared `const` 1346 (same code); the snapshot bound as a const reference 1686 (5958 B); the
+// three counters declared one per statement 1346 (same code); the last loop's member count read through the named
+// list pointer, as the inner loop reads it, 1349 (6238 B, retail's length). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
@@ -1207,9 +1213,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
         byte *local_8 = *(byte **)(local_1 + 0x40) + local_6 * 0x4c;
         vector3f *local_9 = (vector3f *)(local_7 + 0x40);
         vector3f *local_10 = (vector3f *)(local_7 + 0x4c);
-        local_9->i = *(real *)(local_7 + 0x34) - local_0->field_60.i;
-        local_9->j = *(real *)(local_7 + 0x38) - local_0->field_60.j;
-        local_9->k = *(real *)(local_7 + 0x3c) - local_0->field_60.k;
+        vector3d_from_points3d(&local_0->field_60, (point3f *)(local_7 + 0x34), local_9);
         cross3f(&local_5, local_9, local_10);
         function_206095(local_10, &local_4);
         real local_11 = PIN(*(real *)(local_1 + 0x30) * local_0->field_8c * 0.31830987f, -1.0f, 1.0f);
@@ -1283,9 +1287,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             byte *local_40 = *(byte **)(local_1 + 0x48) + local_38 * 0x4c;
             bool local_41 = (bool)((*(dword *)(local_40 + 4) >> 1) & 1);
             vector3f local_42 = *g_4687a4;
-            local_0->field_b10[local_38].field_40.i = local_0->field_b10[local_38].field_34.x - local_0->field_60.i;
-            local_0->field_b10[local_38].field_40.j = local_0->field_b10[local_38].field_34.y - local_0->field_60.j;
-            local_0->field_b10[local_38].field_40.k = local_0->field_b10[local_38].field_34.z - local_0->field_60.k;
+            vector3d_from_points3d(&local_0->field_60, &local_0->field_b10[local_38].field_34, &local_0->field_b10[local_38].field_40);
             vector3f contact_velocity;
             function_206092(&local_5, &local_0->field_b10[local_38].field_40, &contact_velocity);
             function_206095(&contact_velocity, &local_4);

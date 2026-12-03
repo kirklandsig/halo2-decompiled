@@ -1277,6 +1277,10 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // and collecting the eight or nine low teams separately 141/109. Scalar tests with word transfers
 // at publication scored 77/77/23/24, at entry 23/58, at both ends 77. Transferring the word from
 // the in-place bitset union scored 21 with either transfer pattern. ECX still reloads observed presence.
+// M3 lane 5 r287 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23): the updated mask as a `word`
+// local `(word)(old_team_mask | present_teams)` 77; that with a plain present 63 (384 B); a plain present with no
+// added-teams local (the counter loop testing the expression) 106; the same on the volatile present 94 (396 B); a plain
+// present updated after the playing test 59 (384 B). No lower score.
 // @retail 0x158140
 void function_158140(void)
 {
