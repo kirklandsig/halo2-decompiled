@@ -582,6 +582,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // stored ahead of the x step and the x values after it 35; named top and bottom edges with no half-height local, after
 // the step 38, ahead of it 23 (the hh product then lands in XMM3 and the step in XMM4); the repeated corner values read
 // back from corners 0 and 2 / 1 and 0 28. Body unchanged.
+// Taking the trailing step from the submitted right or left edge scored 30 after drawing,
+// 94/97 before it. Half the submitted width scored 46/161. Interpolating the incoming center
+// scored 106, with the outgoing edge 100/104. Retaining the two columns scored 101/106/126.
+// Signed local edges scored 126, scaled 175. Splitting the occupied span into two bearings
+// scored 150/189/170/123/155/91. Centering the bearings on the texture midpoint scored 236/246.
+// Either submitted edge recovered the draw registers but saved the pulse instead of the product.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
