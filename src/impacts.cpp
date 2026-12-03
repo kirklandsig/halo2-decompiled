@@ -1686,6 +1686,16 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 // this file's tag helper with only the component pointer bound to a reference 91 (277 B), with only the object
 // pointer bound 81 (same code); the helper tests with `has_component_b` named for the test and the call's flag 87
 // (269 B). Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
+// M3 lane 16 r225 (H2M_FAST with 0x2285d0 and 0x2294a0; control 81). A file-local inline wrapper taking the arguments
+// in retail's setup order (component_index, unknownd, normal, unknownb, ...) and calling 0x2285d0 unchanged 81, as
+// __forceinline or inline (same code: the expansion forwards the normal into the call; diagnostic only). With
+// 0x2285d0's own parameters in that order (held with 0x2294a0's match, needs the owner's OK) 50, plain too; with the
+// use-b arm storing second_material first 6. What is left there is the two material locals' homes: both have three
+// references, and the one that reaches the count first (first_material, pushed first) joins material_b's argument
+// home, where retail puts second_material. On that base: the declarations swapped 6 (same code); the else arm storing
+// second_material first 52, with the declarations swapped 52; without the use-b arm swap, the declarations swapped 50,
+// with the else arm swapped 7; second_material initialised at its declaration (to a or b) 6 (the dead store is not
+// counted). Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; held). Body unchanged.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1914,6 +1924,25 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // own data local 649 (3032 B); one sound play local for the three impulse sounds 495 (same code); the else block's
 // type local as `long` 133 at 2997 B, but every type compare gains a movsx where retail compares bytes (aligned
 // worse; the positional drop is only the length). Still BLOCKED-BY 0x2284c0 and by 0x22a0e0's write summary.
+// M3 lane 16 r225 (H2M_FAST with 0x2284c0, 0x2285d0, 0x227af0, 0x22a060 and the other impacts functions; control 495):
+// HELD byte match, held as a patch (needs the owner's OK): it needs contributor 0x2285d0's parameters reordered to
+// (component_index, unknownd, normal, unknownb, ...) with its one call in 0x2284c0 updated to match. Plain check of
+// the bundle: 0x2294a0 MATCH, 31 of the 34 impacts functions matching, the other three at their baseline counts
+// (0x2284c0 50). The bundle, on that reorder: previous_type named in the else block for the `type != ...` test and the
+// continuing check; the pending tick reset written through a `char *` to impact->unknown20 (the store through a
+// pointer ends the cached read, so previous_type keeps retail's [esp+0xe] byte); impact_effect_data_initialize in the
+// store order of projectile_effect_parameters_reset_fd0e0 with unknown00 = 0 inside and the five call-site stores
+// dropped; scale read ahead of the four NONE outputs; effect_location.unknown18 set before the normal;
+// impact_sounds_stop as (impact, stop_effects, stop_looping_sounds) and impact_orientation_get ending (..., position,
+// up), both following retail's argument setup; impact->type in the first test with the type local for the rest.
+// Steps (fast): the reorder alone 484 (2987 B); with previous_type 484; with previous_type and the pointer reset 57
+// (2994 B); + the fill order 51; + scale first 10; + unknown18 first 6; + the two parameter orders 4; + impact->type
+// in the first test 2; + 0x2284c0's use-b arm stores swapped MATCH (0x2284c0 6); without the arm swap MATCH (plain
+// too). impact->type read in the whole else block in place of the type local 461 (2997 B), 459-460 with the fill.
+// Without the reorder: all the forms above 12 (2994 B, 0x2284c0 81); previous_type with the pointer reset alone 68
+// (2994 B); previous_type alone 495; has_sounds_or_effects as an s_impact member with previous_type 495. Keepable part
+// (previous_type, the fill order and the two parameter orders) 489, without the fill order 495: below the keep bar, so
+// the body is unchanged. Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; held).
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,

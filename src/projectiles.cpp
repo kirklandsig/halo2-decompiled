@@ -1389,6 +1389,13 @@ extern vector3f *g_4687ac;
 // use with no local 188 (737 B); the first query negated with the radius block inside it and `return true` last 164
 // (757 B, aligned 119; the return-true block still goes last). BLOCKED-BY 0x16a040 (retail expands it here; its
 // noinline declaration stays for 0x1c8df0's calls at this link's inline threshold).
+// M3 lane 16 r225 (H2M_FAST with 0x16a040 and 0x1c8df0 MATCH; control 163). Retail forms the normalise test's zero in
+// XMM7 (`xorps`, then `ucomiss xmm0, xmm7`) and keeps it for the `0 - radius` products; ours compares against a memory
+// constant and forms the zero again later. Forms: `!function_30bf0(&side)` 163 (same code); the zero on the left of
+// the test 167 (756 B, retail's length: the zero is then a register, but the compare's operands are the other way
+// round); a `real const zero` for the test and the four negated radii 163 (same code); the radius read from the field
+// in the test and into a local after the normalise 193 (735 B), that with `!` 193, with the named zero 184 (743 B).
+// Still BLOCKED-BY 0x16a040 (retail expands it here; its out-of-line declaration is in another lane's file).
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -3149,6 +3156,15 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // case-1 exit as `break` (single exit) 1013 (same code); both turns' incoming components as one aggregate copy
 // (`vector3f incoming = velocity;` / `= up;`) 1136 (4829 B). Body unchanged; BLOCKED-BY 0xfaa30 (contributor code:
 // retail expands it at two of its five sites here).
+// M3 lane 16 r225 (H2M_FAST with 0xfaa30, 0xfc330, 0xfaa60, 0x1ca690 and 0x24590; control 1013 at 4682 B, aligned
+// rows 669). Retail's site map for 0xfaa30 (expanded at the arming test before the loop and in the predicted case;
+// called in each arm of the range test, at the tenth collision and for action 2), with the two expansions through a
+// file-local inline copy of its body (diagnostic only, a copy of contributor code): both expansions 1061 (4748 B,
+// aligned 652), with the per-arm range calls 1059 (4746 B, 652); the first expansion alone 1049 (4742 B, 643), with
+// the per-arm calls 1047 (4740 B, 643); the predicted-case expansion alone 1023 (4688 B, 671); the per-arm range calls
+// alone 1015 (4682 B, 669). The first expansion's own instructions are retail's (the data array re-read, `mov eax, 1`,
+// the word compare and store); the growth comes after it (a loop-head pad and the guidance rotation's schedule).
+// Still BLOCKED-BY 0xfaa30 (contributor code in this /Ob1 file). Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

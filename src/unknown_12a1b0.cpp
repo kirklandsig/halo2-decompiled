@@ -557,6 +557,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // arguments 162; as a `for` with the latch in its header 138 (265 B); with the sound through datum_get_absolute_inlined
 // 184 (297 B); main's walk as a `for` forming the next sound in its increment 80 (same code). 0x11bed0 is expanded in
 // all five. Body unchanged.
+// M3 lane 16 r225 (H2M_FAST; control 80): retail's walk in 0x21cf80's spelling (pool local, next_sound_datum, the
+// `index == NONE ? 0 : ...` latch) 161 (281 B), and the same in the full link (plain check) 161: 0x11bed0 is still
+// expanded there too; that walk as a `for` with the latch in its header and `continue` on a non-spatial source 161
+// (same code); with the sound from a new inline accessor testing the index against NONE 151 (271 B: the test is
+// emitted in the loop, 0x11bed0 still expanded); with 0x125920's query into a local location then copied into the
+// sound 170 (286 B). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
