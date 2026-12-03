@@ -2904,6 +2904,26 @@ dword __cdecl function_131fc0(real alpha);
 // early reciprocal selection 424, sharing the square half-size 147, sharing both decisions 505.
 // A size vector and square scale scored 118. Unit fallback with reciprocals at bitmap lookup
 // scored 475. Both 118 forms grew to 1760 bytes and retained a dimension comparison after Begin.
+// M3 lane 12 r219 (fast screen; control 14, the point2f size form rebuilt 4). On the 4 form, the vertex calls through
+// the platform header's member-form wrappers: all four position calls at inline depth 1 706 (1974 B), all four
+// texture-coordinate calls 697 (1957 B), all eight 788 (2024 B), the second texture call with the first position call
+// 583 (1870 B), the second position call alone 521 (1820 B): at depth 1 the library's push-buffer write is expanded
+// each time; at inline depth 0 the wrappers give the same code as the 4 form (4). Operand-rank reading: each expanded
+// call ahead of the third vertex raises the bottom coordinate's load from 0x14008 to 0x18008, two of them to 0x1c008,
+// while the top coordinate stays at 0x14008; retail needs the bottom one under the named reciprocal (0x12940), so
+// none of these gives retail's split either. Body unchanged.
+// Scalar-lane reciprocals for height or both axes 456/445, carrying the lanes through the products
+// 447/485, per-coordinate lane division 454. Packed reciprocals with scalar or paired products
+// 444/569, paired division 560, whole-rectangle multiplication or division 526/543.
+// All ten align the stack to 16 bytes. The point setter for texture, screen after texture, or screen
+// before texture 149/175/213. Only the early screen point gives both retail SSE products among those
+// three, at 1793 bytes. Setting bitmap dimensions or texel size 87/128, setting the screen,
+// texture or both default diagonals 36/14/36, both vertex attributes 193, texture points with
+// paired dimensions 93. Low-lane stores for v, both products, both quotients or both reciprocals
+// 470/527/474/433. Single-precision results of double height or both reciprocals 122/129, height
+// with paired dimensions 115, low-lane v stores with paired dimensions 470. Setting only default
+// or only decoded bitmap dimensions 4/87. NOT kept: grouped dimension homes. The default setter
+// still leaves the bottom two vertices loading their ordinate before the saved reciprocal.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

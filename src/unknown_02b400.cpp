@@ -501,6 +501,14 @@ struct s_2fd90_projection
 // pointer for right's up reads 208, with the `f` pointer for every forward read 208; right's rows written j, k, i 206
 // (the schedule follows the statement order, so the rows move with the colours); the forward read directly in every
 // row (no pointer) 208.
+// M3 lane 6 r275 (h2m fast with 0x2fb70, 0x141590 and 0x3f660; control 206). A forced-ranking search names the lever:
+// right's i, j and k rank equal (164: 154 from the entry block and 10 from the scaling block) and colour by creation
+// order; one point less for right.i alone (164 -> 163) gives retail's colours (j XMM0, k XMM1, i XMM2) and 182 with the
+// first difference at +0x11e, so the target is a form that drops right.i's weight below j's and k's (one reference
+// fewer, or one block where it is live but not read) without moving the rows' statement order. Forms, none of which
+// moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
+// (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
+// length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1190,6 +1198,14 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // random fraction helper plain `inline` 832 (same code: its fifteen sites spend no inline budget); 0x38390's definition
 // placed below this function 832 (same code); the exclusion distance through the existing vector3d_from_points3d and
 // length_sq3f 833. The 0x38390 call still expands in every form. Body unchanged.
+// M3 lane 7 r259 (fast screen with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, aligned 745). Ranking:
+// the hoisted seed pointer 1272, the particle 682, the vertex 492, the state 185 (EBP, so it stays on the stack); the
+// zero constant (12) loses XMM2 to the duration (16) because retail loads the definition pointer in the entry block.
+// Forms: the volume test as `z*z + y*y + x*x < combined * combined` 853 (aligned 686: the volume block then loads and
+// orders as retail's); the scan as an inline search helper returning true on a hit 846 (3483 B); the exclusion test
+// and the scan in one inline helper with early returns 1186 (the helper stays out of line); `!inside` in the scan's
+// loop condition with no outer test 839; the duration read ahead of the remaining test 832 (same code). The 0x38390
+// call still expands in every form. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

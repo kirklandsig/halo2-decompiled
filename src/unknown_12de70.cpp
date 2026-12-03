@@ -983,6 +983,18 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // for the link test in either field order 34/34. Returning the allocator before or after the geometry
 // 42/42, also testing linkage through the returned geometry 38. The displacement return copies EDX
 // to ESI after the shift. The shift return copies EAX to ESI before the pool data load.
+// Admitting the physical pool or its rows by the link flag scored 50/52 with either group read.
+// Capturing the pool or rows with the group in the arm scored 50/51, returning either pair in
+// either order 26, returning it before the link test 42. Returning the tested group or using
+// one allocator for the pool and shift scored 26 in all three forms. Returning pool and shift
+// with a retained or reloaded group scored 56/56, with row storage and shift 52/52. Returning
+// geometry with pool and shift or with rows and shift scored 56/52, direct captures 53/53.
+// Keeping the physical row displacement from the clock scored 27, also 27 in a local group
+// and displacement pair. Returning the displacement with the installed or tested group, or
+// computing it from the handle on return, scored 53/53/53. Returning the pool position scored
+// 41, capturing or returning the pool, group and row displacement 50/53.
+// NOT kept: the 26 forms exchange the cache entry and row displacement between EBP and EDI,
+// and copy EAX to ESI after the pool data load. Retail copies EDX before that load.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

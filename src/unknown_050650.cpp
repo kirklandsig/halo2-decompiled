@@ -2686,6 +2686,18 @@ struct s_actor_looking_structure_view
 // cosine term, cross term, projection term 31 (first difference +0x172: the dot's axis-j-first product and cross k
 // become retail's, so the rows' spelling reaches the dot's ranks; 0x296e60 305 at 1447 B, and that add order is not
 // retail's); its cross terms declared k, j, i 39 (0x296e60 244). Restored.
+// M3 lane 6 r275 (h2m fast with 0x296e60 (24), 0x2967b0, 0x297660, 0x2980d0, 0x24590, 0x297a50 and 0x146320 listed, which
+// reproduces the full build; control 23). 0x296e60 now calls the other file's rotation and no longer uses this file's
+// rotation helpers, so lane 3 r277's merged helper (the dot first, then the sine and cosine) re-measured 6 at 924 B with
+// 0x296e60 unchanged at 24 (held as a patch; a statement order, match-only). Left on it: cross i's `v.k * axis.j` (a rank
+// tie that puts the axis j first) and the score's i, j, k for retail's i, k, j. Rank reading on the lead: the score's
+// products order by forward's member numbers (k at its clear 9, then j 21 and i 22 at the score), and the selected test's
+// dot orders by the same members against best's j and k loads, whose ranks differ by 8 (k above j). Retail's loop needs
+// forward's k numbered after its j, while retail's selected test needs the j after the k, so no numbering of forward's
+// members gives both: a diagnostic mention of forward's j ahead of the clear gives the loop's i, k, j and flips the
+// selected test (8). On the lead: the selected test's dot with forward first 6 (same code); the best score declared ahead
+// of the best index 8; the fraction set after the rotation 124 (927 B); the score against a separate copy of forward
+// taken before the loop 195 (944 B, the copy stays). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3105,6 +3117,11 @@ struct s_actor_looking_turn_request
 // Behaviour: retail calls 0x11cc90 with the forward copy as its first argument (EDI) and the aiming copy as its second
 // (ESI); this body passes them the other way round, which flips the yaw's sign and so the turn side. Retail's order
 // `function_11cc90(&forward, &aiming)` 442 (same count), with the idle pair 440; held as a patch for review.
+// M3 lane 12 r219 (fast with its fifteen companions; control 442, aligned 356): the two opening forward copies as one
+// chained assignment 442 (aligned 355); the animation state as a `long` 447 (2012 B); looking_valid as a `bool` 527
+// (2012 B); the state declared and assigned apart 442 and the combat arm's test against `0.0f` 442 (same code each).
+// BLOCKED-BY 0x1fdd90 (expanded here, called in retail; an implied test alone makes it a call, so the site is the
+// inliner's calibration, not a source form). Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

@@ -1615,6 +1615,31 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // Geometry and visibility inputs before or after the clear scored 244/243, visibility inputs alone
 // before the clear 245. World-first or leaf-first Boolean admission scored 234/244, with geometry
 // retained across the clear 250/245.
+// Admission, all source bits or a separate caller filter across the count clear scored 254/232/251. Clearing
+// after discovery with flags, a leaf count/list/decision, both decisions, surface plus count, geometry or the
+// hit list scored 242/242/310/273/298/244/292/274.
+// Separate discovery with a full/Boolean bit scored 226/309. A leaf byte at admission, at emission or before
+// clearing scored 284/262/285.
+// The whole source byte, a leaf word or original release bits scored 284/286/240. Available byte/dword
+// categories for admission and for the whole visit scored 225/264 and 225/261.
+// The first available source byte scored 241/231/231. Collecting all requested bits in that byte scored 7.
+// Surface/leaf fallback tests scored 233/214, selecting emission from the first source 241, leaf-first or
+// retained dispatch 242/270.
+// Both tests on the low byte, only the recognized low bits or the narrow surface bit scored 232/100/232. The
+// compact surface test with a retained full bit scored 5 at 885 bytes.
+// Bytes through +0x247 agree. The first object loads into EDI and moves to ECX, where retail loads ECX
+// directly. Both compact options with a retained full bit scored 236/244.
+// Three empty-request exits scored 244/239/239. One object-step test, positive visit, both, leaf-scope cursor,
+// while advance and link guard scored 290/5/290/5/5/300.
+// Word/direct mark, stamp pointer and single-test word slot scored 89/93/93/302. Reusing the source byte for
+// leaf admission/cleanup, a Boolean source or a separate caller filter scored 205/247/214/240.
+// Reading the object before its successor, before prefetch or before cursor publication scored 214/227/73 (the
+// named link fields gave 214/227/73).
+// Default, empty return, propagated empty link and named fields in the original order scored 82/169/170/5.
+// Direct live/empty returns scored 169.
+// Extending the byte with leaf categories for admission or the whole visit scored 282/281. Consuming the hit
+// query directly, sharing geometry or both scored 5/5/5.
+// Retiring the surface byte on a miss, naming the mark slot, the first object or the first pool scored 4/5/5/5.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2646,6 +2671,23 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // pointer `const` 551 (same code); the shapes buffer declared inside the radius test 551 (same code); the side test
 // written `>= 0.0f` with the edge arm first and `inside = false` in the else 550 (2878 B, an arm swap, not kept). Body
 // unchanged.
+// M3 lane GB r54 (fast screen with 0x120790, 0x2469b0, 0x3ea30 and 0x24590 all MATCH; control 551 at 2877 B, fr=0xb964,
+// +0x2e, al=598, mk=235): clean forms on main: `magnitude3d(&half)` 551 (same code); `normalize_inline(&direction)` +
+// `magnitude3d(&half)` 554 (2879 B, al=586); cross-TU `subtract_points3f` across all five / + norm+mag / rel+edge /
+// dir+half+norm+mag 606/606/599/581 (fr=0xb954 on the first three). Match-pursuit on lane 13 r178's structural lead
+// (none kept, held as patches): adding `vector3f_add_scaled` on `candidate` restores fr=0xb964 (`307`, 2879 B, al=330,
+// mk=72); changing distance to one expression (`x*i + y*j + k*z - d`), projection to a named `offset = 0.0f - distance`,
+// and `bool inside = true;` ahead of `distance` reaches `209` (2884 B, 629/629 insns, al=246, mk=25; zero masked diffs
+// in lines 0..168 and 462..629, but `first.z` is read twice so `first` has 13 refs and jumps to +0x3c); computing
+// `relative` ahead of `edge` on that form loads `first.z` once into XMM7 (12 refs, density 1000) and puts ALL 27 stack
+// homes at retail's exact offsets (`first` +0x70, `projected` +0x3c, `negative` +0x48, `face_sum` +0x54, `nearest` +0x60,
+// `edge_sum` +0x64), `497` (2886 B, 630/629 insns, al=210, mk=35: 319 tail insns match except three tiny operand/schedule
+// pairs, and one extra `plane.i` load in `perpendicular` shifts the middle). Also tried on that lead: `subtract_points3f`
+// (same code as vector3d_from_points3d), plain/named/point_along projection or candidate, sequential distance (`257` at
+// 2882 B), `along` as i+k+j, `cross3f_staged` (mk=31/33), `function_30bf0` (655), manual/inline norm, `distance3d`,
+// `vector3f_add` ray fallbacks, `opposite` local, prism-scope `nearest`/`closest`/endpoints, and a 1..7 diagnostic
+// dead-local sweep (k=2 on the all-slots-exact form drops to `171` at 2882 B, al=188, mk=62, still leaving `xmm1`/`xmm2`,
+// `ebx`/`ebp`, and the `side` spill slot). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
