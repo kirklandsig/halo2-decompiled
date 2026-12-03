@@ -96,6 +96,55 @@ public:
 	virtual void v28(long);
 	virtual void v31(long, long);
 	virtual void v36(long);
+	virtual void v0(long, long, bool, long);
+	virtual bool v4(long);
+};
+
+/* slot 28 of the engines at 0x45c7a8 and 0x45c878 (unknown_072c70.cpp) */
+class c_game_engine_2bd910 : public c_game_engine_2bcdd0
+{
+public:
+	virtual void v50(long);
+};
+
+/* the engine at 0x45c7a8 (unknown_2bc1b0.cpp; slots 1, 6, 14, 15, 18, 19, 23, 24 and 28 are unknown_072c70.cpp) */
+class c_game_engine_45c7a8 : public c_game_engine_2bd910
+{
+public:
+	virtual long v9() { return 2; }
+	virtual bool v23();
+	virtual void v28(long);
+	virtual void v36(long);
+	virtual void v37(long);
+	virtual void v40();
+	virtual real v41(long);
+	virtual void v45(long, long);
+	virtual void v46(long, long);
+	virtual void v0(long, long, bool, long);
+	virtual void v2(long, long);
+	virtual bool v5(long, long);
+	virtual long v7(long, byte *);
+};
+
+/* the engine at 0x45c878 (unknown_2bd0b0.cpp; slots 30, 32, 35 and 44..46 are unknown_2bd960.cpp) */
+class c_game_engine_45c878 : public c_game_engine_2bd910
+{
+public:
+	virtual long v22() { return 0; }
+	virtual long v9() { return 3; }
+	virtual bool v23();
+	virtual bool v25();
+	virtual void v28(long);
+	virtual void v35(long);
+	virtual void v36(long);
+	virtual void v40();
+	virtual void v37(long);
+	virtual void v0(long, long, bool, long);
+	virtual void v2(long, long);
+	virtual bool v5(long, long);
+	virtual void v14(long, s_stats *);
+	virtual void v15(dword *, long, long);
+	virtual bool v16(dword, long, long);
 };
 
 #endif

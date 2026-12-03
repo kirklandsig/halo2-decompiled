@@ -325,23 +325,6 @@ bool team_ball_away_from_home(long team)
 	return result;
 }
 
-/* ---- the game engine class ---- */
-class c_game_engine_derived : public c_game_engine
-{
-public:
-	virtual void v0(long, long, bool, long);
-	virtual bool v4(long);
-	virtual bool v23();
-	virtual void v28(long);
-	virtual void v36(long);
-	virtual void v37(long);
-	virtual void v40();
-	virtual real v41(long);
-	virtual void v45(long, long);
-	virtual void v46(long, long);
-	virtual void v50(long);
-};
-
 /* ---- the small default handlers ---- */
 
 // @retail 0x72c70
@@ -614,7 +597,7 @@ bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *u
 /* ---- the peer helpers (slots 14..16 of the retail table) ---- */
 
 // @retail 0x2bc1a0
-bool c_game_engine_derived::v4(long a)
+bool c_game_engine_45c6d8::v4(long a)
 {
 	bool result = false;
 
@@ -628,7 +611,7 @@ bool c_game_engine_derived::v4(long a)
 }
 
 // @retail 0x2bc000
-void c_game_engine_derived::v0(long killer, long victim, bool suicide_or_betrayal, long weapon)
+void c_game_engine_45c6d8::v0(long killer, long victim, bool suicide_or_betrayal, long weapon)
 {
 	if (options()->mode != 4)
 	{
@@ -663,7 +646,7 @@ void c_game_engine_derived::v0(long killer, long victim, bool suicide_or_betraya
 }
 
 // @retail 0x2bc2e0
-bool c_game_engine_derived::v23()
+bool c_game_engine_45c7a8::v23()
 {
 	s_stats *stats = &g_4e9ae8->stats;
 	memset(stats, 0, sizeof(s_stats));
@@ -677,7 +660,7 @@ bool c_game_engine_derived::v23()
 }
 
 // @retail 0x2bc370
-void c_game_engine_derived::v28(long a)
+void c_game_engine_45c7a8::v28(long a)
 {
 	if (options()->mode != 4)
 	{
@@ -697,7 +680,7 @@ void c_game_engine_derived::v28(long a)
 }
 
 // @retail 0x2bc3d0
-real c_game_engine_derived::v41(long a)
+real c_game_engine_45c7a8::v41(long a)
 {
 	real result = 1.0f;
 
@@ -720,7 +703,7 @@ real c_game_engine_derived::v41(long a)
 }
 
 // @retail 0x2bc420
-void c_game_engine_derived::v45(long a, long b)
+void c_game_engine_45c7a8::v45(long a, long b)
 {
 	s_record_pool *objects = g_4e0300;
 	long index = ((s_object_header *)objects->data)[a & 0xffff].object->s17e;
@@ -747,7 +730,7 @@ void c_game_engine_derived::v45(long a, long b)
 }
 
 // @retail 0x2bc4f0
-void c_game_engine_derived::v46(long a, long b)
+void c_game_engine_45c7a8::v46(long a, long b)
 {
 	s_object_header *headers = (s_object_header *)g_4e0300->data;
 	long index = headers[a & 0xffff].object->s17e;
@@ -774,7 +757,7 @@ void c_game_engine_derived::v46(long a, long b)
 }
 
 // @retail 0x2bc920
-void c_game_engine_derived::v37(long a)
+void c_game_engine_45c7a8::v37(long a)
 {
 	if (player_get(a)->l2c != NONE)
 	{
@@ -791,7 +774,7 @@ void c_game_engine_derived::v37(long a)
 }
 
 // @retail 0x2bcbb0
-void c_game_engine_derived::v40()
+void c_game_engine_45c7a8::v40()
 {
 	if (options()->mode != 4)
 	{
@@ -809,7 +792,7 @@ void c_game_engine_derived::v40()
 }
 
 // @retail 0x2bd910
-void c_game_engine_derived::v50(long a)
+void c_game_engine_2bd910::v50(long a)
 {
 	s_tag_header_globals *view = g_4e034c;
 
@@ -833,7 +816,7 @@ struct s_player_iterator_view
 
 /* the markers of the teams' balls and, in team games, of the other players */
 // @retail 0x2bc6e0
-void c_game_engine_derived::v36(long local_player)
+void c_game_engine_45c7a8::v36(long local_player)
 {
 	long player_index = NONE;
 

@@ -124,14 +124,6 @@ void function_15b930(long player_index, bool by_team, long counter, long delta);
 void function_1a0180(long tag_index, long string_handle, word *buffer);
 int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
 
-class c_game_engine_a : public c_game_engine
-{
-public:
-	virtual void v0(long, long, bool, long);
-	virtual void v2(long, long);
-	virtual bool v5(long, long);
-};
-
 class c_game_engine_45c948 : public c_game_engine
 {
 public:
@@ -157,16 +149,6 @@ public:
 // Retail stores this engine object at 0x47fc8c.
 c_game_engine_45c948 g_47fc8c;
 
-/* slots 14 and 15 of the first, slot 14 of the second: wrappers that run on
-   the peer object (see unknown_2bcdd0.cpp) */
-class c_engine_peer_a : public c_engine_peer
-{
-public:
-	virtual void q0(long, s_stats_a *);
-	virtual void q1(dword *, long, s_settings_2bd *);
-	virtual bool q2(dword, long, s_settings_2bd *);
-};
-
 // @retail 0x2bd960
 void function_2bd960()
 {
@@ -179,7 +161,7 @@ void function_2bd960()
 }
 
 // @retail 0x2bd9d0
-bool c_game_engine_a::v5(long a, long b)
+bool c_game_engine_45c878::v5(long a, long b)
 {
 	s_player_2bd *player = (s_player_2bd *)(g_4e8c24->data + (a & 0xffff) * 0x21c);
 	bool result = false;
@@ -199,7 +181,7 @@ bool c_game_engine_a::v5(long a, long b)
 }
 
 // @retail 0x2bda60
-void c_game_engine_a::v0(long player_index, long other_player_index, bool flag, long)
+void c_game_engine_45c878::v0(long player_index, long other_player_index, bool flag, long)
 {
 	if (((s_player_2bd *)(g_4e8c24->data + (other_player_index & 0xffff) * 0x21c))->s1b8 > 0 &&
 		!flag && player_index != NONE && player_index != other_player_index)
@@ -213,20 +195,23 @@ void c_game_engine_a::v0(long player_index, long other_player_index, bool flag, 
 	}
 }
 // @retail 0x2bdb40
-void c_engine_peer_a::q0(long, s_stats_a *stats)
+void c_game_engine_45c878::v14(long, s_stats *stats_)
 {
+	s_stats_a *stats = (s_stats_a *)stats_;
+
 	memset(stats, 0, sizeof(s_stats_a));
-	p41((s_stats *)stats);
+	((c_engine_peer *)this)->p41((s_stats *)stats);
 }
 
 // @retail 0x2bdb80
-void c_engine_peer_a::q1(dword *value, long, s_settings_2bd *settings)
+void c_game_engine_45c878::v15(dword *value, long, long settings_)
 {
+	s_settings_2bd *settings = (s_settings_2bd *)settings_;
 	long result = 0;
 	dword m = *value & 0x1f;
 
 	if (m)
-		p42(m, &result, (long)settings);
+		((c_engine_peer *)this)->p42(m, &result, (long)settings);
 	s_state_2bd *state = g_51ecc8;
 	if (*value & 0x20)
 	{
@@ -249,13 +234,14 @@ void c_engine_peer_a::q1(dword *value, long, s_settings_2bd *settings)
 
 
 // @retail 0x2bdc00
-bool c_engine_peer_a::q2(dword a, long, s_settings_2bd *settings)
+bool c_game_engine_45c878::v16(dword a, long, long settings_)
 {
+	s_settings_2bd *settings = (s_settings_2bd *)settings_;
 	dword m = a & 0x1f;
 	bool result = true;
 
 	if (m)
-		result = p43(m, (long)settings) != 0;
+		result = ((c_engine_peer *)this)->p43(m, (long)settings) != 0;
 	s_state_2bd *state = g_51ecc8;
 	if (a & 0x20)
 	{
@@ -1669,7 +1655,7 @@ struct s_spawn_influence_list;
 void function_23ba10(long type, point3f const *point, s_spawn_influence_list *list);
 
 // @retail 0x2bdb00
-void c_game_engine_a::v2(long unused, long list_pointer)
+void c_game_engine_45c878::v2(long unused, long list_pointer)
 {
 	long count = ((s_polygon_2be *)g_51ecc8)->count;
 
