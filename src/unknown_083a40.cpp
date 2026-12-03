@@ -554,8 +554,8 @@ bool function_84560(s_simulation_world_owner *watcher)
 
 void simulation_player_collection_swap(s_type_c67652 *collection, long player_index, long other_index, s_simulation_player_update *update);
 
-// score 28 (was 28): the address of the record is computed in EDX and the zero kept in EBX;
-// retail computes it in ECX and stores it first, so the block order differs.
+// score 28 (was 28): the swap reads the update array before pushing the alternate slot.
+// The occupied key adds the inverse offset to the row cursor before it adds the collection.
 // inline/noinline swap declaration 32; apply-update declaration 32; both 32;
 // collection preheader 277; const session 32; const collection 32; array-base key 32;
 // late key pointer 45; occupant reference 45; collection reference 32;
@@ -1278,6 +1278,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // row 253, after conflict checks 241 and after relocation 220. The scores were the same
 // with the update argument before the alternate slot. The last two kept the 0x90 frame
 // but lengthened the swap and removal path. The occupied key still needs the collection base first.
+// Traversing consecutive session slots with absolute indices scored 433. Using an owner slice,
+// a session slice or both scored 436/465/436. Bounding the pass by its outermost occupied slots
+// scored 557/545/591/548 with the same four layouts. Searching consecutive owner slots for
+// conflicts scored 469 with absolute indices, 493 with a resident slice. The bounded walks
+// enlarged the frame. The occupied key still needs the collection added before the row cursor.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
