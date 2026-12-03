@@ -1408,6 +1408,15 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // position pointer 310; that with the hit published by aggregate assignment 350 (1243 B); the decode type named (`long
 // type = data >> 29; if (type != 1)`) 238 (same code: still the mask compare); the hit as three reals published through
 // real_point3d_set 322 (1262 B); both 360 (1260 B). Body unchanged.
+// M3 lane GB r55 (18 fast trials with 0x1821d0, 0x182800, 0x1829b0, 0x183670 and cross-TU 0x182020/0x182b90; control
+// 238 at 1247/1243 B, fr 0x40, +0x2, al 237, mk 101): __m128 contact position_distance and transform translation via
+// setter + agg publish 334, z,y,x/y,x,z locals 349, 0x183910 x,z,y order 349, hit-only y,x,z + agg publish 309;
+// non-union 3-real origin z,y,x setter + retail plane.d assoc 251 (mk 84); 3-local z,y,x origin 311 (mk 80); lane 11
+// r95's 235 lead (1243 B, fr 0x44, mk 97) + next/next_shape + plane.d assoc 249 (mk 94), + (data>>29)-1 257 (1232 B,
+// mk 90); clean combo next/next_shape + (data>>29)-1 + plane.d assoc on main 240 (1243 B), + named tag 240; cross-TU
+// /O2 shared pin from unknown_182020.cpp ternary 238 (0x182b90 MATCH), preset 320 (0x182b90 115), pointer helper 320
+// (0x182b90 112); cross-TU shape_material_index_get 238 (247 on kind-24 shape + component hit, fr 0x40);
+// matrix_transform_vector vertical-plane transform 313; in-place j,k,i + += plane.d 239 (mk 96). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
