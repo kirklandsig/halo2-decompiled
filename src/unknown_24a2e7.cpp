@@ -697,6 +697,13 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // the result taken from it, 80 (216 B). So the sharing survives a join ahead of the terminator, as r200's diagnostics
 // found with the buffer test. On the indexed terminator (84): 6 or 20 dead initialised locals 84 each (same code);
 // `result` declared ahead of the items call on plain locals 83 (197 B). Body unchanged.
+// M3 lane 7 r267 (fast screen with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67 at 189 B). Forms
+// on main: the found block's index cast `(dword)i` at each use with the indexed terminator 84 (197 B: the cast index's
+// product is still shared with the terminator), the same with the terminator through `buffer` 67 (same count and
+// size); a per-iteration entry pointer for the index test and the tag test, the body, terminator and plain name indexed
+// 77 (197 B: the tag test reads through the scan cursor and the suffix's first word is cleared with `and` as retail
+// does, but the arm's entry address is then kept in EBX across the calls); that pointer for the index test only 67
+// (same count and size); the plain arm first (`!append || !tag`) 67 (same count and size). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {
