@@ -1184,6 +1184,14 @@ extern "C" void _ReadWriteBarrier(void);
 // its address 6; the vehicle index read into a named long after the actor and state, ahead of the barrier 49 (210 B);
 // a `byte const *` view of the slot ahead of the barrier with the state cast from it at the head of the busy block 6
 // (the 6s the same code). Body unchanged.
+// Returning the unresolved actor handle with the slot payload or whole slot scored 50/29,
+// or 55/50 with an ordinary lookup. Forming either slot view after the lookup scored 29.
+// Pairing the handle with the flag and point addresses scored 43 for both views, or 50
+// without the barrier. Returning the actor from target installation scored 218/221.
+// Carrying the selected source past both fallbacks scored 38/41 (whole slot/payload),
+// or 41/42 when only the point copy was deferred. Pairing the pool with the slot scored
+// 30/52, or 33/49 with the handle included. The whole-slot forms loaded the slot early
+// but folded the pool-data read into the actor address addition.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
