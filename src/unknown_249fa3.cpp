@@ -9,7 +9,7 @@ word const g_459a98[28] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k
 word const g_459ad0[12] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 0 };
 
 bool function_13ee20(word const *string, long font);
-long g_470a60;
+long g_470a60 = NONE;
 long g_51ea10;
 
 void function_24a190(void *p);
