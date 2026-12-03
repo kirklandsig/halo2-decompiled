@@ -5839,6 +5839,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // both final pops included, since the matrix is then read only inside helpers), but it moves 0xc7840 491 -> 621. On
 // that 182: both crosses in a one-caller helper 182 (same code); the aim copied member by member 175 (768 B, the copy
 // becomes float loads from the unit). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169): the basis build (the frame call, the
+// aim copy, both crosses, the fallback and the matrix call) in a forceinline helper that fills the transform 169 (same
+// code); the three local rows through a new forceinline transposed-rotation helper (component locals first, each row
+// i + j + k) 182 (770 B: the x87 tail is then retail's exactly, the forward term component-first and both scales popped
+// at the end, and so are the forward and left rows; the up row multiplies up.i first, that member being numbered late);
+// that with yaw and pitch as s_view_angles 182; the helper reading the vector at each use 262 (684 B); the helper on the
+// transform's rotation member 182. Operand ranks: the inlined crosses' members are numbered after every body symbol (the
+// three first members as the cross binds them, then up.j, forward.k, forward.j and up.k by first read); retail's orders
+// need forward.i and forward.j below up.i and left.i, and forward.k above them. NOT kept: a new one-caller helper is
+// match-only. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7863,6 +7873,14 @@ public:
 // through a const reference 528 (1816 B). The magazine pass as a do-while under its count test 495 (aligned 337, masked
 // 327: the countdown becomes an up-counter with a reloaded bound; a positional gain only, not kept). Body unchanged;
 // BLOCKED-BY 0x106030.
+// M3 lane 4 r298 (h2m fast with 0x106030, 0x1008f0, 0x100b40 and the matched callers; control 508): retail's two
+// refill sites both have 0x1008f0's own-weapon shape (rounds zeroed, then definition or magazine rounds). The slot
+// loop through `function_1008f0(m, *slot, true)` 532 (1815 B; 0x106030 still expanded in it), with the held loop's
+// refill test as a 0x106030 call as well 516 (1810 B, but matched 0x1008f0 0 -> 26); the slot loop's bound as the
+// entry's `magazine_count` 508 (same code); the entry definition read through a fresh `UNIT_GET(weapon_index)` 496
+// (positional only, a second path to the same data: match-only lead), with the 0x1008f0 slot loop 529; the slot's
+// weapon index read once ahead of the magazine loop 496 (1802 B, aligned 331 -> 321, but retail reloads it each pass:
+// a one-use local, match-only lead). Body unchanged; BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8975,6 +8993,12 @@ real function_50650(real cosine);
 // own 12 B: retail keeps the axis in XMM6/XMM0/XMM1), with the early reciprocal 662; the to-frame input read first
 // (retail preloads it) 645 on that form and 621 on this body, both losing all four callers (current becomes a stack
 // argument). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 4 r298 (h2m fast with 0xc7750 (86), 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 (MATCH); control 491):
+// 0xc7750's new speeds into their own locals (retail's EDX slot is apart from the input speed) 498; with the speeds
+// zeroed in an else arm of the speed test 544 (2452 B); the velocity copied into the axis ahead of the speed, the speed
+// read from the copy, 586 (2454 B), with the separate new speeds 581; the done path as if/else (single exit) 491 (same
+// code); the velocity turn through the existing scale helper (velocity, turn, velocity) 491 (same code). Body
+// unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -10310,6 +10334,14 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // pass and kept in new slots), with the up scale ahead of it 570. Re-measured as a reading: the weapon through
 // unit_weapon_in_slot on the unit pointer 333 (2219 B; the unit index's register web, entry, weapon block and tail,
 // outranks the pool's, so the index takes EDI and the pool EDX). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127): `up` declared ahead of
+// `across` 127; the weapon definition pointer declared at function scope ahead of `unit` (assigned in the weapon block)
+// 127; `center` declared after `across` and `up` 127 (all the same code: declaration order does not move the operand
+// ranks, first use does); the three rows reading the aim through a fresh unit lookup 667 (2354 B, diagnostic); 0xcbd50
+// doing its unit lookup ahead of its slot test (a contributor's body, diagnostic, restored) 333 (2219 B, as before).
+// Operand ranks: each row's third product follows the rank of its address base, the unit pointer (numbered first)
+// against the weapon definition (numbered later), so the range leads; the i row's sum order needs across.i numbered at
+// least four symbols above up.i, where both are first read in the i row and adjacent. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

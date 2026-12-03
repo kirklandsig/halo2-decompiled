@@ -2400,6 +2400,14 @@ void function_27dd10(void)
 // arms the weight passed as `(real)g_sampling_settings.blend_weight` to the vector blend 2, to the scale blend 2, to
 // the rotation blend 2 (same code each); orientation_scale_blend's product cast `(real)(...)` before the add 2 (0x288570
 // 120, 0x289580 78); the bit test written `(local_2 & 1) == 1` 2 (0x288570 3, 0x289580 78). All restored.
+// Scalar SSE on decoded translation scored 208, on scale in place 69, on the three-axis
+// destination loop 369, on both destination blends 382, one scalar interpolator throughout
+// 456, and indexed decoded translation 378. Packed destination translation scored 234,
+// both translation blends packed 304. Scale input from fields, source pointer, destination
+// pointer or both pointers scored 86/99/89/97 with a field store and 73/74/71/69 with a
+// pointer store. The pointer stores put both reloads in retail order but lengthen the scale
+// pass. A scalar C displacement scored 2, a scalar SSE displacement, weight or difference
+// with native field arithmetic 94/91/84. The C displacement cost the matched in-place walk.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2857,6 +2865,17 @@ void function_2818e0(void)
 // 469 with interpolation afterward, 525 inside the loop. Installing it after the first callback
 // scored 457/538. Restricting the loop to the interpolation arm scored 468/542 and 457/533.
 // The stream-member form keeps the 0x34 frame and the count-first rotation reloads.
+// Shifting signed or byte-wide missing bits scored 243/291, testing a fixed mask 446,
+// clipping the fixed or shifted mask 508/469. Saving or deriving the lowest gap scored
+// 591/520, clipped 678/584. Carrying the next gap ordinal scored 591/657. Counting the
+// preceding bits with count_bits scored 1219/1291 for full/clipped packets.
+// Adding the occupied bit inside the decode guard or at the common tail scored 431/442,
+// also 431/442 with a named delta, 418/410 with a Boolean, 471/471 from missing bits.
+// Separate decode and count tests scored 445, with shared occupancy 380, with mapped
+// occupancy 375, or with missing bits 455. A transform cursor through the walk or into
+// overlay application scored 2/2. Point/vector setters for translated outputs scored
+// 121/121, assigning all interpolated coordinates together 2, combining it with the
+// vector/point setters 121/121. The tied forms still load the count before the flags.
 // M3 lane 2 r185 (fast screen with 0x27dff0 and the five matched walk users; control 2), method 2's arms in
 // function_288573: the scale product as `(real)(...)` 2, with the decoded scale cast `(real)` 2 (same code each); the
 // three translation sums as `(real)(...)` 42 (the j row's operands flip; 0x289580 78), with the decoded rows cast

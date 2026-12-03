@@ -1223,6 +1223,16 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // register); the ticks-per-second conversion through one 567 (same code); both 726; the read-only pointer parameters
 // (a, b, d, q, pos) declared const 567 (same code). Diagnostic: the caller passing `state` without its address-taken
 // reference 567 here (0x1eb6f0 4), so the callee does not follow the caller's escape of the state. Body unchanged.
+// M3 lane 11 r203 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567, aligned
+// 681, register-masked 268). On lane 1 r194's held 524 set (re-measured 524, aligned 518, masked 185): the step helper
+// taking the 12/8 factor as its argument (`ease_step(distance, factor)`, each caller passing `s->fast ? 12.f : 8.f`, so
+// the factor is formed ahead of the 3/8 product with no declaration ahead of the `if`) 557 at 2859 B (aligned 500,
+// masked 171); its two parameters swapped 557 (same code); with qr through a pointer ternary 557 (same code); qr copied
+// in an if/else 612; copied whole, then replaced on the first tick 732 (caller 0x1eb6f0 22); a named source pointer with
+// a member copy 636; main's reassigned q with its member copy 753 (caller 22); the 524 set with main's reassigned q and
+// an aggregate copy 744 (caller 22), with the factor argument as well 754. Held as a patch (557): it still needs qr as
+// a whole-point copy. Left on it: d in EBX at entry (retail q), the clamp's xmm numbering, the ramp's up/down products
+// (retail forms both before halving them) and the output stage.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

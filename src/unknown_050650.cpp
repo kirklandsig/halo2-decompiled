@@ -2732,6 +2732,13 @@ struct s_actor_looking_structure_view
 // separate trigonometric factors, 172/230/172 in the angle helper. ZX or YZ alignment for ranking
 // scored 30/30, for ranking and acceptance 39/58. With the angle-taking spatial rotation these scored
 // 90/92 and 51/50.
+// M3 lane 4 r298 (h2m fast with 0x296e60 (24), 0x146320 and 0x24590 (MATCH); control 23): lane 3 r277's merged
+// rotate helper (the dot ahead of the sine and cosine) rebuilt 6; on it a dead read of forward.j ahead of the k clear
+// (diagnostic) 14: the loop score becomes retail's i, k, j, but cross k's first product and the selected-direction dot
+// flip (k, j, i, forward's i loaded first); that with the selected test as dot3f(&forward, best) 14 (same code); on the
+// lead the score written forward-first in retail's i, k, j order 8; the merged helper's parameters as (vector, angle,
+// axis) or (angle, vector, axis) 6 (same code), as (axis, angle, vector) or (angle, axis, vector) 17 (only the
+// vector-before-axis order counts). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3156,6 +3163,12 @@ struct s_actor_looking_turn_request
 // (2012 B); the state declared and assigned apart 442 and the combat arm's test against `0.0f` 442 (same code each).
 // BLOCKED-BY 0x1fdd90 (expanded here, called in retail; an implied test alone makes it a call, so the site is the
 // inliner's calibration, not a source form). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with its fifteen callees and neighbours; control 442): the aiming choice (state 6 through the
+// mode switch) in a forceinline helper with the direction, the cosine and the three flags as out pointers 442 (same code,
+// 0x1fdd90 still expanded); the same helper without forceinline 1067 (1479 B: the helper stays out of line); with its
+// valid as a bool 543 (2000 B); plus the looking choice in a second forceinline helper 442 (same code); both helpers
+// returning bool 547 (1996 B). Written-out or forceinline helpers keep the call site as it is, and plain helpers are
+// refused here, so none of these forms keeps 0x1fdd90 out of line. BLOCKED-BY 0x1fdd90 stands. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
