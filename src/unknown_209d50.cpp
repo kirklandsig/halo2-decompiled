@@ -562,6 +562,14 @@ static inline void *function_xc5914d(long thread_index, short size)
 // cursors from the immediate cell or the parent's recorded evaluation destination
 // scored 175/176/167 and 179/184/181. All retain the evaluator call but grow past
 // retail's 277 bytes without the live EBX-to-EAX return copy.
+// With ordinary array storage, the next ordinal from the completed cell, current type or
+// a cell located through the type scored 108/110/121. Measuring the value tail before or
+// after evaluation scored 116/119, the type tail 137. Choosing the cell from the saved
+// parent, the child's parent link or the opcode scored 128/132/164, or 156/159/175
+// by its remaining value span. Publishing frame size from each reservation's end scored
+// 99/91 when returning the byte start/end, 126/116 for typed slots. Evaluating from the
+// typed or byte end scored 96/138, also publishing its ordinal 106/150. The 91 has no
+// entry spill. The typed-start form also changed two matched callers.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

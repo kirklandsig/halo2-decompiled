@@ -1253,6 +1253,24 @@ static inline long team_score_195ed0(long team)
 // const *` to it 100 (both the same code: the load still rises above the copy); the records through a pointer to the
 // first record indexed per player 181; the address-index store ahead of the copy 150 (1210 B); the copy's source as
 // `byte const *` 100 (same code). Body unchanged.
+// M3 lane 4 r302 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100). LEAD,
+// HELD as a patch (a byte match in the fast and the plain check, but it models only part of the results block as one
+// object): both file-local helpers `__forceinline`, the clamp's two tests through the file's score copy and its value
+// through the existing 0x1587f0 (retail's `call 0x1587f0`, the team in EDI), the rank loop's team as a `short` (each read
+// then tests the team again, as retail), and the zeroed counter tested once ahead of the loop (`rank = 0; if (rank <
+// ranking.team_count) for (; rank < ranking.team_count; rank++)`, match-only: it repeats the loop's own test, but it
+// halves the site frequency so the third read stays a call, and it gives retail's `cmp word ptr [count], bp` entry) 24
+// at 1210 B: the whole rank loop is then retail's, and the 24 rows left are the teams flag read ahead of the copy in the
+// four unrolled passes. On that form, the flag, the sixteen records and the sixteen team entries as fields of one
+// object (a stand-in used only here, 0x196470 left on input_device()) give 0: MATCH, with 0x196470 and the other four
+// still matching. Parts alone: the two `__forceinline` helpers with the mixed third read 191 (1237 B); plus a `0 <
+// ranking.team_count` guard 141 (1210 B); guard and `short` team 49 (1212 B, two entry tests); the `short` team without
+// a guard 240 (1269 B); the 24 form without `__forceinline` 180 (1193 B), with a `long` team 147 (1196 B); the loop as a
+// `while` with `rank++` last 240; an `if (ranking.team_count)` guard 49. Diagnostics on the 24 form: the records as an
+// unknown-bound array of their own 24 (distinct symbols never alias here); the copy through a file-local memcpy wrapper
+// 756 (764 B, the player loop rolls). So the flag order needs the flag and the records in one object, which retail's
+// 0x196470 rules out for a whole-block model (its NONE test keeps an index * 0xa4 counter because records - 0xa4 lies
+// outside the records' own symbol there). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
