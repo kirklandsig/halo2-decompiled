@@ -4854,6 +4854,16 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // kept arms `goto done` 95, both 96, `if (!result) goto done; goto accept;` 95. On the 32 form: the accept block moved
 // into the state-8 arm (a label inside it) ending `goto done` 330 or `return result` 328 (the join block is then laid
 // out last and the top moves); the kept arms `goto done` 32 (same code), `return result;` 92.
+// M3 lane 4 r297 (H2M_FAST with 0x5e3f0, MATCH each run; control 295; lane 1 r196's 32 lead rebuilt from its source,
+// 32 at 1264 B, first difference +0x94). Left on that lead: retail's kept arm stores the result through AL (`mov al, 1`
+// then the store) and its true edges enter the state-8 block behind its reload with AL = 1; ours stores an immediate and
+// jumps to the store/reload block laid out last; retail's false edge after the disconnect returns the reloaded byte
+// unfolded. On the 32 form: the unused label dropped 32; the post-disconnect test as `if (result) goto accept; return
+// result;` 32 (same code each); the end as `accept: result = true;` falling into `done:` 440 (1342 B); the state-8 arm
+// as `result = true; goto done;` 48; the acknowledgement ending `result = true; return result;` 238. Body unchanged.
+// More on the 32 form: the accept label at the end of the acknowledgement block 32, and `if (!acknowledge) goto done;`
+// with accept falling into done 32 (same code each: ours keeps one accept copy, laid out last); `if (!acknowledge)
+// return result;` 337; the state-8 arm returning true itself 332, or testing `sender == NONE` first 330 (else or not).
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
