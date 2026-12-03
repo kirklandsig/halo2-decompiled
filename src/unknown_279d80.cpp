@@ -2886,6 +2886,11 @@ void function_2818e0(void)
 // function_288573: the scale product as `(real)(...)` 2, with the decoded scale cast `(real)` 2 (same code each); the
 // three translation sums as `(real)(...)` 42 (the j row's operands flip; 0x289580 78), with the decoded rows cast
 // `(real)` 2 (same code); the bit test written `(local_2 & 1) == 1` 2 (0x288570 3, 0x289580 78). All restored.
+// M3 lane 6 r280 (h2m fast with 0x27dff0 and the four matched walk users; control 2): component_interpolate's scale
+// row through interpolate_real 2 (0x285750 17); orientation_vector_blend and orientation_scale_blend built on
+// interpolate_real 2 (0x27dff0 159, 0x288570 120); interpolate_real's two ends by `real const &` 2 (same code);
+// component_interpolate given the blend fraction as a parameter at all four calls 2 (0x288570 120); the blend frame's
+// state set, second decode and interpolation behind one inline helper 2 (same code). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1351,6 +1351,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // accepted and rejected writes 68. Filtering then publishing a change scored 65/64.
 // Guarding the reverse link scored 68, guarding both endpoints 57, using the base link
 // method with a changed forward/reverse link 76/58. All saved EBP at entry.
+// M3 lane 8 r271 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). The attach through the
+// existing 0xbb780 (retail inlines its body here: the object read masks with `and`) on this body, second store kept, 42;
+// retail's flow with 0xbb780 and the header read through a file-local (pool, index) inline 77 (160 B: an inline's
+// parameter copies are merged like the macro's); the flagged clear as its own test with 0xbb780 under a retest of the
+// field 53 (177 B, the retest stays); the header test on the stored field with 0xbb780 on the local 77; the flagged arm
+// clearing and returning false, 0xbb780 after it 75 (160 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
