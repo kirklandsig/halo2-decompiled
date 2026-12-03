@@ -127,6 +127,12 @@ static inline bool points2d_differ(point2f const *from, point2f const *to)
 	return !(fabs(to->x - from->x) < k_real_epsilon && fabs(to->y - from->y) < k_real_epsilon);
 }
 
+/* whether the two points lie within the epsilon of each other on both axes */
+PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f const *b, real epsilon)
+{
+	return fabs(a->x - b->x) < epsilon && fabs(a->y - b->y) < epsilon;
+}
+
 /* two pi, set up at run time */
 real g_55e470;
 
@@ -230,9 +236,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 
 /* gift wrapping: the indices of the convex hull of the points, starting from
    the lowest */
-// score 128 (was 144): GA r50's unrotated do/while with the bounds test inside and the compaction in its else, and the
-// departure flag as a bool (retail keeps a byte), give retail's frame of 0x14 and 784/784 B. Earlier 144 (was 144), 144
-// (was 161), 161 (was 169); one note, the rounds' entries below.
+// score 119 (was 128): the closure is the file's positive equality helper on (current, first) in float, as retail's
+// closure (no fxch, the current point as the minuend, a float epsilon), and the compaction names its length (r295).
+// Before that, GA r50's unrotated do/while with the bounds test inside and the compaction in its else, and the
+// departure flag as a bool (retail keeps a byte), give retail's frame of 0x14 and 784/784 B. Earlier 128 (was 144),
+// 144 (was 144), 144 (was 161), 161 (was 169); one note, the rounds' entries below.
 // MiniMax E (11-20): no new form, no lower score (144): the frame is still 0x18 against retail's 0x14 because the
 // departure flag is a dword local here and a byte in retail's dead indices home (our hull count then takes a dead
 // argument home at +0x34 where retail has its own slot at +0x10), and the count stays in EBX across the candidate scan
@@ -1237,6 +1245,20 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // source as `indices + j` 128 (same code); the NONE exit tested on `next` ahead of the current/heading updates 211;
 // `best_distance` declared after the index store 128 (same code); the departure as `if (!left_start) left_start =
 // points2d_differ(&points[current], &points[indices[0]]);` 132.
+// M3 lane 4 r295 (fast with 0x239d50, 0x239b80, 0x239cb0 and 0x23a6f0's file, all MATCH; control 128). Retail's
+// closure compares on both axes as `fld eps; fcompi; jbe` with no fxch, the current point as the minuend and a float
+// epsilon, where `!points2d_differ(...)` gives the departure's fxch form. The equality helper above (moved up from
+// 0x23a6f0's block; that function's listing is the same with it here and with its `(double)` casts dropped): the
+// closure through it as (first, current) 122, (current, first) 126 (both load the epsilon as a double, `fld qword`);
+// the helper in float 120 / 124; the helper at the departure as well 189. The compaction's length named (`short span`
+// for the hull count and the copy size) 122 alone, 115 with (first, current) (picked by score: retail subtracts the
+// first point from the current one) and 119 with (current, first): kept, 119. On 119: the hull count `short` 281 (748 B;
+// the count then arrives in EAX and 0x239d50 drops to 80, though retail reads the spilled hull count back as a word on
+// the classifier path); the closure's arguments as pointer sums 119 and as `!left_start || !equal` 119 (same code each);
+// the hull count stored after the copy 140; `current` read through the count's address (diagnostic) 119 (same code).
+// Ranking read on 119: the count (priority 18, B1..B14) still takes EDX across the pass-loop head; a forced-ranking
+// search over 215 count and hull-count decisions finds nothing under 119, the search's best over all kinds is 115 (the
+// closure's first index in ECX) and 117 (the compaction length in EBX).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1313,8 +1335,9 @@ short function_239e50(short count, point2f const *points, short *indices)
 					{
 						if (indices[j] == indices[i])
 						{
-							hull_count = i - j;
-							memmove(indices, &indices[j], sizeof(short) * (short)hull_count);
+							short span = i - j;
+							hull_count = span;
+							memmove(indices, &indices[j], sizeof(short) * span);
 							break;
 						}
 					}
@@ -1324,7 +1347,7 @@ short function_239e50(short count, point2f const *points, short *indices)
 				return (short)hull_count;
 			}
 		}
-		while (!(left_start && !points2d_differ(&points[indices[0]], &points[current])));
+		while (!(left_start && clip_points_equal_23a6f0(&points[current], &points[indices[0]], k_real_epsilon)));
 		return (short)hull_count;
 	}
 
@@ -1392,11 +1415,6 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 		}
 	}
 	return result;
-}
-
-PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *a, point2f const *b, real epsilon)
-{
-	return fabs((double)a->x - b->x) < epsilon && fabs((double)a->y - b->y) < epsilon;
 }
 
 // MiniMax S (11-20): no new form, no lower score (129): retail reads the count argument as a dword home (mov ecx, [ebp+8]; movsx edi, cx) and keeps it in ECX to the loop guard, where this build reads a word home and keeps the previous side in CL instead of a byte home; the count's width comes from the caller's declaration in src/unknown_17d9a0.cpp, and an int copy of the count measures 320.
