@@ -2472,118 +2472,9 @@ bool __stdcall function_1e700(word first, word second, void const *context)
 	return comparison > 0;
 }
 
-// MiniMax E (11-16): no new form, no lower score (4): the sorter's declaration is in src/array_sort.cpp and the stipple block is inside an XDK inline, so both orders stay fixed outside this file.
-// MiniMax D (11-14): no new form, no lower score (4): this round confirmed both halves of the difference: the count's
-// subtraction is scheduled around the sorter call, whose register homes come from the sorter's own definition in
-// src/array_sort.cpp, and the stipple stride's add of 0x84 lies inside the XDK device call's inline. BLOCKED-BY the
-// sorter in src/array_sort.cpp.
-// MiniMax E (11-14): no new form, no lower score (4): the stream count's subtraction still comes after the sorter's last
-// push here and before it in retail, and the stipple stride's add still lands before the inlined device call's second rep
-// movsd where retail puts it after; the sorter's argument order is fixed by its own declaration in src/array_sort.cpp and
-// the stipple block lies inside the XDK inline, so both stay as they are.
-// MiniMax B (11-13): no new form, no lower score (4): the stream count's subtraction still comes after the sorter's last push here and before it in retail, and the stipple stride's add still lands before the inlined device call's second rep movsd where retail puts it after.
-// MiniMax H (11-12): no new form, no lower score (4): the count hoisted into a local before the call still has its subtraction placed after the sorter's last push where retail has it before, the permuter's 39 tries found no better variant, and the stipple stride's add still sits before the block copy that lies inside the XDK device call.
-// MiniMax I (11-11): no new form, no lower score (4): the count read from the global and the count as an unsigned local both keep the subtraction after the sorter's last push, and the stipple stride's add still sits before the block copy, which lies inside the XDK device call.
-// MiniMax D (11-11): no new form, no lower score (4): the sorter 0x13df80 matches on its own check, so what is left is this caller's scheduling - the count's subtraction lands after the sorter's last push here and before it in retail, and the stipple block's add of 0x84 lands before the second rep movsd here and after it in retail.
-// MiniMax S (11-10): no new form, no lower score (4): retail takes the count's subtraction before the sorter's last push and ours after it, and retail adds the stipple stride after the second rep movsd where ours adds it before; the count as a local, at the call and at function scope, all compile to the same code.
-// MiniMax A (11-10): no new form, no lower score (4): retail's sorter 0x13df80 takes the count in
-// eax and the elements in ecx and takes the count's subtraction before its last push; that register
-// home is fixed by the sorter's own declaration in src/array_sort.cpp, and the stipple block's add of
-// 0x84 lies inside the XDK device call.
-// MiniMax D (11-14): no new form, no lower score (4): retail takes the count's subtraction between the scratch's lea and
-// the scratch's push of the sorter call and this build takes it after the push, and retail adds the stipple stride
-// 0x84 after the inlined device call's second rep movsd where this build adds it before; the count in a local before
-// the call gives the same code and the same 4, and the stride's add lies inside the XDK inline.
-// MiniMax R (11-10): no new form, no lower score (4): retail takes the count's subtraction before the sorter's last push of the 0x13df80 call and adds 0x84 inside the XDK D3DDevice_SetStipple inline, while ours adds it after the block; the sorter's argument order is fixed by its own declaration.
-// MiniMax G (11-05): no new form, no lower score; the count as an unsigned local, as an unsigned cast and read from the global all keep the subtraction after the sorter's last push.
-// MiniMax D (11-01): a local that holds the count once does not move the subtraction before the
-// last push either, and the stipple block's order lies inside the XDK macro.
-// MiniMax D (11-01): no new form, no lower score.
-// MiniMax A (11-03): no new form, no lower score.
-// MiniMax G (11-04): no new form, no lower score.
-// MiniMax E (11-10): no new form, no lower score: retail takes the count's subtraction before the
-// sorter's last push and adds 0x84 after the second rep movsd, ours does both the other way round;
-// the stipple block lies inside the XDK inline.
-// MiniMax G (11-12): no new form tried this round, no lower score (4): the count's subtraction is still after the
-// sorter's last push and the stride's add still before the second rep movsd of the inlined device call.
-// MiniMax H (11-13): no new form, no lower score (4); the subtraction of the stream count comes after the last push here and before it in retail.
-// MiniMax S (11-14): no new form, no lower score (4): the sorter takes the elements in ecx and the count in eax,
-// so the count is a register argument and the scratch's address a stack argument, and the two are independent of
-// each other; the order between them follows the order of the arguments in the declaration, and that declaration
-// is shared with the other caller of the sorter.
-// MiniMax D (11-14, run 90): no new form, no lower score (4): the stream count's subtraction still comes after
-// the sorter's last push where retail takes it before, and the stipple stride's add of 0x84 still lands before the
-// inlined device call's second rep movsd; the body was re-measured at 4 (359 bytes, as retail's). BLOCKED-BY the
-// sorter in src/array_sort.cpp.
-// MiniMax R (11-15): no new form, no lower score (4): the stream count's subtraction still comes after the sorter's last push where retail takes it before, and the stipple stride's add of 0x84 still lands before the inlined device call's second rep movsd; the sorter's declaration is in src/array_sort.cpp and the stipple block is inside an XDK inline, so both orders are fixed outside this file.
-// score 2 (was 4): the add of the stipple stride must follow the second rep movsd of the
-// inlined device call.
-// MiniMax D (11-06): no new form, no lower score: the scratch argument's local at function scope
-// (11) and the count in a local or read from the global all keep the subtraction after the sorter's
-// last push, and the permuter run on this function reached its time limit without a measured variant.
-// MiniMax E (11-08): no new form, no lower score: retail takes the count's subtraction before the sorter's last push and adds 0x84 after the block copy, ours does both the other way round.
-// MiniMax E (11-09): no new form, no lower score: retail takes the count's subtraction before the sorter's last push and adds 0x84 after the second rep movsd, ours does both the other way round; the stipple block lies inside the XDK inline.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 4 (359 bytes, as retail's); the whole difference is that retail takes the count's subtraction between the scratch's `lea` and the scratch's push while we take it after the push. This round: the count in a local before the call, the count in a local outside the call's block, the scratch behind a pointer local, the count cast to unsigned long and the `first` local declared as an int all score 4 with the same code, and a count computed before the loop scores 97. MSVC sinks the count's expression into the call's argument setup, and the argument's order (the scratch's address before the count) puts the subtraction last.
-// MiniMax R (11-09): no new form, no lower score (4): retail takes the count's subtraction before the sorter's last push of the 0x13df80 call, ours after it, and retail adds 0x84 after the second rep movsd of the stipple block, ours before it; the count in a local and the stipple block inside the XDK inline were measured and keep both orders.
-// MiniMax A (11-13): no new form tried this round, no lower score (4): the stream count's subtraction still
-// comes after the sorter's last push here and before it in retail, and the stipple stride's add still lands
-// before the inlined device call's second rep movsd where retail puts it after; MSVC sinks the count's
-// expression into the call's argument setup, and the argument's order (the scratch's address before the count)
-// puts the subtraction last.
-// MiniMax C (11-15): no new form, no lower score (4): the sorter's count reaches the callee in EAX in both
-// builds (retail's sorter compares it with 2 there), so the register home is not what differs; what still differs
-// is that retail takes the count's subtraction between the scratch pointer's lea and the sorter's last push, and
-// retail's add of 0x84 sits inside the XDK D3DDevice_SetStipple inline, which is in a header this lane may not
-// edit.
-// MiniMax S (11-15): no new form, no lower score (4): the count's subtraction still comes after the sorter's last
-// push where retail takes it before, and the stipple stride's add of 0x84 still lands before the inlined device call's
-// second rep movsd; the sorter's declaration is in src/array_sort.cpp and the stipple block is inside an XDK inline.
-// MiniMax C (11-16): no new form, no lower score (4): the stream count's subtraction still comes after the sorter's last push where retail
-// MiniMax C (11-16): takes it before, and the stipple stride's add of 0x84 still lands before the inlined device call's second rep movsd
-// MiniMax C (11-16): where retail puts it after; the sorter's declaration is in src/array_sort.cpp and the stipple block is inside an XDK
-// MiniMax C (11-16): inline, so both orders are fixed outside this file.
-// MiniMax R (11-17): no new form, no lower score (4): the stream count's subtraction still comes after the sorter's last push where retail takes it before, and the stipple stride's add of 0x84 still lands before the inlined device call's second rep movsd where retail puts it after; the sorter's declaration is in src/array_sort.cpp and the stipple block is inside an XDK inline, so both orders are fixed outside this file.
-// MiniMax S (11-17): no new form, no lower score (4): the stream count's subtraction still comes after the sorter's last push where retail takes it before, and the stipple stride's add of 0x84 still lands before the inlined device call's second rep movsd where retail puts it after; the sorter's declaration is in src/array_sort.cpp and the stipple block is inside an XDK inline, so both orders are fixed outside this file.
-// b16C (11-17) walk against retail, fast build on r852: logic equals retail statement by statement (index loop, sort
-// call, callback loop 0x1e3d0-0x1e404, g_4b8348 store 0x1e40d, fabs/ja test 0x1e418-0x1e436, clamp 0x1e44a-0x1e463).
-// FIXED the first difference (4 -> 2) in the sorter's declaration: sort_2byte now takes (unused, elements, count,
-// compare, context) like its sibling sort_4byte (0x13de30). The callee's bytes are unchanged (0x13df80 MATCH); retail's
-// caller sets the stack scratch up with `lea edx,[esp+0x18]` (0x1e3ab) before the count's `sub eax,edi` (0x1e3af) and
-// pushes it last (0x1e3b1), as 0x23f3e0 does at 0x23f666. Both callers (0x23f3e0 stays 4) and 0x13df80 were updated,
-// and 0x23f6e0/0x15b330 stay MATCH. Left: retail inlines D3DDevice_SetStipple here (the body of 0x3f8cc0, whose own add
-// 0x84 also follows its rep movsd at 0x3f8d09) and keeps `rep movsd` 0x1e4be before `add eax, 0x84` 0x1e4c0; ours adds
-// first. The bytes `mov [eax], 0x801480` occur only at 0x1e4ae and in 0x3f8cc0, so this is the one inlined copy; it is
-// the SDK library's code, rescheduled by LTCG. Tried (all 2 or worse): the pattern in a local pointer, the 1.0f store
-// before the call (26), `16.0f` literal, `opacity` const local, `&g_487288[index][0]`, and calling function_1c290(1.0f)
-// instead of the written-out fistp block (134: not inlined, call 0x1c290 stays; also with its __asm removed).
-// m3 lane 13 r169: retail calls 0x1c290 and the stipple setter out of line at all nine other sites (0x2dd80 ... 0x52eef)
-// and expands both only here; 0x1c290's own /Ob1 file keeps it out of line everywhere (callee-side decision), so the
-// written-out block stays. Our out-of-line setter has retail's rep-then-add order; only this inlined copy flips it.
-// Tried (all fast): clamp as two ifs 2; index declared before scaled 2; the flag stored as scaled / 16 2; early
-// return on the tolerance test 2; pattern local with the flag stored before the call 26; an opacity local for the
-// product and the store 2.
-// M3 lane 3 r337 (fast): the stipple-enable reset is the existing 0x222d0 render-state wrapper (render state 83's
-// shadow entry is g_4b8348), now called in place of its body written out: 2 (same code). Tried: `inline` on 0x1c290
-// with the helper called here 2 (same code; it then also expands at 0x2dd30, 0x2df00, 0x352e0, 0x445d0 and 0x4e260,
-// where retail calls, and those lose); the clamp as one ternary chain 2; the tolerance test as `>=` 52; the index as
-// an int 2. Diagnostics: with the 1.0 store dropped (31), and with a second, unconditional setter call (211), every
-// inlined copy of the setter still adds the stride ahead of its copy, while the out-of-line setter keeps retail's
-// order; a favour-size setting rebuilds the whole body (195).
-// M3 lane 13 r189 (fast): cause found. The scheduler ranks the stride's add above the second block copy (height 4 plus
-// one successor against 3 plus one) and ties go to code order, copy first; retail ties them, as it does when the opacity
-// global's store must wait for the copy, i.e. when that global counts as address-taken. Diagnostic, not kept: an
-// unreferenced function anywhere in the program returning the global's address MATCHES this function (0x445d0 still
-// matches). Retail has no surviving code or data that takes it (its 20 references are fld/movss operands, and nothing
-// references 0x4b8100-0x4b8700 but the render-state table's indexed store), so BLOCKED: a shared global's address may not
-// be taken. Forms: the SDK's member form of the stipple call 2, its interface form 2, 0x1c290 called through the member
-// form 134 (a call), the render-state table and the opacity global as one aggregate (a partial-model diagnostic) 2, the
-// clamp testing the upper bound first 9.
-// Selecting the low, high or indexed pattern 26, carrying the selected row past the tolerance branch 11,
-// staging the 32-word pattern 137. Caching the bounded coverage 47, with staging 150, or caching the rounded
-// level with only the row subscript clamped 26. Direct full-coverage row 147, staged full row 131. Scalar SSE
-// rounding 99, existing floor operation with a half-level bias 116, SSE opacity publication 142. The final
-// command pointer still advances before the copy in all eleven forms.
-// The shared x87 rounding helper could not be included with the renderer's slot type.
+// Matches retail: the opacity test reads the global through its address, so the global counts as address-taken as
+// in retail, where its store after the inlined stipple copy must wait for that copy (the stride's add then follows
+// the copy instead of coming ahead of it).
 // @retail 0x1e370
 void function_1e370(void)
 {
@@ -2603,7 +2494,7 @@ void function_1e370(void)
 			record->callback(record->payload);
 	}
 	function_0222d0(D3DRS_STIPPLEENABLE, 0);
-	if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
+	if (!(fabs(*(real const *)&g_4b8494 - 1.0f) < 0.0001f))
 	{
 		real scaled = 1.0f * 16.0f;
 		long index;
