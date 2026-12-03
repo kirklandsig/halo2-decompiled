@@ -220,9 +220,11 @@ struct s_record_source
 };
 
 class c_type_4e7709;
+class c_particle_interface;
+class c_particle_model_interface;
 c_type_4e7709 *function_137bd0(long tag_index);
-extern c_type_4e7709 g_479868;
-extern c_type_4e7709 g_479874;
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
 
 class c_record_reference_view
 {
