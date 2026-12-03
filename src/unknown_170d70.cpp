@@ -599,6 +599,10 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // with staged crosses 65 / 57 for the two dot orders; up and forward pointer locals with staged crosses 124 (1413 B).
 // A forced-ranking search of 20 decisions on lane 4 r275's lead (6) finds nothing lower: its three pairs are operand
 // rank, not colouring. Body unchanged.
+// M3 lane 12 r222 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 43, masked 28): the snap test
+// as `t <= 0.0f` 66; the group add as `current[i] += value[i]` 64 (same code); the advance count read ahead of the
+// current and target advances 208 (1389 B); the pair check as `||` of negated tests 64 (same code); the last-group test
+// as `group != 5` 337 (1413 B). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1525,6 +1529,13 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // const portals base, long distance field, bsp local before/in if, loop-scope portal_index/camera, assign-in-if,
 // (long)portal_index*0x24, +4 first and 1..4 diagnostic dead locals all tie 13; plane_index local in both arms 85;
 // distance/portal field reorders 16/17/19. Body unchanged.
+// M3 lane 12 r222 (fast screen with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH each run; control 105, aligned
+// 11). Reading from a stand-alone compile of the call shape: a free call and a const member call on the camera record
+// both push the key before forming the camera address; only a camera pointer named ahead of the call forms it first
+// (`mov eax, edx; imul; add; push edx`). Forms: the volume as `collection->volumes + volume_index` 105 (same code); the
+// portal index widened to long inside the plane product 105 (same code); the cluster count step ahead of the head test
+// 104 (aligned 16); the entry's index stored ahead of the volume's cluster and distance 102 (aligned 12); the entry
+// pointer declared `s_pool_entry *const` 105 (same code). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

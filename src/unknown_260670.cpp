@@ -564,6 +564,13 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // goes k, j, i); both 784; the two direction loops through an element pointer like the main loop 609;
 // `source.unknown4c` set ahead of 0x270590 (the order of matched 0x261280 and 0x1b3590) with the named actor
 // position 266. Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 7 r263 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0 and 0x262a30, all MATCH each run; control 265 fast,
+// aligned 173, masked 98). The count-0 path returning `result` (same value) 807 (first difference +0x7: `actor` moves
+// home); that with the random failure as `selected = NONE;` 803; that with `source.unknown4c` stored ahead of 0x270590
+// 808; the picked entry through a named pointer for its reference and its +0x5b flag (retail keeps that pointer at
+// +0x24) 609; the reported entry copied by aggregate assignment in place of memcpy 265 (same code). Body unchanged;
+// still BLOCKED-BY 0x262a30 (its /Ob1 file keeps it out of line here) and the sorted-loop 0x2600a0 site (expanded here,
+// called in retail).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)

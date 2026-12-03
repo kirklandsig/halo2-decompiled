@@ -553,6 +553,15 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // extents as one `real[2]` array 14; the running position as `real[2]` 14; the bounds copy read as `((s_float_rect
 // *)(...))[0]` 14; the bounds rectangle declared at function scope and set by four stores 14 (the four the same code);
 // the half height built as `0.5f * size` then `*= span` 87 (846 B). Body unchanged.
+// With the first sprite named, carrying pixel spans, the vertical UV span, converted height, or
+// both vertical inputs across centering scored 18/18/85/18. Cropped or native size pairs scored
+// 17/61. The cropped pair recovered the XMM3 step and XMM4 height, with the half factor in XMM7.
+// Reflecting the cell boundary after drawing, carrying its distance or its endpoint scored 108 each.
+// Reflecting either vertical edge scored 90/85. Cell overhang at one or both edges scored 117/122,
+// from the unused pulse fraction 141. Distance from the left edge or anchor scored 190/147.
+// Projecting the opposite row by the full height scored 61/59 or 40 before the step. A common
+// next position for all or admitted slots scored 120/113, trailing distance 155, shared half-step
+// for all or admitted slots 135/148, and common next position with the shared half-step 53.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
