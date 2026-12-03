@@ -524,6 +524,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // both arms of the flag test 23 (tail-merged, same code); the text loop's tests nested flag first 26; the text loop's
 // call and type read through a parent pointer named ahead of the loop 23. Allocator reading: the screen's three loop pieces stay
 // uncoloured (weighted cost <= 0), so the model loop's push base is a scratch copy. All restored.
+// The text/model offset clears are reversed and the model animation still copies the screen.
+// Computing ordinals from the factory input and its captured table base scored 180 for
+// models, 106 for grids, 130 for groups, 180 for bitmaps and 248 for all four.
+// Taking the vacant link before model creation scored 202 for animation, 201 for the
+// ordinal and 201 for both. Texts by that link scored 108. Carrying the link between
+// allocations scored 102 for models and 120 for texts.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

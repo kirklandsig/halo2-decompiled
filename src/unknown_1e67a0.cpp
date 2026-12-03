@@ -1471,6 +1471,15 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // `up` parameter (the rotation keeping the state's copy) 201 (1369 B, frame 0x24); the state's scale read ahead of the
 // sample call 373 (1400 B); the rotated copy declared, then assigned 111; the two crosses declared one by one at their
 // calls 111 (same code each); the component pointer declared at its one use 403 (1419 B). Body unchanged.
+// M3 lane 4 r300 (H2M_FAST with 0x1e5af0, MATCH each run; control 111 at 1393 B). Rank reading unchanged: the axis' j
+// and k loads 0x14008, the copy's i, j, k 0x11ee0, 0x11fa0, 0x11fe0; retail needs the copy's j and k some 260 to 265
+// symbols later with its i still under the axis. Forms: the rotation and goal test in a file-local `__forceinline`
+// helper 167 (retail's 1382 B; every rotation product then loads the axis first, the copy's i numbered above its j and
+// k); the state set-up (every statement ahead of the animation test) in such a helper 185 (1390 B); the shared
+// include/axis_rotation.h helper in the classic shape (no k capture, axis-first dot, cosine-first rows) 112 (1389 B,
+// and matched 0x2551f0, 0x1ff360 and 0x26d570 lost); the six flag updates as set-or-clear conditional expressions 111
+// (same code); the goal test as a `__forceinline` predicate with the snap and the rotated store in one if/else 211
+// (1371 B). Diagnostic: 255 to 270 unused initialised locals at the top 147 to 192 (1360 to 1393 B). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

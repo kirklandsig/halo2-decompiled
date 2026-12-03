@@ -628,6 +628,20 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // decisions): the search's best gives the high half EAX, 32 (every row retail's but the update block, where the step
 // then moves to EDI, the high half is loaded into EAX and stored before the compare; retail keeps the step in EAX:EDX,
 // the sum in ECX:EBP, copies the high half for the second sum and stores it after the compare). Body unchanged.
+// M3 lane 16 r227 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each
+// run; control 356). Lane 16 r210's held lead re-measured 190 at 1369 B with this body's time_now() (with this body's
+// shift-or snapshot spelling in place of its 64-bit view 420 at 1407 B). Reading: retail's update block is the lead's
+// with the two halves' roles exchanged: retail keeps the high half in EBP (copied for the second sum, stored after the
+// compare) and loads, adds, stores and reuses the low half in ECX; the lead keeps the low half in EDI (stored after the
+// compare) and updates the high half in memory. On the lead: the time store after the `+=` 203 (1373 B), after the
+// snapshot test 200 (1373 B); the named sum with the time store between the sum and its store 232, with the time store
+// last 235; the named sum `const` 221 (same code as without); the named step and sum re-measured 219, both `const` 219;
+// the second sum named ahead of the store, with the step 219, without it 221 (the high half's store then follows the
+// compare as in retail, but the second sum adds into the step's registers). On the named-sum form the allocator ranks
+// the sum's halves at 100 (cost 10, ten candidates referenced in the update block) against the channel base's 94
+// (+238 referenced, -144 live over 62 blocks without a reference); one candidate fewer in that block lowers both by ten.
+// A forced-ranking search on the named-sum form: the search's best single decision 96 (the second sum's low half in
+// ECX); on the lead, no single colouring, cost, height or alias decision moves it from 190. Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
