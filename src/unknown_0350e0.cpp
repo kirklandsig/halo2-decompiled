@@ -4294,6 +4294,14 @@ real magnitude3d(vector3f const *v);
 // current length (`real raw = magnitude3d(current)`) with the copies 266, with the raw target length too 322; the
 // lengths computed target first with the copies 273. Lead: the float transfers are fixed by the copies, but the
 // retail frame needs the raw length in its own cell ahead of `a`'s, which no source order tried here gives.
+// coldspear (12-03) helper walk, fast build on r1201: 170, unchanged (control with 0x30bf0 and 0x24590 matched, 1045 B).
+// Looked for hand-expanded code that an existing matched helper writes the same way. The axis cross product is
+// include/vector_products.h's cross3f(&first, &second, &axis) (its i/j/k terms equal the three lines here, with the
+// products commuted) and the rotation's three cross terms are cross3f(&first, &axis, &cross). The normalisation is
+// vector3f_scale of normalize3d.h. All are the same arithmetic but each raises the score: cross3f for the axis 182
+// (1058 B), cross3f_staged for the axis 182, cross3f for the rotation's cross terms 186 (1029 B), both crosses 186,
+// vector3f_scale for first and second 190 (1045 B). The retail frame (raw length in its own cell ahead of `a`'s, the
+// float dot and angle re-read from memory) is unchanged by all of them, so the body stays. NOT kept: all raise it.
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
@@ -4950,6 +4958,13 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // of `initial`, or the clamp reading through an entry pointer) either undoes the unrolling (1255-1271 B) or lengthens
 // the body (1335 B and up). The 41 of the earlier note needs the always-true `last >= i` test in pass 3, which is
 // not ordinary; without it the same decay and growth shapes give 366-375 (rows 2 and 4 above).
+// coldspear (12-03) helper walk, fast build on r1201: 317, unchanged (1324 B). No existing helper covers a body of this
+// shape: the suppression test (`!g_510c50 || !((byte *)g_510c50)[5]`) is spelled the same in every other file and
+// there is no shared accessor; the record swap is this file's swap_cached_input (the three `rep movsd` at 0x4aca3,
+// 0x4acae and 0x4acbb are its code) and the clamp is clamp_cached_input; no generic swap or clamp helper in
+// include/ does more. The state pointer and the counter still exchange EBP and EDX (retail 0x4ac62: `xor edx, edx`,
+// `mov [esp + 0x10], edx`; ours EBP), the same ranking as every earlier note, and nothing new reaches the retail
+// ranking without the always-true test. Body unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -6917,6 +6932,21 @@ void function_32ce0(long object_index, real opacity)
 // clobbers, then the next 12 from eax directly (0x4a242 to 0x4a274): one 24-byte block copy with a base switch, not
 // two 12-byte copies; ours emits one lea base for all 24 bytes. Still differs: the index in eax and the frame in edx,
 // that block copy, the clamp and mapping register homes and the two default blocks laid out inline.
+// coldspear (12-03) helper walk, fast build on r1201: 307 -> 258 (1422 B against retail's 1438; was 1373). Callers
+// 0x31170 210, 0x32350 379 and 0x404b0 162, unchanged. Two changes. (1) The screen rectangle (g_485a8a.a) is read
+// through one `short_rect const *screen` for the whole body, so each short is loaded as a 16-bit word and widened at
+// every use, as retail does at 0x4a527 to 0x4a613 (movsx at each use, each difference formed again, one `(real)` per
+// product) and at 0x4a68f and 0x4a703; the four mapped values no longer share one widened copy. Short locals 307,
+// the member read at each use 316 (1365 B), the pointer for the mapping block only 262 (1420 B), the pointer for the
+// whole function 262 (1419 B, kept: it is used twelve times). The pointer is a view of the existing global, not a new
+// copy of its data; earlier notes held it back as match-only, so it is the one judgement call of this change.
+// (2) The light's centre and radius at 0x485934 are retail's own copy: three dwords moved through a lea base
+// (0x4a64e to 0x4a664) and one `movss` (0x4a66a), so unknown_485934 in include/reset_storage.h is a point3f followed
+// by a real (unknown_485940, g_485940) in place of real[4]; same offsets, no other user. With (1) 258 (-4); alone 303.
+// Tried on top, scores: top and bottom each formed just before its clamp 262; only bottom formed late 260; the four
+// clamps through clamp_4a1e0 267; the two colour copies as separate vector3f assignments 293 (against the pair
+// copy). Still differs: the two default blocks stay inline where retail lays them out after the return (0x4a68f,
+// 0x4a703, jumping back to 0x4a647 and 0x4a677), the index in eax with the frame in edx, and the clamp registers.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -6929,6 +6959,7 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
     else
         resource = g_4e030c->data + (resource_index & 0xffff) * 0x110;
     byte *context = (byte *)g_547f88.context;
+    short_rect const *screen = &g_485a8a.a;
     g_4858bc = true;
     g_4858c4 = (byte *)flags;
     if (resource && *(short *)(resource + 0x54) != NONE)
@@ -6978,32 +7009,31 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
             if (clip_rect[0] > right) right = clip_rect[0]; else if (right > clip_rect[1]) right = clip_rect[1];
             if (clip_rect[2] > top) top = clip_rect[2]; else if (top > clip_rect[3]) top = clip_rect[3];
             if (clip_rect[2] > bottom) bottom = clip_rect[2]; else if (bottom > clip_rect[3]) bottom = clip_rect[3];
-            short screen_left = g_485a8a.a.v1, screen_right = g_485a8a.a.v3;
-            bounds.x0 = (screen_right - screen_left) * (left - clip_rect[0]) / (clip_rect[1] - clip_rect[0]) + screen_left;
-            bounds.x1 = (screen_right - screen_left) * (right - clip_rect[0]) / (clip_rect[1] - clip_rect[0]) + screen_left;
-            short screen_top = g_485a8a.a.v0, screen_bottom = g_485a8a.a.v2;
-            bounds.y0 = (screen_bottom - screen_top) * (top - clip_rect[2]) / (clip_rect[3] - clip_rect[2]) + screen_top;
-            bounds.y1 = (screen_bottom - screen_top) * (bottom - clip_rect[2]) / (clip_rect[3] - clip_rect[2]) + screen_top;
+            bounds.x0 = (screen->v3 - screen->v1) * (left - clip_rect[0]) / (clip_rect[1] - clip_rect[0]) + screen->v1;
+            bounds.x1 = (screen->v3 - screen->v1) * (right - clip_rect[0]) / (clip_rect[1] - clip_rect[0]) + screen->v1;
+            bounds.y0 = (screen->v2 - screen->v0) * (top - clip_rect[2]) / (clip_rect[3] - clip_rect[2]) + screen->v0;
+            bounds.y1 = (screen->v2 - screen->v0) * (bottom - clip_rect[2]) / (clip_rect[3] - clip_rect[2]) + screen->v0;
             memcpy(g_485964, &bounds, sizeof(g_485964));
         }
         else
         {
-            g_485964[0] = g_485a8a.a.v1;
-            g_485964[1] = g_485a8a.a.v3;
-            g_485964[2] = g_485a8a.a.v0;
-            g_485964[3] = g_485a8a.a.v2;
+            g_485964[0] = screen->v1;
+            g_485964[1] = screen->v3;
+            g_485964[2] = screen->v0;
+            g_485964[3] = screen->v2;
             g_485964[4] = 0.0f - *(real *)(context + 0x8c);
             g_485964[5] = 0.0f - *(real *)(context + 0x74);
         }
         g_4858d0 = true;
-        memcpy(g_485934, resource + 0x18, sizeof(g_485934));
+        g_485934 = *(point3f *)(resource + 0x18);
+        g_485940 = *(real *)(resource + 0x24);
     }
     else
     {
-        g_485964[0] = g_485a8a.a.v1;
-        g_485964[1] = g_485a8a.a.v3;
-        g_485964[2] = g_485a8a.a.v0;
-        g_485964[3] = g_485a8a.a.v2;
+        g_485964[0] = screen->v1;
+        g_485964[1] = screen->v3;
+        g_485964[2] = screen->v0;
+        g_485964[3] = screen->v2;
         g_485964[4] = 0.0f - *(real *)(context + 0x8c);
         g_485964[5] = 0.0f - *(real *)(context + 0x74);
         g_4858d0 = false;
