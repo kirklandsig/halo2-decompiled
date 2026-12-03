@@ -75,7 +75,7 @@ extern s_network_session_list *g_510550;
 extern s_link g_528000;
 extern byte g_528b28[4];
 extern byte g_529188[4];
-extern byte g_5291a0[4];
+extern s_network_observer g_5291a0;
 c_type_659ceb g_528588;
 byte g_52e0f8[3 * 0x78b8];
 s_network_session_list g_52e0e8;
@@ -324,7 +324,7 @@ void function_8d9f0(void)
 		g_510564 = &g_528588;
 		g_510568 = (s_network_message_gateway *)g_528b28;
 		g_51056c = (c_class_938e0 *)g_529188;
-		g_510570 = (s_network_observer *)g_5291a0;
+		g_510570 = &g_5291a0;
 		g_510574 = (c_class_58d20 *)g_52e0f8;
 		g_510578 = &g_52e0e8;
 		short link_ready = network_link_initialize(g_510560);
