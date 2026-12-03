@@ -27,13 +27,13 @@ public:
 	virtual const char *v1() { return 0; }
 	virtual long v2() { return 0; }
 	virtual long v3() { return 0; }
-	virtual bool v4() { return true; }
-	virtual bool v5(long a, long b) { return false; }
-	virtual void v6(void *a, long b, long *size) {}
-	virtual real v7(long a, long b, long c) { return 1.0f; }
+	virtual bool v4() { return false; }
+	virtual bool v5(long a, long b) { return true; }
+	virtual void v6(void *a, long b, long *size);
+	virtual real v7(long a, long b, long c);
 	virtual void v8(long a, long b, long c, long size, char *buffer) {}
 	virtual void v9(long a, void const *data, s_bitstream *stream) {}
-	virtual bool v10(long a, void *data, s_bitstream *stream) { return false; }
+	virtual bool v10(long a, void *data, s_bitstream *stream) { return true; }
 	virtual bool v11(long a, long const *entities, long c, void const *data) { return false; }
 };
 
@@ -78,7 +78,6 @@ class c_vehicle_trick_event_definition : public c_event_definition
 {
 public:
 	virtual const char *v1();
-	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
@@ -183,6 +182,8 @@ public:
 class c_projectile_impact_effect_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 5; }
+	virtual long v2() { return 0x34; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
@@ -194,6 +195,7 @@ public:
 class c_projectile_effect_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 4; }
 	virtual real v7(long a, long b, long c);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 	virtual bool v11(long a, long const *entities, long c, void const *data);
@@ -207,6 +209,8 @@ public:
 class c_projectile_object_impact_effect_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 6; }
+	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual real v7(long a, long b, long c);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
@@ -220,6 +224,9 @@ public:
 class c_projectile_attached_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 3; }
+	virtual long v2() { return 0x18; }
+	virtual long v3() { return 2; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
@@ -238,6 +245,9 @@ public:
 class c_weapon_put_away_event : public c_weapon_object_event
 {
 public:
+	virtual long v0() { return 0x11; }
+	virtual long v2() { return 8; }
+	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
@@ -247,6 +257,8 @@ public:
 class c_weapon_fire_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 0xc; }
+	virtual long v3() { return 2; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
@@ -259,6 +271,9 @@ public:
 class c_weapon_pickup_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 0x10; }
+	virtual long v2() { return 8; }
+	virtual long v3() { return 2; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
@@ -270,6 +285,9 @@ public:
 class c_weapon_effect_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 0xa; }
+	virtual long v2() { return 0x10; }
+	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
@@ -281,6 +299,8 @@ public:
 class c_weapon_drop_event : public c_weapon_object_event
 {
 public:
+	virtual long v2() { return 8; }
+	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual long v0();
 	virtual const char *v1();
@@ -291,6 +311,8 @@ public:
 class c_weapon_reload_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 0xd; }
+	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
@@ -299,6 +321,7 @@ public:
 class c_game_engine_request_boot_player_event : public c_event_definition
 {
 public:
+	virtual long v2() { return 8; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual long v0();
 	virtual const char *v1();

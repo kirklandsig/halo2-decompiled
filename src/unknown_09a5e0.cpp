@@ -631,7 +631,7 @@ const char *c_vehicle_trick_event_definition::v1()
 }
 
 // @retail 0x9b950
-void c_vehicle_trick_event_definition::v6(void *a, long b, long *size)
+void c_event_definition::v6(void *a, long b, long *size)
 {
 	*size = 0;
 }

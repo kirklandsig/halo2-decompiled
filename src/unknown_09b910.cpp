@@ -652,9 +652,9 @@ void c_game_engine_event::v8(long a, long b, long c, long size, char *buffer)
 class c_device_touch_event : public c_event_definition
 {
 public:
+	virtual long v0() { return 0x15; }
+	virtual long v3() { return 2; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
-	virtual bool v10(long, void *, s_bitstream *) { return true; }
-	virtual real v7(long a, long b, long c);
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 };
@@ -882,7 +882,7 @@ bool c_projectile_attached_event::v10(long a, void *data, s_bitstream *stream)
 
 
 // @retail 0xa44b0
-real c_device_touch_event::v7(long a, long b, long c)
+real c_event_definition::v7(long a, long b, long c)
 {
 	long indices[2];
 	long count = v3();
