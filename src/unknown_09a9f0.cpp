@@ -1351,6 +1351,14 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // accepted and rejected writes 68. Filtering then publishing a change scored 65/64.
 // Guarding the reverse link scored 68, guarding both endpoints 57, using the base link
 // method with a changed forward/reverse link 76/58. All saved EBP at entry.
+// The accepted lookup still repeats the handle store and zero-extends the slot.
+// Getting the slot from the checked header's position scored 97 for association,
+// 101 for a single accepted publication, 113 for a shared slot join and 83 for
+// publishing the recovered key while dispatching the original. Intersecting the
+// requested state with the creation output in its slot at admission or creation
+// scored 63/65, in a separate mask at admission or notification 74/73. Checking
+// consumed bits scored 64, cancelling rejected updates 64 and carrying the
+// accepted subset of the incoming request 72.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
