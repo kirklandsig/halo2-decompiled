@@ -2520,6 +2520,16 @@ void function_4d720(short, long);
 // 416; the instance bit named once for the geometry test and the 0x44940 argument 418 (1402 B); the 0x4000 test as
 // `TEST_FIELD_BIT((entry->unknown00 >> 14) & 1)` 421 (1427 B). BLOCKED-BY 0x449e0's per-site expansion (retail
 // expands it here; our link then expands it at 0x44ac0 and 0x3fdf0 as well).
+// M3 lane 5 r279 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x4d640 and 0x4dc60, all MATCH; control 370, aligned 246,
+// masked 113). A forced-ranking search (30 compiles) found no single allocator decision below 370: the first difference
+// is the scheduler's (retail reads the tag and the definition ahead of the packed decode). The frame packer puts `value`
+// (the only one-byte object) into packed's dead home even when it is decoded ahead of the index (packed is read once into
+// a register, so its home never interferes). Forms: the rest of the body under one test in place of the mode-16 early
+// return 370 (same code); the entry's two bit fields named once (section, primitive) for every use 501 (1332 B); the
+// geometry chosen into a named result assigned once 370 (same code), with the top byte decoded ahead of the index 402
+// (that decode order alone 402 again); bitmap and texture declared with their NONE initialisers beside the mask 380, at
+// the top of the body 408. Retail 0x4daa0, 0x4d640 and 0x4d720 all save EDI, so retail's reload of the mode before
+// 0x4d720 is its own split, not a callee clobber. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
