@@ -110,7 +110,8 @@ struct s_stats_b
 
 s_state_2bd *g_51ecc8;
 s_state_2bf *g_51eccc;
-point3f *g_468710;
+/* white's rgb (0x468710, to 0x4409e4): the colour constants at 0x4409e0 are in globals.cpp */
+point3f *g_468710 = (point3f *)&g_4409e0.red;
 
 /* callees */
 
