@@ -9,6 +9,8 @@
 #include "unknown_xa19f52.h"
 #include <string.h>
 
+c_turret_entity_definition g_479848;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
@@ -1569,7 +1571,10 @@ public:
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
+	virtual long v0() { return 11; }
+	virtual void v36(long a, long b, long c, long d) {}
 };
+c_generic_type g_479810;
 
 // @retail 0xa0690
 const char *c_generic_type::v1()
@@ -2135,8 +2140,10 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  return result;
 }
 
+/* by address this sits among the device type's functions (0xa40a0-0xa4410); retail's item, weapon,
+   projectile and device tables all hold it, so it is the item type's and the other three inherit it */
 // @retail 0xa4170
-bool c_device_type::v13(long a, s_entity_info *info, s_bitstream *stream)
+bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
  c_object_type_definition const *volatile definition = this;
  bool valid = function_a6810(info, stream);
