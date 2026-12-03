@@ -2319,6 +2319,17 @@ long function_10f5f0(long object_index);
 // coldspear (12-02, review): none of the forms above is kept. At #1674's review the two-definition bit test is a
 // steering form, and the rolled loop and the late `changed` are match-only; one TEST_BIT macro alone scored 595, so
 // the body stays as it was (561).
+// coldspear (12-03) helper and type walk, fast build on r1202: 561, no change (2264 B as retail). Nothing kept. Re-read
+// the diff with stack offsets masked: the frame (0x1990 against 0x1984) accounts for most of it, the rest is the
+// bit tests (retail extracts bit 6 at 0xf0147, 0x10a bits 2 and 7 at 0xf0196 and 0xf03df with `shr`; ours folds them
+// to `test byte ptr`), the unrolled sum (retail 0xf0124-0xf012e), the 0x113e40/0x10f5f0 inlining swap and the
+// 0x348 bit 1/0 writes (retail or/and in memory, ours a register). Helpers: the squared distance of the kill-volume
+// offset through the existing length_sq3f 561 (same code); no matched helper does the bsp bounds clamp (grep of every
+// g_4e0348 user, none shares the 0x1c/0x20/0x1c0 fields). Bit tests of the five sites retail does not store (c0 bit 6
+// twice, 0x10a bits 2 and 7, definition+0x1ec bit 6, flags_134 bit 23) through a TEST_BIT macro with a (bool) cast 569
+// (2276 B), without the cast 561 (same code as the written-out shifts). Type recovery: nothing here moves the frame,
+// since the definition is only read (a typed definition cannot change a read), and the rates pair at +0x1f4/+0x22c is
+// the {maximum, reverse, acceleration, deceleration} block that 0x2053c0 reads as rates[0..3] (see 0xeec90).
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4520,6 +4531,13 @@ real g_47ff30 = 2.5f;
 // 0x20-0x2f) is still not reached.
 // coldspear (12-02, review): the field-read form above (693) is not kept, since it raises the score; the body
 // stays as it was (672).
+// coldspear (12-03) helper and type walk, fast build on r1202: 672, no change (3244 B as retail). Nothing kept. The
+// remaining helper candidates were already measured above (cross3f, vector3f_scale, vector3f_add_scaled are in the
+// body; the rotate-about-axis helper, normalize, vehicle_magnitude, the transform builder and the staged forms are in
+// the lists). New this pass: nothing that lowers the score; the retail pairs {0x1f4, 0x1f8, acceleration, deceleration}
+// and {0x22c, 0x230, ...} are the 16-byte rate blocks that vehicle_approach and 0x2053c0 take as `real const *`, so a
+// typed rates struct would only rename the casts at 0x22c; it cannot change the code (the callee reads rates[0..3]).
+// The first difference is still the 0x100 frame against 0xfc (every stack offset below it moves).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -7138,6 +7156,22 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 571 for 0xf6d10, but 14 of 47 vehicles.cpp functions stop matching) is worse. Lead: a form that gives retail's
 // xmm2 zero and xmm1 result with 0xf78e0 expanded at 15 sites and called at nine; the 571 build shows it needs the
 // compiler to know 0xf78e0's callers' registers (auto-expanded, not `inline`-marked).
+// coldspear (12-03) helper and type walk, fast build on r1202: 751, no change (2974 B as retail). Nothing kept. Found
+// the cause of the `xorps xmm2, xmm2` retail emits after its 0x24590 paths (0xf7087, 0xf71a5 and the other arms) and
+// of ours merging tails: retail does not keep the zero live across the blend and the `0x24590; fstp [esp]; call
+// 0xf78b0` arms, it allocates zero to xmm2 and result to xmm1 and rematerializes the zero before the merge, so the
+// three `fstp; call 0xf78b0; xorps` tails stay separate (retail 14 calls to 0xf78b0, ours 10, which is the 24 bytes
+// of the 623 form). Ours puts zero in xmm3 and result in xmm2 and so never rezeroes. Re-measured the 623 lead (0xf78e0
+// `inline`, all 15 limit sites calling it with limits 1 to 8 as its switch, the entry definition local for the
+// 0x264, 0x1f0 and 0x20c reads, cases sorted by name index): 623 at 2950 B; without the entry local 729 (3022
+// B); with 0xf78b0 and 0xf78e0 moved behind 0xf6d10 as in retail's address order 623 (no effect); `*active =
+// forced || 0.0f < result` 623; `*value` stored after `*active` 767. New on that form: the 0xe000583 flag test through
+// a function-scope `bool flagged` (`flagged = (object_flags & 0xc) != 0; if (!flagged) break;`) 611 (2955 B), which
+// gives retail's `setne cl; test cl, cl` at 0xf742f; with it the masked diff is the zero/result registers (xmm3/xmm2
+// against xmm2/xmm1), the three `fstp; call; xorps` tails and eight x87 operand sides (the three dots at 0xb000587,
+// 0xd000586, 0x10000585 and the velocity-pointer dot of 0xb000597). Match-only (inline, case order), so not kept.
+// Lead: make retail's zero live in xmm2 only on the arms that do not call (it is dead across the blend and the
+// 0x24590 arms); the allocator, not a source form, has been the limit for every spelling of `result` and `forced`.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
