@@ -1239,8 +1239,8 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // score 94 (was 94): the flag stays in bl (retail al), so the loop temporaries take eax/al where retail uses
 // ebx/cl; retail loads the count into ebp before the multiplier and adds 2 before the total (ours folds the load
 // into imul and uses one lea). Frame, prologue, unrolling and cursor agree (347 bytes).
-// MiniMax I (11-17): no lower score (94): a permutation run over this function's source (4 tries in 375 s) left the
-// score at 94; the total, the cursor and the flag in the orders total-cursor-flag, total-flag-cursor and
+// MiniMax I (11-17): no lower score (94): a permutation run over this function's source (4 tries in 375 s) left
+// the score at 94; the total, the cursor and the flag in the orders total-cursor-flag, total-flag-cursor and
 // cursor-flag-total measure 94, 108 and 99, the channels walked by position with the flag read before the total
 // measure 120, and the channel value read into a named local compiles to the same code.
 // MiniMax R (11-16): no new form, no lower score (94): the identity flag still lands in BL where retail keeps it in AL, and the flag-first order moves the channels pointer into EBP and still leaves the flag in BL (111), so the kept mask, the value load and the accumulate follow that allocation; the flag, pointer and total order still reaches only 93.
@@ -1574,6 +1574,11 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // walk folds into retail's addressing exactly (base channel 0, +0x170/+0x2e0/+0x450, one 0x5c0 step); one read inside the
 // branch, or a load the compiler sinks into it, keeps a step per copy, so the fold is local to the block holding the step.
 // The contribution as a conditional expression (four spellings) 114-141 (0x54990 5).
+// M3 lane 11 r201 (fast screen with 0x54990, 0x56160, 0x56380 and 0x55c40, all MATCH each run; control 94): the
+// loop controlled by the channel pointer (`channel < channels->channels + 16`) 290 (162 B, not unrolled), with the
+// flag first 283, against a named end pointer with `!=` 290; the player's count read ahead of the membership test
+// 141 (383 B, the load is not sunk into the branch); the contribution summed as `2 + value * size + total` 94 (same
+// code). Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {

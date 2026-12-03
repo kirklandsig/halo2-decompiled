@@ -1519,6 +1519,14 @@ void function_1e3b60(long actor_index);
 // second lookup typed as the actor view 25 (same code); the two NONE stores after the clear in the other order 27; the
 // inactive actor as an early exit clearing the global 75; the callee declared with a `long const` parameter 25; the
 // clear sized as 0x24 longs 25. Still BLOCKED-BY 0x262ba0 (stacked actor).
+// M3 lane 5 r279 (fast screen with 0x262ba0, 0x263210, 0x264330 and 0x265680; 25 here in every form; 0x262ba0 control
+// 404 at 1624 B). Retail expands 0x25c820 at its four other callers (0x25d580, 0x25dac0, 0x25c570, 0x263210) and calls
+// it only at 0x262ba0's release block (case 1's call merged into it). In 0x262ba0: the release pair inside case 3's
+// deepest test with the other two tests jumping in 25 (404, same code), inside case 2's first test 25 (404, same code),
+// so the release call's weight follows the merged block, not where the label sits; the actor re-read through actor_get
+// at each loop use 25 (473 at 1648 B), at the post-loop uses 25 (501 at 1696 B); 0x2641c0's noinline declaration
+// dropped (diagnostic, put back) 25 (509 at 1696 B, the release call still expanded: an expanded 0x2641c0 does not use
+// up the caller's inline allowance). Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2380,6 +2388,18 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // Form: the grenade query's unit argument through a fresh lookup 251 (same code). Re-measured listed forms: block 1's
 // slot queries through `unit` 361, the `for (long i ...)` loop alone 278. Still BLOCKED-BY 0x259a0 (its file's no-LTCG
 // flag) and by the summaries of 0x1e53e0 and contributor 0xcbd50. Body unchanged.
+// M3 lane 16 r222 (fast screen with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, 0xcbd50, 0x1e1f20
+// and 0x1e1fd0, all MATCH; control 251). The rounds drawn through 0x192eb0's random_range (its file's own inline, copied here
+// for the trial) gives retail's rounds block, alone 300. On it, with the current weapon through the existing
+// unit_get_current_weapon and the next one through unit_weapon_in_slot on fresh unit_weapon_view_get lookups: 240 (1218 B),
+// with a `long` index 240 (1216 B), with the rounds pair initialised `= { 0, 0 }` too 238. Not kept: the gain needs the two
+// parallel queries in different forms. Both through unit_weapon_in_slot 304 (1236 B), with the `long` index 311, as a loop over
+// the two slot bytes 295, with the `long` index 291; both private queries result-first 327, with the `long` index 333; the slots
+// read through the named unit 327 / 333; both through 0xcbd50 with one shared `unit_index` 298 (1249 B), with the `long` index
+// 276, with element_502420_get for the tail 274. Also not kept: a one-use `unit_index` for each query with the `long` index,
+// random_range and element_502420_get 227 (1228 B); the 240 form with the second block's unit looked up at each use 192
+// (1235 B; retail keeps that unit in its frame, so the re-fetch is not retail's). Leads only; still BLOCKED-BY 0x259a0 (its
+// file's no-LTCG flag). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

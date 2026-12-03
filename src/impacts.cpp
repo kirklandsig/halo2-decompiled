@@ -955,6 +955,10 @@ struct s_227af0
 // inside the fallback 6, none x after `normal` 262, block top x none 18, block top x block top 265, block top x inside
 // the fallback 28, block top x after `normal` 264, after `normal` x none 16, after `normal` x block top 265, after
 // `normal` x inside the fallback 26, after `normal` x after `normal` 264. Body unchanged.
+// M3 lane 16 r223 (fast screen with 0x227810 MATCH each run; control 4): the two copies at the top written member by
+// member 403 (1708 B, the copies become float loads and stores); the shape arm's four matrix copies member by member
+// 113 (1756 B); both 447 (1752 B); `normal` bound as a `vector3f const *const &` to `up` 245 (`up` then gets a stack
+// home); the cross and bounds arms nested under one `else` 4 (same code). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -1673,6 +1677,15 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 // declarations, component_index set in both arms, 88 (272 B); component_a bound to a `long const &` for the first
 // lookup and the else arm 81; component_b bound the same way for the test, the lookup and the use-b arm 83 (269 B).
 // Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
+// M3 lane 5 r278 (fast with 0x2285d0 MATCH; control 81). Allocator reading: in retail the normal's EAX argument is
+// formed between the unknownb push and the unknownd load, so EAX is busy while the impact and component_index are
+// both live and they take ECX and ESI; ours forms it first (main: `add eax, 0x5c` over the impact) or last, as
+// 0x2285d0's declared order sets it. Forms: the normal named in a pointer local just before the call 81 (same code);
+// both tests through the existing component_tag_index_get_2285d0 re-measured 78 (270 B: the lookup temporaries then
+// rank 110 above the impact's 107, so the impact takes ECX as retail, and component_index takes EAX, retail ESI);
+// this file's tag helper with only the component pointer bound to a reference 91 (277 B), with only the object
+// pointer bound 81 (same code); the helper tests with `has_component_b` named for the test and the call's flag 87
+// (269 B). Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1895,6 +1908,12 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // result bool 495 (0x22a0e0 17, 0x226f80 137), early returns 495 (0x22a0e0 15, 0x226f80 223), its fields read through
 // an `s_impact const &` 495 (same code). Still BLOCKED-BY 0x2284c0 (and that by 0x2285d0's declared order, held) and by
 // 0x22a0e0's write summary. Body unchanged.
+// M3 lane 5 r278 (fast with 0x2284c0, 0x22a0e0, 0x226f80 and 0x2268e0; control 495): the active type read into a
+// char inside the `type != ...` test and used for the continuing check 495 (same code: the field is re-read, no
+// +0xe home); 0x22a0e0 taking `s_impact const *` 495 (same code); the impulse block's three effect fills each with its
+// own data local 649 (3032 B); one sound play local for the three impulse sounds 495 (same code); the else block's
+// type local as `long` 133 at 2997 B, but every type compare gains a movsx where retail compares bytes (aligned
+// worse; the positional drop is only the length). Still BLOCKED-BY 0x2284c0 and by 0x22a0e0's write summary.
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,

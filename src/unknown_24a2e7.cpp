@@ -679,6 +679,16 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // `bool built` moving terminator after loop 48 (201 B, imuls=2), duplicated plain else under nested `if (append)` 78
 // (201 B, imuls=1, hoisted above append test), `found = NONE` after loop 76 (215 B, imuls=2). Diag `#pragma optimize
 // ("g", off)` gives 220 (332 B, fr=0x38, imuls=7), confirming `/Og` is active in retail.
+// M3 lane 11 r200 (fast screen with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67; lane 4 r274's
+// 37 form rebuilt at 204 B). Allocator reading on the 37 form: the shared `i * 0x248` ranks 81 (arm block 60, build
+// block 21, live nowhere unreferenced) against i's 39, and a forced-ranking search that drops it to the bottom gives
+// 71 with other semantics (it is then spilled, not multiplied again), so retail's code never had the shared value.
+// Diagnostics (reverted): a join ahead of the terminator (`if (!buffer) result = L"";`) 37 and the terminator under
+// `if (buffer)` 37 (208 B), the product still shared across both. Forms on the 37 form: i declared at function scope
+// 37 (same code); the search loop only breaking and the found block after it under `i < count`, the built arm
+// returning its buffer, 66 (210 B: a second bound test); the plain name stored ahead of the append test, the arm
+// overwriting it, 52 (190 B); the terminator through `buffer` 82 (191 B); the buffer typed `wchar_t *` with the
+// concatenations uncast 37 (same code). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

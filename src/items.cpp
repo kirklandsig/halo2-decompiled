@@ -1103,6 +1103,15 @@ struct s_item_collision_bsp
 // expression 237, the rows without the locals 235); the distance through a local alone 242. Left on the reuse form: the
 // plane's j in XMM2 (retail copies it to XMM5 and reuses XMM2 for the j row's forward term), the marker's coordinate
 // registers, and one operand side each in two spin cross rows and the first angular sum.
+// M3 lane 13 r188 (fast screen with 0x10d710 and the four matched file peers; control 190). Not kept: the spin axis
+// through the existing cross3f (`cross3f(g_4687b0, impulse, &spin);`) and the contact position through the existing
+// vector3f_add_scaled, in place of the cross product and the scaled sum written out by hand: 188 (the cross's first row
+// then multiplies in retail's operand order; the sum is the same code), but the full link with it lost the matched
+// 0xc2d00 (machine 3 restored the written-out form at review). On it: spin k scaled in each arm 197 (1358 B);
+// every spin component scaled in each arm through the existing vector3f_scale 197 (1358 B), that with
+// plane_distance_to_point 196; plane_distance_to_point alone 191; the instance normal through the existing
+// matrix_transform_vector 190. Operand ranks of the contact products: the offset is numbered after the plane's
+// components, so it is each product's first operand and is copied (`movaps`) where retail scales the components in place.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -2419,6 +2428,10 @@ struct s_item_flags_view_10b850
 // 1-bit bitfields 893 (4119 B, mk=509); c_flags member `test(bit)` 898 (4057 B, fr=0x148, no dead byte stores);
 // shared `hit_dot` local 914 (4040 B); `collision.type == 4` cap 881 (4073 B, al=721); `if (value_13a < 254) value_13a++`
 // 860 (4102 B, mk=484); component-wise velocity/angular init 865 (4102 B).
+// M3 lane 13 r188 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 and 0x10b4d0, all MATCH; control 813): the ray
+// through the existing vector3d_from_points3d 814; the ray as three component statements 813 and the predicted position
+// as three component statements 813 (the same code each); `slow` computed ahead of `floor` 858; `update_position = true`
+// ahead of the collision record's NONE store 813 (same code). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

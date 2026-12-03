@@ -457,11 +457,12 @@ done:
 	return (short)count;
 }
 
+// retail sets mask at start-up (0x377cd0) from the constant at 0x46fb84
 s_slot_handler_2x g_47e898 =
 {
 	{
 		{
-			0x12, 2, 0, -2, 0,
+			0x12, 2, 0x780, -2, 0,
 			function_1b7e40, function_1b81c0, joint_initiate, joint_leave, NONE, {0},
 			0, 0, function_1b8460, 0, 0, 0, 1
 		},
