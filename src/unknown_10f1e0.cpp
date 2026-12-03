@@ -3661,6 +3661,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // through a `long const *` to it at the top (0x1147e0's form) 16 (same code); a `bool` for `extra != NULL` taken at the
 // top 94 (261 B: the bool takes BL, so the index gets ESI and the priority EBP as in retail, but NONE becomes an
 // immediate), the same bool taken in the request block 16; the delay stored after the extra block 92 (223 B).
+// M3 lane 16 r223 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16; colouring unchanged: the
+// index 48 takes EBX, the request priority 33 ESI, NONE 14 EBP): one exit through a result flag with the fallback
+// failure as a `goto` 52 (249 B); the lookup un-nested with nested ifs (no `&&`) 16; the index alone as a `long` local
+// narrowed at the query 16 (movsx loads, 32-bit compares, roles unchanged); the request priority alone as a `long`
+// local 16 (same code); the fallback lookup in its own short local copied to the index after its test 17.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

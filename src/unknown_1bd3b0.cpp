@@ -529,11 +529,12 @@ void __stdcall function_1be020(long actor_index, s_slot *slot)
 	state->unknown38 = 0;
 }
 
+// retail sets mask at start-up (0x377d80) from the constant at 0x46fbc0
 s_slot_handler_2x g_47ec48 =
 {
 	{
 		{
-			0x5d, 2, 0, -2, 0,
+			0x5d, 2, 0x7fc, -2, 0,
 			function_1bd850, function_1bda60, joint_initiate, joint_leave, 1, {0},
 			0, 0, function_1bdfd0, function_1be020, 0, 0, 1
 		},
