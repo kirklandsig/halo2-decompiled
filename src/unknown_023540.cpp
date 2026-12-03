@@ -3113,6 +3113,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // window, so retail's first window held one node more (the one-pair parenthesis forms above reproduce that start);
 // the first set's x87 store still needs one more cycle, which none of the search's absolute ready cycles reaches.
 // Body unchanged.
+// M3 lane 14 r196 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the four trig calls spelled
+// cosf/sinf, `(real)cos`/`(real)sin` or with the float overloads `cos`/`sin`, all 80 other combinations: any one call
+// respelled 52, two 84, three 89, all four 94; with the first cosine on the float overload, one extra pair round the
+// first row's difference 82, round its whole right side 81; the first pair as `double` locals 314, both pairs 340.
+// Reading: the corner block's first scheduling window holds 81 nodes; one float conversion node more or less in it
+// moves its end past the second set's -1 multiply, and the second set then starts as retail's (the 52). Redundant
+// parentheses add one conversion node per x87 coordinate, two in a row cost a cycle. Left in both sets: each x87
+// coordinate store issues three cycles after its last multiply, retail's four. Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

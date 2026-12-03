@@ -2029,6 +2029,13 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // the not-left arm's products written radius first 198 (the same code each); the not-left arm computing y before x,
 // as retail does there, 237 (the arms' block order moves); one negated-radius local for its four uses 241 (1183 B);
 // the type-one centre as `target - difference * radius` 204 (1184 B, aligned 213 -> 190). Body unchanged.
+// M3 lane 12 r226 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). On the
+// held 132 lead (rebuilt, 132 at 1173 B): retail's left type-zero arm keeps the perpendicular's y in XMM0 and its x in
+// XMM7, ends at `mulss xmm0, xmm5` and shares its `+ target->y` with the type-one arm's tail; ours has x in XMM0 and y in
+// XMM6 and finishes both sums in the arm. A forced-ranking search over 40 picks: best 115, no match. Forms on the lead:
+// the left arm y first 226 (1163 B); both type-zero arms y first 137 (1175 B); the perpendicular assigned y first 132 (same
+// code); the type-zero arms swapped on `!left` 131; one scale `left ? radius : 0 - radius` for the type-zero centre 280
+// (1133 B). Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

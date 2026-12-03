@@ -2918,6 +2918,17 @@ void function_2818e0(void)
 // put the rotation reloads in retail order but grew the scale pass. A scaled vector difference
 // and sum scored 405/400 with native/shared overlay addition. A point difference and scaled
 // addition scored 135/169.
+// With normalized keyframes the shared scale blend scored 39, the decoded scale alone 4.
+// Returning or storing each translation coordinate scored 62, walking the axes 333. Using
+// keys for scale and translation scored 62, in the shared vector blend 62 or 333 by axis,
+// and in both shared blends 62. The scale-only form reverses the translation reloads too.
+// Full scalar SSE interpolation scored 55/63 with a lane store/scalar assignment. Adding the
+// SSE overlay scored 62/76 with a lane store there, 75/89 with an assignment. Only the SSE
+// difference, weighted difference or weighted addition scored 62/71/58, by-value inputs 57.
+// Carrying one interpolant into both writes scored 39 with the native or keyframe helper,
+// 39 each with a low-lane product. Keeping it in SSE for two scalar assignments or two lane
+// stores scored 68/58. The latter keeps XMM0 across the store and fixes the rotation reloads,
+// but materializes field addresses in the scale pass and loses two matched walk users.
 // @retail 0x281b60
 void function_281b60(void)
 {
