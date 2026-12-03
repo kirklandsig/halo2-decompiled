@@ -902,6 +902,11 @@
 // wave values from a helper defined in another file with this file's flags, two `real *` outputs, which the link expands,
 // 654 (2590 B, frame 0x58, the mixed wave still evaluated first); the mixed wave alone from such a helper returning `real`
 // 536 (same code: the link's expansion compiles as an in-file one).
+// Testing the source kind around the position adds scores 589 (0x5c frame), around both waves 636, after
+// depth selection 596 and around both special outputs 636. Each still spills both waves to a single slot.
+// Selecting the largest scaled component by address scores 596 for scalars, 590 for vector members and
+// 588 with the winning address retained. Per-row ordinals score 606/600, one descending scan 603/597 and
+// separate scans 605/599, with the two selected values compared directly or by retaining the winning address.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

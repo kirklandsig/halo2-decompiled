@@ -2453,6 +2453,13 @@ struct s_unit_motion
 // MIN on the field 108 (266 B). The accumulator form reading the motion through a local copy of the record 94 (248 B):
 // kept out of line with no test ahead of the calls, but 0xc7840 then changes its own register parameters as in the
 // /Ob1 diagnostic (668, 2420 B; 0x1e5af0 42, 0x1faf80 228, 0x1faa20 309, 0xc60c0 382). Body unchanged.
+// M3 lane 7 r268 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail copies the
+// velocity argument (XMM4) to its own accumulator at entry; ours takes it on the stack (ret 8 against ret 4). Forms: a
+// velocity accumulator local with the if-clamps kept 69 (218 B), expanded into 0xc7840 (1046, 2829 B; 0x1e5af0 42,
+// 0x1faf80 227, 0x1faa20 298 lost); that with the time parameter used in place 69 (same code, same losses); the position
+// parameter updated in place 100 (265 B); the velocity accumulator with the position updated in place 89 (250 B, a call,
+// 0xc7840 500); that with each clamp on the field as a ternary 98 (262 B). Every form at retail's size or under is
+// expanded at both sites: BLOCKED-BY the inliner's limit there. Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -9061,6 +9068,12 @@ real function_50650(real cosine);
 // scalars from the velocity copy 592 (as above); the from-frame rows with their first two terms swapped 491 (same
 // code); the clamped target built in a direction of its own, the from-frame rotation written straight into the target
 // 599 (2440 B); the two motion records declared at function scope 491 (same code). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 7 r268 (h2m fast with 0x1e5af0, 0x1faf80 and 0x1faa20, MATCH each run; control 491, register- and
+// offset-masked aligned 266 of 611 rows): the to-frame helper's rows through dot3f 491 (masked 268); the two speed
+// initialisers moved down to the speed test (the entry then tests the frame first, as retail) 635 (2450 B, masked 265);
+// the to-frame rows built in a local and stored once 628 (2469 B); the two frame-local vectors given descriptive names
+// (retail keeps current below desired) 491, the same code (their homes follow reference counts); `inline` on the
+// to-frame helper 491 (same code). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9424,6 +9437,15 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // differs only by a one-step scratch rotation that follows retail's `mov eax, edx` in the shake block.
 // A forced-ranking search on the lead with the field reads: best 366 over 40 decisions; over the definition and index candidates alone
 // the search's best 126 (the grenade block's damage index in EDI). Body unchanged.
+// M3 lane 7 r268 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60 and 0xbc190, all MATCH; control 62). The
+// 0xc98a0 order re-measured 56, lane 14 r182's lead 50. Retail's computation reads every field again with no reuse of the
+// test's range load, the divisor and the minimum loaded twice, so something between the steps kills the loads; stores
+// through an out pointer do that here. Forms: on the 56 form the shake built in four steps on a named local, each field
+// read at each use, 383 (1614 B); a new inline helper storing each step through an out pointer (the divisor and the
+// minimum are then re-read as in retail) 383; on the 50 lead that helper 386; the whole shake block (test, scale and
+// call) in a new inline helper taking (unit_index, report, definition) 50 (same code); that helper with every field
+// read at each use 386. Each re-read form lifts the definition into EBX (priority 21 over unit_index's 12). Body
+// unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

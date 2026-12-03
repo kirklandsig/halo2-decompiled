@@ -612,6 +612,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // payload's field 38 (106 B); the selector given the request and testing the existing read in its condition, the
 // index read after it, 30 (95 B: that load folds into the compare too). Diagnostic: a plain read plus `if (kind == 6)
 // setting = 1;` after the selector 35 (109 B). All restored.
+// Reading the result as the upper field of the operation dword scored 32. Copying the pair before
+// selection scored 31, passing it by value 34, copying it with memcpy 31, testing the high mask 35.
+// A checked setting output returning a bool scored 32. Returning the transfer code with a missing
+// fallback scored 12, returning failures early or copying the word 11, copying both codes 30.
+// Unpacking the controller alongside that status scored 11 with early returns, nested validation or
+// a word copy. Returning the controller and writing the setting scored 32 with a native result, 4
+// with a word copy and 31 with both codes. The paired copy loads via ECX but shifts before comparing AX.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

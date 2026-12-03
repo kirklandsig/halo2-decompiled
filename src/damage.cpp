@@ -3103,6 +3103,10 @@ struct s_unit_event
 // each use 420; one `barrel_index` declared ahead of both barrel blocks 420; the child walk as a `while` 420 (the
 // three the same code); the mode-4 flag tested with no bool 483 (1852 B: retail stores that bool too). Body
 // unchanged.
+// Taking the region ordinal from the selected record at both consumers, once before notification, at notification
+// alone or at the state update alone scores 625/571/584/560. The same four forms for the permutation score
+// 566/551/575/574, and for both ordinals 648/594/604/575. All remove the region-parameter address read
+// and change the call setup in all four matched callers. The lowest score has a 0x40 frame and returns with ret 0x10.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6213,6 +6217,10 @@ struct s_damage_object_creation
 // 0xa6430 still matching) 167; `if (info && info->unknowne0 > 0)` 181; the section index declared bare in the
 // info block 167; the count declared bare after the info lookup and assigned in the block 167; `info != NULL` 167
 // (the 167s the same code). Body unchanged.
+// Resuming the piece search at the last root or its successor scores 224/231, or 182/183 with an explicit
+// missing-root result. The latter two probe 0x13e4 bytes. A forward traversal scores 227, or 218 if it ends
+// with the last piece. Collecting active bits and then excluding attached nodes scores 225 with a restarted
+// search, 232 with a resumed search and 218 with a forward traversal. Retail restarts at node zero.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
