@@ -1978,6 +1978,11 @@ PRIVATE inline long score_string_list_1608e0()
 // M3 lane 12 r222 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 412, masked 133): x
 // declared `long` 703 (2856 B); y declared `short` 707 (2856 B); the time flag as `flag1128 || score_to_win != 1` 687;
 // the score flags' else arm storing the alternate flag first 681; the width and x both `long` 703 (2856 B). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: x ranks 140 against
+// the viewer's 63 and takes EBX, the only register left when it colours; retail's x lives in DI only until its word
+// store. Forms: the viewer bound by reference 679; the viewer as a const pointer 679 (both the same code); the scroll
+// test's arms swapped (`height >= screen_height` first) 707 (2856 B); the team gap added last in the height 679; the
+// row total written constant first 679 (both the same code). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
