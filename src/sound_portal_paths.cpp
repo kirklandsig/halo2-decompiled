@@ -390,6 +390,24 @@ __forceinline long portal_path_gain(real distance, real range)
 // then forms the element's address (`add eax, edi`, never used); ours forms the field's address when the field goes by
 // reference or is read twice, and the element's address ahead of the load with a pointer local. Still BLOCKED-BY
 // 0x14b240's write summary. Body unchanged.
+// M3 lane 13 r188, HELD byte match (with 0x18dc90; held as a patch because the full check then loses the layout
+// flipper 0x24cf66, the only loss; it also gains 0x41640, and 0x18ae80 rises 837 -> 913). The form, all of it needed:
+// 0x14b240's in-plane subtraction through `vector3f &planar = offset;` (callers then reload the table bases) and
+// 0x222150 without its volatile reads; in both twins the bit vector cleared ahead of the cluster lookup, the seed's
+// portal stored before its distance, `short encoded` with `short portal_index = (short)(encoded & 0x7fff)` and the
+// side as `((dword)encoded >> 15) & 1`, the portal's two flags tested separately (`!(portal->flags & 8) &&
+// !(portal->flags & 0x20)`: with one `& 0x28` test the walk's first block references one more value, the widened
+// portal index outranks the cluster pointer 134 to 124 and takes EBP; 250 here and 21 in the twin with the single
+// test, 4 and 4 with the two), the output limit in the loop's for-init, indexed `indices[i]` stores, and the gain as
+// an if/else through a record pointer clamping the range to 0.001. Left at 4 by then: the four portal/cluster output
+// stores as [iv + delta]; the gain pointer's induction value is numbered just below a 2048 wrap of the temporaries'
+// numbers and the deltas just above it. The gain written as retail expands its out-of-line functions (0x12aff0's
+// fraction with its flag, 0x2197b0's pin of the scale, 0x219650's curve switch on s_decibels with curve 3, 0x2195f0's
+// linear gain) supplies those numbers: MATCH here and in 0x18dc90, plain and full. Steps: the walk's bit tests and
+// sets through bit_vector_test/bit_vector_set (same code); the sort without its scope (same code); the seed in main's
+// order 1; the limit declared before the loop 208; `*indices++` 227; the gain as one ternary 243; a single `& 0x28`
+// test 250; the gain as a single helper (pin in the arm, main's order) 48, its arms swapped 159; the fraction's
+// degenerate arm as `value < lower ? 1.0f : 0.0f` 7, as `value >= lower ? 0.0f : 1.0f` 6.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -933,6 +951,9 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // index also a `short` 353 (aligned 121, masked 55: the walk head is then retail's but for registers); the portal index
 // without its `short` cast 280 and the distance sum spelled travel first 280 (the same code each). Still BLOCKED-BY
 // 0x14b240's write summary (the table bases cached across the walk). Body unchanged.
+// M3 lane 13 r188, HELD byte match: see 0x18d730's note (the same form for both twins, held as a patch; the full
+// check loses only the layout flipper 0x24cf66). On the way: the two flag tests with the single-test body 4 (from
+// 21), then the side bit or the clamped range named 4 -> MATCH before the gain functions were expanded as retail.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

@@ -1226,6 +1226,14 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // still reloads separately for the comparison and the update in the original body.
 // The ordinary-storage new-presence form recovered the EBX update before the player flag test at 399
 // bytes. The paired change set with playing in the high half published through ECX at 402 bytes.
+// M3 lane 13 r188 (fast screen with 0xb58c0/0x196780, both MATCH; control 23, on main's volatile present): the update as
+// `old_team_mask |= present_teams;` stored after the playing store, the added teams computed after both stores 77 (the
+// OR still loads present first as its destination and then the slot whole, `or edx, edi`; the compare still folds the
+// slot into `movzx ecx, word [slot]`); the uncast one-expression store with the added teams after both stores 77; the
+// mask stored ahead of the playing store 131 (374 B); both change tests written saved value first 24; that with the
+// in-place update 78. Allocator reading (unchanged from earlier rounds): after the loop the saved mask's piece ranks 16
+// with a cost of 0 (the compare's zero extension and the OR), so it is never coloured and the playing piece takes EAX.
+// Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

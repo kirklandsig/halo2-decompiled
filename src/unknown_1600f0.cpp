@@ -1961,6 +1961,20 @@ PRIVATE inline long score_string_list_1608e0()
 // Forms: the time flag as one ternary 696; the score flags' else arm as one chained store 681; the title bounds
 // assigned field by field 679 (same code); the row alpha passed straight into both row builders 714 (2849 B); the dim
 // flag written directly 679 (drops retail's initial store). Body unchanged.
+// M3 lane GB r56 (18 untried fast trials across b1-b2 with 0x161420, 0x1600f0, 0x15f120, 0x163350, 0x1631f0 and
+// 0x161ef0 all MATCH each run; control 679 at 2879/2879 B, fr 0x798, al 722, mk 270): on main, calling existing
+// function_161ef0 at all three header string lookups 679 (same code, 0x161ef0 MATCH), + typed s_game_engine_scores *
+// 679 (same code), + 4 true divss `0.5f * ((real)row_number++ / (real)total_rows)` 679 (mk 270 -> 248), + plain height
+// 738 (2840 B), + clean origin struct with single column widths 692 (2879 B, fr 0x79c, +0x20, al 606, mk 208);
+// existing game_engine_player_get 679 and typed scroll array cast 679 (same code each). Match-pursuit on GB53 M07
+// (0x79c, held as a patch): with 161ef0 + 4 true divss `0.5f * (row_number++ / (real)total_rows)` 687 (2879 B, +0x20,
+// fr 0x79c, al 555, mk 144; + bool show_icon 693 at fr 0x7a0; + player fade before row_player 691, spills masked index
+// to +0x6c and restores dual `imul * 0x1c` but `place` takes EBX; + game_engine_player_get and early team 666 at 2879 B,
+// al 507, mk 129); with a single-`height`-use nested scroll limit (`if (!(0 > scroll)) { cur; limit; ... }`, no helper)
+// + `0.5f * (0/1 / (real)total_rows)` + `long row_number = 2` + early `row_position = origin`: 669 (2892 B, first +0x45,
+// fr 0x79c, al 498, mk 144 -- drops `height` below `panel`, putting `panel` in EBP from entry through title and widths
+// and reloading `origin` after 0x15f120 with no helper or panel methods; with counted 4 divss 687 at 2879 B, +0x20,
+// mk 139..140; with plain PIN 680 at 2879 B; with if/else limit 698). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
