@@ -1259,6 +1259,16 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // pointer uncoloured. Forms: present plain 63 (384 B, frame 0xc); plain with the update OR uncast 63; plain, declared and
 // zeroed after the iterator setup 63 (the three the same code); the loop update as `present_teams = (1 << team) |
 // present_teams;` 23 and as `present_teams = present_teams | (1 << team);` 23 (both main's code). Body unchanged.
+// M3 lane 13 r191 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23): the mask stored through the field instead
+// of the pointer 23 (same code); the engine read as `g_55e4d0[globals->engine_index]` (diagnostic) 37, with the field
+// store too 37 (the engine index load stays below both stores in every form, volatile present or plain); the field
+// updated in place (`globals->team_mask |= present_teams;`, or through the pointer, with or without a word cast) 130
+// (the old mask is then re-read from the field, 375 B); the present bit shifted as `1u << team` or `(dword)1 << team`
+// 23 (same code); a plain present with the in-place dword copy, the uncast or word-cast OR, the mask updated in place
+// as a word or stored as one expression, present declared first in the function or ahead of playing: 63 each (the
+// same code). Allocator reading on the plain forms: present ranks 15 against the globals pointer's 3; in the change
+// block the OR's result is assigned to present itself (a use, a def and the store's use, cost 6 of its +42 there), so
+// it outranks the globals pointer and takes EDI. Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

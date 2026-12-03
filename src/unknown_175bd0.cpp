@@ -2688,6 +2688,14 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // the `lea` of the location address hoisted above the cluster test. In the matched 0x177040 colour A gets no register
 // because ESI, EBX and EBP are all held when it is reached (the effect ranks 117 there). Lead only: the colour locals,
 // the owning definition and the tint are one-use locals (match-only).
+// M3 lane 13 r191 (h2m fast with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128; body unchanged). Lane 3
+// r345's 41 form rebuilt (41 at 552 B). On it: both colours `dword const` 41; the colours, the spawn stores and the type
+// block in one nested block 41 (both the same code); the walk through main's direct walker call instead of the inline
+// step 49; no owning-definition local (the lookup written into the tag lookup) 45; both colours read after the three
+// spawn stores 41. Allocator reading on the 41 form: colour A, colour B and the tint each rank 44 (a def and a use in
+// the entry block of eleven candidates), with tie stamps 54, 53 and 37 in reference order, so colour A takes EBX, colour
+// B EDI, and the tint (retail's BL) is left a stack byte; the tint is made from the first virtual call, after both
+// colours are read, so no statement order gives it the tie.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
