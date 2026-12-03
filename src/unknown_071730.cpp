@@ -619,6 +619,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // == 0x7fffffff` 422 (1595 B); the member count test as `local_19 < local_18` 448 (1579 B); the member scan stopping at
 // the first missing member 435; the transition flag declared ahead of local_12 376 and the data test as `else if` 376
 // (the same code each). Body unchanged; still BLOCKED-BY 0x5b080's call at this site.
+// M3 lane 2 r186 (fast with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH; control 376): the members-ready
+// arm's clear as six field stores and the kind store 409 (the live-state test still stays a call at both sites: 53
+// calls); the ratings record declared ahead of the index array 376; the gather elapsed time as the clock then `-=` the
+// stamp 376; the owner's +0x3c read through a block-local copy of the owner 376; the mode-14 arm's result set before
+// the mode 376 (the same code each). Reading: retail's two live-state tests are the block after the members-ready exit
+// (laid out right there) and the host-id test, both expanded; ours calls the shared test at both. Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

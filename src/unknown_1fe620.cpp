@@ -553,6 +553,13 @@ static __forceinline long real_to_long(real value);
 // `local_0` declared after the actor pointer 373; the timer result initialised at its declaration 373 (same code each);
 // the doubled +0x3c limit named for its cap test and its tan 431 (1870 B). Body unchanged; still BLOCKED-BY 0x2104b0's
 // link-time summary (retail reloads the random-state pointer after that call).
+// M3 lane 2 r186 (fast with 0x259d0, 0x1fdce0, 0x1fe410, 0x2104b0 and 0x210850 MATCH; the reduced image agreed with the
+// plain 373 this round): the record pointer typed pointer-to-const 373 (same code); the timer draw through
+// slot_random_range 395; the sign draw stored and tested through the state with no seed local 373 (same code); a seed
+// pointer local shared by the sign draw and draws 1 and 3 423; the record copy to +0x768 from the named record pointer
+// 380. Reading: retail's inlined resolver keeps the record pointer in ESI across the 0x2104b0 call, which ends the third
+// input's ESI web there and frees its stack home for the float scratch (frame 0x48); ours rematerialises the record
+// address after the call, so the third input is never coloured. Still BLOCKED-BY 0x210850. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
