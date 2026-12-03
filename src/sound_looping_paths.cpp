@@ -1193,6 +1193,15 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // through a two-use fade-time local 838; the choice blend's level named (`inside ? choice->inside : choice->outside`)
 // 837 (same code); the override loop through a pointer to each target 844; the repair block's matched level named once
 // for both overrides 978 (3276 B); the choice-to-target step through a two-use fade-time local 845. Body unchanged.
+// M3 lane 11 r200 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650,
+// 0x18d730 and 0x24cf66, the matched ones MATCH each run; control 837, difflib-aligned 1015). Reading: retail keeps
+// the choice count in ESI from the entry zero and stores it to its home after each increment, then addresses the
+// new choice from the incremented count (`lea esi, [esp + esi*8 + 0x10]`, the element before), and reuses the query
+// count's cell for the choice count after the walk; the existing list is count-first (count +0xec, indices +0xf0).
+// Forms: the iterator and its datum pointer declared ahead of the existing list 837; the used mask declared first
+// 837; the pool local declared after the scan's locals 837 (the same code each); the fade scan as a `for` whose
+// first step starts at 0 874 (3357 B); the listener's detail index read ahead of the detail tag 837 (same code).
+// Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

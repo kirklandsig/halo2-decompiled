@@ -861,6 +861,18 @@
 // own: both waves are then stored as reals and scaled in SSE as in retail, but the rest moves: both after v4 630 (2622
 // B, frame 0x58), s0 first 630; only the mixed wave there 644 (2602 B); only the plain sine there 630 (2657 B); both
 // right after the special flag 661 (2622 B). The mixed wave keeps our x87 order in each. Body unchanged.
+// M3 lane GB r56 (18 compiled fast trials across 3 batches with 0x42c50/0x42b20/0x43720/0x43740 MATCH and 0x4a1e0
+// unchanged at 307; control 536 at 2622/2622 B, fr=0x54, al=758, mk=288; body unchanged): on main, perspective arm
+// via vector3f_add_scaled+vector3f_scale 637 (2604 B; with all 4 crosses staged 638), in-place r/s + retail store
+// order 660 (2686 B); tail color scaling via vector3f_scale straight from c_in/d_in 638 (2572 B), on copied c/d 536
+// (al 758->747, moves d toward +0x34/+0x30), on copied c/d with direct PIN (no ca..dc locals) 536 (al=747), with
+// vector3f_scale inside the m>2/m>1 arms 882 (2314 B); c/d declared at top 536; `source->type == 2` 678 (fr=0x58);
+// v3/v4 renamed 536 (same code). Match-pursuit: x87 wave helper via `vector3f *wave` + staged first cross into w 626
+// (2606 B, fr=0x60, al=603, mk=256: exact retail `fxch st(3)` x87 stack sequence; renaming wave/v1..v4/w still 626),
+// same helper via scalar `real *` 654 (fr=0x58, dead third store eliminated early, losing x87 sequence), returning
+// `vector3f` by value 737 (fr=0x78); on the split-if lead (re-measured 476 at 2630 B, fr=0x60, al=644, mk=233):
+// renaming v3/v4 476 (same code), + perspective add_scaled/scale 634 (al=634, mk=234), + in-place r/s 676, + wave
+// helper 675 (fr=0x64).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

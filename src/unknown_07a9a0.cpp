@@ -2068,6 +2068,12 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // `add_mask`, outer `rating_variant`, `memcpy` for player/group identities, `type == 5 && machine_count > 0`, and
 // `add_mask` `while` loop all 871 (same code). Still BLOCKED on the link-wide inlining split (`0x192e60` vs
 // `0x193300`/`0x631f0`).
+// r261 (5 trials, fast with 0x73530/0x63220/0x192e60/0x193300/0x1932c0/0x1931a0/0x193250/0x631f0/0x91e30, control
+// 871 at 2780 B): the two team-type tests through one named `team_game` bool 899 (2748 B); the three NONE stores
+// before the extrema as one chained assignment 871 (same code); `ratings_party_limited(variant)` named once for the
+// party scan and the group-mask test 892 (2772 B); the group/add mask clears moved ahead of the party scan 948 (2716 B,
+// 0x73530 8); the NONE stores and rated-count clear that the opening memset already covers dropped 883 (2768 B).
+// Body unchanged; the inline split above stays the cause.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

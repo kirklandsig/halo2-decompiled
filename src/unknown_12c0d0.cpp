@@ -1437,6 +1437,11 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // (8) takes EBP because ESI scores 1 and EDX crosses a call. Forms: the three request bits as `(bool)(flags & n)`, or
 // assigned straight from `flags & n`, 193 each; the not-cached test as `== 0`; the minimum-scale test with the field
 // first; the throttle test as `0 < g_4e6470`: 193 each (all the same code). Body unchanged.
+// M3 lane 12 r221 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all
+// MATCH; control 193): forms that lower the bitmap's reference count (retail colours the result ESI and the bitmap EBP,
+// ours the reverse): the flag word read once into a named local for both flag tests 202 (650 B); the cache format read
+// once for its two tests 195 (649 B); both 194 (661 B); the switch's type in a named short 193 (same code); all three
+// 194 (661 B). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -940,6 +940,7 @@ inline void actor_274f30_update(long actor_index, bool flag)
 	}
 }
 
+/* makes the actors an ai index names braindead (or restores them) */
 // score 47 (was 47): frame (0x34), dead actor_index store and length (192/192 B) match retail; only the shared lookup product differs (ours shares imul eax, eax, 0x888 between update and erase as matched 0x274f30 does; retail computes imul ecx, ecx, 0x888 and imul eax, eax, 0x888 from the one masked eax). GA14 (35 fresh trials, all keeping 0x274f30 and peers matched unless noted): same-TU non-inline static/extern/stdcall/cdecl erase or update 110-175 (fail to inline under /Ob1, break 0x274f30); cross-TU LTCG inlining of erase/update from unknown_1e1f20.cpp (/O2 /Gr, fastcall/stdcall/cdecl, with 0x1e3240 sharing erase, with volatile/record/plain) 47/59; signed/unsigned byte-offset products 47; s_actor_view in erase 47; pointer/const-ref/param-ref index without volatile 59; direct erase with iterator.actor_index 47 or stored_actor_index 49 (201 B); g_4f55f0/data/slot locals 47; inverted if (!flag) 53 (breaks 0x274f30); (word) only in erase 43 or only in update 15 (193 B, movzx, breaks 0x274f30); short *value pointer 65 (breaks 0x274f30/0x2a55a0).
 // frame (0x34), dead stack store and length (192/192 B) match; only the shared
 // `imul ..., 0x888` differs (while matched 0x274f30 shares it). GB r16 (fast with 0x274f30 and 7 peers
@@ -1059,14 +1060,27 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // moved into a file-local wrapper taking the index and the flag, always inlined 47 and plain `inline` 47; the volatile
 // copy in a block of its own ahead of the update 47; the update's actor pointer read through a `const &` binding to a
 // named lookup result 47, the erase's the same 47. The product is still shared. Body unchanged.
+// M3 lane GB r57 (14 fast trials with 0x274f30, 0x2a55a0, 0x2a55f0, 0x272d90, 0x272e20, 0x290040 and 0x1e31b0 MATCH
+// unless noted; control 47 at 192/192 B, +0x8): `switch (flag)` in update 31 (192 B, spurious `sub/dec`, breaks
+// 0x274f30 110 / 0x2a55a0 10); `if (actor_index != NONE)` in update 22 (192 B, spurious `cmp -1`, breaks 0x274f30 161);
+// both update and erase taking `long const &` with work struct (actor_index or iterator.actor_index) 47 each (break
+// 0x274f30 145); value-handle struct with inline `update`/`erase` methods 47; local `0xffff` mask var in erase 47;
+// double `& 0xffff` mask in erase or update 47 each; runtime `g_4f55f0->size` in erase 41 (194 B, breaks 0x274f30 142);
+// `for` pre-call/step-call with work struct 47; `actor_index ^ (actor_index & 0xffff0000)` 47; `actor_index - (actor_index
+// & 0xffff0000)` 60 (210 B, breaks 0x274f30 127); `bool const &flag` with work struct 47; split `0x7fff | 0x8000` mask in
+// erase 47. Pass-A CSE still merges `imul` in every valid form. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
 	if (ai_index != NONE)
 	{
 		s_ai_actor_iterator iterator;
+		/* retail treats the iterator as reachable from memory (as in ai_squad_iterator_next),
+		   so the erase lookup recomputes (actor_index & 0xffff) * 0x888 after writing value084 */
+		s_ai_actor_iterator *iterator_pointer = &iterator;
+		s_ai_actor_iterator *const *iterator_reference = &iterator_pointer;
 		ai_actor_iterator_new(ai_index, &iterator);
-		while (ai_actor_iterator_next(&iterator))
+		while (ai_actor_iterator_next(*iterator_reference))
 		{
 			long actor_index = iterator.actor_index;
 			/* retail stores a copy of the actor index in a stack slot it never reads */
@@ -1859,6 +1873,15 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // header calls the iterator twice 276 (975 B: the first call is duplicated); the count declared after the iterator
 // is set up 54 (first +0x25); the squared distance named before its store 32 (same code); the count bound tested
 // ahead of the unit test 36 (first +0x91). Body unchanged; the match still needs the held callee order.
+// M3 lane GB r57 (14 fast trials with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32 at 846/846 B, +0x9f): on
+// main's 32-base, `long idx = candidate_count` in append 32 (same code); `s_object_seat *best_seat` pointer 142;
+// pointer-based candidate loop 150 (848 B); pointer-based seat loop 274 (929 B); `s_vehicle_enter_slot *s = &slot` 52;
+// `veh_id`/`seat_id` locals before leave 32 (same code). On r209's `{slot, iterator}` + inline request + `0x274470` slot
+// order 65-base (without touching contributor 0xe68c0): `short`/`word` `flag_add = load ? 1 : 0` with `0x1d + flag_add`
+// 22/22 (847 B, `movsx`/`movzx ecx, ax`); `byte flag_add` 70; `long type` + `long u` locals 65; `enum` local 65;
+// `0x1d + (-(long)(load != false) & 1)` 74 (849 B); `(word)(load ? 0x1e : 0x1d)` 18 (847 B, `dl`/`bl` + `movzx ecx, ax`,
+// NOT kept: width cast + aggregate without match); re-reading `actor_datum_get` at leave 111 (868 B). Still blocked by
+// contributor 0xe68c0's held `(unit_index, type)` parameter order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
