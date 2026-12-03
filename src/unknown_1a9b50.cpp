@@ -1123,6 +1123,15 @@ extern point2f *g_468778;
 // record without the renaming local 344 (1552 B), on the 414 form 411 (the roles move round: actor EDI, slot EBP);
 // no facing-pointer local, every facing read through the view, 296 (1561 B); the first arm's two negated components
 // read through the view 387 (1562 B). Body unchanged.
+// M3 lane 7 r268 (h2m fast with 0x265d30, MATCH each run; control 280, register- and offset-masked aligned 41).
+// Allocator ledger on lane 3 r321's 414 form: the facing candidate 176 (the -0.4 dot block 48 at six candidates, the
+// weight and direction dots 36 each at six, the three copies 12, 18 and 18, less 12 over eight blocks it only
+// crosses), the slot 157 (222 less 65 over 31 blocks), the actor 120; the facing pointer has to lose about 20 to fall
+// between the slot and the actor as in retail. Combinations of the recorded leads: the dot3f dot, the unit index read
+// at each call and both planar copies member by member 305 (1549 B, masked 50); the dot3f dot, the index at each call
+// and the prop's NULL in the absent arm 389 (1536 B); the facing pointer straight from the 0x25d740 call with the
+// member-wise copies 419 (1573 B), plus the index at each call 298 (1559 B, masked 39), plus the absent-arm NULL instead
+// 439 (1590 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
