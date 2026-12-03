@@ -2924,6 +2924,17 @@ dword __cdecl function_131fc0(real alpha);
 // with paired dimensions 115, low-lane v stores with paired dimensions 470. Setting only default
 // or only decoded bitmap dimensions 4/87. NOT kept: grouped dimension homes. The default setter
 // still leaves the bottom two vertices loading their ordinate before the saved reciprocal.
+// M3 lane 6 r277 (fast screen; control 14, the point2f size form rebuilt 4). Operand-rank reading on the 4 form: the
+// bottom v products need the source+0xc load below the named inverse height (level 0 or 1) while the source+8 load
+// stays at 2 or more; both sit at 2. Forms on the 4 form: the texture-coordinate calls through the header's member-form
+// wrapper at inline depth 0 4 (ranks unchanged); every u as `source[k] * (1.0f / size.x)` 4, as
+// `(1.0f / size.x) * source[k]` 4 (the bottom load rises to 4); the first two vertices' u spelled as division, reciprocal
+// on the right or on the left in eight mixes 4 each; every v, or the first v, reciprocal-first 4 (same ranks); the third
+// and fourth u reciprocal-spelled 4 (same ranks). Diagnostics (values changed, ranks only): the second vertex's u without
+// its division gives the bottom load level 0 (retail's order), the first vertex's likewise; reading destination[0] twice
+// at the second vertex moves the bottom load to 4; one to seven unused initialised locals move only the inverse height's
+// rank. So the level follows the optimizer's temporaries of the first two vertices (the reused addresses and the width
+// reciprocal's division sites), not user symbols. Body unchanged.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

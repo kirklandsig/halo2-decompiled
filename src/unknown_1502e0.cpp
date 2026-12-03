@@ -1466,6 +1466,13 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Taking the unsigned remainder for the player slot, the held or refreshed unit slot, or both slots scored 5/17/5/17.
 // Subtracting the generation base at those same lookups scored 69/44/47/59. The remainder retained either the
 // separate player-array load or the exchanged unit and table registers.
+// Passing a missing owner as an empty slot to the indexed accessor scored 27/50 with one player
+// lookup or 69/80 with two, for explicit or short-circuit action dispatch. Guarding the slot
+// before fetching the inventory view gave the same four scores. A nullable inventory view scored
+// 70/84 or 73/87. Carrying the admitted unit key to dispatch scored 54/60 by index, 71/74 by view.
+// A selected held-slot member for the slot alone, also the direct hand, also the numbered action,
+// or both action arguments scored 68/65/63/65 with one owner lookup, 66/65/68/68 with two.
+// The 27-point forms fold the player base into EAX but save EBX and ESI before the unit guard.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
