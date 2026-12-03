@@ -1239,6 +1239,19 @@ struct s_physical_block_iterator
 // &best.offset 83, s_data_datum_iterator inline step 83, start=best.offset across walk and entry->offset 83, and second
 // overlap test as `(offset+pages)-best.offset > 0` 47 (1216 B, +0x3aa, mk 15: aligns tail by +3 B, still re-reads
 // best.offset). Body unchanged.
+// M3 lane 3 r345 (fast with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, MATCH each run; control 201): lane 1 r124's 40
+// lead rebuilt 40 (1213 B, first difference +0x356, aligned 18). On it, each 40 and the same code (the second overlap
+// test still re-reads best.offset): 6, 12 or 20 dead initialised longs at the top; best.offset and pages copied to
+// locals each read through a `long &`, inside the walk and ahead of it; the tests through a pointer to the best
+// candidate taken ahead of the walk; `long start = best.offset; long end = start; end += pages;` inside the walk; two
+// locals with best.offset's initialiser, the first-declared read by the second test; the walk as `for (;;)` with
+// `long start = best.offset;` read ahead of the iterator step or after its null test. The overlap test with a
+// non-short-circuit `&` 150 (1224 B): best.offset is then loaded once into EDI and read by both compares as retail, but
+// the tests are materialised with `setl`, so the single load appears only when both reads share a block. Diagnostics
+// (reverted): case 1 given a copy of the best candidate 239 (1244 B); that with case 0 written out, so the best
+// candidate's address is never taken, 295 (1284 B; on main 245): the walk then loads best.offset first into EDI and
+// builds the handle in ECX as retail, but the second test still re-reads best.offset, so the candidate's escape sets
+// the walk's load order and the missing reuse across the two tests is a separate cause. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

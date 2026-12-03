@@ -143,6 +143,12 @@ void __stdcall function_1c710(void *state);
 // measured: the quad as a static helper 561 (990 B, called out of line), as an inline helper 561, as a forceinline
 // helper 297 (1547 B); the corners as a loop over four local corner tables 190 (1426 B, not unrolled, frame 0xb8).
 // Body unchanged.
+// M3 lane 13 r189 (fast, with 0x467c0 MATCH; control 188, aligned 43): the SDK's member forms for the begin call 188, the
+// end call 188, both 188, the first two-short vertex write 188 (same code each: the vertex calls inline as before); the
+// program bind through the existing 0x15180 wrapper 164 at 1432 B, but the aligned count stays 43 (the bind becomes a
+// call where retail expands it and this body already matches retail there; only the positional shift falls), not kept.
+// Retail inlines only the vertex write with two zero coordinates; ours inlines every one of them without the pragma
+// pairs, so this is the link's inline calibration, not a spelling.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -2563,6 +2569,15 @@ bool __stdcall function_1e700(word first, word second, void const *context)
 // an int 2. Diagnostics: with the 1.0 store dropped (31), and with a second, unconditional setter call (211), every
 // inlined copy of the setter still adds the stride ahead of its copy, while the out-of-line setter keeps retail's
 // order; a favour-size setting rebuilds the whole body (195).
+// M3 lane 13 r189 (fast): cause found. The scheduler ranks the stride's add above the second block copy (height 4 plus
+// one successor against 3 plus one) and ties go to code order, copy first; retail ties them, as it does when the opacity
+// global's store must wait for the copy, i.e. when that global counts as address-taken. Diagnostic, not kept: an
+// unreferenced function anywhere in the program returning the global's address MATCHES this function (0x445d0 still
+// matches). Retail has no surviving code or data that takes it (its 20 references are fld/movss operands, and nothing
+// references 0x4b8100-0x4b8700 but the render-state table's indexed store), so BLOCKED: a shared global's address may not
+// be taken. Forms: the SDK's member form of the stipple call 2, its interface form 2, 0x1c290 called through the member
+// form 134 (a call), the render-state table and the opacity global as one aggregate (a partial-model diagnostic) 2, the
+// clamp testing the upper bound first 9.
 // @retail 0x1e370
 void function_1e370(void)
 {
@@ -4457,6 +4472,16 @@ void function_1eb00()
 // builds it, 119 (still folded). Diagnostics: the file without its inline limit gives retail's 763 bytes at 136 (the
 // wrapper and the reset helper expand and the constant 1 is hoisted into EBX); one extra scratch load ahead of the
 // spans moves the scratch cursor by one (69 at 737 bytes) but the top operand stays folded.
+// M3 lane 13 r189 (fast; control 121, the direct SDK bind 136 at 763 B): the height's top operand is a load with one
+// definition and one use, so it is dropped as a register candidate and folded into the subtraction (traced with the two
+// operands bound as `short const &`: the bottom's temporary ranks 48 and takes EAX, the top's is dropped before ranking;
+// in 0x1eb00 the same top load stays a separate scratch load). Forms on the direct bind: the extra clear ahead of x 165;
+// the height written `(short)(word)(...)`, from `long` or `dword` operands, from short operands, through a `(real)` cast,
+// or as `-top + bottom` 136 each (same code); x and y in one declaration 144 (119 on the wrapper form, a declaration
+// move). Diagnostics: the operands as `long`, `int`, `dword` or `unsigned long` const references 33 (765 B, movzx word
+// loads where retail loads dwords), as `short` const references 92 (dword loads, the top folded again), as `word` const
+// references 136; a forced-ranking search of 203 single register decisions on the direct bind gives 91 at best (first
+// difference then the height span), and 80 scheduler and cost decisions on the wrapper form leave the fold as it is.
 // @retail 0x36580
 void function_36580()
 {

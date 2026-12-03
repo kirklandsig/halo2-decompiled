@@ -902,6 +902,14 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // the lead: object index EDX, header data ESI, rigid body kept in ECX). On the lead: the object index through the
 // file's existing component_object_index accessor (declared ahead) 28, case 0 through it 28, both 28; the header
 // array pointer const 28; the absolute index as a dword 28 (same code each). Body unchanged.
+// M3 lane 3 r345 (fast with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH; control 96 [0]).
+// Round 60's 24 form (object index, absolute index, rigid body, header array, byte type; case 0 through the word-bit
+// view's bit2) rebuilt 24 at 256 B [0]. On it: no rigid-body local, a body-array local `owner->model->rigid_bodies` in
+// its place with cases 1 and 7 reading `bodies[rigid_body_index].flags` 95 (264 B) [14], the array local declared first
+// 99 (264 B) [14]; the untried declaration orders object index, absolute index, headers, rigid body, type 88 (256 B) [0]
+// (the owner chain then splits, its last load folded into the rigid body's add) and object index, absolute index,
+// headers, type, rigid body 111 (268 B) [9]; the first of these with a long type 97 [0]. The entry permutation (retail:
+// headers EDX, object index ECX, rigid body ESI) did not move in any of them. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
