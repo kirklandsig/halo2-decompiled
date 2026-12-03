@@ -533,6 +533,16 @@ static inline void *function_xc5914d(long thread_index, short size)
 // thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
 // block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
 // nothing near the retail colouring. All restored.
+// Initializing the ordinal at reservation scored 120/131/129 with ordinary storage, the saved array
+// or the allocation as the result. Capturing the frame index, root node, head index, head node or
+// first argument link before/after the array scored 130/157/148/145/142 and 105/120/125/111/110 with ordinary
+// storage, 121/169/164/156/153 and 129/135/147/135/130 with the saved array, 126/136/133/123/120 and
+// 124/130/143/129/128 with the direct result. Clearing the ordinal before capturing the root node, head
+// node or first link scored 110/112/108 and 156/137/136 with ordinary/saved storage.
+// Keeping just the active frame's root handle before the array, after it or after the ordinal
+// scored 102/102/102. Keeping its field address scored 101/84/102 with ordinary storage,
+// 88/88/91 with the direct result. After the array, the root handle spills the array from EDX and
+// reloads it for return. Its field address spills the ordinal instead.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
