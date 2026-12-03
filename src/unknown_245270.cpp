@@ -1264,6 +1264,12 @@ void function_245400(s_source_245400 const *source, long index,
 // the transformed point there too 50 (same code each); the second plane pointer declared before the first 54 (the
 // plane registers swap); the facing dot written k, j, i cross-first 182 (799 B); the permuter (600 s, 58 tries) best
 // 44 against its own baseline 45, by a constant local for the 0x7fff mask (steering, not kept). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163; 0x142640's file
+// is on this round's avoid list). Reading: retail forms the second material's record address with a `lea` that nothing
+// reads before it is overwritten. Forms: that address as a named record pointer read for the second code 163 (same
+// code), with the surface's first index read after it 163; the side bits as `(code & 0x8000) != 0` on this body 226
+// (760 B); the second code read ahead of the first index (load order) 165; the side bits declared inside the plane
+// test 222 (794 B). Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

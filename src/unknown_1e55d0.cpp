@@ -595,6 +595,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // state as its own parameter (so that value would end inside the switch, as retail's does) 422 (1045 B: it stays a
 // call), as `__forceinline` 302 (same code: the parameter copy merges with the state), that with the inline 0xb77d0
 // 312. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 13 r192 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00 and 0x118700, all MATCH;
+// control 302): diagnostic, 0x1e5b50 given the parameter while the switch reads the state local 302 (same code: the reads
+// merge); the cases' data pointer named once ahead of the switch 315 (1180 B); the countdown as `!= 0` with a
+// post-decrement re-measured 303; the position through the existing vector3f_add_scaled (the vector header included),
+// with and without the rate local, 302 (same code, not applied: no gain for a new include in this file). Still
+// BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

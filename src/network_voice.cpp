@@ -4151,6 +4151,15 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // remaining size as a local `size - consumed` 159 (479 B). On this body: `data` itself advanced as the cursor with the
 // count read through a header pointer 142 (488 B; `data` then arrives in EAX and the function returns `ret 0xc`, a
 // convention change). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x564c0, 0x54810, 0x55b40 and 0x53720, all MATCH each run; control 139, aligned 70).
+// The packet-cursor form re-measured 164 (478 B). Header-size family (`relay ? 3 : 1`, the packet size as the header
+// size plus 10): one payload pointer at the loop top for the three payload uses on the cursor form 167 (496 B); the
+// same with retail's setup order (consumed, `size -= consumed`, the cursor, then the sizes) 138 (488 B: the member is
+// spilled as in retail, but the payload pointer takes EBP and the channel stays in its slot); that with the cursor
+// advanced as `payload + 10` 142; `packet + header_size` at the three uses 133 (488 B; retail's per-arm `lea [edi + 3]`
+// and `lea [edi + 1]` show constant offsets); a payload local per arm 143. Retail-order cursor form with the header
+// consumed in each arm as the writer 0x55c40 does (`packet += 3` / `packet += 1`, `packet += 10` after) 164 (479 B,
+// member in EBP); with the kind test between the member fetch and its NONE test 164 (478 B). Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
