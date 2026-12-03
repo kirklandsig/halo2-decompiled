@@ -1214,6 +1214,19 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // gave 204/84. Advancing a signed row scored 124, saving a full row 110, one-based visits
 // 171/131. The 66 keeps the center in EDI and uses SETE, but decrements the visit count
 // after the loop instead of retaining the signed row during the comparison.
+// M3 lane 2 r185 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11, the late store rebuilt 70): the
+// stamp test written `==` with the duplicate arm first 201 (first +0x11), on the late store 209; the late store with the
+// entry typed `short` 109; the three call bools initialised true as 0x133050 has them 191 (1373 B: the stores survive),
+// on the late store 190. Body unchanged.
+// Selecting a coverage section at admission, after the plane test or from the flags scored
+// 244/231/233, selecting the pool 226/248/237, the sorted section record 441/436/418.
+// Retaining the allocated row until append from admission or allocation scored 260/260 by
+// flags and 248/248 by containment. Publishing the contained or allocated result separately
+// with one section for culling and coverage scored 252 at either declaration. Holding the
+// instance-list installation at entry, cluster, instance-walk or instance scope, or the list
+// table at entry or cluster scope, scored 109 with late coverage and 64 with early coverage.
+// Saving the flag, coverage, both output columns, or keys and both outputs across the duplicate
+// scan scored 108/109, 170/132, 187/152 and 181/190 with late/early coverage.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

@@ -6333,6 +6333,13 @@ struct s_filter_coordinates
 // calls it, and the 642 form expands it too: its 2652 B only balance a shorter mode block); the target switch and
 // the attribute default alone 709 (2696 B); the three switches with a redundant `if (0 < rows - 1)` ahead of the
 // row loop (diagnostic for that call's site rate) 746 (2720 B, still expanded).
+// M3 lane 7 r262 (h2m fast with 0x1bbd0/0x1dd60/0x1ddd0, all MATCH; control 656 at 2664 B, aligned 393): the tail's
+// reset pair as the existing 0x1bbd0 call 642 (2652 B, aligned 394: our link calls it out of line where retail has the
+// pair inline, so only the length moves); the four surface sizes through the existing 0x1dd60 in the loop 789 (2536
+// B), as four calls 884 (2428 B: our link keeps 0x1dd60 out of line at every site; retail calls it only in the filter
+// loop); the file's `__forceinline` surface helper at four sites into the array 776 (2536 B, Begin and End both called);
+// the else arm as two stores, width first (retail's order; the chained assignment stores the height first) 656 (same
+// score). Retail keeps the eight sizes in separate cells (widths 0x94/0x7c/0x80/0x74, heights 0x70/0x78/0x88/0x90).
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -7767,6 +7774,14 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // `(real)(i + 1)` into the next pass where retail converts `i` again and counts a second copy down); the loop as
 // `for (i = 0; i < 16; ++i)` with `strength / (i + 1)` 576 (2466 B); as `for (i = 1; i <= 16; ++i)` with the offset
 // from `i - 1` 575; the rounded centre y as a double local 575.
+// M3 lane 7 r262 (h2m fast with 0x467c0/0x142f0 MATCH, 0x46230 188; control 552 at 2484 B, aligned 161): the first
+// group's blend disable as the existing blend-mode setter 0x142f0 with mode 10 565 (2516 B), the second group's 565,
+// both 581 (2532 B: the link expands more of the later state calls, so one blend-mode expansion spends less of the
+// inline allowance than one state-setter site); the bounds as named left/top/right/bottom locals copied into the array
+// 552 (same code: they fold into the stores), copied in array order 553. Diagnostic, `/Op` on the file: 565 (each
+// float rounded through memory, including the floor arguments, which retail does not do, so retail is not built with
+// it). Retail's pass loop converts `i` each pass and multiplies by 0.0625 then 80.0 with a down-counter in memory;
+// ours carries `(real)(i + 1)` into the next pass and folds the two constants.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -8361,6 +8376,15 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // at each use 384 (match-only: the spans and the x/y corner values then take retail's slots); left, top, right and
 // bottom named instead 604 (2245 B); the second stage loop bounded `stage <= 3` (retail's jle) 409; the first
 // configuration byte stored after the colour products 409.
+// M3 lane 7 r262 (h2m fast with 0x1cbe0/0x34a90/0x34d90/0x26880/0x142f0, all MATCH; control 409 at 2346 B). Our link
+// still expands 0x1cbe0 (the slot read inline, then one call) where retail calls it. Forms: the four blend states as the
+// existing blend-mode setter 0x142f0 with mode 7 (its table row is one, 0x303, 0x8006; the same stores and calls) 424
+// (2353 B: the link then also expands the depth-write state, so one blend-mode expansion spends less of the caller's
+// inline allowance than four state-setter sites); the stage-0 states through function_0224f0 491 (2320 B); the stage
+// loop's states through it 404 (2327 B: its ten dirty-flag updates merge into one, retail keeps ten); both 510 (2301 B);
+// the reset pair as the existing 0x1bbd0 call 545 (2306 B: the link calls it out of line, retail has the pair inline),
+// with the blend-mode setter as well 450 (2322 B); the clamp helper as plain `inline` 409 (same code); the depth
+// query's failure as an early `return true;` 506 (2344 B, aligned rows 277 -> 285, 0x1cbe0 still expanded).
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {

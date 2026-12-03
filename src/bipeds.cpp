@@ -5030,6 +5030,10 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // + wall sine cross3f+dot3f 629; cross-TU rotate_vector_170d70 519 (2728 B); wall1/all4 cross3f alone 588/577 (2712 B);
 // wall1/clamp cross3f_staged 581/576 (2703/2704 B); wall sine and overshoot via cross3f+dot3f 652 (2760 B, al 405);
 // double pitch sine/cosine 481 (2729 B, fr 0x7c); wall cosine x,z,y dot 544. Body unchanged.
+// M3 lane 7 r262 (h2m fast with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40, all MATCH; control 408 at 2722 B, aligned
+// 344): one `side` vector in the turn block shared by the wall cross and the clamp arm's cross 566 (2713 B); `bool const
+// wall` 408; the stationary limit as an if/else statement 408; the flying rate so 408 (all three the same code); the
+// mode-6 yaw's sine and cosine named ahead of the rotation like the pitch's 565 (2713 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

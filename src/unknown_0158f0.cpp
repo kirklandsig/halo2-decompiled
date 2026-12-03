@@ -423,6 +423,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // flag-first asymmetric tail 99 (77); `D3DDevice_CreatePalette(..., out)` with `*out == NULL` 2-arm tail 97 (32 B,
 // 77); `if (g_43e8d8[index] >= 0)` guard around `CreatePalette2` 87 (42 B, 72: non-retail branch padding, call still
 // out of line, NOT kept). Still BLOCKED by the link-wide threshold.
+// M3 lane 11 r202 (fast screen with 0x1d3f0, 0x158f0, 0x159b0 and 0x15a60; control 99 (0x1d3f0 77); the three texture
+// siblings read 3 each on the reduced image, as before): the store and the return each a conditional on the palette
+// 103 at 26 B (96); the result and flag preset with one `if (NULL != palette)` arm 90 at 38 B (72); the size named as
+// the SDK's palette-size type with `if (!palette)` 99 (77); `unsigned long index` 99 (0x1d3f0 69 at 181 B: only the
+// caller moves); the store through `out[0]` with `return created != false;` 79 at 50 B (96: the flag's compare padding,
+// not retail's code). The SDK call stays out of line in each: still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

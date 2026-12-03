@@ -1923,6 +1923,14 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // out and stores z); the general arm's output the same way 562 (3037 B); both 311 (3052 B); the direct arm's rotation
 // through a two-use facing pointer (the low-normal arm's idiom) 494 (3056 B); its rotation reading the input through
 // the existing input pointer 605 (3005 B). Body unchanged.
+// M3 lane GB r58 (20 fast trials with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400 MATCH except where noted;
+// control 198, body unchanged): rebuilt the held 52 form at 52 (3048 B, +0x74). On the 52 form: keeping `scaled` before
+// delta 472 (3047 B); `vector3f_add_scaled` ground push 560 (3047 B); `vector2d_from_points2d` direct delta 229 (3047 B);
+// inline `1.0f - state->damping` 256 (3052 B); named band difference locals 388 (3049 B); `magnitude = (...) * magnitude`
+// in bands 2/4 or `+ 1.0f` on right 68 each (exact 3047 B, Band 4 verbatim; Band 4 alone 79 at 3051 B); inverted outer
+// `if (state->flags & 1)` 623 (3049 B); `d2` swapped + `side.j` first 54 (3048 B); `__forceinline` limiters 249 (3047 B),
+// `__forceinline` slope-band helper by return/ref 108/153 (3047/3037 B), both 322, + `magnitude3d` 423 (plain `inline`
+// stays out of line at 538-859 and breaks 0x1f0450 at 111).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

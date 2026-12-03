@@ -612,6 +612,22 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // written out. Constant-initialiser placements: the two early NONE locals in the other order 356 (same code); local_5's
 // NONE beside them 398 (1376 B); the -1.0 rate default beside them 480 (1435 B); local_18 and local_13 beside them 405
 // (1355 B). Body otherwise unchanged.
+// M3 lane 7 r263 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245, masked 145). On this body: 0x75910 returning bool as `return owner && owner->active;` (retail
+// tests its result as a byte; 0x75910 still matches) 355; as `if (...) return true; return false;` 355 (0x75910 then 7).
+// Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19, masked 17). On the lead, the counter update: the named sum
+// 221 (masked 15: an ESI/EDI swap and the second sum adding into the step's registers); the named 64-bit step with it 219
+// (masked 16: the second sum then adds into the sum's low half as retail does, but the high half's store is scheduled
+// before that sum's `adc` and the high half is added in place, where retail copies it, compares and stores it after the
+// compare); the step named ahead of the time store 228; the second sum written `next += step` 221; the second sum named
+// ahead of the store, with the step 219 and without it 221; snapshot-first `>=` 221; the step, both sums and the stores
+// after the time store 235; the snapshot held as the counter record (compared and copied through its 64-bit view or as a
+// record) 219 with the step, 221 with the sum alone, 190 on the lead's own update (same code). Reading: on the step form
+// the allocator ranks both halves of the sum at 140 (seven references in the update block, ten candidates there) against
+// the channel base's 94, so the high half takes ESI first; a forced-ranking search on the step form (30 single
+// decisions): the search's best gives the high half EAX, 32 (every row retail's but the update block, where the step
+// then moves to EDI, the high half is loaded into EAX and stored before the compare; retail keeps the step in EAX:EDX,
+// the sum in ECX:EBP, copies the high half for the second sum and stores it after the compare). Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
