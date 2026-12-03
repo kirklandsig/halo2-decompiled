@@ -1272,6 +1272,15 @@ void swarm_leader_detach(long actor_index);
 // handler takes ECX, which needs EDX still busy there (the address formed after the handler load). On the handler-named
 // form the memory walk's stepped pointer ranks 15 (entry +16, test +8, latch +16, its first block -3, the walk body -22)
 // against the actor's 18 (entry block +72 over nine values, slot test block +24 over six). Body unchanged (59).
+// M3 lane 6 r281 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B).
+// Retail forms the slot address in the type-load block too (its `lea` sits after `test ecx, ecx`, ahead of the `je`), so
+// the address is not formed in the call block there; the 4 form's one left difference is the handler, which takes EDX
+// here (the `lea` has already freed the slot offset) and ECX in retail. On the 4 form: a short type local 4; the
+// argument as `slot_index >= 4 ? NULL : ...` 4; the argument as `actor->slots + slot_index` 4; the NULL-or-slot pointer
+// named inside the stop test's block 4 (same code each); a slot pointer named after the stop read 297 and ahead of it
+// (the type read through it) 297, both at 996 B with the handler in ECX but the slot offset and type swapped (ECX, EDX).
+// Diagnostic, reverted at once: the handler read through a volatile pointer as 0x1e22d0 does 297 (996 B, the same swap).
+// Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
