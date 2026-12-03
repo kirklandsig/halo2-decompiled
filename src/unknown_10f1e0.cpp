@@ -4901,6 +4901,17 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // set copy dropped (`set` tested and passed directly) 190, with the `force` flag first 191; the last `goto done` (a jump
 // to the next statement) dropped 204; the flag7 set written as `flags |= 0x80` 12 (same code), 204 with the early clears,
 // 205 with the `force` flag first (the set still counts two control references). Body unchanged.
+// The definition and control still exchange homes, and the two decision clears follow the lookup.
+// Carrying the signed control, state or both unit offsets scored 178/171, 220/197, 233/216
+// with late/early clears. Selecting the probe copy source at lookup or base admission gave
+// 200/222 or 197/191, and selecting its scratch receiver 224/224 or 205/201.
+// Reading and publishing the control flag word from entry, from overlay admission, or as the
+// playback recipient scored 202/202, 204/204, 229/229. Reusing the probe source
+// as the overlay channel, retiring it on base acceptance or dispatching by set, gave 166/161
+// or 191/185. Reusing the scratch receiver instead gave 193/189 or 201/197.
+// With early clears, using the base channel directly for timing and copying scored 158/193
+// on retirement/set dispatch, or 167 when selected at the probe. The corresponding
+// scratch receiver forms scored 158/213/179.
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)

@@ -1250,6 +1250,15 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // block (buffers, copy loop, player loop, setter) as a file-local inline helper 530 (97 B, stays a call), as a
 // __forceinline one 218 (361 B). Re-measured: the plain `for` copy loop 100 (477 B: the mask read folds into the test).
 // Body unchanged.
+// The player address still follows the machine branch and the copy registers rotate.
+// With counted copy versus stored addresses and indexed copy, scanning a full suffix
+// scored 171/182, a packed low roster 156/200, an occupied run to its first gap
+// 179/178, or a missing run to its end 201/141. Bounding the controller scan by a
+// packed remaining range gave 142/223, handling an isolated last player 167/194.
+// Testing exhaustion after a controllerless slot, a missing slot, or either unfilled
+// slot scored 114/107, 117/111, 114/107.
+// Testing full slot-bit containment by intersection or union scored 112/105 or 108/103.
+// With just the indexed machine copy those two flat slot tests gave 98/94.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
