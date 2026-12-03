@@ -2434,6 +2434,10 @@ real function_30bf0(vector3f *vector);
 // 379, root widened with the absolute value float 480 (0xd37f0 529 to 573). Body forms: the blend reading the local
 // lightmap colour in place of the record's copy 481 (1904 B); direction0.k negated and doubled in one statement 461
 // (1883 B); the mobile factor as an if/else 378 (same code). Body unchanged.
+// M3 lane 12 r222 (fast screen with 0xd37f0 529, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0 and 0x170d70; control
+// 378, aligned 202, masked 116): the limited base as three real locals 450 (1836 B); the limited base pinned inside each
+// colour2 product 989 (2271 B); luminance written red, green, blue 378 (same code); the mobile test as a range 420
+// (1891 B; 0x3db00 12); value1c stored right after the colour0 copy 382. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
