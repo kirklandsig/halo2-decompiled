@@ -29,7 +29,7 @@ typedef char assert_current_map_map_name[(offsetof(s_current_map, map_name) == 0
    function_124520 would refuse every revert */
 s_current_map g_547844;
 /* the build's version string, kept in the game state header */
-char g_450698[0x20];
+char g_450698[0x20] = "02.09.27.09809";
 
 PRIVATE void csstrncpy(char *destination, char const *source, long size)
 {

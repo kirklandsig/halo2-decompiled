@@ -34,7 +34,7 @@ long g_4e64a0;
 long g_4e64a4;
 long g_4e64a8;
 bool g_4e64b0;
-bool g_468c4c;
+bool g_468c4c = true;
 
 long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 bool function_120ce0(long job, long priority);
