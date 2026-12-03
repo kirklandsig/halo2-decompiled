@@ -585,6 +585,13 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // the equal sub-arms each releasing the scratch buffer and returning true/false, the not-equal arm unnested 262 (958 B);
 // the release at the end of each of the three arms with one return 52 (974 B), that with the not-equal arm first 193.
 // Body unchanged.
+// Copying the lower range word into a float scored 93/103 with the existing upper output and
+// 105/103 with a separate word or float (existing/shared tick conversion). A word-and-float
+// union scored 12/35 with the existing output, 25/35 with a separate word or second union.
+// The independent upper word put the node at +0x34 but the path byte at +0x2c.
+// Reading the sector through the shared definition prefix, also using the evaluator candidate,
+// selecting the sector or NONE, or loading it inside the candidate guard each scored 12.
+// With the actor clear deferred, all four scored 31 with the retail stack homes.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

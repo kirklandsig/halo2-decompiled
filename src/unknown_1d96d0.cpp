@@ -206,6 +206,18 @@ PRIVATE __forceinline long function_1d96d4()
 // if/else 976; the strongest-contact update with its two tests nested 976; the contact pointer const 976 (all the
 // same code); the update's tests in the other order 978; the other component's ternary on `== NONE` 976. Body
 // unchanged.
+// M3 lane 6 r281 (fast with the same eleven peers, MATCH each run; control 976, aligned 831, masked 578). The main loop's
+// branch kinds and counts are retail's (67 jumps each side but for retail's two `jae`), so the gap is the strength
+// reduction alone. Forms: the contact's fields read through `data[local_16]` at each use with no contact pointer 981
+// (3691 B; the offset is still stepped); the existing 0x1cfdf0 called at the two late recency tests 1040 (3579 B: both
+// stay calls; retail expands those two and calls the first two); that with `inline` on 0x1cfdf0's definition 1027
+// (3739 B, all four expanded, and matched 0x1da6d0 drops to 162); the other object's flag computed ahead of the
+// fixed-body block 954 (3691 B: a statement order, match-only; retail sets the flag's `true` ahead of the fixed test
+// but extracts the bit after it); the rigid body read through the component at both uses 994 (3675 B). Diagnostics,
+// reverted at once: the damage count's address held in a volatile pointer 1087 (the damage pointer is still stepped),
+// both counts 1081, the contact index 975 (the contact address is then formed from the index as retail), so the
+// counts' memory homes are not what stops the reduction. Retail forms the mass total's reciprocal once per loop (three
+// divides), so one named reciprocal would not be its shape. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

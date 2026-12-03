@@ -1114,6 +1114,15 @@ extern point2f *g_468778;
 // worse), on the lead 375; on the lead, the -0.4 dot's i term through the facing pointer 401 (the 0.8 arm's identity
 // copy and its sete take retail's registers, but the i read folds back onto the view and the facing pointer is still
 // formed after the dot). Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280). Allocator reading on lane 3 r321's form (the unit index read at each call, the first dot through dot3f; 414 at
+// 1549 B): the view and the facing pointer share one register and the prop pointer keeps EBX as in retail; what is
+// left is the order, the facing pointer ranked 176 (the first dot's block 48 at six candidates, the two velocity
+// blocks 36 each) above the slot (157), where retail needs it between the slot and the actor (120). Forms: the 0.8
+// arm's copy read through the view 280, on the 414 form 414 (the same code each); the slot parameter typed as its
+// record without the renaming local 344 (1552 B), on the 414 form 411 (the roles move round: actor EDI, slot EBP);
+// no facing-pointer local, every facing read through the view, 296 (1561 B); the first arm's two negated components
+// read through the view 387 (1562 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

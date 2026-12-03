@@ -176,7 +176,17 @@ static __forceinline long palette_tag_get(short index)
 	return NONE;
 }
 
-// Disabled: enabling it alone costs 16 matched functions (b6df0, b7290, b8600, b8890, d6bc0, 10a660, 10cd50, 11a320, 11b520, 1c35f0, 1c3770, 1c39c0, 1ca290, 1d1b60, 1e0d50, 1e1250); with 0xb7b40 (and 0xb7430) enabled too it costs 3: d6bc0, 11a320 (0xd6800 takes the object in ecx; retail pushes all four, ret 0x10) and 1ca290 (ecx/edx; retail esi and the stack) (build/codex-report.md, rounds 27 and 28).
+// Disabled. Round 185 (m3 lane 15, full checks, 0xb7b40 matched): alone it loses 296 matched functions, with 0xb7430
+// 321. Each of its three retail calls that reach 0xb7b40 (the direct call, 0x1e04a0, and 0x28dab0 -> 0x28dbd0) closes
+// the cycle 1ca290 -> 290250 -> 2902b0 -> b7b40 -> 176780 -> 175fa0 -> 179850 -> 1792b0 -> 17a380 -> 17a8a0 -> 1ca290.
+// The walk enters it at 0x1ca290 (src/ai.cpp), which takes the default convention (ecx/edx; retail esi and the stack),
+// and the changed walk moves the parameter registers of about 290 other functions (0xb9dd0 ecx/edx for retail's
+// eax/esi, with 126 of its callers; 0xd6800, 0xb7b40, 0x26c180, 0x1c4040, ...). Probes with 0xb7430 enabled: all three
+// calls replaced by an unrelated call (body kept, 1278 B) -> only 0xb7430's own 7 lost; only the direct 0xb7b40 call
+// replaced -> 321 lost. Retail pushes all eight arguments (ret 0x20), so retail's walk probably entered this cycle here.
+// The calls are retail's, so no body form keeps them without closing the cycle. The `__asm` fld/fistp below is now
+// slot_handler.h's real_to_long (measured enabled that way; same rounding).
+// Earlier: alone it cost 16 matched functions (b6df0, b7290, b8600, b8890, d6bc0, 10a660, 10cd50, 11a320, 11b520, 1c35f0, 1c3770, 1c39c0, 1ca290, 1d1b60, 1e0d50, 1e1250); with 0xb7b40 (and 0xb7430) enabled too it cost 3: d6bc0, 11a320 (0xd6800 takes the object in ecx; retail pushes all four, ret 0x10) and 1ca290 (ecx/edx; retail esi and the stack) (round reports 27 and 28). Round 157 (m3 lane 5): alone 22; round 179 (m3 lane 14): with 0xb7430 317.
 #if 0
 /* a real drawn between lower and upper from a seed */
 static __forceinline real random_real_range(dword *seed, real lower, real upper)
@@ -311,13 +321,7 @@ void __stdcall function_2902b0(long arg_0, long arg_1, long arg_2, long arg_3,
 			slot->count = (short)arg_1;
 			slot->field_44 = arg_5;
 			real delay = random_real_range(&g_4e7408->unknown0, 0.1f, 0.5f) * g_510c54->field_2_3;
-			long ticks;
-			__asm
-			{
-				fld delay
-				fistp ticks
-			}
-			slot->ticks = (short)ticks;
+			slot->ticks = (short)real_to_long(delay);
 			function_2909b0(arg_7, group->field_18);
 		}
 	}
