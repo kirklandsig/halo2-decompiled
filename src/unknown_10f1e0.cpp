@@ -16,6 +16,7 @@
 #include "unknown_11cc90.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
+#include "reciprocal_normalize.h"
 
 /* the unit (a view of the object data) */
 struct s_unit_animation_object
@@ -227,24 +228,49 @@ s_unit_matrix_callbacks g_467a20 = { function_112dc0 };
 
 void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void function_141ce0(real yaw, real pitch, real roll, transform4x3f *out);
+vector2f *function_11df30(vector2f *angles, vector3f const *v);
+
+/* function_142700's body, which retail expands here (its own file is built /Ob1) */
+PRIVATE inline point3f *transform_inverse_point_112e20(transform4x3f const *matrix, point3f const *point, point3f *out)
+{
+	if (matrix->scale != 0.0f)
+	{
+		real x = point->x - matrix->position.x;
+		real y = point->y - matrix->position.y;
+		real z = point->z - matrix->position.z;
+		if (matrix->scale != 1.0f)
+		{
+			real inverse = 1.0f / matrix->scale;
+			x = inverse * x;
+			y = inverse * y;
+			z = inverse * z;
+		}
+		out->x = matrix->forward.k * z + matrix->forward.j * y + matrix->forward.i * x;
+		out->y = matrix->left.k * z + matrix->left.j * y + matrix->left.i * x;
+		out->z = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
+	}
+	else
+	{
+		out->x = 0.0f;
+		out->y = 0.0f;
+		out->z = 0.0f;
+	}
+	return out;
+}
 
 PRIVATE __forceinline real angle_radians_112e20(real degrees)
 {
 	return degrees * 0.017453292f;
 }
 
-PRIVATE __forceinline real function_112e21(real arg_0)
-{
-    real local_0;
-    __asm
-    {
-        rsqrtss xmm0, arg_0
-        movss local_0, xmm0
-    }
-    return local_0;
-}
 
-// score 64 (was 133): the frame, the offset's arithmetic and the direction's registers (i, j, k
+/* turns a node transform toward a target point, within yaw and pitch limits */
+// Matched (was 64): M3 lane 5 r278 re-measured GA22's form on current main: the direction filled through a file-local
+// copy of function_142700's body (retail expands it here; its own file is built /Ob1, so a call stays a call),
+// normalised by the existing normalize_particle_direction_2b and turned into the angle pair by the existing
+// function_11df30, function_112e21's asm gone. Byte match with 0x24cf66, 0x185be0 and 0x1c4590 still matching. Earlier
+// notes:
+// Earlier 64 (was 133): the frame, the offset's arithmetic and the direction's registers (i, j, k
 // in xmm3, xmm1, xmm2) now match. Retail clears and stores the direction in i, j, k order (ours
 // j, k, i), and its normalisation scales j and k in place where ours copies the factor first
 // (3 bytes longer), so every later address is shifted. Tried: relative.i = inverse * relative.i
@@ -328,43 +354,10 @@ void function_112e20(transform4x3f *matrix, point3f const *target, transform4x3f
 	transform4x3f frame;
 	function_1420f0(&frame, &matrix->position, &orientation->forward, &orientation->up);
 	vector3f direction;
-	if (frame.scale != 0.0f)
-	{
-		real x = target->x - frame.position.x;
-		real y = target->y - frame.position.y;
-		real z = target->z - frame.position.z;
-		if (frame.scale != 1.0f)
-		{
-			real inverse = 1.0f / frame.scale;
-			x = inverse * x;
-			y = inverse * y;
-			z = inverse * z;
-		}
-		// summed k, j, i as retail does
-		direction.i = frame.forward.k * z + frame.forward.j * y + frame.forward.i * x;
-		direction.j = frame.left.k * z + frame.left.j * y + frame.left.i * x;
-		direction.k = frame.up.k * z + frame.up.j * y + frame.up.i * x;
-	}
-	else
-	{
-		// cleared j, k, i: the order that gives retail's registers
-		direction.j = 0.0f;
-		direction.k = 0.0f;
-		direction.i = 0.0f;
-	}
-	real squared = direction.k * direction.k + direction.j * direction.j + direction.i * direction.i;
-	if (squared != 0.0f)
-	{
-		real inverse;
-		inverse = function_112e21(squared);
-		direction.i *= inverse;
-		direction.j *= inverse;
-		direction.k *= inverse;
-	}
+	transform_inverse_point_112e20(&frame, target, (point3f *)&direction);
+	normalize_particle_direction_2b(&direction);
 	s_view_angles angles;
-	angles.yaw = (real)atan2(direction.j, direction.i);
-	// the planar length stays on the x87 stack: fsqrt and fpatan see it unrounded
-	angles.pitch = (real)atan2(direction.k, sqrt(direction.j * direction.j + direction.i * direction.i));
+	function_11df30((vector2f *)&angles, &direction);
 	if (0.0f - yaw_limit > angles.yaw)
 		angles.yaw = 0.0f - yaw_limit;
 	else if (angles.yaw > yaw_limit)
@@ -4287,6 +4280,15 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // retail re-forms the bit owner's address after the void 0x1c7380 call where ours keeps it in EDI (the callee-side
 // reload pattern seen at other callers of void buffer fillers), and in the channel blocks the unit index (split into
 // ranges, the longest at priority -4) loses EBX to the control pointer's tail range (priority 3). Body unchanged.
+// M3 lane 5 r278 (fast with 0x111650; control 557). 0xe6b00 now matches and takes the unit index in EBX as retail, so
+// it no longer blocks this function. Forms: the three channel blocks without their channel pointer locals (the
+// address at each use) 778 (2722 B); the decision as a flag cleared and then set by `if (local_6 || !local_28)` 527
+// (2579 B: frame 0x80 and every stack home are then retail's; a flag set in a test, a lead, not kept); that with
+// local_28 computed first and the flag cleared beside local_29 704 (2603 B: local_4 then lives in ESI where retail
+// keeps it in its slot); that flag form with the threaded clear test `((local_5 == 0x7000101 && unknown7c ==
+// 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
+// `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
+// unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
