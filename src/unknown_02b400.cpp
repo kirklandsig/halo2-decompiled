@@ -1186,6 +1186,14 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // of line, the state in EBX, `ret 4`); that with the scan in the else arm of the exclusion hit 851 (3491 B, the call
 // expands again); with the plain `j < start + count` loop 974 (3322 B); the vertex position named once for the
 // exclusion test and the scan 832 (same code), with the volume-count test 951. Body unchanged.
+// M3 lane 4 r302 (fast screen with 0x36b50, 0x38390, 0x391f0, 0x27aa0, 0x22bbca and 0x25a10; control 832, aligned 745):
+// the volume loop on a down counter (`for (i = 0, left = volume_count; left > 0; ++i, --left)`, as the particle loop)
+// 858 at retail's 3483 B (aligned 872; no zero-trip test, the 0x38390 call still expands); 0x38390 written with the
+// existing point-difference, squared-length and plane-distance helpers 832 here (still expanded; 0x38390 itself 11);
+// with the point-difference and plane-distance helpers only 832 (0x38390 2); the admission written inverted (`if (active
+// > limit || inside) age = -1; else ++active;`) 832 and as `active = active + 1` 832 (same code each: retail's
+// `mov eax, edx; inc eax` reuses the compare's load because its flag load goes to AL while the count sits in EDX, an
+// allocator pick that follows the state's register). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
