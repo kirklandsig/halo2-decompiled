@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-02: 11078 functions match
+
+```
+matched 11078 of 11326 game functions (2385711 of 2786206 bytes, 85.63%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @ultragi-st's #1705: `0xa9f70` match.
+
+## 2026-12-02: 11077 functions match
+
+```
+matched 11077 of 11326 game functions (2384973 of 2786206 bytes, 85.60%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @kirklandsig's #1709, #1710: Docs: a Recompiling page (what finished means, the first whole-game link test, the native port plan) linked from the README. Tools: game_build.py compiles every source with the checker's flags and links them as one program, then reports the sources that fail to compile and the symbols nothing defines; with tests.
+
 ## 2026-12-02: 11077 functions match
 
 ```

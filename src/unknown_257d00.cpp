@@ -3143,6 +3143,18 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // interleaved turn publish verbatim while keeping the actor/state exchange); case 18 nested `0x25ab50` checks with
 // scoped `ref_a`/`ref_b` (matching all 24 insns of case 18 up to `param`/`sel` order) 583 (with or without `param`/`sel`;
 // on drop-13+else-or 634, mk 103); case 5 `!0xe70e0` if/else + pub2 flag-first 592 (with drop-13/c20/9-11/iter 633).
+// M3 lane GA r59 (20 compiled fast trials across 2 batches with 0x110ab0 164 and 0x258a00/0x258cf0/0x25a130/0x259ec0 all
+// MATCH; control 429 at 2416/2396 B, +0x51, al 315, mk 125; body unchanged): tail 0x465 `if/else` 594 (+0x9, flips
+// actor/state) vs `? 1 : 0` 429 (2420 B, al 312, mk 124: 32-bit mov/xor); case 9/11 `unknown018 == arg_1` + pub2
+// flag-first + 0x465 ternary 426 (2420 B, +0x51, al 308, mk 120, -3 under keep bar; + case 20 k,j,i `position` 428,
+// al 300, mk 119); case 7/8 plain `if/else` (no ternary) 489 (+0x51, al 299, mk 98; with minor retail + iter order 491,
+// al 291, mk 93); case 20 `index` before `datum_index` 429 (al 314), `local_0->position` 429, reusing `local_14` 451;
+// case 2 split `goto local_31` 429, split `&&` 429; `local_1->command.*` directly 429; case 4 k,j,i with facing copy
+// 475 (2432 B); case 5 true-first `if/else` 592 (+0x9); case 18 nested refs without `local_11` 583 (+0x9, mk 114);
+// case 12 `case 2` goto + drop case 13 618 (2400 B, +0x9); preset `local_30 = 1` + drop case 13 659 (2356 B, +0x8);
+// combined zero-volatile zero-swap retail-shaped body (minor retail + iter order + case 7/8 `if/else` + drop 13 +
+// case 2 41c/420+agg + case 4 k,j,i direct + case 18 nested + case 20 else-or) 602 (2376 B, +0x9, mk 70; + u18 605,
+// + pub2 member-wise 540 at 2396 B, +0xa).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

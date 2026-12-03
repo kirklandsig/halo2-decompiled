@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11077 retail functions now match byte for
+Decompilation is under way, and 11078 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11077 of 11326 game functions (2384973 of 2786206 bytes, 85.60%)
+matched 11078 of 11326 game functions (2385711 of 2786206 bytes, 85.63%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12546 of 17654 functions in scope (2679760 of 3904218 bytes, 68.64%)
+matched 12547 of 17654 functions in scope (2680498 of 3904218 bytes, 68.66%)
 ```
 
 Matched code so far includes:
@@ -90,6 +90,16 @@ Matched code so far includes:
 Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
+
+## Recompiling
+
+Matching every function is half of the finish line. The other half is a game
+that builds from this source alone, linked with the SDK's libraries for the
+console or with native replacements for a PC port. A first whole-game test
+compiles every file and links with the checker's stub files. Without the stubs,
+36 symbols are still missing, 2357 functions are not reachable yet and 124
+globals lack their starting values. [docs/RECOMPILING.md](docs/RECOMPILING.md)
+has the details and the plan for a native port.
 
 ## The target
 
@@ -179,6 +189,7 @@ So the work runs in stages:
 | `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
+| `tools/game_build.py` | Compiles every source and links them as one program, the way the game itself is built, and reports what a whole-game build still lacks: sources that fail to compile and symbols nothing defines. `--stubs` also links `src/stubs/`. Needs the SDK. |
 | `tools/ready.py` | Lists the functions that are ready to decompile next. `--claims` drops addresses from a saved copy of the Active claims table; `--owner third:havok` lists Havok functions instead of the game's. |
 | `tools/open_work.py` | Lists work a contributor can claim (source files with functions left, and functions ready to write) outside every person's claim, with the claim line to use. Takes a saved copy of issue #9. |
 | `tools/permute.py` | Searches variants of a source function for ones that turn a near-miss into a match. |
