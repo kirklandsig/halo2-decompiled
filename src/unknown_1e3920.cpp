@@ -1551,6 +1551,10 @@ void function_1e3b60(long actor_index);
 // scope cleared after its one use 451 (1632 B: the actor index then arrives from the stack into EDI); the guard and the
 // function-scope `update` without the walk 464 (1640 B). The actor index stays a stack argument in each. Still
 // BLOCKED-BY 0x262ba0.
+// Building the handle from the live slot at entry, at admission, or for the observation pair
+// scored 123/129/127 with the inline index lookup and 100/95/84 with the callable lookup.
+// Generation-checked admission scored 142 inline or 72 through the pool routine. Occupied-slot
+// admission scored 132, or 155 rebuilding the handle. The observer still takes a stack argument.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
