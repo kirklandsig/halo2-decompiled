@@ -55,11 +55,6 @@ unsigned long __stdcall function_2ce7b0(unsigned long checksum, unsigned char co
     return 0;
 }
 
-// @stub 0x2cb510
-long __stdcall function_2cb510(unsigned char *destination, long *destination_size, unsigned char const *source, long source_size, long level, block_allocate allocate, block_free release, void *opaque)
-{
-    return -1;
-}
 
 
 
