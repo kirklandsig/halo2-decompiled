@@ -5,6 +5,16 @@ The newest entry comes first.
 ## 2026-12-03: 11098 functions match
 
 ```
+matched 11098 of 11326 game functions (2411291 of 2786206 bytes, 86.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, 1 lost (`0x41640`, the link-order coin flip already accepted: score 4, its own source unchanged):
+- @coldspear's #1774, @NiceLikeTryce's #1775: game build: `g_468710` points at retail's white colour constant, and the data allocator pointers `g_468758` and `g_46875c` and the memory source `g_47d924` hold retail's objects.
+
+## 2026-12-03: 11098 functions match
+
+```
 matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
