@@ -19,7 +19,8 @@ struct s_bitstream;
 /* the event definition base: 12 slots (the type id, the name, a number, three
    shared slots, the size of the event's data, the relevance, its description,
    the encoding and decoding of the event's data, and the event's handling).
-   Slots that no decompiled function owns keep placeholder bodies. */
+   The defaults are the bodies that retail's tables share (slots 4 to 7 and
+   10); slots 0, 2 and 3 are small per-class constants. */
 class c_event_definition
 {
 public:
@@ -56,6 +57,9 @@ public:
 class c_unit_pickup_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 9; }
+	virtual long v2() { return 0xc; }
+	virtual long v3() { return 1; }
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
@@ -81,6 +85,9 @@ public:
 class c_vehicle_trick_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 0x14; }
+	virtual long v2() { return 4; }
+	virtual long v3() { return 1; }
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
@@ -91,6 +98,7 @@ public:
 class c_vehicle_flip_event_definition : public c_event_definition
 {
 public:
+	virtual long v3() { return 2; }
 	virtual long v0();
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
@@ -185,6 +193,7 @@ public:
 class c_damage_section_response_event_definition : public c_event_definition
 {
 public:
+	virtual bool v4() { return true; }
 	virtual long v0() { return 1; }
 	virtual long v2() { return 0xc; }
 	virtual long v3() { return 1; }
