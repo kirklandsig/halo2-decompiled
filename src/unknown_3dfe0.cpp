@@ -497,6 +497,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // declared bare at the top 21; both elapsed times declared together ahead of the first subtraction 21; the reinitialise
 // flag declared bare at the top 21
 // (the 21s the same code). Body unchanged.
+// Rebuilding the child handle from its slot and caller generation scored 233/233 with
+// late/early replacement. Taking the ordinal from the resolved header before visibility
+// scored 276/275, after the cadence tests 282/280, or only for a moving sample 293/285.
+// Carrying the reconstructed sample handle into motion testing scored 294/317, recovering
+// it from the 12-byte header displacement 256/261. The separate slot and generation
+// give the initial child load EBX but enlarge the frame to 0x1c.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
