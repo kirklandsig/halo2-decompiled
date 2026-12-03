@@ -5785,6 +5785,14 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // `double cosine` with `(real)` casts 205 (fr=0x54); `local` dot i/j/k 169; `local` rows k/j/i 169 (al=89, mk=33);
 // `if (!looking)` first 174; `pitch` before `yaw` 131 (767 B, rows 214/212, al=73, mk=26: worse aligned/masked, statement
 // order, not kept); `sqrt(local.i*local.i + local.j*local.j)` 169. Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0 and 0x11f0d0, all MATCH; control 169 at 768/767 B,
+// +0x4a; listing 0x11f0d0 clears 0xc60c0's reduced-image difference). up and forward as one two-member local record
+// filled by the 0xb9fc0 call 169 (same code), the record at function scope 177 (+0x2), with forward as its first member
+// (homes flipped, diagnostic) 173: the first cross still loads up.i ahead of the aim copy either way; up and forward
+// declared at function scope 169; `enabled` and `limits` as two conditional expressions 199 (771 B, +0x34); the
+// direction's three components read ahead of the frame call 157 (770 B; retail reads them after the call, so the gain is
+// positional: a statement move, not kept), that with yaw and pitch as s_view_angles 157; the record with s_view_angles
+// 176. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -10206,6 +10214,12 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // `unit_weapon_view_get`, `unit_weapon_in_slot(unit_weapon_view_get(...))` with 2 entry lookups, raw-offset aim diagnostic,
 // and boarding `parent_index` local all 127 (same code); 333 form + masked or view lookups 333/333; `unit_get_current_weapon`
 // ahead of `unit` 366 (2219 B, +0x0); `unit_get_current_weapon` after material/point/normal 548 (2202 B). Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH; control 127): the across vector's
+// fallback cross and its normalize as two statements 556 (2265 B); the material index constructed after the point and
+// normal copies 127 (other code: the material's store moves behind the copies); the current slot read into a named short
+// ahead of 0xcbd50 127 (same code); the damage position copied from the record's origin 127 (same code); the weapon and
+// boarding arms swapped with the test negated 517 (2234 B). The entry still follows 0xcbd50's own lookup inside its slot
+// test (a contributor body, BLOCKED-BY 0xcbd50 for the entry). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
