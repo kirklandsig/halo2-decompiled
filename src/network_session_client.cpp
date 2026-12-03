@@ -1299,6 +1299,18 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // scored 108, with controller admission 108, a byte ordinal 75, or both record and ordinal 108.
 // At 89 both opening addresses and the member copy agree, but the player mask folds into the
 // test and the slot sentinel adds a branch. The 75 form changes both callers.
+// Searching the two stored tables by index, pointer, library find, or missing count scored
+// 229/181, 213/198, 231/173, 231/167 with counted/indexed member copies. Opening the range under
+// the flag or shortening it at the first missing table gave 228/161 or 181/168.
+// With the opening guard or stored pair, gathering an address prefix scored 173/165, serializing
+// the native table after player emission 155/152, a range projection by member or hardware field
+// 157/158 each. At 165 the stored addresses, member-copy registers and player mask agree, but a second
+// 96-byte array remains. Selecting, filling, or rebinding a typed pointer pair scored 191/169,
+// 199/193, 236/222 with counted/indexed copies. Returning the complete table before/after the
+// player clear gave 182/182 or 162/148 inlined. Filling an output table, returning its pointer,
+// returning the mask, or filling the table through its member gave 176/181/176/176, inlined
+// 108/108/75/108. Direct construction from the members or the session before/after the player clear
+// scored 144/127 or 80/112. The opening still branches before forming the player-table address.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
