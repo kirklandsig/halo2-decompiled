@@ -33,14 +33,10 @@ long player_find_unit_item_of_type(long player_index, long type);
 bool function_15eaf0();
 void function_15b930(long player_index, bool by_team, long counter, long delta);
 
-class c_game_engine_45c7a8 : public c_game_engine
-{
-public:
-	virtual void v0(long, long, bool, long);
-	virtual void v2(long, long);
-	virtual bool v5(long, long);
-	virtual long v7(long, byte *);
-};
+/* the engine object (0x47fc84; the engine pointer array at 0x475af0 points at it) */
+c_game_engine_45c7a8 g_47fc84;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_475af4 = &g_47fc84;
 
 __declspec(noinline) bool function_2bc1b0(point3f *position, long index);
 

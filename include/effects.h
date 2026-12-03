@@ -407,8 +407,11 @@ public:
 
 c_type_4e7709 *function_137bd0(long tag_index);
 
-extern c_type_4e7709 g_479868;
-extern c_type_4e7709 g_479874;
+class c_particle_interface;
+class c_particle_model_interface;
+
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
 
 /* the particle system object for a tag's group, pointed at the tag (null for
    other groups); function_137bd0 is its out-of-line copy */
@@ -419,10 +422,10 @@ inline c_type_4e7709 *particle_object_for_tag(long tag_index)
 	switch (TAG_GROUP(tag_index))
 	{
 	case 'prt3':
-		result = &g_479868;
+		result = (c_type_4e7709 *)&g_479868;
 		break;
 	case 'PRTM':
-		result = &g_479874;
+		result = (c_type_4e7709 *)&g_479874;
 		break;
 	}
 	if (result)
