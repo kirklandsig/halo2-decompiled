@@ -1823,6 +1823,14 @@ static __forceinline long real_to_long(real value);
 // level colder, as lane 12 r162 found. On this body: that AI object pointer 486 (1924 B). Aligned rows: retail also
 // keeps the actor in ESI across the far arm and forms the actor-position and field_4 addresses early (their x read
 // through them), where ours reloads the actor from the stack. Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382, aligned exact/
+// register-masked 155/83). Retail reading: in the far arm both flag assignments end in one shared `jbe join; mov byte
+// [esp+0x70], 1` tail (the first arm jumps into the second's), no false store, so the flag is set true under a test
+// there; the join reloads the actor into ESI and the near arm jumps past that reload (it still holds the actor). Forms:
+// the field_2e arm as `if (...) local_10 = true;` 382 (same code); both far-arm assignments that way 471 (retail's shared
+// tail, aligned 165), with the near flag set ahead of its copy 471; that with no facing pointer (the view's field read at
+// each use) 475 at 1904 B (masked 77, but the actor and the slot-data pointer swap ESI/EDI); that on lane 6's computed
+// entry result 493 (1911 B, the getter expanded). Still BLOCKED-BY 0x25d740's expansion under the computed result.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
