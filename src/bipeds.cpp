@@ -7114,7 +7114,7 @@ void function_188180(long tag_index, long object_index, long index, long variant
 // 0x188180 call setups (that material parameter's 16-bit type is in files this lane may not edit).
 // MiniMax S (11-15): no new form, no lower score (80): what is left is the register choice — the contact point load lands in edx against retail's eax, the marker position copy rotates eax/ecx/edx, the flag byte test uses al against retail's cl and the material word comes from cx against retail's dx — and the zone's type still waits on the callee 0x188180, whose file is not this lane's.
 // MiniMax E (11-16): no new form, no lower score (80): the frame is retail's 0x94; the foot marker, the down vector copy and the material carrier still take other homes.
-// score 0 (was 45; earlier 80, 138, 168, 154): the count test is the pin validity test of node 0 (retail's lea/test/jge/jne) and the
+// score 45 (was 80; earlier 138, 168, 154): the count test is the pin validity test of node 0 (retail's lea/test/jge/jne) and the
 // zone is the material index object (retail's word store of NONE); left: one scratch-register rotation from the contact-point name
 // load on, the down vector's loads, and the probe offset's constant loaded after the point (retail reads the global first). Earlier: the frame is retail's 0x94 now (the foot marker in its own block, the down vector copied
 // after the point offset through vector3f_assign, and the count test as count - 1 >= 0); what is left is register choice — the
@@ -7255,20 +7255,6 @@ void function_188180(long tag_index, long object_index, long index, long variant
 // word, the first call's material load) fall back to retail's ecx/edx/eax: 0. Other forms on the 28 form: the biped through
 // `object_get` 28 and through the header's object 28 (same code), the name under its own count block with a found flag
 // 160, the name table through a `long *names` local 31. Body unchanged.
-// M3 lane 1 r202: MATCH (fast and plain; 0xe4450, 0xe45e0, 0xe4c50 and 0xe5040 still MATCH). Three changes on the 45
-// form, with no assigned-but-unread local: the probe offset as `g_47f05c + probe.z`, the shared global retail reads first
-// (44); `down` copied component by component from g_4687bc, retail's three transfers between the pushes (28); and the
-// contact point's marker name read through a small inline accessor (below), so the name is the accessor's result and
-// takes EAX as retail, and the later scratch picks (the marker copy, the flag byte, the material word, the first call's
-// material load) fall back to retail's ecx/edx/eax: 0. On the 28 form: an inline wrapper around the marker query
-// taking the name as a parameter also matches; the name table through a one-use `long const *` 31; the definition's
-// contact-point array through a two-use pointer 28 (same code).
-/* the marker name of a biped's contact point */
-static inline long biped_contact_point_name(s_biped_definition const *definition, long index)
-{
-	return ((long *)definition->biped.contact_points.address)[index];
-}
-
 // @retail 0xe4d90
 void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marker)
 {
@@ -7283,7 +7269,7 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
 			s_object_marker foot;
 
 			if (marker < definition->biped.contact_points.count &&
-				function_b8d30(arg_159e6d, biped_contact_point_name(definition, marker), &foot, 1, false))
+				function_b8d30(arg_159e6d, ((long *)definition->biped.contact_points.address)[marker], &foot, 1, false))
 			{
 				point = foot.matrix.position;
 			}
@@ -7299,7 +7285,7 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
 			point3f probe;
 
 			function_b9dd0(arg_159e6d, &probe);
-			probe.z = g_47f05c + probe.z;
+			probe.z += 0.0328f;
 			s_location *location = (s_location *)((byte *)biped + 0x28);
 			if (function_11c120(location, &probe, &zone.m_index))
 			{
@@ -7329,9 +7315,7 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
 					}
 				}
 				vector3f_add_scaled((vector3f const *)&point, g_4687b0, 0.1f, (vector3f *)&point);
-				down.i = g_4687bc->i;
-				down.j = g_4687bc->j;
-				down.k = g_4687bc->k;
+				vector3f_assign(&down, g_4687bc->i, g_4687bc->j, g_4687bc->k);
 				if (function_1697c0(0x84000d, &point, &down, NONE, NONE, (s_collision_result_1697c0 *)&collision))
 				{
 					function_188180(definition->object.footstep_effects.tag_index, arg_159e6d, type, definition->object.impact_sound_size, c_type_47f957(collision.unknown24),
