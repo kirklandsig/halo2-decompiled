@@ -1203,6 +1203,13 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // and the body is five instructions short: the flip's `setne`, the side row computed in each arm, the turn weight's
 // squares and the `field_50` read are what is left); that with both clamps 675 (masked 48); with the side point
 // through point2f_set as well 675 (masked 51). Body unchanged.
+// M3 lane 12 r221 (reduced-image screen with 0x29b2e0 now matched, 0x29b990, 0x170d70, 0x11ce20, 0x11cc90, 0x1e5450,
+// 0x1f9e70, 0x110ab0 and 0x2922b0; control 462, plain check 462 with 0x29b2e0 matched): retail computes the side
+// point's y in each arm of the side test and x after it from the signed radius. Forms: the frame cross through the
+// existing cross3f_staged 462 (same code); the up vector passed straight to cross3f and the dots (no pointer local) 467;
+// the side point stored y first, then x 706 (3499 B, first +0x4e: the homes move); the signed radius as `r; if (!side)
+// r = -r;` 649 (3502 B); the side point set member by member in each arm of an if/else on the side 750 (3539 B). Body
+// unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

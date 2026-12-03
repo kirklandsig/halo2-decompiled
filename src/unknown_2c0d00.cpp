@@ -1282,6 +1282,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // retail's registers, object EDI and actor EBX, but three loop pads move); the four loop-body flag and zero initialisers
 // ahead of the object fetch 718 (aligned 144); the vehicle index at both uses with the dot's x term first 857; the model
 // index read from the definition at both uses 863 (3713 B). Body unchanged.
+// M3 lane GA r60 (21 untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all 7 matched peers MATCH and 0x29cbb0 378 / 0x2c41b0 675 unchanged;
+// control 718 at 3731/3731 B, +0x4a, al=159, mk=68): uninitialized `straight` with `straight = dot > 0.95f` and inner
+// + outer `else straight = true` 865 (+0x3c, drops 0x2c0e19; with `!previous_direction` 865, + early `enabled` 754,
+// + bundle 751); both `straight`/`aligned` uninitialized 922 (3745 B); separate `if (actor_index == NONE) straight =
+// true` 544 (+0x91, same code as `else straight = true`); explicit `k,j,i` or `i,j,k` entry dot 718, `prev` first 720,
+// 3-statement or 3-local entry dot 772 (3740 B); both distance-first `!(d2 <= r*r)` gates 718 (mk=54); `k,j,i` dot +
+// early `enabled` 717; `switch (type)` 826 (3764 B); scalar object distance without `offset` 862 (3713 B); masked
+// `slot_index` at loop head 720; `local_4d3867` in vehicle guard 832; sphere `(j+k)+i` dot + dir-first velocity 723;
+// match-pursuit with `else straight = true`: `switch (type)` 818, scalar object distance + early `enabled` 355 (3731 B,
+// +0x91, mk=187), + bundle 360. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
