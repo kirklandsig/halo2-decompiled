@@ -59,7 +59,8 @@ struct s_47f0d0
 	void *field14;
 };
 
-extern s_47f0d0 g_47f0d0;
+class c_wma_codec;
+extern c_wma_codec g_47f0d0;
 
 struct s_sound_listener_environment;
 struct s_sound_listener
@@ -136,9 +137,9 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 				function_220790(&listener);
 				result = true;
 				function_12c040();
-				g_47f0d0.field04 = 0;
-				g_47f0d0.field14 = NULL;
-				g_47f0d0.field10 = 0x10000;
+				((s_47f0d0 *)&g_47f0d0)->field04 = 0;
+				((s_47f0d0 *)&g_47f0d0)->field14 = NULL;
+				((s_47f0d0 *)&g_47f0d0)->field10 = 0x10000;
 				for (long type = 0; type < 3; type++)
 				{
 					long first = SOUND_DRIVER_GLOBALS->channel_count;
