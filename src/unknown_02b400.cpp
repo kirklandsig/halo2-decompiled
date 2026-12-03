@@ -1206,6 +1206,25 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // and the scan in one inline helper with early returns 1186 (the helper stays out of line); `!inside` in the scan's
 // loop condition with no outer test 839; the duration read ahead of the remaining test 832 (same code). The 0x38390
 // call still expands in every form. Body unchanged.
+// M3 lane GB r57 (65 fast trials across 7 batches with 0x38390 and 0x391f0 MATCH; control 832 at 3491/3483 B; body
+// unchanged): on the plain file without /Ob1, combining `if (volume_count > 0)` (which keeps `call 0x38390` out of
+// line with `state` in EBX and `ret 4`), `z*z+y*y+x*x < combined*combined` (exact 4x-unrolled volume loop),
+// `random_real_range_28580` draws, `(distance / (0.2f*0.2f)) * fade * 256.0f` alpha, `dz*dz+dy*dy+dx*dx < exclusion*exclusion`,
+// a `real_bounds const *` helper for the spawn lifetime/size draws (eliminates all 20 x87 `fld`/`fxch`/`fstp` diffs),
+// inline `*(real *)(state + 0x18)` max-speed reads, `point3f local` via a point-transform helper for transform 1, and
+// inline `m1` on `local` for transform 2 reaches aligned 315 and masked 68 (850/856 insns, 3451/3483 B, raw 839; exact
+// 0xd0 frame with `extent` at [esp+0x24] and `limit` at [esp+0x34], exact wrap, alpha, transform-2 rows, exclusion,
+// `call 0x38390` loop, and spawn arm; held as a patch; match-only because of the repeated volume guard and one-caller
+// helpers; dropping the volume guard inlines 0x38390 at 950/3644 B). Also tried on that base: calling the existing
+// `transform4x3f_apply_point` (0x142570) 1200 (3085 B, stays a call because its file is /Ob1); single point helper for
+// both transforms 838 (masked 82); transform 1 with forward-left-up, named terms, 2-step accumulators, and
+// `vector3f_rotate_into_axes` 839-877 (masked 70-108); inline/helper/local-xyz/real-s transform 2 838-839 (masked 68-76);
+// lifetime split via 3-way `/`, single-if `/`, per-use `1.0f/`, `vector3f` scale helper, `vz - grav` in arms, velocity
+// updates in arms, arm-1 `/` vs arm-2 `1.0f/`, `accel` struct, and inline `g_509418` 825-854 (masked 68-95: MSVC still
+// tail-merges `vx*inv` and `vz*inv` after the join in every form); typed definition struct 839 (masked 77); /Ob1 without
+// the volume guard 799 (3452 B, aligned 331, masked 84) and with it 839 (masked 68, identical to no-/Ob1). Left in the
+// held patch: entry definition preload, non-tail-merged lifetime scaling, transform 1 row 2/3 scheduling, and 5 extra
+// `movaps` in transform 2's scale guard.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
