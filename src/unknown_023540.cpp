@@ -7,6 +7,7 @@
 #include "render_state_storage.h"
 #include "saved_frames_storage.h"
 #include "projection_storage.h"
+#include "vector_products.h"
 #include "view_context_storage.h"
 #include "unknown_11c920.h"
 #include "camera_storage.h"
@@ -373,7 +374,7 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_4e0348 + 8);
 }
 
-// score 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
+// score 173 (was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
 // rotation[5] and [7] use j*(k*complement) with k*complement shared with [2]/[6] (0x22a0e, 0x22a36), was (j*k)*complement.
 // Structure (retail shape): reset loop indexed with a signed bound, stores in retail order (0x22860-0x22889);
@@ -461,29 +462,14 @@ void function_22850(void)
         if (*(real *)(sample + 0xa0) != 0.0f)
         {
             vector3f const *axis = (vector3f const *)(sample + 0x94);
-            real sine = (real)sin(*(real *)(sample + 0xa0));
-            real cosine = (real)cos(*(real *)(sample + 0xa0));
-            real complement = 1.0f - cosine;
-            real square_i = axis->i * axis->i;
-            real square_j = axis->j * axis->j;
-            real square_k = axis->k * axis->k;
-            real k_complement = axis->k * complement;
-            real rotation[9];
-            rotation[0] = (1.0f - square_i) * cosine + square_i;
-            rotation[1] = axis->j * complement * axis->i + axis->k * sine;
-            rotation[2] = k_complement * axis->i - axis->j * sine;
-            rotation[3] = axis->j * complement * axis->i - axis->k * sine;
-            rotation[4] = (1.0f - square_j) * cosine + square_j;
-            rotation[5] = k_complement * axis->j + axis->i * sine;
-            rotation[6] = k_complement * axis->i + axis->j * sine;
-            rotation[7] = k_complement * axis->j - axis->i * sine;
-            rotation[8] = (1.0f - square_k) * cosine + square_k;
+            matrix3x3 rotation;
+            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(*(real *)(sample + 0xa0)), (real)cos(*(real *)(sample + 0xa0)));
             real result[9];
-            function_143600(result, rotation, (real *)(sample + 0xc), 3);
+            function_143600(result, (real const *)&rotation, (real *)(sample + 0xc), 3);
             memcpy(sample + 0xc, result, sizeof(result));
-            function_143600(result, rotation, (real *)(sample + 0x30), 3);
+            function_143600(result, (real const *)&rotation, (real *)(sample + 0x30), 3);
             memcpy(sample + 0x30, result, sizeof(result));
-            function_143600(result, rotation, (real *)(sample + 0x54), 3);
+            function_143600(result, (real const *)&rotation, (real *)(sample + 0x54), 3);
             memcpy(sample + 0x54, result, sizeof(result));
         }
         --remaining;
@@ -3113,6 +3099,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // window, so retail's first window held one node more (the one-pair parenthesis forms above reproduce that start);
 // the first set's x87 store still needs one more cycle, which none of the search's absolute ready cycles reaches.
 // Body unchanged.
+// M3 lane 14 r196 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the four trig calls spelled
+// cosf/sinf, `(real)cos`/`(real)sin` or with the float overloads `cos`/`sin`, all 80 other combinations: any one call
+// respelled 52, two 84, three 89, all four 94; with the first cosine on the float overload, one extra pair round the
+// first row's difference 82, round its whole right side 81; the first pair as `double` locals 314, both pairs 340.
+// Reading: the corner block's first scheduling window holds 81 nodes; one float conversion node more or less in it
+// moves its end past the second set's -1 multiply, and the second set then starts as retail's (the 52). Redundant
+// parentheses add one conversion node per x87 coordinate, two in a row cost a cycle. Left in both sets: each x87
+// coordinate store issues three cycles after its last multiply, retail's four. Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

@@ -1123,6 +1123,15 @@ extern point2f *g_468778;
 // record without the renaming local 344 (1552 B), on the 414 form 411 (the roles move round: actor EDI, slot EBP);
 // no facing-pointer local, every facing read through the view, 296 (1561 B); the first arm's two negated components
 // read through the view 387 (1562 B). Body unchanged.
+// M3 lane 7 r268 (h2m fast with 0x265d30, MATCH each run; control 280, register- and offset-masked aligned 41).
+// Allocator ledger on lane 3 r321's 414 form: the facing candidate 176 (the -0.4 dot block 48 at six candidates, the
+// weight and direction dots 36 each at six, the three copies 12, 18 and 18, less 12 over eight blocks it only
+// crosses), the slot 157 (222 less 65 over 31 blocks), the actor 120; the facing pointer has to lose about 20 to fall
+// between the slot and the actor as in retail. Combinations of the recorded leads: the dot3f dot, the unit index read
+// at each call and both planar copies member by member 305 (1549 B, masked 50); the dot3f dot, the index at each call
+// and the prop's NULL in the absent arm 389 (1536 B); the facing pointer straight from the 0x25d740 call with the
+// member-wise copies 419 (1573 B), plus the index at each call 298 (1559 B, masked 39), plus the absent-arm NULL instead
+// 439 (1590 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1823,6 +1832,14 @@ static __forceinline long real_to_long(real value);
 // level colder, as lane 12 r162 found. On this body: that AI object pointer 486 (1924 B). Aligned rows: retail also
 // keeps the actor in ESI across the far arm and forms the actor-position and field_4 addresses early (their x read
 // through them), where ours reloads the actor from the stack. Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382, aligned exact/
+// register-masked 155/83). Retail reading: in the far arm both flag assignments end in one shared `jbe join; mov byte
+// [esp+0x70], 1` tail (the first arm jumps into the second's), no false store, so the flag is set true under a test
+// there; the join reloads the actor into ESI and the near arm jumps past that reload (it still holds the actor). Forms:
+// the field_2e arm as `if (...) local_10 = true;` 382 (same code); both far-arm assignments that way 471 (retail's shared
+// tail, aligned 165), with the near flag set ahead of its copy 471; that with no facing pointer (the view's field read at
+// each use) 475 at 1904 B (masked 77, but the actor and the slot-data pointer swap ESI/EDI); that on lane 6's computed
+// entry result 493 (1911 B, the getter expanded). Still BLOCKED-BY 0x25d740's expansion under the computed result.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

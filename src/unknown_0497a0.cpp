@@ -894,6 +894,14 @@
 // `inv / 2.0f` 536 (same code); diagnostic, reverted at once: the half inverse's constant changed to 0.4999 643 (2641 B),
 // so the shared 0.5 register is not what keeps retail's xmm7 free; the perspective arm's r and s declared at function
 // scope 536 (same code); the s cross computed ahead of the r cross 641 (2602 B, masked 164). Body unchanged.
+// M3 lane 8 r273 (fast screen with 0x4a1e0, unchanged at 307; control 536 at 2622 B; body unchanged). Retail stores the
+// plain sine unscaled right after its fsin and the mixed wave into a second cell, and scales both in SSE; tested whether a
+// block boundary or a link-time expansion keeps them apart: an empty `do {} while (false);` (a compiled-out check) between
+// the wave values and the scaled adds 536, at every statement boundary of the special arm 536, at the end of the else arm
+// 536 and after the if/else 536 (the same code each: VC drops an empty block in straight-line code and at this join); both
+// wave values from a helper defined in another file with this file's flags, two `real *` outputs, which the link expands,
+// 654 (2590 B, frame 0x58, the mixed wave still evaluated first); the mixed wave alone from such a helper returning `real`
+// 536 (same code: the link's expansion compiles as an in-file one).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1933,6 +1941,15 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // colour declared at function scope 621 (2588 B); the two edge points and the normal declared at function scope 217
 // (same code); the previous-point pointer declared at the top beside the vertex cursor 603 (2592 B); the source's v
 // read after the V width's scaling 226; the u step negated as `0.0f - u_step` 217 (same code). Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217). Allocator reading: in the
+// shared tail the half width (292) ties with first.z and second.z (292 each, created later, so they colour first) and
+// takes XMM5; a forced decision lowering either z by one point gives 199/200 with the half width in retail's XMM4. The
+// u step and the V end are never coloured in any pass (a forced decision ranking them first changes nothing), so they keep
+// 4-byte homes where retail spills coloured temporaries into 8-byte cells. Forms: the main loop as a guarded do-while
+// 217 (same code); case 1/2's first.y row written offset first 217, with case 4's product first too 217; case 0's second
+// set first with first.x/first.y copied from it 217 (same code each); case 1/2's second.z set at the top of the case
+// (statement order, lead only: the half width then takes XMM4 but second.z sinks below the case 1/2 temporaries) 229;
+// case 1/2's z read into a two-use local 306 (2600 B); case 0's z read into a two-use local 417 (2600 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

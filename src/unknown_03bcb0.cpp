@@ -957,6 +957,17 @@ struct s_41490_record
 // camera's forward 72 and all six camera reads through a camera pointer 72 (same code each). Diagnostic: the 0x40e10
 // call under one more enclosing test (the callback) 137 (439 B), 0x40e10 still expanded, so one more level does not
 // make our link call it. Body unchanged; BLOCKED-BY 0x40e10 (expanded here, a call in retail).
+// M3 lane 11 r206 (fast screen with 0x41040, 0x40e10, 0x40e30, 0x28e320 and the callers 0xd4cf0/0x244630/0x2be670,
+// all MATCH each run; control 72). Round GB r23's lead rebuilt (0x40e10 as an `inline` function in the /O2 /Ob0 file
+// src/unknown_28e320.cpp, the plain delta, the word reads of +0x16, the aggregate position copy): 8 at 426 B, 0x41040
+// 156. The operand ranking numbers the camera's forward members after every local (delta i/j/k 16/18/20, forward
+// k/i/j 42/43/45); reading the delta through a pointer local or filling it with the points helper gives the same ranks.
+// On the lead: an unused local reading forward.k ahead of delta.k 8 (diagnostic, dropped before numbering);
+// `(void)&delta;` 8; the delta built in a second vector and copied whole 85 (450 B); `= {0.0f, 0.0f, 0.0f}` ahead of
+// the member writes 8; a partial initialiser with the x difference 56 (436 B); the k product plus the parenthesised
+// i and j products 9. Retail loads delta.k ahead of forward.k, which no local member reaches (locals rank below
+// globals), so retail's delta.k is probably a frame load (an address-taken delta) or a temporary. Body unchanged (the
+// move is match-only).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)

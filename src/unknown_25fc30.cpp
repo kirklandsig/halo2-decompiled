@@ -1329,6 +1329,21 @@ void __stdcall function_25eea0(
 // pointer formed after the early return 251 (1308 B); the cover bonus ramp as `cover_bonus *= 1.f - ...` 245 (1322 B:
 // the cover loop and epilogue are then retail's to the instruction, aligned 48 -> 43, but the leader loop's add turns
 // to three instructions); the leader block's flag set ahead of its loop 150. Body unchanged.
+// M3 lane 12 r226 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Without the inline-depth pragma: alone 364 (1336 B); magnitude3d plus the whole body nested under
+// `if (!context->unknown5b)` 364; the weapon fetched as `unknown618 ? call : NULL` 362 or inside `unknown618 &&
+// (weapon = call) != NULL` 364; the weight block as a forceinline helper 364 (each 1336 B, 0x1e5240 expanded). Only one
+// more two-way split ahead of the call keeps it a call. LEAD (match-only, held as a patch): the pragma dropped, the fetch
+// written `unknown618 ? call : NULL` inside the `if (unknown618)` block (the repeated test folds away), magnitude3d for
+// the leader distance, actor_get, `object_get(leader)->team` and 0x1b0710 taking (actor, object, ...) (retail's call sets
+// EAX before ECX; 0x1b0710 and 0x1b0780 still match) 68 at 1306 B (0x1df560's setup, the leader loop's x87 keep and the
+// cover loop all retail's); the same with vector3d_from_points3d 68 (70 before the reorder); with 0x1e4a50 for the cover
+// walk 89. Left on the lead: the weight (one web from the top to the weight loop, ranked 57) takes XMM1 with nothing ranked
+// above it holding XMM1 there; a forced-ranking search moves it to XMM2 for 52, and retail's loop colours then need the
+// loop's quotient as a register candidate ranked ahead of the weight (it is a block temporary here: named 68, divided in
+// place 100, `factor -= ratio` 68). The leader add's two-instruction form and the cover loop's first add flip together
+// with the expression-node count ahead of them (diagnostic paren pairs 1/2/3: 87/100/68; dead locals 1-7 inert), and the
+// inner/outer preheader loads stay outer-first (outer declared first 68).
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,

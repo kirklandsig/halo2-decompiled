@@ -1708,7 +1708,7 @@ void function_178360(long effect_index, long object_index, long unknown58, s_eff
 }
 
 /* the last time effect locations ran out */
-long g_47ff8c;
+long g_47ff8c = -1000;
 
 // @retail 0x1785c0
 long function_1785c0(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool field_b4)
@@ -2696,6 +2696,17 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // the entry block of eleven candidates), with tie stamps 54, 53 and 37 in reference order, so colour A takes EBX, colour
 // B EDI, and the tint (retail's BL) is left a stack byte; the tint is made from the first virtual call, after both
 // colours are read, so no statement order gives it the tie.
+// M3 lane 16 r230 (H2M_FAST with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128). Lane 3 r345's 41 form
+// rebuilt (41 at 552 B). Allocator reading on it: colour A, colour B and the tint each rank 44 (a def and a use in the
+// entry block of eleven candidates); a tie goes to the value defined first in the block, so colour A (read first) takes
+// EBX ahead of colour B and the tint (made by the later virtual call); the effect ranks 15 and is placed after them. On
+// the 41 form: the tint declared ahead of the colours, with or without a false initialiser, 41/41 (same code); both
+// colours typed `long` 41; colour A as a `dword const &` bound to the field 54 (552 B: the effect EBP, the system ESI up
+// to the 0x1751d0 call, colour B EDI, the tint BL and the type object ESI are all retail's; left: colour A's early read
+// and its frame cell, so the frame is 0x40); a `dword const &` bound to the colour A local and passed at the call,
+// declared after or between the colours, 43/43 (it folds back, colour A still EBX). Lead (match-only, one-use locals):
+// the 54 form needs colour A read early into a cell of its own, which a register candidate gets only when it ranks
+// below the effect. Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

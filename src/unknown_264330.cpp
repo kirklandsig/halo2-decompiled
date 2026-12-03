@@ -1206,6 +1206,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // Reading: 0x2641c0's call here sits in the loop and 0x264210's at top level, so retail's expanding one and calling
 // the other follows the link's static-frequency rule; our link is one level more eager (as for 0x25d740), which also
 // explains the release site's 0x25c820 expansion. Body unchanged.
+// M3 lane 11 r206 (fast screen with 0x1e34e0, 25 there each time; control 404): the motion and sample records
+// declared at function scope 404; case 2's position at function scope 404 (both the same code); `sampled_one` as
+// `long` 408 (1628 B); `next` declared bare after the actor pointer 404. Bisect readings are in 0x1e34e0's note.
+// Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

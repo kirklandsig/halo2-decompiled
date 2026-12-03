@@ -565,6 +565,14 @@ static __forceinline long real_to_long(real value);
 // 378, the copy for the flagged block and the +0x1c test only 378 (the copy is coalesced away; the random state keeps ESI);
 // the prop flag set inside an if 415 (1855 B); the +0x744 record cast at each use without a pointer local 375 (1863 B); the
 // flag declared at the prop test 395. Body unchanged; still BLOCKED-BY 0x210850 (single-site expansion).
+// M3 lane 14 r196 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Register
+// lifetimes: retail keeps the third input in ESI from the entry to +0x155 (five uses, the +0x1c test its last) and the
+// random state in ECX briefly after each call; ours gives the random state ESI from +0x66. Forms: the head steps
+// (held flags, timer, scales, prop test) in a file-local __forceinline step taking its own copy of the third input 373
+// (same code: the copy is propagated, so ESI is not split); the prop node read through prop_node_get at each of its two
+// uses 428 (1862 B); the actor looked up again ahead of the tail copies 428 (1871 B); the sign step ahead of the
+// magnitude 372 (retail has it after the magnitude store); the held flag stored from `flag && function_1fdce0(...)`
+// with no clearing branch 468 (1856 B). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

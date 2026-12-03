@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2412512 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @NiceLikeTryce's #1727, @coldspear's #1750, @andrewnakas's #1719: the full HaloScript dispatch table (#1727), every registry table as retail has it (#1750), and one shared axis-angle rotation builder for `0x22850` and `0x171d90` (#1719: 195 -> 173 and 325 -> 287); the layout-sensitive `0x24cf66` matches again.
+
+## 2026-12-03: 11097 functions match
+
+```
+matched 11097 of 11326 game functions (2410623 of 2786206 bytes, 86.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+5 new matches, none lost:
+- Machine 3's batch 464 (#1751): `0xe4d90`, `0x112e20`, `0x18d730`, `0x18dc90` and `0x209d50` match.
+
+## 2026-12-03: 11093 functions match
+
+```
+matched 11093 of 11326 game functions (2407132 of 2786206 bytes, 86.39%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
+- @coldspear's #1743, @NiceLikeTryce's #1745, @NiceLikeTryce's #1725, @coldspear's #1741, @andrewnakas's #1742, @coldspear's #1748, @coldspear's #1749: `0x41640` and `0x54590` match.
+
+## 2026-12-03: 11092 functions match
+
+```
+matched 11092 of 11326 game functions (2407613 of 2786206 bytes, 86.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1739: closer scores and notes, no new match.
+
 ## 2026-12-03: 11092 functions match
 
 ```

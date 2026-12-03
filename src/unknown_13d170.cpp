@@ -1259,6 +1259,15 @@ struct s_physical_block_iterator
 // each 40 and the same code: a `start` local for the first test with the second reading best.offset; the reverse;
 // `pages + best.offset` in the first test, and that through `start`; a by-value overlap helper (block, offset, pages).
 // The second test written first 108. Body unchanged.
+// M3 lane 16 r230 (H2M_FAST with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run; control 201). Lane 1
+// r124's 40 lead rebuilt (40 at 1213 B, first difference +0x356). Allocator reading on the lead: best.offset and the
+// page count both stay without a register over the walk and are reloaded at each use: ours reloads the page count into
+// EDI and best.offset into the sum's register, then reads best.offset from the frame again for the second test, where
+// retail keeps one reload of best.offset in EDI across both tests (`mov edx, edi`) and adds it into the page count's
+// reload. On the lead: the tests as `offset < pages + best.offset && best.offset < offset + block pages` 40 (same code);
+// the first as `offset - best.offset < pages` with the second `best.offset < offset + block pages` 39, and re-measured
+// with the second unchanged 39 (best.offset loaded once into EDI as retail, the second test still reads the frame); the
+// second as `block pages > best.offset - offset` 104 and as `best.offset - offset < block pages` 104. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

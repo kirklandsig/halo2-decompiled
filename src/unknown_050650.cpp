@@ -479,7 +479,7 @@ void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cos
 
 static inline void actor_looking_rotate_in_place(vector3f *vector, vector3f const *axis, real sine, real cosine)
 {
-	real projection = (vector->i * axis->i + vector->j * axis->j + vector->k * axis->k) * (1.f - cosine);
+	real projection = ((vector->j * axis->j + vector->i * axis->i) + vector->k * axis->k) * (1.f - cosine);
 	real cross_i = vector->j * axis->k - vector->k * axis->j;
 	real cross_j = vector->k * axis->i - vector->i * axis->k;
 	real cross_k = vector->i * axis->j - vector->j * axis->i;
@@ -1337,6 +1337,18 @@ struct s_collision_result_buffer_1697c0
 // the pitch axis stored member by member 328-334. On the 5 form, `pitch_axis` declared ahead of `clear` or first 5
 // (same code); `result` declared after the best vector or after best_fraction 32/31. Without the file and line
 // arguments the j-first dot with one cosine pair is 9. Body unchanged.
+// The sampled angle pair, initialized together or by member, scored 28. Two angle intervals or two
+// angular corners scored 24. With direction and collision index stored first these scored 20/16.
+// Drawing an angle pair from either range representation gave 28/20 on the two orders.
+// Pitch and yaw bearings from unit-circle directions scored 343/353, both 359, both horizontal 373.
+// With the earlier stores they gave 342/353/359/373. The fixed-world-axis turn in place or into a separate result
+// gave 404/419. The angle-taking general turn for pitch, yaw or both gave 359/354/438, or 479 with
+// the fixed-axis yaw. Supplying the squared length to the ordered normalizer for the clear result,
+// both outputs or all three vectors gave 16/16/251. With fixed-axis yaw the clear form gave 404.
+// Seeding the working direction for the initial pitch axis gave 371, horizontal members first 364/374,
+// normalizing the lateral direction before or after saving it 342/388, sharing the first draw's seed
+// 409. Recording both draw locations on the seeded and two lateral forms gave 371/342/388.
+// NOT kept: order. The 16s retain the yaw projection and clear-path length differences.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2280,8 +2292,11 @@ struct s_actor_looking_structure_view
 };
 
 /* Name inferred from the path traces and the idle-direction caller. */
-// score 23 (was 23): only rank-driven operand orders remain: the rotation dot (retail j,i,k with axis j
-// loaded before the copy), the axis-j-first cross product and the score sum (retail i,k,j).
+// score 13 (was 23): the rotation's dot and the score are written and grouped in the order retail adds them
+// (j and i products first, then k; i and k first, then j); left are three operand swaps inside a pair, each
+// rank-driven: the dot's first add (ours i + j), the j row's first add (ours projection term first) and the
+// score's first add (ours k + i). Earlier first line: only rank-driven operand orders remain: the rotation dot
+// (retail j,i,k with axis j loaded before the copy), the axis-j-first cross product and the score sum (retail i,k,j).
 // counter homes, candidate cursor and expanded rotation scheduling differ.
 // entry result order now agrees; loop homes, rotation scalar scheduling and return tail remain.
 // Result first 139; existing angular wrapper 468; vector producer 261; both 466;
@@ -2763,6 +2778,35 @@ struct s_actor_looking_structure_view
 // returned candidate pointer to its trace scored 23/6. Direct or staged cross products in the angle
 // helper scored 49/49 for candidate by axis and 57/57 for axis by candidate. NOT kept: order at 6.
 // The k-by-axis-j multiply and the ranking dot still differ on both six-difference forms.
+// The rotation still loads candidate.k first, and the ranking dot still sums i, j, k.
+// For the complete outer product, axis/candidate rows with separate trig, then with the angle,
+// scored 216/194/241/224 for matrix rows, 190/239/215/258 for indexed vector rows and
+// 464/464/232/212 for nested scalar loops. Adding the opposite cross from the matrix
+// scored 220/240 for axis rows and 132/214 for candidate rows (separate trig/angle).
+// Carrying a plane across the traces for the winner threshold, score floor, signed winner
+// distance or origin-plane distance at ranking, acceptance or both scored 218/189/181/187/187/187
+// with separate trig and 148/159/224/195/188/192 with the angle. The floor recovered the early
+// axis.j load and 924 bytes but grew the frame from 0xb8 to 0xbc.
+// Transferring XY and then k, or k and then XY, for candidate input scored 142/155 (angle 96/169),
+// for winner output 129/127 (angle 135/133) and for both 111/160 (angle 111/164).
+// The vertical-first input kept the 0xb8 frame and 924 bytes, and loaded axis.j early,
+// but summed j, k, i. Scaling each XY heading by the opposite height in place scored 176/187 with the spatial dot
+// and 183/177 with planar dot plus height (separate trig/angle). Two outputs scored 208/221
+// and 206/227.
+// For planes built at each comparison (separate trig/angle), coefficient ranking with the
+// heading or candidate normal scored 202/203 and 195/197. A heading-normal rank dot scored
+// 198/196. The winner dot with either normal scored 199/168 and 197/164, signed winner distance
+// 189/220, and signed rank distance with either normal 212/217 and 191/190. These used a 0xc8 frame.
+// The existing two-term turn with the saved axial correction or with a rotated copy scored
+// 167/218 (separate trig) and 153/197 (angle). Turning the radial residual and restoring the
+// axial vector or its scaled axis scored 231/209 and 211/193.
+// M3 lane 5 r287 (fast screen with 0x2980d0, MATCH each run; plain check 13 with 0x2980d0 and 0x297660 MATCH, 0x296e60
+// 24 unchanged): 0x296e60 now turns through the 0x146320 rotation, so the in-place rotation above serves only this
+// function. Kept: its dot grouped `(j + i) + k` with the score grouped `(i + k) + j` 13 (both in retail's order of
+// adds). Also: the dot alone so grouped 31; the score alone 124 (928 B); both in that order without the grouping
+// 25; on 13, the dot's products axis first, the score's products forward first, the j row's product as `axis->j *
+// projection`, the j row's projection term written first, and the two pairs spelled the other way round (`(i + j) +
+// k`, `(k + i) + j`) 13 each (the pairs' operand order does not follow the spelling).
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2800,7 +2844,7 @@ PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 							&actor->location.point.point, NONE, &directions[i], 5.f, 0);
 						if (*(byte *)&trace.unknown00)
 							fraction = trace.distance * 0.2f;
-						real score = directions[i].j * forward.j + directions[i].k * forward.k + directions[i].i * forward.i;
+						real score = (directions[i].i * forward.i + directions[i].k * forward.k) + directions[i].j * forward.j;
 						score = (0.6f > score ? 0.6f : score) * fraction;
 						if (score > best_score)
 						{
