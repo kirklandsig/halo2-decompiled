@@ -514,6 +514,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // (!widget) continue;` at once 23; all five loops as `while` loops reset and stepped by hand 23 (both the same code); the
 // flag as `function_22f0ff(...) ? true : false` 141 (419 B); no shared counter, all five loops on their own `for (long i =
 // 0;` counters 73; the text loop's tests nested flag first 26. Body unchanged.
+// Carrying the previous text's parent or the text itself to model creation and animation
+// scored 71/75. Carrying the parent's animation record, or the last animated text's parent
+// or widget for model animation scored 82/72/87. Including grid attachments before the text
+// pass scored 122/128/133/116/140 in the same order. The two carried-child factory forms
+// push the type directly from ESI but add a parent selection before the model loop.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

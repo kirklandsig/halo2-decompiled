@@ -1473,6 +1473,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // A selected held-slot member for the slot alone, also the direct hand, also the numbered action,
 // or both action arguments scored 68/65/63/65 with one owner lookup, 66/65/68/68 with two.
 // The 27-point forms fold the player base into EAX but save EBX and ESI before the unit guard.
+// With the original unit as recipient, withdrawing it on an empty slot or weapon scored 42 with one or
+// two player lookups, also 42 through the slot accessor. Completing the direct or queued action before
+// withdrawing the recipient scored 54/62. Rejecting the absent unit before selecting the hand scored
+// 49 by the two fields or 50 by the accessor with either lookup. Using the inventory end for an empty
+// slot, an empty selected range, or an unoccupied weapon scored 59/59/59 with one player lookup and
+// 60/60/61 with two. The one-lookup range forms fold the base into EAX but save the unit key in ESI.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

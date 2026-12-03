@@ -1263,6 +1263,15 @@ void swarm_leader_detach(long actor_index);
 // the handler-named form: the view index named 295, with the unit index 295, with the unit index and the 0x7c value 295,
 // with the 0x7c value 295 (the actor 20); the prop index named 297; the NULL-or-slot argument named inside the stop test's
 // block 297. Body unchanged (59).
+// M3 lane 5 r282 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// the handler-named form 297 at 996 B). On the 4 form: a NULL slot pointer set under `slot_index < 4` in the call block
+// 281 (964 B); the handler named and read once into the stop local 4; the loop as a `while` stepped at the bottom 4 (same
+// code each). On the handler-named form: the actor pointer declared const 297; the handler typed const 297. Reading of the
+// last 4: scratch temporaries are handed out round-robin (EAX, ECX, EDX); the pool takes ECX, the slot offset EDX and the
+// type ECX, so the handler load is allocated with the cursor at EDX, which the address `lea` has already freed; retail's
+// handler takes ECX, which needs EDX still busy there (the address formed after the handler load). On the handler-named
+// form the memory walk's stepped pointer ranks 15 (entry +16, test +8, latch +16, its first block -3, the walk body -22)
+// against the actor's 18 (entry block +72 over nine values, slot test block +24 over six). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
