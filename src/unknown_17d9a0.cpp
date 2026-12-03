@@ -512,6 +512,10 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // Counting only completed clips scored 354 at 1815 bytes. NOT kept: retail increments at the common latch
 // and the original length is exact. Breaking on a degenerate edge, an empty clip or either condition, or
 // advancing only a surviving polygon, each scored 415 at 1767 bytes.
+// Lane AO r9 (fast with 0x22bbca and 0x120790, control 387): the adjacent search counter as `long` 396 (1785 B),
+// with the 0x17d900 call first 390; the face as `short` 434 (1836 B), with the call first 428; the output loop's
+// offsets through the existing vector2d_from_points2d 387 (same code); the normal offset written through the
+// vertex at each store 425; both 526; the texture stores through a point pointer 398. Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

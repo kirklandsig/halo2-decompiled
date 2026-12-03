@@ -1297,6 +1297,14 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // one shared test. The two template walks scored 1158 each. An inlined pass selector
 // scored 284 with a shared test and 28 with separate inputs. The swap argument setup
 // and the order of the three terms in the occupied-key address still differ.
+// Typed key tables indexed by the published or requested slot scored 301/347. Selecting the
+// key by update kind at the copy, at application or with the configuration scored 343/282/369.
+// Passing the source table to the publisher scored 407. All six scores held with the update
+// argument before the alternate slot. Finding the next present slot for arrivals, departures or
+// conflicts scored 472/443/422, for both outer passes 565, for arrivals and conflicts 646, for all three 740.
+// Copying or assigning the native property object scored 28/28, borrowing or snapshotting
+// the network row's property block 113/331. With the update before the alternate slot these
+// scored 32/32/113/331. The occupied key still adds the two cursor terms before the collection.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

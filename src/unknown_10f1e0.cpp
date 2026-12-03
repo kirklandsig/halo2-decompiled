@@ -3683,6 +3683,34 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // Diagnostics (reverted at once): the unit index read through its address plus a byte zero store in the request 50
 // (251 B), plus a byte NONE store 41 (250 B), the same counts as without that read, so it does not lift the unit
 // index's charge on EBP. Body unchanged.
+// Separating supplied and mapped submissions with caller-owned or private definition output scored
+// 330/328. Joining them first scored 16/46. Separate admission exits 105, a joined admission bool
+// 118, an admitted entry or NONE 93, a bool with entry and definition outputs 16, separately
+// prepared requests 222, and joined admitted entries 88. Returning the completed event from one
+// or two attachment paths scored 16/16. Event byte lengths taken at entry, after lookup, on
+// admission, or after the header scored 110/122/91/73. Word counts at entry or on admission
+// scored 93/77, a byte-span attachment 73. With a common success result, one attachment, two
+// selected attachments, and separately submitted attachments scored 52 each. Exiting after
+// the supplied event scored 28 with the retail prologue but one unit reload before the branch.
+// Attaching and delivering within each event arm scored 52 with a common result or 48 with
+// constant exits. The response and queue tick conversions each scored 16.
+// Returning the submitted entry from the selected index or request member scored 91/91,
+// the submitted definition from the lookup or request member 82/82. Recording the entry
+// or definition at both event deliveries scored 88/83.
+// With one/two event submissions, clearing success on rejection scored 85/73, invalidating
+// the entry 101/101, carrying admission 93/75 and carrying rejection 76/74. Addressing the whole
+// request before validation scored 84/79/87 for one call, two calls or two with one result,
+// or 84/79/81 after validation. Resolving in a two-short key or returning the key scored
+// 101/102 for field stores/a prefix copy in both cases, 84/95 for binding after fallback,
+// 89/89 for in-place/returned keys with a separate definition output. Returning the unit
+// and request pointer from attachment scored 55/77/77/81 (one then two calls, constant then
+// shared results), passing the pair through attachment 73/73/70/81. A signed-byte source
+// choosing the event scored 82/84, set in each event arm 80/53, or tracking explicit/mapped
+// entry 130/71. The 53 form matches the first six instructions and reloads the unit in each
+// arm, but initializes BL and compares SI with an immediate. A word/enum event source scored
+// 84/82, a nonnegative byte/enum test 31/76, returning the event source from both fills
+// 96/90 with one/two calls. The nonnegative byte test recovers the full prologue but
+// hoists the unit load and emits a sign test at both success returns.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
