@@ -134,12 +134,6 @@ struct s_simulation_definition_registry
 
 /* definition objects of the registry that have no type yet (placeholders) */
 struct s_definition_object_4797b0 { void *vtable; };
-s_definition_object_4797b0 g_4797b0;
-s_definition_object_4797b0 g_4797b4;
-s_definition_object_4797b0 g_4797b8;
-s_definition_object_4797b0 g_4797bc;
-s_definition_object_4797b0 g_4797c0;
-s_definition_object_4797b0 g_4797c4;
 s_definition_object_4797b0 g_4797d0;
 s_definition_object_4797b0 g_4797e0;
 s_definition_object_4797b0 g_4797e4;
@@ -178,6 +172,18 @@ class c_device_type;
 class c_device_touch_event;
 class c_game_engine_event;
 class c_game_engine_request_boot_player_event;
+class c_slayer_globals_entity_definition;
+class c_ctf_globals_entity_definition;
+class c_oddball_globals_entity_definition;
+class c_king_globals_entity_definition;
+class c_territories_globals_entity_definition;
+class c_juggernaut_globals_entity_definition;
+extern c_slayer_globals_entity_definition g_4797b0;
+extern c_ctf_globals_entity_definition g_4797b4;
+extern c_oddball_globals_entity_definition g_4797b8;
+extern c_king_globals_entity_definition g_4797bc;
+extern c_territories_globals_entity_definition g_4797c0;
+extern c_juggernaut_globals_entity_definition g_4797c4;
 extern c_game_engine_player_entity_definition g_4797c8;
 extern c_game_engine_statborg_entity_definition g_4797cc;
 extern c_breakable_surface_group_entity_definition g_4797dc;

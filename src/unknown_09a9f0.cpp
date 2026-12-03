@@ -1375,6 +1375,20 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // with the second store 42 (re-measured); the header test as `switch (flags & 0x10)` (case 0 attach, default clear)
 // with the second store and word index 33, with neither 75 (160 B), through 0xbb780 75, the flagged case first 77;
 // the header test as `(flags >> 4) & 1` with neither 77 (160 B). Body unchanged.
+// Scope-exit rollback released before or after attachment scored 77/77. Publishing on
+// construction scored 51, ending the scope before attachment 84. Registering rejection
+// for cleanup scored 77, deferring successful association to scope exit 72.
+// Keeping the created handle and remaining state together locally, returning the pair,
+// or filling it through an output scored 67/68/67. Returning the admitted pair,
+// the attached result with remaining state, or acceptance with an output pair scored
+// 116/165/108, and 76/65/67 with the stages forced inline.
+// The full flag byte or NONE tested for presence first scored 66, deletion first 62.
+// The rejected bit or NONE scored 70, publishing from the optional flags 70.
+// Distinguishing a rejected byte by the original handle scored 62, with deletion as
+// the missing default 64, or by the nonnegative byte range 61. A separate missing bit
+// with cleanup by deletion or presence scored 75/70. An early failure exit scored 69,
+// a byte-output reader with a deletion default or presence first 88/75. The deletion-
+// first forms recovered the data-pointer reload and second AND but kept a missing-value join.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

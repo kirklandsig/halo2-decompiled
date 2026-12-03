@@ -3618,6 +3618,15 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // 27; the NONE-default id with the pool stored first at the top 15 (NONE cached in EAX; match-only); the NONE-default id
 // with the NONE stores chained, the compare written id first and `return` at the hit 16; the if/else two-definition id
 // with the pool and index stored first and the datum index taken from `iterator.index` 37 (87 B). All restored.
+// Catalogue difference at the row, at the saved-key guard or at both scored 20/9/26. Selecting the
+// surviving iterator or a saved handle scored 39/41. Carrying the difference, comparing both keys
+// at one site or selecting immediately scored 43/43/28. Sort-order equivalence at the guard, row or
+// both scored 31/33/37, skipping greater rows 33, mixed sort and difference tests 34/29, one search
+// from the absent key 43. One fill for both invalid indices or a fill per index scored 30/35.
+// Moving the initial pool cursor by named fields or as a whole scored 30/49. An absent candidate
+// with the pair fill or complete cursor scored 31/52, a preference and pool-count guard 56/71.
+// NOT kept: the 9 form loads the key into EBX and tests EBX+1 in EAX. The 20 form adds a row
+// load and subtraction to the loop. Retail compares the saved key in EAX and the row in memory.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
