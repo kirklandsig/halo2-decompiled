@@ -582,6 +582,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // and 32/11 on full validation. The 11 compares CX and loads EDI after selecting the setting.
 // Settling the callback by an installation result or a pending reset recipient scored 76/72
 // with native reads and 78/73 with a word copy, for the ordinal at receipt or before the word.
+// M3 lane 6 r279 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator view re-read: request and
+// kind both 20, all from the entry block (n5), and the equal ranking goes to the candidate with the higher tie stamp
+// (request 8, kind 6: inside one block the earlier definition stamps higher), so only a kind definition in a later block
+// or one more kind reference that lasts until registers are chosen flips the pair. Forms, all with the existing kind
+// read: the handler `static` 4 (same code); the parameter renamed 4 (same code); the kind test as `!(kind - 1)` 30;
+// `(kind == 1) & available` (no short circuit) 47 (111 B); `changed |= setting != old_setting` 25 (91 B). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
