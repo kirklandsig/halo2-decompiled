@@ -2408,6 +2408,12 @@ void function_27dd10(void)
 // pointer store. The pointer stores put both reloads in retail order but lengthen the scale
 // pass. A scalar C displacement scored 2, a scalar SSE displacement, weight or difference
 // with native field arithmetic 94/91/84. The C displacement cost the matched in-place walk.
+// M3 lane 13 r190 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): node_destination_get's kind test as `!node_kind` 2; its inheritance taken by const reference (all three
+// calls passing the object) 2; its range test written `0 <= index && ...` 2 (all three the same code everywhere); the
+// group end's clamp as `arg_5 + 8 >= arg_7 ? ...` 5 (0x281b60 5, four walk users 3: only the clamp branch flips); the
+// apply's destination recomputed from the output table at the interpolation arm's call 417 (1754 B; 0x281b60 405,
+// 0x285750 443, 0x289580 78). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

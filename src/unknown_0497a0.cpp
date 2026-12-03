@@ -1908,6 +1908,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // order, a gain of 2, not kept); the state pointer indexed by the clamped state index 301; the next state as `state + 1`
 // 569 (2572 B); both indexed by the clamped index 546 (2572 B); the state test with its operands swapped 218. Body
 // unchanged.
+// M3 lane 13 r190 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the loop's
+// colour declared at function scope 621 (2588 B); the two edge points and the normal declared at function scope 217
+// (same code); the previous-point pointer declared at the top beside the vertex cursor 603 (2592 B); the source's v
+// read after the V width's scaling 226; the u step negated as `0.0f - u_step` 217 (same code). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
