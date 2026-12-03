@@ -1480,6 +1480,12 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // and matched 0x2551f0, 0x1ff360 and 0x26d570 lost); the six flag updates as set-or-clear conditional expressions 111
 // (same code); the goal test as a `__forceinline` predicate with the snap and the rotated store in one if/else 211
 // (1371 B). Diagnostic: 255 to 270 unused initialised locals at the top 147 to 192 (1360 to 1393 B). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). The moved-away flag as a
+// conditional expression (`alignment > 0.99f ? alignment > dot3f(...) : false`) 111 (same code: no preset false); that
+// with the single store (goal copied into the rotated vector, no early return) 111; the single store alone re-measured
+// 111. Lane 3 r302's preset-flag single-store form re-measured 108 at 1391 B (aligned 49: both exits and the flag's
+// preset are retail's; left the moved-away dot's association, the side dots' order and the rotation's four products);
+// on it the moved-away dot written rotated-first 108 (same code). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
