@@ -467,8 +467,8 @@ __forceinline long portal_path_gain(real distance, real range)
 // order 1; the limit declared before the loop 208; `*indices++` 227; the gain as one ternary 243; a single `& 0x28`
 // test 250; the gain as a single helper (pin in the arm, main's order) 48, its arms swapped 159; the fraction's
 // degenerate arm as `value < lower ? 1.0f : 0.0f` 7, as `value >= lower ? 0.0f : 1.0f` 6.
-// M3 lane 16 r232, HELD again (body back to main; the full diff is kept with the coordinator): lane 13's r188
-// form, applied as it stood to today's tree, is a byte match here and in 0x18dc90 in the fast screen and the plain check
+// M3 lane 16 r232, measured on a base before batch 464 landed this form (both twins now match on main): lane 13's r188
+// form, applied as it stood to that tree, is a byte match here and in 0x18dc90 in the fast screen and the plain check
 // (0x14b240, 0x249d60 and 0x222150 MATCH, 0x41640 gained, 0x18ae80 837 -> 913 as in r188), and the image again loses
 // only the layout flipper 0x24cf66 (2: two stack reloads swapped at +0x3bd). Count map of the three flippers
 // (diagnostic, reverted at once): with k empty, called, file-local inline functions added to this file on main, k = 0
@@ -1030,9 +1030,9 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // M3 lane 13 r188, byte match: see 0x18d730's note (the same form for both twins, kept 12-03 in that set; the full
 // check loses only the layout flipper 0x24cf66, an accepted loss). On the way: the two flag tests with the single-test body 4 (from
 // 21), then the side bit or the clamped range named 4 -> MATCH before the gain functions were expanded as retail.
-// M3 lane 16 r232, HELD again (the full diff is kept with the coordinator): see 0x18d730's note. The r188 form
-// re-measured on today's tree is a byte match in both twins, fast screen and plain check; the image loses only the flipper
-// 0x24cf66; that note has the count map of the three flippers and where the form lands clean. Body unchanged.
+// M3 lane 16 r232, measured before batch 464 landed this form (it now matches on main): see 0x18d730's note. The r188 form
+// re-measured on that tree is a byte match in both twins, fast screen and plain check; the image loses only the flipper
+// 0x24cf66; that note has the count map of the three flippers. Body as on main.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
