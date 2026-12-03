@@ -1995,6 +1995,11 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // and no single object removed gives retail's. The flags_c0 bit 8 argument as TEST_FIELD_BIT on the 92 form 512
 // (2816 B), with bit 6 as well 498; bit 8 alone on this body 603 (2812 B). A match needs 0xe59e0's parameter order:
 // BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane 2 r184 (H2M_FAST with 0xde9d0, 0xdef60, 0x183670, 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, MATCH each run;
+// control 158): `turning` computed ahead of the boost block 615 (2832 B, first +0x84); the definition pointer to const 158
+// (same code); the spread call folded into the speed product without its local 574 (the named spread is retail's order);
+// the boost product's factors swapped 158 (same code); material declared without its zero and zeroed right before its
+// block 665 (2796 B, first +0x2: the zero store leaves the prologue, where retail has it). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -7074,7 +7079,9 @@ void function_188180(long tag_index, long object_index, long index, long variant
 // 0x188180 call setups (that material parameter's 16-bit type is in files this lane may not edit).
 // MiniMax S (11-15): no new form, no lower score (80): what is left is the register choice — the contact point load lands in edx against retail's eax, the marker position copy rotates eax/ecx/edx, the flag byte test uses al against retail's cl and the material word comes from cx against retail's dx — and the zone's type still waits on the callee 0x188180, whose file is not this lane's.
 // MiniMax E (11-16): no new form, no lower score (80): the frame is retail's 0x94; the foot marker, the down vector copy and the material carrier still take other homes.
-// score 80 (was 138; earlier 168, 154): the frame is retail's 0x94 now (the foot marker in its own block, the down vector copied
+// score 45 (was 80; earlier 138, 168, 154): the count test is the pin validity test of node 0 (retail's lea/test/jge/jne) and the
+// zone is the material index object (retail's word store of NONE); left: one scratch-register rotation from the contact-point name
+// load on, the down vector's loads, and the probe offset's constant loaded after the point (retail reads the global first). Earlier: the frame is retail's 0x94 now (the foot marker in its own block, the down vector copied
 // after the point offset through vector3f_assign, and the count test as count - 1 >= 0); what is left is register choice — the
 // contact point load lands in edx against retail's eax, the marker position copy rotates eax/ecx/edx, the flag byte test uses al
 // against retail's cl, the material word comes from cx against retail's dx, the zone is stored as a dword against retail's
@@ -7188,6 +7195,22 @@ void function_188180(long tag_index, long object_index, long index, long variant
 // NOT kept: component aggregate at the ray 64 fast and plain. It reproduces retail's three MOVSS
 // transfers by spelling out the setter's component copy. The original setter at the same declaration
 // site scores 80, whole-vector initialization 140, and a complete direction memcpy 140.
+// M3 lane 2 r184 (H2M_FAST with 0xe4450, 0xe45e0, 0xe4c50 and 0xe5040, MATCH each run; baseline 114: 0x188180's
+// parameter reorder, from 0x247070's evidence, moved this body from 80, and its two call setups are now retail's
+// instruction for instruction). KEPT 114 -> 45: the node-count test as `PIN(0, 0, count - 1)
+// == 0`, the validity idiom 0xe1b60 uses in this file, checking node 0 before its matrix is read (retail's lea, test,
+// jge, jne), 114 -> 52; the zone as a default-constructed material object filled through `&zone.m_index` (the form
+// 0xec4f0's material query uses) and assigned to `material` whole (retail's word store of NONE), 52 -> 45. NOT kept: the probe
+// offset through the shared global g_47f05c that retail reads (0.0328, loaded first as retail), 45 -> 44 (a 1-point gain,
+// under the keep bar, as at the 80 -> 79 review). Left at 44: one
+// scratch rotation from the contact-point name load on (ours edx where retail has eax, then eax/ecx/edx for retail's
+// ecx/edx/eax at the marker copy, the flag byte, the material word and the first call's material load; a forced-ranking
+// search of eight single decisions moves none of them: they are scratch-cursor choices, not ranked candidates), and
+// the down vector's three loads ahead of the stores where retail copies each component between the pushes. On the 44
+// form: the contact-point array through a named `long const *` 47, the count compare written `count > marker` 46, the
+// name read as `*(address + marker)` 44 (same code).
+// Without the typed zone (`short zone = NONE;`, `&zone`, `material = c_type_47f957(zone);`, pin test and global kept) 51: the
+// NONE then goes out as a dword store from ESI where retail stores the word from SI, the constructor's 16-bit write.
 // @retail 0xe4d90
 void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marker)
 {
@@ -7214,15 +7237,15 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
 		if (field_bit_test(biped->flags_c0, 6))
 		{
 			c_type_47f957 material(*(short *)((byte *)biped + 0x44c));
-			short zone = NONE;
+			c_type_47f957 zone;
 			point3f probe;
 
 			function_b9dd0(arg_159e6d, &probe);
 			probe.z += 0.0328f;
 			s_location *location = (s_location *)((byte *)biped + 0x28);
-			if (function_11c120(location, &probe, &zone))
+			if (function_11c120(location, &probe, &zone.m_index))
 			{
-				material = c_type_47f957(zone);
+				material = zone;
 			}
 			function_188180(definition->object.footstep_effects.tag_index, arg_159e6d, type, definition->object.impact_sound_size, material,
 				&point, (vector3f *)((byte *)biped + 0x450), (long)g_4687bc, location, scale);
@@ -7232,7 +7255,7 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
 			byte *model = g_4e3b44[definition->object.model.tag_index & 0xffff].bytes;
 			long count = *(long *)(model + 0x78);
 
-			if (count - 1 >= 0)
+			if (PIN(0, 0, count - 1) == 0)
 			{
 				vector3f down;
 				s_biped_ground_collision collision;

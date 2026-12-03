@@ -298,35 +298,39 @@ s_slot_child g_46f390[1] =
 	{2, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+// retail sets mask at start-up (0x3779a0) from the constant at 0x46f3a4
 s_slot_handler_1 g_47d980 =
 {
 	{
-		0x46, 1, 0, -2, 0,
+		0x46, 1, 0x1ffc, -2, 0,
 		0, function_1b2d90, slot_start_true, slot_proc_nothing, 1, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	function_1a83b0, 1, g_46f390
 };
 
+// retail sets mask at start-up (0x3779b0) from the constant at 0x46f3a8
 s_slot_handler_0 g_47d9cc =
 {
-	0x2f, 0, 0, -2, 0, function_1a8c30
+	0x2f, 0, 0x7fe, -2, 0, function_1a8c30
 };
 
+// retail sets mask at start-up (0x3779c0) from the constant at 0x46f3ac
 s_slot_handler_2 g_47d9e0 =
 {
 	{
-		0x2d, 2, 0, -2, 0,
+		0x2d, 2, 0x7fe, -2, 0,
 		function_1a92b0, function_1a93c0, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)function_1a9400, 0, function_1a94b0
 };
 
+// retail sets mask at start-up (0x3779d0) from the constant at 0x46f3b0
 s_slot_handler_2 g_47da30 =
 {
 	{
-		0x58, 2, 0, -2, 0,
+		0x58, 2, 0xbfe, -2, 0,
 		function_1a9540, function_1a96b0, function_1a9660, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
@@ -448,9 +452,10 @@ short __stdcall function_1aea20(long arg_0, s_slot *arg_1)
     return local_0;
 }
 
+// retail sets mask at start-up (0x377ac0) from the constant at 0x46f438
 s_slot_handler_0 g_47de0c =
 {
-    0x2e, 0, 0, -2, 0, function_1aea20
+    0x2e, 0, 0x780, -2, 0, function_1aea20
 };
 
 
