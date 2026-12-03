@@ -1349,6 +1349,13 @@ struct s_collision_result_buffer_1697c0
 // normalizing the lateral direction before or after saving it 342/388, sharing the first draw's seed
 // 409. Recording both draw locations on the seeded and two lateral forms gave 371/342/388.
 // NOT kept: order. The 16s retain the yaw projection and clear-path length differences.
+// An axis-and-angle table walked forwards, indexed at fixed positions, or walked in draw order
+// backwards scored 500/316/492. Paired trig values with a loop or two fixed turns gave 333/286,
+// and a table owning the axes gave 498/377. A counted interval draw with direct turns scored 251,
+// with a reverse axis walk 496, with a separate trig pass 234. The world axis copied at yaw or
+// before pitch gave 418/422. Copying the clear direction, keeping an immutable sample through
+// the trace, or copying the tested direction after the trace scored 344/381/343 on either store
+// order. The yaw projection and clear length still exchange j and k.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)

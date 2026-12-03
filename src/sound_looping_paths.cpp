@@ -1220,6 +1220,39 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // override target's decibels ahead of its gain 893 (3292 B: its three-store tail is then no longer copied into each
 // decibel outcome, retail's single store block). Allocator reading: no single forced register decision of 16 tried
 // gives below 837. Body unchanged.
+// M3 lane 11 r207 (fast screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650,
+// 0x18d730 and 0x18dc90, the eight matched ones MATCH unless said; control 837, difflib-aligned 1015, masked 420; body
+// unchanged). Reading of retail's read-only data: 0.0 and -64.0 sit at 0x44a0b0/0x44a0b4 beside a ln 2 / ln 10 pair,
+// and the same four values repeat at 0x44f704-0x44f710, where main already types the pair as constants of the shared
+// decibel value type (g_44f70c, g_44f710). So the floor is that header's -64 constant in another file's copy, not a
+// scalar. Typed that way (the definition, both externs, each use reading its member) this function gets retail's
+// fourteen reloads with no table and no address taken, and 0x2197b0, 0x2195f0, 0x2197f0 and 0x219650 still MATCH: 907
+// at 3396 B on main's body with member reads (the same code as lane 2 r144's two-real table), 907 with the compare
+// written through the type's `>` operator. It needs the extern in src/sound_portal_paths.cpp, which another lane holds
+// this round. Retail's fourteen floor reads and three ln 10 reads carry one address each although the code sits in
+// several files, so the two conversions are the functions at 0x2195f0 and 0x2197f0 expanded here at link time, not
+// file-local copies. Calling them from here: neither is expanded (their file is built /Ob1) 1071 for the linear one
+// (3103 B), 1434 for the logarithmic one, 1664 for both. Diagnostic, `inline` on their definitions (0x219650 then
+// expands them too, 95, and 0x18d730/0x18dc90 expand 0x2197f0, 442/430): linear 854 (aligned 615), logarithmic 801
+// (0x219650 MATCH), both 863. File-local helpers in those two functions' own statement shape on main's body: the
+// logarithmic one with its comma condition 836 with the literal and 836 with the global; as nested ifs with the floor
+// default first 890 (3306 B), with the floor in both else arms 845 (literal 845).
+// Lead, not kept (held as a patch; it needs src/sound_portal_paths.cpp): GA r48's count-first composite re-measured 757
+// (3264 B, aligned 877, masked 122); with the floor as lane 2 r144's table 675 (3336 B, aligned 375, masked 111); with
+// the floor as the decibel constant and the compare through `>` 677; with the two real conversions expanded in it and
+// reading that constant 654 at retail's 3327 B (aligned 265, masked 114; the first 134 instructions are retail's); the
+// same code from file-local helpers in the real functions' shape 654. On that 654 form: the choice and target decibels
+// typed as the decibel value type with the override through its `+=` 654 (same code); the existing list's slot named
+// ahead of the increment 628 (3330 B); the target loop's gain as `current + pin` 649; loop_path_start through one
+// datum pointer 759 (3302 B, aligned 185, masked 85). Left on the 654 form: the inside flag's byte home (+0x1b for
+// +0x1f) with the helpers' temporaries one cell off; the repair scan keeps the sounds base in EBX across the distance
+// call where retail holds it in ECX and re-reads the bsp and its sounds after the call; the fraction in XMM2 for XMM0;
+// the override loop keeps the target count in EBP where retail re-reads it after each decibel store and adds the
+// stored level first; the pool in EDX for EDI with no NONE in EBX and no hoisted 0xfdff; the audible update merged
+// into one word write; the start's zero and NONE registers.
+// The float forms of the two math calls (0x143600's roots gained from `sqrtf` this round) change nothing useful here:
+// the linear helper's `expf(...)` for `(real)exp(...)` 841, `log10f(pinned) * 20.0f` 840, both 841, the float
+// logarithm inside the cast 843, `(real)log10(pinned) * 20.0f` 843; on the 654 form 653, 654 and 653.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

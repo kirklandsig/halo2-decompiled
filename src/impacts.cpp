@@ -2802,6 +2802,24 @@ s_impact_component_iterator g_5021bc;
 // the unlinked-constraint arm 162, after the second component's lookup 162, after the impact data set 162, after the
 // iterator's NULL test 162 (same code each: a marker in straight-line code merges into its block); after the
 // constraint loop 186 (674 B). Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162; the count ternary with the impact
+// pointer ahead of the store re-measured 164, aligned 40, 4 with registers masked). Reading: the second component's
+// lookup block counts five candidates (its index, the masked index, the constant 0xffff, the second component and the
+// pool value carried through the constraint loop from its head). A statement written in both arms of the lookup counts
+// in each arm when registers are assigned and is merged into the join afterwards, leaving the same code. Diagnostics
+// on the 164 form (a statement duplicated in both arms, steering; none kept): the lookup as an if/else whose arms each
+// also read the constraint's first material word into a local handed to the data set 20 (672 B, 198/198 instructions,
+// aligned 20, 4 masked: the component in EBP with retail's `mov esi, ebp`, the second component in ESI; the lookup
+// block then counts seven and the second component ranks 260 over the component's 192); the second material word read
+// that way 18 (aligned 18, 2 masked); the second rigid body index read that way 52; the component's datum index read
+// that way 38 (the load is hoisted above the test); the data's second index set in both arms (NONE in the else arm)
+// 149 (675 B). Left on the 18: the outer walk's pool in ESI where retail has EDX (seven instructions), the second
+// component's index in ECX where retail has EDX, and the first material word in DX where retail has CX with the index
+// store one row later. The outer walk on the 20 form: the iterator step with the current datum stored in each arm
+// (0 in the not-found arm) and the result read back 186 (674 B: the not-found arm goes straight to the exit and the
+// join test is gone); the salt read ahead of the index store (round GA r61's form) 139 (673 B, aligned 21, 9 masked:
+// the walk's registers are retail's, the found arm folds the salt read and the loop's alignment row is lost).
+// Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
