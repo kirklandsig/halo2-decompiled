@@ -1167,6 +1167,12 @@ extern "C" void _ReadWriteBarrier(void);
 // Using a typed payload on the declared slot itself scored 6/29 through direct members or a payload
 // pointer, 44/50 without the barrier. The native slot returned with the occupancy handle scored 40/40
 // without or with the barrier.
+// Deferring both actor fallbacks, just the low fallback, or its already-eligible receiver
+// scored 36 through the slot payload and 14 through the whole slot in each case. Carrying
+// the eligibility field instead scored 41/20. An ordinary actor lookup scored 46 for both
+// fallbacks or the low fallback alone. Publishing the common command before the deferred
+// receiver's test scored 56/59 (payload/whole slot), or 56/58 with eligibility decided first.
+// The payload hoisted the slot before the index mask but also saved ESI ahead of the gate.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
