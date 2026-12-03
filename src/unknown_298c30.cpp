@@ -1055,6 +1055,17 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // Forms: the count and the inner far-arm counter both short 469 (1686 B, 0x29a190 684); the count as a signed char
 // 305 (same code); the direction copy member-initialised with the count short 474 (1684 B, 0x29a190 684); the side
 // flag declared ahead of the loop distance 305, as the loop body's first statement 305 (same code each). Body unchanged.
+// M3 lane 15 r174 (fast screen with 0x298c30, 0x29a190 and 0x22bbca, all MATCH; control 305). GB r51's 18 lead rebuilt on
+// today's main: 18 (1732 B, +0x19b). Frame reading on it (the frame is under 0x80 bytes, so cells keep creation order):
+// the 4-byte objects enter in order local_22 (6 references), local_17 (5), the two arc-cosine argument homes (4 each,
+// complete at the first and second clamp), the distance (4, complete only at the second emitter), so the distance's cell
+// (which the near sines join, 3 references each) is created after both argument homes; retail's order needs the
+// distance or a near sine to complete four references ahead of the first clamp, or the distance at five. Forms on the
+// lead: one sine object per quarter turn assigned in each arm and one point store after the branch 366 (1764 B, the
+// near arm all SSE); the emitter taking the distance as `real const &` 18 (same code); the distance test written
+// threshold first 18 (same code); the rotation helper in the near arm as well re-measured 24; the near sine bound to a
+// `real const &` for its two products, passed by `real const &` or by pointer to a rotation helper 18 each (same code,
+// cells unchanged). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
