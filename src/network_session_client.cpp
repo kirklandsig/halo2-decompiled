@@ -1266,6 +1266,14 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // slot scored 114/107, 117/111, 114/107.
 // Testing full slot-bit containment by intersection or union scored 112/105 or 108/103.
 // With just the indexed machine copy those two flat slot tests gave 98/94.
+// With the indexed machine copy, alone or with the flag-selected table pair, the bit-vector
+// test on a per-slot mask copy scored 121/115, on the field by word-relative position
+// 104/111, and on the copy by that position 125/135. At 115 the opening address order,
+// EBX session and copy registers agree, but the mask spills and the frame grows by 8.
+// With the original copy versus the indexed copy and table pair, scanning to the highest
+// occupied slot scored 172/158, counting pending bits 247/228, decoding the lowest bit
+// 196/151, filtering by controller into a mask 342/342, or collecting slot indices 321/303.
+// The occupied-bit iterator scored 206/191, refreshing it after each emission 177/196.
 // M3 lane 8 r271 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). Ledger on the NULL-preset
 // pair (46): the session 95 (pair arm +16, the variant/summary block +16, the two setter blocks +12 each) against the
 // index 86, the latch the only block between them. Forms: the tail's 0x5dd0 value read into a live-gated short (0x6ec80's
