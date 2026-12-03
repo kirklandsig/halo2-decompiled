@@ -4760,6 +4760,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // result still spilled with NONE in EBX; arms swapped); that with the rotate helper's quaternion locals declared w, j, k,
 // i 448 (same code); that with the blend factor passed as the field read 588 (2351 B); all three 575 (2340 B); the
 // declaration order and the field read without the `continue` 477 (2309 B). Body unchanged.
+// M3 lane 14 r195 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 333, 188 with
+// registers masked). Forms: the rotate helper's dot terms written i, k, j 472 (same code: the sum is reordered by the
+// compiler); the left axis crossing the forward row just stored in the listener (`&local_23->forward`) 522 (2287 B);
+// LEAD: the velocity scaled in a named copy (`vector3f local_28 = local_10;`, the scale and the three rows on the copy)
+// 469 at 2335 B (aligned 211, masked 134): the NONE constant loses its register (its weighted cost drops to zero), so
+// the 0x155760 result takes EBX as in retail, the player arm compares with immediates and the scale test is kept, but
+// the copy is a 12-byte stack home (frame 0xf4) moved with integer loads and the loop head's `or esi, -1` is gone; a
+// 3-point gain, not kept. On that lead: the zone result stored straight 475; the copy made ahead of the transform
+// stores 475; the copy written as an if/else (scaled members or a plain copy) 536; member-wise braces 490; the scale
+// through the existing vector3f_scale 481. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

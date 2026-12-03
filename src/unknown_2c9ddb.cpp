@@ -665,6 +665,21 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // a file-level const pointer to the whole record, a local record pointer, memcpy into the variant or its byte view, and the
 // byte view passed to the builder; only a const pointer to the variant itself with static storage (file level or in the
 // arm) leaves an immediate at each use. Body unchanged.
+// M3 lane 7 r266 (fast screens with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5, 0x216a50; control 61).
+// Ledger on two load arms with a variant local per half (172, 600 B): the variant's address is a constant candidate at
+// 104 (three references in the default arm's success block, the copy among them, 3 x 4 x six candidates = 72; the
+// selected arm 32) against `this` at 84, so the address takes EBX and `this` goes to EDI with a spill; a forced-ranking
+// search that ranks the address below `this` gives 77 (frame unchanged). Diagnostics: the default arm without its copy
+// into g_54e4a0 drops the address to 80, under `this`; the index stored to a separate global leaves it at 104. Forms:
+// 0x238c69 taking the controller first on this body 76 (574 B, as before), on two arms 165 (595 B, ledger unchanged);
+// the selected arm's copy through the record's byte view 172 (the constant follows the address, not the spelling); the
+// default arm's name pointer named once for the copy and the request 173 (585 B), with the controller first 177
+// (580 B); two arms with a request in each and early-return failures 172 (600 B). Re-measured in a full build: two
+// load arms with one shared request after them (a `mode` local), each failing load reporting and returning, the variant
+// declared in each half, 52 (583 B, retail's frame; 0x238c69 and 0x2ba9f4 MATCH). In that build 0x238c69, 0x1489b5
+// and 0x13fac0 are expanded in place where retail calls all three, so retail's request was one call per arm that the
+// optimizer merged, not one shared call. On it, the edited name pointer named once 73 (572 B). Not kept (a declaration
+// moved into the branches, and no match). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
