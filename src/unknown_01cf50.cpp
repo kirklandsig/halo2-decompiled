@@ -24,6 +24,7 @@
 #include "view_context_storage.h"
 #include "unknown_11c920.h"
 #include "tag_links.h"
+#include "vector_products.h"
 #include "globals.h"
 #include "index_cache_storage.h"
 #include "depth_groups_storage.h"
@@ -3272,7 +3273,7 @@ extern s_unknown_485a88 g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 
 s_runtime_device_configuration g_runtime_device_configuration;
-long g_467008, g_46700c;
+long g_467008 = NONE, g_46700c = NONE;
 bool g_5093bc;
 
 // MiniMax H (11-04): the settings are copied with memcpy, the depth format tests the low flag byte
@@ -4398,6 +4399,10 @@ void function_1eb00()
 // loads where retail loads dwords), as `short` const references 92 (dword loads, the top folded again), as `word` const
 // references 136; a forced-ranking search of 203 single register decisions on the direct bind gives 91 at best (first
 // difference then the height span), and 80 scheduler and cost decisions on the wrapper form leave the fold as it is.
+// AO r8 (fast; control 121, direct SDK bind 136): constants declared ahead of x 121; extra declared first 121 (same
+// code); both ratios at the top of the body 170; constants as five rows of four 121; the extra clear right after x 121;
+// on the direct bind: the flag global declared bool 136, the alpha-blend value as `true` 136, the flag stored after the
+// reset call 135 (all still hoist the constant 1 into EBX).
 // @retail 0x36580
 void function_36580()
 {
@@ -4666,10 +4671,12 @@ long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record);
 // for the four corners, the definition's flag byte is still copied into bl where retail tests the byte where it lies, and the 1.0f constant still
 // rides in xmm0 where retail holds it in xmm3; the permuter (annealing, 433 s, 37 tries, the first run over this body)
 // found no variant below 285.
-// score 213 (was 285): the head is the record decoder 0x2e3f0 expanded in place (its own definition lookup, the
+// score 3 (was 213): both switch arms move the position along a vector with point_offset_along_vector
+// (vector_products.h; 0x1a83e0 uses the same helper), which gives retail's case 0 and case 1 code and its 1173 bytes.
+// Left: in the area product retail subtracts the left edge before the fourth floor result is stored, ours after it
+// (one pair of rows). The head is the record decoder 0x2e3f0 expanded in place (its own definition lookup, the
 // 0x40 test in memory and the scale diamond are retail's) and the four floor results are a box2f (frame 0x34, every
-// slot retail's); what still differs is case 0, where the direction's members outrank the negated radius, so each
-// product loads the global into a register (one instruction more, and everything after sits one row late).
+// slot retail's).
 // Before round 220: retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
 // position's stack slots for the corner coordinates while we keep two slots of our own, and
 // retail tests the definition's flag byte where it lies while we copy the byte into bl.
@@ -4743,20 +4750,10 @@ long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record)
             switch (*(short *)(definition + 0x14))
             {
             case 0:
-                {
-                real negative_radius = -radius;
-                position.x += negative_radius * g_4b9dac.i;
-                position.z += negative_radius * g_4b9dac.k;
-                position.y += negative_radius * g_4b9dac.j;
-                }
+                point_offset_along_vector(&position, &g_4b9dac, -radius, &position);
                 break;
             case 1:
-                {
-                real scaled_radius = radius * 1.4142135381698608f;
-                position.x += offset.i * scaled_radius;
-                position.z += offset.k * scaled_radius;
-                position.y += offset.j * scaled_radius;
-                }
+                point_offset_along_vector(&position, &offset, radius * 1.4142135381698608f, &position);
                 break;
             }
             real screen[4], extent[2];
@@ -5464,6 +5461,13 @@ void function_48010(real const *color);
 // head 0x222d0 calls give 4 then 5 calls, so it is neither a frequency limit nor a plain size budget. The two flag
 // outputs as constant ternaries (`(flags & 0x10) ? 0x100d0 : 0xd0`) 244 (same code). Retail re-extends the low byte
 // for the late flag tests (`movzx ecx, bl`); ours keeps the head's zero-extended word in EBP, so mode loses EBP.
+// AO r8 (fast; control 244): the flag outputs as bit extracts (`((flags >> 4) & 1) << 16`) 244 (same code); flags
+// declared short 244; the shader block as a force-inline helper taking `word flags` 244, taking `byte flags` 335 (NOT
+// kept: one-caller helper); `(byte)flags` in the late tests and shifts 335, in the shifts only 335 (casts). Lead: with
+// the late flag uses narrowed to the low byte, the head is retail's (mode in EBP from the prologue, `movzx esi, bx`
+// scratch, EDI for 0x203), so the zero-extended word kept live for the shifts is what takes EBP, but LTCG then passes
+// flags in EAX and copies it into BX (`push ebx; mov bx, ax`, 1356 B); with that, the mode chain as if/else-if 341,
+// `switch (format)` with case 0 and default copies 302 (1392 B).
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6167,8 +6171,7 @@ extern real g_4c19b0, g_4c19b4;
 real g_4c19b8, g_4c19bc;
 byte g_55e6c5;
 struct s_filter_vector { real x, y, z, w; };
-static s_filter_vector const s_default_filter_coordinate = { 0.0f, 0.0f, 0.0f, 0.0f };
-s_filter_vector const *g_4687c0 = &s_default_filter_coordinate;
+s_filter_vector const *g_4687c0 = (s_filter_vector const *)g_440af4;
 void function_01ddd0(long index, dword width, dword height);
 long function_21360(long count, long source, real radius, real low, real high, long target,
     long alternate, long output, bool configure, bool full_surface, real scale);
@@ -6256,6 +6259,13 @@ struct s_filter_coordinates
 // loop); the file's `__forceinline` surface helper at four sites into the array 776 (2536 B, Begin and End both called);
 // the else arm as two stores, width first (retail's order; the chained assignment stores the height first) 656 (same
 // score). Retail keeps the eight sizes in separate cells (widths 0x94/0x7c/0x80/0x74, heights 0x70/0x78/0x88/0x90).
+// AO r8 (fast; control 656 at 2664 B): the material read from the definition at each use 684 (frame 0x98 as retail,
+// which reads it again for the 0x16610 call, but the head's registers move); the group read through the tag entry 656
+// (same code); the target as a switch with one call per case and `/ 2`, `/ 4` (unbounded table as retail) 740 (2740 B);
+// the position as a switch (case 0 a point copy, case 1 unscaled, 2 and 3 scaled) 724 (2716 B: that block is then
+// retail's code, integer moves and tail merges included); that plus the material at each use 737; both switches 797,
+// with the mode read from the record at each switch as retail does 810 (2772 B); the position switch with the mode read
+// at each use 708. Every one keeps the primitive end expanded (about 60 bytes where retail calls 0x3fb480).
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -6470,7 +6480,6 @@ void function_4b2d0(long tag, long first, long third, long second, long fourth)
 }
 
 #include "geometry_cache.h"
-#include "vector_products.h"
 dword g_55ee58, g_55ee5c;
 real g_55e6cc, g_55e6d0, g_55e6d4, g_55e6d8, g_55e6dc, g_55e6e0;
 real g_55e6e4, g_55e6e8, g_55e6ec, g_55e6f0, g_55e6f4, g_55e6f8;
@@ -7006,7 +7015,7 @@ void __stdcall function_35b90(void *material)
 }
 
 byte g_51080c;
-short g_4670c0;
+short g_4670c0 = 12;
 typedef void (__stdcall *t_1f070_glyph)(long, long, long, long, long,
     real, real, real, real, real, real, real, long, long);
 void __stdcall function_1f490(long, long, long, long, long,
@@ -10446,7 +10455,7 @@ void function_020eb0();
 extern dword g_468848[256];
 extern long g_4b72c0;
 #define g_485a88 (g_unknown_485a88.flag)
-long g_4670f8;
+long g_4670f8 = NONE;
 point3f g_4b72b4;
 
 __declspec(noinline) bool function_1d3f0(long index, void const *colors, D3DPalette **out);

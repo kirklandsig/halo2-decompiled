@@ -95,7 +95,7 @@ void matrix4x3_from_forward_and_up(
 real function_30bf0(vector3f *v);
 bool function_143120(vector3f const *forward, vector3f const *left, vector3f const *up);
 
-quaternionf *g_4687cc;
+quaternionf *g_4687cc = (quaternionf *)&g_440b0c;
 extern transform4x3f *g_4687d0;
 
 /* rotates a vector by a unit quaternion: the vector form of quaternion_rotate_point
@@ -661,7 +661,7 @@ void function_143250(
 	}
 }
 
-// score 939 (was 939): Frame 0x2fc versus retail 0x300. The scalar homes and coefficient 25/28 schedules still differ.
+// score 802 (was 939): Frame 0x2fc versus retail 0x300. The scalar homes and coefficient 25/28 schedules still differ.
 // M3 lane 2 r107 (fast = plain 939): the build already has retail's convention (rotation in EAX, ret 4). With registers and
 // numbers masked 352 lines still differ, most in third-band entries 21-28 (retail evaluates entry 23's first product
 // first and keeps 0.071428575 in a register for entries 23 and 25; ours evaluates the subtracted product first and
@@ -1529,6 +1529,43 @@ void function_143250(
 // form, one term order changed per trial: entry 18 `r6 * r2 + r8 * r0`, entry 8 `r8 * r1 + r7 * r2`, entry 16 `r6 * r5
 // + r8 * r3`, entry 6 `r8 * r4 + r7 * r5` 442 each (same code); entry 15 `0.0f - r3 * r2 - r5 * r0` 448. Body
 // unchanged.
+// M3 lane 11 r207 (fast screen with 0x143250 and 0x23690 MATCH, 0x22850 195 each run; control 939; the held 442 form
+// rebuilt 442). New cause, kept: the seven roots are the header's float square root. `sqrtf(15.0f)` in place of
+// `(real)sqrt(15.0)` for all seven 802 on this body (from 939, register-masked 61 lines) and 239 on the held form
+// (from 442; aligned 82, masked 45, all of bands one and two identical to retail). The emitted x87 code is the same
+// either way (`fld qword`, `fsqrt`, the `fxch` pair, `fstp dword`). Reading: the scheduler cuts each block into
+// windows of 81 instructions counted before the no-code narrowing conversions are dropped, and the inline float root
+// leaves one more narrowing per root than a cast on the double root stored straight to its local, so every later
+// window starts one or two instructions sooner. The 442 form's first real difference (band two's `r6 * r4` product
+// ahead of entry 0's store) was the first window ending one instruction sooner: the store then has three later
+// definitions of its register inside the window, not four, and ranks below the product's copy. The check's first
+// difference at +0x117 was never that tie: it is the first jump's displacement, the held form being one byte short.
+// Measured on the 442 form before the root form was found: `(real)(s5 * s15)` 396 (one more narrowing, first window
+// fixed), with `(real)(s21 * s35)` 389, a second narrowing on band two's product (diagnostic, `(real)((real)(s5 *
+// s15) * 1.0f)`) 381 with band two identical, the same on each band-three root 300; the casts on main's body 914 and
+// 899. Casts on the SSE products, on a named root, twice on one value or through double: same code. On the held form
+// with the float roots: both product casts 313, either one 252 / 300; one root back to the cast form 247 to 289; band
+// two's roots or band three's alone 388 / 293; the C++ `sqrt(15.0f)` overload 897 on this body and 408 on the 233
+// form; `sqrtf(15.0)` same code. 0x143360 beside it already uses `sqrtf(15.0f)`.
+// Not kept: the helper's parameters as (count, matrix,
+// coefficients, output) 794 (-8; at all three calls retail takes the output address before it pushes the matrix
+// and ours after, but any order with the output behind both pointers gives the same code and only this caller's
+// count moves; output third 798, output first 802); the held declaration moves on top 239 (249 without the helper
+// order), and with `r6_r4` declared just ahead of `s7_s105` 233 (aligned 76, masked 37; one byte short). Other forms
+// on the 233/239 form: retail's mapped order with `r6_r4` after `r4_r2`, after `r5_r0` or after `s105_s2` 1419 to 1425
+// (10757 to 10759 B, the frame repacks); `s7_s105` ahead of `r5_r1` 391. Roots written into the product with the
+// local count held 1627 to 1629 (10768 B: the `fxch` pair goes, so retail names both roots); roots through a
+// file-local inline taking a double 392 on the 389 form (frame 0x304); a double or real product local 392 / 435;
+// unused locals 1 to 31 at the top of the 794 form 968 to 1411; 32 on the 442 form same code, and
+// band two's `r6 * r4` named ahead of entry 0 with 31 or 63 of them same code (30: 1018). A forced-ranking search
+// on the 442 form: register picks, priorities and cut points 442 to 992; the store's height down one or the copy's
+// up one 437. Left on the 233 form (every stack home is first written in retail's order but two): band three's
+// copies of `r6 * r4` and `r6 * r5` go through XMM7 in the other order; one product chain uses XMM6 where retail
+// reuses XMM7 after storing it; one product multiplies the register copy by the 0x228 home where retail loads the
+// home (the missing byte); and in entries 23 to 25 retail keeps 0.071428575 in XMM5 from entry 23's last product
+// through entry 25's first, with XMM7 for the products between, and so evaluates entry 23's first product, entry
+// 24's bracket and entry 25's first term first (the store of entry 22 then has fewer later definitions of XMM5 in
+// its window and sinks below the next load; ours 96 against 95).
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
@@ -1557,8 +1594,8 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 	if (order <= 2)
 		return result;
 	{
-		real s15 = (real)sqrt(15.0);
-		real s5 = (real)sqrt(5.0);
+		real s15 = sqrtf(15.0f);
+		real s5 = sqrtf(5.0f);
 		real s5_s15 = s5 * s15;
 		real r3_r0 = r3 * r0;
 		real r4_r1 = r4 * r1;
@@ -1605,7 +1642,7 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 	if (order <= 3)
 		return result;
 	{
-		real s2 = (real)sqrt(2.0);
+		real s2 = sqrtf(2.0f);
 		real r3_r3 = r3 * r3;
 		real r3_r0 = r3 * r0;
 		real r3_r3_r4 = r3_r3 * r4;
@@ -1618,10 +1655,10 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 		real r1_r1_r4 = r1_r1 * r4;
 		real r4_r4 = r4 * r4;
 		real r4_r4_r4 = r4_r4 * r4;
-		real s35 = (real)sqrt(35.0);
+		real s35 = sqrtf(35.0f);
 		real s35_s2 = s35 * s2;
-		real s105 = (real)sqrt(105.0);
-		real s21 = (real)sqrt(21.0);
+		real s105 = sqrtf(105.0f);
+		real s21 = sqrtf(21.0f);
 		real s21_s35 = s21 * s35;
 		real s105_s35_s2 = s105 * s35_s2;
 		real r3_r1 = r3 * r1;
@@ -1635,7 +1672,7 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 		real r7_r7_r4 = r7_r7 * r4;
 		real r6_r3 = r6 * r3;
 		real r6_r3_r7 = r6_r3 * r7;
-		real s7 = (real)sqrt(7.0);
+		real s7 = sqrtf(7.0f);
 		real s7_r7 = s7 * r7;
 		real s7_r7_r6_r6 = s7_r7 * r6_r6;
 		real s7_r7_r7_r7 = s7 * r7_r7 * r7;

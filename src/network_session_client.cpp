@@ -1299,6 +1299,25 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // scored 108, with controller admission 108, a byte ordinal 75, or both record and ordinal 108.
 // At 89 both opening addresses and the member copy agree, but the player mask folds into the
 // test and the slot sentinel adds a branch. The 75 form changes both callers.
+// Searching the two stored tables by index, pointer, library find, or missing count scored
+// 229/181, 213/198, 231/173, 231/167 with counted/indexed member copies. Opening the range under
+// the flag or shortening it at the first missing table gave 228/161 or 181/168.
+// With the opening guard or stored pair, gathering an address prefix scored 173/165, serializing
+// the native table after player emission 155/152, a range projection by member or hardware field
+// 157/158 each. At 165 the stored addresses, member-copy registers and player mask agree, but a second
+// 96-byte array remains. Selecting, filling, or rebinding a typed pointer pair scored 191/169,
+// 199/193, 236/222 with counted/indexed copies. Returning the complete table before/after the
+// player clear gave 182/182 or 162/148 inlined. Filling an output table, returning its pointer,
+// returning the mask, or filling the table through its member gave 176/181/176/176, inlined
+// 108/108/75/108. Direct construction from the members or the session before/after the player clear
+// scored 144/127 or 80/112. The opening still branches before forming the player-table address.
+// M3 lane 6 r284 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset pair
+// rebuilt 46, callers 69/94). Ledger on the pair with the callees listed: the session 95 (the pair arm +16: two session
+// uses among four candidates, one of them the NULL constant its test threads in) against the index 86 (on main 85
+// against 86); one more candidate in the latch would give the index +8 and the session -2. Forms on the pair: the copy
+// source named as a `const` pointer in the copy loop 46, the two pointers declared players first 46, the member count
+// declared `const` 46, the copy loop as a `__forceinline` file-local helper 46 (all four the same code); the output
+// record walked in the player loop's increment 49. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

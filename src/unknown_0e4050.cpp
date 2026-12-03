@@ -62,10 +62,8 @@ real function_12aff0(real a, real b, real c, bool flag)
 	return t;
 }
 
-/* the particle system objects at 0x479868 and 0x479874, picked by the group
-   of a tag (c_type_4e7709 is in effects.h) */
-c_type_4e7709 g_479868;
-c_type_4e7709 g_479874;
+/* the particle system objects at 0x479868 and 0x479874 are defined in
+   visual_effects_particle_interfaces.cpp */
 
 // @retail 0x137bd0
 c_type_4e7709 *function_137bd0(long tag_index)

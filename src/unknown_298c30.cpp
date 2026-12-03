@@ -2039,6 +2039,22 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // it is numbered 0x25f and both sums come out x first. Writing the facing dot on the members y first fixes both sums but
 // the scaling then loses its early y load. In the rotation rows, the y load outranks the sine temporary, so its product
 // loads y first where retail copies the sine. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 7 r268 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 8 r269's held
+// 174 lead (3372 B, 14 masked rows; restored afterwards): one pair for both obstacle differences (the normalized pair
+// reused for the rotated-side difference) 187 (3374 B; the normalizer and the angle dot now take x first as in retail,
+// but the rotated-side length then squares x first where retail squares y first); the rotated-side difference written
+// into the rotation output pair 171 (masked 6; one home for both); the rotated-side difference written in place into
+// the offset point 95 (3374 B, masked 6: the normalizer, angle dot and rotated-side length sums all in retail's order);
+// the offset point written in place into the rotation output with its own difference pair 95 (same code). On that 95
+// form: the rotation output as a vector3f 563 (3372 B; it shares a home with another vector and the frame shifts); the
+// angle dot written out on the members 237, the facing dot written out 237, both 237 (the normalizer's y loses its
+// register). Reading: one point2f local fewer numbers the normalized pair's x member early (0x25f, from 0x300), which
+// fixes both sums; 1 to 32 dead locals (diagnostic) never move the rotation's y load (a +4 temporary ranked 0xc024,
+// above the sine at about 0x6000), so its product still loads y first. Left on 95: the two sine products and the homes
+// of the rotation output and the difference (ours +0x18 and +0x44, retail the reverse: retail's rotation output shares
+// the side point's home and the difference shares the transformed direction's; ours packs the difference first, as it
+// has 6 references to the rotation output's 4). LEAD 95, match-only (it keeps the lead's `inline` on 0x2108a0), held as
+// a patch by machine 3. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

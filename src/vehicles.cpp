@@ -512,8 +512,9 @@ void function_eec90(long vehicle_index, real *steering)
 	*steering = eased;
 }
 
-/* a pointer to the 2d forward default (0x468778, to 0x440af4) */
-point2f *g_468778;
+/* a pointer to the 2d forward default, the identity's x axis (0x468778, to 0x440b30). unknown_1b0cd0.cpp
+   defines a vector2f pointer of the same name and value, which C++ keeps as a separate variable. */
+point2f *g_468778 = (point2f *)&g_440b2c.forward;
 
 /* a 2d vector made unit length, or the default when it's too short */
 PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
@@ -1127,8 +1128,8 @@ real g_4678d0 = 0.1f;
 real g_4678d4 = 0.4f;
 real g_4678d8 = 0.4f;
 
-/* a pointer to a default vector (0x4687b8) */
-vector3f *g_4687b8;
+/* a pointer to the negative identity's second row, (0, -1, 0) (0x4687b8, to 0x440b70) */
+vector3f *g_4687b8 = (vector3f *)&g_440b60.left;
 
 /* moves a value toward a bound by the definition's rates, without
    passing it */
@@ -4753,8 +4754,8 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 	function_2056e0(vehicle_index, state, 0.0f, &force, &torque);
 }
 
-/* a pointer to a default 2d vector (0x468774) */
-point2f *g_468774;
+/* a pointer to the zero point (0x468774, to 0x440af4) */
+point2f *g_468774 = (point2f *)g_440af4;
 
 real normalize2d(point2f *v);
 real function_30bf0(vector3f *v);
