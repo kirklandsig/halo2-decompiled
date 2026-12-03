@@ -1210,6 +1210,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // the side point stored y first, then x 706 (3499 B, first +0x4e: the homes move); the signed radius as `r; if (!side)
 // r = -r;` 649 (3502 B); the side point set member by member in each arm of an if/else on the side 750 (3539 B). Body
 // unchanged.
+// M3 lane 2 r186 (plain, with 0x1f38c0, 0x29b2e0, 0x29b990, 0x1f9e70 and 0x1f9760 MATCH; control 462; the reduced
+// image builds this body differently, 656): the speed-floor arm's planar dot with its arguments swapped 462 (same
+// code); the computed side test as `(cross > 0) == local_22` 661; the decision bool defaulted false with the two false
+// arms left empty 680 (3499 B); the side flip through a file-local inline returning bool (for retail's `test al, al;
+// setne al` at the join) 721 (3477 B); a planar left vector `{0 - forward.j, forward.i}` read by dot_product2d at
+// both side dots and by the side point 660 (3499 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

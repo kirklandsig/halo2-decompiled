@@ -583,6 +583,10 @@ void function_2232a0(void)
 // count's `lea` then reads EDI where retail reads EBP; the base is still added before the six stores; not kept, five
 // points above 30); the source pointer's clear at the loop top dropped 191 (592 B); the view count declared with the
 // top locals and assigned in place 47 (same code). Body unchanged.
+// M3 lane 2 r186 (reduced-image screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 there as every run; control 47):
+// the view count written `1 + local_2` 47; the terminal record's index through a block-scoped local 47; the view loop
+// as `for (; local_0 < local_2; ++local_0)` 47; the view count declared right after the count clamp 47; the view count
+// declared after the source pointer 47 (the same code each: the base still forms early). Still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

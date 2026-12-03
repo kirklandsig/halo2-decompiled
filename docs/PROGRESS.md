@@ -9,6 +9,16 @@ matched 11081 of 11326 game functions (2389692 of 2786206 bytes, 85.77%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @NiceLikeTryce's #1724, @andrewnakas's #1720: game-build link fixes and a closer 0x52040 (805 to 792); no new match, 0 lost.
+
+## 2026-12-03: 11081 functions match
+
+```
+matched 11081 of 11326 game functions (2389692 of 2786206 bytes, 85.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - Machine 3's batch 447 (#1726): `0x1d48f0` match.
 
