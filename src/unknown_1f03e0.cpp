@@ -1912,6 +1912,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // reading state->normal with no `normal` pointer 549; the history copy from `state->input` 198 (same code); the general
 // arm's step declared ahead of the `limited` copy 208; the low-normal arm's first cross from the `forward` copy 379
 // (3053 B). Body unchanged.
+// M3 lane 8 r268 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198):
+// the direct arm's output as three member stores in place of vector3f_assign 545 (retail stores x, then y, then works
+// out and stores z); the general arm's output the same way 562 (3037 B); both 311 (3052 B); the direct arm's rotation
+// through a two-use facing pointer (the low-normal arm's idiom) 494 (3056 B); its rotation reading the input through
+// the existing input pointer 605 (3005 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
