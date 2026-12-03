@@ -2327,6 +2327,13 @@ void function_4d720(short, long);
 // ahead of its bitmap 383; with each mask arm's size read ahead of its buffer 386; those with lane 4 r287's per-path
 // bitmap NONE 417, and the size, texture and per-path forms without the definition move 407. The unread palette
 // byte's consumer (0x4d720, round GA r47's form) sits in a file another lane held this round: not re-measured.
+// M3 lane 5 r285 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x4d640, 0x4dc60 and 0x449e0, all MATCH; control 370).
+// The entry pointer formed right after the packed decode 429 (1399 B); the compound flag read right after the
+// definition, ahead of the tag store, 423 (1399 B); the top byte renamed to sort ahead of the compound flag 370 (same
+// code: names do not order these cells); lane 13 r164's long copy of the index for the entry lookup and the three
+// closing calls re-measured 444 (1390 B: the prologue registers become retail's, but the part index stays in EAX
+// unspilled and the geometry arms move into EBX); a redundant `bitmap = NONE` after the first arm's 0x4dc60 call on
+// this body 407. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

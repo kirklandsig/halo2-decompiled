@@ -966,6 +966,12 @@ struct s_227af0
 // the count compared as `1 >= impact->reference_count` 4 (same code each); `up` in the first two crosses with `normal`
 // declared just ahead of the third 6; the shape arm's two zero stores ahead of its four copies 39; the two copies at
 // the top exchanged 8. Body unchanged.
+// Native component-array reads and the planar XY cross each scored 4, with both original products reversed.
+// Separate XY/ZX/YZ projections scored 493, two reusable planar vectors 407. Transposing the operands into
+// three coordinate pairs scored 324 with named pairs or a fixed gather loop. Positive-face table pairs scored
+// 626. The oriented-plane projector for staged scalar areas or a three-plane walk scored 645/617, compile-time
+// plane indices 442. Direct XY/YZ views scored 18, also gathering ZX 323. Capturing the normal or reference
+// projections while viewing the other operand's contiguous planes directly scored 371/370.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

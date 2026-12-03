@@ -783,6 +783,11 @@ long g_55e6c0;
 // positive or capacity-split request scored 142/141, 142/140 and 185/185. Carrying the row
 // count for a nonempty chain scored 165/164. Sizing the whole chain before or after attachment
 // scored 160/160 and 152/152. The 140 takes the raw request in EDX but holds height in EBP.
+// With original/signed packing, separating payload and row padding inside the mip loop scored 116/168.
+// Carrying the unpadded pitch to registration scored 167/167, measuring payload at the dimension stores
+// 162/162, or measuring both byte counts during packing 160/161. Counting real and unused pixels scored
+// 153/158, adding the last row's trailing pad 178/178, counting full and partial row blocks 185/185,
+// and extending only unaligned rows 164/173. At 116 height still takes EDX and the function grows by 12 bytes.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
