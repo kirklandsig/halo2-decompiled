@@ -5,6 +5,16 @@ The newest entry comes first.
 ## 2026-12-03: 11098 functions match
 
 ```
+matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, 1 lost (`0x41640`, a layout coin flip already accepted; its source is unchanged):
+- @NiceLikeTryce's #1744, @NiceLikeTryce's #1753, @coldspear's #1754, @andrewnakas's #1756, @NiceLikeTryce's #1759: game-build data (the particle interface instances, sound class names and damage event handler, the engine objects in retail's slot order, and seven scalar and string globals) and `0x2e540` closer (213 to 3). The layout flipper `0x24cf66` matches again, and `0x41640` flips off (accepted).
+
+## 2026-12-03: 11098 functions match
+
+```
 matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
