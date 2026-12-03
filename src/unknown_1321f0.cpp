@@ -1233,6 +1233,14 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // Skipping runs of unseen empty geometry scored 534/534. Cluster radius by point distance
 // gave 136/79, by the extent dot product 70/11. Filling upper-corner components gave 111/11,
 // reusing that upper corner for the midpoint 314/314. The early forms at 11 retain the early store.
+// M3 lane 6 r279 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11; the late store plus the named
+// else-arm row rebuilt 70). Allocator view of that form: the zero-extended index (a third-pass candidate, loop head 128 at
+// n8, call block 56 at n7, duplicate search 96 at n6, minus 64) ranks 216 over the centre pointer's 204 (call block 112,
+// plane test 120, minus 8 and 20 over the sign test and the plane-flag block with the NONE store), so the index takes EDI;
+// a forced-ranking search (12 builds) found nothing below 70. Forms on that base: the duplicate compare with the index
+// first 70; the centre bound by `point3f const &` for both calls 109 (first +0x13f); the else-arm row named `entry` as
+// in the matched 0x133050's duplicate branch 70; the three call bools declared at the top of the instance-loop body 70;
+// a `word const` instance index 70 (the 70s the same code). Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

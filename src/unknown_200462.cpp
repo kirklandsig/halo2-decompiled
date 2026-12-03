@@ -568,6 +568,13 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // Cropped size and half-size pairs before/after the pulse gave 110/16. Cropped size with a
 // separate occupied half gave 68/68. Measuring texel endpoints or a texel interval in both
 // passes scored 248/253. NOT kept: the two-point gain still exchanges XMM3 and XMM4.
+// M3 lane 1 r200 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Allocator reading re-taken on main's body:
+// the half-height local (first pass, tie 240) and the draw block's piece of the stepped x (second pass, tie 234) both
+// rank 162 in the draw block of 18 candidates, so the half height colours first. Forms: the half height computed after
+// the first x step 20 (the running x then takes XMM4 and the 0.5 factor XMM7); the bottom-edge sums spelled half height
+// first 14; the half height declared bare ahead of the half width and assigned in place 14; the first step's product as
+// `local_23 * local_24` alone 14 (the three the same code); corners 2 and 3 copying their x from corners 1 and 0 32.
+// Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

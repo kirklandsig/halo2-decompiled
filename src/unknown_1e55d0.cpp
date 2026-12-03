@@ -575,6 +575,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // parameter (`void *const *`, read at each use) 302 (the same code: the address does not escape, so the reads merge);
 // the countdown test as `!= 0` 303. A forced-ranking search over cuts and picks did not finish (its link hung).
 // Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GA r62 (25 untried fast trials across 3 batches with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0xb7740,
+// 0xb77d0 and 0x118700 MATCH; control 302 at 1188/1164 B, +0x8f, aligned 340, masked 312; body unchanged). A `shape` local
+// with a single-init ternary `bool same = (current->v5() == 0x17) ? ... : ...` moves the shape/capsule arms into retail's
+// post-epilogue order (327 at 1224 B, aligned 118, masked 76); adding `(bool)((... >> 5) & 1)` (retail's `shr 5; test cl, 1`,
+// alone 318 / TEST_FIELD_BIT 318), a ternary capsule radius `g_47f05c > r ? g_47f05c : r` (alone 302, aligned 329), `case 6`
+// ahead of `4/5`, and a separate move `object_index` read reaches 312 at 1232/1164 B (aligned 80, masked 54; without the
+// second object read 313, aligned 96; without case 6 reorder 323), leaving the +68 B gap entirely to auto-inlined 0x1c4a80
+// (+48 B via disabled 0xb7430) and 0xdc370 (+20 B). Other trials on that form: negated 0xb7430 bounds 311 (with input-first
+// position add 311), velocity * rate 312, shifted active flag 312, two-exit capsule helper 346 (on HEAD 334, +shr5/MAX 349),
+// dropping `vector3f &velocity` 331 (on HEAD 326), calling 0xb77d0 out of line 273 at 1140 B (on HEAD 339, changes ret 8 to
+// ret 4 and breaks matched caller 0x118700). Other HEAD trials: case 6 ahead of 4/5 296 (-6, under bar; +MAX 296, +shr5 306),
+// separate move object_index 307, typed physics struct 302, inlining c_z_capsule_temp directly 352 (breaks 0x1eb6f0/0x1c4b00/
+// 0xb77d0), dropping `default: __assume(0)` 354. Still BLOCKED-BY 0xb7430 (and inlined 0x1c4a80/0xdc370).
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

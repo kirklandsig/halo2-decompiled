@@ -543,6 +543,13 @@ static inline void *function_xc5914d(long thread_index, short size)
 // scored 102/102/102. Keeping its field address scored 101/84/102 with ordinary storage,
 // 88/88/91 with the direct result. After the array, the root handle spills the array from EDX and
 // reloads it for return. Its field address spills the ordinal instead.
+// M3 lane 13 r190 (fast screen with 0x2099f0, which stays matched; control 12): volatile-free with an evaluated flag set in the
+// arm and `if (evaluated) result = NULL;` after it 95 (266 B); volatile-free with the flag and `return evaluated ? NULL :
+// arguments;` re-measured 102 (291 B); with the volatile, the init block's two lookups as named call/name pointers 58
+// (281 B); the argument index read once into a short local for the test and the element 12 (same code); `result = NULL`
+// right after the call re-measured 23 (280 B); `result` started NULL and set from the pointer in an else arm 88 (277 B).
+// Allocator reading of the volatile-free body: the allocation, the pointer and the result are one candidate spanning the whole
+// function (EAX), so the copy never exists as a second value there. All restored.
 // M3 lane 2 r185 (fast screen with 0x2099f0, which stays matched; control 12, volatile-free 95 at 266 B): the allocator given
 // the frame itself in place of the thread index, volatile-free: the first allocation from `*frame` and the other two from
 // the thread's field 95 (266 B, the first frame load still folds), all three from `*frame` 109 (253 B), all three from the

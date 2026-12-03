@@ -1246,6 +1246,13 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // Filling one or both collected sets scored 22, also with the intersection. Capturing the engine
 // before the stores scored 111/88, between stores 88. Union before either store scored 130/131,
 // before the guard 133 with either saved-width comparison.
+// M3 lane 1 r200 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading: on main the data-array
+// pointer (11) takes EDI and the engine-globals pointer (2) EBP, as retail; with a plain present accumulator, present
+// ranks 15 (+18 at its zeroing in the entry block of nine candidates, +20 at the loop update, +4 and +42 after the loop,
+// minus 69 over the eleven loop blocks it spans unreferenced), takes EDI for the whole body and leaves the globals
+// pointer uncoloured. Forms: present plain 63 (384 B, frame 0xc); plain with the update OR uncast 63; plain, declared and
+// zeroed after the iterator setup 63 (the three the same code); the loop update as `present_teams = (1 << team) |
+// present_teams;` 23 and as `present_teams = present_teams | (1 << team);` 23 (both main's code). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

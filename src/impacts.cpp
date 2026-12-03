@@ -305,7 +305,7 @@ bool impact_component_b_is_faster(long component_a, long component_b);
 bool impact_components_valid(long component_a, long component_b);
 bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
 void impact_orientation_get(s_impact const *impact, long impact_index, long rigid_body_index, vector3f *forward,
-	vector3f *left, real *half_width, real *half_length, bool unknown, vector3f *up, point3f *position);
+	vector3f *left, real *half_width, real *half_length, bool unknown, point3f *position, vector3f *up);
 
 PRIVATE inline s_impact *impact_get(long impact_index)
 {
@@ -969,8 +969,8 @@ void impact_orientation_get(
 	real *half_width,
 	real *half_length,
 	bool unknown,
-	vector3f *up,
-	point3f *position)
+	point3f *position,
+	vector3f *up)
 {
 	*up = impact->normal;
 	*position = impact->position;
@@ -1334,8 +1334,8 @@ void impact_type_update(
 // @retail 0x22a060
 void impact_sounds_stop(
 	s_impact *impact,
-	bool stop_looping_sounds,
-	bool stop_effects)
+	bool stop_effects,
+	bool stop_looping_sounds)
 {
 	if (stop_looping_sounds)
 	{
@@ -1547,9 +1547,9 @@ static __forceinline long component_tag_index_get_2285d0(long component_index)
 
 // @retail 0x2285d0
 void impact_material_effects_get_for_component(
-	vector3f const *normal,
 	long component_index,
 	long unknownd,
+	vector3f const *normal,
 	long unknownb,
 	bool has_component_b,
 	point3f const *position,
@@ -1609,7 +1609,9 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 	return (s_object_definition *)impact_tag_get(impact_object_header_get(havok_component_get(arg_0)->object_index)->object->definition_index);
 }
 
-// score 81 (was 81): the impact arrives in EAX where retail passes it in ECX, and component_index then takes ECX
+// score 50 (was 81): with 0x2285d0's normal third (machine 3, for 0x2294a0's match) the call's arguments are formed in
+// retail's order; the notes below were measured on the earlier order.
+// Earlier 81: the impact arrives in EAX where retail passes it in ECX, and component_index then takes ECX
 // (retail ESI); every later difference follows. The allocator ranks the impact at 104 (three references in the
 // 12-candidate call block) above the four tag-lookup temporaries at 80 (cost 10 in 8-candidate blocks); ranked below
 // them (a forced-ranking search) the count is 34, with component_index still in EAX. Tried (M3 lane 1 r171): a
@@ -1686,6 +1688,16 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 // this file's tag helper with only the component pointer bound to a reference 91 (277 B), with only the object
 // pointer bound 81 (same code); the helper tests with `has_component_b` named for the test and the call's flag 87
 // (269 B). Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
+// M3 lane 16 r225 (H2M_FAST with 0x2285d0 and 0x2294a0; control 81). A file-local inline wrapper taking the arguments
+// in retail's setup order (component_index, unknownd, normal, unknownb, ...) and calling 0x2285d0 unchanged 81, as
+// __forceinline or inline (same code: the expansion forwards the normal into the call; diagnostic only). With
+// 0x2285d0's own parameters in that order (held with 0x2294a0's match, needs the owner's OK) 50, plain too; with the
+// use-b arm storing second_material first 6. What is left there is the two material locals' homes: both have three
+// references, and the one that reaches the count first (first_material, pushed first) joins material_b's argument
+// home, where retail puts second_material. On that base: the declarations swapped 6 (same code); the else arm storing
+// second_material first 52, with the declarations swapped 52; without the use-b arm swap, the declarations swapped 50,
+// with the else arm swapped 7; second_material initialised at its declaration (to a or b) 6 (the dead store is not
+// counted). Body unchanged.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1718,7 +1730,7 @@ void impact_material_effects_get(
 		second_material = material_a;
 		component_index = impact->component_a;
 	}
-	impact_material_effects_get_for_component(&impact->normal, component_index, impact->unknownd, impact->unknownb, impact->component_b != NONE,
+	impact_material_effects_get_for_component(component_index, impact->unknownd, &impact->normal, impact->unknownb, impact->component_b != NONE,
 		position, second_material, first_material, type,
 		first_value04, second_value04, first_value, second_value, first_value0c, second_value0c);
 }
@@ -1768,21 +1780,26 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 	data->definition_index = NONE;
 	data->unknown18 = NONE;
 	data->unknown08 = NONE;
+	data->unknown34 = 0;
+	data->unknown38 = 0;
+	data->unknown3c = 0;
 	data->unknown10 = NONE;
 	data->unknown0c = NONE;
-	data->unknown34 = 0;
 	data->unknown14 = NONE;
-	data->unknown38 = 0;
 	data->scale_a = 1.0f;
 	data->scale_b = 1.0f;
-	data->unknown3c = 0;
 	data->unknown30 = 0;
 	data->color_a = 0xff808080;
 	data->color_b = 0xff808080;
 	data->unknown5c = 0;
+	data->unknown00 = 0;
 }
 
-// score 495 (was 586): statement-by-statement walk against retail found no logic differences. What still differs is
+// Matched (was 495): M3 lane 16 r225's form, kept by machine 3 after a full check (0 lost). 0x2285d0 takes its normal
+// third, after component_index and unknownd, as retail's register setup at its one call shows; 0x22a060's two flags
+// and 0x227af0's last two pointers are in retail's order; the effect-data defaults are filled in retail's store order;
+// and previous_type is read once into a local. 0x2285d0 and 0x22a060 still match. Earlier notes:
+// Earlier 495 (was 586): statement-by-statement walk against retail found no logic differences. What still differs is
 // register and stack allocation. Retail keeps the impulse block's scale in xmm5 (spilled at [esp+8], reloaded right after
 // each call) where ours reloads xmm0 before each use. It also passes the impact to 0x2284c0 in ECX where ours uses EAX,
 // and passes both materials through stack temporaries ([esp+0x24] and [esp+0x94]) where ours reads material_a directly.
@@ -1914,6 +1931,25 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // own data local 649 (3032 B); one sound play local for the three impulse sounds 495 (same code); the else block's
 // type local as `long` 133 at 2997 B, but every type compare gains a movsx where retail compares bytes (aligned
 // worse; the positional drop is only the length). Still BLOCKED-BY 0x2284c0 and by 0x22a0e0's write summary.
+// M3 lane 16 r225 (H2M_FAST with 0x2284c0, 0x2285d0, 0x227af0, 0x22a060 and the other impacts functions; control 495):
+// HELD byte match, held as a patch (needs the owner's OK): it needs contributor 0x2285d0's parameters reordered to
+// (component_index, unknownd, normal, unknownb, ...) with its one call in 0x2284c0 updated to match. Plain check of
+// the bundle: 0x2294a0 MATCH, 31 of the 34 impacts functions matching, the other three at their baseline counts
+// (0x2284c0 50). The bundle, on that reorder: previous_type named in the else block for the `type != ...` test and the
+// continuing check; the pending tick reset written through a `char *` to impact->unknown20 (the store through a
+// pointer ends the cached read, so previous_type keeps retail's [esp+0xe] byte); impact_effect_data_initialize in the
+// store order of projectile_effect_parameters_reset_fd0e0 with unknown00 = 0 inside and the five call-site stores
+// dropped; scale read ahead of the four NONE outputs; effect_location.unknown18 set before the normal;
+// impact_sounds_stop as (impact, stop_effects, stop_looping_sounds) and impact_orientation_get ending (..., position,
+// up), both following retail's argument setup; impact->type in the first test with the type local for the rest.
+// Steps (fast): the reorder alone 484 (2987 B); with previous_type 484; with previous_type and the pointer reset 57
+// (2994 B); + the fill order 51; + scale first 10; + unknown18 first 6; + the two parameter orders 4; + impact->type
+// in the first test 2; + 0x2284c0's use-b arm stores swapped MATCH (0x2284c0 6); without the arm swap MATCH (plain
+// too). impact->type read in the whole else block in place of the type local 461 (2997 B), 459-460 with the fill.
+// Without the reorder: all the forms above 12 (2994 B, 0x2284c0 81); previous_type with the pointer reset alone 68
+// (2994 B); previous_type alone 495; has_sounds_or_effects as an s_impact member with previous_type 495. Keepable part
+// (previous_type, the fill order and the two parameter orders) 489, without the fill order 495: below the keep bar, so
+// the body was unchanged then. The 0x2285d0 parameter order above lifted the block.
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,
@@ -1929,8 +1965,8 @@ void function_2294a0(
 	bool impulse = false;
 
 	effect_location.position = impact->position;
-	effect_location.normal = impact->normal;
 	effect_location.unknown18 = 0x600022b;
+	effect_location.normal = impact->normal;
 
 	if (impact->unknown11 && g_47f07a && impact->unknown1c > 2)
 	{
@@ -1999,7 +2035,6 @@ void function_2294a0(
 			if (effect_a != NONE)
 			{
 				impact_effect_data_initialize(&data);
-				data.unknown00 = 0;
 				data.definition_index = effect_a;
 				data.unknown20 = 1;
 				data.location = &effect_location;
@@ -2010,7 +2045,6 @@ void function_2294a0(
 			if (effect_b != NONE)
 			{
 				impact_effect_data_initialize(&data);
-				data.unknown00 = 0;
 				data.definition_index = effect_b;
 				data.unknown20 = 1;
 				data.location = &effect_location;
@@ -2021,7 +2055,6 @@ void function_2294a0(
 			if (effect_c != NONE)
 			{
 				impact_effect_data_initialize(&data);
-				data.unknown00 = 0;
 				data.definition_index = effect_c;
 				data.unknown20 = 1;
 				data.location = &effect_location;
@@ -2038,20 +2071,22 @@ void function_2294a0(
 	else
 	{
 		char type = impact->type;
-		if (type == 1 && impact->unknown1e * g_510c54->rate > 0.5f && impact_has_sounds_or_effects(impact))
+		if (impact->type == 1 && impact->unknown1e * g_510c54->rate > 0.5f && impact_has_sounds_or_effects(impact))
 		{
 			impact_sounds_stop(impact, true, true);
 			impact->unknown1d = NONE;
 		}
 		else if (impact_type_is_continuous(type) && impact->unknown91 > 2)
 		{
-			if (type != impact->unknown1d && impact->unknown1e * g_510c54->rate > 0.5f)
+			char previous_type = impact->unknown1d;
+			if (type != previous_type && impact->unknown1e * g_510c54->rate > 0.5f)
 			{
 				bool continuing = false;
 
 				if (impact->unknown1f != type)
 				{
-					impact->unknown20 = 0;
+					char *pending_ticks = &impact->unknown20;
+					*pending_ticks = 0;
 					impact->unknown1f = type;
 				}
 				if (impact->unknown1f == type)
@@ -2060,8 +2095,8 @@ void function_2294a0(
 					{
 						if (impact_has_sounds_or_effects(impact))
 						{
-							continuing = impact_type_is_continuous(impact->unknown1d) && impact_type_is_continuous(impact->unknown1f);
-							impact_sounds_stop(impact, !continuing, true);
+							continuing = impact_type_is_continuous(previous_type) && impact_type_is_continuous(impact->unknown1f);
+							impact_sounds_stop(impact, true, !continuing);
 						}
 						impact->unknown1d = NONE;
 					}
@@ -2070,12 +2105,12 @@ void function_2294a0(
 				{
 					bool start_looping_sounds = impact->unknownd == NONE || impact->unknowne;
 					bool start_effects = (impact->unknownd == NONE || !impact->unknowne) && impact->shape.type == NONE;
+					scale = impact_level_get(impact, impact->type);
 					long looping_sound_a = NONE;
 					long looping_sound_b = NONE;
 					long effect_a = NONE;
 					long effect_b = NONE;
 
-					scale = impact_level_get(impact, impact->type);
 					impact_material_effects_get(impact, &impact->position, c_type_47f957(impact->material_a), c_type_47f957(impact->material_b), impact->type,
 						&looping_sound_a, &effect_a, &looping_sound_b, &effect_b, NULL, NULL);
 					if (start_looping_sounds)
@@ -2112,7 +2147,6 @@ void function_2294a0(
 						if (effect_a != NONE)
 						{
 							impact_effect_data_initialize(&data);
-							data.unknown00 = 0;
 							data.definition_index = effect_a;
 							data.unknown20 = 1;
 							data.location = &effect_location;
@@ -2123,7 +2157,6 @@ void function_2294a0(
 						if (effect_b != NONE)
 						{
 							impact_effect_data_initialize(&data);
-							data.unknown00 = 0;
 							data.definition_index = effect_b;
 							data.unknown20 = 1;
 							data.location = &effect_location;
@@ -2154,7 +2187,7 @@ void function_2294a0(
 		hkRigidBody *rigid_body;
 
 		impact_orientation_get(impact, impact_index, rigid_body_index_a, &matrix.up, &matrix.left, &size.x, &size.y, false,
-			&matrix.forward, &matrix.position);
+			&matrix.position, &matrix.forward);
 		matrix.left.i *= -1.0f;
 		matrix.left.j *= -1.0f;
 		matrix.left.k *= -1.0f;

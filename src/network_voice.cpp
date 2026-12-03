@@ -2990,6 +2990,14 @@ finish:
 // scored 356/325, with one selected-source copy 339. Reusing its occupied bit scored 350.
 // Publishing that identity before or after the other slots scored 322/333. The mask and
 // player-array reload order after formatting still differs.
+// Publishing the mask only on change scored 184 with the incoming mask, 172 with the published mask.
+// Carrying the cached mask through both walks scored 177/179 with a common/conditional commit.
+// Occupied-first and vacant-first passes scored 238/264 with record comparisons, 181/188 with
+// zero-word tests. Classifying the change before logging scored 153 as a predicate, 40 as three states.
+// Native three-word rows scored 2 indexed, 194/348/357 with a comparison/publication/both row cursors.
+// A pending identity flag, format or destination scored 2 each. Using the returned message buffer
+// for publication scored 126 for each of three format placements. It restored the post-format
+// player-before-mask reload but moved the comparison loop and grew the body to 595 bytes.
 // @retail 0x54590
 void function_54590(void)
 {
