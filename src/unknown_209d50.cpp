@@ -556,6 +556,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
 // block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
 // nothing near the retail colouring. All restored.
+// Recovering the parent's ordinal, expression link or both after a child push scored
+// 110/112/121 with ordinary array storage and 122/151/140 with the saved pointer.
+// Choosing the parent by opcode scored 145/129/142 and 143/170/157. Locating those
+// cursors from the immediate cell or the parent's recorded evaluation destination
+// scored 175/176/167 and 179/184/181. All retain the evaluator call but grow past
+// retail's 277 bytes without the live EBX-to-EAX return copy.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

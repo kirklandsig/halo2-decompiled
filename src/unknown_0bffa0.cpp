@@ -1442,6 +1442,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // the depth summed with the entry's plane offset 291; the plane distance's dot with the normal first 315 (2826 B); the
 // plane point offset from the shape's origin instead of the matrix position 600 (2777 B); the plane point scaled by the
 // shape's origin offset instead of the entry's copy 554 (2803 B). Body unchanged.
+// M3 lane 14 r194 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290). Cone arm: the
+// bounds read back from corners 0 and 2 after the corner stores 290 (same count, aligned 267 against 273); the corners
+// computed in place with the bounds read back from them 542 (2811 B); chained per-edge stores (`points[0].x =
+// points[3].x = bounds.x0 = ...`) 486 (2809 B), with the bounds member first in each chain 486; corners and bounds each
+// from the edge expressions 486 (2809 B). Every form without the four edge locals is 21-31 bytes short. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

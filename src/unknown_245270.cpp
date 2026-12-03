@@ -1115,8 +1115,8 @@ void function_245400(s_source_245400 const *source, long index,
 // NOT kept: the 152 forms retain the surface address in ECX and grow to 790 bytes.
 // Indexed surface reads grow to 789 and change the matched caller.
 // On the selected-point form, a sampled direction scale, in-place scaler
-// return, sampled scale with scaler return, and separate scaled direction
-// score 139/139/139/214. Both transforms under one guard give the same scores.
+// return, sampled scale with scaler return, and separate scaled direction score
+// 139/139/139/214. Both transforms under one guard give the same scores.
 // NOT kept: the in-place forms recover frame 0x2c and the entry through the
 // material comparison, with 787 bytes against retail's 783.
 // Packed material code on the selected-point form. Index/side/both/raw
@@ -1257,6 +1257,13 @@ void function_245400(s_source_245400 const *source, long index,
 // call (0x245400's spelling) 163 (same code); the scale read once into a named local for its test and its use 163 (same
 // code); the transformed point chosen by a conditional as 0x245400 does, after the edge block 163 (same code). 0x142640's
 // file is another lane's this round, so its inlining lead was not re-measured. Body unchanged.
+// M3 lane 16 r227 (h2m fast with 0x245aa0, 0x245400 and 0x244de0, MATCH each run; control 163). Lane 5 r213's saved
+// lead re-measured 50 at 789 B (first +0x35; left: the cross's operand sides with the first normal's k loaded twice,
+// the scale-select copy order and both transforms' row orders, all operand-rank ties). On the lead: the two plane
+// normals copied into by-value locals for the cross 255 (823 B); the edge vector declared at function scope 50, with
+// the transformed point there too 50 (same code each); the second plane pointer declared before the first 54 (the
+// plane registers swap); the facing dot written k, j, i cross-first 182 (799 B); the permuter (600 s, 58 tries) best
+// 44 against its own baseline 45, by a constant local for the 0x7fff mask (steering, not kept). Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
