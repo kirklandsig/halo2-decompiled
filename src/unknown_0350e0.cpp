@@ -685,6 +685,23 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // angle-scope forms (333) are one point and a spelling of where the angle is declared, and no tried form changes the
 // first difference at +0x10 (retail loads the axis i, j, k into XMM0, XMM7, XMM3; ours loads j, k, i) or the spilled
 // squares.
+// coldspear (12-03) helper walk, fast build on r1201: 334, body unchanged. Looked for an existing matched helper that
+// the body expands by hand. The builder is the same nine statements as the matched file-local builders of 0x1546f0
+// (src/unknown_153950.cpp, `rotation_from_axis_1546f0`) and 0x17fd20 (src/unknown_17d9a0.cpp,
+// `decal_transform_rotation_17fd20`), and the rows are 0x17fd20's `decal_rotate_vector_17fd20`. Forms (each with
+// 0x137ed0, MATCH unless noted; control 334, 1781 B): 0x1546f0's builder verbatim (angle as a real argument, sin then
+// cos inside, scale and position stores kept, transform4x3f locals) with the existing rows `rotate_axis_vector` 347
+// (1789 B, frame 0x98); the same with a double angle 349 and 0x137ed0 -> 42; that builder with 0x17fd20's in-place row
+// helper (x, y, z copied, `i = up * z; i += left * y; i += forward * x`) 330 (1771 B, frame 0x8c, first difference
+// +0x10: axis loaded j, k, i against retail's i, j, k at 0x39e5d, 0x39e6b and 0x39e7a); the same rows with i and j
+// copied and k read again 435; the same rows through function_2477b1 (include/matrix_transform.h) 445 (1667 B) and
+// through matrix_transform_vector 333 (1787 B). With the four trig values named ahead of both builders (the frame
+// becomes retail's 0x90) and the builder written with a `rotation` pointer 332; with the cross terms stored and
+// adjusted in place (CE-style statements) 348; with the rows k-reread 412; with the rows as running sums into a
+// vector3f 407.
+// NOT kept: the best (330) is four points under the control, below the 8-point bar, and no form changes the first
+// difference. The lead is unchanged: retail's frame needs four separate trig homes (0x0, 0x4, 0x8, 0xc) which only
+// one-use named trig locals give, and then the axis/square register plan at +0x10 still differs.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -5508,6 +5525,17 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // the second point copied to a local first 594 (0x3c); separate old and previous with the same forms 582 (compiler
 // shares the slot anyway); the first-store form alone 498 (0x60, 2049 B); the five stride arrays as walked cursors
 // (times[], phases[]) on top 587 (0x2c, 1929 B). None lowers 486, so none is kept; retail's extra homes are the lead.
+// coldspear (12-03) helper walk, fast build on r1201: 486, body unchanged. The position transform at 0x37482..0x37599
+// is the body of transform4x3f_apply_point (0x142570: scale test, then `up * z + left * y + forward * x + position`) on
+// the 4x3 transform at 0x4856c0 (g_48568c + 13 reals), and the two projections are its x and y rows on the transform at
+// 0x48568c. 0x142570 stays out of line (its file is /Ob1), so there is no inline helper to call; forms (0x36b50 with
+// it, control 486 / 242 at 2036 B): a local inline copy of that helper taking the point by pointer for the world
+// position 559 (1961 B), taking x, y, z by value 559 (same code), and the original expression with `world` as a
+// `transform4x3f const *` over &g_48568c[13] 559 (same code: the typed access alone moves it and shortens the body
+// by 75 B); the projection helper over a `transform4x3f const *`
+// on g_48568c 487; the moved point written `velocity->i * step + old.x` 486 (same code); the
+// offsets updated with `+=` 486 (same code). NOT kept: all raise the score. Retail loads the world rows from memory at
+// each iteration (0x374e6..0x37599) and keeps view in EBX and state in EDX; the 0x60 frame against 0x38 stands.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
