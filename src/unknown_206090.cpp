@@ -1196,6 +1196,10 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // Forms: the snapshot declared `const` 1346 (same code); the snapshot bound as a const reference 1686 (5958 B); the
 // three counters declared one per statement 1346 (same code); the last loop's member count read through the named
 // list pointer, as the inner loop reads it, 1349 (6238 B, retail's length). Body unchanged.
+// The shared point-velocity helper at the wheel, at the contact temporary, and directly in the contact
+// record scores 1408/1361/1413. Both passes with the contact temporary or both writing in place give 1406/1423.
+// Computing wheel/contact velocity before its lever gives 1408/1413, staging that velocity until after the
+// lever store gives 1470/1361, and staging both contact outputs gives 1401. The in-place contact frame is 0x5c0.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
