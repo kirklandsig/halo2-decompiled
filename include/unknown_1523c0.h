@@ -49,13 +49,13 @@ public:
 	virtual void v44(long) {}
 	virtual void v45(long, long) {}
 	virtual void v46(long, long) {}
-	virtual long v47(long, long, long);
+	virtual long v47(long, bool, bool);
 	virtual long v48() { return NONE; }
 	virtual bool v49(short, short);
 	virtual void v50(long);
 	virtual void slot29(long, long, long) {}
 	virtual void v0(long, long, bool, long) {}
-	virtual long v1(long, long, long);
+	virtual long v1(long, long, bool);
 	virtual void v2(long, long);
 	virtual bool v3(long, long) { return true; }
 	virtual bool v4(long) { return false; }

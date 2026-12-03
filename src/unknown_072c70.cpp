@@ -388,7 +388,7 @@ void c_game_engine::v2(long, long)
 }
 
 // @retail 0x24dd40
-long c_game_engine::v47(long a, long, long)
+long c_game_engine::v47(long a, bool, bool)
 {
 	return a;
 }
@@ -406,7 +406,7 @@ bool c_game_engine::v49(short a, short b)
 }
 
 // @retail 0x24dd90
-long c_game_engine::v1(long, long, long)
+long c_game_engine::v1(long, long, bool)
 {
 	return NONE;
 }
