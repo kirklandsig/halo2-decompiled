@@ -949,6 +949,12 @@ struct s_41490_record
 // 120 (spilled into dead parameter homes, no frame), the z difference written out in the k product 55 (recomputed after
 // the call), a camera pointer local for all six reads 8, a forward pointer 8, the camera pointer with the points helper
 // and dot3f 8. Body unchanged (the move is match-only).
+// M3 lane 6 r280 (h2m fast with 0x41040, 0x40e10, 0x40e30 and the callers 0xd4cf0/0x244630/0x2be670, all MATCH; control
+// 72), on main's 0x40e10: the type stored after the depth 68 (a store order picked by score, -4, not kept); the delta
+// formed ahead of the record allocation 131 (435 B); the three forward reads through a `vector3f const *` to the
+// camera's forward 72 and all six camera reads through a camera pointer 72 (same code each). Diagnostic: the 0x40e10
+// call under one more enclosing test (the callback) 137 (439 B), 0x40e10 still expanded, so one more level does not
+// make our link call it. Body unchanged; BLOCKED-BY 0x40e10 (expanded here, a call in retail).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1626,6 +1632,11 @@ long function_40de0(long index, bool first, bool second);
 // 192; a separate local for the override material's groups 189 (same code); the +0x16 word read once into a local for
 // both 0x40e10 arguments 276 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 lost). Body unchanged; with the 0x41490 lead's
 // move of 0x40e10 this function reads 156.
+// M3 lane 6 r280 (h2m fast with 0x41490, 0x40e10, 0x40e30, 0x40de0 and the four callers, all MATCH unless noted;
+// control 189): the entry pointer formed after the kind test 189; the geometry lookup folded into the part pointer's
+// expression 189; the kind read as `short` 189; the depth through the existing dot3f 189 (same code each); the handle
+// OR-ing the short index without the word cast 229 (1063 B; 0x44ac0 45, 0x44c90 14, 0x402b0 18, 0x3fdf0 107 lost).
+// Body unchanged; still BLOCKED-BY 0x40e10 and the held form's call line in 0x41640.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
