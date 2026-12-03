@@ -7414,7 +7414,7 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
-// score 21 (was 74 in my full build with stand-in SDK headers; aligned rows 64 -> 30): the two depth
+// score 134 (was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
 // values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
 // body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
 // after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
