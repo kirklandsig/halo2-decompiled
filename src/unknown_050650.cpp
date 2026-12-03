@@ -1323,6 +1323,20 @@ struct s_collision_result_buffer_1697c0
 // source sets it again) 326; the attempt counter declared at the top as there 16 (24 on this body). Diagnostic grid of
 // 0-2 redundant parenthesis pairs on each of the four trig arguments (80 builds): nothing below 16 (best 24); a pair on
 // the pitch cosine moves the up axis's loads to levels i 3, j 0, k 2 (yaw dot k, i, j) and breaks the head (255).
+// M3 lane 11 r205 (fast screen with 0x146320, 0x297660, 0x24590 and 0x2980d0 MATCH; control 24, the 16 lead rebuilt
+// 16). Lead 5, not kept (match-only: declaration and statement order, the shared helper's dot spelling and a redundant
+// parenthesis pair): the 16 lead with the shared helper's dot spelled `v->j * axis->j + v->k * axis->k + v->i *
+// axis->i` (0x146320 still MATCH) is 248; passing `__FILE__, __LINE__` to both random draws (as about half the other
+// callers of that draw do) moves the up axis to a later global symbol, so the yaw dot sums i, j, k as in retail: 248
+// alone, 8 with one redundant pair on either cosine (`((real)cos(yaw))` or `(real)(cos(pitch))`), and 5 with the pair
+// on the head's `(-forward->j)` instead. The 5 form differs only in the head's negated j store, which ours issues after
+// the best vector's loads and retail right after `fchs`; the 8 form differs only in the up axis's j load, which retail
+// issues ahead of the yaw cosine's x87 stores. On that base: two pairs (head and a cosine, or two trig pairs) 25-271; a
+// pair on either sine 252; pairs around leaves, the head's other arguments, the normaliser test, the loop condition or
+// increment, the rotation pointers or the candidate copy 248 (no change); pairs around either draw's result 265/266;
+// the pitch axis stored member by member 328-334. On the 5 form, `pitch_axis` declared ahead of `clear` or first 5
+// (same code); `result` declared after the best vector or after best_fraction 32/31. Without the file and line
+// arguments the j-first dot with one cosine pair is 9. Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
