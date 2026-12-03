@@ -1934,6 +1934,16 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // with 0xd4080's call updated 178 (+0x19; 0xd4080 310); that with the bias read at each use 513; with the normal copied
 // ahead of the lightmap 187; with colour1 pinned straight into the record 618 (0x3db00 8, 0xd4080 481). On main: the
 // bias read once into a local 559 (0x3db00 8, 0xd4080 508).
+// M3 lane GA r58 (26 untried fast trials with 0xd4080, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10 MATCH; body unchanged at 529).
+// On main: passing 0xd4080's unread flag as a 7th parameter (dropping flag_reference) 530 (0xd4080 446). On the GA r35
+// 145 lead (rebuilt 145, 2189 B, al=91, mk=80, 0xd4080 180): inline shift `(1 << (type + 1)) & flags` dropping the mask
+// local 158 (2189 B, al=86, mk=61, matching lines 318-541 including second normalize and scale2 verbatim); separate fade
+// local on it returns to 145 (confirming the single-symbol parity toggle), on 145 gives 157 (mk=70); 7th flag param on
+// 145 gives 157 (mk=70, 0xd4080 244); `long count = block->count; if (count > 0)` with mask 548 (2196 B, al=78, mk=53:
+// recovers `test eax, ebx` and scale0 but emits a second `test edx, edx; jle`); `mask` ahead of `for` 557 (2194 B, +0xf);
+// `do/while` with count guard 749 (1993 B); inline-scale0, count-local inline-shift, and `scale * color` helper 145 each;
+// named `inv_square` or `base * lightmap` / `color1`-first blends 361-369; rotate_direction 230, rotate_vector_170d70 235,
+// function_x84d9e8 353, kji dot variants 362 (`k + (j + i)` 158).
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2408,6 +2418,14 @@ real function_30bf0(vector3f *vector);
 // through the existing vector3f_negate_ab 471; the turn input through vector3f_negate_ab 466; both 454; the rotation
 // angle named just ahead of the rotation 378 (same code); the mobile flag computed ahead of the length call 394. Body
 // unchanged.
+// M3 lane 12 r220 (fast screen with 0xd37f0, 0x3db00, 0x3dfe0, 0xd1e10; control 378, 0xd37f0 529, 0x3db00 MATCH). The
+// shared helpers' math entries (0x2e540 matched this round once its floors used the float entry): the rotation's trig
+// through the float entries 452 (0xd37f0 573), through the double calls with the angle widened 378 (same code); the
+// normalize's root and absolute value (float entry / widened to double): root float 480, absolute value float 480, both
+// float 473, root widened 473, absolute value widened 481, both widened 481, root float with the absolute value widened
+// 379, root widened with the absolute value float 480 (0xd37f0 529 to 573). Body forms: the blend reading the local
+// lightmap colour in place of the record's copy 481 (1904 B); direction0.k negated and doubled in one statement 461
+// (1883 B); the mobile factor as an if/else 378 (same code). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

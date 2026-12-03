@@ -142,6 +142,13 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // the absolute and relative speeds as one-member float records (diagnostic) pack like plain floats (no change); the
 // relative test as a forceinline bool helper joined to the kind test with `&&` (bool returned directly or through
 // if/else) 9 each (speed still 4: the failed test still shares the kind-7 path's reload block).
+// M3 lane 2 r183 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH; the 9 lead rebuilt,
+// 9; frame view: absolute speed 5 packing references, speed 4, relative 2, so the absolute speed founds the lowest
+// slot). On the lead: the plain test as `if (!(speed > limit)) return false; result = true;` 43 (602 B); the
+// projected arm's call test as `if (!result && speed > limit) result = !function_2792c0(...)` 51 (612 B); the
+// projected minimum tested `speed < projected` 9 and as an if/else into an uninitialised local 9 (same code each);
+// the speed copy written in each kind arm (`speed = absolute_speed;` ahead of the relative test, and in an else) 100
+// (606 B, first +0x130). Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

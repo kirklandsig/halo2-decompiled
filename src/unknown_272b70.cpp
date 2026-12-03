@@ -1055,6 +1055,10 @@ inline void actor_274f30_update(long actor_index, bool flag)
 // NONE sentinel set in the flag arm 51 (jump-threaded, the product still shared; 0x2a55a0 10); the erase given
 // `flag ? actor_index : NONE` inside the helper 47; the erase's lookup through actor_get (the unsigned byte-offset
 // product 0x1e3240 uses) 47; the update's through actor_get 47. The product is still shared. Body unchanged.
+// M3 lane 2 r183 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the dead copy and the update call
+// moved into a file-local wrapper taking the index and the flag, always inlined 47 and plain `inline` 47; the volatile
+// copy in a block of its own ahead of the update 47; the update's actor pointer read through a `const &` binding to a
+// named lookup result 47, the erase's the same 47. The product is still shared. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1850,6 +1854,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // the 1.0 default 33; the two seat clears as one chained assignment 34; the best seat index declared ahead of the best
 // score 32 (same code); the seat loop indexing the array at each use, no seat pointer, 40. Body unchanged; the match
 // still needs the held callee order.
+// M3 lane 2 r183 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the append's test
+// inverted into `continue` (the vector declared at the loop top) 32 (same code); the actor loop as a `for` whose
+// header calls the iterator twice 276 (975 B: the first call is duplicated); the count declared after the iterator
+// is set up 54 (first +0x25); the squared distance named before its store 32 (same code); the count bound tested
+// ahead of the unit test 36 (first +0x91). Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

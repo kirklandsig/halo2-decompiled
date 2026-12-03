@@ -1645,6 +1645,16 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // fewer aligned rows); that i, j, k form with the stepped dot 168 (848 B); the reciprocal named and passed to the scale
 // helper 204 (889 B); the half-root computed first and the axis scaled by `0.5f / scalar` 134 (862 B); the cross written
 // out unscaled, then the reciprocal and the half-root, then the axis scaled j, i, k in place 128 (859 B, one point).
+// M3 lane 13 r187 (fast screen with 0x10b4d0 and the four matched file peers, all MATCH; control 129): the else arm's two
+// hand-written cross products as cross3f calls (`side = facing x forward`, `up = side x facing`) 129 (the same code, kept);
+// the scale as `2.0f * scalar * scalar - 1.0f` 129 (same code); the half-root ahead of the cross 140 (865 B); the axis
+// declared beside `up` at the top of the marker block 129 (same code); the projection as one three-term sum 128 (859 B);
+// the rotated cross written into `up` by cross3f, then scaled and summed in place, 218 (890 B). Lead: the projection
+// as `dot3f(forward, &axis) * 2.0f` (either argument order) gives retail's frame 0xb4 and 848 B at 152 (aligned rows
+// 116 against 121; the dot then i, k, j); on it the square through dot3f either way 152, `1.0f + dot3f` 152, the
+// scale spelled `2.0f * scalar * scalar` 152, the half-root ahead of the cross 157 (849 B), the scale after the
+// projection 162, the square in three accumulating steps 175 (829 B); a forced-ranking search on it (16 single
+// decisions) gives nothing below 149.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -1678,12 +1688,8 @@ void function_10d710(long object_index, vector3f const *facing, point3f const *o
             else
             {
                 vector3f side;
-                side.i = facing->j * forward->k - facing->k * forward->j;
-                side.j = facing->k * forward->i - facing->i * forward->k;
-                side.k = facing->i * forward->j - facing->j * forward->i;
-                up.i = facing->k * side.j - facing->j * side.k;
-                up.j = facing->i * side.k - facing->k * side.i;
-                up.k = facing->j * side.i - facing->i * side.j;
+                cross3f(facing, forward, &side);
+                cross3f(&side, facing, &up);
             }
             function_30bf0(&up);
             transform4x3f transform;
@@ -2389,6 +2395,15 @@ struct s_item_flags_view_10b850
 // arm's angular projection through the existing vector3f_scale 822 (4103 B); the settle dot as `item_dot(normal,
 // angular)` 813 (same code); the case-4 surface test as one `||` expression 853 (4129 B); the carrier delta declared
 // ahead of the tick length 813; the collision record declared ahead of the predicted position 813. Body unchanged.
+// M3 lane GA r58 (17 untried fast trials with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 all MATCH; control 813; body
+// unchanged): mixing existing physics_gravity_get() * dt with direct g_51e9c4->unknown0 * dt (either order 896 at
+// 4142 B, al=813, mk=554; swapped 894) reproduces retail's double [eax] load and double `mulss reg, xmm3` with both
+// velocity.k/local_c01284_3.k stores sunk to the end (both physics_gravity_get() 865 at fr=0x148, commuted dt * grav
+// 813, velocity pointer local 839 at 4078 B all still CSE to one product; g_510c54->rate in second term 885 at 4137 B);
+// `case 4: default:` in the second switch 813 (same code, no `dec eax; je +0` without unreachable default); `bool`
+// 1-bit bitfields 893 (4119 B, mk=509); c_flags member `test(bit)` 898 (4057 B, fr=0x148, no dead byte stores);
+// shared `hit_dot` local 914 (4040 B); `collision.type == 4` cap 881 (4073 B, al=721); `if (value_13a < 254) value_13a++`
+// 860 (4102 B, mk=484); component-wise velocity/angular init 865 (4102 B).
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

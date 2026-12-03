@@ -1791,6 +1791,12 @@ static __forceinline long real_to_long(real value);
 // Forms: the alignment weight as a conditional expression 384; the speed count rounded without the product local 382
 // (same code); the last call's tests in the first call's order 385; the field_13 store as an if/else of true and
 // false 469; the 0.8 test as `local_4->unknown28 < 0.8f` 382 (same code). Body unchanged.
+// M3 lane 11 r199 (fast screens with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382 at 1904 B): lane 6's
+// computed entry result re-measured 508 (1921 B, 0x25d740 expanded). New: the rejection as three `else if` arms each
+// clearing the result, the body in the last else, 527 (1885 B); the true store moved to the end of the then-arm (else arm
+// kept) 508 (the result folds); nested ifs for the three entry tests with the result preset false 495; the result preset
+// false and set true at the end of the then-arm 431; the object velocity bound by a const reference instead of a
+// pointer 382 (same code). Still BLOCKED-BY 0x25d740's expansion under the computed result. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
