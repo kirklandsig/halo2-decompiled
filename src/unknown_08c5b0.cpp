@@ -568,6 +568,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // 47. Mixing a native result or native controller with the other integer half scored 47/31.
 // A native operation/result union or word pair scored 40 with member reads and 31 via the
 // high word. The 31 uses ECX and EAX but shifts the whole dword before comparing AX.
+// With native/copied status reads, selecting the payload controller on success, full validation
+// or block availability and delegating absence to reset scored 74/71, 75/75 and 71/71.
+// Selecting the callback record there scored 87/95, 76/79 and 101/101. Taking the ordinal
+// from that record and merging installation scored 43/51 on success, 57/57 on availability
+// and 32/11 on full validation. The 11 compares CX and loads EDI after selecting the setting.
+// Settling the callback by an installation result or a pending reset recipient scored 76/72
+// with native reads and 78/73 with a word copy, for the ordinal at receipt or before the word.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
