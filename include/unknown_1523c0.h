@@ -90,6 +90,7 @@ public:
 class c_game_engine_45c6d8 : public c_game_engine_2bcdd0
 {
 public:
+	virtual long v22() { return 2; }
 	virtual bool v23();
 	virtual void v27(long);
 	virtual void v28(long);

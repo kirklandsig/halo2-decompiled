@@ -36,6 +36,7 @@ void function_15b930(long player_index, bool by_team, long counter, long delta);
 class c_game_engine_45c7a8 : public c_game_engine_2bcdd0
 {
 public:
+	virtual long v9() { return 2; }
 	virtual void v0(long, long, bool, long);
 	virtual void v2(long, long);
 	virtual bool v5(long, long);

@@ -49,6 +49,8 @@ bool function_2be880(long player_index, s_polygon_2be *polygon);
 class c_game_engine_45c878 : public c_game_engine
 {
 public:
+	virtual long v22() { return 0; }
+	virtual long v9() { return 3; }
 	virtual bool v23();
 	virtual bool v25();
 	virtual void v28(long);
