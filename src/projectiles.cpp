@@ -2338,6 +2338,22 @@ real function_17c900(short function_type, real input);
 // `direction_from_angles` + `cross3f` + `function_x84d9e8` + single-exit `k,j,i` norm 305/308 (mk 60, + in-place `PIN`
 // 318 mk 58); with `point2f angles` + `rotated` 296 (1467 B, +0x51, fr 0x30, al 199, mk 63; + in-place `PIN` 315/324,
 // al 181, mk 56-57).
+// M3 lane GB r58 (55 fast trials across 5 batches; matched peers 0xf8db0/0xfa580/0xfbd40/0xf86f0/0x146320/0x146630/
+// 0x170d70/0x130f60 all MATCH, 0xfaa60 1146, control 348 at 1467/1463 B, +0x4, fr 0x30, 0xf8eb0 1013; body unchanged):
+// Match-only leads with `(projectile_index >> 16)` at both wander uses (0xf8eb0 1013 -> 1027 while matching its call site,
+// not kept per 11-16 re-read ruling): adding `vector3d_from_points3d` + `normalize3d` + `magnitude3d` + in-place lead
+// clamp + two-step `lead = factor * target_speed; lead *= time;` + `cross3f` + in-place `rotate_vector_146320` (or
+// `rotate_direction`) + `PIN` drift amount + `vector3f_add_scaled` + `direction_from_angles` + 3-exit reaches 238 at
+// 1473/1463 B, fr 0x30, first diff +0x20d (first 137 insns / 525 B through entry, normalize3d, magnitude3d, lead, and
+// drift guard byte-exact, drift time/angle/amount byte-exact, wander range/amount/tail exact modulo `[esp+0x10]`/`[esp+0x14]`
+// swap; `rotate_vector_146320` alone 240 at +0x185, with `game_time_get_seconds` 248, `named_sc` 353, `cross3f_staged` 240,
+// `gt` local 240, `PIN` lead 287 at +0xf4, `axis_rotation.h` `function_x84d9e8` 240 at +0x185 / 287 at +0xf4 with `PIN`
+// lead); `rotate_vector_170d70` on that base drops to 1468/1463 B (272, fr 0x2c, exact 71/71 zero-spill drift rotation
+// insns; with `fog_direction_from_angles` 324-339 at fr 0x30 recovering retail `pitch` at `[esp+0x14]` and `fcos` before
+// `pop edi`; + `up = g_4687b0` 299 at 1456 B / 319 at 1468 B). Also tested: `distance3d` (both arg orders) 342/369,
+// `from_pts` + `mag3d` + `dist3d` 297, in-place `axis` on `axis_rotation.h` 316, `lead` `vector3f_add_scaled` 342/376,
+// inline `11d180`/expr/head rotation 360-368, `head_inline` cross 341-368, `wander_top`/`wander_late` `salt` 398-411,
+// entry `salt` with all helpers 383-404 (0xf8eb0 1013).
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

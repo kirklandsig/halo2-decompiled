@@ -1655,6 +1655,21 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // scale spelled `2.0f * scalar * scalar` 152, the half-root ahead of the cross 157 (849 B), the scale after the
 // projection 162, the square in three accumulating steps 175 (829 B); a forced-ranking search on it (16 single
 // decisions) gives nothing below 149.
+// M3 lane GB r58 (32 fast trials across 3 batches + plain check of all 20 items.cpp functions and layout flippers
+// 0xc2d00/0x11dbb0/0x185be0/0x1c4590/0x24cf66; all 16 matched file peers and all 5 flippers MATCH, 0x10b850 813,
+// 0x10cf80 190, 0x10c880 23 unchanged): not kept, held as a patch (the gain needs a statement order, counted only
+// with a byte match; dot3f alone 152): 129 -> 105 (-24 pts, exact fr 0xb4, exact 848/848 B, exact 194/194 insns,
+// first diff +0x2b, al 152 -> 149): moving `real scalar = root * 0.5f;` ahead of `item_vector_scale(&axis, 1.0f / root)`
+// (matching retail's `mulss xmm5, 0.5f` before scaling) and replacing the two-step hand-written projection with existing
+// `dot3f(forward, &axis) * 2.0f` eliminates the 12-byte `axis.k` stack spill and aligns all 32 opening and 59 closing
+// insns byte-for-byte (`cross3f_staged`, `w2 = scalar * 2.0f`, `vector3f_scale`, and `quaternionf q` on this form each
+// give identical 105; 1-expr hand-written k,j,i dot 104 not kept over `dot3f`). Also tried: `dot3f` alone 152 (`+cross3f_staged`
+// 152, + stepped direct 148/164, + 2-step 153/175, + `basis_dot_xzy` 175, + `vector3f_scale`/`vector3f_add_scaled`
+// 234-249 fr 0xc0-0xc4, + 2-step k,j,i proj 183 fr 0xc0); existing cross-TU `quaternion_rotate_point` on `quaternionf q`
+// reaches `al=102, mk=19` (142 at 853 B, 195/194 insns) and with stepped direct j,i,k dot reaches `al=84, mk=17` (136 at
+// 852 B, 195/194 insns, 18 consecutive byte-exact rows in `up.i`/`up.j`, +1 insn at `up.y`/`up.z` term order; with
+// `cross3f_staged`/`q.scalar` first 166-168, with `inv` local 210, with `vector3f_scale` 209, with 2-step ptrs 161);
+// scalar stepped dot + `dot3f`/`quaternion_rotate_point` 155-180.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
