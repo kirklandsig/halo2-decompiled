@@ -2605,6 +2605,24 @@ bool function_1900a5(long index);
 // (2910 B, register-masked aligned rows 206 -> 191: retail's `add ebp, 0x60` appears); the sum ahead with `6` for the
 // sum and the bound 698 (2910 B); the sum ahead from the count with a bound of 6 698; the sum after the loop with 6 for
 // both 696; the free space named for its test and the call (re-measure) 640; that with the sum ahead 715. Body unchanged.
+// coldspear (12-03) helper and type walk, fast build on r1213 (with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, all
+// MATCH before and after; control 633 at 2862 B): 633, body unchanged. Not kept (a one-use local, match-only): the
+// request gate's due flag as two independent tests (`state == 1`, then `state == 4` and elapsed), as retail's `xor dl,
+// dl; cmp eax, 1; jne; mov dl, al` at 0x74d8d..0x74d94 and the elapsed test that jumps past the `test dl, dl` at
+// 0x74dae: 612 (2878 B, 16 B longer than retail). The `else if` and the single `||` forms of the same test stay 633.
+// Helper search: no existing helper  matches retail's request fill or the 0x90-byte buffer (0x80940 and 0x80bf0 build
+// different records; 0x647a0/0x647d0  are the inlined session-user getters the earlier notes name, blocked by file
+// flags). Typed property block (a 0x70 +  12-byte team + 0x14 struct in a union with the byte array, struct-copied) 633
+// (same code). Frame: builder  out-parameters as one struct 642 (retail's three `lea edx, [esp + 0x28]` pushes appear,
+// but the identity copy then  moves to +0x20), as long[3] 640. On the request loop: literal 6 for the count store, fill
+// bound and used sum 696  (2910 B: retail's `add ebp, 0x60` and memory-held counts appear, EBP/EBX are swapped against
+// retail and the scan  keeps its pointer in memory); that with the properties pointer named first 696, with the sum
+// ahead of the fill 698,  with the struct out-parameters 688, with `records_used++` folded into the index 673 (2874 B),
+// with a type-5  `continue` on a duplicate 681 (736 with the literal 6). On the due-flag (612) form: literal 6 723,
+// `continue` 671, struct  out-parameters 655, long[3] 648, folded `records_used++` 652, two-use last_read 614,
+// last_write 629, both 631,  `player->time + value <= now` 642. Still differs: the users cursor (retail's record base
+// in memory, ours the  properties at +0x14), the request loop's register assignment (counts in registers against
+// retail's memory cells and  two carried pointers) and the 0x1900a5 cmovne (file flag).
 // @retail 0x74aa0
 void function_074aa0(void)
 {
