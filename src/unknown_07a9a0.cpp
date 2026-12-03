@@ -2079,6 +2079,15 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // (result)` 963 (2936 B; 0x73530 MATCH -> 8); the scan under `result &&` 988 (2952 B); the rest (the scan keeping its early
 // return) in the opening test's `else` 886 (2768 B); the first form with the player value through 0x63220 933 (2920 B), the
 // third so 1012 (2608 B).
+// M3 lane 4 r302 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH; control 871). Site-frequency probes of the opening lookup: the state test written out with the
+// lookup in each arm (the value's arm calling 0x192e60, the NONE arm calling it with NONE) 902 (2720 B: the value arm's
+// call stays out of line at its lower frequency and the NONE arm folds to NULL); that with the player loop's lookup
+// through 0x192e60 1034 (2588 B); the NONE arm setting the variant NULL with no second call 974 (2656 B), with the loop's
+// lookup through 0x192e60 1023 (2588 B); the loop's lookup through 0x192e60 with the opening exit as `result = false;`
+// and the rest in its else arm 1016 (2620 B). The link keeps the call out of line only below the entry's frequency
+// and the loop's sites stay colder than the entry, so retail's choice (top called, loop expanded) is still not reached.
+// Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
