@@ -2578,6 +2578,12 @@ bool __stdcall function_1e700(word first, word second, void const *context)
 // be taken. Forms: the SDK's member form of the stipple call 2, its interface form 2, 0x1c290 called through the member
 // form 134 (a call), the render-state table and the opacity global as one aggregate (a partial-model diagnostic) 2, the
 // clamp testing the upper bound first 9.
+// Selecting the low, high or indexed pattern 26, carrying the selected row past the tolerance branch 11,
+// staging the 32-word pattern 137. Caching the bounded coverage 47, with staging 150, or caching the rounded
+// level with only the row subscript clamped 26. Direct full-coverage row 147, staged full row 131. Scalar SSE
+// rounding 99, existing floor operation with a half-level bias 116, SSE opacity publication 142. The final
+// command pointer still advances before the copy in all eleven forms.
+// The shared x87 rounding helper could not be included with the renderer's slot type.
 // @retail 0x1e370
 void function_1e370(void)
 {
@@ -4119,6 +4125,15 @@ bool g_55e6bc;
 // at the top leave every level as it is (diagnostic). Forms: column 0's terms in natural order (30, 34, 38) 21;
 // column 3's as (38, 30, 34) 126 (573 B); all four columns in natural order 35; column 2's as (38, 30, 34) 19, in
 // natural order 21. Body unchanged.
+// SDK clip endpoints constructed from the effective values 21, raw values scaled at the call or in place
+// 138/138, selecting the complete interval 217. Packed endpoints scaled in the low lane 226, packed after
+// the multiply 228. Scalar SSE endpoints 209, near alone 186, stores into the bounds 210, far store alone
+// 187, near product in the SDK pair or through a scalar store 186/186.
+// Two counted walks emit right/up then forward/origin. With direct planes/effective bounds, axis pointers
+// scored 31/20, triples 23/20, vector components 23/20, first two terms summed together 27/20. SDK and shared
+// planar dot products both 155/148. Direct local-array upload 30/23. Four shader registers through the
+// selected pointer 23/16, directly 36/29. Direct device matrix upload 30/23. NOT kept: the
+// one-point gain with four registers and effective bounds. The far load into XMM2 still follows the near multiply.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
