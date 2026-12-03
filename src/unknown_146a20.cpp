@@ -547,6 +547,13 @@ bool g_47f05b;
 // global stores 34; the construction under an explicit `if (block)` with NULL in the else arm 34 (the same code each, the
 // abstract allocator's vtable store still dropped); the abstract constructor's three zeros in a loop and its NONE stored
 // after it (header) 33, but 0x146b80 3 and 0x22c3e0 6 (both lost) and 0x146e30 121. Body unchanged.
+// M3 lane 14 r196 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH
+// throughout, 0x146e30 120; control 34). Forms: a template type derived from c_havok_fixed_memory holding its own
+// a byte array of `k_size` and passing it to the base, built as `new (block) ...<0x15000>` 62 (123 B: its constructor is
+// called out of line, not expanded); that with the pool placed at the rounded-up size of that type 62; that with the
+// three global stores after the fixed construction 62; the plain form with the three global stores after the fixed
+// construction 41 (143 B); the fixed construction in a file-local helper taking the block and the size, its buffer
+// `(byte *)block + sizeof(c_havok_fixed_memory)` 34 (same code). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
