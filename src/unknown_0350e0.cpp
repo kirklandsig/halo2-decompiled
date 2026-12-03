@@ -4294,7 +4294,8 @@ real magnitude3d(vector3f const *v);
 // current length (`real raw = magnitude3d(current)`) with the copies 266, with the raw target length too 322; the
 // lengths computed target first with the copies 273. Lead: the float transfers are fixed by the copies, but the
 // retail frame needs the raw length in its own cell ahead of `a`'s, which no source order tried here gives.
-// coldspear (12-03) helper walk, fast build on r1201: 170, unchanged (control with 0x30bf0 and 0x24590 matched, 1045 B).
+// coldspear (12-03) helper walk, fast build on r1201: 170, unchanged (control with 0x30bf0 and 0x24590 matched,
+// 1045 B).
 // Looked for hand-expanded code that an existing matched helper writes the same way. The axis cross product is
 // include/vector_products.h's cross3f(&first, &second, &axis) (its i/j/k terms equal the three lines here, with the
 // products commuted) and the rotation's three cross terms are cross3f(&first, &axis, &cross). The normalisation is
