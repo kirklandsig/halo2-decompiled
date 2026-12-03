@@ -1257,6 +1257,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // shared key copy scored 328/381/269. Visiting all three kinds with those finishes scored
 // 346/328/290. Following only required kinds and choosing the successor after the swap scored
 // 368/356/338.
+// Selecting the removal owner before or after the swap scored 337/333, the resident table
+// 345/324, the resident row 243/328 and its key storage 243/328. Sharing one refresh/removal
+// record with the key selected at publication scored 332 by pending arrival, 347 by kind.
+// Carrying its selected key after relocation scored 284/345. The swap setup and displaced
+// key address still differ. The optional row and its first-member key gave identical code.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
