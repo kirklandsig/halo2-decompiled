@@ -3435,6 +3435,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // with `alternate` inside the definition guard as well 653 (2488 B, aligned 202). Forms: the 0x10 test as
 // `TEST_FIELD_BIT((flags >> 4) & 1)` 728 (one instruction more); `alternate` as `TEST_FIELD_BIT(flags & 1)` 506
 // (same code); the sound record through the existing datum_get_inlined 769 (2488 B), with that store moved 769.
+// M3 lane 11 r200 (fast screen with the eleven callees of r162's list; control 506 at 2504 B, aligned 294). Allocator
+// reading: the loop-wide track loses to track_definition (priority 120, 29 references, only EBP free) and is then split
+// into six pieces coloured one by one (8, 3, 3, 3, 5 and 3 references), so no piece holds EBP as retail's whole track
+// does. Forms: the track pointer `*const` 506, track_definition as a pointer to const 506, the definition as a pointer
+// to const 506, the sound pointer `*const` 506 (all the same code); the three state pairs chained re-measured 506.
+// Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

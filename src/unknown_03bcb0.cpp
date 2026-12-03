@@ -1404,6 +1404,18 @@ s_3c9a0_matrix g_4c1b68;
 // minus 8, the row tangent through tanf 8, the view tangent through tanf 8 (same code each); the camera x/y read
 // from g_485618 at the stores 92; the distance through fabs 296; the far z stores chained 8, both rows' negated y
 // as unary minus 8, corner 3 stored ahead of corner 2 8. Body unchanged.
+// M3 lane 11 r200 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8
+// at 1387 B, main 285). Reading of the compiler's sum sort on the held form: each row's corners 2 and 3 add [their own
+// y product, the shared far-x product, the shared zero-z product, the position] in falling rank; the two shared
+// products are temporaries whose rank is 0x20 per number (x row 0x3140/0x2740, y 0x4200/0x3800, z 0x52c0/0x48c0), the
+// far-x one always numbered 80 after the zero one. Retail's y row needs the zero product first, which only a rank
+// wrap past 0x10000 gives (the far-x temporary wrapped, the zero one not: about 1520 to 1600 more numbered values ahead
+// of them; with that shift the x row stays unwrapped and the z row wraps on both sides, so both keep their order). So
+// the last 8 is the body's total count of numbered values, not a spelling: 1 to 16 dead locals at the top, 1 to 6 ahead
+// of the y loop and 1 or 3 after the corner array change nothing (diagnostic). Forms on the held 8 form: each corner
+// read through a `point3f const &` in the three loops 8; each row through a `real const *` row pointer 303 (1456 B);
+// tangent2 computed ahead of the 0x3c9a0 call 227; the far corner in its own far_x/far_y pair 238 (1342 B); corner_x
+// and corner_y declared bare at the top 8. Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
