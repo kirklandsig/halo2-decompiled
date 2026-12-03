@@ -479,7 +479,7 @@ void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cos
 
 static inline void actor_looking_rotate_in_place(vector3f *vector, vector3f const *axis, real sine, real cosine)
 {
-	real projection = (vector->i * axis->i + vector->j * axis->j + vector->k * axis->k) * (1.f - cosine);
+	real projection = ((vector->j * axis->j + vector->i * axis->i) + vector->k * axis->k) * (1.f - cosine);
 	real cross_i = vector->j * axis->k - vector->k * axis->j;
 	real cross_j = vector->k * axis->i - vector->i * axis->k;
 	real cross_k = vector->i * axis->j - vector->j * axis->i;
@@ -2299,8 +2299,11 @@ struct s_actor_looking_structure_view
 };
 
 /* Name inferred from the path traces and the idle-direction caller. */
-// score 23 (was 23): only rank-driven operand orders remain: the rotation dot (retail j,i,k with axis j
-// loaded before the copy), the axis-j-first cross product and the score sum (retail i,k,j).
+// score 13 (was 23): the rotation's dot and the score are written and grouped in the order retail adds them
+// (j and i products first, then k; i and k first, then j); left are three operand swaps inside a pair, each
+// rank-driven: the dot's first add (ours i + j), the j row's first add (ours projection term first) and the
+// score's first add (ours k + i). Earlier first line: only rank-driven operand orders remain: the rotation dot
+// (retail j,i,k with axis j loaded before the copy), the axis-j-first cross product and the score sum (retail i,k,j).
 // counter homes, candidate cursor and expanded rotation scheduling differ.
 // entry result order now agrees; loop homes, rotation scalar scheduling and return tail remain.
 // Result first 139; existing angular wrapper 468; vector producer 261; both 466;
@@ -2804,6 +2807,13 @@ struct s_actor_looking_structure_view
 // The existing two-term turn with the saved axial correction or with a rotated copy scored
 // 167/218 (separate trig) and 153/197 (angle). Turning the radial residual and restoring the
 // axial vector or its scaled axis scored 231/209 and 211/193.
+// M3 lane 5 r287 (fast screen with 0x2980d0, MATCH each run; plain check 13 with 0x2980d0 and 0x297660 MATCH, 0x296e60
+// 24 unchanged): 0x296e60 now turns through the 0x146320 rotation, so the in-place rotation above serves only this
+// function. Kept: its dot grouped `(j + i) + k` with the score grouped `(i + k) + j` 13 (both in retail's order of
+// adds). Also: the dot alone so grouped 31; the score alone 124 (928 B); both in that order without the grouping
+// 25; on 13, the dot's products axis first, the score's products forward first, the j row's product as `axis->j *
+// projection`, the j row's projection term written first, and the two pairs spelled the other way round (`(i + j) +
+// k`, `(k + i) + j`) 13 each (the pairs' operand order does not follow the spelling).
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2841,7 +2851,7 @@ PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 							&actor->location.point.point, NONE, &directions[i], 5.f, 0);
 						if (*(byte *)&trace.unknown00)
 							fraction = trace.distance * 0.2f;
-						real score = directions[i].j * forward.j + directions[i].k * forward.k + directions[i].i * forward.i;
+						real score = (directions[i].i * forward.i + directions[i].k * forward.k) + directions[i].j * forward.j;
 						score = (0.6f > score ? 0.6f : score) * fraction;
 						if (score > best_score)
 						{

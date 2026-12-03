@@ -1496,6 +1496,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // 48/46, or after admission 42/17. Admitting both parts and using the slot for lookup scored 65/68,
 // or using the full lookup key 71/68. A copied action key with the slot read from the player scored
 // 38/17. The halfword slot gives the retail player address and EDI unit key but zero-extends DI.
+// M3 lane 5 r287 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5). Rank reading of the plain-read
+// form (17): the unit index ranks 59 (entry block 32, lookup block 18, each call arm 6, -3 where it is live
+// unreferenced) against 42 for the unit and the slot; without the lookup-block reference it would rank 41, under both,
+// as retail's colouring needs. Read paths (test, lookup, a9030 call, e68c0 call; getter or player pointer): getter,
+// getter, player, player 64 (150 B); getter, player, getter, getter 68 (154 B); player, getter, player, getter 54
+// (142 B); player, getter, getter, player 54 (142 B); on main's form a `long` slot 35. No lower score.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
