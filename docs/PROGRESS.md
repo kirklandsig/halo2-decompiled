@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, 1 lost (`0x41640`, a layout coin flip already accepted; its source is unchanged):
+- @coldspear's #1768, @NiceLikeTryce's #1769: game-build data: the three vehicle pointers at `0x468774`, `0x468778` and `0x4687b8` now hold retail's constants, and nine colour constants in `0x4409e0`-`0x440a90` get one home, with 14 colour pointers set to them as retail has them.
+
 ## 2026-12-03: 11099 functions match
 
 ```
