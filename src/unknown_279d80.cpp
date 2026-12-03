@@ -2400,6 +2400,14 @@ void function_27dd10(void)
 // arms the weight passed as `(real)g_sampling_settings.blend_weight` to the vector blend 2, to the scale blend 2, to
 // the rotation blend 2 (same code each); orientation_scale_blend's product cast `(real)(...)` before the add 2 (0x288570
 // 120, 0x289580 78); the bit test written `(local_2 & 1) == 1` 2 (0x288570 3, 0x289580 78). All restored.
+// Scalar SSE on decoded translation scored 208, on scale in place 69, on the three-axis
+// destination loop 369, on both destination blends 382, one scalar interpolator throughout
+// 456, and indexed decoded translation 378. Packed destination translation scored 234,
+// both translation blends packed 304. Scale input from fields, source pointer, destination
+// pointer or both pointers scored 86/99/89/97 with a field store and 73/74/71/69 with a
+// pointer store. The pointer stores put both reloads in retail order but lengthen the scale
+// pass. A scalar C displacement scored 2, a scalar SSE displacement, weight or difference
+// with native field arithmetic 94/91/84. The C displacement cost the matched in-place walk.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

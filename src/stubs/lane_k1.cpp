@@ -198,12 +198,6 @@ public:
 
 // Havok round 23: callees of the functions this round writes
 
-// frees a block too large for Havok's pool (library code, called through g_461ddc)
-// @stub 0x2d6fb0
-void __cdecl function_2d6fb0(void *address)
-{
-}
-
 // the walk that tests a tree's nodes against planes (3124 bytes, not decompiled)
 struct pending_2ddbd0;
 struct fixed_point_2dc220;

@@ -1263,6 +1263,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // temporaries stay at 0x1df40/0x1d840 and only `collection` moves, 0x10180 -> 0x10100, so a large inlined body ahead of
 // the second loop does not supply the missing symbols); the machine fill through a named member pointer 32; the first
 // pass's presence test in a named bool 32; `collection` declared after `source` and `player` 32. All restored.
+// Selecting the removal owner before or after the swap scored 337/333, the resident table
+// 345/324, the resident row 243/328 and its key storage 243/328. Sharing one refresh/removal
+// record with the key selected at publication scored 332 by pending arrival, 347 by kind.
+// Carrying its selected key after relocation scored 284/345. The swap setup and displaced
+// key address still differ. The optional row and its first-member key gave identical code.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

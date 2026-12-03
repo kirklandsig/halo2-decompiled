@@ -527,6 +527,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // evaluated cell plus the remaining count gave 106/84/110 and 104/60/108. Updating both
 // from the retained ordinal or link gave 96/96 and 42/91. Saving the caller's final size or
 // both cursor offsets gave 102/125 and 122/150. The 42 spills EDI and reloads the result.
+// M3 lane 2 r185 (fast screen with 0x2099f0, which stays matched; control 12, volatile-free 95 at 266 B): the allocator given
+// the frame itself in place of the thread index, volatile-free: the first allocation from `*frame` and the other two from
+// the thread's field 95 (266 B, the first frame load still folds), all three from `*frame` 109 (253 B), all three from the
+// thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
+// block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
+// nothing near the retail colouring. All restored.
 // Initializing the ordinal at reservation scored 120/131/129 with ordinary storage, the saved array
 // or the allocation as the result. Capturing the frame index, root node, head index, head node or
 // first argument link before/after the array scored 130/157/148/145/142 and 105/120/125/111/110 with ordinary
