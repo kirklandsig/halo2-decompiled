@@ -5915,6 +5915,28 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // the 9-byte length gap is the flip block's cross-jumped per-arm `cosine * up.i` (0xf468d, 0xf470b). No new form: every
 // structure this walk considered (the byte return type, the dot spellings, the flip block as one switch or three arms,
 // the rows through helpers) is already listed above with its score; nothing here was re-run for a new number.
+// coldspear (12-02) second walk, fast build on r1131 with caller 0xf4800 (959 throughout): 118, no code kept.
+// No behaviour difference found again. 35 variants on the levers the first walk left, each scored for 0xf44a0 (0xf4800
+// never moved: 959, or 958 only while a helper sat after the marker by mistake). Same code at 118 and 797 B (the
+// compiler's output did not change at all): trig declared sine first, or cosine first, at the top of the block, at the
+// function entry, or ahead of `fraction`; the roll arm with sine first, with both trig calls ahead of the cross, with
+// the cross ahead of both; the dot with its arguments swapped; one-use `PRIVATE inline` pointer accessors for the dot's
+// forward, the dot's up, both, the scale's forward, the `up` pointer, the up rows' target and the forward rows' target;
+// an accessor for the switch byte, a wrapper around the 0xf4250 call, an accessor for the local velocity copy; the
+// forward row i and the up row i each written with the terms commuted (four spellings, then both together). Operand
+// ranks are not moved by inline accessors that only return a pointer, so the dot's i term, the first cross's products
+// and the forward row i (ours takes the sine term first, retail the cosine term) stay as listed.
+// Raised: default arm computing cosine before sine 127 (793 B); `else` first with an early non-flip copy 164 (777 B);
+// the trig pair as one local struct, either member order, 128 at 806 B (the struct forces an 8-byte frame,
+// `sub esp, 8`, so both trig homes move into it and every stack offset changes; the length matches only by that).
+// The per-arm product as a one-use local (`cosine_up`, tail `axis.i * sine + cosine_up`): default arm after its forward
+// rows `cosine * up.i`, roll arm after the cosine `up.i * cosine` 123 (814 B); the same operand order in both 123;
+// roll arm after the sine (ahead of the rotate_up label) 117 at 806 B, which is retail's length; declared at the entry,
+// ahead of the trig pair, or between them 117 each (same code); default arm's product ahead of its forward rows 115
+// (810 B); as a double 138 (810 B). In the 117 form the cosine product is kept in the stack word at [esp+0x10] (the
+// fraction's slot) and the tail adds it from memory, where retail keeps it in XMM5 from each arm into the tail, so it
+// is a score-only form and not kept (match-only rule); the sine/cosine homes and the dot's i term are still swapped.
+// Lead: a form that keeps the per-arm product in XMM5 across the sine store; nothing in this walk did.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
