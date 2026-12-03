@@ -91,6 +91,16 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
+## Recompiling
+
+Matching every function is half of the finish line. The other half is a game
+that builds from this source alone, linked with the SDK's libraries for the
+console or with native replacements for a PC port. A first whole-game test
+compiles every file and links with the checker's stub files. Without the stubs,
+36 symbols are still missing, 2357 functions are not reachable yet and 124
+globals lack their starting values. [docs/RECOMPILING.md](docs/RECOMPILING.md)
+has the details and the plan for a native port.
+
 ## The target
 
 The retail disc build of Halo 2, as found on the retail disc:
