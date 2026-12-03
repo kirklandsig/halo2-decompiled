@@ -189,6 +189,7 @@ So the work runs in stages:
 | `tools/libsig.py` | Recognises library code by byte signature from the SDK's `.lib` files. |
 | `tools/build.py` | Builds the whole game as one LTCG image, with each source file's flags. |
 | `tools/check.py` | Compares our functions with retail and records progress. Needs the SDK and capstone. |
+| `tools/game_build.py` | Compiles every source and links them as one program, the way the game itself is built, and reports what a whole-game build still lacks: sources that fail to compile and symbols nothing defines. `--stubs` also links `src/stubs/`. Needs the SDK. |
 | `tools/ready.py` | Lists the functions that are ready to decompile next. `--claims` drops addresses from a saved copy of the Active claims table; `--owner third:havok` lists Havok functions instead of the game's. |
 | `tools/open_work.py` | Lists work a contributor can claim (source files with functions left, and functions ready to write) outside every person's claim, with the claim line to use. Takes a saved copy of issue #9. |
 | `tools/permute.py` | Searches variants of a source function for ones that turn a near-miss into a match. |
