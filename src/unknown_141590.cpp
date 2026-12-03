@@ -1511,6 +1511,12 @@ void function_143250(
 // entry 25 pair/middle groupings 1024/1118, term swaps 451/451, running accumulator 686 (al=311), entry 23 pairs 1063,
 // band-two entries 10+11 factor order 451; `matrix3x3 const *` cast 1028; forceinline band helpers 1018 (10736 B). Body
 // unchanged.
+// M3 lane 7 r260 (fast screen with 0x143250 MATCH each run; control 939; lane 4 r279's held 442 form rebuilt 442 at
+// 10773 B, first difference +0x117, 193 aligned rows). At that first difference retail forms band two's shared r6 * r4
+// product ahead of entry 0's store. On the 442 form: entry 1's product written `r4 * r6` 442, entry 0 written
+// `r0 * r4 + r1 * r3` 442, both entry 0's terms swapped and `r4 * r6` 442 (same code each: the product is shared
+// whatever its spelling); entry 1 as `0.0f - r6 * r4 - r7 * r3` 886 and as `0.0f - (r7 * r3 + r6 * r4)` 887 (10773 B,
+// first difference +0x3b, the frame cells move again). Body unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
