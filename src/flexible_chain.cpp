@@ -1167,6 +1167,14 @@ void __stdcall function_1160c0(real dt)
 // spellings 117 to 130 (1369 B, first +0x27). A colouring trace of the rotation block: the six vector and axis
 // components tie at four references each (priority 352), so the creation order of their loads picks the four that
 // stay in registers; nothing in the caller moved it. Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95). The header rotation
+// now has three matched users (0x2551f0, 0x1ff360 and 0x26d570, all rotating about the global up axis), so its
+// spelling stays. Caller-side forms: the existing angle-taking rotation of 0x293130's file
+// called with the angle (it takes the sine and cosine itself) 180 (1395 B, first +0x2); the axis copied into a const
+// local passed to the rotation 361 (1422 B); the rest offset initialised member by member 276 (first +0x6); the
+// fallback axis copied member by member 190 (1376 B); the vertical set by three member stores 95 (same code); the angle
+// taken ahead of the rest-offset copy re-measured 275 (1375 B). Body unchanged; BLOCKED-BY the shared rotation's
+// spelling (its matched users), as above.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {
