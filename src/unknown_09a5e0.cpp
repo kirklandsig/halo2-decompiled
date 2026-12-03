@@ -26,6 +26,15 @@ c_unit_melee_damage_event_definition g_4797fc;
 
 c_vehicle_trick_event_definition g_479804;
 
+c_damage_aftermath_event_definition g_4797d0;
+c_unit_type g_4797e0;
+c_unit_enter_vehicle_event_definition g_4797e4;
+c_unit_board_vehicle_event_definition g_4797ec;
+c_unit_grenade_initiate_event_definition g_4797f0;
+c_unit_grenade_release_event_definition g_4797f4;
+c_unit_melee_initiate_event_definition g_4797f8;
+c_unit_pickup_event_definition g_479808;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 #define UNIT_OBJECT(index) ((s_unit_object_view *)OBJECT(index))

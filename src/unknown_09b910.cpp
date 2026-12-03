@@ -24,6 +24,8 @@ c_weapon_pickup_event g_479838;
 c_weapon_put_away_event g_47983c;
 c_weapon_drop_event g_479840;
 c_weapon_effect_event g_479844;
+c_projectile_object_impact_effect_event g_479828;
+c_weapon_reload_event g_479834;
 c_device_type g_47984c;
 c_game_engine_event g_479854;
 c_game_engine_request_boot_player_event g_479858;

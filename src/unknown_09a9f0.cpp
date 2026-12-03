@@ -9,6 +9,8 @@
 #include "unknown_xa19f52.h"
 #include <string.h>
 
+c_turret_entity_definition g_479848;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
@@ -1556,6 +1558,7 @@ public:
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
 };
+c_generic_type g_479810;
 
 // @retail 0xa0690
 const char *c_generic_type::v1()
