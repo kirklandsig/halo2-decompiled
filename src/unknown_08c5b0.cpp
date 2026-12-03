@@ -544,6 +544,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // with the original request scored 107/107, with the aligned copy 108. Separate native
 // member reads or a word copy before source-specific publication scored 30/30; a word copy
 // with per-source change detection 28, with original or copied reset input 72/72.
+// M3 lane 13 r187 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the controller index read in
+// each arm of a `kind == 1` test in the handler (selection written in the arms): with the existing read 4 (same code: the
+// two loads merge ahead of the branch before registers are chosen), plain 32 (95 B, folded), the plain read with the
+// selector called in the kind arm 4 (a repeated test), the nested availability if/else in the arm, plain, 32 (95 B); the
+// arms inverted (`kind != 1` first), plain, 32; a `switch (kind)` with `case 1` and a default, the index read in each,
+// 10 (95 B: retail's ECX request and EAX kind, but `movsx; dec` for the compare). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

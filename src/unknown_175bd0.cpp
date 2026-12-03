@@ -2662,6 +2662,14 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // then neither colour is placed. On the 148 lead: the tint named with `multiplied()` as the argument 155; the local
 // declared ahead of the location index 146 (552 B, the same registers); the local typed const 148 (same code);
 // colour A named ahead of colour B 150 (552 B), with the local first as well 151. Body unchanged.
+// M3 lane GB r55 (16 fast trials with 0x178eb0, 0x179020 and 0x177040, all MATCH; control 128 at 556/552 B, fr 0x40,
+// +0x2, al 113, mk 22): existing header location_point_in_zone_inline alone 165 (al 84, mk 18), on lane 12 r216's 148
+// lead 136 (552 B, fr 0x44, al 88, mk 16), plus 0x177040's effect_particle_system_location_next and owning_definition
+// 130 (552/552 B, 172/172 insns, fr 0x44, +0x8, al 82, mk 16: retail codegen up to the effect/color_a register rotation);
+// that form with effect_location_in_zone 145, color_a first 151, location_index first 151, effect_location first 148;
+// missing subsets effect_location loop-only / loop-scoped 190/190 (568 B, fr 0x48), entry+case1 only (diag) 136; scale
+// parameter moved to position 4 on main / 0x177040 shape 128/190 (callers MATCH); spawn_setup helpers 190/190; 2-dword
+// color-pair struct 190; shared particle_system_apply_colors (also in 0x177040, MATCH) 187. Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

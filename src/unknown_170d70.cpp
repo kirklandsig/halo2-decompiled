@@ -1515,6 +1515,16 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // the call 13, as `&cameras[key * 0x1bc]` 13; the entry through a reference 13; the volume as `volumes +
 // volume_index` 13. A forced-ranking search on the 13 lead (77 builds): the search's best 11, only by moving the
 // portal index to EDX; the plane-block candidates change nothing. Body unchanged.
+// M3 lane GB r55 (27 fast trials + 4 diag with 0x1730a0, 0x163db0, 0x1733e0, 0x441b0 and 0x172bb0; control 105 at
+// 434/434 B, +0x10, al 28, mk 10): exhausted the 3 remaining valid 0x163db0 parameter orders with camera ahead of
+// identifier (cam,id,res,rect; res,cam,id,rect; cam,res,id,rect): all tie 105 on main, 13 on camera-after-volume and
+// 25 on camera-between, while breaking 0x1733e0 (8/19/19) and/or 0x441b0 (2) -- only main's order and (cam,id,rect,res)
+// keep all matched callers. On (cam,id,rect,res): typed 0x1bc camera row parameter without local 105; on the
+// camera-after-volume 13 lead (al 22, mk 5, all peers MATCH: 123/129 insns match retail verbatim, leaving only the
+// 6-insn plane lookup EAX/ECX swap and 1-byte pad): portal_offset, idx local in if, *9*4+4, 0x24-byte portal pointer,
+// const portals base, long distance field, bsp local before/in if, loop-scope portal_index/camera, assign-in-if,
+// (long)portal_index*0x24, +4 first and 1..4 diagnostic dead locals all tie 13; plane_index local in both arms 85;
+// distance/portal field reorders 16/17/19. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

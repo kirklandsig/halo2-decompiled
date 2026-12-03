@@ -5015,6 +5015,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // mk 139, NOT kept: flag-in-test/+4 B); pitch via vector3f_scale + vector3f_add_scaled 652 (fr 0x84); node_count
 // division 566 (2712 B, mk 123); vec2 products 569 (2716 B); clamp cross3f 576 (2704 B); cross*=sine + add_scaled 408;
 // pitch heading-first 408.
+// M3 lane GB r55 (14 fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and cross-TU peers, all MATCH;
+// control 408 at 2722/2712 B, fr 0x78, +0x4e, al 425, mk 146): cross-TU existing rotate_vector_146320 408 (same code
+// alone), + wall1 cross3f 593 (2712/2712 B, al 422, mk 140: matches wall1 cross and sine order), + clamp cross3f 576
+// (2704 B, mk 145), + all4 cross3f 577 (2712 B), + wall1 cross3f + limit override + sizeof node count 566 (2712 B),
+// + wall sine cross3f+dot3f 629; cross-TU rotate_vector_170d70 519 (2728 B); wall1/all4 cross3f alone 588/577 (2712 B);
+// wall1/clamp cross3f_staged 581/576 (2703/2704 B); wall sine and overshoot via cross3f+dot3f 652 (2760 B, al 405);
+// double pitch sine/cosine 481 (2729 B, fr 0x7c); wall cosine x,z,y dot 544. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

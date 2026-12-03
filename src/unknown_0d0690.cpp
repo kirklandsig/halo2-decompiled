@@ -2426,6 +2426,14 @@ real function_30bf0(vector3f *vector);
 // through the existing vector3f_negate_ab 471; the turn input through vector3f_negate_ab 466; both 454; the rotation
 // angle named just ahead of the rotation 378 (same code); the mobile flag computed ahead of the length call 394. Body
 // unchanged.
+// M3 lane 12 r220 (fast screen with 0xd37f0, 0x3db00, 0x3dfe0, 0xd1e10; control 378, 0xd37f0 529, 0x3db00 MATCH). The
+// shared helpers' math entries (0x2e540 matched this round once its floors used the float entry): the rotation's trig
+// through the float entries 452 (0xd37f0 573), through the double calls with the angle widened 378 (same code); the
+// normalize's root and absolute value (float entry / widened to double): root float 480, absolute value float 480, both
+// float 473, root widened 473, absolute value widened 481, both widened 481, root float with the absolute value widened
+// 379, root widened with the absolute value float 480 (0xd37f0 529 to 573). Body forms: the blend reading the local
+// lightmap colour in place of the record's copy 481 (1904 B); direction0.k negated and doubled in one statement 461
+// (1883 B); the mobile factor as an if/else 378 (same code). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
