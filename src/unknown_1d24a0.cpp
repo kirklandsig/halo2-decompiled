@@ -107,7 +107,9 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
+// score 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
+// hand-written velocity and position differences through the existing vector3d_from_points3d (its entry at the end).
+// Earlier first line: 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
 // (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
 // local_24's rotation in EDX and the transposed body rotation in ECX; main had the two swapped; 808 either way at m3
 // review) and a `MIN` slew in the tail, which gives the 30 points (`if (local_74 > local_72) local_72 =
@@ -887,6 +889,22 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // assignment 795 (4223 B); the difference to the marker through the existing vector3d_from_points3d 933 (4191 B); the
 // slot index read from the element at every use (no local copy) 886 (4249 B, alone 913); the component's list read
 // from its field at every use (no list local) 868 (4259 B, alone 910). Body unchanged.
+// M3 lane 3 r342 (H2M_FAST with 0x1d2280, plain with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x142eb0 and the matched callers and
+// callees, all MATCH; control 736, 259 rows unmatched when the listings are aligned, 76 with registers and offsets masked).
+// KEPT 736 -> 705 (4233 B, frame 0x1d4 as retail, first difference +0x14; aligned 188, masked 68): (1) the three
+// differences written out by hand (the marker position minus the body position in the linear block, the velocity minus its
+// projection in both limit blocks) through the existing vector3d_from_points3d, as the angular block already forms its
+// own: alone 725; the marker one left by hand 711, the first limit block's alone 712 (one copy in another form, not kept);
+// (2) the two angular coefficients read from the record at each use, like the other three blocks' fields: 705 with (1),
+// 729 alone. On 705: the angular dot through the existing double-precision dot helper of this file, either operand order,
+// 713 (aligned 179, masked 65: the angular scale block is then retail's but for the rate pointer's early load; the score
+// rises, so not kept: lead); the first block's product spelled `field_20 * arg_1` like the others 705, the third block's
+// dot through dot3f 705, the difference inside the second block's projection helper through vector3d_from_points3d 705
+// (the same code each); every rigid-body call in the angular block through the slot local 883; the body position set
+// through real_point3d_set 711 (on the two-helper form; the same code as the field copies there). Left: the loop head
+// (retail forms the element pointer and keeps the list in EBX; this build keeps the data pointer and the counter, see
+// the write-summary reading above), and float product sides in the limit blocks (retail multiplies |field_28| by the rate
+// with the field first, and the limit scales vector-first).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -944,9 +962,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      if (local_12->field_20 != 0.0f && local_12->field_24 != 0.0f)
      {
       vector3f local_75;
-      local_75.i = local_24.matrix.position.x - local_28.x;
-      local_75.j = local_24.matrix.position.y - local_28.y;
-      local_75.k = local_24.matrix.position.z - local_28.z;
+      vector3d_from_points3d(&local_28, &local_24.matrix.position, &local_75);
       vector3f local_31 = local_75;
       real local_32 = function_30bf0(&local_31);
       if (local_32 == 0.0f) local_31 = *g_4687b0;
@@ -968,9 +984,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       {
        vector3f local_40;
        function_1d24a2(&local_31, local_33, &local_40);
-       local_40.i = local_30.i - local_40.i;
-       local_40.j = local_30.j - local_40.j;
-       local_40.k = local_30.k - local_40.k;
+       vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_30, &local_40);
        real local_41 = magnitude3d(&local_40);
        if ((local_41 >= 0.0f ? local_41 : 0.0f-local_41) > 0.001f)
        {
@@ -1005,9 +1019,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         real local_51 = function_1d24a6(&local_30, &local_24.matrix.forward);
         vector3f local_52;
         function_1d24a2(&local_24.matrix.forward, local_51, &local_52);
-        local_52.i = local_30.i - local_52.i;
-        local_52.j = local_30.j - local_52.j;
-        local_52.k = local_30.k - local_52.k;
+        vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
         vector3f local_53;
         function_1d24a2(&local_43, local_47, &local_53);
         function_1d24a4(&local_52, &local_53);
@@ -1048,9 +1060,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (local_12->field_c != 0x7000001)
        function_b8d30(arg_0->object_index, local_12->field_c, &local_24, 1, false);
       vector3f local_59 = *g_4687a4;
-      real coefficient_58 = local_12->field_58;
-      real coefficient_5c = local_12->field_5c;
-      if (coefficient_58 != 0.0f && coefficient_5c != 0.0f)
+      if (local_12->field_58 != 0.0f && local_12->field_5c != 0.0f)
       {
        real angular_fraction;
        transform4x3f local_60;
@@ -1065,13 +1075,13 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        /* retail 0x1d31a6-0x1d31f2 adds this x87 dot product as (i + k) + j (the other two: (k + j) + i) */
        real local_65 = (real)(((double)local_63.i * local_29.i + (double)local_63.k * local_29.k) + (double)local_63.j * local_29.j);
        real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
-        local_64, coefficient_58 * arg_1, local_65, coefficient_5c, 0.0f,
+        local_64, local_12->field_58 * arg_1, local_65, local_12->field_5c, 0.0f,
         local_12->field_54, local_23, &angular_fraction);
        function_1d24a2(&local_63, local_67, &local_59);
        vector3f local_68;
        function_1d24a2(&local_63, local_65, &local_68);
        vector3d_from_points3d((point3f const *)&local_68, (point3f const *)&local_29, &local_68);
-       function_a75d0(&local_68, g_510c54->rate * coefficient_58);
+       function_a75d0(&local_68, g_510c54->rate * local_12->field_58);
        function_1d24a2(&local_68, -1.0f, &local_68);
        function_1d24a3(&local_59, &local_68);
        if (!(local_3 > angular_fraction)) local_3 = angular_fraction;

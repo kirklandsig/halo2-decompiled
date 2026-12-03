@@ -1274,6 +1274,14 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // 421 each, at the tail cross 235. The 76 and 22 leads rebuilt on today's tree: 76 and 22 (2887 B, aligned 14). On the
 // 22 lead the side vector's three join reloads follow split-piece numbers (k, j, i in retail, i, k, j here). Body
 // unchanged.
+// M3 lane 2 r183 (screen with 0x1e5450, 0x30bf0, 0x1697c0 MATCH and 0x1eb8a0 listed; control 265). On the two returns
+// plus the array at function scope (266): the hit record at function scope 266; the hit flags inside the active block
+// 307; the range at function scope ahead of the output's zero store 249 (alone 647, with only the array 313, with only
+// the returns 633), after that store 236, after the hit flags 232, uninitialised at function scope and assigned in the
+// block 266; the range read first inside the active block 223 (r258's lead: entry, prologue and frame retail's; first
+// real difference is the else arm's first cross, where retail keeps the axis's i in a fifth register and stores i
+// between the reloads); on it that cross as cross3f 421, written out staged i, j, k 569 (the same through a pointer
+// local). All match-only declaration moves. Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

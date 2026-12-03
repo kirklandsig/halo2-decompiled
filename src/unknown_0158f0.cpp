@@ -405,6 +405,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // == S_OK` direct return 99 (96); `static_cast<D3DPALETTESIZE>` + typedef pointer param 99 (77); `int created` returned
 // as `created != 0` 76 at 53 B (96: spurious `test ecx, ecx; setne al; ret 4` compare padding, `CreatePalette2` still a
 // call, NOT kept); diag `#pragma inline_recursion(on)` 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 12 r220 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60; control 99 (77)): a value-range assumption on
+// the index (`(dword)index < 4`) ahead of the table read 99 (77); `index >= 0` assumed 99 (77); the call and both arms
+// in a block of their own, result and flag declared outside it, 99 (77); `out` bound to a reference to the caller's slot
+// and stored through it 99 (77); the palette pointer declared first and assigned by the call on its own line 99 (77).
+// The SDK call stays out of line in each: still BLOCKED by the link-wide threshold. (The three texture siblings read 3
+// each on the reduced image in both fast tools while they match in the full build.)
 // @retail 0x15b10
 bool function_015b10(
 	long index,
