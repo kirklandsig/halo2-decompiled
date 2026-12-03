@@ -2948,6 +2948,18 @@ void function_2818e0(void)
 // is back and method 2's translation rows change), the assume on both bounds with the macro 2 (0x288570 243), the macro
 // alone 2 (same code), the assume at function_288571's top 62 (0x288570 120, 0x289580 2), that with the macro 62. All
 // restored.
+// The rotation join still loads the node count before its packet bits. The shared bitmap test,
+// a raw destination bit or a common raw map and destination bit scored 2 each. Signed/unsigned
+// word quotient and remainder scored 505/8, requiring the full one-bit mask 409. Checking the
+// output mask at each lookup exit, at one common exit, or before publishing the index scored 2
+// each. Returning the admitted bit with the index scored 127. Root correction inside scalar or
+// vector interpolation scored 61/61. Carrying the sampled height to two stores or one selected
+// store scored 163/171: both fix the rotation reloads, then materialize the root test. Correcting
+// the vertical axis in a loop or staging the vector scored 335/366. Passing the source ordinal
+// and a separate inheritance flag scored 76/43 for two stores/one. Returning just the guarded
+// root product scored 2, a scalar SSE product stored or returned 163/163, saving the primary
+// fraction in an SSE lane 236. Passing the inherited ordinal or NONE scored 23/165, passing the
+// applicable graph pointer 176/176.
 // @retail 0x281b60
 void function_281b60(void)
 {
