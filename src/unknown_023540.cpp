@@ -3594,6 +3594,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // to the corner helper by const pointer 54 (same code); each set's cosine and sine in a two-real array passed by
 // pointer 165 (2010 B, first +0x7); the scale by const pointer 54 (same code); the outputs as `coordinates + n` 54
 // (same code); both sets in one 16-real array with a pointer per set 54 (same code). Body unchanged.
+// M3 lane 2 r188 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54): the corner helper writing through
+// two `real &` outputs 54, through two `real *` outputs 54, taking the corner signs as `long` 54 (same code each); the
+// two sets' corner calls interleaved corner by corner 284 (2069 B); both zero-scale fixes as conditional assignments 54
+// (same code); the bounds stored in index order 213. Reading: the first window holds 81 nodes and our second-set -1
+// multiply is its last node; retail issues that multiply after the second sine store, as if it fell into the next
+// window, so retail's first window held one node more (the one-pair parenthesis forms above reproduce that start);
+// the first set's x87 store still needs one more cycle, which none of the search's absolute ready cycles reaches.
+// Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

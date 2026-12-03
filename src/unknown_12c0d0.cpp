@@ -1448,6 +1448,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // alone, 193; that with the getter setting its result ahead of the build call 220, with that and the repeated
 // priority arm 209 (651 B); with the priority arm alone 190 (646 B). Allocator reading unchanged: the result's
 // loop-spanning webs weigh <= 0 and stay in memory, the bitmap is coloured last into ESI. Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450 and 0x12cb80, all MATCH; control 193). Ledger
+// reading: the bitmap's first-pass priority is -37 because the fallback loop's weight-2 blocks (live, unreferenced)
+// take 45 off it; retail colours it EBP ahead of the result and cuts it before the loop (the switch then reads the
+// parameter slot), so its first-pass rank there must be positive. Forms: the loaded result bound by a const reference
+// for its test and copy 193; the switch reading the type through a const reference to the bitmap 193; the loop's
+// candidate bound by a const reference 193; the getter's result named and bound by a const reference for the copy and
+// the else-if test 193; the loaded pointer declared uninitialised beside the result 193 (all the same code); the
+// priority as an else-if chain with a final `else` re-measured 214. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

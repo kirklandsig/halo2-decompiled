@@ -7,8 +7,8 @@
 
 struct s_particle_impact;
 struct s_object_246eb0;
-void function_246e60(s_particle_impact const *impact, s_object_246eb0 const *particle,
-	long definition_index, dword group, long tag_index);
+void function_246e60(s_object_246eb0 const *particle, long definition_index, dword group, long tag_index,
+	s_particle_impact const *impact);
 
 class c_view_248340
 {
@@ -33,7 +33,7 @@ void function_248340(s_particle_system_datum *system, s_object_246eb0 *particle,
 	if (definition->v3() != NONE)
 	{
 		long definition_index = system->function_1751d0()->tag_index;
-		function_246e60(0, particle, definition_index, definition->v2(), definition->v3());
+		function_246e60(particle, definition_index, definition->v2(), definition->v3(), 0);
 	}
 	*(long *)((byte *)particle + 4) = NONE;
 	--emitter->field_02;
