@@ -28,8 +28,8 @@ long g_450768[2][24] = {
     {0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
-dword g_43e8a8[12];
-long g_43e8d8[6];
+dword g_43e8a8[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
+long g_43e8d8[6] = { 3, 2, 1, 0, 32, 64 };
 
 s_surface_resource_pairs g_surface_resource_pairs;
 D3DResource *g_485ae4;
@@ -108,7 +108,7 @@ struct s_palette_source
 
 
 long g_484dc0[4];
-long g_467000;
+long g_467000 = NONE;
 long g_5093ac;
 dword **g_407488;
 

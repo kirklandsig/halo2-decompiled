@@ -2,6 +2,7 @@
 #include "unknown_11c920.h"
 #include "unknown_0259d0.h"
 #include "bit_vector.h"
+#include "unknown_21e230.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -75,46 +76,104 @@ long function_2197f0(real gain);
 long __stdcall function_18ae50(long a, long b, real const *values);
 typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
 #include "array_sort.h"
-extern real g_44a0b4;
-
-static inline void portal_path_set_bit(dword *bits, long index)
-{
-	dword *word = &bits[index >> 5];
-	*word |= 1 << (index & 31);
-}
 
 static inline real portal_path_pin(real value)
 {
 	return 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
 }
 
-__forceinline real portal_path_linear_gain(real decibels)
+/* The gain of a sound along a portal path. Retail expands its gain functions at both uses below; the helpers here
+   follow the out-of-line copies: 0x2195f0 (linear gain), 0x12aff0 (fraction), 0x219650 (curve) and 0x2197b0 (scale). */
+__forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 {
-	long bits;
-	if (decibels < g_44a0b4)
-		bits = 0xc2800000;
-	else if (decibels > 0.0f)
-		bits = 0;
+	s_decibels result;
+
+	if (decibels.value < -64.0f)
+		result = s_decibels(0xc2800000ul);
+	else if (decibels.value > 0.0f)
+		result = s_decibels(0ul);
 	else
-		bits = *(long *)&decibels;
-	real scaled = *(real *)&bits * 0.05f;
+		result = decibels;
+	return result;
+}
+
+__forceinline real portal_path_linear_gain(s_decibels decibels)
+{
+	s_decibels pinned = portal_path_decibels_pin(decibels);
+	real scaled = pinned.value * 0.05f;
+
 	return (real)exp(scaled * 2.3025851f);
 }
 
+__forceinline real portal_path_fraction(real a, real b, real c, bool flag)
+{
+	real t;
+
+	if (!(0.0001f > fabs(a - b)))
+		t = (c - a) / (b - a);
+	else
+		t = (a > c) == flag ? 0.0f : 1.0f;
+	return portal_path_pin(t);
+}
+
+__forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real t)
+{
+	long result = *(long *)&upper;
+
+	switch (curve)
+	{
+	case 0:
+	{
+		real decibels = (upper.value - lower.value) * t + lower.value;
+
+		result = *(long *)&decibels;
+		break;
+	}
+	case 2:
+	{
+		real lower_gain = portal_path_linear_gain(lower);
+		real upper_gain = portal_path_linear_gain(upper);
+		real fraction;
+
+		if (upper_gain > lower_gain)
+			fraction = (real)sqrt(t);
+		else
+			fraction = 1.0f - (real)sqrt(1.0f - t);
+		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		break;
+	}
+	case 1:
+	{
+		real lower_gain = portal_path_linear_gain(lower);
+		real upper_gain = portal_path_linear_gain(upper);
+
+		result = function_2197f0((upper_gain - lower_gain) * t + lower_gain);
+		break;
+	}
+	case 3:
+	{
+		real lower_gain = portal_path_linear_gain(lower);
+		real upper_gain = portal_path_linear_gain(upper);
+		real fraction = t * t * 3.0f - t * t * t * 2.0f;
+
+		fraction = portal_path_pin(fraction);
+		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		break;
+	}
+	}
+	return result;
+}
+
+__forceinline long portal_path_scaled_gain(long curve, s_decibels gain, real scale)
+{
+	scale = portal_path_pin(scale);
+	return portal_path_curve_gain(curve, s_decibels(0xc2800000ul), gain, scale);
+}
+
+/* silent at the range, full at no distance */
 __forceinline long portal_path_gain(real distance, real range)
 {
-	range = range > 0.001f ? range : 0.001f;
-	real t;
-	if (fabs(range) < 0.0001f)
-		t = distance < range ? 1.0f : 0.0f;
-	else
-		t = portal_path_pin((distance - range) / (0.0f - range));
-	t = portal_path_pin(t);
-	real lower = portal_path_linear_gain(-64.0f);
-	real upper = portal_path_linear_gain(0.0f);
-	real fraction = t * t * 3.0f - t * t * t * 2.0f;
-	fraction = portal_path_pin(fraction);
-	return function_2197f0((upper - lower) * fraction + lower);
+	return portal_path_scaled_gain(3, s_decibels(0ul), portal_path_fraction(range, 0.0f, distance, false));
 }
 
 // score 287 (was 287): The 0x428 frame agrees. The starting-cluster register and both BSP base reloads still differ.
@@ -390,8 +449,8 @@ __forceinline long portal_path_gain(real distance, real range)
 // then forms the element's address (`add eax, edi`, never used); ours forms the field's address when the field goes by
 // reference or is read twice, and the element's address ahead of the load with a pointer local. Still BLOCKED-BY
 // 0x14b240's write summary. Body unchanged.
-// M3 lane 13 r188, HELD byte match (with 0x18dc90; held as a patch because the full check then loses the layout
-// flipper 0x24cf66, the only loss; it also gains 0x41640, and 0x18ae80 rises 837 -> 913). The form, all of it needed:
+// M3 lane 13 r188, byte match (with 0x18dc90; kept 12-03 in a set measured together, whose full check loses only the
+// layout flipper 0x24cf66, an accepted loss, and gains 0x41640; 0x18ae80 rises 837 -> 913). The form, all of it needed:
 // 0x14b240's in-plane subtraction through `vector3f &planar = offset;` (callers then reload the table bases) and
 // 0x222150 without its volatile reads; in both twins the bit vector cleared ahead of the cluster lookup, the seed's
 // portal stored before its distance, `short encoded` with `short portal_index = (short)(encoded & 0x7fff)` and the
@@ -424,30 +483,30 @@ __forceinline long portal_path_gain(real distance, real range)
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
-	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
 	dword valid[2];
 	real distances[64];
 	long nearest_portals[64];
 	long order[64];
 	long nearest_clusters[64];
-	real nearest_distance = FLT_MAX;
 	memset(valid, 0, sizeof(valid));
+	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
+	real nearest_distance = FLT_MAX;
 	if (cluster->sound_index != NONE)
 	{
 		nearest_clusters[cluster->sound_index] = cluster_index;
-		distances[cluster->sound_index] = 0.0f;
 		nearest_portals[cluster->sound_index] = NONE;
-		portal_path_set_bit(valid, cluster->sound_index);
+		distances[cluster->sound_index] = 0.0f;
+		bit_vector_set(valid, cluster->sound_index, true);
 	}
 	s_portal_path_list *paths = &bsp->sound_paths[cluster->sound_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
 		short encoded = paths->portals[i];
-		long portal_index = (short)(encoded & 0x7fff);
+		short portal_index = (short)(encoded & 0x7fff);
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
-		long other_index = portal->clusters[(encoded >> 15) & 1];
+		long other_index = portal->clusters[((dword)encoded >> 15) & 1];
 		s_portal_path_cluster *other = &bsp->clusters[other_index];
-		if (!(portal->flags & 0x28) && other->sound_index != cluster->sound_index)
+		if (!(portal->flags & 8) && !(portal->flags & 0x20) && other->sound_index != cluster->sound_index)
 		{
 			real travel = function_249d60((s_structure_bsp_view *)bsp, cluster_index, other_index);
 			real distance = function_14b240((s_14b240_owner *)bsp, (s_bsp3d_disk *)portal, point) + travel;
@@ -462,14 +521,14 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 				real limit = sound ? sound->range : maximum_range;
 				if (limit >= travel)
 				{
-					if (valid[other->sound_index >> 5] & (1 << (other->sound_index & 31)))
+					if (bit_vector_test(valid, other->sound_index))
 						limit = distances[other->sound_index];
 					if (limit >= distance)
 					{
 						distances[other->sound_index] = distance;
 						nearest_clusters[other->sound_index] = other_index;
 						nearest_portals[other->sound_index] = portal_index;
-						portal_path_set_bit(valid, other->sound_index);
+						bit_vector_set(valid, other->sound_index, true);
 					}
 				}
 			}
@@ -481,21 +540,26 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 		if (!bit_vector_test(valid, i))
 			distances[i] = FLT_MAX;
 	}
-	{
-		c_array_sorter sorter;
-		sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
-	}
+	c_array_sorter sorter;
+	sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
 	if (count)
 		*count = 0;
-	long limit = bsp->sound_count < 64 ? bsp->sound_count : 64;
-	for (long i = 0; i < limit; i++)
+	for (long i = 0, limit = bsp->sound_count < 64 ? bsp->sound_count : 64; i < limit; i++)
 	{
 		long index = order[i];
 		if (bit_vector_test(valid, index))
 		{
-			*indices++ = index;
+			indices[i] = index;
 			if (gains)
-				gains[i] = index != NONE ? portal_path_gain(distances[index], bsp->sounds[index].range) : 0xc2800000;
+			{
+				if (index != NONE)
+				{
+					s_portal_path_sound *sound = &bsp->sounds[index];
+					gains[i] = portal_path_gain(distances[index], sound->range > 0.001f ? sound->range : 0.001f);
+				}
+				else
+					gains[i] = 0xc2800000;
+			}
 			if (portals)
 				portals[i] = nearest_portals[index];
 			if (clusters)
@@ -507,7 +571,7 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 		{
 			if (count)
 				break;
-			*indices++ = NONE;
+			indices[i] = NONE;
 			if (gains)
 				gains[i] = 0xc2800000;
 			if (portals)
@@ -963,8 +1027,8 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // index also a `short` 353 (aligned 121, masked 55: the walk head is then retail's but for registers); the portal index
 // without its `short` cast 280 and the distance sum spelled travel first 280 (the same code each). Still BLOCKED-BY
 // 0x14b240's write summary (the table bases cached across the walk). Body unchanged.
-// M3 lane 13 r188, HELD byte match: see 0x18d730's note (the same form for both twins, held as a patch; the full
-// check loses only the layout flipper 0x24cf66). On the way: the two flag tests with the single-test body 4 (from
+// M3 lane 13 r188, byte match: see 0x18d730's note (the same form for both twins, kept 12-03 in that set; the full
+// check loses only the layout flipper 0x24cf66, an accepted loss). On the way: the two flag tests with the single-test body 4 (from
 // 21), then the side bit or the clamped range named 4 -> MATCH before the gain functions were expanded as retail.
 // M3 lane 16 r232, HELD again (the full diff is kept with the coordinator): see 0x18d730's note. The r188 form
 // re-measured on today's tree is a byte match in both twins, fast screen and plain check; the image loses only the flipper
@@ -973,30 +1037,30 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
-	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
 	dword valid[2];
 	real distances[64];
 	long nearest_portals[64];
 	long order[64];
 	long nearest_clusters[64];
-	real nearest_distance = FLT_MAX;
 	memset(valid, 0, sizeof(valid));
+	s_portal_path_cluster *cluster = &bsp->clusters[cluster_index];
+	real nearest_distance = FLT_MAX;
 	if (cluster->environment_index != NONE)
 	{
 		nearest_clusters[cluster->environment_index] = cluster_index;
-		distances[cluster->environment_index] = 0.0f;
 		nearest_portals[cluster->environment_index] = NONE;
-		portal_path_set_bit(valid, cluster->environment_index);
+		distances[cluster->environment_index] = 0.0f;
+		bit_vector_set(valid, cluster->environment_index, true);
 	}
 	s_portal_path_list *paths = &bsp->environment_paths[cluster->environment_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
 		short encoded = paths->portals[i];
-		long portal_index = (short)(encoded & 0x7fff);
+		short portal_index = (short)(encoded & 0x7fff);
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
-		long other_index = portal->clusters[(encoded >> 15) & 1];
+		long other_index = portal->clusters[((dword)encoded >> 15) & 1];
 		s_portal_path_cluster *other = &bsp->clusters[other_index];
-		if (!(portal->flags & 0x28) && other->environment_index != cluster->environment_index)
+		if (!(portal->flags & 8) && !(portal->flags & 0x20) && other->environment_index != cluster->environment_index)
 		{
 			real travel = function_249d60((s_structure_bsp_view *)bsp, cluster_index, other_index);
 			real distance = function_14b240((s_14b240_owner *)bsp, (s_bsp3d_disk *)portal, point) + travel;
@@ -1018,7 +1082,7 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 						distances[other->environment_index] = distance;
 						nearest_clusters[other->environment_index] = other_index;
 						nearest_portals[other->environment_index] = portal_index;
-						portal_path_set_bit(valid, other->environment_index);
+						bit_vector_set(valid, other->environment_index, true);
 					}
 				}
 			}
@@ -1034,15 +1098,22 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
 	if (count)
 		*count = 0;
-	long limit = bsp->environment_count < 2 ? bsp->environment_count : 2;
-	for (long i = 0; i < limit; i++)
+	for (long i = 0, limit = bsp->environment_count < 2 ? bsp->environment_count : 2; i < limit; i++)
 	{
 		long index = order[i];
 		if (bit_vector_test(valid, index))
 		{
-			*indices = index;
+			indices[i] = index;
 			if (gains)
-				gains[i] = index != NONE ? portal_path_gain(distances[index], bsp->environments[index].range) : 0xc2800000;
+			{
+				if (index != NONE)
+				{
+					s_portal_path_environment *environment = &bsp->environments[index];
+					gains[i] = portal_path_gain(distances[index], environment->range > 0.001f ? environment->range : 0.001f);
+				}
+				else
+					gains[i] = 0xc2800000;
+			}
 			if (portals)
 				portals[i] = nearest_portals[index];
 			if (clusters)
@@ -1054,7 +1125,7 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 		{
 			if (count)
 				break;
-			*indices = NONE;
+			indices[i] = NONE;
 			if (gains)
 				gains[i] = 0xc2800000;
 			if (portals)
@@ -1062,6 +1133,5 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 			if (clusters)
 				clusters[i] = NONE;
 		}
-		++indices;
 	}
 }

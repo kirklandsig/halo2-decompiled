@@ -1555,6 +1555,17 @@ void function_1e3b60(long actor_index);
 // scored 123/129/127 with the inline index lookup and 100/95/84 with the callable lookup.
 // Generation-checked admission scored 142 inline or 72 through the pool routine. Occupied-slot
 // admission scored 132, or 155 rebuilding the handle. The observer still takes a stack argument.
+// M3 lane 11 r206 (fast screen with 0x262ba0, control 404 there; 25 here unless noted). Bisect of 0x262ba0's body,
+// diagnostics each restored: the loop body cut to the traversal and the 0x263670 call gives a byte match here (the
+// actor then arrives in EAX); the loop without its switch and its sampling block but with its closing three
+// statements (the changed-state view, the 0x264330 call, the 0x25ac00 call) 25; that without all three closing
+// statements a byte match here; without any one of them 25 each; the full loop without the switch 25, without the
+// sampling block 25, without the closing statements 25, without the post-loop guards 25. So no one statement makes
+// the actor a stack argument: it follows how much the loop body holds, as 0x2641c0's expansion (in another lane's
+// file this round) would change. Forms in 0x262ba0: the motion and sample records declared at function scope 25
+// (404, same code); case 2's position at function scope 25 (404); `sampled_one` as `long` 25 (408); `next` declared
+// bare after the actor pointer 25 (404); its three inline-depth pragmas dropped (diagnostic) 25 (613, 1784 B).
+// Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
