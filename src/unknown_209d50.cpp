@@ -570,6 +570,13 @@ static inline void *function_xc5914d(long thread_index, short size)
 // 99/91 when returning the byte start/end, 126/116 for typed slots. Evaluating from the
 // typed or byte end scored 96/138, also publishing its ordinal 106/150. The 91 has no
 // entry spill. The typed-start form also changed two matched callers.
+// M3 lane 13 r192 (fast screen with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the frame's
+// expression index read into a local ahead of the allocations for the init block 102 (260 B); the type read as
+// `*(parameter_types + argument_index)` 95; the parameter-types pointer stepped to the current argument 95; the thread getter
+// returning a reference 95; the allocator reading the frame through a `*const &` bound to the thread's field, bumping
+// `frame->size` 92 (270 B). Re-measured: the parameter type on the left 87 (283 B), `result = NULL` ahead of the index step
+// 95, the element from `result` 95. Retail's listing places `mov eax, ebx` ahead of the `xor ebx, ebx` that starts the
+// second size, so the result copy is a register copy made while the allocation's register still holds the pointer.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

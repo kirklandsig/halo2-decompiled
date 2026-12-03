@@ -2121,10 +2121,10 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
+// score 703 (was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
 // MiniMax H (11-20): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and 0xccd20 and the first 0x151b80 call are still expanded here.
 // MiniMax S (11-20): no new form, no lower score (701): the frame is 0x4c against retail's 0x74, so retail's larger set of locals is missing and the actions, the flags word and the request copies sit at other offsets.
-// score 703 (was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax C (11-19): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74 and this build
 // still expands the 0xccd20 call and the first 0x151b80 call that retail keeps out of line; both callees live in
 // files this lane may not edit, so the body stands.
@@ -2494,6 +2494,14 @@ static __forceinline long player_round_ticks(real value)
 // progress >= 1.0f` 705 (2734 B). 0xb8540 is still a stub because writing it lets the link enter the object code's
 // call cycle there (its own file's note), so the expanded 0xccd20 keeps calling a stub. Body unchanged; still
 // BLOCKED-BY 0xccd20, 0xe68c0's file flags, 0x151b80 and 0xb8540.
+// M3 lane 3 r349 (H2M_FAST; control 703 at 2742 B). Diagnostic, restored at once: the 0xb8540 draft enabled with its stub
+// removed (a full-link plain check) 703: 0xccd20 is still expanded here, now calling the real 0xb8540, so the stub is not
+// what lets this site expand it. Forms: the 0x80 pair as `bool dropped = function_151aa0(...); if (!dropped) dropped =
+// function_151b80(...); if (dropped)` inside an `actions & 0x80` block 703; the 0x80 test as its own `if` around the pair
+// 703; the 0x10 site's held object named once (`long held`) inside an `if (buttons & 0x10)` block 703 (the same code
+// each); the held-object test ahead of the button test 707 (2746 B); the three `actions &= 0xfffd` as `actions &= ~2`
+// 703; the weapon block's first test on the byte, `input[0x1c] & 4`, 703 (the same code each). Body unchanged; still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

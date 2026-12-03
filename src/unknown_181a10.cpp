@@ -1431,6 +1431,14 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // the root's entity as a conditional (`type == 1 ? entity : 0`) then tested 238, the type tested first with the entity in a
 // named local 238 (same code each); the dead second root walk ahead of the property scan 341 (1243 B); the distance sum
 // ahead of the origin and hit copies 305 (1245 B). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). The decode as
+// `switch (data >> 29)` (the matched decoders of this key, 0x1ef3e0 and the biped one, switch on it) with the instance
+// arm as default first re-measured 238 at retail's 1243 B (the surface index still sinks into the default arm, where
+// retail computes it ahead of the `dec eax`; 0x1ef3e0 computes it ahead because several cases read it). On that
+// switch: the kind-24 shape in a local for the data read and the material lookup 321 (retail keeps such a local in EBX
+// and spills it, ours then reloads the data), with the surface decoded ahead of the entry 321; the material output
+// declared at the kind-24 block's top 238; the surface declared inside the default arm 238; the kind named ahead of
+// the entry and switched on 238 (same code each). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -1983,6 +1983,12 @@ PRIVATE inline long score_string_list_1608e0()
 // store. Forms: the viewer bound by reference 679; the viewer as a const pointer 679 (both the same code); the scroll
 // test's arms swapped (`height >= screen_height` first) 707 (2856 B); the team gap added last in the height 679; the
 // row total written constant first 679 (both the same code). Body unchanged.
+// M3 lane 6 r283 (H2M_FAST with 0x161420, MATCH each run; control 679): the field_270 clear moved ahead of the header
+// columns 710 (2856 B); the screen height declared short 682; no x local, the row position's x element computed in
+// place and read for the title's left and right edges 690 (2856 B); the halving written first at all four fades with
+// the fade-count local kept 685 (the reciprocal stays, one division); `++row_number` right after the row alpha in both
+// loops 679. Reading: retail's inlined team query keeps the same dead stack byte as this build; the header's place
+// bounds share retail's origin cell at +0x10 (the origin dies at the title). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

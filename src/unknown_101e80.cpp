@@ -477,6 +477,14 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // the extended index named once (`long index = link_index;`) for every array use 30 (the entry unchanged), with the
 // duration's three reads through `tag->links[index]` 30, with the tag link declared ahead of `result` 30; `result`
 // declared after `blocked` 33. Body unchanged.
+// M3 lane 4 r302 (fast screen with the six file peers and 0xfdfb0, all MATCH; control 31). On the object link pointer
+// form (object, link, tag, result, tag link, blocked; re-measured 87 at 707 B) the orders object, tag, link, result, tag
+// link, blocked; object, link, result, tag, tag link, blocked; object, link, tag, result, blocked, tag link 87 each, and the
+// duration written start-first 87 (all the same code); a `long` index named at the top for both element pointers 245
+// (740 B; 0xfdfb0 then 48). Allocator reading on the 87 form: the 0xec product chain is coloured first (priority 224)
+// and takes ECX with the tag link (115) beside it, and the links pointer is its own five-reference candidate (160, EAX)
+// because the sum is already folded into the three duration reads before colouring; retail forms the sum as one value
+// in EAX (the links pointer only a memory operand) and copies it, so the sum is not folded there. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -642,6 +642,21 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // (+238 referenced, -144 live over 62 blocks without a reference); one candidate fewer in that block lowers both by ten.
 // A forced-ranking search on the named-sum form: the search's best single decision 96 (the second sum's low half in
 // ECX); on the lead, no single colouring, cost, height or alias decision moves it from 190. Body unchanged.
+// M3 lane 8 r272 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). Lane 16 r210's held lead rebuilt on today's file (with time_now()) 190 at 1369 B. LEAD 18 at 1372 B (held
+// as a patch; needs the lead's match-only forms): on the lead, the copy after the falling-behind test reads the counter
+// global itself while the test keeps the snapshot. The whole update block is then retail's (the counter's high word
+// loaded first into EBP, the low word stored before the test and the high word after it, the test reading the
+// snapshot's high word from memory, the second sum added in ECX and a copy of EBP); only the copy's source differs
+// (retail reloads the snapshot's two words from its stack home). Reading: in the lead the test and the copy share one
+// register piece for the snapshot's high word (two references, priority 15 in the allocator's late pass), which is
+// what moves the update block; retail has no such piece. Forms on the lead: the snapshot read through its own address
+// at the copy 190, at the test 190; the snapshot as the file's counter overlay read through its 64-bit member 190, as a
+// record read through a 64-bit address view 190; the copy by memcpy 190, as a record assignment 190; the snapshot
+// const 190; the snapshot as a record, and as two longs, both built with the shift-or spelling 395 (1369 B, the whole
+// allocation moves); the counter global at both the test and the copy with no snapshot 383 (1350 B). A forced-ranking
+// search over that piece's rank (lowest to highest) and the spilled snapshot word's rank: 190 at every setting but
+// the highest (371). Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
