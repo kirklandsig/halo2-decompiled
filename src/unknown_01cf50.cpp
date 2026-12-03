@@ -4112,6 +4112,13 @@ bool g_55e6bc;
 // `next` 6, `long i` outside the loop 6; vector-typed pointers taken from the transform 8, cast from the matrix 6. On
 // main's body: the scale computed first 105 (589 B); `scale` after `row` / `next` 17 (same code); `next` initialised
 // from `row` 23. Body unchanged.
+// M3 lane 3 r346 (H2M_FAST with 0x15720 and 0x13630, MATCH each run; control 17). Operand ranks of the twelve
+// products (four levels): rows 30+i / 34+i / 38+i at 3 / 2 / 3, matrix[1..12] at 2, 1, 0, 3, 1, 2, 0, 2, 1, 3, 1, 0; a
+// tie keeps the first pass's order, which puts the row first. Retail needs matrix[1] over row 30 and matrix[8] and
+// matrix[11] over row 34 while matrix[5], level with matrix[11], stays under it. One to three dead initialised locals
+// at the top leave every level as it is (diagnostic). Forms: column 0's terms in natural order (30, 34, 38) 21;
+// column 3's as (38, 30, 34) 126 (573 B); all four columns in natural order 35; column 2's as (38, 30, 34) 19, in
+// natural order 21. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
