@@ -5,6 +5,16 @@ The newest entry comes first.
 ## 2026-12-03: 11098 functions match
 
 ```
+matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, 1 lost (`0x24cf66`, a layout flipper already accepted):
+- @coldspear's #1770, #1771, #1772: game engines: the engine pointers and `g_55e4d0`'s starting values as retail's start-up fills them, the markers table's slots 15 and 17 on its class, and the session manager's two searches on their classes; tables `0x459d18`, `0x450b44` and `0x450b68` now hold retail's functions in every slot.
+
+## 2026-12-03: 11098 functions match
+
+```
 matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
