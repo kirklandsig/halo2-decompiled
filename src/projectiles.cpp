@@ -2315,6 +2315,22 @@ real function_17c900(short function_type, real input);
 // arms' output 345 (the index then goes to EBX through a copy and the output to EBP: retail's convention needs the
 // salt as the wander arm's first statement, r165's 332 lead), with the lead field as well 367. 0xf8eb0 1013 in every
 // form. Body unchanged.
+// M3 lane GA r59 (56 fast trials across 6 batches + 1 plain check of all 34 projectiles.cpp functions; all 28 matched
+// peers MATCH, 0xfaa60 1146, control 348 at 1467/1463 B, +0x4, fr 0x30, al 339, mk 119, 0xf8eb0 1013; body unchanged):
+// existing `include/vector_angles.h` `direction_from_angles` and `include/axis_rotation.h` `function_x84d9e8` match
+// retail's wander and drift math op-for-op. Keeping entry `salt` (0xf8eb0 1013): `direction_from_angles` alone 365
+// (mk 109), + `vector3f_add_scaled` 370 (mk 105); `cross3f` drift + `rotated` 345 (exact 1463/1463 B, -3); + `normalize3d`
+// 350, + `direction_from_angles` 337 (1464 B, mk 103, not kept: hand-writes `function_x84d9e8`), + 3-exit 361; all 4
+// existing headers (`normalize3d`, `cross3f`, `function_x84d9e8`, `direction_from_angles`) 342 (1465 B, mk 80, -6 under
+// keep bar; with `sine`/`cosine` locals 368/384; + `vector3f_add_scaled` and folded `angle` 359, + in-place `PIN` 368,
+// + 3-exit 384, + lead re-read 351); single-exit `k,j,i` norm 372; 3-exit component stores 382. Match-only leads
+// (0xf8eb0 1013 -> 1027 while fixing 0xf8eb0's call site to retail's `push / lea ebx / call`, not kept per 11-16
+// re-read ruling): all 4 headers + `vector3f_add_scaled` + folded `angle` + 3-exit + lead re-read + `(projectile_index
+// >> 16)` at both uses 306 plain-confirmed (1475 B, +0x51, fr 0x30, al 202, mk 67; without `add_scaled`/fold 320, +
+// in-place `PIN` 316 mk 65; wander-top `salt` with `lead_factor` 336 al 206 mk 69, with lead re-read 381 fr 0x28);
+// `direction_from_angles` + `cross3f` + `function_x84d9e8` + single-exit `k,j,i` norm 305/308 (mk 60, + in-place `PIN`
+// 318 mk 58); with `point2f angles` + `rotated` 296 (1467 B, +0x51, fr 0x30, al 199, mk 63; + in-place `PIN` 315/324,
+// al 181, mk 56-57).
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
