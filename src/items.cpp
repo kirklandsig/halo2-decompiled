@@ -1127,6 +1127,15 @@ struct s_item_collision_bsp
 // the impulse test through length_sq3f on main 190 (same code). A forced-ranking search over cut, pick and priority
 // decisions on the plane's i, j, k (tied at 54, coloured k, j, i) has as the search's best only cuts that lengthen the
 // lead to 1361 B (113, no aligned change): the 3 missing bytes are retail's plane-transform copy of j to a second register.
+// M3 lane 13 r192 (fast screen with the four matched file peers; control 190). Held lead, 188 (plain check 188, the
+// file's other functions unchanged): the hand-written helper bodies replaced by the existing helpers: the spin axis through
+// cross3f, the impulse test through length_sq3f, the contact point through vector3f_add_scaled and both velocity sums
+// through vector3f_add (the sums alone 196, with cross3f the same code as cross3f alone). The full check with it loses the
+// layout flipper 0x24cf66 (2) and gains 0x41640, so main's body is restored. Also not kept: the transformed plane
+// declared ahead of the queried plane 190, the instance matrix through a reference 190, the marker position through a
+// const pointer 190 (all the same code); on the helper form `real offset = 0.05f;` at the top or at the marker block with
+// `offset -= distance;` 233 (1360 B: retail's in-place contact products, the rest shifted), the pending spin k product
+// moved into the last angular store 188 (1362 B).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
