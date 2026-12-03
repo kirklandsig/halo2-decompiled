@@ -2489,6 +2489,14 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // combinations 184 (788 bytes, the i, j, k statement order); cross3f or cross3f_staged into the perpendicular, then
 // cross3f_staged in place 142 (same code). None kept; 0x2e9e0 not re-checked, as nothing moved off 142.
 // Lead: the schedule is the only difference left; nothing in source order or operand order steers it.
+// coldspear (12-03) helper walk, fast build on r1201: 142, unchanged (816 B against retail's 812; control re-measured
+// 142, with 0x2e9e0 at 281). No new form lowered it. The only helper in play is the local direction_perpendicular_to_up
+// ((direction x up) x direction), which no other function uses, so there is no matched caller to copy its schedule
+// from;
+// the camera up vector, forward axis and position come from storage (g_4b9e4c, g_4b9dac, g_4b9da0) that is already
+// modelled as retail lays it out. Cases 2 and 4 through dot3f and the offsets of 3 and 4 through vector3d_from_points3d
+// are in the notes above as same code. Left: the cross and perpendicular schedule of cases 1 and 3 (retail loads
+// up.k, up.j and then d.j, d.i first) and the case 3 y offset spill.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
@@ -3348,6 +3356,15 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // the near-distance clamp 525, at the near-angle clamp 494; the count stored first through a local 299 (needs the
 // aggregate). Lead: the front block's operand ranks (axis.j above delta.j but delta.i and delta.k above axis.i and
 // axis.k) are still the whole difference, as the lane notes above say; nothing here moves them.
+// coldspear (12-03) helper walk, fast build on r1201: 281, unchanged (2286 B against retail's 2285; control
+// re-measured 281). No form lowered it. Searched src/ and include/ for a helper that does this body's hand-expanded
+// arithmetic: the reflection ((axis * forward - delta) * 2) and the attenuation clamps have no existing helper (the
+// reflection helpers in the repo are other functions' own), and the ones that do exist (vector3d_from_points3d, dot3f,
+// vector3f_scale, vector3f_add_scaled, PIN, function_020d80, bit_vector_*) are listed above as measured. The camera,
+// projection and reset blocks it reads (g_4b9da0, g_4b9dac, g_4b9e4c, g_4b9e58, g_485950, g_485a40) are already
+// members of their storage aggregates. A new aggregate lever tried on the neighbouring 0x31170 (g_4ba014 as a member
+// of the render view storage at +0x274) does not touch this body. Same lead as the notes above: the front block's
+// operand ranks.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -7864,6 +7881,24 @@ extern dword g_4b843c;
 // gives the resource index eax and the frame edx). Byte view of g_4ba014: a diagnostic `((byte *)&g_4ba014)[0] & 1`
 // at the pass-13 test (reverted) leaves `mov eax,[g]; test al,1` (210), not retail's `test byte ptr [g],1` at
 // 0x31454, so a byte member would not give that code either; the retype of g_4ba014 was not carried out.
+// coldspear (12-03) helper walk, fast build on r1201: 210, unchanged (925 B against retail's 939; control re-measured
+// 210). No form lowered it, so the body is unchanged. Looked for a helper the repo already has for the flag steps: the
+// real function_30ca0 (src/unknown_030290.cpp, `if (v) g_4ba014 |= 1 << n; else g_4ba014 &= ~(1 << n)`) for bits 1
+// and 3 is not inlined here (src/unknown_030290.cpp is /Ob1, retail's own 0x32350 also calls it at 0x328d0), so it
+// gives `call 0x30ca0` twice: 249 at 961 B. Forms that all stay at the same code, 210 at 925 B: every flag step and
+// every test through bit_vector_set/bit_vector_test (bits 0 to 5, both arms); the enable and pass-13 tests through the
+// field_bit_test helper of src/bipeds.cpp (TEST_FIELD_BIT((flags >> bit) & 1)); the else arm written out for both
+// `enabled` false and bit 0 set; all flag accesses through a local `dword *flags = &g_4ba014`. g_4ba014 as a member
+// of the render view aggregate (g_render_view_storage ends exactly at 0x4ba014; a dword at +0x274): 210 with the
+// bit_vector_set steps, 215 with plain `|=`/`&=` steps; with the 1-bit bitfield view for the tests 210; with a byte
+// member for the bit 0 tests (`byte_274 & 1`, to get retail's `mov cl, al` and `test byte ptr [g], 1` reloads) 210.
+// All the same: the front end folds the byte and bitfield reads back to the dword test and the last pass still loads
+// once (`mov eax,[g]; test al,1; shr eax,1`) where retail tests the byte in memory at 0x31454 and reloads the dword at
+// 0x3145d. Reading: retail's `mov cl, al; test cl, 1` at 0x31253 is `(g >> 0) & 1` with the shift folded and its copy
+// kept, like every other bit test here (`mov ecx, eax; shr ecx, N; test cl, 1`), so it is a source `>> bit` that got
+// its constant after inlining; nothing in this file or the repo's helpers gives that. The 14-byte shortfall is the
+// store at 0x3124c (5), that copy (3) and the unshared flag loads at 0x31454 (7); the 0x4a1e0 argument registers are
+// the first difference and stay with 0x4a1e0 (see its notes).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
