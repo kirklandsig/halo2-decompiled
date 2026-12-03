@@ -1031,6 +1031,16 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // swap which of steering and lift loads into XMM1/XMM2 (retail: steering XMM2, lift XMM1); the plain length_sq3f form
 // keeps retail's loads and is the only one at 107, so it stays. Retail's i*i + j*j before the fsqrt with 1.0 loaded
 // next (0xef0e6-0xef0ec) was not reached by any spelling of the sum, the helpers or the accessor lever.
+// coldspear (12-03) helper and type walk, fast build on r1202: 107 (unchanged), nothing kept. No helper body to take:
+// normalize2d_fast (include/unknown_11cc90.h) has no `!= 0` fallback exit (retail copies the default at 0xef1f3,
+// 0xef27c and 0xef31a), and the file's vehicle_normalize2d already serves all three normalizes; length_sq3f was
+// measured above.
+// Type forms, all 107 with the same code: the definition's +0x220 and +0x22c as members of a file-local view (steering
+// scale and turn_rates[4], the array passed on as `real const *`), and throttle, steering and lift as a vector3f
+// `controls` union member (read through controls.i and controls.j, and passed to length_sq3f without the cast). The
+// definition reads were never part of the gap (0xef413 and 0xef44f already agree). What differs is the colouring of
+// the 1.0 constant (retail XMM3, loaded at 0xef0ec between the fsqrt and the z*z product; ours XMM2 after it) and the
+// entry's x87/SSE interleave.
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -3029,7 +3039,19 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // 61 (2035 B); the function channel's fraction in one inline 9; the two engine fractions in one inline 9; overlay
 // 1's quotient in one inline 376 (2007 B). The accessors that return a value cost no symbol, and the ones that
 // return a pointer or take the state move the cross and the speed sum but never the SIB pair or the three reloads,
-// so they are not the lever here as they were for 0xef870. @retail 0xf0760
+// so they are not the lever here as they were for 0xef870.
+// coldspear (12-03) helper and type walk, fast build on r1202: 9 (unchanged), nothing kept. The `@retail 0xf0760`
+// marker had been joined to the end of the note line above, where the checker does not see it; it is on its own
+// line now.
+// Type forms, all 9 with the same code: a file-local definition view (forward limit +0x1f4, engine period +0x20c) for
+// the three reads, a model view (graph index +4) for the graph lookup, and both. The named-offset form (`long
+// vehicle_offset = (vehicle_index & 0xffff) * sizeof(s_vehicle_header)`, both lookups through `g_4e0300->data +
+// vehicle_offset`) gives retail's SIB order at 0xf078b and 0xf07e5 but flips the cross products (0xf0b8f..0xf0bc6): 11;
+// with the model lookup folded into the graph lookup 7 (left: the three reloads after the kind loop and the forward
+// speed's first products); with the typed views added to the 11 form 11. On the 7 form the forward-speed sum with the
+// j term velocity-first 7, all terms velocity-first 7, all forward-first 7, dot3f(&linear_velocity, &vehicle->forward)
+// 9. The 7 form hand-writes the lookup and names a computed offset, so it is match-only and was not applied.
+// @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
@@ -5915,6 +5937,12 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // the 9-byte length gap is the flip block's cross-jumped per-arm `cosine * up.i` (0xf468d, 0xf470b). No new form: every
 // structure this walk considered (the byte return type, the dot spellings, the flip block as one switch or three arms,
 // the rows through helpers) is already listed above with its score; nothing here was re-run for a new number.
+// coldspear (12-03) helper and type walk, fast build on r1202: 117 (unchanged; 118 with caller 0xf4800), nothing kept.
+// The first difference is the dot's i term (retail 0xf4536 loads up.i and multiplies by forward.i, ours the reverse;
+// the j and k terms agree), then the first cross's loads; the shared dot3f and cross3f_staged bodies fix both, and the
+// rows through them were tried before. The type angle has nothing left here: facing, result and state->matrix.rotation
+// are already matrix3x3 (the rotation copy is retail's 9-dword rep movsd) and the velocity is already a vector3f copy
+// from +0x150, so no raw block remains to retype.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
