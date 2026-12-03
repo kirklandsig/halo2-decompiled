@@ -1152,6 +1152,12 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // one-use chain values (instance, entry, range, pass) as its own locals 161 (545 B); the flags read just after the vertex
 // search 78 (551 B, 0x224d90 36); the 0x1c620 arguments named 60 (same code). The ranking needs the head block's count at
 // 12 or fewer, or one more arg_0 reference in the head or the draw block.
+// M3 lane 2 r189 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117; body unchanged). The reference
+// chain rebuilt 8 (first +0x9e): the pass definition in EDX for retail's EAX, the material tag in ECX for EDX, the material
+// definition in EDX for EDI and the zero's `xor` late, all scratch picks; a forced-ranking search over decision pairs (60
+// evaluated) has no form under 8. On the chain: only the pass element bound 152 (first +0x0); the tag-data accessor masking
+// through a word cast 163 (527 B); the two cache pointers zeroed in one chained assignment 10; the material tag through the
+// existing value accessor 8 (same code); the first cache zero ahead of the material lookup 23 (first +0x50).
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
