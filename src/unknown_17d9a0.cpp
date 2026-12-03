@@ -1230,6 +1230,12 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // through the preparation (in EBP from entry) and returns false straight from the texture failure, the shape of an
 // expanded helper taking the preparation; no other retail function touches the recent-decal array, so a fill or check
 // helper would have this one caller. Body unchanged; still BLOCKED-BY 0x142570.
+// The placement still reserves 0x90 bytes against 0x60. Seeding the victim with slot zero gives 836 at 3591 bytes.
+// Comparing against the selected record gives 906. Finding a free slot before the oldest gives 1206 by index or 899
+// by pointer. Saving the first vacancy while counting gives 865, resolving the victim in that pass 902. Transforming
+// only for a limited placement gives 881, selecting the source or transformed center 946, with vacancy discovery 927,
+// and with a single reservation pass 936. A count bounded by the overlap limit gives 2487 and costs the caller match.
+// One return after admission gives 867. Guarding publication and projection with the admission result gives 850.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

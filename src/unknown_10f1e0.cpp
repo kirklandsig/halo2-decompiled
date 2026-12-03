@@ -3145,6 +3145,11 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // of line), as `__forceinline` 1051 (3574 B: every nested channel_play and both 0x11df30 calls are then expanded, so
 // a `__forceinline` helper cannot hold retail's call list); the five base-channel samples as a plain `inline` helper
 // 1209 (3038 B, out of line), as `__forceinline` 776 (same code). Body unchanged.
+// The final sample uses animation_10c when either weapon slot is empty and animation_110 when both are occupied.
+// Guarded exits give 772 in either branch order, a common start result 772, a default-false result 784. The variable
+// start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
+// the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
+// Every form retains the 0xcc frame and the first angle conversion call.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4308,6 +4313,11 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
 // `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
 // unchanged.
+// Four weapon slots through the existing accessor 624, through a typed begin/end 617, indexed on the animation
+// object 557, its member range with a saved handle 617. Mask lookup and rank in their own scope 557; missing-bit
+// fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
+// frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
+// the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
