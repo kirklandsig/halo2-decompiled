@@ -1210,6 +1210,13 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // tests and `(short)1` in the type test 2 each (same code: typed constants fold into the one NONE constant); the
 // traversal's loop test as `(word)node_index != 0xffff` 327; the two conversion tests as `(word)x != 0xffff` 2 (same
 // code, the pair unchanged). A forced-ranking search (16 single decisions) found nothing below 2. Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with 0x270930, MATCH each run; control 286). Lane 16 r194's two-flag lead (held as a patch)
+// re-applied, 2 at 1388 B (first +0x51d, the latch pair). The NONE constant's three pieces are the fill and walk tests,
+// the edge vertex tests and the two conversion tests, so the two scan regions cost one number each. On the lead: the
+// vertex tests against an unsigned 0xffffffff 2 and the conversion tests against `(short)NONE` 2 (same code: one
+// constant, still three pieces); a pure alias of the input view for the scan 2 (removed before numbering, no free
+// number); the overflow arm with `complete = false` first 4; `complete` declared just before the walk 337; the walk
+// length named ahead of the MIN 176 (1391 B). Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
