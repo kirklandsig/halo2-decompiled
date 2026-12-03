@@ -2021,6 +2021,11 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // code each); `inside` assigned after the two epsilon tests 51; the `if (count > 0)` guard as well 264 (898 B); the
 // numerator named inside the nonzero arm 43 (893 B). dy weighs 50 on the lead (its first block 64, the output 12, minus
 // 26 over the six clamp blocks) against the fraction's 148; retail's colours need dy above the fraction and denominator.
+// M3 lane 1 r204 (fast screen with 0x239e50, 0x239d50 and 0x239b80; control 129; the 42 and 27 forms rebuilt, 42 and 27).
+// Following the matched sibling 0x23a430, whose crossing is an inline helper that starts with the zero fraction ahead
+// of dx and dy: the zero fraction declared ahead of the deltas 240 (880 B), with dx ahead of dy 241; either on the 42
+// form's tail copy order 49/52; the crossing (deltas, fraction, clamp, both outputs) as an inline helper taking the
+// plane, both points and the output 254 to 281 over six orderings (906-923 B, the frame changes at +0x7). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
