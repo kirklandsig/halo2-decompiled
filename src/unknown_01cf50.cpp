@@ -4119,6 +4119,9 @@ bool g_55e6bc;
 // at the top leave every level as it is (diagnostic). Forms: column 0's terms in natural order (30, 34, 38) 21;
 // column 3's as (38, 30, 34) 126 (573 B); all four columns in natural order 35; column 2's as (38, 30, 34) 19, in
 // natural order 21. Body unchanged.
+// M3 lane 3 r348 (plain check): 17 -> 8 with this body unchanged. 0x13450 now stores the two plane globals through
+// its clamp helper's pointer, so they are address-exposed as in retail (the far plane's load is retail's, as with the
+// held record lead) without a partial record; the plane-block blocker above is gone.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
