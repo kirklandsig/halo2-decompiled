@@ -1142,6 +1142,16 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // single-read arg_0 helper 60-133 (0x224d90 36). Two new forms keep arg_0 in EBX (0x224d90 MATCH) with retail's exact late
 // +0xd8 read: helper taking arg_0 with per-arm tag reads 85 (544 B, lines 110-154 exact, loses entry tag load) and
 // delaying `+ 0x1c` to vertex_input_index 81 (551 B, head through +0xaf exact, local_11 spills at fr=0x60).
+// M3 lane 6 r279 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, MATCH unless given; control 117; body unchanged). Lane 8
+// r256's lookup record filled by a forceinline helper rebuilt 39: every instruction is retail's except the +0xd8 flags read,
+// which retail makes after the two cache tests; read there it gives 60 (551 B, 0x224d90 36). Allocator view of that form:
+// arg_0 124 (entry 20 at n10, head 38 at n19, draw block 90 at n15, flush 16, minus 40 over 13 unread blocks) under
+// local_11 148 (head 114 at n19 with three references, draw block 30, 4), so local_11 takes EBX and arg_0 goes to the
+// stack. Forms: the vertex-input pointer as a field of the record 60 (same code); the record filled in the body as the
+// matched 0x4b2d0 writes the same chain, late read 82 (551 B), early read 91 (first +0xec); the helper keeping the
+// one-use chain values (instance, entry, range, pass) as its own locals 161 (545 B); the flags read just after the vertex
+// search 78 (551 B, 0x224d90 36); the 0x1c620 arguments named 60 (same code). The ranking needs the head block's count at
+// 12 or fewer, or one more arg_0 reference in the head or the draw block.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

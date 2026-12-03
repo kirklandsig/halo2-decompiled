@@ -164,6 +164,12 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // 2-call and 3-call `return result` tails 89-92 (630-634 B; no tail-merge); earlier `if (result) goto record;` tail
 // variants (14 trials) 51-99 (`s_havok_entity_property` 8B return drops 0x2002 stores, 189 at 570 B); on clean main:
 // 2-call `return result` tail 176 (617 B), typed object/biped structs 153 (602 B). Body unchanged.
+// M3 lane 1 r200 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH; control 149; the 9
+// lead rebuilt, 9). Frame reading on the lead: the absolute speed founds the lowest 4-byte slot (5 references, the first
+// at the property store) ahead of the speed (4). On the lead: the plain test as `result = speed > limit; if (!result)
+// return false;` 48 (606 B); the second-entity test with `part` first 12; `result` declared at the top 9 (same code);
+// the projected minimum started from the speed (`projected = speed; if (approach < projected) projected = approach;`)
+// 54 (603 B); the projected result as `limit < projected` 9 (same code). Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
