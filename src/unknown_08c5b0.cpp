@@ -582,6 +582,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // and 32/11 on full validation. The 11 compares CX and loads EDI after selecting the setting.
 // Settling the callback by an installation result or a pending reset recipient scored 76/72
 // with native reads and 78/73 with a word copy, for the ordinal at receipt or before the word.
+// Resetting an absent receive, a retryable one, or a rejected payload before selection scored
+// 86/86/54. Resetting absent or retryable transfers on the failure edge scored 91 with a native
+// or copied result, validation failures there 54/54. Accepting an already-installed candidate
+// before fallback gave 46/46. Resetting an empty controller on fallback gave 47/52. Early reset
+// loads the request in ECX and the result in AX, but adds a separate comparison and reset path.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

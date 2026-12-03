@@ -1227,6 +1227,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // table at entry or cluster scope, scored 109 with late coverage and 64 with early coverage.
 // Saving the flag, coverage, both output columns, or keys and both outputs across the duplicate
 // scan scored 108/109, 170/132, 187/152 and 181/190 with late/early coverage.
+// With late/early coverage, consuming the cluster ordinal at lookup scored 203/193. Rejecting
+// unseen empty geometry before filter selection, or admitting stamped or nonempty geometry,
+// gave 254/213 each. Combining lookup advancement with the early rejection scored 258/224.
+// Skipping runs of unseen empty geometry scored 534/534. Cluster radius by point distance
+// gave 136/79, by the extent dot product 70/11. Filling upper-corner components gave 111/11,
+// reusing that upper corner for the midpoint 314/314. The early forms at 11 retain the early store.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

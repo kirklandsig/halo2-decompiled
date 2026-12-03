@@ -562,6 +562,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // Projecting the opposite row by the full height scored 61/59 or 40 before the step. A common
 // next position for all or admitted slots scored 120/113, trailing distance 155, shared half-step
 // for all or admitted slots 135/148, and common next position with the shared half-step 53.
+// Using the rectangle returned by memcpy for sizing and drawing, sizing alone or drawing alone
+// scored 14/14/14 from the sprite byte range, 12/12/12 from its named bounds member. Measuring
+// texture endpoints in texels on X, Y, both axes, or by point difference scored 114/117/111/135.
+// Cropped size and half-size pairs before/after the pulse gave 110/16. Cropped size with a
+// separate occupied half gave 68/68. Measuring texel endpoints or a texel interval in both
+// passes scored 248/253. NOT kept: the two-point gain still exchanges XMM3 and XMM4.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
