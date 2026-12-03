@@ -172,7 +172,7 @@ byte *__stdcall function_3dc90(long object_index)
 }
 
 // @retail 0x3e420
-void function_3e420(long tag, long object_index, signed char *output, byte level)
+void function_3e420(long object_index, long tag, signed char *output, byte level)
 {
     (void)&level;
     signed char *current = NULL;
