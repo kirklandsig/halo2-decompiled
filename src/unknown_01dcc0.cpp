@@ -788,6 +788,11 @@ long g_55e6c0;
 // 162/162, or measuring both byte counts during packing 160/161. Counting real and unused pixels scored
 // 153/158, adding the last row's trailing pad 178/178, counting full and partial row blocks 185/185,
 // and extending only unaligned rows 164/173. At 116 height still takes EDX and the function grows by 12 bytes.
+// M3 lane 11 r206 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29): `long offset = 0;`
+// declared at the function's top, ahead of the data test, 36; as the work arm's first statement, ahead of the kind
+// store, 29 (same code); right after the entry pointer, ahead of the busy test, 90 (480 B); a `long levels` declared
+// bare at the function's top, assigned the clamp and stored where main stores it, 29 (same code); the data pointer
+// stored ahead of the kind 32; re-measured the non-negative-first clamp 32. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

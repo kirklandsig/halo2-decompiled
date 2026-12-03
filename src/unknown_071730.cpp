@@ -630,6 +630,14 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // getter through the owner's session read again 400; through a file-local inline wrapper 376 (same code); the value
 // getter through the owner's session read again 424 (1597 B); the main arm first under a positive host test 376 (same
 // code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane 12 r226 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). The data getter
+// written `!local_3 ? getter : NULL` (local_3 is still false there, so the test folds away) is called as in retail, from
+// plain source: 452 at 1565 B, the same code as the old inline-depth pragma diagnostic; as `= NULL; if (!local_3)` 452.
+// With both live-state tests written out 438 (1555 B, retail's 52 calls); plus the property zeroing ahead of the
+// player-count test 438; plus both elapsed times through a by-value forceinline forwarder (start read before the clock)
+// 402 (1570 B), the forwarder without the zeroing move 400 (1572 B). Left there: retail loads the +0xa6c field into EDX
+// ahead of the zeroing and compares registers, with zero in ECX; ours folds the field into the cmp (field-first compare
+// 402, a named local 402). Every combination stays above 376 and uses forms kept only on a match. Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

@@ -592,6 +592,12 @@ void function_2232a0(void)
 // preset to 1 with the else arm as the only test 172 (first +0x11); the layout preset to 0 without its else 169; the
 // count clamp as an if/else chain 47 (same code). Retail folds the terminal base into the six store displacements and
 // forms it with `lea` after them; the stub still takes the count in EDX (retail EAX). Body unchanged; BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r226 (fast screen with 0x2b5d0, 0x223240, 0x2232a0, 0x223080, 0x12b450, 0x12b690 and 0x137ed0; control 47).
+// 0x2b5d0's disabled body activated with the stub removed: this body 28, with only the terminal record's base fold and
+// `lea` left, and 0x2b5d0 60, but 0x137ed0 42, 0x12b450 120, 0x12b690 23 and 0x223240 19 (their frames pad for its
+// alignment need); the older copy in the /arch:SSE file instead: this body 53, the same four losses. On the activation:
+// the view count declared after the loop 62; taken from the loop counter 62; the terminal record's two NONE fields
+// stored through a pointer ahead of the call 28 (same code). Body unchanged; BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

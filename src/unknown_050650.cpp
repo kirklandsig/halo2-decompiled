@@ -1337,6 +1337,18 @@ struct s_collision_result_buffer_1697c0
 // the pitch axis stored member by member 328-334. On the 5 form, `pitch_axis` declared ahead of `clear` or first 5
 // (same code); `result` declared after the best vector or after best_fraction 32/31. Without the file and line
 // arguments the j-first dot with one cosine pair is 9. Body unchanged.
+// The sampled angle pair, initialized together or by member, scored 28. Two angle intervals or two
+// angular corners scored 24. With direction and collision index stored first these scored 20/16.
+// Drawing an angle pair from either range representation gave 28/20 on the two orders.
+// Pitch and yaw bearings from unit-circle directions scored 343/353, both 359, both horizontal 373.
+// With the earlier stores they gave 342/353/359/373. The fixed-world-axis turn in place or into a separate result
+// gave 404/419. The angle-taking general turn for pitch, yaw or both gave 359/354/438, or 479 with
+// the fixed-axis yaw. Supplying the squared length to the ordered normalizer for the clear result,
+// both outputs or all three vectors gave 16/16/251. With fixed-axis yaw the clear form gave 404.
+// Seeding the working direction for the initial pitch axis gave 371, horizontal members first 364/374,
+// normalizing the lateral direction before or after saving it 342/388, sharing the first draw's seed
+// 409. Recording both draw locations on the seeded and two lateral forms gave 371/342/388.
+// NOT kept: order. The 16s retain the yaw projection and clear-path length differences.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
