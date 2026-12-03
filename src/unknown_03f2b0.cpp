@@ -1677,6 +1677,16 @@ struct s_133f70;
 // 38). With the casts kept, the address form gives 93 here and 13 in 0x133790, so the head follows the address-taken
 // status alone. Lead: retail's callers call this function directly and its unread parameter survives the link without a
 // captured address. Body unchanged.
+// M3 lane 5 r280 (reduced-image screen with the r128 caller/callee list; control 93): lane 14's lead with the casts removed
+// (direct calls) re-measured 344 (retail's head, `unused` dropped, callers 63/47). Ways to keep the parameter: `unused`
+// handed to an empty inline helper 344, `__assume(unused != NULL)` 344, `if (unused == NULL) __assume(0)` 344, the
+// definition and both declarations `__fastcall` 344, `unused` as a `point3f const &` 344, `(void)&unused;` 344: dropped
+// in every one (the link drops it after inlining and folding). Only a real read keeps it: the address bound to a local
+// 344 (aligned 44; 0x133ab0 MATCH, 0x133790 13: the escaped point makes 0x133790 copy its record's point and read the
+// radius in source order, where retail loads z ahead of storing y inside that aggregate copy), or `if (!unused) return;`
+// 394 (1325 B, aligned 53) with both callers MATCH (a read that is not an address leaves their schedule as retail's).
+// Retail reads neither that slot nor record + 0x190, so what kept the parameter there emits no code and does not let
+// the point escape. Body and callers unchanged.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)
