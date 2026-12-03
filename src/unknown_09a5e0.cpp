@@ -1284,13 +1284,13 @@ void c_unit_board_vehicle_event_definition::v8(long a, long b, long c, long size
 }
 
 // @retail 0x9ef50
-void c_unit_board_vehicle_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_vehicle_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
 	stream_write_checked(stream, ((s_long_event_data const *)data)->value, 5);
 }
 
 // @retail 0x9ec30
-bool c_unit_board_vehicle_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_vehicle_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	((s_long_event_data *)data)->value = function_1959c0(stream, 5);
 	return true;

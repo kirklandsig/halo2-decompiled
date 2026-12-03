@@ -436,7 +436,7 @@ const char *c_weapon_put_away_event::v1()
 }
 
 // @retail 0xa2f30
-void c_weapon_put_away_event::v6(void *a, long b, long *size)
+void c_weapon_object_event::v6(void *a, long b, long *size)
 {
 	*size = 0xd;
 }
@@ -827,7 +827,7 @@ PRIVATE __forceinline long z_event_read_object_name(s_bitstream *stream)
 }
 
 // @retail 0xa2f80
-void c_weapon_drop_event::v9(long a, void const *data, s_bitstream *stream)
+void c_weapon_object_event::v9(long a, void const *data, s_bitstream *stream)
 {
 	s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)data;
 	stream_write_checked(stream, event->field_0, 1);
@@ -1163,7 +1163,7 @@ real c_projectile_effect_event::v7(long a, long b, long c)
 }
 
 // @retail 0xa1b30
-real c_projectile_object_impact_effect_event::v7(long a, long b, long c)
+real c_projectile_impact_event::v7(long a, long b, long c)
 {
  byte const *payload = *(byte const **)(a + 0x18);
  return function_aa7c0((s_relevance_observers const *)b, (point3f const *)(payload + 0x18), *(real *)&c);

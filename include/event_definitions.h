@@ -111,7 +111,16 @@ public:
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 };
 
-class c_unit_board_vehicle_event_definition : public c_event_definition
+/* the board, exit and enter vehicle tables share slots 9 and 10 (and slot 6, except board's) */
+class c_unit_vehicle_event_definition : public c_event_definition
+{
+public:
+	virtual void v6(void *a, long b, long *size) { *size = 5; }
+	virtual void v9(long a, void const *data, s_bitstream *stream);
+	virtual bool v10(long a, void *data, s_bitstream *stream);
+};
+
+class c_unit_board_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
 	virtual long v0() { return 8; }
@@ -120,12 +129,10 @@ public:
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
-	virtual void v9(long a, void const *data, s_bitstream *stream);
-	virtual bool v10(long a, void *data, s_bitstream *stream);
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 };
 
-class c_unit_exit_vehicle_event_definition : public c_event_definition
+class c_unit_exit_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
 	virtual long v0() { return 0xb; }
@@ -150,7 +157,7 @@ public:
 	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
 };
 
-class c_unit_enter_vehicle_event_definition : public c_event_definition
+class c_unit_enter_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:
 	virtual long v0() { return 0x18; }
@@ -202,7 +209,14 @@ public:
 	virtual bool v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3);
 };
 
-class c_projectile_impact_effect_event : public c_event_definition
+/* the impact effect and object impact effect tables share slot 7 */
+class c_projectile_impact_event : public c_event_definition
+{
+public:
+	virtual real v7(long a, long b, long c);
+};
+
+class c_projectile_impact_effect_event : public c_projectile_impact_event
 {
 public:
 	virtual long v0() { return 5; }
@@ -229,13 +243,12 @@ public:
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 };
 
-class c_projectile_object_impact_effect_event : public c_event_definition
+class c_projectile_object_impact_effect_event : public c_projectile_impact_event
 {
 public:
 	virtual long v0() { return 6; }
 	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
-	virtual real v7(long a, long b, long c);
 	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 	virtual const char *v1();
@@ -258,10 +271,12 @@ public:
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 };
 
-/* The drop and put-away tables share the decoder at slot 10. */
+/* The drop and put-away tables share slots 6, 9 and 10. */
 class c_weapon_object_event : public c_event_definition
 {
 public:
+	virtual void v6(void *a, long b, long *size);
+	virtual void v9(long a, void const *data, s_bitstream *stream);
 	virtual bool v10(long a, void *data, s_bitstream *stream);
 };
 
@@ -273,7 +288,6 @@ public:
 	virtual long v3() { return 1; }
 	virtual bool v11(long a, long const *entities, long c, void const *data);
 	virtual const char *v1();
-	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 };
 
@@ -328,7 +342,6 @@ public:
 	virtual long v0();
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
-	virtual void v9(long a, void const *data, s_bitstream *stream);
 };
 
 class c_weapon_reload_event : public c_event_definition
