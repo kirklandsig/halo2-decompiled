@@ -575,6 +575,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // const &` kind 33; read once through that view into a pointer local used for both fields: with the existing kind read
 // 4 (same code), plain 32 (95 B), by `short const &` 32, the index first 32. The `short const &` kind with ordinary
 // reads 32 (95 B). All restored.
+// With native/copied status reads, selecting the payload controller on success, full validation
+// or block availability and delegating absence to reset scored 74/71, 75/75 and 71/71.
+// Selecting the callback record there scored 87/95, 76/79 and 101/101. Taking the ordinal
+// from that record and merging installation scored 43/51 on success, 57/57 on availability
+// and 32/11 on full validation. The 11 compares CX and loads EDI after selecting the setting.
+// Settling the callback by an installation result or a pending reset recipient scored 76/72
+// with native reads and 78/73 with a word copy, for the ordinal at receipt or before the word.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
