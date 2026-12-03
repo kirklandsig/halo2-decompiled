@@ -1288,6 +1288,21 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // origin in place of the point copy 669 (2844 B); the four ray reaches from one named sum 616 (2876 B). The saved 22
 // lead's maximum constant is initialised from itself (zero at run time), so that lead changes the result. Body
 // unchanged.
+// M3 lane GA r61 (46 valid fast trials across 5 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d; body unchanged): on clean main: typed `up` field at +0x7c 265 (dropping `local_19`
+// 417), `steering_max_angle` helper 265, `arg_6` early return 653, retail-order tail cross 265, `vector3f_scale` +
+// `vector3f_add` for up term 591 (with `ak` 596), `s`/`c` locals in `function_2922b5` 265 (same code). With a valid
+// file-scope `static const real k_real_max_2922b0 = 3.402823466e38f;`, the held leads rebuild cleanly at 76 (al=77, mk=35),
+// 34 (al=16, mk=10) and 22 (2887/2886 B, +0x91, 667/667 insns, al=10, mk=6; with named `up` field 22, without
+// `k_real_max_2922b0` or with `object_get` 165, function-scope `const` 591). On the valid 22 lead: `s`/`c` locals in
+// `function_2922b5` hit new record 17 at exact 2886/2886 B (+0x297, 667/667 insns, al=8, mk=4; matching both Rotation 1
+// 63/63 and Rotation 2 57/57 verbatim; same 17 with named `up` field; `s`-only 22, `c`-only 160; per-ray `local_20` 21
+// at 2886 B, +0x297); `steering_max_angle_local` (`real limit = ...; return limit;`) + inline non-address-taken `r0` for
+// rays 0/1 + per-ray `local_20`/`function_2922b4` for rays 2/3 reaches al=4, mk=2 (38 at 2887 B; shifts frame slots via
+// shared `r0`; per-ray `r0`/`r1` keeps retail's exact stack homes and matches all 353 insns across all 4 rays and both
+// rotations verbatim, 152 at 2886 B, +0x125 due to cross2 symbol phase); retail-order tail cross 22 (without `local_10`
+// 445), inline tail cross 448, basis helper 99, `cross3f_staged_ijk` at cross 1/else/both 436/22/436, `local_9` declared
+// first 22, reusing `local_4`/`local_15` for rays 0/1 99/215/442, split inline/ptr rays 56/188/451. Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

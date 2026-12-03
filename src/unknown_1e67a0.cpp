@@ -1467,6 +1467,10 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // j/k products and 1382 B (179: the i product and the frame cells then move), 150 give 140, 500 give 177. Forms: a dead
 // read of a global at the top (g_4e0300, g_510c54 or g_4687a4) 111 (same code); the up parameter as the rotation's axis
 // 292 (1398 B); `state->up` copied ahead of `state->forward` 119; the sine named ahead of the call 111. Body unchanged.
+// M3 lane 4 r297 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B): the side dots through the
+// `up` parameter (the rotation keeping the state's copy) 201 (1369 B, frame 0x24); the state's scale read ahead of the
+// sample call 373 (1400 B); the rotated copy declared, then assigned 111; the two crosses declared one by one at their
+// calls 111 (same code each); the component pointer declared at its one use 403 (1419 B). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

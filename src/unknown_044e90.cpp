@@ -11,7 +11,7 @@ struct s_visibility_bound_record
     byte transform_index;
     byte padding[3];
 };
-// score 430 (was 430): r239, r275, lane 11 r145 and r331 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
+// score 430 (was 430): r239, r275, lane 11 r145, r331 and r278 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
 // MiniMax E (11-20): no new form, no lower score (430): the frame 0x74a4 agrees with retail's, but the head still differs - retail forms the entry address with a lea into EBX from the scaled index and keeps the tag table in ESI from there to the bottom arm, while this build reads the tag through a displacement from the scaled index and hoists the table into ECX at the top, with the entry spilled at [esp+0x48] against retail's [esp+0x30]; making the header's geometry lookup take the caller's entry pointer leaves 0x458d0 and 0x45a80 matched but gives 449 here, so the lookup stays index-based.
 // MiniMax E (11-16): no new form tried this round, no lower score (443): the frame still agrees with retail's, and the first
 // difference is still at +0x10, where retail forms the entry address with a lea into ebx from a sign-extended index before the
@@ -758,6 +758,11 @@ struct s_visibility_bound_record
 // to the table element 430 (same code); the visible mask read with the tag at the top of the bottom arm, after or ahead
 // of the tag 397 / 397 (1778 B, the listed lead; the head then forms the entry in ECX as the siblings do). Body
 // unchanged.
+// M3 lane 6 r278 (fast with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010 and 0x2dd930, all MATCH each run;
+// control 430 at 1751 B): the query data written back into the geometry pointer (retail's home +0x20 serves both) 430
+// (1751 B); the state pointer named once for the views and the active flag 434; the plane copy read as `source[j]` in
+// the do-while, without the stepped source pointer, 429 (1760 B); the part centre scaled member by member in place of
+// vector3f_scale 430 (1751 B); the frame transform read first in the frustum loop 436 (1760 B). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
