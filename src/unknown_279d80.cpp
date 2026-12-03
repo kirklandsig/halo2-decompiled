@@ -2853,6 +2853,17 @@ void function_2818e0(void)
 // 469 with interpolation afterward, 525 inside the loop. Installing it after the first callback
 // scored 457/538. Restricting the loop to the interpolation arm scored 468/542 and 457/533.
 // The stream-member form keeps the 0x34 frame and the count-first rotation reloads.
+// Shifting signed or byte-wide missing bits scored 243/291, testing a fixed mask 446,
+// clipping the fixed or shifted mask 508/469. Saving or deriving the lowest gap scored
+// 591/520, clipped 678/584. Carrying the next gap ordinal scored 591/657. Counting the
+// preceding bits with count_bits scored 1219/1291 for full/clipped packets.
+// Adding the occupied bit inside the decode guard or at the common tail scored 431/442,
+// also 431/442 with a named delta, 418/410 with a Boolean, 471/471 from missing bits.
+// Separate decode and count tests scored 445, with shared occupancy 380, with mapped
+// occupancy 375, or with missing bits 455. A transform cursor through the walk or into
+// overlay application scored 2/2. Point/vector setters for translated outputs scored
+// 121/121, assigning all interpolated coordinates together 2, combining it with the
+// vector/point setters 121/121. The tied forms still load the count before the flags.
 // @retail 0x281b60
 void function_281b60(void)
 {
