@@ -4934,6 +4934,27 @@ struct s_weapon_projectile_creation
 // the leaf 0xbadc0, as 0xb7930 does.
 // BLOCKED-BY 0x101fb0 or 0xb7930: one of the two calls between the rotation and 0x104d91 must clobber every XMM
 // register here; no source form of this function reaches that.
+// M3 lane 11 r208 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000 and 0x138880, all
+// MATCH; control 1120 at 5212 B, aligned exact / register-and-stack-masked 1151 / 495; body unchanged). Two readings.
+// (1) The unknown call: `inline` on 0x101fb0's one definition (a diagnostic; that function is a contributor's, so it
+// could only be held) 1155 (5168 B, aligned 921 / 452), 0xfdfb0 and 0x103e60 still MATCH (its third caller 0x102fb0
+// reads 539 in this reduced image and 523 with it): the zero is then set where retail sets it, so 0x101fb0 seen
+// without its register summary is enough and 0xb7930 need not change.
+// (2) Retail sums every dot here i, k, j and holds the direction's components in registers because of the order the
+// members are first named: a sum's terms are sorted by rank, a member's rank is the ordinal of its first reference, and
+// this function's own statements are numbered ahead of anything an expanded helper names. Retail's order needs j
+// numbered first, then k, then i, with the motion member ahead of the direction member in each product. The
+// inherited-speed dot written `motion.j * direction.j + motion.k * direction.k + motion.i * direction.i` gives
+// retail's block instruction for instruction (direction i, k, j loaded into registers and copied, the motion members
+// as memory operands, the direction at retail's +0x28) 1151 (5245 B, frame 0x1ea8, aligned 1163 / 513: the rest of the
+// body shifts); direction first in the same j, k, i order 1153 (5245 B); motion first written i, j, k 1121 (k, j, i with
+// the direction in registers); through the existing dot3f, (direction, motion) 1149 (5184 B) and (motion, direction)
+// 1151 (5182 B): k, j, i, the helper's members are numbered late; through the vector type's array member, direction
+// first 1136 (5228 B), motion first 1134 (5226 B): k, j, i. The unit-velocity dot through dot3f in either argument order
+// 1120 (same code). Retail's unit-velocity block shows the same numbering (forward i above the unit velocity's i, the
+// unit velocity's j and k above forward's; forward j and k loaded before i and held, i read from memory at each use),
+// which no statement order of the three velocity rows gives, so the i member's late number has a cause not found yet.
+// Term orders are match-only forms: leads for a round that can match the whole body.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
