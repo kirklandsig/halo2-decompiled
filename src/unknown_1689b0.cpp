@@ -2663,6 +2663,9 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // `vector3f_add` ray fallbacks, `opposite` local, prism-scope `nearest`/`closest`/endpoints, and a 1..7 diagnostic
 // dead-local sweep (k=2 on the all-slots-exact form drops to `171` at 2882 B, al=188, mk=62, still leaving `xmm1`/`xmm2`,
 // `ebx`/`ebp`, and the `side` spill slot). Body unchanged.
+// M3 lane 2 r184 (H2M_FAST with 0x120790 and 0x2469b0, both MATCH; control 551 at 2877 B). The two sums initialised face
+// first 557; the two clearance radii declared face first 551; the squared radius `real const` 551; the arm test written
+// `use_normal != false` 551; the final count tests written `!= 0` 551 (the same code each but the first). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

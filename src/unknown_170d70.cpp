@@ -2077,6 +2077,11 @@ static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, v
 // never all four at once (best 318 at 27). On the held 259 lead the best is 253 at 25 (masked aligned 199 at 24).
 // Forms: the closing dot written i, j, k or with the original first 325 (same code); the clamp as `dot < limit` 344
 // (1469 B); the limit as a literal 344 (1471 B); the half angle written at both uses 343 (1481 B). Body unchanged.
+// M3 lane 2 r184 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 325). Builder
+// statement order: the complement `t` formed right after the sine-axis vector 343 (1445 B); both k products formed
+// before the up-row stores 342 (1467 B); the up.k diagonal ahead of the k products 363 (1449 B). The clamp's `limit`
+// declared at the top 325 and the three squares as `real const` 325 (same code each). A forced-ranking search of three
+// single decisions on main's body gives 325/326 (one long ranking, as listed above). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
