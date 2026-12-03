@@ -1066,6 +1066,19 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // threshold first 18 (same code); the rotation helper in the near arm as well re-measured 24; the near sine bound to a
 // `real const &` for its two products, passed by `real const &` or by pointer to a rotation helper 18 each (same code,
 // cells unchanged). Body unchanged.
+// M3 lane GA r60 (58 fast trials across 5 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless noted; control
+// 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged). Tested untried 4-ref near-sine and 5-ref distance mechanisms on
+// GB r51's match-only lead family (f01: 30 at 1732 B, al=6, mk=6; g00c: 194 at 1720 B, mk=32; r01: 228 at 1720 B):
+// sharing `real _s1` across quarter-turn 1 only moves `_s1` to `+0x14` (6 refs) while leaving `local_9` and quarter-turn 2
+// `_s` at `+0x24` (233 vs 228, or 206 vs 194 with ternary clamp on `local_16`; 413 with `rot2d_sc`, `0x29a190` diff);
+// hoisting `point2f_set` after `if/else` or ternary `sinf` with `turned_y` ahead of the branch (inline or via a two-site
+// helper) turns the near arm all-SSE (394..411 at 1779..1795 B; double `sin` ternary 274 at 1763 B; without `turned_y`
+// 331/334); `local_13` clamp repeating `arg_6 / local_9` as `if/else` or ternary (CSE collapses before cell counting,
+// tying 194; double ternary 272); `dist2d` returning `double` with `&local_9` out (ties 194; without `&local_9` 284,
+// `0x29a190` diff), taking `real &` (ties 194/228), or storing `*out_dist` inside both `if/else` arms (318 at 1736 B:
+// MSVC sinks `fstp` into the far arm, confirming retail's unconditional `fst` before `jbe`); `local_9` declared at function
+// top or before `for` (ties 194); `div_by_ptr` + `real const *` emitter distance (ties 194/228); mixed `rot2d_sc`/inline
+// near turns (194/228/324); `field_c` stored member-by-member (201 at 1712 B) or before `field_1`/`if` (120/123/194).
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
