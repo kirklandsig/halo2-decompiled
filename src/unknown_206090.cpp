@@ -1170,6 +1170,18 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // k, i. Forms: local_2 declared ahead of local_1 1346 (same code); both outputs set by one chained assignment 1445
 // (6259 B); local_10 declared ahead of local_9 1346 (same code); the first-loop add through the existing vector3f_add
 // 1346 (same code); local_8 declared ahead of local_7 1347. Body unchanged.
+// M3 lane 12 r223 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1346, aligned 937, registers and stack offsets masked 521). Retail's impact loop releases each impact through the
+// existing impact_release inlined (the peak setter's NONE test first, the game time read before the 0.2 s conversion
+// inside the second test); this body writes that helper and the peak setter out by hand. The release loop as `while
+// (count > 0) impact_release(index, impact);` 1347 (6238 B, retail's length; that block is then retail's but for the
+// game-time load); the float wave tree re-measured 1360; the release call with the float wave tree 1383, with `return
+// !local_34 && ...;` 1357, with both 1398; the final loop reading the list from the pool at each use (no list pointer,
+// the matched 0x2079f0's shape) 1427, with the release call 1434, with the release call and the direct return 1456,
+// with the release call and the float wave tree 1375; impact_data_set for the impact data 1370, with the release call
+// 1392; magnitude3d at the last magnitude 1343 (6238 B), with the release call 1421, with impact_data_set 1382, all
+// three 1350. Retail pads two joins of the contact pass (0x207420, 0x207640) like loop heads although every branch to
+// them is forward. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

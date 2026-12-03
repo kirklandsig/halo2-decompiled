@@ -749,6 +749,18 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // minimum (1.0f) declared at function scope 371 (1878 B, the frame moves: first difference +0x2); the 0.05 floor declared at
 // function scope 407 (1886 B, +0x2); the correction vector declared at function scope 286 (same code); the 0x1f9760 outputs
 // (two flags and the vector) declared at function scope 286 (same code). Still BLOCKED-BY 0x2b400 for site 1. Body unchanged.
+// M3 lane 2 r187 (H2M_FAST with lane 2 r148's 18-callee set: 286 at 1865 B as the full build; 0x29b2e0 now MATCH).
+// Frame reading (the back end's slot packing): ours gives site 2's magnitude (three references, the third at its
+// division) arg_8's dead home ahead of local_14, which also has three but reaches them only at the square in the 0x47c
+// arm; local_14 (site 1's returned length, a value of its own because the helper returns 0 on a separate path) is then
+// refused there and takes arg_7's home, local_16 drops to arg_2's and local_17 needs a new cell beside local_20, which
+// shifts the object pointer and both planar pairs. Retail keeps site 1's length as one value zeroed in place (0x2b400's
+// shape: four references, the third at the division), so it ranks first and keeps arg_8's home, site 2's magnitude and
+// then local_16 share arg_7's, and local_17 takes arg_2's. Forms: lane 2 r148's in-place lead (a same-file copy, not
+// keepable) re-measured 306 (1849 B); local_15 built ahead of site 1's normalize 289 (1869 B); local_15 built ahead of
+// local_13 289; site 1 through 0x2b400 with a `__forceinline` declaration here 407 (the declaration is ignored, the
+// call stays out of line); all three sites through the existing planar_normalize 286 (same code); diagnostic, not
+// kept: the square named right after site 1 292. Still BLOCKED-BY 0x2b400. Body unchanged.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

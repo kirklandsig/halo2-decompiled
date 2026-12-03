@@ -460,6 +460,16 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // while keeping `/Gr` 211 (and calling existing `0x101f20` inlines cleanly at 211, matching both child-lookup SIB orders);
 // on main, `s_tag_link` duration method without `tag` 29 (-2 under keep bar). Diag dropping `@flags` (no `/Ob1` or `/Gr`)
 // with `0x101f20` and `0xcbd50` 203 (699 B, `ret 0x10`, `0xcbd50` stays a call).
+// M3 lane GB r59 (22 compiled fast trials across 2 batches with all 6 file peers MATCH and caller 0xfdfb0; control 31
+// at 709/707 B, +0xf, al=24, mk=17; body unchanged): calling convention `__stdcall` 31 on main / 211 on `lead211` (same
+// code each), `__cdecl` 50 (711 B) / 214 (716 B); on `lead211` (`object, link, tag, tag_link, result, blocked`, 211 at
+// 714 B): `!link_index`, `link_index == 0 ? 1 : 0`, `long other_link` local, dropping `flag9`, `s_object_link &link`,
+// `const` `tag`/`tag_link`, no `tag` + `link_index ? 0 : 1`, inline `tag_link_get` helper, and `real span` all stay 211
+// (`mov ebx, [ebp+0x2d4]` still hoisted and SIB-folded); `result` after duration 210, before `!blocked` 213; `object,
+// tag, link, result, blocked, tag_link` 87 (707 B); `link_index ^ 1` re-measured 195 (711 B, still SIB-folds). On main:
+// `0x101f20` inlined shape 31, two separate child locals 31, `object_get_102100(other_index)` 99 (704 B), post-`flag9`
+// `link` local 172 (716 B); diagnostic dropping `/Ob1` (keeping `/Gr`) + calling `0x101f20` 29 (al=22, all 6 peers
+// MATCH, both child-lookup SIBs exact, not kept: flag + -2 under keep bar), + `0xcbd50` 203 (699 B). Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
