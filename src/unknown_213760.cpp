@@ -2322,6 +2322,18 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // write alone 35 and all four 39; the write helper returning `bytes_written == size` assigned to the written flag 107
 // (930 B, a `sete` where retail branches), returning the count or the bool tested 114 / 114; the count helper with a
 // close helper owning the handle test 114; the write helper with that close helper 114. Body unchanged.
+// M3 lane GB r57 (25 fast trials across 2 batches with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33;
+// 7-form rebuilt at 7, 930 B). On the 7-form: flags declared before `if (resized)` 135 (930 B) or before resize 141
+// (917 B); `memset` on flags, `flags.bits = 0`, `flags.bits &= ~1u`, conditional flags helper, re-indexing `g_557c90` at
+// the write, `written` at outer scope, `const &` write handle, and `s_cache_initial_header` for both headers 7 each (same
+// code); inline `s_file_handle *` write helper returning bool 222 (866 B, frame 0x1140); named size or resize handle alone
+// 122 each (917 B). On the named-write-handle 114-form (write exact, close loses `mov ecx, eax`): re-indexing at close /
+// close test+call, `s_cache_initial_header` before or after `write_handle`, memberwise handle copy, named close `HANDLE`,
+// `sizeof(empty_header)`, and inline wait loop 114 each (same code); single table index + named size+write handles 34
+// (930 B; write-only 45). Combining named write handle with named size, resize, or size+resize handles hits 6 (930 B,
+// +0x1a5: exact write setup and exact EAX checksum without reference binding, leaving only resize EAX/ECX, empty_header
+// ECX/EDX, close EDX/ECX) -- showing a named write handle always narrows the empty_header->close rotator gap from 2 steps
+// (EDX->EAX->ECX) to 1 step (ECX->EDX or EDX->EAX). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
