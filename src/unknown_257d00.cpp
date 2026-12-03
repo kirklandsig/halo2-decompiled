@@ -2051,7 +2051,7 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 	return 1;
 }
 
-// score 429 (was 429): r130 kept the post-switch result as an if/else (same code); r160 layout cause found, no keepable form (see the r160 lines below); r137 case 2's turn-test dot through the existing dot_product2d; r209, r155, r116 unchanged (one note: a second header line further down merged, r116). The dispatch-default branch span, return placement and timer and request scheduling
+// score 399 (was 429): r261 case 4's dot written `facing.x * displacement.x` in every product; r130 kept the post-switch result as an if/else (same code); r160 layout cause found, no keepable form (see the r160 lines below); r137 case 2's turn-test dot through the existing dot_product2d; r209, r155, r116 unchanged (one note: a second header line further down merged, r116). The dispatch-default branch span, return placement and timer and request scheduling
 // m3 lane 2 r139 unchanged, its lines just above the marker; m3 lane 5 r233 unchanged; earlier 431, r173 case 20's squared lengths through length_sq3f; m3 lane 8 r220 unchanged.
 // Earlier header line, a stack merged here in m3 lane 2 r139: 429 (was 431; r173 case 20's squared lengths through length_sq3f; m3 lane 8 r220 and m3 lane 11 r152 unchanged, their lines just above the marker): r130 kept the post-switch result as an if/else (same code); r160 layout cause found, no keepable form (see the r160 lines below); r137 case 2's turn-test dot through the existing dot_product2d; r209, r155, r116 unchanged (one note: a second header line further down merged, r116). The dispatch-default branch span, return placement and timer and request scheduling
 // Earlier header line, a stack merged here in m3 lane 4 r256: 429 (was 429; m3 lane 13 r147, m3 lane 5 r233, m3 lane 8 r220 and m3 lane 11 r152 unchanged, their lines just above the marker; earlier 431, r173 case 20's squared lengths through length_sq3f; two stacked header lines merged here, r147): r130 kept the post-switch result as an if/else (same code); r160 layout cause found, no keepable form (see the r160 lines below); r137 case 2's turn-test dot through the existing dot_product2d; r209, r155, r116 unchanged (one note: a second header line further down merged, r116). The dispatch-default branch span, return placement and timer and request scheduling
@@ -3155,6 +3155,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // combined zero-volatile zero-swap retail-shaped body (minor retail + iter order + case 7/8 `if/else` + drop 13 +
 // case 2 41c/420+agg + case 4 k,j,i direct + case 18 nested + case 20 else-or) 602 (2376 B, +0x9, mk 70; + u18 605,
 // + pub2 member-wise 540 at 2396 B, +0xa).
+// M3 lane 7 r261 (fast screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, peers MATCH; control 429). Kept:
+// case 4's dot with every product spelt `facing.x * displacement.x` (main mixed `displacement.i * facing.i` with
+// `facing.j * displacement.j`) 399 at 2416 B: case 4 three bytes shorter and the case 20 loop head then padded as in
+// retail; every product `displacement.x * facing.x` 466 (2432 B). Forms on main: case 2's publish stores through the
+// actor view's typed fields 429; the two request globals typed as pointers 429; case 20's 0xb8 / 0xd0 reads through
+// typed record fields 429 (same code each). On the 399 body: case 4 without the facing copy 611 (2400 B, +0x9, the
+// actor/state exchange); case 4 as `dot3f(&local_2->field_c, &displacement)` 611; case 2's turn vector as an aggregate
+// copy 607 (exchange); `case 13: return 1;` dropped 471 (2400 B); case 20's else arm as `local_3 = b0 == NONE || d1;`
+// 514 (2432 B).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
@@ -3225,7 +3234,7 @@ short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long 
 			vector3f displacement;
 			vector3d_from_points3d(&local_2->field_18, &local_7, &displacement);
 			vector3f facing = local_2->field_c;
-			local_3 = displacement.i * facing.i +
+			local_3 = facing.i * displacement.i +
 				facing.j * displacement.j +
 				facing.k * displacement.k > local_1->unknown08;
 		}
