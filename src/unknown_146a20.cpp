@@ -532,6 +532,15 @@ bool g_47f05b;
 // only the abstract allocator's vtable store missing): with the fixed base storing the count first (header) 33, but 0x146e30
 // 120 -> 121; with the abstract loop counting down (header) 34, but 0x146b80 and 0x22c3e0 lose their match (2 each); both
 // 32, the same two lost and 0x146e30 125. The vtable store is dropped in every form. Body unchanged.
+// M3 lane 14 r193 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH unless
+// given, 0x146e30 120; control 34). Retail's other fixed-memory builds (0x146b80, 0x146e30) and the pool constructor
+// 0x22c3e0 all drop the abstract allocator's vtable store; only this one, placed at the block's start with its buffer at
+// `this + 0x30` and a constant size, keeps it. Forms: the block typed as the fixed allocator with the buffer `fixed + 1`
+// 34 (same code); the fixed fields set in the most-derived constructor in place of the fixed base (header) 31, but
+// 0x146b80 3 (lost) and 0x146e30 121; the size mask applied in the derived constructor's initializer (header) 34 (same
+// code); the fixed base constructor's parameters as (size, buffer) (header) 34 (same code); `g_479888 ? new (block) ...
+// : NULL` 35 (140 B: retail's reload on the constructed arm, the `lea` join and the 1 in EDX, only the abstract vtable
+// store missing; a test the placement's own null check repeats, so a lead only). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

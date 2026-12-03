@@ -1270,6 +1270,16 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // the count's home reads for `current` and the pass test, the loop entry's jump and padding, the compaction's scratch
 // rotation and the classifier path's zero). Not kept: a parameter order picked by score. On that 102 base the hull count
 // `short` (compaction without the casts) 203 (792 B; 0x239d50 80). Body unchanged.
+// M3 lane 14 r193 (fast screen with 0x239d50, 0x239b80 and 0x239cb0, all MATCH unless given; control 119). Retail's
+// compaction (`mov ebx, edi; sub ebx, esi; movsx edx, bx; shl edx, 1`, the unextended difference stored to the hull
+// count's home and returned) reads as a short hull count; a short hull count's whole candidate ranks -24 here (live
+// across the candidate scan unreferenced) under the count's -6, so the count takes the free EBX and becomes a register
+// argument. Forms: the lowest-point scan as a forceinline helper writing the index through `&current` 119 (same code;
+// as a plain `static inline` it stays out of line, 314 at 715 B); that helper taking the count by const reference 119
+// (same code); the count copied into a `short const` local at the top 119 (same code); the candidate offset through the
+// file's polygon difference helper (moved above) 119 (same code); a short hull count with one exit (every exit a `break`
+// to one `return hull_count;`, no casts) 202 (784 B; 0x239d50 80). A forced-ranking search over the count's and the hull
+// count's ranks on the short forms: the search's best 217. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
