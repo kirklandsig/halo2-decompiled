@@ -2441,6 +2441,15 @@ void function_27dd10(void)
 // three unit-spaced scalar keys 372/370/414. Subtracting the reverse displacement in the scale,
 // scalar, or destination-vector blend scored 54/49/166, using the scalar form on both translations
 // 174. The two callback-value forms kept the checked siblings but still reloaded the count first.
+// Advancing the channel at the last decode, at interpolation, after root correction or after
+// application scored 345/312/313/241 with a separate rejected-node advance. One common advance at
+// those four boundaries scored 503/567/552/426 and grew the frame to 0x34. Keeping the mapped
+// destination as a native transform scored 2. Point difference and offset for the decoded,
+// destination or both translations scored 177/181/180, the point setter 2/183/183, and native
+// coordinate writes 2/155/155. A common component blend for both frames and the destination
+// scored 4/147 with a referenced or copied weight, 155/155 with scalar coordinate blends,
+// 183 with the point setter and 180 with point difference and offset. The rotation reloads
+// at the counter still put the node count before the packet bits.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
