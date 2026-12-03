@@ -5007,6 +5007,26 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // the force/torque/linear/angular declaration order permuted (L A F T, F L T A, acceleration at the top) 1047 each,
 // the same bytes, so the frame homes do not follow declaration order. NOT kept: each is above 1000; the shared-home
 // form is only inferred from the stack homes. The remaining 4 bytes of retail's frame are a hole at esp+0x40.
+// coldspear (12-03) helper and type walk, fast build on r1202: 1000, unchanged; no source change kept. Re-measured
+// here (v3 worktree): 1000 at 4698 B against retail's 4666, frame 0x78 against 0x74. Tried, all against that control:
+//  - velocity as three scalars read from linear_velocity (retail's 0xf30dd-0xf30e9 load xmm1-xmm3 straight from the
+//    ba1d0 output and scale them in place): 1059 (4650 B). The loads then equal retail's, but the scale lands in xmm6
+//    (retail xmm4, read once for the compare and the divide) and the velocity in xmm4/xmm5/xmm3 with movaps copies to
+//    xmm1/xmm2 at the join; with `inverse * v` 1059, with a local copy of the scale 1060, with forward_speed and
+//    left_speed written into acceleration.i/.j (retail keeps them in that home, 0xf312e/0xf3157) 1053 (4682 B).
+//  - cross3f(&vehicle->up, &vehicle->forward, &left) at the airborne block's cross 1088 (4714 B; stack-masked aligned
+//    diff 802 against 888, but the positional score rises); at the glide block's cross 1022 (4666 B, retail's length
+//    exactly, same-length but misaligned); cross3f(&left, up, &direction) 1077; glide + direction 1040; airborne +
+//    glide 1042; all three 1040; glide + scalars 1037. None is kept: each raises the score.
+//  - force and torque scaled by the mass through vector3f_scale: 1000 (same code, not kept: no score change).
+//  - file-scope `#pragma inline_depth(0)` pair around this function: 1119 (4697 B; 39 calls against retail's 9: every
+//    inline helper becomes a call, so it cannot make 0xa75d0 alone a call); inline_depth(1) 1000 (same code).
+//  - the vehicle definition typed as a struct (0x1f0 short, the speed and acceleration reals at 0x1f4-0x238, 0x218
+//    short, 0x24c, 0x2e0, 0x2e8 count and 0x2ec points) for this function and 0xf4800: 1000 and 959, identical code
+//    (the member loads equal the raw-offset ones), so not kept.
+// No behaviour difference found (every definition and vehicle offset in this body read the same number of times in
+// retail: 0x1f4 twice, 0x218 twice, 0x2e8 three times, 0x370 fifteen times). The score stays decided by the call/inline
+// split (retail calls 0xa75d0 and inlines 0x142640 and 0xba690) and the xmm numbering that follows from it.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -8199,6 +8219,17 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // match-only local, so not kept.
 // coldspear (12-02, review): the four forms above (988) are not kept, since they raise the score, and the write
 // into the dead `flipped` matrix is a dead store; the body stays as it was (959).
+// coldspear (12-03) helper and type walk, fast build on r1202: 959, unchanged; no source change kept. Re-measured here
+// (v3 worktree): 959 at 5094 B (retail 5094), frame 0xfc against 0xd8. Retail's frame, as listed after its four entry
+// pushes, holds three 36-byte matrices and a four-byte hole: the facing matrix at +0x78 (0xf44a0's second argument),
+// one at +0xa0 and the flipped one at +0xc4 (0xf44a0's fourth argument), so the locals end at +0xe7; ours also keeps
+// desired and current apart, which is the extra 0x24 bytes. Retail holds the vehicle index in esi at entry and
+// rereads it from its argument home later. Tried: `(x >= 0.0f ? x : 0.0f - x)` written out at 13 sites replaced by the
+// file's vehicle_magnitude 1079 (5094 B, different code); the desired up vector's length through basis_dot_xzy
+// (the i, k, j sum order the body uses) 1051 (5075 B); the vehicle definition as a typed struct 959 (same code).
+// NOT kept: each raises the score or ties. The lateral brake (the `brake` clamp below) is PIN(limit, -|v|, |v|)
+// with the sign of the side speed, close to vehicle_friction but with a different sign and no tick factor, so that
+// helper is not a drop-in.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
