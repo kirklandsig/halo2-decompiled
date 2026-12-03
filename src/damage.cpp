@@ -3082,6 +3082,14 @@ struct s_unit_event
 // as nested ifs 420; `byte at_marker` 467; the vehicle's first flag store through `short` 420; those with
 // `(flags & 0x10000) != 0` and a post-increment seat scan 467. A permuter run's best, 358, needs a local holding the
 // constant 8 at four sites (steering) and the 0x100390 call's two arguments swapped (wrong code): not a lead.
+// M3 lane 14 r192 (fast screen with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420; body unchanged). Allocator reading: the
+// permutation pointer ranks 66 above the region index's 58 (one reference in each of the entry block, the 0xa8360 block and the
+// destroyed-permutation block); the region index wins ties, so it needs eight points more (three more candidates referenced in
+// the 0xa8360 block would do it). A forced-ranking search: the region index ranked above the permutation gives retail's EBX/EBP
+// but 516 (first +0x59: retail then keeps the constant 1 of the destroyed-permutation shift in a stack home and the object
+// pointer in memory with the datum offset in ESI), so that flip alone is no gain. Forms: the permutation pointer straight from
+// `&info->regions[*region_reference].permutations[...]` 558 (1852 B); 0xa8360's region argument, the destroyed-permutation index
+// or both read through the same address 420 each; region and permutation by pointer arithmetic 420 (same code each).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6171,6 +6179,15 @@ struct s_damage_object_creation
 // piece guard as two nested ifs 167; both masks as named `word` locals ahead of the loop 167; the section bit named once
 // for the two tests 167 (same code each); both masks as named `dword` locals ahead of the loop 113 (811 B, first +0x5d,
 // one-use locals: the 112 lead's mechanism, match-only).
+// M3 lane 14 r192 (fast screen with 0xdb810/0xdbb40, both MATCH; control 167; body unchanged). Leads re-measured together on
+// today's body, all match-only: the one-use first-mask local 112 (811 B), with the one-use piece pointer 111 (810 B), with the
+// piece loop as a do-while under the existing guard as well 111, with the named root node as well 111; root node and first mask
+// 112; root node, piece pointer and do-while without the first mask 168 (794 B); lane 12 r128's lead (root node, piece pointer,
+// do-while, the zero declared after 0xba690) 165 (808 B, +0x37), with the first mask 82 (808 B, +0x37: the section registers,
+// pads and creation block are retail's; left the mask sharing the datum offset's slot where retail gives that slot to the node
+// count, the zero-extension ahead of the count guard and the search's NONE start), with the NONE-start for/break search as well
+// 251 (774 B); root node, first mask, piece pointer, do-while and for/break with the zero at the block top 248 (776 B). A
+// forced-ranking search over twelve single decisions: the best 162 (the piece index's register), none lower.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
