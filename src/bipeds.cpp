@@ -5057,6 +5057,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 0x7000039` 597 (2712 B, masked 91, retail's byte slots but `sete`); plus the node count as `size / sizeof(orientation)`
 // with both node pointers ahead of the test 597 (2712 B, masked 86: the node block is retail's and the tail runs three
 // rows short); the nested local with that node count 572 (2716 B, masked 88). Body unchanged.
+// M3 lane 7 r267 (fast with 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 408 at 2722 B, register-masked aligned
+// 177). Reading: in the pitch block only the j row evaluates `axis.j * sine` ahead of `cosine * heading->j` (the i and
+// k rows, and all three in retail, take the heading product first). Forms: `special` a function-scope bool started
+// false and set under the animation test 429 (2726 B); no `special` local, the animation word compared again at the
+// stationary test 609 (2703 B); the pitch rows as `sine * axis.x` 408 (same code); the pitch rows as the axis scaled into
+// a local and vector3f_add_scaled onto the heading 652 (2784 B, frame moves); `changed` declared ahead of the biped
+// lookup 465 (2720 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

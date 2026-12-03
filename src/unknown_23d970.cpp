@@ -1171,6 +1171,13 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // pointer 217 (1261 B); the first through function_1f087b from the direction local with the else pointer 41 (1261 B,
 // positional only: aligned 51 against 26, the first product moves ahead of the forward copy); both products from the
 // direction local with the else pointer 229; the second through cross3f_staged re-measured 217 (1270 B). Body unchanged.
+// M3 lane 7 r267 (fast with 0x1f0870 and 0x1c3770; control 45). A forced-ranking search on the else-pointer lead (43)
+// re-found 42 as its best (right.i ranked under right.j) with three semantic rows left in the second product, so no
+// colouring alone finishes it. Forms, each with the else arm's forward pointer: the second product through cross3f 55
+// (1264 B); the first from the direction local through cross3f and the second through cross3f_staged 223 (1266 B); the
+// first through cross3f_staged and the second through cross3f 222 (1273 B); both through function_1f087b, the first from
+// the direction local, 41 (1261 B, first +0x200: the first product moves ahead of the forward copy); both through cross3f
+// from the direction local 229. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
