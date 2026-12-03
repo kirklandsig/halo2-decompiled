@@ -1485,6 +1485,11 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Recording the released weapon, slot or inventory cell on success scored 76/84, 80/84, 73/81
 // with one or two player lookups. Offering each to the action and clearing it on rejection scored
 // 77/81, 82/84, 73/77. The native slot folds the player base but zero-extends DI at the equipment lookup.
+// Recovering the player's ordinal from its record for the equipment getter, typed array, pool-generated
+// handle or occupied-record lookup scored 137/120/159/154. Using the recovered ordinal, typed position
+// or regenerated handle for dispatch scored 121/100/207. With a separate/held player lookup, the four-slot
+// occupancy mask scored 154/153, visiting the selected inventory ordinal 73/70, the two-hand mask
+// 120/121 and visiting the requested hand 79/79. The 70 folds the player base but saves the unit in ESI.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
