@@ -7414,6 +7414,11 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
+// score 21 (was 74 in my full build with stand-in SDK headers; aligned rows 64 -> 30): the two depth
+// values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
+// body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
+// after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
+// Left: the far bound's register (xmm1 copied to xmm0 at 0x12b51 in retail) and the stand-in gamma ramp upload.
 // MiniMax I (11-16): no new form, no lower score (153): the timestamp is still copied as a double here, where retail copies one dword into a four-byte global (the shared global is declared as a double in a header this lane may not edit), and the gamma ramp's bytes still go through the device's ramp call where retail uploads them inline against the device's own ramp buffers.
 // MiniMax S (11-15): no new form, no lower score (153); the gamma ramp's 255.0 multiplier is a float in retail's data, and writing 255.0f gives our fmul retail's dword operand width, but the score stays 153, so the body stands.
 // MiniMax H (11-13): no new form, no lower score (153).
@@ -7512,25 +7517,18 @@ void function_22850(void);
 void function_12a50(s_frame_parameters_12a50 const *parameters)
 {
     g_frame_parameters = *parameters;
-    real inverse = 1.0f / g_485ad4.hi;
-    real lower = inverse * g_485ad4.lo * 16777215.0f;
-    real upper = inverse * g_485ad4.hi * 16777215.0f;
-    if (lower < 0.0f) lower = 0.0f;
-    else if (lower > 16777215.0f) lower = 16777215.0f;
-    if (upper < 0.0f) upper = 0.0f;
-    else if (upper > 16777215.0f) upper = 16777215.0f;
-    g_485adc = lower;
-    g_485ae0 = upper;
+    depth_value_store(&g_485adc, (1.0f / g_485ad4.hi) * g_485ad4.lo * 16777215.0f);
+    depth_value_store(&g_485ae0, (1.0f / g_485ad4.hi) * g_485ad4.hi * 16777215.0f);
+    if (g_485ad4.lo == 0.0f) g_485ad4.lo = *(real const *)&g_467014;
+    if (g_485ad4.hi == 0.0f) g_485ad4.hi = *(real const *)&g_467018;
     real lower_bound = *(real const *)&g_467014;
-    real upper_bound = *(real const *)&g_467018;
-    if (g_485ad4.lo == 0.0f) g_485ad4.lo = lower_bound;
-    if (g_485ad4.hi == 0.0f) g_485ad4.hi = upper_bound;
     if (g_5093e0)
     {
         real value = *(real *)((byte *)g_5093e0 + 0x190);
         if (value > 0.0f) lower_bound = value;
     }
     g_485ad4.lo = lower_bound;
+    real upper_bound = *(real const *)&g_467018;
     if (g_5093e0)
     {
         real value = *(real *)((byte *)g_5093e0 + 0x194);
@@ -7562,7 +7560,7 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
         D3DGAMMARAMP ramp;
         for (long i = 0; i < 256; ++i)
         {
-            byte value = (byte)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0);
+            byte value = (byte)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0f);
             ramp.red[i] = value;
             ramp.green[i] = value;
             ramp.blue[i] = value;
