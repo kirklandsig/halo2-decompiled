@@ -1280,6 +1280,18 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // form) on this body 52 (session ESI); on the pair, the variant named just before the player loop 46 (session 99, its
 // definition block then counts six candidates), the summary fetched ahead of the pair 55, the team argument as a char
 // counter stepped beside the index 132 (497 B, not merged), the summary held as the getter's byte pointer 46. Body unchanged.
+// M3 lane 7 r266 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22). Rebuilt: the NULL-preset
+// pair with the reference-bound mask 36 (ledger: session 99 against index 90, the pair block +16 for the session) and the
+// one-pass form 8 (session 89 against 90). On the pair: `result = true` at the top of the state block 92 (491 B); the
+// member's machine named in the copy loop 36 (same code); the copy loop under `if (member_count > 0)` with the variant read
+// just before the player loop 36 (session 101 against 92; the guard alone 97, the variant move alone 103). The guard with
+// the stored players pointer formed as `stored_machines + 1` scores 4 (483 B, 0x6e500 and 0x72700 MATCH; index 90 over
+// session 89, so the session takes EBX and the index ESI): left is one `lea ecx, [eax + 0x6c]` where retail forms
+// `lea ecx, [ebx + 0x4f90]`, plus the shifts after it; not kept (match-only pair, mask reference and guard, and an address
+// retail does not form). That with direct returns in place of the result local 150 (the entry's `xor al, al` leaves the
+// entry block). The summary filled through an inline out-pointer helper moves no ledger entry. A forced-ranking search on
+// the pair: only the rank flip matches; the session in EBX alone gives 9; on the one-pass form nothing below 8. Retail
+// still needs about 8 points off the session with its own two-reference pair block. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

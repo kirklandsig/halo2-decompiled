@@ -530,6 +530,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // Taking the vacant link before model creation scored 202 for animation, 201 for the
 // ordinal and 201 for both. Texts by that link scored 108. Carrying the link between
 // allocations scored 102 for models and 120 for texts.
+// One byte cursor with the ordinal recovered for models, texts, both, grids, groups,
+// bitmaps or every list scored 84/68/98/100/134/157/217. Using a signed wide byte
+// extent for models, texts or both scored 244/234/326. Resolving the model's insertion
+// ordinal before or after creation scored 188/91, for animation alone 54/48, for
+// numbering alone 191. Resolving both bitmaps and models scored 203. The final push
+// uses ESI but the child lookup remains. The offset clears are still exchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
