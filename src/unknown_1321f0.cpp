@@ -1227,6 +1227,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // table at entry or cluster scope, scored 109 with late coverage and 64 with early coverage.
 // Saving the flag, coverage, both output columns, or keys and both outputs across the duplicate
 // scan scored 108/109, 170/132, 187/152 and 181/190 with late/early coverage.
+// With late/early coverage, consuming the cluster ordinal at lookup scored 203/193. Rejecting
+// unseen empty geometry before filter selection, or admitting stamped or nonempty geometry,
+// gave 254/213 each. Combining lookup advancement with the early rejection scored 258/224.
+// Skipping runs of unseen empty geometry scored 534/534. Cluster radius by point distance
+// gave 136/79, by the extent dot product 70/11. Filling upper-corner components gave 111/11,
+// reusing that upper corner for the midpoint 314/314. The early forms at 11 retain the early store.
 // M3 lane 6 r279 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11; the late store plus the named
 // else-arm row rebuilt 70). Allocator view of that form: the zero-extended index (a third-pass candidate, loop head 128 at
 // n8, call block 56 at n7, duplicate search 96 at n6, minus 64) ranks 216 over the centre pointer's 204 (call block 112,
