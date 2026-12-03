@@ -593,6 +593,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // or one more kind reference that lasts until registers are chosen flips the pair. Forms, all with the existing kind
 // read: the handler `static` 4 (same code); the parameter renamed 4 (same code); the kind test as `!(kind - 1)` 30;
 // `(kind == 1) & available` (no short circuit) 47 (111 B); `changed |= setting != old_setting` 25 (91 B). All restored.
+// With native/copied completions, reading the registered buffer scored 31/32, the callback buffer 31/30.
+// Checking the received field span at selection or carrying it to the check scored 43/48 through the
+// registered header and 39/43 through the callback. Callback availability with the fixed payload scored
+// 38/16. Carrying an accepted descriptor for availability and payload scored 31/35, with the request
+// in ECX but a folded memory comparison or a DX completion word.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
