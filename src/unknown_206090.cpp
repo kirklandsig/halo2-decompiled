@@ -1165,6 +1165,11 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1387 (6238 B, al=1624); all helpers together 1385 (6217 B, mk=857); four early-return guards at tail 1347 (6240 B);
 // direct magnitude + impact_release + normalize_inline + magnitude3d + wheel add_scaled + early returns 1579 (6018 B,
 // fr=0x590, mk=836).
+// M3 lane 7 r260 (plain checks; the reduced image builds this function differently). Retail's first-loop walker sits
+// 4 bytes lower in the contact element (0xe0 against 0xe4 here) and its cross product is formed k, j, i and stored j,
+// k, i. Forms: local_2 declared ahead of local_1 1346 (same code); both outputs set by one chained assignment 1445
+// (6259 B); local_10 declared ahead of local_9 1346 (same code); the first-loop add through the existing vector3f_add
+// 1346 (same code); local_8 declared ahead of local_7 1347. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
