@@ -135,7 +135,7 @@ void __stdcall function_208c40(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b1f8 = { _hs_type_void, 2, function_208c40, "<script name>", 0, { 0 } };
+extern s_type_f4462a const g_44b1f8 = { _hs_type_void, 2, function_208c40, "<script name>", 0, { 0 } };
 
 // @retail 0x208750
 void __stdcall function_208750(short function_index, long thread_index, bool initialize)
@@ -155,7 +155,7 @@ void __stdcall function_208750(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b1d8 = { _hs_type_void, 2, function_208750, "[<script>]", 0, { 0 } };
+extern s_type_f4462a const g_44b1d8 = { _hs_type_void, 2, function_208750, "[<script>]", 0, { 0 } };
 
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
@@ -232,10 +232,10 @@ void __stdcall function_208570(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b188 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
-s_type_f4462a const g_44b198 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
-s_type_f4462a const g_44b1a8 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
-s_type_f4462a const g_44b1b8 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b188 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b198 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b1a8 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b1b8 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
 
 // @retail 0x2084c0
 void __stdcall function_2084c0(short function_index, long thread_index, bool initialize)
@@ -257,8 +257,8 @@ void __stdcall function_2084c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b168 = { _hs_type_boolean, 2, function_2084c0, "<expression> <expression>", 0, { 0 } };
-s_type_f4462a const g_44b178 = { _hs_type_boolean, 2, function_2084c0, "<expression> <expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b168 = { _hs_type_boolean, 2, function_2084c0, "<expression> <expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b178 = { _hs_type_boolean, 2, function_2084c0, "<expression> <expression>", 0, { 0 } };
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -442,7 +442,7 @@ void __stdcall function_207ef0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, *value);
 }
 
-s_type_f4462a const g_44b0b8 = { _hs_type_passthrough, 2, function_207ef0, "<boolean> <then> [<else>]", 0, { 0 } };
+extern s_type_f4462a const g_44b0b8 = { _hs_type_passthrough, 2, function_207ef0, "<boolean> <then> [<else>]", 0, { 0 } };
 
 // @retail 0x208310
 void __stdcall function_208310(short function_index, long thread_index, bool initialize)
@@ -491,12 +491,12 @@ void __stdcall function_208310(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b108 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
-s_type_f4462a const g_44b118 = { _hs_type_real, 2, function_208310, "<number> <number>", 0, { 0 } };
-s_type_f4462a const g_44b128 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
-s_type_f4462a const g_44b138 = { _hs_type_real, 2, function_208310, "<number> <number>", 0, { 0 } };
-s_type_f4462a const g_44b148 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
-s_type_f4462a const g_44b158 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b108 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b118 = { _hs_type_real, 2, function_208310, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b128 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b138 = { _hs_type_real, 2, function_208310, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b148 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b158 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
 
 // @retail 0x2081e0
 void __stdcall function_2081e0(short function_index, long thread_index, bool initialize)
@@ -536,8 +536,8 @@ void __stdcall function_2081e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b0e8 = { _hs_type_boolean, 2, function_2081e0, "<boolean(s)>", 0, { 0 } };
-s_type_f4462a const g_44b0f8 = { _hs_type_boolean, 2, function_2081e0, "<boolean(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b0e8 = { _hs_type_boolean, 2, function_2081e0, "<boolean(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b0f8 = { _hs_type_boolean, 2, function_2081e0, "<boolean(s)>", 0, { 0 } };
 
 // @retail 0x2087e0
 void __stdcall function_2087e0(short function_index, long thread_index, bool initialize)
@@ -607,7 +607,7 @@ void __stdcall function_2087e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b1c8 = { _hs_type_void, 2, function_2087e0, "<short> [<script>]", 0, { 0 } };
+extern s_type_f4462a const g_44b1c8 = { _hs_type_void, 2, function_2087e0, "<short> [<script>]", 0, { 0 } };
 
 PRIVATE inline long hs_delay_ticks(long delay)
 {
@@ -683,7 +683,7 @@ void __stdcall function_2089b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b1e8 = { _hs_type_void, 2, function_2089b0, "<boolean> [<short>]", 0, { 0 } };
+extern s_type_f4462a const g_44b1e8 = { _hs_type_void, 2, function_2089b0, "<boolean> [<short>]", 0, { 0 } };
 
 // @retail 0x207cf0
 void __stdcall function_207cf0(short function_index, long thread_index, bool initialize)
@@ -731,7 +731,7 @@ void __stdcall function_207cf0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, *result);
 }
 
-s_type_f4462a const g_44b0a8 = { _hs_type_passthrough, 2, function_207cf0, "<expression(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b0a8 = { _hs_type_passthrough, 2, function_207cf0, "<expression(s)>", 0, { 0 } };
 
 // @retail 0x207c20
 void __stdcall function_207c20(short function_index, long thread_index, bool initialize)
@@ -755,7 +755,7 @@ void __stdcall function_207c20(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, *result);
 }
 
-s_type_f4462a const g_44b098 = { _hs_type_passthrough, 2, function_207c20, "<expression(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b098 = { _hs_type_passthrough, 2, function_207c20, "<expression(s)>", 0, { 0 } };
 
 extern short const g_4456d4[6] = { -1, 3, 2, 4, 0x380, 0x40 };
 
@@ -790,7 +790,7 @@ void __stdcall function_208f10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b218 = { _hs_type_unit, 2, function_208f10, "<object>", 0, { 0 } };
+extern s_type_f4462a const g_44b218 = { _hs_type_unit, 2, function_208f10, "<object>", 0, { 0 } };
 
 /* calls a script from an expression: evaluates its root into the frame, or
    returns the value computed */
@@ -973,7 +973,7 @@ void __stdcall function_208070(short function_index, long thread_index, bool ini
     }
 }
 
-s_type_f4462a const g_44b0d8 = { _hs_type_passthrough, 2, function_208070, "<variable name> <expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b0d8 = { _hs_type_passthrough, 2, function_208070, "<variable name> <expression>", 0, { 0 } };
 
 extern long g_4686c0;
 long function_16b990(s_record_pool *data, long index);
@@ -1141,7 +1141,7 @@ void __stdcall function_208e10(short function_index, long thread_index, bool ini
     }
 }
 
-s_type_f4462a const g_44b208 = { _hs_type_void, 2, function_208e10, "<expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b208 = { _hs_type_void, 2, function_208e10, "<expression>", 0, { 0 } };
 
 
 extern s_record_pool *g_4f55d4;
@@ -1204,3 +1204,314 @@ void __stdcall function_2095e0(long object_index)
         }
     }
 }
+
+/* additional script function definitions referenced by g_4744e0 */
+void __stdcall function_2a2400(short function_index, long thread_index, bool initialize);
+void __stdcall function_2ab130(short function_index, long thread_index, bool initialize);
+void __stdcall function_2ab6c0(short function_index, long thread_index, bool initialize);
+extern s_type_f4462a const g_44b0c8 = { _hs_type_passthrough, 2, NULL, "(<boolean1> <result1>) [(<boolean2> <result2>) [...]]", 0 };
+extern s_type_f4462a const g_44b698 = { _hs_type_void, 0, function_2ab6c0, NULL, 2, { _hs_type_object, _hs_type_long_integer } };
+extern s_type_f4462a const g_44b870 = { _hs_type_void, 0, function_2a2400, NULL, 1, { _hs_type_object_definition } };
+extern s_type_f4462a const g_44b970 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44b9c0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44b9d0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44b9e0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ba7c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ba8c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44baa0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bab0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bac0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bad0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bbbc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bbcc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bbdc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bbec = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_boolean, _hs_type_boolean, _hs_type_boolean, _hs_type_boolean } };
+extern s_type_f4462a const g_44bc04 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bc14 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44bc28 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bc38 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_string, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44bc50 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bc60 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_string, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44bc78 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bc88 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_real, _hs_type_string } };
+extern s_type_f4462a const g_44bc9c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bcac = { _hs_type_void, 0, function_2ab130, NULL, 5, { _hs_type_real, _hs_type_string, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44bcc8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bcd8 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44bcf0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bd00 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44bd14 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bd24 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44bd38 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bd48 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44bd5c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bd6c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44bd80 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44bd90 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44bda4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44bdb8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44bdcc = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44bde0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44bdf4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44be08 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44be1c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44be30 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44be48 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44be60 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44be78 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44bf2c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c3c0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44c5c0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c5d0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c5e0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c5f0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c600 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c614 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_short_integer, _hs_type_boolean } };
+extern s_type_f4462a const g_44c628 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c638 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44c698 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c6a8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44c7f8 = { _hs_type_void, 0, function_2ab6c0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c80c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c970 = { _hs_type_void, 0, function_2ab6c0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c984 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44c9bc = { _hs_type_void, 0, function_2ab6c0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44cae4 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44cc68 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d478 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44d48c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d4f4 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d504 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d514 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d528 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d53c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d7c4 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44d7d8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d820 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d834 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d844 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d854 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_short_integer, _hs_type_long_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44d86c = { _hs_type_void, 0, function_2ab130, NULL, 5, { _hs_type_short_integer, _hs_type_long_integer, _hs_type_short_integer, _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44d888 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d89c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_short_integer, _hs_type_string } };
+extern s_type_f4462a const g_44d8b0 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_short_integer, _hs_type_string } };
+extern s_type_f4462a const g_44d8c4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d8d8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d8e8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d8f8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d90c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d920 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44d934 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_game_difficulty } };
+extern s_type_f4462a const g_44d948 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44d95c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44d970 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44d984 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44d9b0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d9c0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d9d0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d9e0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44d9f0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da00 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da10 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da20 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da30 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44da44 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da54 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da64 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44da74 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44da88 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44da9c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44dab0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44dac4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44dad8 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44daec = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44dafc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44db0c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44dc08 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44dc18 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44dc94 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44dca4 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44dcb4 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44dcc8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44dd00 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44dd10 = { _hs_type_void, 0, function_2ab6c0, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44dd24 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44dd34 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44dd48 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44dd5c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44dd70 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44de10 = { _hs_type_void, 0, function_2ab130, NULL, 8, { _hs_type_string, _hs_type_string, _hs_type_long_integer, _hs_type_long_integer, _hs_type_long_integer, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44df8c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44df9c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44dfb0 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44dfc4 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44e01c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_real } };
+extern s_type_f4462a const g_44e224 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e234 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e248 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e25c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e270 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e280 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e290 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e30c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e320 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e334 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e348 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e35c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e370 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e384 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e398 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e45c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e470 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e484 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e494 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e4a8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e4b8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e4cc = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e4e0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e4f0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e504 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e518 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e528 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e538 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_long_integer, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e550 = { _hs_type_void, 0, function_2ab130, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e56c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e57c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e590 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e5a8 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e5c0 = { _hs_type_void, 0, function_2ab130, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e5dc = { _hs_type_void, 0, function_2ab130, NULL, 6, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e5f8 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e610 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e628 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e640 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e658 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e670 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e688 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e6a0 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e6b8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44e6cc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e6dc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e82c = { _hs_type_void, 0, function_2ab6c0, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e844 = { _hs_type_void, 0, function_2ab130, NULL, 6, { _hs_type_string, _hs_type_short_integer, _hs_type_short_integer, _hs_type_boolean, _hs_type_boolean, _hs_type_boolean } };
+extern s_type_f4462a const g_44e860 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e884 = { _hs_type_void, 0, function_2ab6c0, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44e898 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e8a8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44e8e0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44e908 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e918 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e92c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e940 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e954 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e968 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44e978 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e98c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e9a0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e9b4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e9c8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44e9dc = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44e9f0 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_short_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44ea04 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44ea18 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44ea2c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44ea40 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ea54 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44ea68 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_short_integer, _hs_type_string, _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44ea80 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44eae0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eaf0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44eb04 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb14 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb24 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb34 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb44 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb54 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb64 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eb74 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44eb88 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44eb9c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ebb0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44ebc4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44ebd8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ebe8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ebf8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ec08 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44ec1c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44ec30 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ec44 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_network_event } };
+extern s_type_f4462a const g_44ec58 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_network_event } };
+extern s_type_f4462a const g_44ec6c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ec80 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ec90 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ecc4 = { _hs_type_void, 0, function_2ab6c0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44ecec = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_real } };
+extern s_type_f4462a const g_44ed00 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ed14 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ed28 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ed3c = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ed4c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ed60 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ed70 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ed80 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ed94 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44eda8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44edbc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44edcc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eddc = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44edec = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44edfc = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ee10 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ee24 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ee34 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44ee48 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44ee5c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ee70 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ee80 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44ee90 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eea0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eeb0 = { _hs_type_void, 0, function_2ab130, NULL, 5, { _hs_type_long_integer, _hs_type_short_integer, _hs_type_short_integer, _hs_type_short_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44eecc = { _hs_type_void, 0, function_2ab130, NULL, 6, { _hs_type_long_integer, _hs_type_short_integer, _hs_type_short_integer, _hs_type_short_integer, _hs_type_long_integer, _hs_type_string } };
+extern s_type_f4462a const g_44eee8 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44eef8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ef0c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ef20 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ef34 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44ef48 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ef5c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44ef70 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ef84 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44ef98 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_string } };
+extern s_type_f4462a const g_44efac = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_string } };
+extern s_type_f4462a const g_44efc0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44efd0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44efe0 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44eff4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f008 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_string } };
+extern s_type_f4462a const g_44f01c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f030 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f044 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f058 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44f068 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f07c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f090 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_string, _hs_type_string } };
+extern s_type_f4462a const g_44f0a4 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f0b8 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f0cc = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f0f4 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f108 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44f11c = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f130 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44f144 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44f158 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f16c = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_long_integer, _hs_type_long_integer, _hs_type_boolean } };
+extern s_type_f4462a const g_44f184 = { _hs_type_void, 0, function_2ab130, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f198 = { _hs_type_void, 0, function_2ab130, NULL, 4, { _hs_type_long_integer, _hs_type_long_integer, _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f1b0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44f370 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44f3c0 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44f624 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44f638 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44f64c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44f694 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44f6a4 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_long_integer, _hs_type_long_integer, _hs_type_string } };

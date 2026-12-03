@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2412512 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @NiceLikeTryce's #1727, @coldspear's #1750, @andrewnakas's #1719: the full HaloScript dispatch table (#1727), every registry table as retail has it (#1750), and one shared axis-angle rotation builder for `0x22850` and `0x171d90` (#1719: 195 -> 173 and 325 -> 287); the layout-sensitive `0x24cf66` matches again.
+
 ## 2026-12-03: 11097 functions match
 
 ```
