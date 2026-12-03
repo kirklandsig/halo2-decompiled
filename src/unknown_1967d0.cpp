@@ -1248,6 +1248,11 @@ static inline long team_score_195ed0(long team)
 // `(byte)NONE` 100 (the 100s the same code); the team test reading the record's team index again 301. Diagnostic
 // (removed): the player loop's flag read through the results block's address 333: the load is still hoisted above
 // the copy, so an indirect spelling of the flag on a known base does not give retail's order. Body unchanged.
+// M3 lane 12 r221 (reduced-image screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control
+// 100): the teams flag read in the player loop through a `byte const &` bound ahead of the loop 100, through a `byte
+// const *` to it 100 (both the same code: the load still rises above the copy); the records through a pointer to the
+// first record indexed per player 181; the address-index store ahead of the copy 150 (1210 B); the copy's source as
+// `byte const *` 100 (same code). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
