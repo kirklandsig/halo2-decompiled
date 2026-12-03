@@ -1918,6 +1918,14 @@ PRIVATE inline long projectile_object_root(long object_index)
 // prologue changes; aligned 121, masked 79), with the `speed` store as well 343. The allocator ranks both speed
 // products' operands equal, so the stable order keeps the definition's load first where retail loads the
 // projectile's first. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 14 r190 (fast screens with 0xfaa60 and 0xf8eb0; control 280). Lead, not kept (a second path to the same
+// object): the definition taken from its own fresh lookup, `PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)
+// ->tag_index)`, declared ahead of the projectile or after it 263/263 (first +0xb: the pool global goes to EDX at entry
+// and the tag is read again for the 0xfd8b0 call, both as retail; the definition then declared bare ahead of the
+// projectile with no second lookup 280). Forms: object_flags bits 16 and 17 as named one-bit members set in turn
+// 280 (still one merged `or`); the water test's centre through a typed member at +0x30 280; the velocity add through
+// the forward member 280; the tag in a named local for the definition and the 0xfd8b0 call 280 (the 280s the same
+// code). BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -3685,6 +3693,14 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // parameters in the effect section's own block 1246 (4728 B, aligned 675). That block alone re-measures 1211 (4748 B):
 // its 80 missing bytes are displacement sizes only (the parameter slot moves from +0x68 to +0x50, so more of its
 // references take one-byte offsets); masked, it differs from this body in under 20 rows. Body unchanged.
+// M3 lane 14 r190 (fast screens with 0xf8200 and 0xf8eb0; control 1146 at 4828 B). Retail reads the damage
+// definition index (+0x14c) at each of its two uses, the second after reloading the definition from its slot, where
+// ours keeps it in a stack local: read at each use 1201 (4840 B, frame still 0x21c; the second read becomes retail's).
+// The falloff's distance through the existing distance3d 1440 (5016 B); with a named falloff fraction 1167 (4808 B,
+// the same as the named fraction alone); the named fraction with the read at each use 1198 (4840 B), with distance3d
+// as well 1198. Allocator view: the definition's first piece covers only the entry blocks and takes EDX (free EDX and
+// EDI), so the drift test's flags word gets EDI and is kept for its `or`; retail keeps the definition in EDI through
+// the first damage block and ORs the flags in memory. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

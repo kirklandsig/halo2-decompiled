@@ -1143,6 +1143,11 @@ extern "C" void _ReadWriteBarrier(void);
 // 48 with its address selected by eligibility. Preserving null for either payload view scored 60.
 // The whole flags byte or NONE scored 43/41 (whole slot/payload). Testing its point bit before
 // an out-of-range sentinel scored 54, or 53 with actor eligibility kept separately.
+// M3 lane 14 r190 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the slot parameter typed as a reference
+// (`s_slot &`, the table entry cast, the state from its address) with/without the barrier 6/44 (208 B); the parameter
+// as an `s_slot_4c &` used directly with no state local, with/without the barrier 6/44 (the 6s the same code);
+// `__restrict` on the state or the actor does not build with this compiler; the read-only barrier is no intrinsic
+// here (an out-of-line call, 48, 210 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
