@@ -42,8 +42,10 @@ override. The game's entry point is the matched `0x12190`.
 Some helpers are written `inline` in one source file and called from another.
 The checker's stand-ins give each one a standalone copy, so every function
 still checks, but a plain build has nothing to link against (49 references).
-The test made each file keep a copy by taking the helper's address there. A
-game-build mode in the tools needs to do the same.
+The test made each file keep a copy by taking the helper's address there.
+`tools/game_build.py` does the same: when the first link reports such helpers,
+it compiles their sources again with each helper's address taken and links a
+second time.
 
 ### The 36 unresolved symbols
 
@@ -83,8 +85,10 @@ Of the 1560 named `g_` globals in the game image:
 
 ## Next steps
 
-1. A game-build mode in the tools, with the inline-helper fix, that reports the
-   three gap numbers next to the match count.
+1. A game-build mode in the tools. `python tools/game_build.py` builds the
+   whole game with the inline-helper fix and reports compile failures and
+   unresolved symbols (`--stubs` also links `src/stubs/`). Still to add: the
+   reachability and starting-value numbers next to the match count.
 2. Build the retail tables (virtual tables and dispatch tables) to close the
    reachability gap.
 3. Check each global's starting value so the zero placeholders get filled.
