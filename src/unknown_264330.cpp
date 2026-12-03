@@ -1223,6 +1223,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // decides the release site's 0x25c820 expansion) 454 (1632 B, frame 0xa0): the test is not folded, four of the
 // calls stay and 0x25c820 is still expanded at the release site, so it says nothing about a size limit. Body
 // unchanged; BLOCKED-BY 0x2641c0's expansion and the release site's 0x25c820 expansion, as before.
+// Early exits for state 0 scored 436, for lost contact in state 4 scored 404, and for both scored 436.
+// A shared increment with separate transitions scored 438 (1620 bytes), or 438 with one state-selected
+// transition (1616 bytes). A saved dispatch state or a positive threshold test gave the same two results.
+// Sharing the state-0 notification 427, sharing only the zero-progress store across states 465. One state-0
+// saturation store with early guards 451, or with the original positive tests 423. Both recover the 0xa0
+// frame but still load the actor from the stack, at 1640 and 1632 bytes respectively against retail's 1616.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
