@@ -1214,6 +1214,10 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // gave 204/84. Advancing a signed row scored 124, saving a full row 110, one-based visits
 // 171/131. The 66 keeps the center in EDI and uses SETE, but decrements the visit count
 // after the loop instead of retaining the signed row during the comparison.
+// M3 lane 2 r185 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11, the late store rebuilt 70): the
+// stamp test written `==` with the duplicate arm first 201 (first +0x11), on the late store 209; the late store with the
+// entry typed `short` 109; the three call bools initialised true as 0x133050 has them 191 (1373 B: the stores survive),
+// on the late store 190. Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

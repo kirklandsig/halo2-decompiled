@@ -568,6 +568,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // 47. Mixing a native result or native controller with the other integer half scored 47/31.
 // A native operation/result union or word pair scored 40 with member reads and 31 via the
 // high word. The 31 uses ECX and EAX but shifts the whole dword before comparing AX.
+// M3 lane 2 r185 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the request parameter read through
+// a volatile view of its own address (the form 0x15ae70 matched with), at the index read with a `short const &` kind
+// 9 (99 B: retail's ECX request, but the kind compare folds into memory and the request is loaded twice), so with a
+// plain kind 9, with the existing kind read 33 (102 B), at the kind read with the existing read 33, with a `short
+// const &` kind 33; read once through that view into a pointer local used for both fields: with the existing kind read
+// 4 (same code), plain 32 (95 B), by `short const &` 32, the index first 32. The `short const &` kind with ordinary
+// reads 32 (95 B). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
