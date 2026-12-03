@@ -769,6 +769,14 @@ long g_55e6c0;
 // signed packing and a late child count. Acquiring references individually with the biased clamp
 // scored 147 with either packing. Carrying the bounded common word scored 162/179 at setup/completion.
 // The individual updates kept the request in EAX and added an increment and decrement to the clamp.
+// M3 lane 1 r200 (fast screen with 0x1dc40/0x1db10, both MATCH; control 29). Allocator reading (main and the round-51
+// signed pitch/packed lead alike): the merged clamp value ranks 36 (+4 in each of three arm blocks, +24 for its one
+// store in the join block of 12 candidates) above the height's top piece, 24 (+12 at its store block, +20 at the
+// packing, minus 8 across the four clamp blocks). Forms: the round-51 lead re-measured 29 (484 B); on it the packing
+// computed ahead of the clamp's store re-measured 31 (483 B, the zero register in EDX); the linear flag stored right
+// after the kind store 153 (484 B; 0x1db10 4, 0x1dc40 1); on the lead the pitch named at the top of the work arm, ahead
+// of the kind store, 155 (495 B); the offset declared after the clamp's store 36; the data pointer stored after the
+// +0x8c clear 31. All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

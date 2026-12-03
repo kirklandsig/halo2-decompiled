@@ -1705,6 +1705,19 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (diagnostic) 418 each; a dead difference into an unused vector at the top or ahead of scan 2 (diagnostic) 418 each, at
 // the top with the written-out offset 433 (no numbering effect). Left with the written-out offset: delta's home, the pass counter in its cell and the second
 // sample walker. Body unchanged.
+// M3 lane GA r62 (29 valid untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550 and 0x146020, all
+// MATCH; control 418 at 2094/2122 B, fr=0x1c, al=266, mk=255; body unchanged): on HEAD: second diff + `length_sq3f` in
+// scan 2 416 (2094 B, al=249, mk=247, -2 under bar; on `source->entries` 544 at 2122 B, fr=0x20, mk=106); dropping
+// `first` local (`&samples[nearest]` everywhere) 439 (2088 B, mk=208), on `source->entries` 640 (2036 B, fr=0x24; with
+// nested second 641; keeps `nearest` in EDI in scan 1 alongside scan 2's dual induction pointers and spilled pass
+// counter because `first` spills and frees EBP); early-return `count <= 0` + `g_5093f4` 606 (2082 B); shared `long i`
+// 418 (same code; on `entries` 554); written-out `offset` fields + `first` ahead + nested second on `samples` 438
+// (fr=0x28; + `scaled_difference3f` 438), on `entries` 851 (fr=0x30; + `scaled_difference3f` 832, fr=0x2c); `samples`
+// after `delta` 438; no `samples` local + `first` ahead 554. On GA r13's `402` lead (2124 B, fr=0x2c, 580/580 insns,
+// al=88, mk=60): `count >= 1` 346 (al=76, mk=50: removes hoisted zero compare only, `nearest` stays off EDI); dropping
+// `first` 665 (2006 B, fr=0x24, `nearest` returns to EDI, loses offset.x spill); late `first` on `entries` or `samples`
+// 549 (fr=0x20, loses offset.x spill); `g_5093f4` early return 578 (2122 B); `0 < count` 403 (mk=58); shared `long i`,
+// `count == 1` else, `continue`, `dot3f(&diff, &diff)`, `nearest` first in scan 1, `(k+j)+i`/`j+k+i` diff 402 each.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

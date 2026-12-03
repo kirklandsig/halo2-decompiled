@@ -1952,6 +1952,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 529; the mask `dword const` 529; the guard written `count >= 1` 528; the selected pointer `s_lighting_parameters
 // const *` 529 (same code each but the first and the guard). Re-measured: the entries array in a pointer local 565, the
 // count declared ahead of the parameters pointer 529. Body unchanged.
+// M3 lane 12 r223 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80 and 0x13b390 MATCH, all
+// unchanged unless named; control 529, aligned 327, masked 174). Retail keeps the length in record's dead argument slot
+// where this body spills the result byte; a local takes that slot only when it is first defined after the parameter's
+// first read: `real length; record->length = length = magnitude3d(input_normal);` 529 (same code); `real length =
+// record->length = magnitude3d(input_normal);` 562. The three colour scalings through the existing vector3f_scale
+// (another file scales a colour that way) 524 (2191 B, aligned 315, masked 166: five points, under the bar), with the
+// first chained form 524, with the second 558; the same helper at 0xd4080's three scalings too 524 (0xd4080 479), at
+// 0xd4080's alone 529 (0xd4080 479); with normalize3d for direction0 / the normal / both 532 / 537 / 536. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
