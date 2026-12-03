@@ -2498,6 +2498,30 @@ real function_2683f0(long actor_index, long node_index, short type)
 // one count store shared by the NONE and decay cases (`short count = 0;`) 221 (the zero hoists above the slot test and the
 // NONE case stores an immediate); the NONE case's clears chained, 0x31e first, 158 (same code); the unit's +0x1fc read as
 // the typed `unknown1fc` 158 (same code). Body unchanged.
+// M3 lane 15 r179 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740 and 0x25d810, all MATCH each run; control 158).
+// Not kept (a condition fold, counted only with a byte match; held as a patch): the positive arm as `if (unknown31c != NONE && unknown31c != player_slot) continue;` then the NONE case's clears
+// under `== NONE` and the decrement as its `else if` 149 (aligned 96 -> 90): the NONE case now jumps back into the
+// decrement arm's count store and sits after the arm's closing jump, as retail. LEAD, match-only, 1 (2880 B, aligned 1;
+// held as a patch) on lane 1 r190's 75 lead plus three parts: the vehicle type read at each of its three compares
+// through a named definition pointer (the players table's memory-to-memory move then takes EAX and the loop head is laid
+// out as retail: that move's register follows the code generator's EAX/ECX/EDX scratch rotation, which the single named
+// type moved one step); both player searches through the existing 0x1c8180 and 0x1c8150 with `inline` on 0x1c8180's
+// definition and a __forceinline declaration of the header's forward-vector helper here (as two other files have; all
+// eleven 0x1c8180/0x1c8150 callers still MATCH; without that declaration the forward helper stays a call, 2706 B); and
+// this arm form. The searches written out in 0x1c8180's shape instead (player NULL first, a long copy of the short
+// index for its NONE test) score 10 like the calls (both before the arm form, aligned 7). Left: the head's
+// `[eax + ecx + 0x58]`. Reading (operand ranks): the shared offset `(index & 0xffff) * 0x888` is a temporary ranked by
+// its symbol number (0x702 here, times 0x20 = 0xe040), above the reloaded data pointer (a load at an offset, level 4:
+// 0x8008); retail's data-first sum needs that number past 0x800, where the rank wraps. Diagnostic, reverted: 108
+// unused initialised locals at the top MATCH on the lead (106 do not), so retail's body numbers about 256 more symbols
+// than ours ahead of that temporary.
+// Same code on the lead: the head's declarations in three other orders, the clear through the actor pointer. On the
+// 75 lead: the type named beside a named definition, the type test as one negated `||`, the players table in a named
+// local, 75 each (same code). Arm forms on the 10 lead: NONE case first 16, the slot store in both arms 123 (2899 B),
+// the count read into a short 10, the own-slot case as `else if` with `else continue` 16. On this body: the vehicle form
+// alone 363 (aligned 97, the loop head shifts one row), with the arm 363, with the arm and the written-out search shape
+// 113 (aligned 65; not kept: a helper's body written out). A source-permutation search on the 1 lead (52 variants)
+// found nothing lower.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

@@ -2016,6 +2016,13 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // (1181 B); both type arms through planar_scale 251 (the type-zero arm alone re-measured 253); the type-zero arms
 // swapped on `!left` 197 (an arm swap, not kept); the type-one arm tested first 222 (1150 B); the negated radius
 // written `-radius` at every site 198 (same code). Body unchanged.
+// M3 lane 5 r281 (control 198). LEAD, match-only (held as a patch): `inline` on 0x210690's definition plus a
+// forceinline one-caller forwarding function around the 0x26ccb0 call that takes the radius and the distance by value
+// (retail's radius reaches that call through a stack temporary) 132 at retail's 1173 B, the radius in XMM5 as retail.
+// The `inline` alone 236 (1158 B); the forwarding function alone 264. On the 132 lead: the not-left type-zero arm y
+// first 137; the left type-zero arm y first 226 (that arm then retail's but for XMM6/XMM7); the type-one arm y first
+// 126 (positional only, aligned rows up). The forward minimum (ranked 110) takes XMM6 ahead of the side's i (105);
+// retail's forward minimum is XMM0. A forced-ranking search (30 decisions) has no match. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

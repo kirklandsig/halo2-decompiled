@@ -903,6 +903,14 @@ struct s_24e9c7_points
 // side from it 144 (746 B); with `0.0f - forward_j` 139 (742 B: across j is then emitted at the head of the block); the
 // across point with the side as two scalars 148 (746 B), with `0.0f -` 143 (742 B); across j assigned first 139 (same
 // code). Re-measured: the side set in place and scaled by `*= (real)half_width` 139 (742 B). Body unchanged.
+// M3 lane GB r58 (20 fast trials with 0x22a664 and 0x24e59f MATCH; control 125, body unchanged): diagnostic `/Oi` (matching
+// 0x24e59f/0x24ecae/0x24f0fc) 125 (same code); sibling idioms `point2f points[4]` 125, `g_4e6950.user_values` + direct alpha
+// stores 125, `sprite` local 123 (743 B, exact `mov eax; lea esi, [eax+8]`, not kept: -2 & one-use local), all combined 123;
+// `up` on corners 0-1 before `side`/`back` on main 146 (750 B); `size`-initialized `across`/`side` multiplied in place,
+// anonymous `vector2f` union, `1.0f + placement->size`, no `scale` local, and y-first `side` scaling with `0.0f - forward_j`
+// 139-146 (739-752 B, across still lacks an early spill); interleaving `points[0]`/`points[1] += up` ahead of `side`/`back`
+// on `0.0f -` `side` 130-166 (with named `forward_i` + y-first 130 at 748 B); on main's scalar across + `sprite` 147 (762 B,
+// exact `fr=0x48`, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, spilling `(real)half_width` at `-8` while across still sinks).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

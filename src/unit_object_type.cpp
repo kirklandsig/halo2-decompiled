@@ -5826,6 +5826,19 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // direction's three components read ahead of the frame call 157 (770 B; retail reads them after the call, so the gain is
 // positional: a statement move, not kept), that with yaw and pitch as s_view_angles 157; the record with s_view_angles
 // 176. Body unchanged.
+// M3 lane 4 r296 (fast with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169, aligned 56/33/9 exact, offset-masked and
+// masked). Operand ranks of the first cross: the three vectors' first components rank by the inline cross's binding of
+// their addresses (left.i, forward.i and up.i lowest), the other components by first read (up.j, forward.k, forward.j,
+// up.k, then left.j and left.k); retail multiplies up.i * forward.j and left.i * forward.j with up.i and left.i first, so
+// its forward.j ranks below both and its forward.k above them, which no spelling of the cross, its helper or the aim copy
+// gives here (copies naming forward's members rank all three oldest). Forms: yaw and pitch through the existing 0x11df30
+// into a vector2f 169 (aligned 34: retail's angle slots; LTCG inlines it); the local through this file's
+// unit_vector_to_frame 262 (684 B: it stays a call). LEAD: that helper reading its vector into three locals first (as
+// retail 0xc7840's two inlined copies load each vector once), the local through it and the angles through 0x11df30 182
+// (770 B, aligned 28/27/3: every row but the first cross is retail's, the x87 tail's component-first forward term and
+// both final pops included, since the matrix is then read only inside helpers), but it moves 0xc7840 491 -> 621. On
+// that 182: both crosses in a one-caller helper 182 (same code); the aim copied member by member 175 (768 B, the copy
+// becomes float loads from the unit). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -10289,6 +10302,14 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // ahead of 0xcbd50 127 (same code); the damage position copied from the record's origin 127 (same code); the weapon and
 // boarding arms swapped with the test negated 517 (2234 B). The entry still follows 0xcbd50's own lookup inside its slot
 // test (a contributor body, BLOCKED-BY 0xcbd50 for the entry). Body unchanged.
+// M3 lane 4 r296 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 29/27/23 exact,
+// offset-masked and masked). Forms: the fan coordinates as named reals (the row's set in the outer loop, the column's
+// in the inner) 565 (2271 B); the column's alone 517 (2235 B: its conversion then ranks lowest and the i row's sum
+// changes order); the row's alone 557 (2265 B); the scaled across written into a new vector that the rows read 570
+// (2280 B, frame 0x190, first difference +0x2: the three row products of the new vector are then made once per outer
+// pass and kept in new slots), with the up scale ahead of it 570. Re-measured as a reading: the weapon through
+// unit_weapon_in_slot on the unit pointer 333 (2219 B; the unit index's register web, entry, weapon block and tail,
+// outranks the pool's, so the index takes EDI and the pool EDX). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
