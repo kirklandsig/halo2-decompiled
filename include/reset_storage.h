@@ -26,7 +26,8 @@ struct s_reset_storage
     long unknown_4858cc;
     bool unknown_4858d0;
     byte unknown_4858d1[0x485934 - 0x4858d1];
-    real unknown_485934[4];
+    point3f unknown_485934;
+    real unknown_485940;
     s_vector_pair_485944 unknown_485944;
     real unknown_48595c;
     real unknown_485960;
@@ -70,6 +71,7 @@ extern s_reset_storage g_reset_storage;
 #define g_4858cc (g_reset_storage.unknown_4858cc)
 #define g_4858d0 (g_reset_storage.unknown_4858d0)
 #define g_485934 (g_reset_storage.unknown_485934)
+#define g_485940 (g_reset_storage.unknown_485940)
 #define g_485944_pair (g_reset_storage.unknown_485944)
 #define g_485944 (g_reset_storage.unknown_485944.first)
 #define g_485950 (g_reset_storage.unknown_485944.second)

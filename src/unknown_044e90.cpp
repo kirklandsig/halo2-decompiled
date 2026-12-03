@@ -770,6 +770,14 @@ struct s_visibility_bound_record
 // first re-measured 436. Reading of the release block: ahead of each test retail reloads the capacities still to be
 // tested in the order second, first, third, fourth, ours third, fourth, first, second; the setup's store order does not
 // move it. Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430 at 1751 B): the
+// header lookup reading the tag table into a local ahead of its tag test 430 (same code: the copy folds into a load at its
+// use, so the table never becomes a value live from the head to the bottom arm as retail's ESI); the part's mask word
+// named once for its test and its set 430 (same code); the node loop over a stepped node pointer 446 (1760 B). LEAD
+// (match-only): the visible-mask pointer read with the tag at the top of the bottom arm together with the part centre as
+// three reals scaled in place 429 at retail's 1742 B (first +0x12); its frame cells are then retail's but for two: the
+// entry's spill (3 references) sorts above the plane copy where retail keeps it below, and the view/tag and index/visible
+// cells (equal density) come out in the other order; the three reals alone 432 (1744 B). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

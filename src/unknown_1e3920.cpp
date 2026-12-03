@@ -1555,6 +1555,17 @@ void function_1e3b60(long actor_index);
 // scored 123/129/127 with the inline index lookup and 100/95/84 with the callable lookup.
 // Generation-checked admission scored 142 inline or 72 through the pool routine. Occupied-slot
 // admission scored 132, or 155 rebuilding the handle. The observer still takes a stack argument.
+// M3 lane 11 r206 (fast screen with 0x262ba0, control 404 there; 25 here unless noted). Bisect of 0x262ba0's body,
+// diagnostics each restored: the loop body cut to the traversal and the 0x263670 call gives a byte match here (the
+// actor then arrives in EAX); the loop without its switch and its sampling block but with its closing three
+// statements (the changed-state view, the 0x264330 call, the 0x25ac00 call) 25; that without all three closing
+// statements a byte match here; without any one of them 25 each; the full loop without the switch 25, without the
+// sampling block 25, without the closing statements 25, without the post-loop guards 25. So no one statement makes
+// the actor a stack argument: it follows how much the loop body holds, as 0x2641c0's expansion (in another lane's
+// file this round) would change. Forms in 0x262ba0: the motion and sample records declared at function scope 25
+// (404, same code); case 2's position at function scope 25 (404); `sampled_one` as `long` 25 (408); `next` declared
+// bare after the actor pointer 25 (404); its three inline-depth pragmas dropped (diagnostic) 25 (613, 1784 B).
+// Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2438,6 +2449,14 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // 278 (1191 B), on the kept form 267 (1191 B); the maximum fraction named instead 244; both bounds named 262 (listed);
 // the kept form with the minimum rounds (+0x94) named too, three uses, 318 (1219 B); the minimum fraction declared at the
 // top of the pass ahead of the weapon test 256. Body unchanged.
+// M3 lane 16 r232 (fast screen with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, 0xcbd50,
+// 0x1e1f20 and 0x1e1fd0, all MATCH; control 251). The tail's counter through the existing element_502420_get on main's
+// form, postfix or prefix, 251 (1216 B each); through a named element pointer 253; block 1's two slot reads through
+// the existing unit_weapon_view_get fields 251 (listed, re-measured), with that tail 251. Loop diagnostics (reverted
+// at once): three extra conditional stores in the weapon pass leave the short counter reduced to a cursor and a
+// countdown (348, 1259 B, frame 0x18), so the size of the pass is not what keeps retail's index whole; on the `long`
+// counter two, three and five of them 320 / 324 / 431. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body
+// unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
