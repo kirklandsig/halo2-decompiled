@@ -49,6 +49,8 @@ bool function_2be880(long player_index, s_polygon_2be *polygon);
 class c_game_engine_45c878 : public c_game_engine
 {
 public:
+	virtual long v22() { return 0; }
+	virtual long v9() { return 3; }
 	virtual bool v23();
 	virtual bool v25();
 	virtual void v28(long);
@@ -57,6 +59,9 @@ public:
 	virtual void v40();
 	virtual void v37(long);
 };
+
+/* the engine object (0x47fc88; the engine pointer array at 0x475af0 points at it) */
+c_game_engine_45c878 g_47fc88;
 
 static inline s_player_2bd0 *player_get_2bd0(long player_index)
 {
