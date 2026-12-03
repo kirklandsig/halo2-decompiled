@@ -9,6 +9,16 @@ matched 11099 of 11326 game functions (2412117 of 2786206 bytes, 86.57%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @andrewnakas's #1782: `0x12a50` score note now carries the full check's numbers, no new match.
+
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2412117 of 2786206 bytes, 86.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 0 new matches, with `0x24cf66` off (layout only, its source unchanged; an accepted loss):
 - @andrewnakas's #1781: `0x12a50` 179 -> 134 through the shared `depth_value_store`, no new match.
 
