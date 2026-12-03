@@ -40,6 +40,9 @@ public:
 	virtual void v31(long, long);
 };
 
+/* the engine object (0x47fc80; the engine pointer array at 0x475af0 points at it) */
+c_game_engine_45c6d8 g_47fc80;
+
 static inline s_player_2bbf *player_get_2bbf(long player_index)
 {
 	return (s_player_2bbf *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_player_2bbf));

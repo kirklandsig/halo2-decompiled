@@ -42,6 +42,9 @@ public:
 	virtual long v7(long, byte *);
 };
 
+/* the engine object (0x47fc84; the engine pointer array at 0x475af0 points at it) */
+c_game_engine_45c7a8 g_47fc84;
+
 __declspec(noinline) bool function_2bc1b0(point3f *position, long index);
 
 // @retail 0x2bc1b0
