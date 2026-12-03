@@ -55,16 +55,18 @@ static inline s_hs_macro_expression *hs_macro_expression_get(long expression_ind
 }
 
 /* room in the thread's current frame */
-static inline void *function_xc5914d(long thread_index, short size)
+static inline void function_xc5914d(long thread_index, short size, void *&block)
 {
 	s_hs_macro_frame *frame = hs_macro_thread_get(thread_index)->frame;
-	short *frame_size = &frame->size;
-	void *result = frame->data + *frame_size;
-
-	*frame_size += size;
-	return result;
+	block = frame->data + frame->size;
+	frame->size += size;
 }
 
+// Matched (was 12): Codex lane P r700: the frame helper hands each new block back through one reference parameter
+// (`void *&block`) in place of returning it, and the three reservations reuse that one output, so the argument array
+// is copied from EBX to EAX before the second reservation and kept in its stack slot as retail does (+0x39 was the
+// first difference). The existing `volatile` argument pointer is unchanged. Full check 12561 -> 12562, 0 lost;
+// 0x2099f0, 0x2084c0 and 0x208570 still match. Earlier notes:
 // score 12 (was 12): retail copies the argument pointer into EAX and returns it in a
 // register, ours reloads the result from the stack. Tried: no volatile 95 (one register for
 // both, no spill); result NULL first and set on the else path 90; result declared first
@@ -581,10 +583,17 @@ static inline void *function_xc5914d(long thread_index, short size)
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
 	s_hs_macro_frame **frame = &hs_macro_thread_get(thread_index)->frame;
-	long *volatile arguments = (long *)function_xc5914d(thread_index, parameter_count * sizeof(long));
-	long *result = arguments;
-	short &argument_index = *(short *)function_xc5914d(thread_index, sizeof(short));
-	long &expression_index = *(long *)function_xc5914d(thread_index, sizeof(long));
+	void *block;
+
+	function_xc5914d(thread_index, parameter_count * sizeof(long), block);
+	long *result = (long *)block;
+	long *volatile arguments = result;
+
+	function_xc5914d(thread_index, sizeof(short), block);
+	short &argument_index = *(short *)block;
+
+	function_xc5914d(thread_index, sizeof(long), block);
+	long &expression_index = *(long *)block;
 
 	if (initialize)
 	{
