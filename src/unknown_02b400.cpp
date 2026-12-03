@@ -793,6 +793,11 @@ s_28580_view g_4b9a04[5];
 // 21 (855 B: four separate direction loads and [side, cross.i] as retail, but both keep products ahead of the target x
 // store and the y product and x sum the other way); without the cross_y local 13 (same code). On main's body: the
 // planar_scale offset 148 (855 B), with keep named first 152 (842 B).
+// M3 lane 8 r268 (fast screen with 0x2b400; control 151; lane 4 r288's 13 form rebuilt 13 at 855 B, its turn block the
+// only difference: retail forms the negation before side, multiplies side by it, then 1 - turn). On main's body: the
+// blend rows written x + target * blend 151 (same code); the first length's squares y first 151 (same code); the out
+// rows through a two-use speed local 156; the speed lerp spelled speed * (1 - blend) + target * blend 151 (same code);
+// the speed lerp reusing the direction blend's keep and blend locals 183 (834 B). Body unchanged.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
