@@ -1166,6 +1166,11 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // main 206); split `wave * 0.01f * 0.3f` 138 (881 B); `direction` ptr, `function_146650()`, returned init ptr, `static`
 // globals, `random` before definition, swapped time+angle, ternary clamp, and wind/frame global structs 126 each (same
 // code); symbol-count diagnostic K=1..3 126/153/153 (all fr=0x1c).
+// M3 lane 6 r280 (h2m fast with 0x118140, 0x117c80, 0x30bf0 and 0x1462e0, all MATCH; control 130, aligned 93).
+// Same-file inline helper boundaries: the direction turn (axis draw,
+// rotation, limit) 154 (880 B, aligned 108); the starting draw 130 (same code); the gust wave 142 (883 B); both table
+// draws through random_unit_vector re-measured 125 (888 B), with the start and turn helpers 125 (same code), with the
+// wave helper 142 (883 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
