@@ -3232,7 +3232,7 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // chains one slot earlier among the SSE ones than retail does (first difference +0x527); the helper's spellings and the
 // corner-call orders the earlier rounds measured all give 54 or worse.
 // MiniMax S (11-20): no new form, no lower score (54): the two corner blocks still differ in the x87 and SSE order, ours storing the x87 coordinate before the subtract where retail subtracts first, and the four scale products land in other XMM registers.
-// score 54 (was 54): r139 unchanged; r200 unchanged; r331 unchanged; earlier 54, 94. Both trig pairs through the float library cosf/sinf (was (real)cos/(real)sin) 54 (94
+// score 54 (was 54): r139 unchanged; r200 unchanged; r331 unchanged; r278 unchanged; earlier 54, 94. Both trig pairs through the float library cosf/sinf (was (real)cos/(real)sin) 54 (94
 // before; frame, bounds block, both trig sequences and every home retail's). Left: inside both corner sets
 // the scheduler places the x87 coordinate chains one slot earlier among the SSE ones than retail does
 // (first difference +0x527). Round 176 (m3 lane 5, fast = plain): the hand-written slot-12 shader call
@@ -3581,6 +3581,11 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // first sine kept in the bool parameter's slot through a reference (as 0x2a2f0 keeps its locals in parameter slots)
 // 54 (same code), both sines that way 54 (same code); the first cosine kept in the tag parameter's slot that way, with
 // or without the sine, 253 each. Body unchanged.
+// M3 lane 6 r278 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54), aimed at the memory edge an
+// earlier round read off the scheduler (the contested x87 store waiting for the sine read): both trig values passed
+// to the corner helper by const pointer 54 (same code); each set's cosine and sine in a two-real array passed by
+// pointer 165 (2010 B, first +0x7); the scale by const pointer 54 (same code); the outputs as `coordinates + n` 54
+// (same code); both sets in one 16-real array with a pointer per set 54 (same code). Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
