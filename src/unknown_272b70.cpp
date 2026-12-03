@@ -941,6 +941,134 @@ inline void actor_274f30_update(long actor_index, bool flag)
 }
 
 /* makes the actors an ai index names braindead (or restores them) */
+// score 47 (was 47): frame (0x34), dead actor_index store and length (192/192 B) match retail; only the shared lookup product differs (ours shares imul eax, eax, 0x888 between update and erase as matched 0x274f30 does; retail computes imul ecx, ecx, 0x888 and imul eax, eax, 0x888 from the one masked eax). GA14 (35 fresh trials, all keeping 0x274f30 and peers matched unless noted): same-TU non-inline static/extern/stdcall/cdecl erase or update 110-175 (fail to inline under /Ob1, break 0x274f30); cross-TU LTCG inlining of erase/update from unknown_1e1f20.cpp (/O2 /Gr, fastcall/stdcall/cdecl, with 0x1e3240 sharing erase, with volatile/record/plain) 47/59; signed/unsigned byte-offset products 47; s_actor_view in erase 47; pointer/const-ref/param-ref index without volatile 59; direct erase with iterator.actor_index 47 or stored_actor_index 49 (201 B); g_4f55f0/data/slot locals 47; inverted if (!flag) 53 (breaks 0x274f30); (word) only in erase 43 or only in update 15 (193 B, movzx, breaks 0x274f30); short *value pointer 65 (breaks 0x274f30/0x2a55a0).
+// frame (0x34), dead stack store and length (192/192 B) match; only the shared
+// `imul ..., 0x888` differs (while matched 0x274f30 shares it). GB r16 (fast with 0x274f30 and 7 peers
+// MATCH, 25 real trials + 1 diag): &actor_index / erase taking long const* (no volatile) 59 (176 B);
+// actor_datum_get in each branch 41 (192 B, breaks 0x274f30 149); 0xffffu / byte-offset mul / shift mask /
+// % 65536 / padded 0x888 struct / work struct copy-vs-iter / direct iter erase / early return / do-while /
+// inverted erase branch all tie 47; (long)(short)&0xffff in update 15 (193 B, movzx, breaks 0x274f30 120) /
+// in erase 43 (196 B, breaks 0x274f30 132); direct (word) erase 43 (196 B); flag split 48; inverted if(!flag)
+// 53 (breaks 0x274f30 117); diag #pragma optimize("s") 190 (53 B). GA20 (12 real trials + 1 diag, fast with 0x274f30 and
+// 7 peers MATCH): stored_actor_index to update 44 (extra reload of [esp+8], NOT kept); masked arg to update 50 (breaks
+// 0x2a55a0 10); update local masked index / commuted 0x888 mul / unsigned-vs-signed index either way / real s_actor_datum
+// in erase / work struct for-loop / work struct const-ref update (breaks 0x274f30 145) / work struct iter-update+ref-erase /
+// diag split mul shape / diag #pragma inline_depth(255) all tie 47.
+// 53 (breaks 0x274f30 117); diag #pragma optimize("s") 190 (53 B).
+// AO r5 (fast with 0x274f30 and 6 peers): the slot stored from and update fed by iterator.actor_index directly 47;
+// the slot declared bare ahead of the iterator and assigned in the loop 47; the index declared in a for header 47;
+// every erase field read through its own lookup 35 (194 B, breaks 0x274f30 146: the product is still shared, so the
+// lookups' repetition is not the cause); update's three reads through their own lookups 41 (breaks 0x274f30); erase
+// taking short/word 177 (64 B, update no longer inlined, breaks 0x274f30/0x2a55a0) or dword 47; update taking short 50
+// (movzx, 178 B, breaks 0x274f30); update written out in this body (0x274f30 untouched) with a lookup per branch 48 or
+// one shared lookup 47: the product is still hoisted and shared.
+// GB r25 (fast with 0x274f30 and 7 peers MATCH, 13 fresh trials): __forceinline erase alone 176 (64 B, update stops
+// inlining, breaks 0x274f30/0x2a55a0); mismatched array-index vs byte-offset mul (both directions), mismatched dword vs
+// long mask inside lookup (both directions), masked-slot helper in erase, per-arm flag008 stores, while(actor) loop
+// (nested and early-return), mismatched padded 0x888 s_actor_274e70 pointer arithmetic (update-only and erase-only),
+// shift-mask in erase, and direct update with iterator.actor_index + erase with actor_index all tie 47 (product still
+// shared).
+// GB r29 (fast with 0x274f30 and 7 peers MATCH, 30 fresh trials + 8 diags): __forceinline both or update alone, swapped
+// (flag, actor_index) param order, `long flag` param, macro update/erase, parameterized `datum_get_fixed` (erase or
+// both), `static inline` both, commuted byte-offset mul in erase, all 9 signed-vs-unsigned `0x888` and pointer-arith
+// combinations, early `if (ai_index == NONE) return`, `word value084`, `actor_get` both, `for`-header iterator, and
+// `&actor_index` ref inside erase (keeping volatile) all tie 47 (product still shared); `&actor_index` ref inside update
+// or erase without volatile 59 (176 B, drops [esp+8]); direct returned `actor` for update + `iterator.actor_index` for
+// erase 81 (156 B); template `datum_get` 175 (67 B, breaks 0x274f30); diags: no `/Ob1` inline 47 / static no-volatile
+// 59, 4-byte handle struct by value no-volatile 59, `_ReadWriteBarrier` before erase 47 (breaks 0x274f30) / after flag
+// 47, no `/arch:SSE` / `/Ox` / `/G6` / `/G7` / `*(long const *)&actor_index` all 47.
+// GB r34 (fast with 0x274f30 and 7 peers MATCH, 20 fresh valid + 2 diag trials): early-return update 53 (breaks
+// 0x274f30 117); s_actor_274e70 references 47; union handle without volatile 59; non-forceinline erase_abs / handle
+// struct 176 (64 B, update stops inlining, breaks 0x274f30/0x2a55a0); forceinline unmasked-abs split both ways 47;
+// wrapper class with init/next methods 61 (out-of-line under /Ob1); work struct without volatile (both w.actor_index or
+// split iter/w.actor_index) 47; const-size datum_get_sz 47; actor_get in update + actor_datum_get in erase 47; dword:16
+// bitfield union in erase/update/both/274e70-only 47; offset mul in update 47; flag local 47. Diagnostics (forbidden
+// redundant Pass-B-eliminated guard `flag ? (actor_index & 0xffff) : 0` or `if (flag)` inside erase): MATCH 00274e70
+// byte-for-byte (0 diffs, 192/192 B), proving Pass-A imul CSE is the sole remaining difference (also splits 0x274f30 to
+// 568 B / 120). Body unchanged.
+// M3 lane GA r37 (21 valid untried fast trials + 1 diag across 2 batches with 0x274f30 and 7 peers MATCH unless noted;
+// control 47 at 192/192 B, +0x8, al=19, mk=16; body unchanged): `work` struct (no volatile) with `update` written out in
+// 0x274e70 (0x274f30 untouched): iter-then-w 47, w-then-iter 47, store after lookup 49, erase byte mul 47; 0x274e70-only
+// `(idx<<3)*0x111` (erase or update), `(idx*0x111)<<3`, 2D `byte[0x111][8]`, `idx*0x880+idx*8`, and diag `(idx+1)*0x888-0x888`
+// all fold before Pass A CSE -> 47; `update_ptr(actor, idx, flag)` 47; hoisted `pool` split 48; `while ((it = ...))` 47;
+// `erase_pool` / `update_iter` / `erase_ref` (inline or __forceinline with inline erase) 166-176 (64-77 B, stops inlining,
+// breaks peers); 0x274e70-only `(word)actor_index` in update (0x274f30 untouched) 15 at 193/192 B (both volatile and work-struct
+// no-volatile, al=5, mk=5, all 8 peers MATCH; NOT kept: writes update out by hand + steering `(word)` cast -> `movzx ecx, ax`
+// + `and eax, 0xffff` instead of retail's single `and eax, 0xffff; mov ecx, eax`); in erase 43 (196 B).
+// M3 lane 7 r243 (fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the stored copy declared at function scope
+// and assigned in the loop 47; stored after the update call 40 (not kept: a statement order, and it adds an ebp home for
+// the index where retail has none); the iterator declared at function scope 47; the loop test written `!= NULL` 47; the
+// stored copy read from the iterator ahead of the index local 47. The product is still shared.
+// M3 lane 7 r246 (h2m fast with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase helper's arms swapped with
+// the test negated 47; update's zero test written `!value` 47; update defined ahead of erase (erase declared first)
+// 47; the index local `long const` 47; the flag read once through a const pointer to the parameter 47. The product
+// is still shared.
+// M3 lane 5 r264 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the update written out
+// here with the dead copy stored after the lookup 49 (product shared); the index local's address taken and read through
+// a pointer for both lookups, no volatile, 59 (176 B: the address folds at once, the store goes, the product stays
+// shared); no dead copy at all 59 (176 B, product shared, so the volatile copy does not decide the CSE); the keep arm
+// tested `!actor->value084` 47 (same code); the erase step given the update's actor pointer 175 (67 B, the update stops
+// inlining; 0x274f30 373). Reading: retail's 0x274f30 reloads g_4f55f0 at each lookup and shares the product, while
+// here g_4f55f0 is hoisted into EDI for the loop and the product is recomputed from the shared mask; retail's
+// 0x12ce00 shows the same missed CSE (the block index masked twice) in a loop whose pool globals are hoisted. Body
+// unchanged.
+// M3 lane 5 r265 (reduced-image screen with 0x274f30 and 0x2a55a0; control 47): the erase helper's swarm handle named
+// once for its test and call 46 (0x274f30 159, 542 B); the flag copied into a named bool for the update 47; both
+// helpers' parameters const 47; the dead copy typed dword 47; the unit index named ahead of the 0x1e31b0 call 47 (the
+// 47s the same code). Body unchanged.
+// M3 lane GA r47 (10 untried fast trials + 1 diag with 0x274f30, 0x2a55a0 and 6 peers MATCH unless noted; control 47 at
+// 192/192 B; body unchanged): actor_index declared at outer block scope 47; erase taking (s_record_pool *, actor_index)
+// 176 (64 B, breaks 0x274f30 238 / 0x2a55a0 12); forceinline step helper taking iterator * 47; erase re-fetching actor
+// in else arm 46 (breaks 0x274f30 87); update returning bool 47; erase raw byte-offset data load 47; switch on value084
+// in else arm 47; flag == true with size_t slot in erase 58 (174 B, breaks 0x274f30 87 / 0x2a55a0 10); negated empty
+// value084 branch 47; s_actor_datum in update with work struct (no volatile) 47; diag #pragma inline_depth(2) 47. Pass-A
+// CSE still merges imul in every valid form.
+// M3 lane 7 r250 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47; the allocator listing shows the shared
+// product as one candidate spanning the update and erase blocks, made before allocation): the iterator's returned actor
+// pointer held in a local tested `!= NULL` 47; no index local, the dead copy and the update both fed the iterator's field
+// 47; the update call in a block of its own 47; the index bound by `long const &` to the iterator's field 47; the erase
+// helper taking the index by `long const &` 47. The product is still shared. Body unchanged.
+// M3 lane 4 r287 (fast screen with 0x274f30 and 0x2a55a0; control 47): `__assume(actor_index != NONE)` ahead of the
+// update with the dead copy 47 (same code), without the copy 59 (176 B); the update's two arms split into a value
+// if/else followed by a second `if (flag)` for the erase 60 (170 B; 0x274f30 115, 0x2a55a0 10); the erase called ahead
+// of the value reset 44 (0x274f30 112); the erase's lookup written as an array index into the pool 47 (same code). The
+// product is still shared. Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x274f30 and 0x2a55a0, both MATCH; control 47), the update step written out
+// here only: the erase given `(word)(actor_index & 0xffff)` 43 (196 B: the two products split, but the zero-extend
+// stays); given `actor_index & 0xffff` 47 and `flag ? actor_index : NONE` 47 (both fold before the product is
+// shared); given `flag ? (actor_index & 0xffff) : 0` (diagnostic) 38 (197 B: retail's two products, but the erase's
+// own mask stays as a second `and`); the arms swapped under `if (!flag)` 53 (176 B); the update called with
+// `flag != false` 47. Body unchanged.
+// M3 lane GB r52 (20 valid fast trials across 2 batches with 0x274f30/0x272d90/0x272e20/0x290040/0x1e31b0/0x2a55a0/
+// 0x2a55f0/0x1dee80 MATCH unless noted; control 47 at 192/192 B, +0x8; body unchanged): `erase` checking `actor_index ==
+// NONE` 40 (53/51 insns, product still shared, breaks 0x274f30 123); `!flag && value084 == 0` before `if (flag)` 53
+// (breaks 0x274f30 117); `actor_274f30_set_state(actor_index, 0)` helper 47 (breaks 0x274f30 161); `bool const &flag`
+// 47; direct `iterator.actor_index` in both update and erase without volatile 59 (176 B); work-struct `iterator` in
+// update + `work.actor_index` in erase 47; local in update + `iterator` in erase with volatile 47; macro update on
+// `work.iterator.actor_index` 47; `do/while` with `actor` pointer and work struct 47; `dword` unsigned erase param 47;
+// shift-mask in update 47; ternary `value084` before `if (flag)` erase 42 (breaks 0x274f30 135 / 0x2a55a0 10);
+// `union { long raw; struct { word index; short salt; }; }` in erase 43 (196 B, breaks 0x274f30 132) or update 15 (193
+// B, movzx, breaks 0x274f30 120); inline/forceinline 2-param `erase`, forceinline handle-struct / template / pool-param
+// `erase`, and single-helper two-lookup body all push `update` past `/Ob1` to 176 (64 B, break 0x274f30 / 0x2a55a0).
+// M3 lane 7 r258 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the erase taking a `short` absolute
+// index with the update `__forceinline` (so it still inlines) 43 (196 B, movzx at the call; 0x274f30 132), a `word`
+// index with both helpers `__forceinline` 43 (the same); the update written out here with the erase deferred behind a
+// NONE sentinel set in the flag arm 51 (jump-threaded, the product still shared; 0x2a55a0 10); the erase given
+// `flag ? actor_index : NONE` inside the helper 47; the erase's lookup through actor_get (the unsigned byte-offset
+// product 0x1e3240 uses) 47; the update's through actor_get 47. The product is still shared. Body unchanged.
+// M3 lane 2 r183 (fast screen with 0x274f30 and 0x2a55a0, both MATCH; control 47): the dead copy and the update call
+// moved into a file-local wrapper taking the index and the flag, always inlined 47 and plain `inline` 47; the volatile
+// copy in a block of its own ahead of the update 47; the update's actor pointer read through a `const &` binding to a
+// named lookup result 47, the erase's the same 47. The product is still shared. Body unchanged.
+// M3 lane GB r57 (14 fast trials with 0x274f30, 0x2a55a0, 0x2a55f0, 0x272d90, 0x272e20, 0x290040 and 0x1e31b0 MATCH
+// unless noted; control 47 at 192/192 B, +0x8): `switch (flag)` in update 31 (192 B, spurious `sub/dec`, breaks
+// 0x274f30 110 / 0x2a55a0 10); `if (actor_index != NONE)` in update 22 (192 B, spurious `cmp -1`, breaks 0x274f30 161);
+// both update and erase taking `long const &` with work struct (actor_index or iterator.actor_index) 47 each (break
+// 0x274f30 145); value-handle struct with inline `update`/`erase` methods 47; local `0xffff` mask var in erase 47;
+// double `& 0xffff` mask in erase or update 47 each; runtime `g_4f55f0->size` in erase 41 (194 B, breaks 0x274f30 142);
+// `for` pre-call/step-call with work struct 47; `actor_index ^ (actor_index & 0xffff0000)` 47; `actor_index - (actor_index
+// & 0xffff0000)` 60 (210 B, breaks 0x274f30 127); `bool const &flag` with work struct 47; split `0x7fff | 0x8000` mask in
+// erase 47. Pass-A CSE still merges `imul` in every valid form. Body unchanged.
 // @retail 0x274e70
 void function_274e70(long ai_index, bool flag)
 {
@@ -1745,6 +1873,15 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // header calls the iterator twice 276 (975 B: the first call is duplicated); the count declared after the iterator
 // is set up 54 (first +0x25); the squared distance named before its store 32 (same code); the count bound tested
 // ahead of the unit test 36 (first +0x91). Body unchanged; the match still needs the held callee order.
+// M3 lane GB r57 (14 fast trials with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32 at 846/846 B, +0x9f): on
+// main's 32-base, `long idx = candidate_count` in append 32 (same code); `s_object_seat *best_seat` pointer 142;
+// pointer-based candidate loop 150 (848 B); pointer-based seat loop 274 (929 B); `s_vehicle_enter_slot *s = &slot` 52;
+// `veh_id`/`seat_id` locals before leave 32 (same code). On r209's `{slot, iterator}` + inline request + `0x274470` slot
+// order 65-base (without touching contributor 0xe68c0): `short`/`word` `flag_add = load ? 1 : 0` with `0x1d + flag_add`
+// 22/22 (847 B, `movsx`/`movzx ecx, ax`); `byte flag_add` 70; `long type` + `long u` locals 65; `enum` local 65;
+// `0x1d + (-(long)(load != false) & 1)` 74 (849 B); `(word)(load ? 0x1e : 0x1d)` 18 (847 B, `dl`/`bl` + `movzx ecx, ax`,
+// NOT kept: width cast + aggregate without match); re-reading `actor_datum_get` at leave 111 (868 B). Still blocked by
+// contributor 0xe68c0's held `(unit_index, type)` parameter order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

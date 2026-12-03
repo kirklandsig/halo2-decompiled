@@ -1179,6 +1179,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // with a `short` prior state 416, with the flags declared separately 414. Forms: the two per-pass flags declared
 // separately, update first, 402 (1620 B); the release pair at the end of case 3 in main's case order 404 (same code).
 // Body unchanged.
+// M3 lane 5 r279 (fast with 0x1e34e0 25 each time, 0x263210, 0x264330 and 0x265680 MATCH; control 404): the release
+// pair placed inside case 3's deepest test (case 2 and case 3's first test jumping in) 404, inside case 2's first test
+// 404 (same code each: the release call stays expanded); the actor re-read through actor_get at each loop use 473 (1648
+// B), at the post-loop uses 501 (1696 B); 0x2641c0's noinline declaration dropped (diagnostic, put back) 509 at 1696 B,
+// the release call still expanded. Retail expands 0x25c820 at its four other callers. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
