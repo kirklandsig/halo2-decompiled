@@ -2532,6 +2532,15 @@ real function_2683f0(long actor_index, long node_index, short type)
 // the direction through vector3d_from_points3d 25, with the dots 18. Ablations of the lead: the forward initialiser
 // dropped 191 (2882 B), the vehicle type in one named local again 363, `inline` dropped from 0x1c8180's definition 636
 // (2847 B). Body unchanged.
+// M3 lane 3 r349 (H2M_FAST, control 158). Not kept at review (the __forceinline declaration it needs is match-only)
+// at 158, the same code: both written-out player-slot searches replaced by
+// calls to the existing ai_player_index_get, with a __forceinline declaration of the header's forward-vector helper here
+// (without it the two calls push that helper out of line: 653 at 2686 B, the second search alone through the getter the
+// same 653). Forms on it: the first search's index held in a `long` 367, with the vehicle type read at each of its three
+// compares through a named definition pointer 157; the player pointer started NULL ahead of a `long` index from the
+// getter (0x1c8180's own statement order) 372, with that vehicle form 122 (LEAD, match-only: it writes 0x1c8180's body
+// out around the getter call); the existing pointer getter called with a __forceinline declaration in this file 636
+// (2846 B: it stays a call and the frame grows to 0x84); the short index with the vehicle form 363.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

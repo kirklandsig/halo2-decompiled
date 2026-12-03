@@ -437,6 +437,14 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // cone gates scored 586/599, raw or unit amplitudes 654/572, shared wide inputs 564, and a
 // sine gate 529. Reflecting horizontal counts, boosted or clamped values, both pre-snap
 // axes, or both layout inputs scored 622/565/553/516/332. The two entry loads still differ.
+// Selecting the nearer square-face intersection scored 677, with explicit parallel cases 633,
+// with double reaches 701. One-count intersections selecting the divisor scored 709/686
+// in real/double, or 645 as the sample gain. Clipping against the other face in unit, one-count
+// or double one-count space scored 612/624/617. Unit reaches selecting the divisor scored 711.
+// Returning admission and the angular distance, storing distance only on admission, or returning
+// distance with admission as an output scored 25/25/25. Measuring from the center in the query
+// scored 405, signed admission 546, an optional distance or strength 495/516, a clipped distance 25.
+// At 25 the first offset follows both roots. At 516 the entry puts unity in XMM7 and the step in XMM6.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

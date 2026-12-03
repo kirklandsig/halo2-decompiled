@@ -1101,6 +1101,13 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // radius named first and compared with the 0.2f radius 754 (aligned 419); that with `bool result` 774 (masked 270);
 // the output count through a `short &` bound to the out parameter at every use 675 (same code); `bool result`
 // re-measured 754 (aligned 428, masked 270). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675). Reading of retail's result:
+// its byte home (+0x13) is stored once (1, at entry) and read at the out-count and truncation exits, while the failure
+// exit returns a literal false; ours keeps a register 1 (EBX) and a dword home. Forms: the actor through the existing
+// actor_get view (its 0x26c, 0x86 and 0x290 members) 675 (same code); `flags` typed dword 675 (same code); `bool
+// result` re-measured 754, with the actor view as well 754 (the state pointer's head web then spans 19 references and
+// ranks 118 for ESI); `last` typed bool 736 (2959 B); the search pointer declared ahead of `last` and the obstacle
+// pointer after it (retail's loop-head order) 675 (same code). Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

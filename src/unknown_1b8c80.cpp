@@ -2568,6 +2568,11 @@ void function_1f86a0(long actor_index);
 // B); that with the 0x40 bit read through the slot state view 235 (866 B: the shared 0x20 mask then takes BL); the
 // object headers' data read into a pointer local ahead of the actor lookup 123 (same code); the actor looked up again
 // in the found block 264 (881 B). Body unchanged.
+// M3 lane 2 r190 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123), on the head:
+// the unit read written as the object-table expression in place 123; through the existing object_header_get 123 (both
+// the same code: retail's early object-data load follows its ESI home, taken as soon as ESI is saved, where ours
+// waits for EAX); the mask local typed `char` 123 (same code); the slot state and selection pointers declared ahead of
+// the actor 126; the early return ahead of those two declarations 234 (862 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

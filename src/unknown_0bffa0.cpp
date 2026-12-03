@@ -1447,6 +1447,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // computed in place with the bounds read back from them 542 (2811 B); chained per-edge stores (`points[0].x =
 // points[3].x = bounds.x0 = ...`) 486 (2809 B), with the bounds member first in each chain 486; corners and bounds each
 // from the edge expressions 486 (2809 B). Every form without the four edge locals is 21-31 bytes short. Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290, aligned 199, masked
+// 81). Cone arm forms: the far edges summed as half extent plus centre (retail's sums land in the half extents'
+// registers) 290 and the reciprocal as `scale = 1.0f; scale /= origin_offset` 290 (same code each); the reciprocal
+// divided from the entry's stored matrix scale 600 (2777 B); the depth stored after the centre projection 600 (2777 B);
+// the half extents written into the four edge expressions, scale local kept, 576 (2800 B); one named `real const` 1.0
+// for the matrix scale and the reciprocal 580 (2796 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
