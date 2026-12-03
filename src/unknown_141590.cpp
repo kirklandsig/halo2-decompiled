@@ -1523,6 +1523,12 @@ void function_143250(
 // accumulated in two statements (`matrix[0] = r4 * r0; matrix[0] += r3 * r1;`) 448; entry 1 accumulated the same way
 // 442 (same code). On main with 0x143250 as (n, matrix, coefficients, out): entry 0 accumulated 939, entry 1
 // accumulated 935 (same code as the helper order alone, re-measured 935). Body unchanged.
+// M3 lane 6 r283 (fast screen with 0x143250 and 0x23690 MATCH, 0x22850 195; control 939; lane 4 r279's held 442 form
+// rebuilt 442 at 10773 B, first difference +0x117). Read from its listing: just before band two's call retail stores
+// entry 18 (`r8 * r0 + r6 * r2`) last, after the count setup, where ours stores it right after its sum. On the 442
+// form, one term order changed per trial: entry 18 `r6 * r2 + r8 * r0`, entry 8 `r8 * r1 + r7 * r2`, entry 16 `r6 * r5
+// + r8 * r3`, entry 6 `r8 * r4 + r7 * r5` 442 each (same code); entry 15 `0.0f - r3 * r2 - r5 * r0` 448. Body
+// unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
