@@ -1221,6 +1221,16 @@ extern "C" void _ReadWriteBarrier(void);
 // Reading pool/storage before direct capture scored 10/10. Keeping the pool after the arguments and
 // using the typed datum lookup scored 29/6 returned/direct. The score-2 form is held as a patch.
 // NOT kept: one-caller helper and order. The only difference is the pool pointer in EDX, retail ECX.
+// With the pool's backing-storage member borrowed until lookup, payload/whole slot scored
+// 54/32 returned, 29/6 directly initialized, 59/55 with lookup after the barrier and 58/54
+// without it. A separate pool-bound actor handle scored 33/6, returned with the slot
+// 49/33, directly initialized with it 33/6. Capturing the backing array after the handle
+// and slot without the barrier scored 46/2. Consuming the borrowed storage member at
+// capture scored 2/2 for the whole slot with/without the barrier, 45 for the payload.
+// Consuming a pool reference at capture scored 2/2 for the whole slot. Binding the handle
+// and whole slot before adding the array scored 2/2 by value with/without the barrier,
+// 2/2 by reference, or 45 by value with the payload and barrier. The barrier-free
+// two-difference form still reads the pool into EDX. NOT kept: one-caller helper and order.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
