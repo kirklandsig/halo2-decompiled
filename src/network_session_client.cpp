@@ -1250,6 +1250,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // block (buffers, copy loop, player loop, setter) as a file-local inline helper 530 (97 B, stays a call), as a
 // __forceinline one 218 (361 B). Re-measured: the plain `for` copy loop 100 (477 B: the mask read folds into the test).
 // Body unchanged.
+// With the direct stored-table test or the flag-selected pair, publishing the mask from
+// the copied count scored 143/142, setting each copied bit in the table 133/129 or in a
+// local mask 171/175. Copying up to the first clear bit scored 133/137, testing the mask
+// suffix 156/161. Building the mask only for a nonempty indexed copy scored 115/120,
+// for a nonempty counted copy 24/52, using the last occupied ordinal 119/122, and
+// extending the low-bit prefix once per copied address 45/69. At 129 the two address
+// tests, EBX session and EAX summary at ESP+0xc agree, but the member loop grows.
 // The player address still follows the machine branch and the copy registers rotate.
 // With counted copy versus stored addresses and indexed copy, scanning a full suffix
 // scored 171/182, a packed low roster 156/200, an occupied run to its first gap

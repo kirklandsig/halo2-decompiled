@@ -1345,6 +1345,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // Not kept: that lookup is a second, file-local accessor for the object header beside OBJECT_HEADER (a pool-and-handle
 // pair made only for this function), and in the full link it also costs 0x24cf66 (two frame loads
 // exchange order).
+// Writing a changed creation handle before validation scored 73 through the return value
+// or 60 through the entity. Writing only a changed accepted handle scored 60/65 through
+// those two paths. Clearing only a different rejected binding scored 64, guarding both
+// accepted and rejected writes 68. Filtering then publishing a change scored 65/64.
+// Guarding the reverse link scored 68, guarding both endpoints 57, using the base link
+// method with a changed forward/reverse link 76/58. All saved EBP at entry.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
