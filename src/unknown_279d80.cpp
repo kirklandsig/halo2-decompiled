@@ -2969,6 +2969,15 @@ void function_2818e0(void)
 // root product scored 2, a scalar SSE product stored or returned 163/163, saving the primary
 // fraction in an SSE lane 236. Passing the inherited ordinal or NONE scored 23/165, passing the
 // applicable graph pointer 176/176.
+// The rotation counter still reloads count before flags. Saving the first scale, translation or rotation
+// across the second decode scored 62/205/523. The scale fixes the reloads but adds a spill in the scale
+// pass. Capturing the whole primary pose before or after decoding scored 568/568, the secondary pose
+// 507, the blend fraction before decoding 363. Returning the decoder's selected output before or after
+// the callback scored 334/332. Reading the first scale after decoding scored 2. Exchanging the active
+// fraction before or after installing the indices scored 11/2 with either restoration. Capturing and
+// installing complete intervals by reference/value scored 500/431, exchanging them 483. Packet parity,
+// quotient or both scored 427/429/513. Signed working-word occupancy or remainder fields, or both,
+// scored 2 each. An unsigned remainder scored 279, byte fields with either occupancy test 280.
 // @retail 0x281b60
 void function_281b60(void)
 {
