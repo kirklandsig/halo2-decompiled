@@ -3272,7 +3272,7 @@ extern s_unknown_485a88 g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 
 s_runtime_device_configuration g_runtime_device_configuration;
-long g_467008, g_46700c;
+long g_467008 = NONE, g_46700c = NONE;
 bool g_5093bc;
 
 // MiniMax H (11-04): the settings are copied with memcpy, the depth format tests the low flag byte
@@ -7024,7 +7024,7 @@ void __stdcall function_35b90(void *material)
 }
 
 byte g_51080c;
-short g_4670c0;
+short g_4670c0 = 12;
 typedef void (__stdcall *t_1f070_glyph)(long, long, long, long, long,
     real, real, real, real, real, real, real, long, long);
 void __stdcall function_1f490(long, long, long, long, long,
@@ -10464,7 +10464,7 @@ void function_020eb0();
 extern dword g_468848[256];
 extern long g_4b72c0;
 #define g_485a88 (g_unknown_485a88.flag)
-long g_4670f8;
+long g_4670f8 = NONE;
 point3f g_4b72b4;
 
 __declspec(noinline) bool function_1d3f0(long index, void const *colors, D3DPalette **out);

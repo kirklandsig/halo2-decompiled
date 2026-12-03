@@ -408,7 +408,7 @@ bool function_194610(long index)
 	return result;
 }
 
-char const *g_46dd5c;
+char const *g_46dd5c = "multiplayer_hopper.dat";
 
 // @retail 0x193fa0
 void function_193fa0(s_type_acf665 *file)
