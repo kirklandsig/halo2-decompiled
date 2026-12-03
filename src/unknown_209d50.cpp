@@ -505,6 +505,11 @@ static inline void *function_xc5914d(long thread_index, short size)
 // scored 95/19, as did returning on exhaustion or mismatch; selecting the destination first
 // scored 95/100. With the return pointer taken straight from the allocation, the same four
 // comparisons scored 57/72/67/71. The last reached 277 bytes but spilled EAX instead of EBX.
+// M3 lane 13 r187 (fast screen with 0x2099f0, which stays matched; control 12): the evaluation test held in a named bool
+// used twice (the test and the return), volatile-free with `return evaluated ? NULL : arguments` 133 (317 B), with the
+// result local cleared in the arm 95 (266 B), with the volatile home 12 (same code); volatile-free, the first allocation
+// written out through the frame with the result copied between the pointer and the size update 95, as one chained
+// initialiser 95 (both 266 B, the copy still sunk into the exits). All restored.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

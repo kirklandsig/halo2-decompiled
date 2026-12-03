@@ -567,6 +567,14 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // state never holds a callee-saved register there. Forms: no state local, the parameter cast at every use 302; the
 // velocity as a pointer local (tested and passed as itself) 302; both 302; the case 6 tick count stored straight from
 // real_to_long with no named locals 302 (same code each); the countdown as `!= 0` with a post-decrement 303.
+// M3 lane 3 r342 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80 and 0xb7740, all MATCH; control 302, 190 rows unmatched
+// when the listings are aligned). Reading: retail holds the state in EAX from the countdown through the switch (each case
+// adds 0x10 to it) and reads the parameter again for 0x1e5b50, so the state never lives across a call there. Forms: the
+// shape pointer not read again from the body after the type call (retail reloads its own spilled copy) 301 (a point,
+// not kept), the same with the child read by index 301 (same code); the state taken through a constant pointer to the
+// parameter (`void *const *`, read at each use) 302 (the same code: the address does not escape, so the reads merge);
+// the countdown test as `!= 0` 303. A forced-ranking search over cuts and picks did not finish (its link hung).
+// Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
