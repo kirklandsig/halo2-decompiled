@@ -3595,6 +3595,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // sparse path scored 103/114 and 121/132. Resolving the saved key or the first matching list key
 // after traversal scored 42/48 with the iterator handle, 37/37 with its item, 45/47 with a saved
 // handle and 32/34 with a saved item. The saved-item forms kept the 0x10 frame and direct EBX load.
+// M3 lane 13 r190 (fast screen with 0x2c9a58, matched in each; control 30): the iterator's address taken once into a
+// pointer passed only to the step call 30; that with `if (map_id == NONE) return;`, the walk unnested and `return` at the
+// hit 30; the entry and the looked-up definition named as in the file's map-list builder, with the hit's datum index
+// named 30; the iterator at function scope with its pool stored ahead of the guard and its two NONE stores inside it 29
+// (layout only, the id still straight into EBX); the walk ended by a selected index in the loop condition 41 (89 B).
+// All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

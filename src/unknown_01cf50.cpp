@@ -143,6 +143,12 @@ void __stdcall function_1c710(void *state);
 // measured: the quad as a static helper 561 (990 B, called out of line), as an inline helper 561, as a forceinline
 // helper 297 (1547 B); the corners as a loop over four local corner tables 190 (1426 B, not unrolled, frame 0xb8).
 // Body unchanged.
+// M3 lane 13 r189 (fast, with 0x467c0 MATCH; control 188, aligned 43): the SDK's member forms for the begin call 188, the
+// end call 188, both 188, the first two-short vertex write 188 (same code each: the vertex calls inline as before); the
+// program bind through the existing 0x15180 wrapper 164 at 1432 B, but the aligned count stays 43 (the bind becomes a
+// call where retail expands it and this body already matches retail there; only the positional shift falls), not kept.
+// Retail inlines only the vertex write with two zero coordinates; ours inlines every one of them without the pragma
+// pairs, so this is the link's inline calibration, not a spelling.
 // @retail 0x46230
 void __stdcall function_46230(short target, real const *bounds)
 {
@@ -2563,6 +2569,15 @@ bool __stdcall function_1e700(word first, word second, void const *context)
 // an int 2. Diagnostics: with the 1.0 store dropped (31), and with a second, unconditional setter call (211), every
 // inlined copy of the setter still adds the stride ahead of its copy, while the out-of-line setter keeps retail's
 // order; a favour-size setting rebuilds the whole body (195).
+// M3 lane 13 r189 (fast): cause found. The scheduler ranks the stride's add above the second block copy (height 4 plus
+// one successor against 3 plus one) and ties go to code order, copy first; retail ties them, as it does when the opacity
+// global's store must wait for the copy, i.e. when that global counts as address-taken. Diagnostic, not kept: an
+// unreferenced function anywhere in the program returning the global's address MATCHES this function (0x445d0 still
+// matches). Retail has no surviving code or data that takes it (its 20 references are fld/movss operands, and nothing
+// references 0x4b8100-0x4b8700 but the render-state table's indexed store), so BLOCKED: a shared global's address may not
+// be taken. Forms: the SDK's member form of the stipple call 2, its interface form 2, 0x1c290 called through the member
+// form 134 (a call), the render-state table and the opacity global as one aggregate (a partial-model diagnostic) 2, the
+// clamp testing the upper bound first 9.
 // @retail 0x1e370
 void function_1e370(void)
 {
@@ -4457,6 +4472,16 @@ void function_1eb00()
 // builds it, 119 (still folded). Diagnostics: the file without its inline limit gives retail's 763 bytes at 136 (the
 // wrapper and the reset helper expand and the constant 1 is hoisted into EBX); one extra scratch load ahead of the
 // spans moves the scratch cursor by one (69 at 737 bytes) but the top operand stays folded.
+// M3 lane 13 r189 (fast; control 121, the direct SDK bind 136 at 763 B): the height's top operand is a load with one
+// definition and one use, so it is dropped as a register candidate and folded into the subtraction (traced with the two
+// operands bound as `short const &`: the bottom's temporary ranks 48 and takes EAX, the top's is dropped before ranking;
+// in 0x1eb00 the same top load stays a separate scratch load). Forms on the direct bind: the extra clear ahead of x 165;
+// the height written `(short)(word)(...)`, from `long` or `dword` operands, from short operands, through a `(real)` cast,
+// or as `-top + bottom` 136 each (same code); x and y in one declaration 144 (119 on the wrapper form, a declaration
+// move). Diagnostics: the operands as `long`, `int`, `dword` or `unsigned long` const references 33 (765 B, movzx word
+// loads where retail loads dwords), as `short` const references 92 (dword loads, the top folded again), as `word` const
+// references 136; a forced-ranking search of 203 single register decisions on the direct bind gives 91 at best (first
+// difference then the height span), and 80 scheduler and cost decisions on the wrapper form leave the fold as it is.
 // @retail 0x36580
 void function_36580()
 {
@@ -9018,6 +9043,14 @@ void __stdcall function_4f010(void *payload)
 
 bool __stdcall function_52020(void *destination, long unknown, void const *source);
 
+dword __cdecl function_131fc0(real alpha);
+
+// score 792 (was 805; full build; aligned rows 552 -> 438 in the reduced image): the stage states go through
+// sampler_state_write (each call keeps its own dirty-mask update, as retail), the blend alpha byte through
+// function_131fc0, the descriptor through select_immediate_descriptor, the program through function_15180,
+// and the second switch's case 0 as an if/else with a store in each arm. Left: retail inlines
+// D3DDevice_SetRenderState_ZEnable at the top and function_15180 at the end and calls 0x222d0 for three
+// blend states (inline decisions), keeps 0 in edi across the function and passes 0x1c710 its argument on the stack.
 // @retail 0x52040
 void __stdcall function_52040(void const *request, void const *vertices)
 {
@@ -9102,27 +9135,22 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_51f3c8[1][stage] = function_12310((s_bitmap_view *)bitmap, 0.0f);
         g_485af4[stage] = *(short *)(bitmap + 4);
         g_485b04[stage] = *(short *)(bitmap + 6);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, source[0x96] ? 1 : 2);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, source[0x96] ? 1 : 2);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
+        sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MINFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MIPFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
+        sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
+        sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
+        sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
+        sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
         ++stage;
     } while (stage < 3);
     function_1c590((s_shader_cache *)g_51f0f0,
         *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
     // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
-    function_1c6b0(g_51f0f0);
-    byte const *descriptor = g_43f408[36];
-    *(byte const **)(g_51f0f0 + 0x8c) = descriptor;
-    if (*(byte const **)(g_51f0f0 + 0xcc) != descriptor)
-        g_51f0f0[0x20c] = 1;
-    function_1c710(g_51f0f0);
+    select_immediate_descriptor(36);
     function_1c710(g_51f0f0);
     byte const *record = *(byte const *const *)source;
     if (record)
@@ -9139,14 +9167,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSConstant0[0] = *(dword const *)record;
         real scaled = *(real const *)(record + 0x18) * 8.0f;
         real denominator = scaled > 1.0f ? scaled : 1.0f;
-        real alpha = 1.0f / denominator;
-        real alpha_scale = 255.0f;
-        long quantized;
-        __asm { fld alpha }
-        __asm { fld alpha_scale }
-        __asm { fmulp st(1), st(0) }
-        __asm { fistp quantized }
-        g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | ((dword)quantized << 24);
+        g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | function_131fc0(1.0f / denominator);
         g_484f68.PSAlphaInputs[0] = 0x12081208;
         g_484f68.PSRGBInputs[0] = 0x1120e820;
         g_484f68.PSAlphaOutputs[0] = g_484f68.PSRGBOutputs[0] = 0x20c00;
@@ -9266,7 +9287,10 @@ void __stdcall function_52040(void const *request, void const *vertices)
             switch (*(short const *)(source + 0x92))
             {
             case 0:
-                g_484f68.PSRGBInputs[count] = (*(short const *)(source + 0x90) == 5 ? (0x0c010a00 | (source[0x80] ? 4 : 0x20)) : 0x0c200a20);
+                if (*(short const *)(source + 0x90) == 5)
+                    g_484f68.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
+                else
+                    g_484f68.PSRGBInputs[count] = 0x0c200a20;
                 g_484f68.PSAlphaInputs[count] = 0x1c201a20;
                 g_484f68.PSRGBOutputs[count] = 0xc00;
                 g_484f68.PSAlphaOutputs[count] = 0xc00;
@@ -9302,7 +9326,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSFinalCombinerInputsABCD = 0xc;
         g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
     }
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    function_15180(&g_484f68);
     function_0222d0(D3DRS_CULLMODE, 0x901);
     function_1c590((s_shader_cache *)g_51f0f0,
         *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);

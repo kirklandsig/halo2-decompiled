@@ -1230,6 +1230,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // the volume guard 799 (3452 B, aligned 331, masked 84) and with it 839 (masked 68, identical to no-/Ob1). Left in the
 // held patch: entry definition preload, non-tail-merged lifetime scaling, transform 1 row 2/3 scheduling, and 5 extra
 // `movaps` in transform 2's scale guard.
+// M3 lane GB r59 (23 untried fast trials across 2 batches with 0x38390, 0x391f0, 0x27aa0 and 0x22bbca MATCH; control
+// 832 at 3491/3483 B, mk=68 held lead re-measured 839 at 3451/3483 B, autojunk-free al=134, mk=68; body unchanged):
+// on the mk=68 lead: `vy = inv * vy` after `vz -= gravity` drops al 134 -> 126 (852, 3437 B, mk=71: snaps all 6
+// pre-lifetime SSE regs `xmm2..xmm7` and puts `vy * inv` after gravity, while MSVC still tail-merges `vx*inv`/`vz*inv`);
+// scalar `sx, sy, sz` copy in transform 2 838 (3452 B, al=220, mk=78: eliminates 3 of 5 `movaps` but recolors T2);
+// `real s = m1->scale` 839 (al=138, mk=72); T2 helper 838 (al=224); staged/2-step/forward-first T1 rows 838/840/839
+// (al=224/228/134); inline scalar T1 852 (3419 B, al=229; + /Ob1 no-guard 832 at 3420 B, al=252); entry fade helper
+// 839 (al=138; on T01 837), `fade_ptr` 838, early `duration` 836 (none preloads `definition` ahead of `push esi`);
+// local `mass` 839 (al=152), single-if `inv` 848 (al=147), arm1 `/` + post-grav `vy` 834, `vector3f_add_scaled`
+// velocity update 834, swapped spawn velocity mul 839 (al=134, same code). Replacing `if (volume_count > 0)` with
+// `if (g_4e0348)` also keeps `call 0x38390` out of line without `/Ob1` at 798 (3453 B, al=239, mk=90; not kept:
+// retail does not null-check `g_4e0348`). Clean main combo (alpha + exclusion + volume compare + inline max-speed,
+// no `/Ob1` or guard) 867 (3491 B, 0x38390 still inlined). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

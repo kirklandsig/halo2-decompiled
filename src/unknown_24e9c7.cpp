@@ -911,6 +911,14 @@ struct s_24e9c7_points
 // 139-146 (739-752 B, across still lacks an early spill); interleaving `points[0]`/`points[1] += up` ahead of `side`/`back`
 // on `0.0f -` `side` 130-166 (with named `forward_i` + y-first 130 at 748 B); on main's scalar across + `sprite` 147 (762 B,
 // exact `fr=0x48`, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, spilling `(real)half_width` at `-8` while across still sinks).
+// M3 lane 6 r279 (fast screen with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged). Reading of retail's
+// float block: at the across j spill seven XMM values are live (zero, both bounds extents, forward i held for the up product,
+// across i, the scale and across j itself), so across j goes to [ebp-8]; the 1.0 in XMM5 dies at the size sum (the alpha
+// reloads it). On the side pair set in place (`side.x = size * (0.0f - forward_j)`, `side.y = size * forward_i`, then
+// `side.x = (real)half_width * side.x` and the same for y; re-measured 139, 742 B; this build forms side j first and
+// reloads forward i for the up product): the size summed `1.0f + size` 139; the side declared ahead of the size 139; the
+// bounds extents named ahead of the size 139; side j written `forward_i * size` 139 (the four the same code); side i
+// written `-forward_j * size` 144 (746 B).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
