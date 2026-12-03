@@ -1276,6 +1276,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // through the existing vector3d_from_points3d 862 (3713 B); the test as `distance_squared > object_radius *
 // object_radius` 718 (aligned 173); `object_index != settings->unknown18` in the classification test 718 (same code);
 // the loop's object through object_get in place of ai_object_get 718 (same code). Body unchanged.
+// M3 lane 5 r277 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810, all matched peers MATCH; control 718, aligned 142): the vehicle dot through a named offset vector (i, k, j
+// stores) 857 (3716 B); the vehicle index read from the object at both uses 857 (3713 B; the vehicle block then has
+// retail's registers, object EDI and actor EBX, but three loop pads move); the four loop-body flag and zero initialisers
+// ahead of the object fetch 718 (aligned 144); the vehicle index at both uses with the dot's x term first 857; the model
+// index read from the definition at both uses 863 (3713 B). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
