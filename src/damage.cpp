@@ -3062,6 +3062,18 @@ struct s_unit_event
 // before object 565 (+0x4); uninitialized destroy_body bool across both arms+else 495 (1884 B; on HEAD 524 at 1900 B);
 // datum type at seat-eject check 504 (1868 B, +0x5a, al 255, mk 53, object still ESI); mode-4 current = object 539
 // (1836 B); on HEAD: inline notify helper 420 (same code); numeric 0..4 switch case order 457 (1876 B).
+// M3 lane GA r59 (24 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH; control 420 at
+// 1868/1868 B, +0xc, al 349, mk 51; body unchanged): on HEAD, single-body ternary destroy 523 (1900 B), unified
+// weapon_index drop 516 (1852 B, +0x5a, al 255), bitfield flags19 union 420 (same code), indexed section/seat scans
+// 420 (al 337, mk 47), inline barrel args 530 (1852 B), `(flags & 0x20/0x100) == 0` barrel 420 (same code). On named
+// region_states L (523, 1852 B, +0x5a, al 246, mk 50): single-body ternary destroy 524 (1884 B), unified drop 521
+// (1852 B), both 495 (1884 B), + indexed scans 495; indexed scans alone 523 (al 236, mk 46), + uniform word +0x352
+// stores 523 (same code); flags19 or accumulator flag_bits unions 523 each (same code); `word mask` local 521; inline
+// barrel args 537 (1836 B); `(flags & 0x20/0x100) == 0` barrel 523; `type_mask` before barrel 523 (al 244); `vehicle =
+// (byte *)object` 460 (1852 B, +0x32); diagnostic DAMAGE_OBJECT reloads: at seat-eject def 511 (1868 B), one +0x19 bit
+// 502 (1868 B, al 245, mk 50), all four +0x19 bits 505 (1884 B, +0x32, al 236, mk 49: flips ESI from object to
+// datum_offset at 2nd notify/mode-4 join and restores accumulator to EAX, confirming datum_offset sits only a few refs
+// behind object on L because 0x60/0x300 CSE `lea edi, [data+offset]` instead of holding g_4e0300 in EDI).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6134,6 +6146,17 @@ struct s_damage_object_creation
 // 800 B); `do/while (detached_nodes > 0)` on for/break 223; two-use `piece_node` 167 (on for/break 223); two-use
 // `node_index` + `piece_node` 167; signed `long attached_nodes` 167; `i < info->unknowne0` with `(word)(1 << i)` ORs
 // 179 (811 B); forceinline two-caller section-bit helper 167 (same code).
+// M3 lane GA r59 (19 valid fast trials across 2 batches with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430 all MATCH;
+// control 167 at 795/808 B, +0x58, al 79, mk 11; body unchanged): `detached_nodes = 0` after `function_ba690` 163
+// (exact 808/808 B, +0x37, al 99, mk 17, -4 under keep bar; + early return + `piece_havok` 163); two-use `piece`
+// object pointer 168 (794 B, al 70, mk 9); `for (i = 0; i < node_count && first_node == NONE; i++)` 217 (808 B, +0xb,
+// al 140, mk 40: `detached_nodes` still takes ESI); direct `i < info->unknowne0` with plain `1 << i` ORs 179 (811 B,
+// +0x56, mk 12); signed `section_mask_a/b` without `(word)` cast 168 (795 B, mk 13); `const` `object_definition`/`info`,
+// inner `word bit_a/b`, outer `creation` in `if (detached_nodes > 0)`, two-use `piece_havok` / `havok_index`, early
+// return or nested `if` on `model_tag_index`/`node_index`, and `((word)mask & (1 << i)) != 0` with `(word)(1 << i)`
+// ORs all 167 (same code). On NONE-start for/break: `detached_nodes = 0` after `ba690` 225 (791 B); outer `creation`,
+// separate `long j` with `detached_nodes = detached_nodes & ~piece_nodes`, split nested `if`/`while`, and `piece_havok`
+// all 223 (793 B, `detached_nodes` still takes ESI).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
