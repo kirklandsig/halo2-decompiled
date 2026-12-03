@@ -649,11 +649,12 @@ s_slot_child g_46f758[6] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+// retail sets mask at start-up (0x377ba0) from the constant at 0x46f7d0
 s_slot_handler_1x g_47e3c8 =
 {
 	{
 		{
-			0x1b, 1, 0, -2, 0,
+			0x1b, 1, 0x7fc, -2, 0,
 			function_1b4680, function_1b4bd0, joint_initiate_b, joint_leave, NONE, {0},
 			0, function_1b4f10, 0, 0, 0, 0, 1
 		},
@@ -663,9 +664,10 @@ s_slot_handler_1x g_47e3c8 =
 	1, 10, 50.0f
 };
 
+// retail sets mask at start-up (0x377bb0) from the constant at 0x46f7d4
 s_slot_handler_0 g_47e42c =
 {
-	0x44, 0, 0, -2, 0, function_1b4f60
+	0x44, 0, 0x780, -2, 0, function_1b4f60
 };
 
 s_slot_handler_0 g_47e440 =
@@ -673,24 +675,28 @@ s_slot_handler_0 g_47e440 =
 	0x43, 0, 0x7ff, -2, 0, function_1b4f90
 };
 
+// retail sets mask at start-up (0x377bc0) from the constant at 0x46f7d8
 s_slot_handler_0 g_47e454 =
 {
-	0x3d, 0, 0, -2, 0, function_1b4fe0
+	0x3d, 0, 0xff0, -2, 0, function_1b4fe0
 };
 
+// retail sets mask at start-up (0x377bd0) from the constant at 0x46f7dc
 s_slot_handler_0 g_47e468 =
 {
-	0x40, 0, 0, -2, 0, function_1b50e0
+	0x40, 0, 0xff0, -2, 0, function_1b50e0
 };
 
+// retail sets mask at start-up (0x377be0) from the constant at 0x46f7e0
 s_slot_handler_0 g_47e47c =
 {
-	0x3c, 0, 0, -2, 0, function_1b5180
+	0x3c, 0, 0xff0, -2, 0, function_1b5180
 };
 
+// retail sets mask at start-up (0x377bf0) from the constant at 0x46f7e4
 s_slot_handler_0 g_47e490 =
 {
-	0x41, 0, 0, -2, 0, function_1b51f0
+	0x41, 0, 0xff0, -2, 0, function_1b51f0
 };
 
 s_slot_handler_0 g_47e4a4 =
@@ -703,9 +709,10 @@ s_slot_handler_0 g_47e4b8 =
 	0x3f, 0, 0x7ff, -2, 0, function_1b53a0
 };
 
+// retail sets mask at start-up (0x377c00) from the constant at 0x46f7e8
 s_slot_handler_0 g_47e4cc =
 {
-	0x4a, 0, 0, -2, 0, function_1b5470
+	0x4a, 0, 0xff0, -2, 0, function_1b5470
 };
 
 s_slot_handler_0 g_47e4e0 =

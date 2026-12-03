@@ -1282,6 +1282,12 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // real difference is the else arm's first cross, where retail keeps the axis's i in a fifth register and stores i
 // between the reloads); on it that cross as cross3f 421, written out staged i, j, k 569 (the same through a pointer
 // local). All match-only declaration moves. Body unchanged.
+// M3 lane 11 r201 (fast screen with 0x1e5450, 0x30bf0, 0x1697c0 MATCH and 0x1eb8a0 listed; control 265, aligned
+// 204): the tail reading the input direction through a copy 669 (2903 B); the tail's side cross ahead of the scaled
+// sums 309 (2902 B); the tail's three dots through dot3f 681 (2849 B); the corners from a pointer to the object's
+// origin in place of the point copy 669 (2844 B); the four ray reaches from one named sum 616 (2876 B). The saved 22
+// lead's maximum constant is initialised from itself (zero at run time), so that lead changes the result. Body
+// unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
