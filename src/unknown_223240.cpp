@@ -587,6 +587,11 @@ void function_2232a0(void)
 // the view count written `1 + local_2` 47; the terminal record's index through a block-scoped local 47; the view loop
 // as `for (; local_0 < local_2; ++local_0)` 47; the view count declared right after the count clamp 47; the view count
 // declared after the source pointer 47 (the same code each: the base still forms early). Still BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r225 (fast screen with 0x223240 and 0x2232a0, MATCH each run; control 47): the view count declared after the
+// loop 40 (re-measure; a moved declaration, match-only), assigned inside the terminal call's index 40; the player count
+// preset to 1 with the else arm as the only test 172 (first +0x11); the layout preset to 0 without its else 169; the
+// count clamp as an if/else chain 47 (same code). Retail folds the terminal base into the six store displacements and
+// forms it with `lea` after them; the stub still takes the count in EDX (retail EAX). Body unchanged; BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

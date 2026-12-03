@@ -886,6 +886,14 @@
 // st(2); fstp st(1); fstp st(0)`), as with r257's dead write through a pointer copy, but each scaled amount is written
 // back into its wave's cell and reloaded and the frame is 0x58. So any use of the factors that survives until the x87
 // code is laid out gives retail's sequence; what is left is the scaled amounts' write-back and the frame. Body unchanged.
+// M3 lane 6 r281 (fast with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B, aligned 593, masked 183). The -1.0 as a file-scope named constant in the two perspective
+// reciprocals, in the entry and mode-switch uses, and in all five 536 (same code each: the named constant folds); the
+// colour tail (the two copies, the maxima and the three PIN arms) moved into a file-local routine called at the end:
+// plain static or `inline` stays out of line, 1397 (1827 B), `__forceinline` 536 (same code); the half inverse as
+// `inv / 2.0f` 536 (same code); diagnostic, reverted at once: the half inverse's constant changed to 0.4999 643 (2641 B),
+// so the shared 0.5 register is not what keeps retail's xmm7 free; the perspective arm's r and s declared at function
+// scope 536 (same code); the s cross computed ahead of the r cross 641 (2602 B, masked 164). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
