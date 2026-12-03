@@ -349,6 +349,11 @@ void c_game_engine::v6(long)
 {
 }
 
+/* empty one-argument stdcall stub folded with c_game_engine::v6 in retail */
+void __stdcall function_72c70(dword value)
+{
+}
+
 // @retail 0x99810
 long c_game_engine::v9()
 {

@@ -1983,6 +1983,16 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // then dy): each +4 load in the crossing (the normal's j and the current point's y) weighs 0x8008 and the normal's i
 // 0xa008, against 0x2a0-0x2e0 for the three locals, so `dy * n.j` takes n.j as its destination under any local
 // numbering. A forced-ranking search of 16 decisions on main found nothing below 128. Body unchanged.
+// M3 lane 5 r282 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129): the fraction as `0.f - x / denominator`
+// written as a unary minus 129 (same code); the `!negative` arm's copy ahead of `result = count` 207 (891 B); that arm
+// returning `count` directly after the copy 248 (917 B); the copy ahead of the count with the fraction as an if/else
+// (zero in the else) 42 (888 B, the 42 lead again). On the 42 lead: the deltas as a `vector2f` assigned field by field
+// 42; the fraction declared at function scope as `0.f` 189 (the zero is then made ahead of the first distance, as
+// retail, but in XMM3); the first side test as `0.f <= previous_distance` 42; the y output as `fraction * dy` 42; the
+// denominator as `plane->n.i * dx + plane->n.j * dy` 42 (same code each). Reading of the 42: retail makes the zero at
+// the top of the join block after the alias copy and keeps it in XMM2 for the whole function (dy in XMM0, denominator
+// and fraction sharing XMM1); ours makes it at the first compare in XMM1 (dy XMM2, denominator and fraction XMM0).
+// Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
