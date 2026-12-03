@@ -2340,6 +2340,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // taken after the open's wait for every call and test 171 (914 B); on the 7 form, `done` at the top 7, the path at the
 // top 7 (same code each), with the named write handle 114 (917 B), the one named handle copy for every call and test
 // 188 (898 B), for the calls only 170 (914 B). Body unchanged.
+// M3 lane 14 r194 (reduced-image screens with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's
+// 5 form rebuilt at 5). On the 5 form: the flags copy-initialised (`flags = 0`) and passed by name 5; the flags as a C-style
+// cast of 0 5; `written` declared ahead of `resized` 5 (same code each); an inline by-value accessor taking the handle
+// pointer at the write with the close argument as a functional-cast copy 119 (917 B); an inline accessor reading the
+// handle through the cache-file pointer at the write and the close 5, at the close only 5 (same code: that accessor is
+// not evaluated ahead of the flags zero). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
