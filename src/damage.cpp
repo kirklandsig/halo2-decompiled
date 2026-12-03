@@ -2553,7 +2553,10 @@ struct s_unit_event_handler
 	bool (__stdcall *handle)(long unit_index, void *event);
 };
 
-s_unit_event_handler *g_467840 = NULL;
+struct s_unit_request_definition;
+extern s_unit_request_definition g_467644;
+
+s_unit_event_handler *g_467840 = (s_unit_event_handler *)&g_467644;
 
 /* a unit event (0x20 bytes) */
 struct s_unit_event
