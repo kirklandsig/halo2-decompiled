@@ -1175,6 +1175,11 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // draw alone through random_unit_vector 154 (880 B), the initial draw alone through it 154 (880 B), the fraction as
 // random_next's result times 1/65535 154 (880 B, the same aligned rows each); the gust wave computed ahead of the refresh
 // test 163 (880 B); the initial-direction block ahead of the time product 206 (880 B). Body unchanged.
+// Carrying a seed value through all three draws scored 212 with table indexing or 227 with vector-output
+// draws. Publishing once before initial normalization gave 219/228. Publishing before each table copy gave
+// 209. With one generator pointer those forms scored 212/210, 219/211 and 209. All ten used a 0x18 frame
+// and the caller at 0x118140 scored 53. Normalizing a sampled local before publishing it scored 205 from
+// the table or 207 from the vector sampler, both with the original 0x1c frame and a matching caller.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

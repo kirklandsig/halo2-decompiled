@@ -211,8 +211,8 @@ void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
 
 bool g_54d59f;
-color3f const *g_46873c;
-color4f const *g_4686f8;
+color3f const *g_46873c = (color3f const *)&g_440a90.red;
+color4f const *g_4686f8 = &g_440a90;
 
 // @retail 0x2b07e2
 void __stdcall function_2b07e2(c_class_2b01eb *widget, long frame)

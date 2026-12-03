@@ -1595,6 +1595,10 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // only: the entry address is then scheduled into the capacity test with EBP zeroed first, where retail tests the
 // capacity before forming the entry, and the call setup is unchanged; a moved declaration, not kept); that with a
 // camera pointer local after the volume pointer 127 (427 B, the caller 49). Body unchanged.
+// Recovering the projection identifier from its camera displacement scores 159, or 173 from either byte or row
+// pointers. Using the pool record position for the successor scores 140, carrying the record 172, and carrying its
+// list index 142. Publishing the accepted volume position scores 124, 139 through a captured array, and 131 through
+// the entry's stored index. Both camera and volume positions together score 176. Retail retains the original indices.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

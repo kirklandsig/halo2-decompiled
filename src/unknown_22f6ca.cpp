@@ -547,6 +547,15 @@ void function_22fba9(c_class_1473c9 *screen)
 // the same code alone: a const pane pointer with a const flag 23; the model and the text declared in their if conditions
 // (text animation nested) 23; the counter zeroed above the pane lookup with the text loop's `if (!text) continue;` 25;
 // every definition as pointer plus index 23; the flag and the zeroed counter both above the pane lookup 31. No lower score.
+// Typed pane cursors for text and model or all lists scored 150/151. Live range views scored
+// 177/236. Explicit inline requests gave the same four scores. Consuming the ordinal at
+// model publication, text dispatch or both scored 24/36/34, or 159 for all three single-child
+// publications with or without text dispatch. Resetting the cursor on exhaustion across the last
+// two, last three or all five lists scored 55/115/170. Nonnegative unsigned sizes for models,
+// both final lists or all lists scored 30/60/168. Signed sizes for models or both scored 30/60.
+// A live suffix length scored 37/72/195. A checked traversal yielding the model ordinal or
+// both final ordinals scored 152/51. Normalizing model count gives the MOV and direct ESI push
+// at 414 bytes, but moves the clear before the count test and adds a branch to the back edge.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
