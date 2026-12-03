@@ -936,6 +936,19 @@ struct s_41490_record
 // there 72 (and 0x41040 expands it too, 189). So neither the callee's file flags nor its position decides it: our link
 // expands an `inline` 0x40e10 at this site's depth where retail's calls it (an inline-threshold calibration, as for
 // 0x41040's held match at a deeper site). Still BLOCKED-BY 0x40e10.
+// M3 lane 5 r277 (fast screen with 0x40e10, 0x41040, 0x40e30, 0x40de0, the callers 0xd4cf0/0x244630/0x2be670 and
+// 0x41040's four callers; control 72): `inline` on 0x40e10 where it stands 72 (still expanded here, 0x41040 156);
+// 0x40e10's body with `inline` as a nested ternary, early returns, a full if/else or `return !second` 67/72/67/67
+// (0x40e10 itself 14 in all four, still expanded here). Round GB r23's lead rebuilt: 0x40e10 as an `inline` function
+// in the existing /O2 /Ob0 file src/unknown_28e320.cpp, the plain delta, the word reads of +0x16 and the aggregate
+// position copy give 8 at 426 B with every caller matching. Left: the compiler's operand ranking numbers delta i/j/k
+// 16/18/20 and the forward k/i/j 42/43/45, so the k product loads forward.k and folds delta.k, where retail reloads
+// delta.k after the call (retail needs delta.k ranked above forward.k but delta i/j below forward i/j). On the 8 form:
+// dot3f either way 9, the points helper with either dot3f 9, the points helper alone 8, the products written
+// forward.k * delta.k, delta.i * forward.i, delta.j * forward.j (with or without the helper) 8, three scalar components
+// 120 (spilled into dead parameter homes, no frame), the z difference written out in the k product 55 (recomputed after
+// the call), a camera pointer local for all six reads 8, a forward pointer 8, the camera pointer with the points helper
+// and dot3f 8. Body unchanged (the move is match-only).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1598,6 +1611,11 @@ long function_40de0(long index, bool first, bool second);
 // delta written out by hand 10; the depth written out by hand 16; without `inline` on 0x40e10 126 (1053 B); a word kind
 // local 33; the long kind local passed at both calls 193 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 at 1 each). Every part
 // is needed. Body back to main; the whole form is held as a patch.
+// M3 lane 5 r277 (same screen; control 189): the two direction bools computed ahead of the flags test 216 (1055 B);
+// the handle written with one shift per field 189 (same code); the priority after the kind and material early return
+// 192; a separate local for the override material's groups 189 (same code); the +0x16 word read once into a local for
+// both 0x40e10 arguments 276 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 lost). Body unchanged; with the 0x41490 lead's
+// move of 0x40e10 this function reads 156.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
