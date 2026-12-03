@@ -1298,6 +1298,21 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // 1652/1652 B, 430/430 rows, +0x2ee, fr=0xb0, mk=10 (414/430 insns byte-exact; only blend.x 6 lines, value24 4 lines,
 // loop g_4e3b44 edi/edx 2 lines, and placement_set/0x246e60 arg-pair 4 lines remain; flat collision 60, the point-along-line helper
 // in else 168 because pointer arg blocks XMM2-4 forwarding, dropping blend+age record 291, dropping const-ref unfolds 389).
+// M3 lane 16 r224 (fast screens with 0x247fd0, 0x248cc0 and 0x247470, all MATCH each run; control 334; body unchanged).
+// GB r56's 16 lead rebuilt (16). On it: the 0x137bd0 lookup made ahead of the block that declares the placement (the
+// loop's vtable load then no longer aliases the address-taken placement, so its NONE store drops to retail's slot) 12;
+// placement_set's parameters as (placement, position, direction, up, value) 10 (retail sets the direction's EAX before
+// the position's EBX where the two leas tie, so position is declared first; 0x2ba3e0 still matches, 0x2b9060 102 either
+// way); 0x246e60's as (particle, definition_index, group, tag_index, impact) 8 (retail sets the impact's ECX before the
+// tag's EAX on a tie; 0x246e60 and 0x248340 still match; other setup-consistent orders lose 0x248340: GTIPD/GTPID/TPDGI
+// 19, GPDTI 7, TIPDG 8). Held as a patch (match-only lead). On main both reorders alone 334. On the 8 lead (left: the
+// blend's x row takes the field_34 product as the sum's first operand in retail, and the in-loop table base takes EDI
+// where retail has EDX, because the switch's first compare is given EDX just before it in the block's last pass):
+// the x row's terms swapped 8 (same code); `om` at each row 128; `om` above the velocity choice 69; the blend rows ahead
+// of the velocity choice 440; rows ordered xzy 16, yxz 14, yzx 18, zxy 18, zyx 14; 1 to 12 unused initialised locals
+// 8 each (diagnostic); the two register parameters at each of the 26 other places in the list 8 each (0x247470 still
+// matches); the switch on a named group 8, through a const reference 8, named before the null object 8, with the entry
+// pointer unbound 107; an if/else chain on the named group, 'PRTM' first 13, 'prt3' first 14.
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

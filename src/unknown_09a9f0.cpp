@@ -1338,6 +1338,13 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // read masked with an unsigned constant 77, the table's data read through a const-qualified access at the object read 77;
 // that access on the field-read form 82 (157 B); the entity's first field named ahead of the object lookup 77 (160 B); the
 // header test through a bit-field member 77 (160 B). That bit-field test on main's body 8 (same code). Body unchanged.
+// Returning the full handle with the flag byte, header, flag address, header array or pool for
+// association scored 82/44/46/75/45. Returning the array or pool with the absolute slot for
+// validation and associating with the original handle scored 52/41. Returning the pool and full
+// handle for validation and passing the original handle to 0xbb780 scored 0 at 176 bytes.
+// Not kept: that lookup is a second, file-local accessor for the object header beside OBJECT_HEADER (a pool-and-handle
+// pair made only for this function), and in the full link it also costs 0x24cf66 (two frame loads
+// exchange order).
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
