@@ -2334,6 +2334,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // +0x1a5: exact write setup and exact EAX checksum without reference binding, leaving only resize EAX/ECX, empty_header
 // ECX/EDX, close EDX/ECX) -- showing a named write handle always narrows the empty_header->close rotator gap from 2 steps
 // (EDX->EAX->ECX) to 1 step (ECX->EDX or EDX->EAX). Body unchanged.
+// M3 lane 11 r202 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 6 r267's
+// rebuilt 5 form now measures 7, its remaining rows the write's setup and the checksum register): on main, `done`
+// declared at the function's top 33, the path buffer at the function's top 33 (same code each), one named handle copy
+// taken after the open's wait for every call and test 171 (914 B); on the 7 form, `done` at the top 7, the path at the
+// top 7 (same code each), with the named write handle 114 (917 B), the one named handle copy for every call and test
+// 188 (898 B), for the calls only 170 (914 B). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

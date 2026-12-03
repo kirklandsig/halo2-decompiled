@@ -475,6 +475,15 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // M3 lane 16 r222 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). The blend tail's two pointer locals written
 // out as `&cache->current` / `&cache->target` at each use 176, with `bool update = false;` after the zero return or ahead
 // of the reinitialise flag (`!initialized || !valid`) 244 each (809 B); only the target written out 165, with update after the zero return 215. Body unchanged.
+// The child still spills through EAX and its stack home trades with the force byte.
+// Splitting the tiers at priority 100, 50 or 200 scored 30/207, 34/207, 26/207 with
+// leaf decisions or one interval comparison. At 100, early replacement gave 216/232.
+// Splitting first on an age of six, nine or fifteen ticks scored 236/236/236, with
+// early replacement at nine ticks 218. Readiness as three states or independent initialization and
+// position bits scored 255/247 or 244/242 with late/early replacement. Using
+// one prior position or cache for refresh admission and movement gave 260/248 or 239/244.
+// Testing the slowest pair by its shorter or longer age first gave 239/220 or 238/220
+// with late/early replacement. Testing the three slowest at their minimum ages gave 233/230.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

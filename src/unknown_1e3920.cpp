@@ -1519,6 +1519,12 @@ void function_1e3b60(long actor_index);
 // second lookup typed as the actor view 25 (same code); the two NONE stores after the clear in the other order 27; the
 // inactive actor as an early exit clearing the global 75; the callee declared with a `long const` parameter 25; the
 // clear sized as 0x24 longs 25. Still BLOCKED-BY 0x262ba0 (stacked actor).
+// Grouping the first three calls, the observation and its successor, or observation through the
+// refreshed actor lookup scored 25/25/25. Returning the refreshed actor from all eight calls scored
+// 148. Returning the admitted actor address before or after observation scored 25/25. Passing
+// the handle paired with that address through or from observation scored 85/73. A scoped actor
+// publication holding the actor address, both address and handle, or the handle scored 25/25/25.
+// Each still passed the actor to 0x262ba0 on the stack, where retail passes it in EAX.
 // M3 lane 5 r279 (fast screen with 0x262ba0, 0x263210, 0x264330 and 0x265680; 25 here in every form; 0x262ba0 control
 // 404 at 1624 B). Retail expands 0x25c820 at its four other callers (0x25d580, 0x25dac0, 0x25c570, 0x263210) and calls
 // it only at 0x262ba0's release block (case 1's call merged into it). In 0x262ba0: the release pair inside case 3's
@@ -2400,6 +2406,16 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // random_range and element_502420_get 227 (1228 B); the 240 form with the second block's unit looked up at each use 192
 // (1235 B; retail keeps that unit in its frame, so the re-fetch is not retail's). Leads only; still BLOCKED-BY 0x259a0 (its
 // file's no-LTCG flag). Body unchanged.
+// M3 lane 5 r282 (H2M_FAST with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251). Not kept (7 points, under the 8-point bar for a non-match; a lead): the weapon pass's minimum fraction
+// (+0x8c) named `minimum_fraction` and read at its two uses, the test and the draw, 244 (1216 B; the named minimum is
+// spilled to a fifth frame word, frame 0x18 where retail has 0x14). Allocator
+// reading: on main the options rank 82 (20 references, cost 56) above the actor's 68 (20 references, cost 38) and take
+// ESI; with the minimum named the options drop to 62 (19 references, cost 52), so the actor is coloured first and takes
+// ESI as retail, and the options take EDI (retail EBP, EDI there holding the pool). Forms: the do-while's index as `long`
+// 278 (1191 B), on the kept form 267 (1191 B); the maximum fraction named instead 244; both bounds named 262 (listed);
+// the kept form with the minimum rounds (+0x94) named too, three uses, 318 (1219 B); the minimum fraction declared at the
+// top of the pass ahead of the weapon test 256. Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

@@ -156,6 +156,14 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // returning its stored value with the speed initialised from the call 9, the distance helper returning it and compared
 // directly 9, both 9, a pointer local to the length's slot read at both loads 9, the three speeds renamed 9 (same code
 // each; names do not order these homes). Body unchanged.
+// M3 lane GA r61 (32 fast trials across 2 batches with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90 MATCH;
+// control 149 at 600/600 B, +0x28; true 9 lead rebuilt at 9, 600/600 B, 191/191 insns, mk 0): on the true 9 lead,
+// split projected goto, switch(entity[0xaa]), record_impact_ptr(&speed), kind==7 goto, self-ternary min, and
+// `else speed = speed` all compile identically to 9 (600 B); two plain goto arms 51 (610 B; with split projected 51),
+// two negated plain arms 43 (602 B), `impact_speed` local 39 (605 B), `test_biped_impact(&speed)` helper 49 (610 B),
+// 2-call and 3-call `return result` tails 89-92 (630-634 B; no tail-merge); earlier `if (result) goto record;` tail
+// variants (14 trials) 51-99 (`s_havok_entity_property` 8B return drops 0x2002 stores, 189 at 570 B); on clean main:
+// 2-call `return result` tail 176 (617 B), typed object/biped structs 153 (602 B). Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

@@ -664,6 +664,11 @@ __forceinline bool function_184448(long arg_0)
 // offsets are one-use locals); /Op on the file (diagnostic) 1151 (4657 B); the two offsets as one point2f drawn x then y
 // (retail's float homes +0x120/+0x124 are adjacent) 983 (4591 B, frame 0x11d4). Kept, 965 (same code): the upper cell
 // bounds floored through the shared floor_to_long_inline in place of this file's identical inline-asm copy.
+// M3 lane 1 r199 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Head forms:
+// local_9's NULL declaration ahead of local_7 961 (retail's length, first +0x7; a moved declaration, so match-only, and
+// the head's registers are unchanged); local_7 typed short (its field's type) 967 (4573 B); that with the moved NULL 967
+// (4573 B); local_4 and local_6 each typed as const pointers 965 (same code each). Body unchanged; still BLOCKED-BY
+// 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

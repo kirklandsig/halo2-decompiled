@@ -510,6 +510,15 @@ void function_22fba9(c_class_1473c9 *screen)
 // publication, 84 for both. Text animation scored 71, both final animations 113, text animation and
 // both model operations 110, all indexed publications 258 and all animations 297. The model animation
 // and combined model forms recovered the MOV reset and ESI push but added a sibling-link selection.
+// M3 lane 7 r262 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): all five loops' null tests as `if
+// (!widget) continue;` at once 23; all five loops as `while` loops reset and stepped by hand 23 (both the same code); the
+// flag as `function_22f0ff(...) ? true : false` 141 (419 B); no shared counter, all five loops on their own `for (long i =
+// 0;` counters 73; the text loop's tests nested flag first 26. Body unchanged.
+// Carrying the previous text's parent or the text itself to model creation and animation
+// scored 71/75. Carrying the parent's animation record, or the last animated text's parent
+// or widget for model animation scored 82/72/87. Including grid attachments before the text
+// pass scored 122/128/133/116/140 in the same order. The two carried-child factory forms
+// push the type directly from ESI but add a parent selection before the model loop.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

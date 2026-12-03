@@ -1314,6 +1314,12 @@ void __stdcall function_25eea0(
 // B); the weapon band as `if (excess > 1.5 range) weight = 4.f; else if (...) weight *= ...;` 111 (same code); the
 // weight declared with the function's top locals 130; the context range named per position ahead of the guard 248
 // (1322 B). Body unchanged.
+// M3 lane 5 r281 (control 111). The weight is coloured after the loop's factor has XMM0 and takes XMM1; no candidate
+// ranked above it holds XMM1 over its range, and the 0.0/1.0 constants follow in XMM2/XMM3. Retail's colours (weight
+// XMM2, 0.0 XMM3, 1.0 XMM4, quotient XMM1) need such a holder. Forms: the 4.0 floor inside the computed arm 308; the
+// weight test as `weight > 0.f && count > 0` 245; the loop clamp as `factor < 0.f` 111 and the weapon fetch folded
+// into the 0x618 test 111 (the same code each); the context's +0x61c distance in a three-use local 319 (the weight
+// still XMM1). Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,
