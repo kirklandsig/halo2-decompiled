@@ -9043,6 +9043,14 @@ void __stdcall function_4f010(void *payload)
 
 bool __stdcall function_52020(void *destination, long unknown, void const *source);
 
+dword __cdecl function_131fc0(real alpha);
+
+// score 792 (was 805; full build; aligned rows 552 -> 438 in the reduced image): the stage states go through
+// sampler_state_write (each call keeps its own dirty-mask update, as retail), the blend alpha byte through
+// function_131fc0, the descriptor through select_immediate_descriptor, the program through function_15180,
+// and the second switch's case 0 as an if/else with a store in each arm. Left: retail inlines
+// D3DDevice_SetRenderState_ZEnable at the top and function_15180 at the end and calls 0x222d0 for three
+// blend states (inline decisions), keeps 0 in edi across the function and passes 0x1c710 its argument on the stack.
 // @retail 0x52040
 void __stdcall function_52040(void const *request, void const *vertices)
 {
@@ -9127,27 +9135,22 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_51f3c8[1][stage] = function_12310((s_bitmap_view *)bitmap, 0.0f);
         g_485af4[stage] = *(short *)(bitmap + 4);
         g_485b04[stage] = *(short *)(bitmap + 6);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, source[0x96] ? 1 : 2);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, source[0x96] ? 1 : 2);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
-        D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
+        sampler_state_write(stage, D3DTSS_ADDRESSU, source[0x18 + stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_ADDRESSV, source[0x18 + stage] ? 1 : 3);
+        sampler_state_write(stage, D3DTSS_MAGFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MINFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MIPFILTER, source[0x96] ? 1 : 2);
+        sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
+        sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
+        sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
+        sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
+        sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
         ++stage;
     } while (stage < 3);
     function_1c590((s_shader_cache *)g_51f0f0,
         *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
     // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
-    function_1c6b0(g_51f0f0);
-    byte const *descriptor = g_43f408[36];
-    *(byte const **)(g_51f0f0 + 0x8c) = descriptor;
-    if (*(byte const **)(g_51f0f0 + 0xcc) != descriptor)
-        g_51f0f0[0x20c] = 1;
-    function_1c710(g_51f0f0);
+    select_immediate_descriptor(36);
     function_1c710(g_51f0f0);
     byte const *record = *(byte const *const *)source;
     if (record)
@@ -9164,14 +9167,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSConstant0[0] = *(dword const *)record;
         real scaled = *(real const *)(record + 0x18) * 8.0f;
         real denominator = scaled > 1.0f ? scaled : 1.0f;
-        real alpha = 1.0f / denominator;
-        real alpha_scale = 255.0f;
-        long quantized;
-        __asm { fld alpha }
-        __asm { fld alpha_scale }
-        __asm { fmulp st(1), st(0) }
-        __asm { fistp quantized }
-        g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | ((dword)quantized << 24);
+        g_484f68.PSConstant1[0] = (*(dword const *)(record + 4) & 0xffffff) | function_131fc0(1.0f / denominator);
         g_484f68.PSAlphaInputs[0] = 0x12081208;
         g_484f68.PSRGBInputs[0] = 0x1120e820;
         g_484f68.PSAlphaOutputs[0] = g_484f68.PSRGBOutputs[0] = 0x20c00;
@@ -9291,7 +9287,10 @@ void __stdcall function_52040(void const *request, void const *vertices)
             switch (*(short const *)(source + 0x92))
             {
             case 0:
-                g_484f68.PSRGBInputs[count] = (*(short const *)(source + 0x90) == 5 ? (0x0c010a00 | (source[0x80] ? 4 : 0x20)) : 0x0c200a20);
+                if (*(short const *)(source + 0x90) == 5)
+                    g_484f68.PSRGBInputs[count] = 0x0c010a00 | (source[0x80] ? 4 : 0x20);
+                else
+                    g_484f68.PSRGBInputs[count] = 0x0c200a20;
                 g_484f68.PSAlphaInputs[count] = 0x1c201a20;
                 g_484f68.PSRGBOutputs[count] = 0xc00;
                 g_484f68.PSAlphaOutputs[count] = 0xc00;
@@ -9327,7 +9326,7 @@ void __stdcall function_52040(void const *request, void const *vertices)
         g_484f68.PSFinalCombinerInputsABCD = 0xc;
         g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
     }
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    function_15180(&g_484f68);
     function_0222d0(D3DRS_CULLMODE, 0x901);
     function_1c590((s_shader_cache *)g_51f0f0,
         *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x74), 0);
