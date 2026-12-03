@@ -3029,7 +3029,8 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // 61 (2035 B); the function channel's fraction in one inline 9; the two engine fractions in one inline 9; overlay
 // 1's quotient in one inline 376 (2007 B). The accessors that return a value cost no symbol, and the ones that
 // return a pointer or take the state move the cross and the speed sum but never the SIB pair or the three reloads,
-// so they are not the lever here as they were for 0xef870. @retail 0xf0760
+// so they are not the lever here as they were for 0xef870.
+// @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
