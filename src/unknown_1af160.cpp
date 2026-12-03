@@ -601,6 +601,14 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // result flag declared just ahead of the 0x261280 result 78, the bool output declared first 31, the equal arms as `if
 // (equal && !unknown227) ... else if (equal) local_5 = false; else ...` 31. Re-measured: the equal arm assigning
 // `local_5 = !unknown227` and testing it, with the post-if clear, 199 (981 B). Body unchanged.
+// With automatic scratch release the common return scored 12, an inner ownership scope 44.
+// An empty-result return scored 196, three direct outcomes 262, early failure or wait 261/51,
+// and an early selected return 190. Deferring the clear scored 64/31 with release before/after
+// result evaluation. Transferring the acquired buffer into the inner scope scored 44.
+// The held-settings accessor inlined both lookups. Acceptance inside/across the lookup scored
+// 19/24, scalar acceptance or rejection refined by point distance 56/85, an admitted prop node 56,
+// a missing-settings exit 19, acceptance assigned on each path 79, shared squared point distance 19.
+// The inlined lookup still swaps both slot pairs and initializes acceptance after the settings call.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

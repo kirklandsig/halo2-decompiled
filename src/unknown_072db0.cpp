@@ -2598,6 +2598,13 @@ bool function_1900a5(long index);
 // out-parameters for both builder calls at the logon block's top 633; the identity and property copies declared at
 // the group-loop body's top 633 (the same code each); the first builder's out-parameters declared with the used
 // counts 655. Body unchanged.
+// M3 lane 14 r196 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Retail's
+// request fill keeps the record and property pointers as induction values (`add ebx, 0x18`, `add ebp, 0x60`), stores
+// the count from a register holding 6, adds that register to the used-property count before the fill loop and bounds
+// the loop by it. Forms: the used-property sum moved ahead of the fill loop (`properties_used += record->count`) 681
+// (2910 B, register-masked aligned rows 206 -> 191: retail's `add ebp, 0x60` appears); the sum ahead with `6` for the
+// sum and the bound 698 (2910 B); the sum ahead from the count with a bound of 6 698; the sum after the loop with 6 for
+// both 696; the free space named for its test and the call (re-measure) 640; that with the sum ahead 715. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

@@ -619,6 +619,21 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // (up.i 0x0008 against forward.j, 0x8008 against forward.k). On the lead: the up length test through the existing 0xa0190
 // 109 (1407 B), the forward one so 109; the second cross through cross3f 119 (1401 B), with both length tests through
 // 0xa0190 120 (1407 B); the dot through the helper with its i product written forward first 6 (same code). Body unchanged.
+// M3 lane 1 r203 (fast with 0x16fe90 and 0x170d70, MATCH each run; control 64; body unchanged). Lane 4 r275's lead
+// rebuilt on today's tree: 6 at 1395 B (first +0x34b), the same without its unused `up` pointer local. Diagnostic grids
+// on it (not source): forceinline helpers holding 1..7 unused locals placed between the tail's calls shift the number of
+// every later helper symbol. Two ahead of the tests give the dot's i product retail's order; two more ahead of the first
+// cross give its `forward.k * up.i`; three more ahead of the second cross keep the second cross and both normalizes: 2
+// at 1395 B, only the first cross's `up.k * forward.j` left. That pair follows the read levels, not the numbering: extra
+// grouping pairs at the forward length test or the dot move every level (the length tests too, 101-106 at 1395-1406 B);
+// the dot reading `forward` through the local fixes the pair (4 at 1395 B) but creates forward's j and k reads early and
+// swaps the forward normalize's i*i and j*j, and 0..7 unused locals ahead of the `forward` local leave that swap. No
+// padding reached 0. Forms (on the lead unless given): the first cross through cross3f 11 (1396 B; 2 with padding); the
+// dot reading `forward` 13 (1396 B); the three inner loops sharing one function-scope index 13 (1396 B); the repair (left
+// = up x forward, up = forward x left, both normalizes) as a forceinline file-local helper taking (forward, up) 10 (8
+// with padding; with both member addresses 101-111); that with the three tests through a forceinline pair-check helper
+// on (forward, up) 103-127 (1395-1408 B). On main's body: both crosses through cross3f_staged 120 (1387 B), with the dot
+// as dot3f(forward, up) 120, with the explicit time cursor 124 (1413 B) either way.
 // @retail 0x170630
 void function_170630(long player_index)
 {

@@ -1281,6 +1281,12 @@ void swarm_leader_detach(long actor_index);
 // (the type read through it) 297, both at 996 B with the handler in ECX but the slot offset and type swapped (ECX, EDX).
 // Diagnostic, reverted at once: the handler read through a volatile pointer as 0x1e22d0 does 297 (996 B, the same swap).
 // Body unchanged (59).
+// M3 lane 14 r196 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; the handler-named form 297 at 996 B). On main's body: the definition's flag word as a file-scope bit-field
+// with the counted bit tested (`definition && definition->counted`) 59, with `actor != other` 58. On the 4 form: a short
+// type local 4; the argument as `slot_index >= 4 ? NULL : ...` 4 (same code each); the memory walk's owner looked up
+// ahead of its test and the test read through it 280 (964 B). On the handler-named form: the walk's test as
+// `if (... == NONE) continue;` 297 (same code); the owner looked up ahead of the test 280 (964 B). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

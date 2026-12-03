@@ -563,6 +563,19 @@ void function_11bed0(s_location *location, point3f const *point);
 // (same code); with the sound from a new inline accessor testing the index against NONE 151 (271 B: the test is
 // emitted in the loop, 0x11bed0 still expanded); with 0x125920's query into a local location then copied into the
 // sound 170 (286 B). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 3 r350 (H2M_FAST with 0x11bed0, 0x125920, 0x14a280, 0x1697c0, 0x1d48f0 and 0x1e1500, all MATCH in the
+// control; control 80). 0x1d48f0 matches since r278 and calls 0x11bed0, so round 113's /Ob1 reading was re-measured:
+// 0x11bed0 moved into its /Ob1 neighbour file (src/unknown_11bff0.cpp; retail calls it at all 46 sites) with round
+// 88's walk is a byte match here (217 B), but 0x14a280 then takes its bsp on the stack (`ret 4`): 0x14a280 14,
+// 0x11bed0 19, 0x125920 11, 0x1697c0 111, 0x1e1500 42 (not kept); the move with main's body 156 (137 B), same losses;
+// the moved body placed after 0x11c010 the same as the first; moved into an /Ob1 /arch:SSE file the same. Diagnostics,
+// reverted at once: the move with 0x1d48f0's call removed matches everything listed, and the cold-site form (implied
+// tests) keeps 0x14a280 too, so a 0x11bed0 the link may never expand, called from 0x1d48f0's own aligned frame, is
+// still what moves 0x14a280's bsp; 0x14a280's file built /Ob1 as well is worse (0x14a280 45). Matched 0x16f120
+// keeps the same call out of line only under an inline-depth pragma, so our link expands 0x11bed0 at loop sites where
+// retail never does. With 0x11bed0 in place, round 88's walk with its latch start written without the ternary
+// (`(index & 0xffff) + 1`) 138 (265 B, 0x11bed0 expanded). BLOCKED-BY 0x1d48f0 on the /Ob1 route, BLOCKED-BY 0x11bed0's
+// inline calibration otherwise. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
