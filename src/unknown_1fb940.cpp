@@ -304,8 +304,9 @@ void __stdcall function_1fbe00(long clump_index, long source_index, long object_
 // argument on the stack (retail's callers push all five; ret 0x14). Enabling it also needs the signature
 // retail reads: (long actor_index, long unit_index, short mode, bool filter, event), in the declarations in
 // unknown_1c95d0.cpp, 1ca130, 1ca690, 1fb7e0 and 20d570. The lane_b stub stays.
-#if 0
+#if 0 // r182, with the stub's signature kept: costs matched 0x1c9500, 0x1ca130, 0x1fb7e0 and 0x20ba60 (fast check; 842 bytes, score 263)
 #include "player_queries.h"
+#include "object_queries.h"
 #include <math.h>
 
 s_ai_player *ai_player_get(long player_index);
@@ -345,19 +346,18 @@ static inline s_502420_element *clump_walk_step(s_clump_walk *iterator)
 /* a unit (and its actor, when it has one) makes an event: mode 0 tells the
    members of the event's joint, mode 1 the actor's own clump, mode 2 and up
    every clump within reach (30 units, 40 for events other than type 0, plus
-   6), skipping clumps of other teams below mode 3 */
-// Retail 0x1fbac0, disabled with its blocker above.
-void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bool filter,
+   6), skipping clumps of other teams below mode 3. With filter set, only
+   actors that can perceive the event from where they are hear it. */
+// @retail 0x1fbac0 disabled
+void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argument, long filter_argument,
 	s_1fbac0_event *event)
 {
-	/* retail keeps every argument on the stack (ret 0x14); its callers push them */
-	long const *actor_on_stack = &actor_index;
-	long const *unit_index_reference = &unit_index;
-	short const *mode_reference = &mode;
-	bool const *filter_reference = &filter;
-	s_1fbac0_event *const *event_reference = &event;
+	/* the callers' shared declaration types the mode bool, and the callers that pass mode 2 or 3 cast the call;
+	   the argument's stack slot holds the whole mode (retail reads it as a short) */
+	short mode = *(byte const *)&mode_argument;
+	bool filter = filter_argument != 0;
 	s_object_header_view *headers = (s_object_header_view *)g_4e0300->data;
-	s_slot_object_view *unit = (s_slot_object_view *)headers[*unit_index_reference & 0xffff].object;
+	s_slot_object_view *unit = (s_slot_object_view *)headers[unit_index & 0xffff].object;
 	s_actor_view *actor = NULL;
 	short team = NONE;
 	point3f position;
@@ -365,9 +365,9 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 	function_b9dd0(unit_index, &position);
 	s_location const *location = (s_location const *)((byte *)unit + 0x28);
 	if (unit->parent_index != NONE)
-		location = (s_location const *)((byte *)(s_slot_object_view *)headers[function_baf80(unit_index) & 0xffff].object + 0x28);
+		location = (s_location const *)(headers[function_baf80(unit_index) & 0xffff].object + 0x28);
 
-	if (*actor_on_stack != NONE)
+	if (actor_index != NONE)
 	{
 		actor = actor_get(actor_index);
 		team = actor->unknown024;
@@ -378,7 +378,7 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 		team = player->team;
 	}
 
-	if ((*event_reference)->unknown00 == 1 && unit->type == 0 && unit->player_index != NONE)
+	if (event->unknown00 == 1 && unit->type == 0 && unit->player_index != NONE)
 	{
 		s_ai_player *ai_player = ai_player_get(unit->player_index);
 		if (ai_player)
@@ -386,21 +386,20 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bo
 	}
 
 	dword const *clusters = NULL;
-	if (*filter_reference && location->cluster_index != NONE)
+	if (filter && location->cluster_index != NONE)
 		clusters = function_1fb940(location->cluster_index);
 
 	real radius = event->unknown00 != 0 ? 40.0f : 30.0f;
 
-	if (*mode_reference == 0)
+	if (mode == 0)
 	{
 		s_slot_target_list *joint = (s_slot_target_list *)element_502424_get(event->data.unknown0c);
 		for (long i = 0; i < 10; i++)
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
-			long member_index = entry->actor_index;
-			if (member_index != NONE && entry->type == 0 &&
-				(!filter || function_1fba10(member_index, actor_index, location, event, clusters, &position)))
-				function_1fbff0(member_index, actor_index, unit_index, NONE, event);
+			if (entry->actor_index != NONE && entry->type == 0 &&
+				(!filter || function_1fba10(entry->actor_index, actor_index, location, event, clusters, &position)))
+				function_1fbff0(entry->actor_index, actor_index, unit_index, NONE, event);
 		}
 	}
 	else if (mode == 1)
