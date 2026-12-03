@@ -42,6 +42,9 @@ public:
 class c_unit_melee_initiate_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 0xf; }
+	virtual long v2() { return 2; }
+	virtual long v3() { return 2; }
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
@@ -64,6 +67,7 @@ public:
 class c_unit_grenade_release_event_definition : public c_event_definition
 {
 public:
+	virtual long v3() { return 1; }
 	virtual long v0();
 	virtual const char *v1();
 	virtual long v2();
@@ -96,6 +100,8 @@ public:
 class c_unit_grenade_initiate_event_definition : public c_event_definition
 {
 public:
+	virtual long v2() { return 2; }
+	virtual long v3() { return 1; }
 	virtual long v0();
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
@@ -133,6 +139,8 @@ public:
 class c_unit_melee_damage_event_definition : public c_event_definition
 {
 public:
+	virtual long v2() { return 0x1c; }
+	virtual long v3() { return 2; }
 	virtual long v0();
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
