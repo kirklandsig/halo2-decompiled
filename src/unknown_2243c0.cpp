@@ -1158,6 +1158,14 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // evaluated) has no form under 8. On the chain: only the pass element bound 152 (first +0x0); the tag-data accessor masking
 // through a word cast 163 (527 B); the two cache pointers zeroed in one chained assignment 10; the material tag through the
 // existing value accessor 8 (same code); the first cache zero ahead of the material lookup 23 (first +0x50).
+// M3 lane 13 r192 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117; body unchanged).
+// The reference chain rebuilt 8 (first +0x9e, the same eight lines). On it: the shader lookup through the tag-data accessor
+// 8, the material lookup through the tag-data and record-tag accessors 8, both 8 (same code each); the shader definition
+// bound to a `void const *const &` 36 (first +0x50); the material definition so bound 92 (552 B); both 86 (545 B, 0x224d90
+// 36); the material tag as a `long const &` to the record's field, used for the material lookup and the shader-cache call,
+// 111; the middle two cache zeros chained 10 (as r189's chained pair); the pass element as a plain byte pointer in place of
+// the bound temporary 121 (first +0x91). In the chain's listing the three differing loads are rotating scratch picks (the
+// pass definition takes the cursor's EDX, retail EAX; retail's material definition reuses the dying table register EDI).
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

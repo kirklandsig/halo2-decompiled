@@ -2483,6 +2483,15 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // frame unchanged). On the 525 form: the candidate through vector3f_add_scaled 580 (with the named offset 600),
 // magnitude3d(&half) 525 (same code), the three ray fallbacks through vector3f_add 587. Lane 13 r178's two leads
 // rebuilt on this tree: 184 (aligned 128, masked 24) and 294 (aligned 94, masked 23). Body unchanged.
+// M3 lane 7 r267 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0xc2d00 and 0x17a380, all MATCH; control 551 at 2877 B,
+// register-masked aligned 311). Lane 12 r223's existing-helper set without vector3f_add_scaled (the projection's
+// `0.0f - distance` named once) re-measured 525 fast and plain (2886 B, frame 0xb954, first +0x1, masked aligned 321): it
+// still costs the matched 0x24cf66 (MATCH -> 2) in the same plain build, held as before. Forms on main: the separation
+// as `inside ? 0.0f : nearest_squared_local` after the closest copy 552 (2877 B); the two averages written
+// `inverse * sum` 551 (same count and size; retail loads each sum and multiplies by the inverse, ours copies the
+// inverse and multiplies by the sum); the use-normal flag assigned `!(magnitude > 0.01f)` 576 (2876 B); the midpoint
+// sums written positive first 551 (same count and size). Reading: retail's middle and half rows reuse the 0.5
+// constant's register for half.i (stored j, i, k), ours keeps the constant and stores i, j, k. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

@@ -926,6 +926,10 @@ struct s_24e9c7_points
 // scaled in place 144 (746 B); across i as `size * (0.0f - forward_j)` on the across array 139 (742 B), with forward_i
 // read once into a local 141 (741 B; it keeps a register as retail does, but eight values still fit, so across j stays
 // in a register); the in-place side array with `0.0f -` 139 (742 B).
+// M3 lane 13 r192 (fast screen with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged): the across
+// products as `real const` 125; the scale read ahead of the size 125; the across products declared just before the side
+// point 125; the height conversion assigned straight to the result (no height local) 125; the bounds set by an aggregate
+// initialiser 125 (all five the same code).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
