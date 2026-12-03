@@ -10,6 +10,7 @@
 #include "unknown_12b400.h"
 #include "unknown_0820f0.h"
 #include "data_array.h"
+#include "unknown_08b110.h"
 #include <new>
 #include <string.h>
 
@@ -205,25 +206,17 @@ public:
 	long m_unknown10;
 };
 
-class c_dispatcher_450cb8_storage
+class c_dispatcher_450cb8_storage : public c_vtable_450cb8
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_dispatcher_450cb8_storage()
 	{
-		m_unknown04 = 0;
-		m_unknown08 = 0;
-		m_unknown0c = 0;
-		m_handlers = 0;
-		m_datums = 0;
+		unknown04[0] = 0;
+		*(long *)&unknown04[4] = 0;
+		*(long *)&unknown04[8] = 0;
+		handlers = 0;
+		datums = 0;
 	}
-
-	byte m_unknown04;
-	long m_unknown08;
-	long m_unknown0c;
-	void *m_handlers;
-	void *m_datums;
 };
 
 struct s_a0c4_storage
