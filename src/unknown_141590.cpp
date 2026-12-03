@@ -1517,6 +1517,12 @@ void function_143250(
 // `r0 * r4 + r1 * r3` 442, both entry 0's terms swapped and `r4 * r6` 442 (same code each: the product is shared
 // whatever its spelling); entry 1 as `0.0f - r6 * r4 - r7 * r3` 886 and as `0.0f - (r7 * r3 + r6 * r4)` 887 (10773 B,
 // first difference +0x3b, the frame cells move again). Body unchanged.
+// M3 lane 3 r344 (h2m fast with 0x143250 and 0x23690 MATCH, 0x22850 195 each run; control 939; lane 4 r279's held 442
+// form rebuilt 442 at 10773 B, first difference +0x117). On the 442 form, aimed at band two's first difference (retail
+// forms the shared r6 * r4 product ahead of entry 0's store): entries 0 and 1 in the other statement order 488; entry 0
+// accumulated in two statements (`matrix[0] = r4 * r0; matrix[0] += r3 * r1;`) 448; entry 1 accumulated the same way
+// 442 (same code). On main with 0x143250 as (n, matrix, coefficients, out): entry 0 accumulated 939, entry 1
+// accumulated 935 (same code as the helper order alone, re-measured 935). Body unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
