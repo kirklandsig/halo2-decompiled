@@ -1178,6 +1178,24 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // first through cross3f_staged and the second through cross3f 222 (1273 B); both through function_1f087b, the first from
 // the direction local, 41 (1261 B, first +0x200: the first product moves ahead of the forward copy); both through cross3f
 // from the direction local 229. Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0x1f0870, 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0 and 0x23e400;
+// control 45; 71 new builds). Two-phase grid on main (diagnostic; 0-7 unused initialised locals at the top x 0-3
+// redundant parenthesis pairs on the `* 0.33f` product ahead of the camera block): no pairs 45, 45, 49, 49, 219, 219,
+// 49, 49; one pair 216, 216, 216, 216, 61, 61, 216, 216; two 222, 222, 223, 223, 223, 223, 223, 223; three 215, 215,
+// 217, 217, 218, 218, 217, 217. Rank reading: the two products' values rank by symbol number (`right` 358, its j and k
+// members 376 and 378, one unused local moves each by one) and forward's k load by expression level (one pair moves it
+// from level 6 to level 2); retail's operand sides need forward.k between right.i and right.j. Larger counts
+// (diagnostic): K unused locals with one pair measure 30 at K = 72, 80, 104, 112, 120, 136, 144, 152, 176 (1261 B,
+// first difference +0x22f, aligned 15: the first product is retail's instruction for instruction, right.i in XMM2 and
+// right.j in XMM1), 216 at K = 8-64, 88, 96, 128, 203 at 160 and 192, 210 at 140 and 148; with 2 and 3 pairs at 144/152
+// 217 / 215. On the 30 state (K = 72, 80, 104, 144): the second product through cross3f_staged 55 each (1262 B, the
+// first product's colours turn back); the else arm's forward through one named pointer (the listed 43 form) 28 / 216 /
+// 28 / 28 (1261 B, aligned 13: the else arm is retail's too); both 53 each. A forced-ranking search on the 28 form (14
+// single decisions) finds nothing lower: four rows are left, all in the second product (retail computes its k row
+// first, ours the j row). So the first product's XMM1/XMM2 colours, long read as a ranking question, are a
+// symbol-numbering state: they are retail's whenever the count of symbols ahead lands in the right state with one more
+// float node ahead of the camera block. Unused locals and redundant parentheses are not source to keep, so this is a
+// diagnostic lead only. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
