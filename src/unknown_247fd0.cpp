@@ -1285,6 +1285,19 @@ void function_246e60(s_particle_impact const *arg_2, s_object_246eb0 const *arg_
 // record, direct else, const-ref unfolds at gate/velocity/unknown0c/TAG_GROUP) reaches 130 at 1652/1652 B, +0x2ee,
 // fr=0xb0, al=16, mk=13 (first 188 insns / 750 B byte-exact; only blend x, velocity i, else x, value24 order and 2 call-
 // setup pairs differ; without short/tag unfolds 179, main cache 322/321, volatile 288/313). Body unchanged.
+// M3 lane GB r56 (25 compiled fast trials across 3 batches with 0x247fd0, 0x248cc0, 0x247470 all MATCH each run; control
+// 334 at 1652/1652 B, +0x20, fr=0xb0; body unchanged): retail's 0xb0 frame has zero gap once the real 0x5c collision
+// result (matching function_1697c0) is used beside probe_point, probe_dir and post-motion s_placement (0x14 + 0x0c +
+// 0x0c + 0x5c + 0x28 = 0xb0). On main: plain 2-def bool gate alone 351; real 0x5c collision + post-motion s_placement
+// alone 337 (fr=0xc0); a 2-callsite point-along-line helper (no point3f/vector3f cast) 334 (same code). Clean no-record,
+// no-volatile real-0x5c forms: main loop 473; sibling forms + micro-fixes 430 (blend f34-first 430, __forceinline real
+// age helper 430, scoped collision + the point-along-line helper or vector3f_add_scaled 380, scoped collision + direct else 429,
+// flat + blend+age record 396). Match-pursuit diagnostic (match-only: const-ref unfolds + blend+age record + direct
+// else): scoping probe_point/probe_dir/real-0x5c collision inside `== 8` + `real om = 1.f - arg_5` + `f40.x*om +
+// f34.x*arg_5` + `collision.unknown24 = NONE` before `z += 1.f` + `value24 = NONE` after 0x137bd0 reaches 16 at
+// 1652/1652 B, 430/430 rows, +0x2ee, fr=0xb0, mk=10 (414/430 insns byte-exact; only blend.x 6 lines, value24 4 lines,
+// loop g_4e3b44 edi/edx 2 lines, and placement_set/0x246e60 arg-pair 4 lines remain; flat collision 60, the point-along-line helper
+// in else 168 because pointer arg blocks XMM2-4 forwarding, dropping blend+age record 291, dropping const-ref unfolds 389).
 // @retail 0x247950
 void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition const *arg_3,
 	dword arg_4, real arg_5, real arg_6, real arg_7, s_247950 *arg_1, s_247fd0 *arg_0)

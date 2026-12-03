@@ -4092,6 +4092,22 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // code), with the setup ordered size, stride, consumed, cursor 167; the plain arm first 157 (488 B: a derived `packet
 // + 3` pointer then takes EBP and the members word and the plain payload are addressed at -2 from it), that with the
 // relay payload named once 157 (same code), that with size, stride, consumed, cursor 156.
+// M3 lane GB r56 (23 fast trials + 2 no-`/Ob1` diagnostics across 3 batches with 0x564c0, 0x54810, 0x55b40, 0x54a20,
+// 0x565c0, 0x56df0, 0x53890, 0x53720 and 0x57360 all MATCH on every source trial; control 139 at 488/488 B, al=150,
+// mk=47; body unchanged): dropping `/Ob1` (`/O2 /arch:SSE /Gr`) with real `voice_has_remote_talker` in both arms
+// automatically calls `0x53720` in the relay arm and inlines it in the plain arm as retail does (164 cursor / 139 main,
+// breaks 3 file peers needing `/Ob1`). On the cursor form: `routing`/`settings` pointer locals 164/164; `== true` on
+// relay talker check 164; 2-callsite inline delivery helper taking `(channel, packet, payload)` 192 (457 B, fr=0xc);
+// `payload_size = 10` var 164; route constructor 164; `byte count = data[1]` for clamp 164; split relay checks 164;
+// single `fail:` goto 164; plain-arm `long id = channel->index` before `voice_available()` 164; `packet_size - 3/1`
+// payload size in both / relay / plain 151/160/165 (replaces constant 10, keeping 4 candidates, chEBP=0). With `long
+// header_size = relay ? 3 : 1; long packet_size = header_size + 10;`: unused in payload addresses 135 (488 B, al=114,
+// mk=34, chEBP=0; on main 150; with zero-trip guard 175); `packet + header_size` in both arms 133 (al=120, header_size
+// steals EBP; with independent `packet_size = relay ? 13 : 11` 161 at fr=0x14); `packet + header_size` in relay delivery
+// (with or without route) hits 132 (488/488 B, first +0x44, fr=0x10, al=66..67, mk=21..22, chEBP=1: first zero-spill
+// form putting `channel` in EBP from entry, spilling `member` to +0x1c, placing `route` in `channel`'s dead +0x24
+// parameter slot and matching the plain arm byte-for-byte; with `czsp` setup 135, with zero-trip guard 161 at 504 B;
+// NOT kept: -7 under 8-pt bar, asymmetric relay/plain payload offset and `add esi, edi` / `lea [esi+0xa]`).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
