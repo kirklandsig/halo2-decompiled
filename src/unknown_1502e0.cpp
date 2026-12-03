@@ -1479,6 +1479,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // 49 by the two fields or 50 by the accessor with either lookup. Using the inventory end for an empty
 // slot, an empty selected range, or an unoccupied weapon scored 59/59/59 with one player lookup and
 // 60/60/61 with two. The one-lookup range forms fold the base into EAX but save the unit key in ESI.
+// Native slot and generation members, as halfwords or packed fields, scored 38/17 for slot lookup,
+// 56/51 when admitting both parts, 93/84 when assembling the dispatch key, 80/94 for both.
+// Retaining the two-part recipient scored 101/94, passing the assembled key into lookup 56/63.
+// Recording the released weapon, slot or inventory cell on success scored 76/84, 80/84, 73/81
+// with one or two player lookups. Offering each to the action and clearing it on rejection scored
+// 77/81, 82/84, 73/77. The native slot folds the player base but zero-extends DI at the equipment lookup.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
