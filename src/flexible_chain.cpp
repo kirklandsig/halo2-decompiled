@@ -1175,6 +1175,10 @@ void __stdcall function_1160c0(real dt)
 // fallback axis copied member by member 190 (1376 B); the vertical set by three member stores 95 (same code); the angle
 // taken ahead of the rest-offset copy re-measured 275 (1375 B). Body unchanged; BLOCKED-BY the shared rotation's
 // spelling (its matched users), as above.
+// M3 lane 3 r349: the shared rotation's header is not the cause (rewritten, this stays 95 and its three matched
+// users break). `vector3f direction = { 0.f, 0.f, 0.f };` gives a byte match (both branches assign it, so the
+// initialiser emits no code but moves the float registers and the segment/sine slot to retail's); NOT KEPT at
+// review: a dead store kept only to shape the code. Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

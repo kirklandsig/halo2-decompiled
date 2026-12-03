@@ -675,6 +675,12 @@ __forceinline bool function_184448(long arg_0)
 // (4595 B); the vertex loop through a `point3f const *` element pointer 984 (4573 B); the edge-plane bounds pair set by
 // four statements in place of its initialiser 969 (4595 B); the record pointer cleared at its declaration re-measured
 // 966. 0x48e70's file is in another lane's hands this round. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r272 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965; 0x48e70's file is
+// on this round's avoid list). The worklist count and cursor typed short with the casts dropped 969 (4595 B); the
+// zero-spacing arm's chained clear as four statements 965 (same code); the sample point's copy declared after the two
+// random offsets 966; the world bounds declared with a three-pair initialiser where the clearing loop stood 960 (a moved
+// declaration, five lower, not kept); the containment test wrapping the sample body in place of its `continue` 965 (same
+// code). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
