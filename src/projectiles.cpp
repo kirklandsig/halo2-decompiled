@@ -2376,6 +2376,18 @@ real function_17c900(short function_type, real input);
 // with the wander direction through direction_from_angles as well 359 (1470 B), without normalize3d 379; the wander
 // direction alone 343 (1470 B, -1); magnitude3d for the projectile speed or the wander range, the wander offset
 // through vector3d_from_points3d 344 each (same code).
+// M3 lane 6 r284 (on the 348 body, before lane 1 r202's form above landed; fast screens with 0xf8eb0 1013 and 0xf86f0
+// MATCH). Retail's convention: the index on the stack (read at entry and again in the wander arm), the aim point in EBX
+// (no save; the drift and wander arms store through it and return, the plain path copies the local point). Forms: the
+// salt as the wander arm's first statement 366 (1472 B; the index then ranks 22 and takes EBP); the output written in
+// each arm (re-measured) 377; both 332 (1468 B, the entry retail's through the 0xf86f0 call, first difference +0x4f;
+// 0xf8eb0 1013 -> 1027 at 4699 B, its call then pushes the index and passes the point in EBX): a lead, match-only (a
+// declaration moved into a branch); that with normalize3d 336 (1455 B, +0x51: the normalizer has retail's shape, but
+// retail carries j and k in XMM registers from before the test); with the lead field read at each use as retail as well
+// 367 (1472 B), without normalize3d 380: the convention turns back because the target pointer then ranks 29 above the
+// aim pointer's 28 (the lead block's definition read makes it a block where the aim pointer is live with one
+// candidate); on that, the salt named just ahead of the wander clock 367, the wander offset through
+// vector3d_from_points3d 367. Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
