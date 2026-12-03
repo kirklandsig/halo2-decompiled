@@ -2068,6 +2068,13 @@ long function_2197f0(real gain);
 // in arm 1 only. Forms: `elapsed` in two statements (`= ambience_fade; -= previous_ambience_fade`) 87 (same code); the
 // clamps of arm 2 and the attack arm passed straight to the interpolation as ternaries 95; the fade record through a
 // pointer for the gain and the flags 172 (682 B, +0x3); the return through a named `long` 87 (same code).
+// M3 lane 1 r204 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading of the join: ours
+// carries the release arm's sum across the join into the attack arm in XMM0 (one allocator value from the release
+// sum to the attack add, so the no-release path loads the gain and the release arm jumps past that load); retail adds
+// the gain from memory in the attack arm. A forced-ranking search over cut decisions finds no cut point, so the value
+// is made before allocation. Forms: the release arm as `gain +=` 87, the release and attack arms as `gain +=` 87, the
+// attack arm adding through `.value +=` 87, the release sum named before the store 87 (same code each); all five sums
+// as `+=` re-measured 100 (678 B: the hold arm's by-value copy goes, the join stays).
 // @retail 0x127010
 long function_127010(short class_index)
 {

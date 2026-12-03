@@ -1453,6 +1453,22 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // divided from the entry's stored matrix scale 600 (2777 B); the depth stored after the centre projection 600 (2777 B);
 // the half extents written into the four edge expressions, scale local kept, 576 (2800 B); one named `real const` 1.0
 // for the matrix scale and the reciprocal 580 (2796 B). Body unchanged.
+// M3 lane 1 r205 (fast screen with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290; body unchanged).
+// Operand-rank readings of the sphere arm (diagnostic): every load of an entry member ranks by a per-address level
+// (0..3, rank 0x10008 + 0x4000 x level), the same at each use of that member: ours forward (2,3,2), left (0,1,0), up
+// (2,2,3) for (i,j,k). Products sort by descending rank (stable) and a product ranks x + 2y + 0x30 mod 0x10000, so one
+// set of nine levels fixes the left cross, the normalize's scaling, the forward cross and the three projection rows
+// together. Retail's orders in all four places need left (0,3,3) and up (2,1,2) (forward e.g. (2,2,1)): up.j below the
+// reference's k and below up.i, left.j and left.k at or above the up row, left.i lowest. The gap from ours is not one
+// shift (left +0,+2,+3; up +0,+3,+3), which is why no dead-local count put the block right. What moves the levels: the
+// order in which the cross helper stores its result members (it also moves the walking pointer: i,j,k and j,k,i keep
+// the left.j base, k,j,i and k,i,j give left.k). What does not: the negate's store order, the cross's row order, the
+// scale store placed between the negate and the reference copy. Levels by store order, both crosses alike: k,j,i and
+// k,i,j forward (0,0,1) left (2,3,3) up (0,2,1), 552 (2802 B); j,k,i and j,i,k forward (0,1,0) left (2,1,2) up (0,1,0),
+// 603 (2772 B); i,k,j forward (2,2,3) left (0,1,0) up (2,2,3), 294. A different order per call (left cross : forward
+// cross): k,j,i : i,j,k and j,k,i : i,j,k forward (1,2,1) left (3,1,3) up (1,1,2); i,j,k : k,j,i forward (1,1,2) left
+// (3,0,3) up (1,3,2); i,j,k : j,k,i forward (1,2,1) left (3,1,3) up (1,2,1). None gives retail's set. Re-measured: the
+// position and scale stored ahead of the up negate 517 (2840 B), the cross block's operand orders as the body's.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

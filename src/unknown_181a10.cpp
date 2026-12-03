@@ -1439,6 +1439,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // and spills it, ours then reloads the data), with the surface decoded ahead of the entry 321; the material output
 // declared at the kind-24 block's top 238; the surface declared inside the default arm 238; the kind named ahead of
 // the entry and switched on 238 (same code each). Body unchanged.
+// Carrying the accepted result key, validated slot, contact, contact normal or position snapshot
+// across the material lookup gives 287/338/368/367/303 with per-arm normal stores and 323/323/364/359/370 with one
+// normal store. Rejecting just after the mesh material write gives 275, the mesh-scoped validity
+// flag 275, validity from the two plane tests 328, and consecutive plane/normal rejection guards 275.
+// The key with a shared normal store reaches the 0x44 frame at 323. The mesh rejection reaches 1243 bytes at 275.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

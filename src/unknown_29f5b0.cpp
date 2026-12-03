@@ -1377,7 +1377,7 @@ void __stdcall function_2a0c40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b228 = { _hs_type_boolean, 0, function_2a0c40, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44b228 = { _hs_type_boolean, 0, function_2a0c40, NULL, 1, { _hs_type_boolean } };
 
 /* real_pin of the math library; retail function not identified */
 inline real real_pin(real value, real lower, real upper)
@@ -1398,7 +1398,7 @@ void __stdcall function_2a0c90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b23c = { _hs_type_real, 0, function_2a0c90, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b23c = { _hs_type_real, 0, function_2a0c90, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 28: object_list () */
 // @retail 0x2a0d10
@@ -1407,7 +1407,7 @@ void __stdcall function_2a0d10(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, function_29f480());
 }
 
-s_type_f4462a const g_44b268 = { _hs_type_object_list, 0, function_2a0d10, NULL, 0 };
+extern s_type_f4462a const g_44b268 = { _hs_type_object_list, 0, function_2a0d10, NULL, 0 };
 
 void function_1ec4c0(long index);
 
@@ -1424,7 +1424,7 @@ void __stdcall function_2a0d30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b278 = { _hs_type_void, 0, function_2a0d30, NULL, 1, { _hs_type_trigger_volume } };
+extern s_type_f4462a const g_44b278 = { _hs_type_void, 0, function_2a0d30, NULL, 1, { _hs_type_trigger_volume } };
 
 /* the scenario's trigger volumes (g_4e0350, globals.h), 0x44 bytes each */
 struct s_scenario_trigger_volume
@@ -1462,7 +1462,7 @@ void __stdcall function_2a0d70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b28c = { _hs_type_void, 0, function_2a0d70, NULL, 1, { _hs_type_trigger_volume } };
+extern s_type_f4462a const g_44b28c = { _hs_type_void, 0, function_2a0d70, NULL, 1, { _hs_type_trigger_volume } };
 
 /* 31: void (trigger_volume, cutscene_flag) */
 // @retail 0x2a0df0
@@ -1477,7 +1477,7 @@ void __stdcall function_2a0df0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b2a0 = { _hs_type_void, 0, function_2a0df0, NULL, 2, { _hs_type_trigger_volume, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44b2a0 = { _hs_type_void, 0, function_2a0df0, NULL, 2, { _hs_type_trigger_volume, _hs_type_cutscene_flag } };
 
 /* 32: boolean (trigger_volume, object) */
 // @retail 0x2a0e40
@@ -1503,7 +1503,7 @@ void __stdcall function_2a0e40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b2b4 = { _hs_type_boolean, 0, function_2a0e40, NULL, 2, { _hs_type_trigger_volume, _hs_type_object } };
+extern s_type_f4462a const g_44b2b4 = { _hs_type_boolean, 0, function_2a0e40, NULL, 2, { _hs_type_trigger_volume, _hs_type_object } };
 
 /* 33: boolean (trigger_volume, object_list) */
 // @retail 0x2a0ec0
@@ -1521,7 +1521,7 @@ void __stdcall function_2a0ec0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b2c8 = { _hs_type_boolean, 0, function_2a0ec0, NULL, 2, { _hs_type_trigger_volume, _hs_type_object_list } };
+extern s_type_f4462a const g_44b2c8 = { _hs_type_boolean, 0, function_2a0ec0, NULL, 2, { _hs_type_trigger_volume, _hs_type_object_list } };
 
 /* 34: boolean (trigger_volume, object_list) */
 // @retail 0x2a0f20
@@ -1539,7 +1539,7 @@ void __stdcall function_2a0f20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b2dc = { _hs_type_boolean, 0, function_2a0f20, NULL, 2, { _hs_type_trigger_volume, _hs_type_object_list } };
+extern s_type_f4462a const g_44b2dc = { _hs_type_boolean, 0, function_2a0f20, NULL, 2, { _hs_type_trigger_volume, _hs_type_object_list } };
 
 /* 35: object_list (trigger_volume) */
 // @retail 0x2a0f80
@@ -1555,7 +1555,7 @@ void __stdcall function_2a0f80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b2f0 = { _hs_type_object_list, 0, function_2a0f80, NULL, 1, { _hs_type_trigger_volume } };
+extern s_type_f4462a const g_44b2f0 = { _hs_type_object_list, 0, function_2a0f80, NULL, 1, { _hs_type_trigger_volume } };
 
 /* 36: object_list (trigger_volume, long_integer) */
 // @retail 0x2a0fc0
@@ -1569,7 +1569,7 @@ void __stdcall function_2a0fc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b304 = { _hs_type_object_list, 0, function_2a0fc0, NULL, 2, { _hs_type_trigger_volume, _hs_type_long_integer } };
+extern s_type_f4462a const g_44b304 = { _hs_type_object_list, 0, function_2a0fc0, NULL, 2, { _hs_type_trigger_volume, _hs_type_long_integer } };
 
 /* 37: object (object_list, short) */
 // @retail 0x2a1010
@@ -1581,7 +1581,7 @@ void __stdcall function_2a1010(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, object_list_get_element(arguments[0], *(short *)&arguments[1]));
 }
 
-s_type_f4462a const g_44b318 = { _hs_type_object, 0, function_2a1010, NULL, 2, { _hs_type_object_list, _hs_type_short_integer } };
+extern s_type_f4462a const g_44b318 = { _hs_type_object, 0, function_2a1010, NULL, 2, { _hs_type_object_list, _hs_type_short_integer } };
 
 /* 38: short (object_list) */
 // @retail 0x2a1060
@@ -1601,7 +1601,7 @@ void __stdcall function_2a1060(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b32c = { _hs_type_short_integer, 0, function_2a1060, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b32c = { _hs_type_short_integer, 0, function_2a1060, NULL, 1, { _hs_type_object_list } };
 
 /* retail function not identified */
 inline void object_globals_set_value_70(long index, real value)
@@ -1632,7 +1632,7 @@ void __stdcall function_2a10d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b340 = { _hs_type_short_integer, 0, function_2a10d0, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b340 = { _hs_type_short_integer, 0, function_2a10d0, NULL, 1, { _hs_type_object_list } };
 
 /* 40: void (effect, cutscene_flag) */
 // @retail 0x2a1120
@@ -1647,7 +1647,7 @@ void __stdcall function_2a1120(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b354 = { _hs_type_void, 0, function_2a1120, NULL, 2, { _hs_type_effect, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44b354 = { _hs_type_void, 0, function_2a1120, NULL, 2, { _hs_type_effect, _hs_type_cutscene_flag } };
 
 /* 41: void (effect, object, string_handle) */
 // @retail 0x2a1170
@@ -1662,7 +1662,7 @@ void __stdcall function_2a1170(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b368 = { _hs_type_void, 0, function_2a1170, NULL, 3, { _hs_type_effect, _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44b368 = { _hs_type_void, 0, function_2a1170, NULL, 3, { _hs_type_effect, _hs_type_object, _hs_type_string_id } };
 
 /* 42: void (damage, cutscene_flag) */
 // @retail 0x2a11c0
@@ -1677,7 +1677,7 @@ void __stdcall function_2a11c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b380 = { _hs_type_void, 0, function_2a11c0, NULL, 2, { _hs_type_damage, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44b380 = { _hs_type_void, 0, function_2a11c0, NULL, 2, { _hs_type_damage, _hs_type_cutscene_flag } };
 
 /* 43: void (damage, object) */
 // @retail 0x2a1210
@@ -1692,7 +1692,7 @@ void __stdcall function_2a1210(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b394 = { _hs_type_void, 0, function_2a1210, NULL, 2, { _hs_type_damage, _hs_type_object } };
+extern s_type_f4462a const g_44b394 = { _hs_type_void, 0, function_2a1210, NULL, 2, { _hs_type_damage, _hs_type_object } };
 
 /* 44: void (damage, object_list) */
 // @retail 0x2a1260
@@ -1707,7 +1707,7 @@ void __stdcall function_2a1260(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b3a8 = { _hs_type_void, 0, function_2a1260, NULL, 2, { _hs_type_damage, _hs_type_object_list } };
+extern s_type_f4462a const g_44b3a8 = { _hs_type_void, 0, function_2a1260, NULL, 2, { _hs_type_damage, _hs_type_object_list } };
 
 /* 46: void (object_name) */
 // @retail 0x2a12f0
@@ -1722,7 +1722,7 @@ void __stdcall function_2a12f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b3d0 = { _hs_type_void, 0, function_2a12f0, NULL, 1, { _hs_type_object_name } };
+extern s_type_f4462a const g_44b3d0 = { _hs_type_void, 0, function_2a12f0, NULL, 1, { _hs_type_object_name } };
 
 /* 47: void (object_name) */
 // @retail 0x2a1340
@@ -1737,7 +1737,7 @@ void __stdcall function_2a1340(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b3e4 = { _hs_type_void, 0, function_2a1340, NULL, 1, { _hs_type_object_name } };
+extern s_type_f4462a const g_44b3e4 = { _hs_type_void, 0, function_2a1340, NULL, 1, { _hs_type_object_name } };
 
 /* 48: void (object_name) */
 // @retail 0x2a1390
@@ -1752,7 +1752,7 @@ void __stdcall function_2a1390(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b3f8 = { _hs_type_void, 0, function_2a1390, NULL, 1, { _hs_type_object_name } };
+extern s_type_f4462a const g_44b3f8 = { _hs_type_void, 0, function_2a1390, NULL, 1, { _hs_type_object_name } };
 
 /* 49: void (string) */
 // @retail 0x2a13e0
@@ -1767,7 +1767,7 @@ void __stdcall function_2a13e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b40c = { _hs_type_void, 0, function_2a13e0, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44b40c = { _hs_type_void, 0, function_2a13e0, NULL, 1, { _hs_type_string } };
 /* 50: void (string) */
 // @retail 0x2a1430
 void __stdcall function_2a1430(short function_index, long thread_index, bool initialize)
@@ -1781,7 +1781,7 @@ void __stdcall function_2a1430(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b420 = { _hs_type_void, 0, function_2a1430, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44b420 = { _hs_type_void, 0, function_2a1430, NULL, 1, { _hs_type_string } };
 /* 51: void (string) */
 // @retail 0x2a1480
 void __stdcall function_2a1480(short function_index, long thread_index, bool initialize)
@@ -1795,7 +1795,7 @@ void __stdcall function_2a1480(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b434 = { _hs_type_void, 0, function_2a1480, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44b434 = { _hs_type_void, 0, function_2a1480, NULL, 1, { _hs_type_string } };
 /* 52: void (object) */
 // @retail 0x2a14d0
 void __stdcall function_2a14d0(short function_index, long thread_index, bool initialize)
@@ -1811,7 +1811,7 @@ void __stdcall function_2a14d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b448 = { _hs_type_void, 0, function_2a14d0, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b448 = { _hs_type_void, 0, function_2a14d0, NULL, 1, { _hs_type_object } };
 
 /* 53: void (string) */
 // @retail 0x2a1520
@@ -1826,7 +1826,7 @@ void __stdcall function_2a1520(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b45c = { _hs_type_void, 0, function_2a1520, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44b45c = { _hs_type_void, 0, function_2a1520, NULL, 1, { _hs_type_string } };
 /* 54: void () */
 // @retail 0x2a1570
 void __stdcall function_2a1570(short function_index, long thread_index, bool initialize)
@@ -1835,7 +1835,7 @@ void __stdcall function_2a1570(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b470 = { _hs_type_void, 0, function_2a1570, NULL, 0 };
+extern s_type_f4462a const g_44b470 = { _hs_type_void, 0, function_2a1570, NULL, 0 };
 
 /* retail function not identified */
 inline void object_function_b9d70(long object_index, bool flag)
@@ -1857,7 +1857,7 @@ void __stdcall function_2a1590(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b480 = { _hs_type_void, 0, function_2a1590, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44b480 = { _hs_type_void, 0, function_2a1590, NULL, 1, { _hs_type_long_integer } };
 
 /* 56: void (object_definition) */
 // @retail 0x2a15d0
@@ -1872,7 +1872,7 @@ void __stdcall function_2a15d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b494 = { _hs_type_void, 0, function_2a15d0, NULL, 1, { _hs_type_object_definition } };
+extern s_type_f4462a const g_44b494 = { _hs_type_void, 0, function_2a15d0, NULL, 1, { _hs_type_object_definition } };
 
 void function_b9c60(long object_index, bool flag);
 
@@ -1891,7 +1891,7 @@ void __stdcall function_2a1610(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b4a8 = { _hs_type_void, 0, function_2a1610, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b4a8 = { _hs_type_void, 0, function_2a1610, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 58: void (object, boolean) */
 // @retail 0x2a1660
@@ -1906,7 +1906,7 @@ void __stdcall function_2a1660(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b4bc = { _hs_type_void, 0, function_2a1660, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b4bc = { _hs_type_void, 0, function_2a1660, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 59: void (long, real) */
 // @retail 0x2a16b0
@@ -1921,7 +1921,7 @@ void __stdcall function_2a16b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b4d0 = { _hs_type_void, 0, function_2a16b0, NULL, 2, { _hs_type_long_integer, _hs_type_real } };
+extern s_type_f4462a const g_44b4d0 = { _hs_type_void, 0, function_2a16b0, NULL, 2, { _hs_type_long_integer, _hs_type_real } };
 
 void function_10ab80(long object_index, long name, real value, real frames);
 
@@ -1938,7 +1938,7 @@ void __stdcall function_2a1720(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b4e4 = { _hs_type_void, 0, function_2a1720, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b4e4 = { _hs_type_void, 0, function_2a1720, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_real, _hs_type_real } };
 
 /* retail function not identified */
 inline void unit_function_10e9a0(long unit_index, long name, real value, real time)
@@ -1960,7 +1960,7 @@ void __stdcall function_2a1770(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b4fc = { _hs_type_void, 0, function_2a1770, NULL, 2, { _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44b4fc = { _hs_type_void, 0, function_2a1770, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
 /* 62: void (object) */
 // @retail 0x2a17c0
@@ -1975,7 +1975,7 @@ void __stdcall function_2a17c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b510 = { _hs_type_void, 0, function_2a17c0, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b510 = { _hs_type_void, 0, function_2a17c0, NULL, 1, { _hs_type_object } };
 
 void object_physics_flag_set(long object_index, bool flag);
 /* 63: void (object, boolean) */
@@ -1991,7 +1991,7 @@ void __stdcall function_2a1800(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b524 = { _hs_type_void, 0, function_2a1800, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b524 = { _hs_type_void, 0, function_2a1800, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 64: void (object, boolean) */
 // @retail 0x2a1850
@@ -2012,7 +2012,7 @@ void __stdcall function_2a1850(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b538 = { _hs_type_void, 0, function_2a1850, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b538 = { _hs_type_void, 0, function_2a1850, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 void __stdcall function_b9b90(long object_index, bool disable);
 
@@ -2031,7 +2031,7 @@ void __stdcall function_2a18d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b54c = { _hs_type_void, 0, function_2a18d0, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b54c = { _hs_type_void, 0, function_2a18d0, NULL, 1, { _hs_type_object } };
 
 /* 66: void (object, boolean) */
 // @retail 0x2a1920
@@ -2052,7 +2052,7 @@ void __stdcall function_2a1920(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b560 = { _hs_type_void, 0, function_2a1920, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b560 = { _hs_type_void, 0, function_2a1920, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 67: void (object, boolean) */
 // @retail 0x2a19a0
@@ -2073,7 +2073,7 @@ void __stdcall function_2a19a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b574 = { _hs_type_void, 0, function_2a19a0, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b574 = { _hs_type_void, 0, function_2a19a0, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* retail function not identified */
 inline real object_get_body_vitality(long object_index)
@@ -2102,8 +2102,8 @@ void __stdcall function_2a1a20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b598 = { _hs_type_real, 0, function_2a1a20, NULL, 1, { _hs_type_object } };
-s_type_f4462a const g_44c334 = { _hs_type_real, 0, function_2a1a20, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44b598 = { _hs_type_real, 0, function_2a1a20, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44c334 = { _hs_type_real, 0, function_2a1a20, NULL, 1, { _hs_type_unit } };
 
 /* retail function not identified */
 inline real object_get_shield_vitality(long object_index)
@@ -2132,8 +2132,8 @@ void __stdcall function_2a1a90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b5ac = { _hs_type_real, 0, function_2a1a90, NULL, 1, { _hs_type_object } };
-s_type_f4462a const g_44c348 = { _hs_type_real, 0, function_2a1a90, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44b5ac = { _hs_type_real, 0, function_2a1a90, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44c348 = { _hs_type_real, 0, function_2a1a90, NULL, 1, { _hs_type_unit } };
 
 /* 71: void (object, real, real) */
 // @retail 0x2a1b00
@@ -2148,7 +2148,7 @@ void __stdcall function_2a1b00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b5c0 = { _hs_type_void, 0, function_2a1b00, NULL, 3, { _hs_type_object, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b5c0 = { _hs_type_void, 0, function_2a1b00, NULL, 3, { _hs_type_object, _hs_type_real, _hs_type_real } };
 
 /* 72: void (object, boolean) */
 // @retail 0x2a1b50
@@ -2169,7 +2169,7 @@ void __stdcall function_2a1b50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b5d8 = { _hs_type_void, 0, function_2a1b50, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b5d8 = { _hs_type_void, 0, function_2a1b50, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 73: object (object) */
 // @retail 0x2a1bd0
@@ -2187,7 +2187,7 @@ void __stdcall function_2a1bd0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b5ec = { _hs_type_object, 0, function_2a1bd0, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b5ec = { _hs_type_object, 0, function_2a1bd0, NULL, 1, { _hs_type_object } };
 
 long object_find_child_at_marker(long object_index, long marker_name);
 void function_10af20(long object_index, long marker_name, long other_object_index, long other_marker_name);
@@ -2205,7 +2205,7 @@ void __stdcall function_2a1c30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b600 = { _hs_type_void, 0, function_2a1c30, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44b600 = { _hs_type_void, 0, function_2a1c30, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_object, _hs_type_string_id } };
 
 /* 75: object (object, string_handle) */
 // @retail 0x2a1c80
@@ -2219,7 +2219,7 @@ void __stdcall function_2a1c80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b618 = { _hs_type_object, 0, function_2a1c80, NULL, 2, { _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44b618 = { _hs_type_object, 0, function_2a1c80, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
 void function_b9a90(long object_index);
 struct s_object_2a1cc0 { byte unknown00[0x14]; long parent_object_index; };
@@ -2241,7 +2241,7 @@ void __stdcall function_2a1cc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b62c = { _hs_type_void, 0, function_2a1cc0, NULL, 2, { _hs_type_object, _hs_type_object } };
+extern s_type_f4462a const g_44b62c = { _hs_type_void, 0, function_2a1cc0, NULL, 2, { _hs_type_object, _hs_type_object } };
 
 /* 77: void (object, real, short_integer) */
 // @retail 0x2a1d30
@@ -2256,7 +2256,7 @@ void __stdcall function_2a1d30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b640 = { _hs_type_void, 0, function_2a1d30, NULL, 3, { _hs_type_object, _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44b640 = { _hs_type_void, 0, function_2a1d30, NULL, 3, { _hs_type_object, _hs_type_real, _hs_type_short_integer } };
 
 void function_10b010(long object_index, real a, real b, real c);
 
@@ -2273,7 +2273,7 @@ void __stdcall function_2a1d80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b658 = { _hs_type_void, 0, function_2a1d80, NULL, 2, { _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44b658 = { _hs_type_void, 0, function_2a1d80, NULL, 2, { _hs_type_object, _hs_type_real } };
 
 /* 79: void (object, real, real, real) */
 // @retail 0x2a1dd0
@@ -2288,7 +2288,7 @@ void __stdcall function_2a1dd0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b66c = { _hs_type_void, 0, function_2a1dd0, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b66c = { _hs_type_void, 0, function_2a1dd0, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 80: void (object) */
 // @retail 0x2a1e20
@@ -2309,7 +2309,7 @@ void __stdcall function_2a1e20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b684 = { _hs_type_void, 0, function_2a1e20, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b684 = { _hs_type_void, 0, function_2a1e20, NULL, 1, { _hs_type_object } };
 
 /* 82: boolean (object, string_handle) */
 // @retail 0x2a1e80
@@ -2329,7 +2329,7 @@ void __stdcall function_2a1e80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b6ac = { _hs_type_boolean, 0, function_2a1e80, NULL, 2, { _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44b6ac = { _hs_type_boolean, 0, function_2a1e80, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
 /* 83: short_integer (object, string_handle) */
 // @retail 0x2a1ee0
@@ -2345,7 +2345,7 @@ void __stdcall function_2a1ee0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b6c0 = { _hs_type_short_integer, 0, function_2a1ee0, NULL, 2, { _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44b6c0 = { _hs_type_short_integer, 0, function_2a1ee0, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
 void function_d8a40(long object_index, long region_name, real damage);
 
@@ -2362,7 +2362,7 @@ void __stdcall function_2a1f40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b6d4 = { _hs_type_void, 0, function_2a1f40, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44b6d4 = { _hs_type_void, 0, function_2a1f40, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_real } };
 
 /* 85: void (object, boolean) */
 // @retail 0x2a1f90
@@ -2383,7 +2383,7 @@ void __stdcall function_2a1f90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b6ec = { _hs_type_void, 0, function_2a1f90, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b6ec = { _hs_type_void, 0, function_2a1f90, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 bool function_dc310(long object_index);
 
@@ -2401,7 +2401,7 @@ void __stdcall function_2a2010(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b700 = { _hs_type_boolean, 0, function_2a2010, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b700 = { _hs_type_boolean, 0, function_2a2010, NULL, 1, { _hs_type_object } };
 
 /* 87: void () */
 // @retail 0x2a2060
@@ -2413,7 +2413,7 @@ void __stdcall function_2a2060(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b714 = { _hs_type_void, 0, function_2a2060, NULL, 0 };
+extern s_type_f4462a const g_44b714 = { _hs_type_void, 0, function_2a2060, NULL, 0 };
 
 /* 88: void () */
 // @retail 0x2a2080
@@ -2425,7 +2425,7 @@ void __stdcall function_2a2080(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b724 = { _hs_type_void, 0, function_2a2080, NULL, 0 };
+extern s_type_f4462a const g_44b724 = { _hs_type_void, 0, function_2a2080, NULL, 0 };
 
 /* retail function not identified */
 inline void object_globals_set_point_1c(real x, real y, real z)
@@ -2444,7 +2444,7 @@ void __stdcall function_2a20a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b734 = { _hs_type_void, 0, function_2a20a0, NULL, 0 };
+extern s_type_f4462a const g_44b734 = { _hs_type_void, 0, function_2a20a0, NULL, 0 };
 
 void function_d87e0(long list_index, bool can_take_damage);
 
@@ -2461,7 +2461,7 @@ void __stdcall function_2a20c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b744 = { _hs_type_void, 0, function_2a20c0, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b744 = { _hs_type_void, 0, function_2a20c0, NULL, 1, { _hs_type_object_list } };
 
 /* 91: void (object_list) */
 // @retail 0x2a2100
@@ -2476,7 +2476,7 @@ void __stdcall function_2a2100(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b758 = { _hs_type_void, 0, function_2a2100, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b758 = { _hs_type_void, 0, function_2a2100, NULL, 1, { _hs_type_object_list } };
 
 /* 92: void (object, boolean) */
 // @retail 0x2a2140
@@ -2491,7 +2491,7 @@ void __stdcall function_2a2140(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b76c = { _hs_type_void, 0, function_2a2140, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b76c = { _hs_type_void, 0, function_2a2140, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 void function_bc100(long object_index, bool flag);
 
@@ -2508,7 +2508,7 @@ void __stdcall function_2a2190(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b780 = { _hs_type_void, 0, function_2a2190, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b780 = { _hs_type_void, 0, function_2a2190, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 94: void (object, boolean) */
 // @retail 0x2a21e0
@@ -2523,7 +2523,7 @@ void __stdcall function_2a21e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b794 = { _hs_type_void, 0, function_2a21e0, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b794 = { _hs_type_void, 0, function_2a21e0, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 95: void (object, boolean) */
 // @retail 0x2a2230
@@ -2538,7 +2538,7 @@ void __stdcall function_2a2230(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b7a8 = { _hs_type_void, 0, function_2a2230, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_type_f4462a const g_44b7a8 = { _hs_type_void, 0, function_2a2230, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* 96: void (real, real, real, real, real) */
 // @retail 0x2a2280
@@ -2553,7 +2553,7 @@ void __stdcall function_2a2280(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b7bc = { _hs_type_void, 0, function_2a2280, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b7bc = { _hs_type_void, 0, function_2a2280, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 97: void (real, real, real, real, real) */
 // @retail 0x2a22d0
@@ -2568,7 +2568,7 @@ void __stdcall function_2a22d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b7d8 = { _hs_type_void, 0, function_2a22d0, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b7d8 = { _hs_type_void, 0, function_2a22d0, NULL, 5, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 98: void (real, real, real) */
 // @retail 0x2a2320
@@ -2583,7 +2583,7 @@ void __stdcall function_2a2320(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b7f4 = { _hs_type_void, 0, function_2a2320, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b7f4 = { _hs_type_void, 0, function_2a2320, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* retail function not identified */
 inline void object_set_shield_fraction(long object_index, real fraction)
@@ -2609,8 +2609,8 @@ void __stdcall function_2a2380(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b80c = { _hs_type_void, 0, function_2a2380, NULL, 1, { _hs_type_object_list } };
-s_type_f4462a const g_44b820 = { _hs_type_void, 0, function_2a2380, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b80c = { _hs_type_void, 0, function_2a2380, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b820 = { _hs_type_void, 0, function_2a2380, NULL, 1, { _hs_type_object_list } };
 
 /* 101: void (object_list) */
 // @retail 0x2a23c0
@@ -2625,7 +2625,7 @@ void __stdcall function_2a23c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b834 = { _hs_type_void, 0, function_2a23c0, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44b834 = { _hs_type_void, 0, function_2a23c0, NULL, 1, { _hs_type_object_list } };
 
 struct s_predicted_resource_block;
 bool function_16e5e0(s_predicted_resource_block const *block, short mode);
@@ -2645,7 +2645,7 @@ void __stdcall function_2a2400(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b848 = { _hs_type_void, 0, function_2a2400, NULL, 1, { _hs_type_object_definition } };
+extern s_type_f4462a const g_44b848 = { _hs_type_void, 0, function_2a2400, NULL, 1, { _hs_type_object_definition } };
 
 /* 103: void (object_definition) */
 // @retail 0x2a2470
@@ -2662,7 +2662,7 @@ void __stdcall function_2a2470(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b85c = { _hs_type_void, 0, function_2a2470, NULL, 1, { _hs_type_object_definition } };
+extern s_type_f4462a const g_44b85c = { _hs_type_void, 0, function_2a2470, NULL, 1, { _hs_type_object_definition } };
 
 /* 105: void (object, cutscene_flag) */
 // @retail 0x2a24e0
@@ -2677,7 +2677,7 @@ void __stdcall function_2a24e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b884 = { _hs_type_void, 0, function_2a24e0, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44b884 = { _hs_type_void, 0, function_2a24e0, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
 
 /* 106: void (object, cutscene_flag) */
 // @retail 0x2a2530
@@ -2692,7 +2692,7 @@ void __stdcall function_2a2530(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b898 = { _hs_type_void, 0, function_2a2530, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44b898 = { _hs_type_void, 0, function_2a2530, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
 
 /* 107: void (object, real) */
 // @retail 0x2a2580
@@ -2707,7 +2707,7 @@ void __stdcall function_2a2580(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b8ac = { _hs_type_void, 0, function_2a2580, NULL, 2, { _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44b8ac = { _hs_type_void, 0, function_2a2580, NULL, 2, { _hs_type_object, _hs_type_real } };
 
 /* 108: void (object, real) */
 // @retail 0x2a2610
@@ -2722,7 +2722,7 @@ void __stdcall function_2a2610(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b8c0 = { _hs_type_void, 0, function_2a2610, NULL, 2, { _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44b8c0 = { _hs_type_void, 0, function_2a2610, NULL, 2, { _hs_type_object, _hs_type_real } };
 
 /* 109: void (object) */
 // @retail 0x2a2660
@@ -2739,7 +2739,7 @@ void __stdcall function_2a2660(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b8d4 = { _hs_type_void, 0, function_2a2660, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44b8d4 = { _hs_type_void, 0, function_2a2660, NULL, 1, { _hs_type_object } };
 
 /* the body of 0x20b100, which draws from the second seed of g_4e7408 */
 inline short function_xd39e7a(dword *seed, short lower, short upper)
@@ -2763,7 +2763,7 @@ void __stdcall function_2a26c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b8e8 = { _hs_type_void, 0, function_2a26c0, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_string_id } };
+extern s_type_f4462a const g_44b8e8 = { _hs_type_void, 0, function_2a26c0, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_string_id } };
 
 /* 111: void (object, string_handle, model_state) */
 // @retail 0x2a2710
@@ -2778,7 +2778,7 @@ void __stdcall function_2a2710(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b900 = { _hs_type_void, 0, function_2a2710, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_model_state } };
+extern s_type_f4462a const g_44b900 = { _hs_type_void, 0, function_2a2710, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_model_state } };
 
 /* 112: boolean (object_list, object, real) */
 // @retail 0x2a2760
@@ -2794,7 +2794,7 @@ void __stdcall function_2a2760(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b918 = { _hs_type_boolean, 0, function_2a2760, NULL, 3, { _hs_type_object_list, _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44b918 = { _hs_type_boolean, 0, function_2a2760, NULL, 3, { _hs_type_object_list, _hs_type_object, _hs_type_real } };
 
 /* 113: boolean (object_list, cutscene_flag, real) */
 // @retail 0x2a27c0
@@ -2810,7 +2810,7 @@ void __stdcall function_2a27c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b930 = { _hs_type_boolean, 0, function_2a27c0, NULL, 3, { _hs_type_object_list, _hs_type_cutscene_flag, _hs_type_real } };
+extern s_type_f4462a const g_44b930 = { _hs_type_boolean, 0, function_2a27c0, NULL, 3, { _hs_type_object_list, _hs_type_cutscene_flag, _hs_type_real } };
 
 /* 114: real (object_list, object) */
 // @retail 0x2a2820
@@ -2822,7 +2822,7 @@ void __stdcall function_2a2820(short function_index, long thread_index, bool ini
 		hs_return_real(thread_index, objects_distance_to_object(arguments[0], arguments[1]));
 }
 
-s_type_f4462a const g_44b948 = { _hs_type_real, 0, function_2a2820, NULL, 2, { _hs_type_object_list, _hs_type_object } };
+extern s_type_f4462a const g_44b948 = { _hs_type_real, 0, function_2a2820, NULL, 2, { _hs_type_object_list, _hs_type_object } };
 
 /* 115: real (object_list, cutscene_flag) */
 // @retail 0x2a2870
@@ -2834,7 +2834,7 @@ void __stdcall function_2a2870(short function_index, long thread_index, bool ini
 		hs_return_real(thread_index, objects_distance_to_flag(arguments[0], *(short *)&arguments[1]));
 }
 
-s_type_f4462a const g_44b95c = { _hs_type_real, 0, function_2a2870, NULL, 2, { _hs_type_object_list, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44b95c = { _hs_type_real, 0, function_2a2870, NULL, 2, { _hs_type_object_list, _hs_type_cutscene_flag } };
 
 /* 117: void (real, real, real) */
 // @retail 0x2a28c0
@@ -2849,7 +2849,7 @@ void __stdcall function_2a28c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b980 = { _hs_type_void, 0, function_2a28c0, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44b980 = { _hs_type_void, 0, function_2a28c0, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 118: void (shader) */
 // @retail 0x2a2910
@@ -2866,7 +2866,7 @@ void __stdcall function_2a2910(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b998 = { _hs_type_void, 0, function_2a2910, NULL, 1, { _hs_type_shader } };
+extern s_type_f4462a const g_44b998 = { _hs_type_void, 0, function_2a2910, NULL, 1, { _hs_type_shader } };
 
 struct s_bitmap_data;
 struct D3DTexture;
@@ -2935,7 +2935,7 @@ void __stdcall function_2a2970(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b9ac = { _hs_type_void, 0, function_2a2970, NULL, 1, { _hs_type_bitmap } };
+extern s_type_f4462a const g_44b9ac = { _hs_type_void, 0, function_2a2970, NULL, 1, { _hs_type_bitmap } };
 
 /* 123: object_list () */
 // @retail 0x2a29b0
@@ -2944,7 +2944,7 @@ void __stdcall function_2a29b0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, function_15e730());
 }
 
-s_type_f4462a const g_44b9f4 = { _hs_type_object_list, 0, function_2a29b0, NULL, 0 };
+extern s_type_f4462a const g_44b9f4 = { _hs_type_object_list, 0, function_2a29b0, NULL, 0 };
 
 /* 124: short (short, short) */
 // @retail 0x2a29d0
@@ -2960,7 +2960,7 @@ void __stdcall function_2a29d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ba04 = { _hs_type_short_integer, 0, function_2a29d0, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44ba04 = { _hs_type_short_integer, 0, function_2a29d0, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
 
 /* function_259d0 (0x259d0, unknown_0259d0.cpp) on the first seed of g_4e7408 */
 inline real real_random_range(real lower, real upper)
@@ -2983,7 +2983,7 @@ void __stdcall function_2a2a50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ba18 = { _hs_type_real, 0, function_2a2a50, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44ba18 = { _hs_type_real, 0, function_2a2a50, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 126: void () */
 // @retail 0x2a2ad0
@@ -2998,7 +2998,7 @@ void __stdcall function_2a2ad0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44ba2c = { _hs_type_void, 0, function_2a2ad0, NULL, 0 };
+extern s_type_f4462a const g_44ba2c = { _hs_type_void, 0, function_2a2ad0, NULL, 0 };
 
 /* 127: void (real) */
 // @retail 0x2a2b30
@@ -3013,7 +3013,7 @@ void __stdcall function_2a2b30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ba3c = { _hs_type_void, 0, function_2a2b30, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44ba3c = { _hs_type_void, 0, function_2a2b30, NULL, 1, { _hs_type_real } };
 
 /* retail function not identified */
 inline void function_2a2b80_set_vector(real i, real j, real k)
@@ -3037,7 +3037,7 @@ void __stdcall function_2a2b80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ba50 = { _hs_type_void, 0, function_2a2b80, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44ba50 = { _hs_type_void, 0, function_2a2b80, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 129: void (real) */
 // @retail 0x2a2be0
@@ -3063,7 +3063,7 @@ void __stdcall function_2a2be0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ba68 = { _hs_type_void, 0, function_2a2be0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44ba68 = { _hs_type_void, 0, function_2a2be0, NULL, 1, { _hs_type_real } };
 
 /* 136: void (boolean) */
 // @retail 0x2a2c70
@@ -3078,7 +3078,7 @@ void __stdcall function_2a2c70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bae0 = { _hs_type_void, 0, function_2a2c70, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44bae0 = { _hs_type_void, 0, function_2a2c70, NULL, 1, { _hs_type_boolean } };
 
 /* 137: void () */
 // @retail 0x2a2cb0
@@ -3088,7 +3088,7 @@ void __stdcall function_2a2cb0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44baf4 = { _hs_type_void, 0, function_2a2cb0, NULL, 0 };
+extern s_type_f4462a const g_44baf4 = { _hs_type_void, 0, function_2a2cb0, NULL, 0 };
 
 bool function_1fb360(long unit_index, short recording_index, long flags);
 
@@ -3106,7 +3106,7 @@ void __stdcall function_2a2ce0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb04 = { _hs_type_boolean, 0, function_2a2ce0, NULL, 2, { _hs_type_unit, _hs_type_cutscene_recording } };
+extern s_type_f4462a const g_44bb04 = { _hs_type_boolean, 0, function_2a2ce0, NULL, 2, { _hs_type_unit, _hs_type_cutscene_recording } };
 
 /* 139: boolean (unit, cutscene_recording) */
 // @retail 0x2a2d40
@@ -3122,7 +3122,7 @@ void __stdcall function_2a2d40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb18 = { _hs_type_boolean, 0, function_2a2d40, NULL, 2, { _hs_type_unit, _hs_type_cutscene_recording } };
+extern s_type_f4462a const g_44bb18 = { _hs_type_boolean, 0, function_2a2d40, NULL, 2, { _hs_type_unit, _hs_type_cutscene_recording } };
 
 /* 140: boolean (vehicle, cutscene_recording) */
 // @retail 0x2a2da0
@@ -3138,7 +3138,7 @@ void __stdcall function_2a2da0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb2c = { _hs_type_boolean, 0, function_2a2da0, NULL, 2, { _hs_type_vehicle, _hs_type_cutscene_recording } };
+extern s_type_f4462a const g_44bb2c = { _hs_type_boolean, 0, function_2a2da0, NULL, 2, { _hs_type_vehicle, _hs_type_cutscene_recording } };
 
 /* 141: void (unit) */
 // @retail 0x2a2e00
@@ -3156,7 +3156,7 @@ void __stdcall function_2a2e00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb40 = { _hs_type_void, 0, function_2a2e00, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bb40 = { _hs_type_void, 0, function_2a2e00, NULL, 1, { _hs_type_unit } };
 
 /* 142: short_integer (unit) */
 // @retail 0x2a2e50
@@ -3172,7 +3172,7 @@ void __stdcall function_2a2e50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb54 = { _hs_type_short_integer, 0, function_2a2e50, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bb54 = { _hs_type_short_integer, 0, function_2a2e50, NULL, 1, { _hs_type_unit } };
 
 /* 143: boolean (boolean) */
 // @retail 0x2a2ea0
@@ -3190,7 +3190,7 @@ void __stdcall function_2a2ea0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb68 = { _hs_type_boolean, 0, function_2a2ea0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44bb68 = { _hs_type_boolean, 0, function_2a2ea0, NULL, 1, { _hs_type_boolean } };
 
 void function_25600(long object_index, long string_handle, real seconds);
 
@@ -3207,7 +3207,7 @@ void __stdcall function_2a2f00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bb7c = { _hs_type_void, 0, function_2a2f00, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44bb7c = { _hs_type_void, 0, function_2a2f00, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_real } };
 
 /* 145: void () */
 // @retail 0x2a2f50
@@ -3219,7 +3219,7 @@ void __stdcall function_2a2f50(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44bb94 = { _hs_type_void, 0, function_2a2f50, NULL, 0 };
+extern s_type_f4462a const g_44bb94 = { _hs_type_void, 0, function_2a2f50, NULL, 0 };
 
 void function_30e30(long key, long value, bool add, real x);
 
@@ -3236,7 +3236,7 @@ void __stdcall function_2a2f80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bba4 = { _hs_type_void, 0, function_2a2f80, NULL, 4, { _hs_type_boolean, _hs_type_object, _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44bba4 = { _hs_type_void, 0, function_2a2f80, NULL, 4, { _hs_type_boolean, _hs_type_object, _hs_type_string_id, _hs_type_real } };
 
 long function_10a460(long object_index);
 
@@ -3255,7 +3255,7 @@ void __stdcall function_2a2fd0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44be8c = { _hs_type_void, 0, function_2a2fd0, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
+extern s_type_f4462a const g_44be8c = { _hs_type_void, 0, function_2a2fd0, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
 
 /* 185: void (scenery, arg_0e6cbc, string_handle) */
 // @retail 0x2a3020
@@ -3270,7 +3270,7 @@ void __stdcall function_2a3020(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bea4 = { _hs_type_void, 0, function_2a3020, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
+extern s_type_f4462a const g_44bea4 = { _hs_type_void, 0, function_2a3020, NULL, 3, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id } };
 
 /* 186: void (scenery, arg_0e6cbc, string_handle, object) */
 // @retail 0x2a3070
@@ -3285,7 +3285,7 @@ void __stdcall function_2a3070(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bebc = { _hs_type_void, 0, function_2a3070, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
+extern s_type_f4462a const g_44bebc = { _hs_type_void, 0, function_2a3070, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
 
 /* 187: void (scenery, arg_0e6cbc, string_handle, object) */
 // @retail 0x2a30c0
@@ -3300,7 +3300,7 @@ void __stdcall function_2a30c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bed4 = { _hs_type_void, 0, function_2a30c0, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
+extern s_type_f4462a const g_44bed4 = { _hs_type_void, 0, function_2a30c0, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_object } };
 
 /* 188: void (scenery, arg_0e6cbc, string_handle, short_integer) */
 // @retail 0x2a3110
@@ -3315,7 +3315,7 @@ void __stdcall function_2a3110(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44beec = { _hs_type_void, 0, function_2a3110, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_short_integer } };
+extern s_type_f4462a const g_44beec = { _hs_type_void, 0, function_2a3110, NULL, 4, { _hs_type_scenery, _hs_type_animation_graph, _hs_type_string_id, _hs_type_short_integer } };
 
 void function_10a3f0(long object_index);
 
@@ -3332,7 +3332,7 @@ void __stdcall function_2a3170(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf04 = { _hs_type_void, 0, function_2a3170, NULL, 1, { _hs_type_scenery } };
+extern s_type_f4462a const g_44bf04 = { _hs_type_void, 0, function_2a3170, NULL, 1, { _hs_type_scenery } };
 
 /* 190: short_integer (scenery) */
 // @retail 0x2a31b0
@@ -3348,7 +3348,7 @@ void __stdcall function_2a31b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf18 = { _hs_type_short_integer, 0, function_2a31b0, NULL, 1, { _hs_type_scenery } };
+extern s_type_f4462a const g_44bf18 = { _hs_type_short_integer, 0, function_2a31b0, NULL, 1, { _hs_type_scenery } };
 
 void function_b7360(long object_index);
 void function_24c831(short index);
@@ -3369,7 +3369,7 @@ void __stdcall function_2a3200(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf40 = { _hs_type_void, 0, function_2a3200, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44bf40 = { _hs_type_void, 0, function_2a3200, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* 193: void (unit, boolean, real) */
 // @retail 0x2a3250
@@ -3384,7 +3384,7 @@ void __stdcall function_2a3250(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf54 = { _hs_type_void, 0, function_2a3250, NULL, 3, { _hs_type_unit, _hs_type_boolean, _hs_type_real } };
+extern s_type_f4462a const g_44bf54 = { _hs_type_void, 0, function_2a3250, NULL, 3, { _hs_type_unit, _hs_type_boolean, _hs_type_real } };
 
 /* 194: void (unit) */
 // @retail 0x2a32a0
@@ -3399,7 +3399,7 @@ void __stdcall function_2a32a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf6c = { _hs_type_void, 0, function_2a32a0, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bf6c = { _hs_type_void, 0, function_2a32a0, NULL, 1, { _hs_type_unit } };
 
 /* 195: void (unit) */
 // @retail 0x2a32e0
@@ -3414,7 +3414,7 @@ void __stdcall function_2a32e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf80 = { _hs_type_void, 0, function_2a32e0, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bf80 = { _hs_type_void, 0, function_2a32e0, NULL, 1, { _hs_type_unit } };
 
 /* 196: void (unit) */
 // @retail 0x2a3320
@@ -3436,7 +3436,7 @@ void __stdcall function_2a3320(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bf94 = { _hs_type_void, 0, function_2a3320, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bf94 = { _hs_type_void, 0, function_2a3320, NULL, 1, { _hs_type_unit } };
 
 /* 197: void (unit) */
 // @retail 0x2a3390
@@ -3458,7 +3458,7 @@ void __stdcall function_2a3390(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bfa8 = { _hs_type_void, 0, function_2a3390, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bfa8 = { _hs_type_void, 0, function_2a3390, NULL, 1, { _hs_type_unit } };
 
 /* 198: boolean (unit) */
 // @retail 0x2a3400
@@ -3474,7 +3474,7 @@ void __stdcall function_2a3400(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bfbc = { _hs_type_boolean, 0, function_2a3400, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bfbc = { _hs_type_boolean, 0, function_2a3400, NULL, 1, { _hs_type_unit } };
 
 /* 199: short_integer (unit) */
 // @retail 0x2a3450
@@ -3498,7 +3498,7 @@ void __stdcall function_2a3450(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bfd0 = { _hs_type_short_integer, 0, function_2a3450, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bfd0 = { _hs_type_short_integer, 0, function_2a3450, NULL, 1, { _hs_type_unit } };
 
 void function_11b710(long unit_index, long field_7c);
 
@@ -3515,7 +3515,7 @@ void __stdcall function_2a34d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bfe4 = { _hs_type_void, 0, function_2a34d0, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44bfe4 = { _hs_type_void, 0, function_2a34d0, NULL, 1, { _hs_type_unit } };
 
 bool function_11b520(long unit_index, long animation_graph_index, long animation_name, bool flag, long object_index, bool b);
 
@@ -3537,7 +3537,7 @@ void __stdcall function_2a3520(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44bff8 = { _hs_type_boolean, 0, function_2a3520, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44bff8 = { _hs_type_boolean, 0, function_2a3520, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
 /* 202: boolean (unit, arg_0e6cbc, string_handle, boolean) */
 // @retail 0x2a3590
@@ -3557,7 +3557,7 @@ void __stdcall function_2a3590(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c010 = { _hs_type_boolean, 0, function_2a3590, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44c010 = { _hs_type_boolean, 0, function_2a3590, NULL, 4, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
 /* 203: boolean (unit, arg_0e6cbc, string_handle, boolean, object) */
 // @retail 0x2a3600
@@ -3578,7 +3578,7 @@ void __stdcall function_2a3600(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c028 = { _hs_type_boolean, 0, function_2a3600, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_object } };
+extern s_type_f4462a const g_44c028 = { _hs_type_boolean, 0, function_2a3600, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_object } };
 
 /* 204: boolean (unit, arg_0e6cbc, string_handle, boolean, object) */
 // @retail 0x2a3670
@@ -3599,7 +3599,7 @@ void __stdcall function_2a3670(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c044 = { _hs_type_boolean, 0, function_2a3670, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_object } };
+extern s_type_f4462a const g_44c044 = { _hs_type_boolean, 0, function_2a3670, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_object } };
 
 bool function_11a9a0(long list_index, long animation_graph_index, long animation_name, bool flag);
 
@@ -3617,7 +3617,7 @@ void __stdcall function_2a36e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c060 = { _hs_type_boolean, 0, function_2a36e0, NULL, 4, { _hs_type_object_list, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44c060 = { _hs_type_boolean, 0, function_2a36e0, NULL, 4, { _hs_type_object_list, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean } };
 
 bool function_11b4a0(long unit_index, long animation_graph_index, long animation_name, bool flag, short value);
 
@@ -3635,7 +3635,7 @@ void __stdcall function_2a3740(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c078 = { _hs_type_boolean, 0, function_2a3740, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c078 = { _hs_type_boolean, 0, function_2a3740, NULL, 5, { _hs_type_unit, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean, _hs_type_short_integer } };
 
 /* 207: boolean (unit) */
 // @retail 0x2a37a0
@@ -3651,7 +3651,7 @@ void __stdcall function_2a37a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c094 = { _hs_type_boolean, 0, function_2a37a0, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c094 = { _hs_type_boolean, 0, function_2a37a0, NULL, 1, { _hs_type_unit } };
 
 /* 208: void (boolean) */
 // @retail 0x2a37f0
@@ -3666,7 +3666,7 @@ void __stdcall function_2a37f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c0a8 = { _hs_type_void, 0, function_2a37f0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c0a8 = { _hs_type_void, 0, function_2a37f0, NULL, 1, { _hs_type_boolean } };
 
 /* 209: void (boolean) */
 // @retail 0x2a3840
@@ -3681,7 +3681,7 @@ void __stdcall function_2a3840(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c0bc = { _hs_type_void, 0, function_2a3840, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c0bc = { _hs_type_void, 0, function_2a3840, NULL, 1, { _hs_type_boolean } };
 
 /* 210: void (unit, boolean) */
 // @retail 0x2a3890
@@ -3702,7 +3702,7 @@ void __stdcall function_2a3890(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c0d0 = { _hs_type_void, 0, function_2a3890, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c0d0 = { _hs_type_void, 0, function_2a3890, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* retail function not identified */
 inline short unit_get_value_138(long unit_index)
@@ -3728,7 +3728,7 @@ void __stdcall function_2a3910(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c0e4 = { _hs_type_short_integer, 0, function_2a3910, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c0e4 = { _hs_type_short_integer, 0, function_2a3910, NULL, 1, { _hs_type_unit } };
 
 /* retail function not identified */
 inline bool unit_test_flag12(long unit_index)
@@ -3752,7 +3752,7 @@ void __stdcall function_2a3970(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c0f8 = { _hs_type_void, 0, function_2a3970, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c0f8 = { _hs_type_void, 0, function_2a3970, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* 213: void (unit, boolean) */
 // @retail 0x2a39c0
@@ -3767,7 +3767,7 @@ void __stdcall function_2a39c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c10c = { _hs_type_void, 0, function_2a39c0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c10c = { _hs_type_void, 0, function_2a39c0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* 214: boolean (unit) */
 // @retail 0x2a3a10
@@ -3783,7 +3783,7 @@ void __stdcall function_2a3a10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c120 = { _hs_type_boolean, 0, function_2a3a10, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c120 = { _hs_type_boolean, 0, function_2a3a10, NULL, 1, { _hs_type_unit } };
 
 /* retail function not identified */
 inline bool unit_has_index_1fc(long unit_index)
@@ -3807,7 +3807,7 @@ void __stdcall function_2a3a80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c134 = { _hs_type_void, 0, function_2a3a80, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c134 = { _hs_type_void, 0, function_2a3a80, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 void function_10e9f0(long object_index, short channel, real value, real time);
 
@@ -3824,7 +3824,7 @@ void __stdcall function_2a3ad0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c148 = { _hs_type_void, 0, function_2a3ad0, NULL, 3, { _hs_type_unit, _hs_type_vehicle, _hs_type_string_id } };
+extern s_type_f4462a const g_44c148 = { _hs_type_void, 0, function_2a3ad0, NULL, 3, { _hs_type_unit, _hs_type_vehicle, _hs_type_string_id } };
 
 /* 217: void (unit, string_handle) */
 // @retail 0x2a3b20
@@ -3839,7 +3839,7 @@ void __stdcall function_2a3b20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c160 = { _hs_type_void, 0, function_2a3b20, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
+extern s_type_f4462a const g_44c160 = { _hs_type_void, 0, function_2a3b20, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
 /* 218: void (unit, short_integer) */
 // @retail 0x2a3b70
@@ -3855,7 +3855,7 @@ void __stdcall function_2a3b70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c174 = { _hs_type_void, 0, function_2a3b70, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c174 = { _hs_type_void, 0, function_2a3b70, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
 /* 219: void (unit, string_handle) */
 // @retail 0x2a3bd0
@@ -3870,7 +3870,7 @@ void __stdcall function_2a3bd0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c188 = { _hs_type_void, 0, function_2a3bd0, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
+extern s_type_f4462a const g_44c188 = { _hs_type_void, 0, function_2a3bd0, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
 /* 220: void (unit, string_handle, real, short_integer) */
 // @retail 0x2a3c30
@@ -3885,7 +3885,7 @@ void __stdcall function_2a3c30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c19c = { _hs_type_void, 0, function_2a3c30, NULL, 4, { _hs_type_unit, _hs_type_string_id, _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c19c = { _hs_type_void, 0, function_2a3c30, NULL, 4, { _hs_type_unit, _hs_type_string_id, _hs_type_real, _hs_type_short_integer } };
 
 /* 221: void (unit, boolean) */
 // @retail 0x2a3ca0
@@ -3900,7 +3900,7 @@ void __stdcall function_2a3ca0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c1b4 = { _hs_type_void, 0, function_2a3ca0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c1b4 = { _hs_type_void, 0, function_2a3ca0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* 222: boolean (unit) */
 // @retail 0x2a3ce0
@@ -3916,7 +3916,7 @@ void __stdcall function_2a3ce0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c1c8 = { _hs_type_boolean, 0, function_2a3ce0, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c1c8 = { _hs_type_boolean, 0, function_2a3ce0, NULL, 1, { _hs_type_unit } };
 
 /* 223: boolean (vehicle, string_handle, object_list) */
 // @retail 0x2a3d50
@@ -3932,7 +3932,7 @@ void __stdcall function_2a3d50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c1dc = { _hs_type_boolean, 0, function_2a3d50, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_object_list } };
+extern s_type_f4462a const g_44c1dc = { _hs_type_boolean, 0, function_2a3d50, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_object_list } };
 
 /* 224: boolean (vehicle, string_handle, unit) */
 // @retail 0x2a3db0
@@ -3948,7 +3948,7 @@ void __stdcall function_2a3db0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c1f4 = { _hs_type_boolean, 0, function_2a3db0, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_unit } };
+extern s_type_f4462a const g_44c1f4 = { _hs_type_boolean, 0, function_2a3db0, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_unit } };
 
 /* 225: void (unit, boolean) */
 // @retail 0x2a3e10
@@ -3965,7 +3965,7 @@ void __stdcall function_2a3e10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c20c = { _hs_type_void, 0, function_2a3e10, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c20c = { _hs_type_void, 0, function_2a3e10, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* 226: void (unit) */
 // @retail 0x2a3e90
@@ -3988,7 +3988,7 @@ void __stdcall function_2a3e90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c220 = { _hs_type_void, 0, function_2a3e90, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c220 = { _hs_type_void, 0, function_2a3e90, NULL, 1, { _hs_type_unit } };
 
 /* 227: void (unit, short_integer) */
 // @retail 0x2a3f10
@@ -4003,7 +4003,7 @@ void __stdcall function_2a3f10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c234 = { _hs_type_void, 0, function_2a3f10, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c234 = { _hs_type_void, 0, function_2a3f10, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
 void function_d5c90(long object_index, real *body_vitality, real *shield_vitality);
 
@@ -4024,7 +4024,7 @@ void __stdcall function_2a3f60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c248 = { _hs_type_void, 0, function_2a3f60, NULL, 3, { _hs_type_unit, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44c248 = { _hs_type_void, 0, function_2a3f60, NULL, 3, { _hs_type_unit, _hs_type_real, _hs_type_real } };
 
 /* 229: void (object_list, real, real) */
 // @retail 0x2a3ff0
@@ -4039,7 +4039,7 @@ void __stdcall function_2a3ff0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c260 = { _hs_type_void, 0, function_2a3ff0, NULL, 3, { _hs_type_object_list, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44c260 = { _hs_type_void, 0, function_2a3ff0, NULL, 3, { _hs_type_object_list, _hs_type_real, _hs_type_real } };
 
 void function_11a320(long object_index, real body_vitality, real shield_vitality);
 void function_11a430(long list_index, real body_vitality, real shield_vitality);
@@ -4057,7 +4057,7 @@ void __stdcall function_2a4040(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c278 = { _hs_type_void, 0, function_2a4040, NULL, 3, { _hs_type_unit, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44c278 = { _hs_type_void, 0, function_2a4040, NULL, 3, { _hs_type_unit, _hs_type_real, _hs_type_real } };
 
 /* 231: void (object_list, real, real) */
 // @retail 0x2a4090
@@ -4072,7 +4072,7 @@ void __stdcall function_2a4090(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c290 = { _hs_type_void, 0, function_2a4090, NULL, 3, { _hs_type_object_list, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44c290 = { _hs_type_void, 0, function_2a4090, NULL, 3, { _hs_type_object_list, _hs_type_real, _hs_type_real } };
 
 /* 232: short_integer (object, unit_seat_mapping, object_list) */
 // @retail 0x2a40e0
@@ -4088,7 +4088,7 @@ void __stdcall function_2a40e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c2a8 = { _hs_type_short_integer, 0, function_2a40e0, NULL, 3, { _hs_type_object, _hs_type_unit_seat_mapping, _hs_type_object_list } };
+extern s_type_f4462a const g_44c2a8 = { _hs_type_short_integer, 0, function_2a40e0, NULL, 3, { _hs_type_object, _hs_type_unit_seat_mapping, _hs_type_object_list } };
 
 /* 233: short_integer (object, unit_seat_mapping) */
 // @retail 0x2a4140
@@ -4104,7 +4104,7 @@ void __stdcall function_2a4140(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c2c0 = { _hs_type_short_integer, 0, function_2a4140, NULL, 2, { _hs_type_object, _hs_type_unit_seat_mapping } };
+extern s_type_f4462a const g_44c2c0 = { _hs_type_short_integer, 0, function_2a4140, NULL, 2, { _hs_type_object, _hs_type_unit_seat_mapping } };
 
 /* 234: void (unit, string_handle) */
 // @retail 0x2a41a0
@@ -4124,7 +4124,7 @@ void __stdcall function_2a41a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c2d4 = { _hs_type_void, 0, function_2a41a0, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
+extern s_type_f4462a const g_44c2d4 = { _hs_type_void, 0, function_2a41a0, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
 /* retail function not identified */
 inline long unit_get_index_248(long unit_index)
@@ -4144,7 +4144,7 @@ void __stdcall function_2a4210(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44c2e8 = { _hs_type_void, 0, function_2a4210, NULL, 0 };
+extern s_type_f4462a const g_44c2e8 = { _hs_type_void, 0, function_2a4210, NULL, 0 };
 
 long function_11b040(long object_index);
 
@@ -4158,7 +4158,7 @@ void __stdcall function_2a4230(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, function_11b040(arguments[0]));
 }
 
-s_type_f4462a const g_44c2f8 = { _hs_type_object_list, 0, function_2a4230, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c2f8 = { _hs_type_object_list, 0, function_2a4230, NULL, 1, { _hs_type_unit } };
 
 /* 237: unit (unit) */
 // @retail 0x2a4270
@@ -4170,7 +4170,7 @@ void __stdcall function_2a4270(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, unit_get_index_248(arguments[0]));
 }
 
-s_type_f4462a const g_44c30c = { _hs_type_unit, 0, function_2a4270, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c30c = { _hs_type_unit, 0, function_2a4270, NULL, 1, { _hs_type_unit } };
 
 /* retail function not identified */
 inline long unit_get_index_24c(long unit_index)
@@ -4192,7 +4192,7 @@ void __stdcall function_2a42c0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, unit_get_index_24c(arguments[0]));
 }
 
-s_type_f4462a const g_44c320 = { _hs_type_unit, 0, function_2a42c0, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c320 = { _hs_type_unit, 0, function_2a42c0, NULL, 1, { _hs_type_unit } };
 
 /* retail function not identified */
 inline short unit_get_count_23e(long unit_index)
@@ -4218,7 +4218,7 @@ void __stdcall function_2a4310(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c35c = { _hs_type_short_integer, 0, function_2a4310, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c35c = { _hs_type_short_integer, 0, function_2a4310, NULL, 1, { _hs_type_unit } };
 
 /* 243: boolean (unit, object_definition) */
 // @retail 0x2a43e0
@@ -4234,7 +4234,7 @@ void __stdcall function_2a43e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c384 = { _hs_type_boolean, 0, function_2a43e0, NULL, 2, { _hs_type_unit, _hs_type_object_definition } };
+extern s_type_f4462a const g_44c384 = { _hs_type_boolean, 0, function_2a43e0, NULL, 2, { _hs_type_unit, _hs_type_object_definition } };
 
 /* 244: void (unit, short_integer) */
 // @retail 0x2a4440
@@ -4249,7 +4249,7 @@ void __stdcall function_2a4440(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c398 = { _hs_type_void, 0, function_2a4440, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c398 = { _hs_type_void, 0, function_2a4440, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
 /* 245: void (unit, short_integer) */
 // @retail 0x2a4490
@@ -4264,7 +4264,7 @@ void __stdcall function_2a4490(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c3ac = { _hs_type_void, 0, function_2a4490, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c3ac = { _hs_type_void, 0, function_2a4490, NULL, 2, { _hs_type_unit, _hs_type_short_integer } };
 
 /* 247: void (object_list) */
 // @retail 0x2a44e0
@@ -4279,7 +4279,7 @@ void __stdcall function_2a44e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c3d4 = { _hs_type_void, 0, function_2a44e0, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44c3d4 = { _hs_type_void, 0, function_2a44e0, NULL, 1, { _hs_type_object_list } };
 
 /* 248: void (object_list, boolean) */
 // @retail 0x2a4520
@@ -4294,7 +4294,7 @@ void __stdcall function_2a4520(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c3e8 = { _hs_type_void, 0, function_2a4520, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
+extern s_type_f4462a const g_44c3e8 = { _hs_type_void, 0, function_2a4520, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
 /* 249: void (unit, boolean) */
 // @retail 0x2a4570
@@ -4309,7 +4309,7 @@ void __stdcall function_2a4570(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c3fc = { _hs_type_void, 0, function_2a4570, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c3fc = { _hs_type_void, 0, function_2a4570, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 void function_102a00(long weapon_index, long trigger_index, bool flag);
 void function_cce00(long unit_index, short starting_profile_index, bool a, bool b);
@@ -4327,7 +4327,7 @@ void __stdcall function_2a45c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c410 = { _hs_type_void, 0, function_2a45c0, NULL, 4, { _hs_type_unit, _hs_type_starting_profile, _hs_type_boolean, _hs_type_boolean } };
+extern s_type_f4462a const g_44c410 = { _hs_type_void, 0, function_2a45c0, NULL, 4, { _hs_type_unit, _hs_type_starting_profile, _hs_type_boolean, _hs_type_boolean } };
 
 /* 251: void (weapon, long_integer, boolean) */
 // @retail 0x2a4610
@@ -4342,7 +4342,7 @@ void __stdcall function_2a4610(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c428 = { _hs_type_void, 0, function_2a4610, NULL, 3, { _hs_type_weapon, _hs_type_long_integer, _hs_type_boolean } };
+extern s_type_f4462a const g_44c428 = { _hs_type_void, 0, function_2a4610, NULL, 3, { _hs_type_weapon, _hs_type_long_integer, _hs_type_boolean } };
 
 /* 252: void (boolean) */
 // @retail 0x2a4660
@@ -4357,7 +4357,7 @@ void __stdcall function_2a4660(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c440 = { _hs_type_void, 0, function_2a4660, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c440 = { _hs_type_void, 0, function_2a4660, NULL, 1, { _hs_type_boolean } };
 
 /* 253: void (device, boolean) */
 // @retail 0x2a46b0
@@ -4378,7 +4378,7 @@ void __stdcall function_2a46b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c454 = { _hs_type_void, 0, function_2a46b0, NULL, 2, { _hs_type_device, _hs_type_boolean } };
+extern s_type_f4462a const g_44c454 = { _hs_type_void, 0, function_2a46b0, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
 /* retail function not identified */
 inline real function_xae0e9a(long device_index)
@@ -4403,7 +4403,7 @@ void __stdcall function_2a4730(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c468 = { _hs_type_void, 0, function_2a4730, NULL, 2, { _hs_type_device, _hs_type_real } };
+extern s_type_f4462a const g_44c468 = { _hs_type_void, 0, function_2a4730, NULL, 2, { _hs_type_device, _hs_type_real } };
 
 /* 255: real (device) */
 // @retail 0x2a4780
@@ -4418,7 +4418,7 @@ void __stdcall function_2a4780(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c47c = { _hs_type_real, 0, function_2a4780, NULL, 1, { _hs_type_device } };
+extern s_type_f4462a const g_44c47c = { _hs_type_real, 0, function_2a4780, NULL, 1, { _hs_type_device } };
 
 /* retail function not identified */
 inline real function_xb7fa2a(long device_index)
@@ -4444,7 +4444,7 @@ void __stdcall function_2a47f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c490 = { _hs_type_boolean, 0, function_2a47f0, NULL, 2, { _hs_type_device, _hs_type_real } };
+extern s_type_f4462a const g_44c490 = { _hs_type_boolean, 0, function_2a47f0, NULL, 2, { _hs_type_device, _hs_type_real } };
 
 /* 257: real (device) */
 // @retail 0x2a4850
@@ -4459,7 +4459,7 @@ void __stdcall function_2a4850(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c4a4 = { _hs_type_real, 0, function_2a4850, NULL, 1, { _hs_type_device } };
+extern s_type_f4462a const g_44c4a4 = { _hs_type_real, 0, function_2a4850, NULL, 1, { _hs_type_device } };
 
 /* retail function not identified */
 inline real device_group_get(long device_group_index)
@@ -4481,7 +4481,7 @@ void __stdcall function_2a48c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c4b8 = { _hs_type_void, 0, function_2a48c0, NULL, 2, { _hs_type_device, _hs_type_real } };
+extern s_type_f4462a const g_44c4b8 = { _hs_type_void, 0, function_2a48c0, NULL, 2, { _hs_type_device, _hs_type_real } };
 
 /* 259: real (device_group) */
 // @retail 0x2a4910
@@ -4496,7 +4496,7 @@ void __stdcall function_2a4910(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c4cc = { _hs_type_real, 0, function_2a4910, NULL, 1, { _hs_type_device_group } };
+extern s_type_f4462a const g_44c4cc = { _hs_type_real, 0, function_2a4910, NULL, 1, { _hs_type_device_group } };
 
 /* 260: boolean (device, device_group, real) */
 // @retail 0x2a4970
@@ -4512,7 +4512,7 @@ void __stdcall function_2a4970(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c4e0 = { _hs_type_boolean, 0, function_2a4970, NULL, 3, { _hs_type_device, _hs_type_device_group, _hs_type_real } };
+extern s_type_f4462a const g_44c4e0 = { _hs_type_boolean, 0, function_2a4970, NULL, 3, { _hs_type_device, _hs_type_device_group, _hs_type_real } };
 
 void function_107430(long group_index, real value);
 /* 261: void (device_group, real) */
@@ -4528,7 +4528,7 @@ void __stdcall function_2a49d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c4f8 = { _hs_type_void, 0, function_2a49d0, NULL, 2, { _hs_type_device_group, _hs_type_real } };
+extern s_type_f4462a const g_44c4f8 = { _hs_type_void, 0, function_2a49d0, NULL, 2, { _hs_type_device_group, _hs_type_real } };
 
 /* 262: void (device, boolean) */
 // @retail 0x2a4a20
@@ -4545,7 +4545,7 @@ void __stdcall function_2a4a20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c50c = { _hs_type_void, 0, function_2a4a20, NULL, 2, { _hs_type_device, _hs_type_boolean } };
+extern s_type_f4462a const g_44c50c = { _hs_type_void, 0, function_2a4a20, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
 /* 263: void (device, boolean) */
 // @retail 0x2a4aa0
@@ -4560,7 +4560,7 @@ void __stdcall function_2a4aa0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c520 = { _hs_type_void, 0, function_2a4aa0, NULL, 2, { _hs_type_device, _hs_type_boolean } };
+extern s_type_f4462a const g_44c520 = { _hs_type_void, 0, function_2a4aa0, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
 /* 264: void (device, boolean) */
 // @retail 0x2a4af0
@@ -4575,7 +4575,7 @@ void __stdcall function_2a4af0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c534 = { _hs_type_void, 0, function_2a4af0, NULL, 2, { _hs_type_device, _hs_type_boolean } };
+extern s_type_f4462a const g_44c534 = { _hs_type_void, 0, function_2a4af0, NULL, 2, { _hs_type_device, _hs_type_boolean } };
 
 void function_107630(long group_index, bool flag);
 /* 265: void (device_group, boolean) */
@@ -4591,7 +4591,7 @@ void __stdcall function_2a4b40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c548 = { _hs_type_void, 0, function_2a4b40, NULL, 2, { _hs_type_device_group, _hs_type_boolean } };
+extern s_type_f4462a const g_44c548 = { _hs_type_void, 0, function_2a4b40, NULL, 2, { _hs_type_device_group, _hs_type_boolean } };
 
 /* 266: boolean (device, string_handle, real) */
 // @retail 0x2a4b90
@@ -4607,7 +4607,7 @@ void __stdcall function_2a4b90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c55c = { _hs_type_boolean, 0, function_2a4b90, NULL, 3, { _hs_type_device, _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44c55c = { _hs_type_boolean, 0, function_2a4b90, NULL, 3, { _hs_type_device, _hs_type_string_id, _hs_type_real } };
 
 bool function_108530(long device_index, long name);
 
@@ -4625,7 +4625,7 @@ void __stdcall function_2a4bf0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c574 = { _hs_type_boolean, 0, function_2a4bf0, NULL, 2, { _hs_type_device, _hs_type_string_id } };
+extern s_type_f4462a const g_44c574 = { _hs_type_boolean, 0, function_2a4bf0, NULL, 2, { _hs_type_device, _hs_type_string_id } };
 
 void function_108600(long device_index, real a, real b, real c, real d, bool flag);
 
@@ -4642,7 +4642,7 @@ void __stdcall function_2a4c50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c588 = { _hs_type_void, 0, function_2a4c50, NULL, 6, { _hs_type_device, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_boolean } };
+extern s_type_f4462a const g_44c588 = { _hs_type_void, 0, function_2a4c50, NULL, 6, { _hs_type_device, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_boolean } };
 
 void function_108670(long device_index, real a, real b, real c, real d);
 
@@ -4659,7 +4659,7 @@ void __stdcall function_2a4cb0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c5a4 = { _hs_type_void, 0, function_2a4cb0, NULL, 5, { _hs_type_device, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44c5a4 = { _hs_type_void, 0, function_2a4cb0, NULL, 5, { _hs_type_device, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 278: void (boolean) */
 // @retail 0x2a4d00
@@ -4674,7 +4674,7 @@ void __stdcall function_2a4d00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c64c = { _hs_type_void, 0, function_2a4d00, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c64c = { _hs_type_void, 0, function_2a4d00, NULL, 1, { _hs_type_boolean } };
 
 /* 279: boolean () */
 // @retail 0x2a4d40
@@ -4685,7 +4685,7 @@ void __stdcall function_2a4d40(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44c660 = { _hs_type_boolean, 0, function_2a4d40, NULL, 0 };
+extern s_type_f4462a const g_44c660 = { _hs_type_boolean, 0, function_2a4d40, NULL, 0 };
 
 /* 280: void (boolean) */
 // @retail 0x2a4d70
@@ -4700,7 +4700,7 @@ void __stdcall function_2a4d70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c670 = { _hs_type_void, 0, function_2a4d70, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c670 = { _hs_type_void, 0, function_2a4d70, NULL, 1, { _hs_type_boolean } };
 
 /* 281: void (boolean) */
 // @retail 0x2a4dc0
@@ -4715,7 +4715,7 @@ void __stdcall function_2a4dc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c684 = { _hs_type_void, 0, function_2a4dc0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44c684 = { _hs_type_void, 0, function_2a4dc0, NULL, 1, { _hs_type_boolean } };
 
 bool function_1df770(short volatile team_a, short volatile team_b);
 
@@ -4751,8 +4751,8 @@ void __stdcall function_2a4e10(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, ai_get_unit(arguments[0]));
 }
 
-s_type_f4462a const g_44c6bc = { _hs_type_object, 0, function_2a4e10, NULL, 1, { _hs_type_ai } };
-s_type_f4462a const g_44c6d0 = { _hs_type_unit, 0, function_2a4e10, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c6bc = { _hs_type_object, 0, function_2a4e10, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c6d0 = { _hs_type_unit, 0, function_2a4e10, NULL, 1, { _hs_type_ai } };
 void function_273040(long unit_index, long squad_index);
 void function_2730c0(long list_index, long squad_index);
 
@@ -4769,7 +4769,7 @@ void __stdcall function_2a4e80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c6e4 = { _hs_type_void, 0, function_2a4e80, NULL, 2, { _hs_type_unit, _hs_type_ai } };
+extern s_type_f4462a const g_44c6e4 = { _hs_type_void, 0, function_2a4e80, NULL, 2, { _hs_type_unit, _hs_type_ai } };
 
 /* 287: void (object_list, ai) */
 // @retail 0x2a4ed0
@@ -4784,7 +4784,7 @@ void __stdcall function_2a4ed0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c6f8 = { _hs_type_void, 0, function_2a4ed0, NULL, 2, { _hs_type_object_list, _hs_type_ai } };
+extern s_type_f4462a const g_44c6f8 = { _hs_type_void, 0, function_2a4ed0, NULL, 2, { _hs_type_object_list, _hs_type_ai } };
 
 /* 288: void (unit) */
 // @retail 0x2a4f20
@@ -4805,7 +4805,7 @@ void __stdcall function_2a4f20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c70c = { _hs_type_void, 0, function_2a4f20, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44c70c = { _hs_type_void, 0, function_2a4f20, NULL, 1, { _hs_type_unit } };
 
 /* 289: void (object_list) */
 // @retail 0x2a4f90
@@ -4820,7 +4820,7 @@ void __stdcall function_2a4f90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c720 = { _hs_type_void, 0, function_2a4f90, NULL, 1, { _hs_type_object_list } };
+extern s_type_f4462a const g_44c720 = { _hs_type_void, 0, function_2a4f90, NULL, 1, { _hs_type_object_list } };
 
 void function_273480(long ai_index);
 
@@ -4837,7 +4837,7 @@ void __stdcall function_2a4fd0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c734 = { _hs_type_void, 0, function_2a4fd0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c734 = { _hs_type_void, 0, function_2a4fd0, NULL, 1, { _hs_type_ai } };
 
 void function_201520(short value, long type, short a, bool b, bool c);
 
@@ -4861,7 +4861,7 @@ void __stdcall function_2a5010(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c748 = { _hs_type_void, 0, function_2a5010, NULL, 2, { _hs_type_ai, _hs_type_short_integer } };
+extern s_type_f4462a const g_44c748 = { _hs_type_void, 0, function_2a5010, NULL, 2, { _hs_type_ai, _hs_type_short_integer } };
 
 void function_2735c0(long ai_index, long other_ai_index);
 
@@ -4878,7 +4878,7 @@ void __stdcall function_2a5080(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c75c = { _hs_type_void, 0, function_2a5080, NULL, 2, { _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44c75c = { _hs_type_void, 0, function_2a5080, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
 /* 293: void (ai, boolean) */
 // @retail 0x2a50d0
@@ -4893,7 +4893,7 @@ void __stdcall function_2a50d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c770 = { _hs_type_void, 0, function_2a50d0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c770 = { _hs_type_void, 0, function_2a50d0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 /* 294: boolean (ai) */
 // @retail 0x2a5120
@@ -4909,7 +4909,7 @@ void __stdcall function_2a5120(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c784 = { _hs_type_boolean, 0, function_2a5120, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c784 = { _hs_type_boolean, 0, function_2a5120, NULL, 1, { _hs_type_ai } };
 
 void function_273670(long ai_index, bool flag);
 
@@ -4926,7 +4926,7 @@ void __stdcall function_2a5170(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c798 = { _hs_type_void, 0, function_2a5170, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c798 = { _hs_type_void, 0, function_2a5170, NULL, 1, { _hs_type_ai } };
 
 /* 296: void (ai) */
 // @retail 0x2a51c0
@@ -4941,7 +4941,7 @@ void __stdcall function_2a51c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c7ac = { _hs_type_void, 0, function_2a51c0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c7ac = { _hs_type_void, 0, function_2a51c0, NULL, 1, { _hs_type_ai } };
 
 /* 297: void (ai) */
 // @retail 0x2a5210
@@ -4956,7 +4956,7 @@ void __stdcall function_2a5210(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c7c0 = { _hs_type_void, 0, function_2a5210, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c7c0 = { _hs_type_void, 0, function_2a5210, NULL, 1, { _hs_type_ai } };
 
 void function_1c84a0(long a, bool b);
 
@@ -4968,7 +4968,7 @@ void __stdcall function_2a5250(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44c7d4 = { _hs_type_void, 0, function_2a5250, NULL, 0 };
+extern s_type_f4462a const g_44c7d4 = { _hs_type_void, 0, function_2a5250, NULL, 0 };
 
 /* 299: void (ai, boolean) */
 // @retail 0x2a5270
@@ -4983,7 +4983,7 @@ void __stdcall function_2a5270(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c7e4 = { _hs_type_void, 0, function_2a5270, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c7e4 = { _hs_type_void, 0, function_2a5270, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 /* 302: void (ai, boolean) */
 // @retail 0x2a52c0
@@ -4998,7 +4998,7 @@ void __stdcall function_2a52c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c81c = { _hs_type_void, 0, function_2a52c0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c81c = { _hs_type_void, 0, function_2a52c0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 /* 303: void (ai, boolean) */
 // @retail 0x2a5310
@@ -5013,7 +5013,7 @@ void __stdcall function_2a5310(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c830 = { _hs_type_void, 0, function_2a5310, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c830 = { _hs_type_void, 0, function_2a5310, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 /* 304: void (ai, ai) */
 // @retail 0x2a5360
@@ -5028,7 +5028,7 @@ void __stdcall function_2a5360(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c844 = { _hs_type_void, 0, function_2a5360, NULL, 2, { _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44c844 = { _hs_type_void, 0, function_2a5360, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
 /* 305: void (ai, object) */
 // @retail 0x2a53b0
@@ -5043,7 +5043,7 @@ void __stdcall function_2a53b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c858 = { _hs_type_void, 0, function_2a53b0, NULL, 2, { _hs_type_ai, _hs_type_object } };
+extern s_type_f4462a const g_44c858 = { _hs_type_void, 0, function_2a53b0, NULL, 2, { _hs_type_ai, _hs_type_object } };
 
 void function_273eb0(long ai_index, bool flag);
 
@@ -5060,7 +5060,7 @@ void __stdcall function_2a5400(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c86c = { _hs_type_void, 0, function_2a5400, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c86c = { _hs_type_void, 0, function_2a5400, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 /* 307: void (ai, boolean) */
 // @retail 0x2a5450
@@ -5075,7 +5075,7 @@ void __stdcall function_2a5450(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c880 = { _hs_type_void, 0, function_2a5450, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c880 = { _hs_type_void, 0, function_2a5450, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 void function_274140(long ai_index, long squad_index);
 
@@ -5094,7 +5094,7 @@ void __stdcall function_2a54a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c894 = { _hs_type_void, 0, function_2a54a0, NULL, 2, { _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44c894 = { _hs_type_void, 0, function_2a54a0, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
 /* 309: void (team, team) */
 // @retail 0x2a54f0
@@ -5109,7 +5109,7 @@ void __stdcall function_2a54f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c8a8 = { _hs_type_void, 0, function_2a54f0, NULL, 2, { _hs_type_team, _hs_type_team } };
+extern s_type_f4462a const g_44c8a8 = { _hs_type_void, 0, function_2a54f0, NULL, 2, { _hs_type_team, _hs_type_team } };
 
 /* 310: void (team, team) */
 // @retail 0x2a5540
@@ -5124,7 +5124,7 @@ void __stdcall function_2a5540(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c8bc = { _hs_type_void, 0, function_2a5540, NULL, 2, { _hs_type_team, _hs_type_team } };
+extern s_type_f4462a const g_44c8bc = { _hs_type_void, 0, function_2a5540, NULL, 2, { _hs_type_team, _hs_type_team } };
 
 void function_274e70(long ai_index, bool flag);
 
@@ -5141,7 +5141,7 @@ void __stdcall function_2a55a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c8d0 = { _hs_type_void, 0, function_2a55a0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c8d0 = { _hs_type_void, 0, function_2a55a0, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 void function_274f30(long list_index, bool flag);
 
@@ -5158,7 +5158,7 @@ void __stdcall function_2a55f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c8e4 = { _hs_type_void, 0, function_2a55f0, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
+extern s_type_f4462a const g_44c8e4 = { _hs_type_void, 0, function_2a55f0, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
 /* 313: void (object_list, boolean) */
 // @retail 0x2a5640
@@ -5173,7 +5173,7 @@ void __stdcall function_2a5640(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c8f8 = { _hs_type_void, 0, function_2a5640, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
+extern s_type_f4462a const g_44c8f8 = { _hs_type_void, 0, function_2a5640, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
 /* 314: void (object_list, boolean) */
 // @retail 0x2a5690
@@ -5188,7 +5188,7 @@ void __stdcall function_2a5690(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c90c = { _hs_type_void, 0, function_2a5690, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
+extern s_type_f4462a const g_44c90c = { _hs_type_void, 0, function_2a5690, NULL, 2, { _hs_type_object_list, _hs_type_boolean } };
 
 void function_2758b0(long ai_index);
 
@@ -5207,7 +5207,7 @@ void __stdcall function_2a56e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c920 = { _hs_type_void, 0, function_2a56e0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c920 = { _hs_type_void, 0, function_2a56e0, NULL, 1, { _hs_type_ai } };
 
 /* 316: void (ai) */
 // @retail 0x2a5720
@@ -5222,7 +5222,7 @@ void __stdcall function_2a5720(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c934 = { _hs_type_void, 0, function_2a5720, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c934 = { _hs_type_void, 0, function_2a5720, NULL, 1, { _hs_type_ai } };
 
 /* 317: void (ai, boolean) */
 // @retail 0x2a5760
@@ -5237,7 +5237,7 @@ void __stdcall function_2a5760(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c948 = { _hs_type_void, 0, function_2a5760, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c948 = { _hs_type_void, 0, function_2a5760, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 /* 318: void (unit, boolean) */
 // @retail 0x2a57b0
@@ -5252,7 +5252,7 @@ void __stdcall function_2a57b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c95c = { _hs_type_void, 0, function_2a57b0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_type_f4462a const g_44c95c = { _hs_type_void, 0, function_2a57b0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* 321: void (ai, boolean) */
 // @retail 0x2a5800
@@ -5267,7 +5267,7 @@ void __stdcall function_2a5800(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c994 = { _hs_type_void, 0, function_2a5800, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
+extern s_type_f4462a const g_44c994 = { _hs_type_void, 0, function_2a5800, NULL, 2, { _hs_type_ai, _hs_type_boolean } };
 
 void function_275b60(long ai_index, short team);
 
@@ -5284,7 +5284,7 @@ void __stdcall function_2a5850(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c9a8 = { _hs_type_void, 0, function_2a5850, NULL, 2, { _hs_type_ai, _hs_type_team } };
+extern s_type_f4462a const g_44c9a8 = { _hs_type_void, 0, function_2a5850, NULL, 2, { _hs_type_ai, _hs_type_team } };
 
 /* 324: boolean (ai) */
 // @retail 0x2a58a0
@@ -5300,7 +5300,7 @@ void __stdcall function_2a58a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c9d0 = { _hs_type_boolean, 0, function_2a58a0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c9d0 = { _hs_type_boolean, 0, function_2a58a0, NULL, 1, { _hs_type_ai } };
 
 short function_274090(long ai_index);
 
@@ -5318,7 +5318,7 @@ void __stdcall function_2a58f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c9e4 = { _hs_type_short_integer, 0, function_2a58f0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c9e4 = { _hs_type_short_integer, 0, function_2a58f0, NULL, 1, { _hs_type_ai } };
 
 /* 326: short_integer (ai) */
 // @retail 0x2a5940
@@ -5334,7 +5334,7 @@ void __stdcall function_2a5940(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c9f8 = { _hs_type_short_integer, 0, function_2a5940, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44c9f8 = { _hs_type_short_integer, 0, function_2a5940, NULL, 1, { _hs_type_ai } };
 
 /* 327: real (ai) */
 // @retail 0x2a59a0
@@ -5353,7 +5353,7 @@ void __stdcall function_2a59a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca0c = { _hs_type_real, 0, function_2a59a0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ca0c = { _hs_type_real, 0, function_2a59a0, NULL, 1, { _hs_type_ai } };
 
 /* 328: real (ai) */
 // @retail 0x2a5a10
@@ -5369,7 +5369,7 @@ void __stdcall function_2a5a10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca20 = { _hs_type_real, 0, function_2a5a10, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ca20 = { _hs_type_real, 0, function_2a5a10, NULL, 1, { _hs_type_ai } };
 
 /* 329: short_integer (ai) */
 // @retail 0x2a5a70
@@ -5385,7 +5385,7 @@ void __stdcall function_2a5a70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca34 = { _hs_type_short_integer, 0, function_2a5a70, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ca34 = { _hs_type_short_integer, 0, function_2a5a70, NULL, 1, { _hs_type_ai } };
 
 /* 330: short_integer (ai) */
 // @retail 0x2a5ad0
@@ -5401,7 +5401,7 @@ void __stdcall function_2a5ad0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca48 = { _hs_type_short_integer, 0, function_2a5ad0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ca48 = { _hs_type_short_integer, 0, function_2a5ad0, NULL, 1, { _hs_type_ai } };
 bool function_1df560(short team_a, short team_b);
 bool function_1df5d0(short team_a, short team_b);
 
@@ -5426,7 +5426,7 @@ void __stdcall function_2a5b30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca5c = { _hs_type_object_list, 0, function_2a5b30, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ca5c = { _hs_type_object_list, 0, function_2a5b30, NULL, 1, { _hs_type_ai } };
 
 /* 332: boolean (team, team) */
 // @retail 0x2a5b70
@@ -5442,7 +5442,7 @@ void __stdcall function_2a5b70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca70 = { _hs_type_boolean, 0, function_2a5b70, NULL, 2, { _hs_type_team, _hs_type_team } };
+extern s_type_f4462a const g_44ca70 = { _hs_type_boolean, 0, function_2a5b70, NULL, 2, { _hs_type_team, _hs_type_team } };
 
 void function_275cb0(long ai_index, short index);
 
@@ -5459,7 +5459,7 @@ void __stdcall function_2a5c10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca84 = { _hs_type_void, 0, function_2a5c10, NULL, 2, { _hs_type_ai, _hs_type_ai_orders } };
+extern s_type_f4462a const g_44ca84 = { _hs_type_void, 0, function_2a5c10, NULL, 2, { _hs_type_ai, _hs_type_ai_orders } };
 
 /* 334: short_integer (ai) */
 // @retail 0x2a5c60
@@ -5475,7 +5475,7 @@ void __stdcall function_2a5c60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ca98 = { _hs_type_short_integer, 0, function_2a5c60, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ca98 = { _hs_type_short_integer, 0, function_2a5c60, NULL, 1, { _hs_type_ai } };
 
 /* 335: ai (object) */
 // @retail 0x2a5cb0
@@ -5489,7 +5489,7 @@ void __stdcall function_2a5cb0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44caac = { _hs_type_ai, 0, function_2a5cb0, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44caac = { _hs_type_ai, 0, function_2a5cb0, NULL, 1, { _hs_type_object } };
 
 bool function_275d10(char const *name, long ai_index);
 
@@ -5507,7 +5507,7 @@ void __stdcall function_2a5cf0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cac0 = { _hs_type_boolean, 0, function_2a5cf0, NULL, 2, { _hs_type_string, _hs_type_ai } };
+extern s_type_f4462a const g_44cac0 = { _hs_type_boolean, 0, function_2a5cf0, NULL, 2, { _hs_type_string, _hs_type_ai } };
 
 /* 337: boolean (); 722: boolean () */
 // @retail 0x2a5d50
@@ -5518,8 +5518,8 @@ void __stdcall function_2a5d50(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44cad4 = { _hs_type_boolean, 0, function_2a5d50, NULL, 0 };
-s_type_f4462a const g_44e874 = { _hs_type_boolean, 0, function_2a5d50, NULL, 0 };
+extern s_type_f4462a const g_44cad4 = { _hs_type_boolean, 0, function_2a5d50, NULL, 0 };
+extern s_type_f4462a const g_44e874 = { _hs_type_boolean, 0, function_2a5d50, NULL, 0 };
 
 long g_502410;
 
@@ -5718,7 +5718,7 @@ void __stdcall function_2a5d70(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, function_275e20(arguments[0]));
 }
 
-s_type_f4462a const g_44caf4 = { _hs_type_vehicle, 0, function_2a5d70, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44caf4 = { _hs_type_vehicle, 0, function_2a5d70, NULL, 1, { _hs_type_ai } };
 
 /* 340: vehicle (ai) */
 // @retail 0x2a5db0
@@ -5732,7 +5732,7 @@ void __stdcall function_2a5db0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb08 = { _hs_type_vehicle, 0, function_2a5db0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cb08 = { _hs_type_vehicle, 0, function_2a5db0, NULL, 1, { _hs_type_ai } };
 
 /* 341: boolean (vehicle, string_handle, boolean) */
 // @retail 0x2a5e00
@@ -5748,7 +5748,7 @@ void __stdcall function_2a5e00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb1c = { _hs_type_boolean, 0, function_2a5e00, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44cb1c = { _hs_type_boolean, 0, function_2a5e00, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_boolean } };
 
 /* 342: boolean (vehicle, boolean) */
 // @retail 0x2a5e60
@@ -5764,7 +5764,7 @@ void __stdcall function_2a5e60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb34 = { _hs_type_boolean, 0, function_2a5e60, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
+extern s_type_f4462a const g_44cb34 = { _hs_type_boolean, 0, function_2a5e60, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
 
 /* 343: void (ai, unit, unit_seat_mapping) */
 // @retail 0x2a5ec0
@@ -5779,7 +5779,7 @@ void __stdcall function_2a5ec0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb48 = { _hs_type_void, 0, function_2a5ec0, NULL, 3, { _hs_type_ai, _hs_type_unit, _hs_type_unit_seat_mapping } };
+extern s_type_f4462a const g_44cb48 = { _hs_type_void, 0, function_2a5ec0, NULL, 3, { _hs_type_ai, _hs_type_unit, _hs_type_unit_seat_mapping } };
 
 /* 344: void (ai, unit) */
 // @retail 0x2a5f10
@@ -5794,7 +5794,7 @@ void __stdcall function_2a5f10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb60 = { _hs_type_void, 0, function_2a5f10, NULL, 2, { _hs_type_ai, _hs_type_unit } };
+extern s_type_f4462a const g_44cb60 = { _hs_type_void, 0, function_2a5f10, NULL, 2, { _hs_type_ai, _hs_type_unit } };
 
 /* 345: void (ai, unit, unit_seat_mapping) */
 // @retail 0x2a5f60
@@ -5809,7 +5809,7 @@ void __stdcall function_2a5f60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb74 = { _hs_type_void, 0, function_2a5f60, NULL, 3, { _hs_type_ai, _hs_type_unit, _hs_type_unit_seat_mapping } };
+extern s_type_f4462a const g_44cb74 = { _hs_type_void, 0, function_2a5f60, NULL, 3, { _hs_type_ai, _hs_type_unit, _hs_type_unit_seat_mapping } };
 
 /* 346: void (ai, unit) */
 // @retail 0x2a5fb0
@@ -5824,7 +5824,7 @@ void __stdcall function_2a5fb0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cb8c = { _hs_type_void, 0, function_2a5fb0, NULL, 2, { _hs_type_ai, _hs_type_unit } };
+extern s_type_f4462a const g_44cb8c = { _hs_type_void, 0, function_2a5fb0, NULL, 2, { _hs_type_ai, _hs_type_unit } };
 
 /* 347: short_integer (ai) */
 // @retail 0x2a6000
@@ -5840,7 +5840,7 @@ void __stdcall function_2a6000(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cba0 = { _hs_type_short_integer, 0, function_2a6000, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cba0 = { _hs_type_short_integer, 0, function_2a6000, NULL, 1, { _hs_type_ai } };
 
 /* 348: void (ai, unit_seat_mapping) */
 // @retail 0x2a6050
@@ -5855,7 +5855,7 @@ void __stdcall function_2a6050(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cbb4 = { _hs_type_void, 0, function_2a6050, NULL, 2, { _hs_type_ai, _hs_type_unit_seat_mapping } };
+extern s_type_f4462a const g_44cbb4 = { _hs_type_void, 0, function_2a6050, NULL, 2, { _hs_type_ai, _hs_type_unit_seat_mapping } };
 
 /* 349: void (ai) */
 // @retail 0x2a60a0
@@ -5870,7 +5870,7 @@ void __stdcall function_2a60a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cbc8 = { _hs_type_void, 0, function_2a60a0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cbc8 = { _hs_type_void, 0, function_2a60a0, NULL, 1, { _hs_type_ai } };
 
 __declspec(noinline) bool function_f5dc0(long object_index);
 
@@ -5893,7 +5893,7 @@ void __stdcall function_2a60f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cbdc = { _hs_type_boolean, 0, function_2a60f0, NULL, 1, { _hs_type_vehicle } };
+extern s_type_f4462a const g_44cbdc = { _hs_type_boolean, 0, function_2a60f0, NULL, 1, { _hs_type_vehicle } };
 
 /* 351: void (vehicle) */
 // @retail 0x2a6150
@@ -5913,7 +5913,7 @@ void __stdcall function_2a6150(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cbf0 = { _hs_type_void, 0, function_2a6150, NULL, 1, { _hs_type_vehicle } };
+extern s_type_f4462a const g_44cbf0 = { _hs_type_void, 0, function_2a6150, NULL, 1, { _hs_type_vehicle } };
 
 /* 352: short_integer (ai) */
 // @retail 0x2a61b0
@@ -5929,7 +5929,7 @@ void __stdcall function_2a61b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc04 = { _hs_type_short_integer, 0, function_2a61b0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cc04 = { _hs_type_short_integer, 0, function_2a61b0, NULL, 1, { _hs_type_ai } };
 
 inline bool flock_set_active_named(long name, bool active)
 {
@@ -5958,7 +5958,7 @@ void __stdcall function_2a6200(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc18 = { _hs_type_boolean, 0, function_2a6200, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44cc18 = { _hs_type_boolean, 0, function_2a6200, NULL, 1, { _hs_type_string_id } };
 
 /* 354: boolean (string_handle) */
 // @retail 0x2a6270
@@ -5974,7 +5974,7 @@ void __stdcall function_2a6270(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc2c = { _hs_type_boolean, 0, function_2a6270, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44cc2c = { _hs_type_boolean, 0, function_2a6270, NULL, 1, { _hs_type_string_id } };
 
 bool function_2763f0(long name);
 
@@ -5992,7 +5992,7 @@ void __stdcall function_2a62e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc40 = { _hs_type_boolean, 0, function_2a62e0, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44cc40 = { _hs_type_boolean, 0, function_2a62e0, NULL, 1, { _hs_type_string_id } };
 
 void function_2937a0(long flock_index);
 
@@ -6022,7 +6022,7 @@ void __stdcall function_2a6330(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc54 = { _hs_type_boolean, 0, function_2a6330, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44cc54 = { _hs_type_boolean, 0, function_2a6330, NULL, 1, { _hs_type_string_id } };
 
 /* 358: boolean (ai) */
 // @retail 0x2a6390
@@ -6038,7 +6038,7 @@ void __stdcall function_2a6390(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc78 = { _hs_type_boolean, 0, function_2a6390, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cc78 = { _hs_type_boolean, 0, function_2a6390, NULL, 1, { _hs_type_ai } };
 
 bool function_292080(long object_index, long arg_80f1d4, real *duration);
 
@@ -6057,7 +6057,7 @@ void __stdcall function_2a63e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cc8c = { _hs_type_real, 0, function_2a63e0, NULL, 2, { _hs_type_ai, _hs_type_string_id } };
+extern s_type_f4462a const g_44cc8c = { _hs_type_real, 0, function_2a63e0, NULL, 2, { _hs_type_ai, _hs_type_string_id } };
 
 short function_2761d0(long ai_index, long arg_80f1d4);
 
@@ -6074,7 +6074,7 @@ void __stdcall function_2a6440(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cca0 = { _hs_type_real, 0, function_2a6440, NULL, 2, { _hs_type_ai, _hs_type_string_id } };
+extern s_type_f4462a const g_44cca0 = { _hs_type_real, 0, function_2a6440, NULL, 2, { _hs_type_ai, _hs_type_string_id } };
 
 /* 361: real (object, string_handle) */
 // @retail 0x2a64a0
@@ -6100,7 +6100,7 @@ void __stdcall function_2a64a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ccb4 = { _hs_type_real, 0, function_2a64a0, NULL, 2, { _hs_type_object, _hs_type_string_id } };
+extern s_type_f4462a const g_44ccb4 = { _hs_type_real, 0, function_2a64a0, NULL, 2, { _hs_type_object, _hs_type_string_id } };
 
 bool function_291b40(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3);
 
@@ -6127,7 +6127,7 @@ void __stdcall function_2a6530(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ccc8 = { _hs_type_boolean, 0, function_2a6530, NULL, 3, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai } };
+extern s_type_f4462a const g_44ccc8 = { _hs_type_boolean, 0, function_2a6530, NULL, 3, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai } };
 
 /* 363: boolean (string_handle, ai_command_script, ai, ai) */
 // @retail 0x2a65a0
@@ -6143,7 +6143,7 @@ void __stdcall function_2a65a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cce0 = { _hs_type_boolean, 0, function_2a65a0, NULL, 4, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44cce0 = { _hs_type_boolean, 0, function_2a65a0, NULL, 4, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai } };
 
 /* 364: boolean (string_handle, ai_command_script, ai, ai, ai) */
 // @retail 0x2a6610
@@ -6159,7 +6159,7 @@ void __stdcall function_2a6610(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ccf8 = { _hs_type_boolean, 0, function_2a6610, NULL, 5, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44ccf8 = { _hs_type_boolean, 0, function_2a6610, NULL, 5, { _hs_type_string_id, _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
 
 /* 365: void (ai, ai_command_script) */
 // @retail 0x2a6680
@@ -6174,7 +6174,7 @@ void __stdcall function_2a6680(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd14 = { _hs_type_void, 0, function_2a6680, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
+extern s_type_f4462a const g_44cd14 = { _hs_type_void, 0, function_2a6680, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
 /* 366: void (ai, ai_command_script) */
 // @retail 0x2a66d0
@@ -6189,7 +6189,7 @@ void __stdcall function_2a66d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd28 = { _hs_type_void, 0, function_2a66d0, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
+extern s_type_f4462a const g_44cd28 = { _hs_type_void, 0, function_2a66d0, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
 /* 367: void (ai, ai_command_script) */
 // @retail 0x2a6720
@@ -6204,7 +6204,7 @@ void __stdcall function_2a6720(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd3c = { _hs_type_void, 0, function_2a6720, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
+extern s_type_f4462a const g_44cd3c = { _hs_type_void, 0, function_2a6720, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
 /* 368: void (ai_command_script, ai, ai) */
 // @retail 0x2a6770
@@ -6219,7 +6219,7 @@ void __stdcall function_2a6770(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd50 = { _hs_type_void, 0, function_2a6770, NULL, 3, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44cd50 = { _hs_type_void, 0, function_2a6770, NULL, 3, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai } };
 
 /* 369: void (ai_command_script, ai, ai, ai) */
 // @retail 0x2a67c0
@@ -6234,7 +6234,7 @@ void __stdcall function_2a67c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd68 = { _hs_type_void, 0, function_2a67c0, NULL, 4, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
+extern s_type_f4462a const g_44cd68 = { _hs_type_void, 0, function_2a67c0, NULL, 4, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
 
 /* 370: boolean (ai, ai_command_script) */
 // @retail 0x2a6810
@@ -6250,7 +6250,7 @@ void __stdcall function_2a6810(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd80 = { _hs_type_boolean, 0, function_2a6810, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
+extern s_type_f4462a const g_44cd80 = { _hs_type_boolean, 0, function_2a6810, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
 /* 371: boolean (ai, ai_command_script) */
 // @retail 0x2a6870
@@ -6266,7 +6266,7 @@ void __stdcall function_2a6870(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cd94 = { _hs_type_boolean, 0, function_2a6870, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
+extern s_type_f4462a const g_44cd94 = { _hs_type_boolean, 0, function_2a6870, NULL, 2, { _hs_type_ai, _hs_type_ai_command_script } };
 
 /* 372: short_integer (ai) */
 // @retail 0x2a68d0
@@ -6282,7 +6282,7 @@ void __stdcall function_2a68d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cda8 = { _hs_type_short_integer, 0, function_2a68d0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cda8 = { _hs_type_short_integer, 0, function_2a68d0, NULL, 1, { _hs_type_ai } };
 
 bool function_258340(short participant_index, long joint_index);
 
@@ -6300,7 +6300,7 @@ void __stdcall function_2a6920(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cdbc = { _hs_type_void, 1, function_2a6920, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44cdbc = { _hs_type_void, 1, function_2a6920, NULL, 1, { _hs_type_string_id } };
 
 /* 374: void (short_integer) */
 // @retail 0x2a6980
@@ -6325,7 +6325,7 @@ void __stdcall function_2a6980(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cdd0 = { _hs_type_void, 1, function_2a6980, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44cdd0 = { _hs_type_void, 1, function_2a6980, NULL, 1, { _hs_type_short_integer } };
 
 /* 375: void (ai) */
 // @retail 0x2a6a10
@@ -6341,7 +6341,7 @@ void __stdcall function_2a6a10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cde4 = { _hs_type_void, 1, function_2a6a10, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cde4 = { _hs_type_void, 1, function_2a6a10, NULL, 1, { _hs_type_ai } };
 
 /* 376: void (ai) */
 // @retail 0x2a6a70
@@ -6357,7 +6357,7 @@ void __stdcall function_2a6a70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cdf8 = { _hs_type_void, 1, function_2a6a70, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44cdf8 = { _hs_type_void, 1, function_2a6a70, NULL, 1, { _hs_type_ai } };
 
 /* 377: void (ai) */
 // @retail 0x2a6ad0
@@ -6373,7 +6373,7 @@ void __stdcall function_2a6ad0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce0c = { _hs_type_void, 1, function_2a6ad0, NULL, 1, { _hs_type_ai } };
+extern s_type_f4462a const g_44ce0c = { _hs_type_void, 1, function_2a6ad0, NULL, 1, { _hs_type_ai } };
 
 /* 378: void (point_reference) */
 // @retail 0x2a6b30
@@ -6389,7 +6389,7 @@ void __stdcall function_2a6b30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce20 = { _hs_type_void, 1, function_2a6b30, NULL, 1, { _hs_type_point_reference } };
+extern s_type_f4462a const g_44ce20 = { _hs_type_void, 1, function_2a6b30, NULL, 1, { _hs_type_point_reference } };
 
 /* 379: void (point_reference, real) */
 // @retail 0x2a6bc0
@@ -6405,7 +6405,7 @@ void __stdcall function_2a6bc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce34 = { _hs_type_void, 1, function_2a6bc0, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
+extern s_type_f4462a const g_44ce34 = { _hs_type_void, 1, function_2a6bc0, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
 
 /* 380: void (point_reference, point_reference) */
 // @retail 0x2a6c50
@@ -6421,7 +6421,7 @@ void __stdcall function_2a6c50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce48 = { _hs_type_void, 1, function_2a6c50, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
+extern s_type_f4462a const g_44ce48 = { _hs_type_void, 1, function_2a6c50, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
 /* 381: void (point_reference, point_reference, real) */
 // @retail 0x2a6ce0
@@ -6437,7 +6437,7 @@ void __stdcall function_2a6ce0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce5c = { _hs_type_void, 1, function_2a6ce0, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
+extern s_type_f4462a const g_44ce5c = { _hs_type_void, 1, function_2a6ce0, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
 
 /* 382: void (point_reference) */
 // @retail 0x2a6d70
@@ -6453,7 +6453,7 @@ void __stdcall function_2a6d70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce74 = { _hs_type_void, 1, function_2a6d70, NULL, 1, { _hs_type_point_reference } };
+extern s_type_f4462a const g_44ce74 = { _hs_type_void, 1, function_2a6d70, NULL, 1, { _hs_type_point_reference } };
 
 /* 383: void (point_reference, real) */
 // @retail 0x2a6e00
@@ -6469,7 +6469,7 @@ void __stdcall function_2a6e00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce88 = { _hs_type_void, 1, function_2a6e00, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
+extern s_type_f4462a const g_44ce88 = { _hs_type_void, 1, function_2a6e00, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
 
 /* 384: void (point_reference) */
 // @retail 0x2a6e90
@@ -6485,7 +6485,7 @@ void __stdcall function_2a6e90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ce9c = { _hs_type_void, 1, function_2a6e90, NULL, 1, { _hs_type_point_reference } };
+extern s_type_f4462a const g_44ce9c = { _hs_type_void, 1, function_2a6e90, NULL, 1, { _hs_type_point_reference } };
 
 /* 385: void (point_reference, real) */
 // @retail 0x2a6f20
@@ -6501,7 +6501,7 @@ void __stdcall function_2a6f20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ceb0 = { _hs_type_void, 1, function_2a6f20, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
+extern s_type_f4462a const g_44ceb0 = { _hs_type_void, 1, function_2a6f20, NULL, 2, { _hs_type_point_reference, _hs_type_real } };
 
 /* 386: void (point_reference, point_reference) */
 // @retail 0x2a6fb0
@@ -6517,7 +6517,7 @@ void __stdcall function_2a6fb0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cec4 = { _hs_type_void, 1, function_2a6fb0, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
+extern s_type_f4462a const g_44cec4 = { _hs_type_void, 1, function_2a6fb0, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
 /* 387: void (point_reference, point_reference, real) */
 // @retail 0x2a7040
@@ -6533,7 +6533,7 @@ void __stdcall function_2a7040(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ced8 = { _hs_type_void, 1, function_2a7040, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
+extern s_type_f4462a const g_44ced8 = { _hs_type_void, 1, function_2a7040, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
 
 /* 388: void (point_reference, point_reference) */
 // @retail 0x2a70d0
@@ -6549,7 +6549,7 @@ void __stdcall function_2a70d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cef0 = { _hs_type_void, 1, function_2a70d0, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
+extern s_type_f4462a const g_44cef0 = { _hs_type_void, 1, function_2a70d0, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
 /* 389: void (point_reference) */
 // @retail 0x2a7160
@@ -6565,7 +6565,7 @@ void __stdcall function_2a7160(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf04 = { _hs_type_void, 1, function_2a7160, NULL, 1, { _hs_type_point_reference } };
+extern s_type_f4462a const g_44cf04 = { _hs_type_void, 1, function_2a7160, NULL, 1, { _hs_type_point_reference } };
 
 void function_2769d0(long point_reference);
 
@@ -6583,7 +6583,7 @@ void __stdcall function_2a71e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf18 = { _hs_type_void, 1, function_2a71e0, NULL, 1, { _hs_type_point_reference } };
+extern s_type_f4462a const g_44cf18 = { _hs_type_void, 1, function_2a71e0, NULL, 1, { _hs_type_point_reference } };
 
 /* 391: boolean () */
 // @retail 0x2a7240
@@ -6602,7 +6602,7 @@ void __stdcall function_2a7240(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44cf2c = { _hs_type_boolean, 0, function_2a7240, NULL, 0 };
+extern s_type_f4462a const g_44cf2c = { _hs_type_boolean, 0, function_2a7240, NULL, 0 };
 
 /* 392: void (boolean, point_reference) */
 // @retail 0x2a72a0
@@ -6617,7 +6617,7 @@ void __stdcall function_2a72a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf3c = { _hs_type_void, 0, function_2a72a0, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
+extern s_type_f4462a const g_44cf3c = { _hs_type_void, 0, function_2a72a0, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
 /* 393: void (boolean) */
 // @retail 0x2a7310
@@ -6632,7 +6632,7 @@ void __stdcall function_2a7310(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf50 = { _hs_type_void, 0, function_2a7310, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44cf50 = { _hs_type_void, 0, function_2a7310, NULL, 1, { _hs_type_boolean } };
 
 /* 394: void (boolean, object) */
 // @retail 0x2a7350
@@ -6647,7 +6647,7 @@ void __stdcall function_2a7350(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf64 = { _hs_type_void, 0, function_2a7350, NULL, 2, { _hs_type_boolean, _hs_type_object } };
+extern s_type_f4462a const g_44cf64 = { _hs_type_void, 0, function_2a7350, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
 /* retail function not identified */
 inline void command_script_look_at_point(bool enable, long point_index)
@@ -6694,7 +6694,7 @@ void __stdcall function_2a73c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf78 = { _hs_type_void, 0, function_2a73c0, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
+extern s_type_f4462a const g_44cf78 = { _hs_type_void, 0, function_2a73c0, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
 /* 396: void (boolean) */
 // @retail 0x2a7410
@@ -6709,7 +6709,7 @@ void __stdcall function_2a7410(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cf8c = { _hs_type_void, 0, function_2a7410, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44cf8c = { _hs_type_void, 0, function_2a7410, NULL, 1, { _hs_type_boolean } };
 
 /* 397: void (boolean, object) */
 // @retail 0x2a7450
@@ -6724,7 +6724,7 @@ void __stdcall function_2a7450(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cfa0 = { _hs_type_void, 0, function_2a7450, NULL, 2, { _hs_type_boolean, _hs_type_object } };
+extern s_type_f4462a const g_44cfa0 = { _hs_type_void, 0, function_2a7450, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
 /* 398: void (boolean, point_reference) */
 // @retail 0x2a74a0
@@ -6739,7 +6739,7 @@ void __stdcall function_2a74a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cfb4 = { _hs_type_void, 0, function_2a74a0, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
+extern s_type_f4462a const g_44cfb4 = { _hs_type_void, 0, function_2a74a0, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
 /* 399: void (boolean) */
 // @retail 0x2a7520
@@ -6765,7 +6765,7 @@ void __stdcall function_2a7520(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cfc8 = { _hs_type_void, 0, function_2a7520, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44cfc8 = { _hs_type_void, 0, function_2a7520, NULL, 1, { _hs_type_boolean } };
 
 /* 400: void (boolean, object) */
 // @retail 0x2a75a0
@@ -6780,7 +6780,7 @@ void __stdcall function_2a75a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cfdc = { _hs_type_void, 0, function_2a75a0, NULL, 2, { _hs_type_boolean, _hs_type_object } };
+extern s_type_f4462a const g_44cfdc = { _hs_type_void, 0, function_2a75a0, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
 /* 401: void (real, real, real) */
 // @retail 0x2a7620
@@ -6796,7 +6796,7 @@ void __stdcall function_2a7620(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44cff0 = { _hs_type_void, 1, function_2a7620, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44cff0 = { _hs_type_void, 1, function_2a7620, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 402: void (real) */
 // @retail 0x2a7690
@@ -6812,7 +6812,7 @@ void __stdcall function_2a7690(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d008 = { _hs_type_void, 1, function_2a7690, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44d008 = { _hs_type_void, 1, function_2a7690, NULL, 1, { _hs_type_real } };
 
 /* 403: void (boolean) */
 // @retail 0x2a76f0
@@ -6829,7 +6829,7 @@ void __stdcall function_2a76f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d01c = { _hs_type_void, 0, function_2a76f0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d01c = { _hs_type_void, 0, function_2a76f0, NULL, 1, { _hs_type_boolean } };
 
 /* 404: void (boolean, object) */
 // @retail 0x2a7750
@@ -6844,7 +6844,7 @@ void __stdcall function_2a7750(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d030 = { _hs_type_void, 0, function_2a7750, NULL, 2, { _hs_type_boolean, _hs_type_object } };
+extern s_type_f4462a const g_44d030 = { _hs_type_void, 0, function_2a7750, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
 /* 405: void (boolean, point_reference) */
 // @retail 0x2a7790
@@ -6859,7 +6859,7 @@ void __stdcall function_2a7790(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d044 = { _hs_type_void, 0, function_2a7790, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
+extern s_type_f4462a const g_44d044 = { _hs_type_void, 0, function_2a7790, NULL, 2, { _hs_type_boolean, _hs_type_point_reference } };
 
 /* 406: void (real) */
 // @retail 0x2a77d0
@@ -6874,7 +6874,7 @@ void __stdcall function_2a77d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d058 = { _hs_type_void, 0, function_2a77d0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44d058 = { _hs_type_void, 0, function_2a77d0, NULL, 1, { _hs_type_real } };
 
 /* 407: void (point_reference, short) */
 // @retail 0x2a7850
@@ -6890,7 +6890,7 @@ void __stdcall function_2a7850(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d06c = { _hs_type_void, 1, function_2a7850, NULL, 2, { _hs_type_point_reference, _hs_type_short_integer } };
+extern s_type_f4462a const g_44d06c = { _hs_type_void, 1, function_2a7850, NULL, 2, { _hs_type_point_reference, _hs_type_short_integer } };
 
 /* 408: void (real, real) */
 // @retail 0x2a78e0
@@ -6906,7 +6906,7 @@ void __stdcall function_2a78e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d080 = { _hs_type_void, 1, function_2a78e0, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d080 = { _hs_type_void, 1, function_2a78e0, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 409: void (real, real) */
 // @retail 0x2a7970
@@ -6922,7 +6922,7 @@ void __stdcall function_2a7970(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d094 = { _hs_type_void, 1, function_2a7970, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d094 = { _hs_type_void, 1, function_2a7970, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 410: void (short) */
 // @retail 0x2a7a00
@@ -6938,7 +6938,7 @@ void __stdcall function_2a7a00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d0a8 = { _hs_type_void, 1, function_2a7a00, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44d0a8 = { _hs_type_void, 1, function_2a7a00, NULL, 1, { _hs_type_short_integer } };
 
 /* 411: void (sound) */
 // @retail 0x2a7a80
@@ -6958,7 +6958,7 @@ void __stdcall function_2a7a80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d0bc = { _hs_type_void, 1, function_2a7a80, NULL, 1, { _hs_type_sound } };
+extern s_type_f4462a const g_44d0bc = { _hs_type_void, 1, function_2a7a80, NULL, 1, { _hs_type_sound } };
 
 /* 412: void (sound, real) */
 // @retail 0x2a7b00
@@ -6978,7 +6978,7 @@ void __stdcall function_2a7b00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d0d0 = { _hs_type_void, 1, function_2a7b00, NULL, 2, { _hs_type_sound, _hs_type_real } };
+extern s_type_f4462a const g_44d0d0 = { _hs_type_void, 1, function_2a7b00, NULL, 2, { _hs_type_sound, _hs_type_real } };
 
 /* 413: void (sound, real, real) */
 // @retail 0x2a7b80
@@ -6998,7 +6998,7 @@ void __stdcall function_2a7b80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d0e4 = { _hs_type_void, 1, function_2a7b80, NULL, 3, { _hs_type_sound, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d0e4 = { _hs_type_void, 1, function_2a7b80, NULL, 3, { _hs_type_sound, _hs_type_real, _hs_type_real } };
 
 void function_18a380(long datum_index); /* unknown_18a2f0.cpp */
 
@@ -7016,7 +7016,7 @@ void __stdcall function_2a7c00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d0fc = { _hs_type_void, 1, function_2a7c00, NULL, 1, { _hs_type_sound } };
+extern s_type_f4462a const g_44d0fc = { _hs_type_void, 1, function_2a7c00, NULL, 1, { _hs_type_sound } };
 
 /* 415: void (arg_0e6cbc, string_handle, real, boolean) */
 // @retail 0x2a7c60
@@ -7032,7 +7032,7 @@ void __stdcall function_2a7c60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d110 = { _hs_type_void, 1, function_2a7c60, NULL, 4, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
+extern s_type_f4462a const g_44d110 = { _hs_type_void, 1, function_2a7c60, NULL, 4, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
 /* 416: void () */
 // @retail 0x2a7cd0
@@ -7042,7 +7042,7 @@ void __stdcall function_2a7cd0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d128 = { _hs_type_void, 0, function_2a7cd0, NULL, 0 };
+extern s_type_f4462a const g_44d128 = { _hs_type_void, 0, function_2a7cd0, NULL, 0 };
 
 bool function_291ea0(long arg_80f1d4, long actor_index, long script_index, real *duration);
 
@@ -7063,7 +7063,7 @@ void __stdcall function_2a7cf0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d138 = { _hs_type_void, 1, function_2a7cf0, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44d138 = { _hs_type_void, 1, function_2a7cf0, NULL, 1, { _hs_type_string_id } };
 
 /* 418: void (short) */
 // @retail 0x2a7d70
@@ -7079,7 +7079,7 @@ void __stdcall function_2a7d70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d14c = { _hs_type_void, 1, function_2a7d70, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44d14c = { _hs_type_void, 1, function_2a7d70, NULL, 1, { _hs_type_short_integer } };
 
 void function_2773d0(long point_reference, long facing_point_reference);
 
@@ -7096,7 +7096,7 @@ void __stdcall function_2a7df0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d160 = { _hs_type_void, 0, function_2a7df0, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
+extern s_type_f4462a const g_44d160 = { _hs_type_void, 0, function_2a7df0, NULL, 2, { _hs_type_point_reference, _hs_type_point_reference } };
 
 /* 421: void (short_integer) */
 // @retail 0x2a7e40
@@ -7111,7 +7111,7 @@ void __stdcall function_2a7e40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d188 = { _hs_type_void, 0, function_2a7e40, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44d188 = { _hs_type_void, 0, function_2a7e40, NULL, 1, { _hs_type_short_integer } };
 
 /* 422: void (boolean) */
 // @retail 0x2a7e80
@@ -7128,7 +7128,7 @@ void __stdcall function_2a7e80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d19c = { _hs_type_void, 0, function_2a7e80, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d19c = { _hs_type_void, 0, function_2a7e80, NULL, 1, { _hs_type_boolean } };
 
 /* 423: void (boolean, real) */
 // @retail 0x2a7ee0
@@ -7143,7 +7143,7 @@ void __stdcall function_2a7ee0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d1b0 = { _hs_type_void, 0, function_2a7ee0, NULL, 2, { _hs_type_boolean, _hs_type_real } };
+extern s_type_f4462a const g_44d1b0 = { _hs_type_void, 0, function_2a7ee0, NULL, 2, { _hs_type_boolean, _hs_type_real } };
 
 /* 420: void (long, short); 424: void (real) */
 // @retail 0x2a7f60
@@ -7158,8 +7158,8 @@ void __stdcall function_2a7f60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d174 = { _hs_type_void, 1, function_2a7f60, NULL, 2, { _hs_type_long_integer, _hs_type_short_integer } };
-s_type_f4462a const g_44d1c4 = { _hs_type_void, 1, function_2a7f60, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44d174 = { _hs_type_void, 1, function_2a7f60, NULL, 2, { _hs_type_long_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44d1c4 = { _hs_type_void, 1, function_2a7f60, NULL, 1, { _hs_type_real } };
 
 /* 425: void (vehicle) */
 // @retail 0x2a7fc0
@@ -7175,7 +7175,7 @@ void __stdcall function_2a7fc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d1d8 = { _hs_type_void, 1, function_2a7fc0, NULL, 1, { _hs_type_vehicle } };
+extern s_type_f4462a const g_44d1d8 = { _hs_type_void, 1, function_2a7fc0, NULL, 1, { _hs_type_vehicle } };
 
 /* 426: void (ai_behavior) */
 // @retail 0x2a8040
@@ -7191,7 +7191,7 @@ void __stdcall function_2a8040(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d1ec = { _hs_type_void, 1, function_2a8040, NULL, 1, { _hs_type_ai_behavior } };
+extern s_type_f4462a const g_44d1ec = { _hs_type_void, 1, function_2a8040, NULL, 1, { _hs_type_ai_behavior } };
 
 /* 427: void (short_integer, ai, point_reference, point_reference) */
 // @retail 0x2a80c0
@@ -7207,7 +7207,7 @@ void __stdcall function_2a80c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d200 = { _hs_type_void, 1, function_2a80c0, NULL, 4, { _hs_type_short_integer, _hs_type_ai, _hs_type_point_reference, _hs_type_point_reference } };
+extern s_type_f4462a const g_44d200 = { _hs_type_void, 1, function_2a80c0, NULL, 4, { _hs_type_short_integer, _hs_type_ai, _hs_type_point_reference, _hs_type_point_reference } };
 
 /* 428: void (point_reference) */
 // @retail 0x2a8130
@@ -7223,7 +7223,7 @@ void __stdcall function_2a8130(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d218 = { _hs_type_void, 1, function_2a8130, NULL, 1, { _hs_type_point_reference } };
+extern s_type_f4462a const g_44d218 = { _hs_type_void, 1, function_2a8130, NULL, 1, { _hs_type_point_reference } };
 
 /* 429: void (object, real, real, real) */
 // @retail 0x2a81b0
@@ -7239,7 +7239,7 @@ void __stdcall function_2a81b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d22c = { _hs_type_void, 1, function_2a81b0, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d22c = { _hs_type_void, 1, function_2a81b0, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 430: void (object, real, real, real) */
 // @retail 0x2a8220
@@ -7255,7 +7255,7 @@ void __stdcall function_2a8220(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d244 = { _hs_type_void, 1, function_2a8220, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d244 = { _hs_type_void, 1, function_2a8220, NULL, 4, { _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 431: void (real, real, real) */
 // @retail 0x2a8290
@@ -7271,7 +7271,7 @@ void __stdcall function_2a8290(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d25c = { _hs_type_void, 1, function_2a8290, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d25c = { _hs_type_void, 1, function_2a8290, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 432: void (real, real, real) */
 // @retail 0x2a8300
@@ -7287,7 +7287,7 @@ void __stdcall function_2a8300(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d274 = { _hs_type_void, 1, function_2a8300, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d274 = { _hs_type_void, 1, function_2a8300, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 void function_259e70(long cs_index);
 
@@ -7301,7 +7301,7 @@ void __stdcall function_2a8370(short function_index, long thread_index, bool ini
 	hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 }
 
-s_type_f4462a const g_44d28c = { _hs_type_void, 1, function_2a8370, NULL, 0 };
+extern s_type_f4462a const g_44d28c = { _hs_type_void, 1, function_2a8370, NULL, 0 };
 
 /* 434: void (boolean) */
 // @retail 0x2a83b0
@@ -7318,7 +7318,7 @@ void __stdcall function_2a83b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d29c = { _hs_type_void, 0, function_2a83b0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d29c = { _hs_type_void, 0, function_2a83b0, NULL, 1, { _hs_type_boolean } };
 
 /* 435: void (boolean, real) */
 // @retail 0x2a8410
@@ -7333,7 +7333,7 @@ void __stdcall function_2a8410(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d2b0 = { _hs_type_void, 0, function_2a8410, NULL, 2, { _hs_type_boolean, _hs_type_real } };
+extern s_type_f4462a const g_44d2b0 = { _hs_type_void, 0, function_2a8410, NULL, 2, { _hs_type_boolean, _hs_type_real } };
 
 /* 436: void (real) */
 // @retail 0x2a8480
@@ -7348,7 +7348,7 @@ void __stdcall function_2a8480(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d2c4 = { _hs_type_void, 0, function_2a8480, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44d2c4 = { _hs_type_void, 0, function_2a8480, NULL, 1, { _hs_type_real } };
 
 /* 437: void (boolean) */
 // @retail 0x2a84c0
@@ -7365,7 +7365,7 @@ void __stdcall function_2a84c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d2d8 = { _hs_type_void, 0, function_2a84c0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d2d8 = { _hs_type_void, 0, function_2a84c0, NULL, 1, { _hs_type_boolean } };
 
 /* 438: void (boolean) */
 // @retail 0x2a8520
@@ -7382,7 +7382,7 @@ void __stdcall function_2a8520(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d2ec = { _hs_type_void, 0, function_2a8520, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d2ec = { _hs_type_void, 0, function_2a8520, NULL, 1, { _hs_type_boolean } };
 
 /* 439: void (boolean) */
 // @retail 0x2a8580
@@ -7399,7 +7399,7 @@ void __stdcall function_2a8580(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d300 = { _hs_type_void, 0, function_2a8580, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d300 = { _hs_type_void, 0, function_2a8580, NULL, 1, { _hs_type_boolean } };
 
 /* 440: void (short) */
 // @retail 0x2a85e0
@@ -7416,7 +7416,7 @@ void __stdcall function_2a85e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d314 = { _hs_type_void, 0, function_2a85e0, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44d314 = { _hs_type_void, 0, function_2a85e0, NULL, 1, { _hs_type_short_integer } };
 
 /* 441: void (boolean) */
 // @retail 0x2a8640
@@ -7431,7 +7431,7 @@ void __stdcall function_2a8640(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d328 = { _hs_type_void, 0, function_2a8640, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d328 = { _hs_type_void, 0, function_2a8640, NULL, 1, { _hs_type_boolean } };
 
 /* 442: void (boolean) */
 // @retail 0x2a86b0
@@ -7448,7 +7448,7 @@ void __stdcall function_2a86b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d33c = { _hs_type_void, 0, function_2a86b0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d33c = { _hs_type_void, 0, function_2a86b0, NULL, 1, { _hs_type_boolean } };
 
 /* 443: void (boolean) */
 // @retail 0x2a8710
@@ -7465,7 +7465,7 @@ void __stdcall function_2a8710(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d350 = { _hs_type_void, 0, function_2a8710, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d350 = { _hs_type_void, 0, function_2a8710, NULL, 1, { _hs_type_boolean } };
 
 /* 444: void (boolean) */
 // @retail 0x2a8770
@@ -7482,7 +7482,7 @@ void __stdcall function_2a8770(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d364 = { _hs_type_void, 0, function_2a8770, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d364 = { _hs_type_void, 0, function_2a8770, NULL, 1, { _hs_type_boolean } };
 
 /* 445: void (boolean) */
 // @retail 0x2a87d0
@@ -7499,7 +7499,7 @@ void __stdcall function_2a87d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d378 = { _hs_type_void, 0, function_2a87d0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d378 = { _hs_type_void, 0, function_2a87d0, NULL, 1, { _hs_type_boolean } };
 
 /* 446: void (style) */
 // @retail 0x2a8830
@@ -7514,7 +7514,7 @@ void __stdcall function_2a8830(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d38c = { _hs_type_void, 0, function_2a8830, NULL, 1, { _hs_type_style } };
+extern s_type_f4462a const g_44d38c = { _hs_type_void, 0, function_2a8830, NULL, 1, { _hs_type_style } };
 
 /* 447: void (short) */
 // @retail 0x2a88a0
@@ -7529,7 +7529,7 @@ void __stdcall function_2a88a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d3a0 = { _hs_type_void, 0, function_2a88a0, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44d3a0 = { _hs_type_void, 0, function_2a88a0, NULL, 1, { _hs_type_short_integer } };
 
 /* 448: void (boolean) */
 // @retail 0x2a8910
@@ -7546,7 +7546,7 @@ void __stdcall function_2a8910(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d3b4 = { _hs_type_void, 0, function_2a8910, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d3b4 = { _hs_type_void, 0, function_2a8910, NULL, 1, { _hs_type_boolean } };
 
 void __stdcall function_155a30(byte value);
 
@@ -7563,7 +7563,7 @@ void __stdcall function_2a8970(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d3c8 = { _hs_type_void, 0, function_2a8970, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d3c8 = { _hs_type_void, 0, function_2a8970, NULL, 1, { _hs_type_boolean } };
 
 void function_16c2f0(short camera_point_index, short value, long object_index);
 
@@ -7580,7 +7580,7 @@ void __stdcall function_2a89b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d3dc = { _hs_type_void, 0, function_2a89b0, NULL, 2, { _hs_type_cutscene_camera_point, _hs_type_short_integer } };
+extern s_type_f4462a const g_44d3dc = { _hs_type_void, 0, function_2a89b0, NULL, 2, { _hs_type_cutscene_camera_point, _hs_type_short_integer } };
 
 /* 451: void (cutscene_camera_point, short_integer, object) */
 // @retail 0x2a8a00
@@ -7595,7 +7595,7 @@ void __stdcall function_2a8a00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d3f0 = { _hs_type_void, 0, function_2a8a00, NULL, 3, { _hs_type_cutscene_camera_point, _hs_type_short_integer, _hs_type_object } };
+extern s_type_f4462a const g_44d3f0 = { _hs_type_void, 0, function_2a8a00, NULL, 3, { _hs_type_cutscene_camera_point, _hs_type_short_integer, _hs_type_object } };
 
 void function_16bf70(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index);
 
@@ -7612,7 +7612,7 @@ void __stdcall function_2a8a50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d408 = { _hs_type_void, 0, function_2a8a50, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
+extern s_type_f4462a const g_44d408 = { _hs_type_void, 0, function_2a8a50, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
 
 /* 453: void (arg_0e6cbc, string_handle, unit, cutscene_flag) */
 // @retail 0x2a8aa0
@@ -7627,7 +7627,7 @@ void __stdcall function_2a8aa0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d41c = { _hs_type_void, 0, function_2a8aa0, NULL, 4, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_unit, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44d41c = { _hs_type_void, 0, function_2a8aa0, NULL, 4, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_unit, _hs_type_cutscene_flag } };
 
 void function_16c110(long animation_graph_index, long animation_name, long unit_index, short cutscene_flag_index, long value);
 
@@ -7644,7 +7644,7 @@ void __stdcall function_2a8af0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d434 = { _hs_type_void, 0, function_2a8af0, NULL, 5, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_unit, _hs_type_cutscene_flag, _hs_type_long_integer } };
+extern s_type_f4462a const g_44d434 = { _hs_type_void, 0, function_2a8af0, NULL, 5, { _hs_type_animation_graph, _hs_type_string_id, _hs_type_unit, _hs_type_cutscene_flag, _hs_type_long_integer } };
 
 void function_16c0b0(short camera_point_index);
 
@@ -7661,7 +7661,7 @@ void __stdcall function_2a8b40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d450 = { _hs_type_void, 0, function_2a8b40, NULL, 1, { _hs_type_cutscene_camera_point } };
+extern s_type_f4462a const g_44d450 = { _hs_type_void, 0, function_2a8b40, NULL, 1, { _hs_type_cutscene_camera_point } };
 
 /* 456: void (unit) */
 // @retail 0x2a8b80
@@ -7682,7 +7682,7 @@ void __stdcall function_2a8b80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d464 = { _hs_type_void, 0, function_2a8b80, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44d464 = { _hs_type_void, 0, function_2a8b80, NULL, 1, { _hs_type_unit } };
 
 /* 459: short () */
 // @retail 0x2a8bd0
@@ -7700,7 +7700,7 @@ void __stdcall function_2a8bd0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d49c = { _hs_type_short_integer, 0, function_2a8bd0, NULL, 0 };
+extern s_type_f4462a const g_44d49c = { _hs_type_short_integer, 0, function_2a8bd0, NULL, 0 };
 
 /* 460: void (real, short_integer) */
 // @retail 0x2a8c20
@@ -7715,7 +7715,7 @@ void __stdcall function_2a8c20(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d4ac = { _hs_type_void, 0, function_2a8c20, NULL, 2, { _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44d4ac = { _hs_type_void, 0, function_2a8c20, NULL, 2, { _hs_type_real, _hs_type_short_integer } };
 
 void function_16c4f0(short camera_point_index, short value);
 
@@ -7732,7 +7732,7 @@ void __stdcall function_2a8c70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d4c0 = { _hs_type_void, 0, function_2a8c70, NULL, 2, { _hs_type_cutscene_camera_point, _hs_type_short_integer } };
+extern s_type_f4462a const g_44d4c0 = { _hs_type_void, 0, function_2a8c70, NULL, 2, { _hs_type_cutscene_camera_point, _hs_type_short_integer } };
 
 void function_16c5f0(short a, short b, short c, short d, real e, short f, real g);
 
@@ -7749,7 +7749,7 @@ void __stdcall function_2a8cc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d4d4 = { _hs_type_void, 0, function_2a8cc0, NULL, 7, { _hs_type_cutscene_camera_point, _hs_type_cutscene_camera_point, _hs_type_short_integer, _hs_type_short_integer, _hs_type_real, _hs_type_short_integer, _hs_type_real } };
+extern s_type_f4462a const g_44d4d4 = { _hs_type_void, 0, function_2a8cc0, NULL, 7, { _hs_type_cutscene_camera_point, _hs_type_cutscene_camera_point, _hs_type_short_integer, _hs_type_short_integer, _hs_type_real, _hs_type_short_integer, _hs_type_real } };
 
 /* 468: game_difficulty () */
 // @retail 0x2a8d30
@@ -7769,7 +7769,7 @@ done:
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d550 = { _hs_type_game_difficulty, 0, function_2a8d30, NULL, 0 };
+extern s_type_f4462a const g_44d550 = { _hs_type_game_difficulty, 0, function_2a8d30, NULL, 0 };
 
 /* 469: game_difficulty () */
 // @retail 0x2a8d70
@@ -7784,7 +7784,7 @@ void __stdcall function_2a8d70(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d560 = { _hs_type_game_difficulty, 0, function_2a8d70, NULL, 0 };
+extern s_type_f4462a const g_44d560 = { _hs_type_game_difficulty, 0, function_2a8d70, NULL, 0 };
 
 /* 470: void (object) */
 // @retail 0x2a8dc0
@@ -7809,7 +7809,7 @@ void __stdcall function_2a8dc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d570 = { _hs_type_void, 0, function_2a8dc0, NULL, 1, { _hs_type_object } };
+extern s_type_f4462a const g_44d570 = { _hs_type_void, 0, function_2a8dc0, NULL, 1, { _hs_type_object } };
 
 void game_focus_point_set(short point_index);
 
@@ -7826,7 +7826,7 @@ void __stdcall function_2a8e30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d584 = { _hs_type_void, 0, function_2a8e30, NULL, 1, { _hs_type_cutscene_camera_point } };
+extern s_type_f4462a const g_44d584 = { _hs_type_void, 0, function_2a8e30, NULL, 1, { _hs_type_cutscene_camera_point } };
 
 /* 472: void () */
 // @retail 0x2a8e70
@@ -7836,7 +7836,7 @@ void __stdcall function_2a8e70(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d598 = { _hs_type_void, 0, function_2a8e70, NULL, 0 };
+extern s_type_f4462a const g_44d598 = { _hs_type_void, 0, function_2a8e70, NULL, 0 };
 
 /* 473: void () */
 // @retail 0x2a8e90
@@ -7851,7 +7851,7 @@ void __stdcall function_2a8e90(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d5a8 = { _hs_type_void, 0, function_2a8e90, NULL, 0 };
+extern s_type_f4462a const g_44d5a8 = { _hs_type_void, 0, function_2a8e90, NULL, 0 };
 
 /* 474: void (boolean) */
 // @retail 0x2a8ee0
@@ -7866,7 +7866,7 @@ void __stdcall function_2a8ee0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d5b8 = { _hs_type_void, 0, function_2a8ee0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d5b8 = { _hs_type_void, 0, function_2a8ee0, NULL, 1, { _hs_type_boolean } };
 
 /* 475: void (boolean) */
 // @retail 0x2a8f30
@@ -7881,7 +7881,7 @@ void __stdcall function_2a8f30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d5cc = { _hs_type_void, 0, function_2a8f30, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d5cc = { _hs_type_void, 0, function_2a8f30, NULL, 1, { _hs_type_boolean } };
 
 /* 476: boolean () */
 // @retail 0x2a8f80
@@ -7892,7 +7892,7 @@ void __stdcall function_2a8f80(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d5e0 = { _hs_type_boolean, 0, function_2a8f80, NULL, 0 };
+extern s_type_f4462a const g_44d5e0 = { _hs_type_boolean, 0, function_2a8f80, NULL, 0 };
 
 /* 477: boolean () */
 // @retail 0x2a8fa0
@@ -7903,7 +7903,7 @@ void __stdcall function_2a8fa0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d5f0 = { _hs_type_boolean, 0, function_2a8fa0, NULL, 0 };
+extern s_type_f4462a const g_44d5f0 = { _hs_type_boolean, 0, function_2a8fa0, NULL, 0 };
 
 /* 478: boolean (boolean) */
 // @retail 0x2a8fc0
@@ -7922,7 +7922,7 @@ void __stdcall function_2a8fc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d600 = { _hs_type_boolean, 0, function_2a8fc0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44d600 = { _hs_type_boolean, 0, function_2a8fc0, NULL, 1, { _hs_type_boolean } };
 
 /* 479: void () */
 // @retail 0x2a9020
@@ -7934,7 +7934,7 @@ void __stdcall function_2a9020(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d614 = { _hs_type_void, 0, function_2a9020, NULL, 0 };
+extern s_type_f4462a const g_44d614 = { _hs_type_void, 0, function_2a9020, NULL, 0 };
 
 /* 480: boolean () */
 // @retail 0x2a9040
@@ -7945,7 +7945,7 @@ void __stdcall function_2a9040(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d624 = { _hs_type_boolean, 0, function_2a9040, NULL, 0 };
+extern s_type_f4462a const g_44d624 = { _hs_type_boolean, 0, function_2a9040, NULL, 0 };
 
 /* 481: boolean () */
 // @retail 0x2a9070
@@ -7956,7 +7956,7 @@ void __stdcall function_2a9070(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d634 = { _hs_type_boolean, 0, function_2a9070, NULL, 0 };
+extern s_type_f4462a const g_44d634 = { _hs_type_boolean, 0, function_2a9070, NULL, 0 };
 
 /* 482: boolean () */
 // @retail 0x2a90a0
@@ -7967,7 +7967,7 @@ void __stdcall function_2a90a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d644 = { _hs_type_boolean, 0, function_2a90a0, NULL, 0 };
+extern s_type_f4462a const g_44d644 = { _hs_type_boolean, 0, function_2a90a0, NULL, 0 };
 
 /* 483: boolean () */
 // @retail 0x2a90d0
@@ -7978,7 +7978,7 @@ void __stdcall function_2a90d0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d654 = { _hs_type_boolean, 0, function_2a90d0, NULL, 0 };
+extern s_type_f4462a const g_44d654 = { _hs_type_boolean, 0, function_2a90d0, NULL, 0 };
 
 /* 484: boolean () */
 // @retail 0x2a9100
@@ -7989,7 +7989,7 @@ void __stdcall function_2a9100(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d664 = { _hs_type_boolean, 0, function_2a9100, NULL, 0 };
+extern s_type_f4462a const g_44d664 = { _hs_type_boolean, 0, function_2a9100, NULL, 0 };
 
 /* 485: boolean () */
 // @retail 0x2a9130
@@ -8000,7 +8000,7 @@ void __stdcall function_2a9130(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d674 = { _hs_type_boolean, 0, function_2a9130, NULL, 0 };
+extern s_type_f4462a const g_44d674 = { _hs_type_boolean, 0, function_2a9130, NULL, 0 };
 
 /* 486: boolean () */
 // @retail 0x2a9160
@@ -8011,7 +8011,7 @@ void __stdcall function_2a9160(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d684 = { _hs_type_boolean, 0, function_2a9160, NULL, 0 };
+extern s_type_f4462a const g_44d684 = { _hs_type_boolean, 0, function_2a9160, NULL, 0 };
 
 /* 487: boolean () */
 // @retail 0x2a9190
@@ -8022,7 +8022,7 @@ void __stdcall function_2a9190(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d694 = { _hs_type_boolean, 0, function_2a9190, NULL, 0 };
+extern s_type_f4462a const g_44d694 = { _hs_type_boolean, 0, function_2a9190, NULL, 0 };
 
 /* 488: boolean () */
 // @retail 0x2a91c0
@@ -8036,7 +8036,7 @@ void __stdcall function_2a91c0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d6a4 = { _hs_type_boolean, 0, function_2a91c0, NULL, 0 };
+extern s_type_f4462a const g_44d6a4 = { _hs_type_boolean, 0, function_2a91c0, NULL, 0 };
 
 /* 489: boolean () */
 // @retail 0x2a9200
@@ -8050,7 +8050,7 @@ void __stdcall function_2a9200(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d6b4 = { _hs_type_boolean, 0, function_2a9200, NULL, 0 };
+extern s_type_f4462a const g_44d6b4 = { _hs_type_boolean, 0, function_2a9200, NULL, 0 };
 
 /* 490: boolean () */
 // @retail 0x2a9240
@@ -8064,7 +8064,7 @@ void __stdcall function_2a9240(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d6c4 = { _hs_type_boolean, 0, function_2a9240, NULL, 0 };
+extern s_type_f4462a const g_44d6c4 = { _hs_type_boolean, 0, function_2a9240, NULL, 0 };
 
 /* 491: boolean () */
 // @retail 0x2a9280
@@ -8075,7 +8075,7 @@ void __stdcall function_2a9280(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d6d4 = { _hs_type_boolean, 0, function_2a9280, NULL, 0 };
+extern s_type_f4462a const g_44d6d4 = { _hs_type_boolean, 0, function_2a9280, NULL, 0 };
 
 /* 492: boolean () */
 // @retail 0x2a92b0
@@ -8086,7 +8086,7 @@ void __stdcall function_2a92b0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d6e4 = { _hs_type_boolean, 0, function_2a92b0, NULL, 0 };
+extern s_type_f4462a const g_44d6e4 = { _hs_type_boolean, 0, function_2a92b0, NULL, 0 };
 
 /* 493: boolean () */
 // @retail 0x2a92e0
@@ -8097,7 +8097,7 @@ void __stdcall function_2a92e0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d6f4 = { _hs_type_boolean, 0, function_2a92e0, NULL, 0 };
+extern s_type_f4462a const g_44d6f4 = { _hs_type_boolean, 0, function_2a92e0, NULL, 0 };
 
 /* 494: boolean () */
 // @retail 0x2a9310
@@ -8108,7 +8108,7 @@ void __stdcall function_2a9310(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d704 = { _hs_type_boolean, 0, function_2a9310, NULL, 0 };
+extern s_type_f4462a const g_44d704 = { _hs_type_boolean, 0, function_2a9310, NULL, 0 };
 
 /* 495: boolean () */
 // @retail 0x2a9340
@@ -8119,7 +8119,7 @@ void __stdcall function_2a9340(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d714 = { _hs_type_boolean, 0, function_2a9340, NULL, 0 };
+extern s_type_f4462a const g_44d714 = { _hs_type_boolean, 0, function_2a9340, NULL, 0 };
 
 /* 496: boolean () */
 // @retail 0x2a9370
@@ -8130,7 +8130,7 @@ void __stdcall function_2a9370(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d724 = { _hs_type_boolean, 0, function_2a9370, NULL, 0 };
+extern s_type_f4462a const g_44d724 = { _hs_type_boolean, 0, function_2a9370, NULL, 0 };
 
 /* 497: boolean () */
 // @retail 0x2a93a0
@@ -8141,7 +8141,7 @@ void __stdcall function_2a93a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d734 = { _hs_type_boolean, 0, function_2a93a0, NULL, 0 };
+extern s_type_f4462a const g_44d734 = { _hs_type_boolean, 0, function_2a93a0, NULL, 0 };
 
 /* 498: boolean () */
 // @retail 0x2a93d0
@@ -8152,7 +8152,7 @@ void __stdcall function_2a93d0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d744 = { _hs_type_boolean, 0, function_2a93d0, NULL, 0 };
+extern s_type_f4462a const g_44d744 = { _hs_type_boolean, 0, function_2a93d0, NULL, 0 };
 
 real function_187f30(void);
 
@@ -8167,7 +8167,7 @@ void __stdcall function_2a9400(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d754 = { _hs_type_boolean, 0, function_2a9400, NULL, 0 };
+extern s_type_f4462a const g_44d754 = { _hs_type_boolean, 0, function_2a9400, NULL, 0 };
 
 /* 500: boolean () */
 // @retail 0x2a9430
@@ -8178,7 +8178,7 @@ void __stdcall function_2a9430(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d764 = { _hs_type_boolean, 0, function_2a9430, NULL, 0 };
+extern s_type_f4462a const g_44d764 = { _hs_type_boolean, 0, function_2a9430, NULL, 0 };
 
 /* 501: void () */
 inline void flag_set(dword &flags, long bit, bool value)
@@ -8196,7 +8196,7 @@ void __stdcall function_2a9470(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d774 = { _hs_type_void, 0, function_2a9470, NULL, 0 };
+extern s_type_f4462a const g_44d774 = { _hs_type_void, 0, function_2a9470, NULL, 0 };
 
 /* 502: void () */
 // @retail 0x2a94b0
@@ -8209,7 +8209,7 @@ void __stdcall function_2a94b0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d784 = { _hs_type_void, 0, function_2a94b0, NULL, 0 };
+extern s_type_f4462a const g_44d784 = { _hs_type_void, 0, function_2a94b0, NULL, 0 };
 
 /* 503: void () */
 // @retail 0x2a94f0
@@ -8221,7 +8221,7 @@ void __stdcall function_2a94f0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44d794 = { _hs_type_void, 0, function_2a94f0, NULL, 0 };
+extern s_type_f4462a const g_44d794 = { _hs_type_void, 0, function_2a94f0, NULL, 0 };
 
 /* 504: boolean () */
 // @retail 0x2a9520
@@ -8232,7 +8232,7 @@ void __stdcall function_2a9520(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d7a4 = { _hs_type_boolean, 0, function_2a9520, NULL, 0 };
+extern s_type_f4462a const g_44d7a4 = { _hs_type_boolean, 0, function_2a9520, NULL, 0 };
 
 /* 505: boolean () */
 // @retail 0x2a9550
@@ -8243,7 +8243,7 @@ void __stdcall function_2a9550(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d7b4 = { _hs_type_boolean, 0, function_2a9550, NULL, 0 };
+extern s_type_f4462a const g_44d7b4 = { _hs_type_boolean, 0, function_2a9550, NULL, 0 };
 
 /* 510: short () */
 // @retail 0x2a95c0
@@ -8254,7 +8254,7 @@ void __stdcall function_2a95c0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44d810 = { _hs_type_short_integer, 0, function_2a95c0, NULL, 0 };
+extern s_type_f4462a const g_44d810 = { _hs_type_short_integer, 0, function_2a95c0, NULL, 0 };
 
 /* sets the point g_4e8c28 and starts the timer of g_510c5c */
 inline void point_timer_start(real x, real y, real z, short script_ticks)
@@ -8284,7 +8284,7 @@ void __stdcall function_2a95f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d998 = { _hs_type_void, 0, function_2a95f0, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44d998 = { _hs_type_void, 0, function_2a95f0, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 552: void (real, real, real, short_integer) */
 // @retail 0x2a9640
@@ -8299,7 +8299,7 @@ void __stdcall function_2a9640(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44db20 = { _hs_type_void, 0, function_2a9640, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44db20 = { _hs_type_void, 0, function_2a9640, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_short_integer } };
 
 /* 553: void (real, real, real, short) */
 // @retail 0x2a9690
@@ -8314,7 +8314,7 @@ void __stdcall function_2a9690(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44db38 = { _hs_type_void, 0, function_2a9690, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44db38 = { _hs_type_void, 0, function_2a9690, NULL, 4, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_short_integer } };
 
 /* 554: void () */
 // @retail 0x2a9740
@@ -8324,7 +8324,7 @@ void __stdcall function_2a9740(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44db50 = { _hs_type_void, 0, function_2a9740, NULL, 0 };
+extern s_type_f4462a const g_44db50 = { _hs_type_void, 0, function_2a9740, NULL, 0 };
 
 /* 555: void () */
 // @retail 0x2a9760
@@ -8334,7 +8334,7 @@ void __stdcall function_2a9760(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44db60 = { _hs_type_void, 0, function_2a9760, NULL, 0 };
+extern s_type_f4462a const g_44db60 = { _hs_type_void, 0, function_2a9760, NULL, 0 };
 
 /* 556: void () */
 // @retail 0x2a9780
@@ -8344,7 +8344,7 @@ void __stdcall function_2a9780(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44db70 = { _hs_type_void, 0, function_2a9780, NULL, 0 };
+extern s_type_f4462a const g_44db70 = { _hs_type_void, 0, function_2a9780, NULL, 0 };
 
 /* 557: void () */
 // @retail 0x2a97a0
@@ -8354,7 +8354,7 @@ void __stdcall function_2a97a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44db80 = { _hs_type_void, 0, function_2a97a0, NULL, 0 };
+extern s_type_f4462a const g_44db80 = { _hs_type_void, 0, function_2a97a0, NULL, 0 };
 
 /* 558: void (boolean) */
 // @retail 0x2a97c0
@@ -8369,7 +8369,7 @@ void __stdcall function_2a97c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44db90 = { _hs_type_void, 0, function_2a97c0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44db90 = { _hs_type_void, 0, function_2a97c0, NULL, 1, { _hs_type_boolean } };
 
 /* 559: void (boolean) */
 // @retail 0x2a9810
@@ -8387,7 +8387,7 @@ void __stdcall function_2a9810(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dba4 = { _hs_type_void, 0, function_2a9810, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44dba4 = { _hs_type_void, 0, function_2a9810, NULL, 1, { _hs_type_boolean } };
 
 /* 560: void (cutscene_title) */
 // @retail 0x2a9870
@@ -8402,7 +8402,7 @@ void __stdcall function_2a9870(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dbb8 = { _hs_type_void, 0, function_2a9870, NULL, 1, { _hs_type_cutscene_title } };
+extern s_type_f4462a const g_44dbb8 = { _hs_type_void, 0, function_2a9870, NULL, 1, { _hs_type_cutscene_title } };
 
 /* 561: void (cutscene_title, real) */
 // @retail 0x2a98c0
@@ -8417,7 +8417,7 @@ void __stdcall function_2a98c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dbcc = { _hs_type_void, 0, function_2a98c0, NULL, 2, { _hs_type_cutscene_title, _hs_type_real } };
+extern s_type_f4462a const g_44dbcc = { _hs_type_void, 0, function_2a98c0, NULL, 2, { _hs_type_cutscene_title, _hs_type_real } };
 
 /* 562: void (boolean) */
 // @retail 0x2a9910
@@ -8432,7 +8432,7 @@ void __stdcall function_2a9910(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dbe0 = { _hs_type_void, 0, function_2a9910, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44dbe0 = { _hs_type_void, 0, function_2a9910, NULL, 1, { _hs_type_boolean } };
 
 void function_13cb50(long string_handle, real seconds);
 
@@ -8449,7 +8449,7 @@ void __stdcall function_2a9960(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dbf4 = { _hs_type_void, 0, function_2a9960, NULL, 2, { _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44dbf4 = { _hs_type_void, 0, function_2a9960, NULL, 2, { _hs_type_string_id, _hs_type_real } };
 
 /* 566: void () */
 // @retail 0x2a99b0
@@ -8459,7 +8459,7 @@ void __stdcall function_2a99b0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44dc2c = { _hs_type_void, 0, function_2a99b0, NULL, 0 };
+extern s_type_f4462a const g_44dc2c = { _hs_type_void, 0, function_2a99b0, NULL, 0 };
 
 void game_revert_countdown_set(bool start);
 
@@ -8476,7 +8476,7 @@ void __stdcall function_2a99d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dc3c = { _hs_type_void, 0, function_2a99d0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44dc3c = { _hs_type_void, 0, function_2a99d0, NULL, 1, { _hs_type_boolean } };
 
 /* 568: void () */
 // @retail 0x2a9a10
@@ -8488,7 +8488,7 @@ void __stdcall function_2a9a10(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44dc50 = { _hs_type_void, 0, function_2a9a10, NULL, 0 };
+extern s_type_f4462a const g_44dc50 = { _hs_type_void, 0, function_2a9a10, NULL, 0 };
 
 /* 569: boolean () */
 // @retail 0x2a9a30
@@ -8500,7 +8500,7 @@ void __stdcall function_2a9a30(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44dc60 = { _hs_type_boolean, 0, function_2a9a30, NULL, 0 };
+extern s_type_f4462a const g_44dc60 = { _hs_type_boolean, 0, function_2a9a30, NULL, 0 };
 
 /* 570: boolean () */
 // @retail 0x2a9a70
@@ -8511,7 +8511,7 @@ void __stdcall function_2a9a70(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44dc70 = { _hs_type_boolean, 0, function_2a9a70, NULL, 0 };
+extern s_type_f4462a const g_44dc70 = { _hs_type_boolean, 0, function_2a9a70, NULL, 0 };
 
 /* starts stage of the sequence g_4701ec, unless it is already past it */
 inline void sequence_start_stage(long stage)
@@ -8544,7 +8544,7 @@ void __stdcall function_2a9aa0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dc80 = { _hs_type_void, 0, function_2a9aa0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44dc80 = { _hs_type_void, 0, function_2a9aa0, NULL, 1, { _hs_type_boolean } };
 
 /* asks for a core save to be loaded */
 inline void core_load_name(char const *name)
@@ -8562,7 +8562,7 @@ void __stdcall function_2a9b20(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44dcdc = { _hs_type_void, 0, function_2a9b20, NULL, 0 };
+extern s_type_f4462a const g_44dcdc = { _hs_type_void, 0, function_2a9b20, NULL, 0 };
 
 /* 577: void (string) */
 // @retail 0x2a9b50
@@ -8577,7 +8577,7 @@ void __stdcall function_2a9b50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dcec = { _hs_type_void, 0, function_2a9b50, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44dcec = { _hs_type_void, 0, function_2a9b50, NULL, 1, { _hs_type_string } };
 
 /* 585: boolean () */
 // @retail 0x2a9bb0
@@ -8588,7 +8588,7 @@ void __stdcall function_2a9bb0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44dd80 = { _hs_type_boolean, 0, function_2a9bb0, NULL, 0 };
+extern s_type_f4462a const g_44dd80 = { _hs_type_boolean, 0, function_2a9bb0, NULL, 0 };
 
 /* 586: boolean () */
 // @retail 0x2a9bd0
@@ -8600,7 +8600,7 @@ void __stdcall function_2a9bd0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44dd90 = { _hs_type_boolean, 0, function_2a9bd0, NULL, 0 };
+extern s_type_f4462a const g_44dd90 = { _hs_type_boolean, 0, function_2a9bd0, NULL, 0 };
 
 /* 587: boolean () */
 // @retail 0x2a9c10
@@ -8611,7 +8611,7 @@ void __stdcall function_2a9c10(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44dda0 = { _hs_type_boolean, 0, function_2a9c10, NULL, 0 };
+extern s_type_f4462a const g_44dda0 = { _hs_type_boolean, 0, function_2a9c10, NULL, 0 };
 
 /* 588: void () */
 // @retail 0x2a9c30
@@ -8621,7 +8621,7 @@ void __stdcall function_2a9c30(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44ddb0 = { _hs_type_void, 0, function_2a9c30, NULL, 0 };
+extern s_type_f4462a const g_44ddb0 = { _hs_type_void, 0, function_2a9c30, NULL, 0 };
 
 /* 589: void () */
 // @retail 0x2a9c70
@@ -8631,7 +8631,7 @@ void __stdcall function_2a9c70(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44ddc0 = { _hs_type_void, 0, function_2a9c70, NULL, 0 };
+extern s_type_f4462a const g_44ddc0 = { _hs_type_void, 0, function_2a9c70, NULL, 0 };
 
 /* 590: void () */
 // @retail 0x2a9c90
@@ -8641,7 +8641,7 @@ void __stdcall function_2a9c90(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44ddd0 = { _hs_type_void, 0, function_2a9c90, NULL, 0 };
+extern s_type_f4462a const g_44ddd0 = { _hs_type_void, 0, function_2a9c90, NULL, 0 };
 
 /* 591: void () */
 // @retail 0x2a9cd0
@@ -8651,7 +8651,7 @@ void __stdcall function_2a9cd0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44dde0 = { _hs_type_void, 0, function_2a9cd0, NULL, 0 };
+extern s_type_f4462a const g_44dde0 = { _hs_type_void, 0, function_2a9cd0, NULL, 0 };
 
 /* 592: boolean () */
 // @retail 0x2a9d10
@@ -8665,7 +8665,7 @@ void __stdcall function_2a9d10(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44ddf0 = { _hs_type_boolean, 0, function_2a9d10, NULL, 0 };
+extern s_type_f4462a const g_44ddf0 = { _hs_type_boolean, 0, function_2a9d10, NULL, 0 };
 
 /* 593: boolean () */
 // @retail 0x2a9d40
@@ -8676,7 +8676,7 @@ void __stdcall function_2a9d40(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44de00 = { _hs_type_boolean, 0, function_2a9d40, NULL, 0 };
+extern s_type_f4462a const g_44de00 = { _hs_type_boolean, 0, function_2a9d40, NULL, 0 };
 
 inline s_4ed28c_element *looping_sound_get(long sound_index)
 {
@@ -8710,7 +8710,7 @@ void __stdcall function_2a9d70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44de30 = { _hs_type_void, 0, function_2a9d70, NULL, 1, { _hs_type_sound } };
+extern s_type_f4462a const g_44de30 = { _hs_type_void, 0, function_2a9d70, NULL, 1, { _hs_type_sound } };
 
 /* 597: void (sound, object, real) */
 // @retail 0x2a9e00
@@ -8725,7 +8725,7 @@ void __stdcall function_2a9e00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44de5c = { _hs_type_void, 0, function_2a9e00, NULL, 3, { _hs_type_sound, _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44de5c = { _hs_type_void, 0, function_2a9e00, NULL, 3, { _hs_type_sound, _hs_type_object, _hs_type_real } };
 
 /* a gain (0..1) as decibels, returned as the bits of a real (unknown_2197f0.cpp) */
 long function_2197f0(real gain);
@@ -8746,7 +8746,7 @@ void __stdcall function_2a9e60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44de74 = { _hs_type_void, 0, function_2a9e60, NULL, 5, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44de74 = { _hs_type_void, 0, function_2a9e60, NULL, 5, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 599: void (sound, object, real, string_handle) */
 // @retail 0x2a9ed0
@@ -8761,7 +8761,7 @@ void __stdcall function_2a9ed0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44de90 = { _hs_type_void, 0, function_2a9ed0, NULL, 4, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_string_id } };
+extern s_type_f4462a const g_44de90 = { _hs_type_void, 0, function_2a9ed0, NULL, 4, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_string_id } };
 
 long function_18a1c0(long datum_index);
 long function_18a2f0(long datum_index, long seconds);
@@ -8778,7 +8778,7 @@ void __stdcall function_2a9f30(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, function_18a1c0(arguments[0]));
 }
 
-s_type_f4462a const g_44dea8 = { _hs_type_long_integer, 0, function_2a9f30, NULL, 1, { _hs_type_sound } };
+extern s_type_f4462a const g_44dea8 = { _hs_type_long_integer, 0, function_2a9f30, NULL, 1, { _hs_type_sound } };
 
 /* 601: long_integer (sound, long_integer) */
 // @retail 0x2a9f70
@@ -8802,7 +8802,7 @@ void __stdcall function_2a9f70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44debc = { _hs_type_long_integer, 0, function_2a9f70, NULL, 2, { _hs_type_sound, _hs_type_long_integer } };
+extern s_type_f4462a const g_44debc = { _hs_type_long_integer, 0, function_2a9f70, NULL, 2, { _hs_type_sound, _hs_type_long_integer } };
 
 void function_18a380(long datum_index); /* unknown_18a2f0.cpp */
 void function_189b20(long tag_index, real angle, real scale); /* unknown_189a50.cpp */
@@ -8819,7 +8819,7 @@ void __stdcall function_2a9fe0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, function_18a240(arguments[0]));
 }
 
-s_type_f4462a const g_44ded0 = { _hs_type_long_integer, 0, function_2a9fe0, NULL, 1, { _hs_type_sound } };
+extern s_type_f4462a const g_44ded0 = { _hs_type_long_integer, 0, function_2a9fe0, NULL, 1, { _hs_type_sound } };
 
 /* 603: void (sound) */
 // @retail 0x2aa020
@@ -8834,7 +8834,7 @@ void __stdcall function_2aa020(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dee4 = { _hs_type_void, 0, function_2aa020, NULL, 1, { _hs_type_sound } };
+extern s_type_f4462a const g_44dee4 = { _hs_type_void, 0, function_2aa020, NULL, 1, { _hs_type_sound } };
 
 /* 604: void (sound, real, real) */
 // @retail 0x2aa060
@@ -8849,7 +8849,7 @@ void __stdcall function_2aa060(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44def8 = { _hs_type_void, 0, function_2aa060, NULL, 3, { _hs_type_sound, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44def8 = { _hs_type_void, 0, function_2aa060, NULL, 3, { _hs_type_sound, _hs_type_real, _hs_type_real } };
 
 /* 606: void (looping_sound, object, real) */
 // @retail 0x2aa0f0
@@ -8864,7 +8864,7 @@ void __stdcall function_2aa0f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44df24 = { _hs_type_void, 0, function_2aa0f0, NULL, 3, { _hs_type_looping_sound, _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44df24 = { _hs_type_void, 0, function_2aa0f0, NULL, 3, { _hs_type_looping_sound, _hs_type_object, _hs_type_real } };
 
 /* 607: void (looping_sound) */
 // @retail 0x2aa140
@@ -8879,7 +8879,7 @@ void __stdcall function_2aa140(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44df3c = { _hs_type_void, 0, function_2aa140, NULL, 1, { _hs_type_looping_sound } };
+extern s_type_f4462a const g_44df3c = { _hs_type_void, 0, function_2aa140, NULL, 1, { _hs_type_looping_sound } };
 
 /* 608: void (looping_sound) */
 // @retail 0x2aa180
@@ -8894,7 +8894,7 @@ void __stdcall function_2aa180(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44df50 = { _hs_type_void, 0, function_2aa180, NULL, 1, { _hs_type_looping_sound } };
+extern s_type_f4462a const g_44df50 = { _hs_type_void, 0, function_2aa180, NULL, 1, { _hs_type_looping_sound } };
 
 /* 609: void (looping_sound, real) */
 // @retail 0x2aa1c0
@@ -8909,7 +8909,7 @@ void __stdcall function_2aa1c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44df64 = { _hs_type_void, 0, function_2aa1c0, NULL, 2, { _hs_type_looping_sound, _hs_type_real } };
+extern s_type_f4462a const g_44df64 = { _hs_type_void, 0, function_2aa1c0, NULL, 2, { _hs_type_looping_sound, _hs_type_real } };
 
 inline void looping_sound_set_flag4(long tag_index, bool value)
 {
@@ -8937,7 +8937,7 @@ void __stdcall function_2aa240(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44df78 = { _hs_type_void, 0, function_2aa240, NULL, 2, { _hs_type_looping_sound, _hs_type_boolean } };
+extern s_type_f4462a const g_44df78 = { _hs_type_void, 0, function_2aa240, NULL, 2, { _hs_type_looping_sound, _hs_type_boolean } };
 
 inline void function_xb8400b(char const *name, real gain, short ticks)
 {
@@ -8964,7 +8964,7 @@ void __stdcall function_2aa2c0(short function_index, long thread_index, bool ini
 }
 #pragma function(_ReadWriteBarrier)
 
-s_type_f4462a const g_44dfd8 = { _hs_type_void, 0, function_2aa2c0, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44dfd8 = { _hs_type_void, 0, function_2aa2c0, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
 
 /* 616: void (string, real, short) */
 // @retail 0x2aa330
@@ -8979,7 +8979,7 @@ void __stdcall function_2aa330(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44dff0 = { _hs_type_void, 0, function_2aa330, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
+extern s_type_f4462a const g_44dff0 = { _hs_type_void, 0, function_2aa330, NULL, 3, { _hs_type_string, _hs_type_real, _hs_type_short_integer } };
 
 /* 617: void (string, boolean) */
 // @retail 0x2aa3a0
@@ -8994,7 +8994,7 @@ void __stdcall function_2aa3a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e008 = { _hs_type_void, 0, function_2aa3a0, NULL, 2, { _hs_type_string, _hs_type_boolean } };
+extern s_type_f4462a const g_44e008 = { _hs_type_void, 0, function_2aa3a0, NULL, 2, { _hs_type_string, _hs_type_boolean } };
 
 void function_225ef0(long label); /* unknown_225a40.cpp */
 
@@ -9011,7 +9011,7 @@ void __stdcall function_2aa3f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e030 = { _hs_type_void, 0, function_2aa3f0, NULL, 2, { _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44e030 = { _hs_type_void, 0, function_2aa3f0, NULL, 2, { _hs_type_string_id, _hs_type_real } };
 
 /* 620: void (string_handle, real) */
 // @retail 0x2aa430
@@ -9028,7 +9028,7 @@ void __stdcall function_2aa430(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e044 = { _hs_type_void, 0, function_2aa430, NULL, 2, { _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44e044 = { _hs_type_void, 0, function_2aa430, NULL, 2, { _hs_type_string_id, _hs_type_real } };
 
 void function_f0fd0(long vehicle_index, bool set);
 
@@ -9045,7 +9045,7 @@ void __stdcall function_2aa480(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e058 = { _hs_type_void, 0, function_2aa480, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
+extern s_type_f4462a const g_44e058 = { _hs_type_void, 0, function_2aa480, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
 
 /* 622: long (vehicle) */
 // @retail 0x2aa4c0
@@ -9063,7 +9063,7 @@ void __stdcall function_2aa4c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e06c = { _hs_type_long_integer, 0, function_2aa4c0, NULL, 1, { _hs_type_vehicle } };
+extern s_type_f4462a const g_44e06c = { _hs_type_long_integer, 0, function_2aa4c0, NULL, 1, { _hs_type_vehicle } };
 
 /* 623: void (unit) */
 // @retail 0x2aa520
@@ -9089,7 +9089,7 @@ void __stdcall function_2aa520(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e080 = { _hs_type_void, 0, function_2aa520, NULL, 1, { _hs_type_unit } };
+extern s_type_f4462a const g_44e080 = { _hs_type_void, 0, function_2aa520, NULL, 1, { _hs_type_unit } };
 
 /* 624: void (real, real) */
 // @retail 0x2aa590
@@ -9104,7 +9104,7 @@ void __stdcall function_2aa590(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e094 = { _hs_type_void, 0, function_2aa590, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e094 = { _hs_type_void, 0, function_2aa590, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 625: boolean (boolean) */
 // @retail 0x2aa5e0
@@ -9122,7 +9122,7 @@ void __stdcall function_2aa5e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e0a8 = { _hs_type_boolean, 0, function_2aa5e0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e0a8 = { _hs_type_boolean, 0, function_2aa5e0, NULL, 1, { _hs_type_boolean } };
 
 /* 626: boolean (boolean) */
 // @retail 0x2aa640
@@ -9140,7 +9140,7 @@ void __stdcall function_2aa640(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e0bc = { _hs_type_boolean, 0, function_2aa640, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e0bc = { _hs_type_boolean, 0, function_2aa640, NULL, 1, { _hs_type_boolean } };
 
 /* 627: boolean (boolean) */
 // @retail 0x2aa6a0
@@ -9158,7 +9158,7 @@ void __stdcall function_2aa6a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e0d0 = { _hs_type_boolean, 0, function_2aa6a0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e0d0 = { _hs_type_boolean, 0, function_2aa6a0, NULL, 1, { _hs_type_boolean } };
 
 /* 628: void (boolean) */
 // @retail 0x2aa700
@@ -9177,7 +9177,7 @@ void __stdcall function_2aa700(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e0e4 = { _hs_type_void, 0, function_2aa700, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e0e4 = { _hs_type_void, 0, function_2aa700, NULL, 1, { _hs_type_boolean } };
 
 /* 629: void () */
 // @retail 0x2aa770
@@ -9189,7 +9189,7 @@ void __stdcall function_2aa770(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e0f8 = { _hs_type_void, 0, function_2aa770, NULL, 0 };
+extern s_type_f4462a const g_44e0f8 = { _hs_type_void, 0, function_2aa770, NULL, 0 };
 
 /* 630: void (boolean) */
 // @retail 0x2aa7a0
@@ -9204,7 +9204,7 @@ void __stdcall function_2aa7a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e108 = { _hs_type_void, 0, function_2aa7a0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e108 = { _hs_type_void, 0, function_2aa7a0, NULL, 1, { _hs_type_boolean } };
 
 /* 631: void (string_handle) */
 // @retail 0x2aa7f0
@@ -9219,7 +9219,7 @@ void __stdcall function_2aa7f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e11c = { _hs_type_void, 0, function_2aa7f0, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44e11c = { _hs_type_void, 0, function_2aa7f0, NULL, 1, { _hs_type_string_id } };
 
 /* 632: void (boolean) */
 // @retail 0x2aa840
@@ -9234,7 +9234,7 @@ void __stdcall function_2aa840(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e130 = { _hs_type_void, 0, function_2aa840, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e130 = { _hs_type_void, 0, function_2aa840, NULL, 1, { _hs_type_boolean } };
 
 inline void point_timer_set_point(real x, real y, real z)
 {
@@ -9252,7 +9252,7 @@ void __stdcall function_2aa890(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e144 = { _hs_type_void, 0, function_2aa890, NULL, 0 };
+extern s_type_f4462a const g_44e144 = { _hs_type_void, 0, function_2aa890, NULL, 0 };
 
 /* 634: void () */
 // @retail 0x2aa8b0
@@ -9262,7 +9262,7 @@ void __stdcall function_2aa8b0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e154 = { _hs_type_void, 0, function_2aa8b0, NULL, 0 };
+extern s_type_f4462a const g_44e154 = { _hs_type_void, 0, function_2aa8b0, NULL, 0 };
 
 /* 635: void () */
 // @retail 0x2aa8d0
@@ -9272,7 +9272,7 @@ void __stdcall function_2aa8d0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e164 = { _hs_type_void, 0, function_2aa8d0, NULL, 0 };
+extern s_type_f4462a const g_44e164 = { _hs_type_void, 0, function_2aa8d0, NULL, 0 };
 
 void function_24d6d7(long player_index, short type, short is_object, long object_index, real value);
 void function_24d806(long player_index, short is_object, long object_index);
@@ -9314,7 +9314,7 @@ void __stdcall function_2aa8f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e174 = { _hs_type_void, 0, function_2aa8f0, NULL, 4, { _hs_type_navpoint, _hs_type_unit, _hs_type_cutscene_flag, _hs_type_real } };
+extern s_type_f4462a const g_44e174 = { _hs_type_void, 0, function_2aa8f0, NULL, 4, { _hs_type_navpoint, _hs_type_unit, _hs_type_cutscene_flag, _hs_type_real } };
 
 /* 637: void (navpoint, unit, object, real) */
 // @retail 0x2aa970
@@ -9329,7 +9329,7 @@ void __stdcall function_2aa970(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e18c = { _hs_type_void, 0, function_2aa970, NULL, 4, { _hs_type_navpoint, _hs_type_unit, _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44e18c = { _hs_type_void, 0, function_2aa970, NULL, 4, { _hs_type_navpoint, _hs_type_unit, _hs_type_object, _hs_type_real } };
 
 /* 638: void (navpoint, team, cutscene_flag, real) */
 // @retail 0x2aa9f0
@@ -9344,7 +9344,7 @@ void __stdcall function_2aa9f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e1a4 = { _hs_type_void, 0, function_2aa9f0, NULL, 4, { _hs_type_navpoint, _hs_type_team, _hs_type_cutscene_flag, _hs_type_real } };
+extern s_type_f4462a const g_44e1a4 = { _hs_type_void, 0, function_2aa9f0, NULL, 4, { _hs_type_navpoint, _hs_type_team, _hs_type_cutscene_flag, _hs_type_real } };
 
 /* 639: void (navpoint, team, object, real) */
 // @retail 0x2aaa50
@@ -9359,7 +9359,7 @@ void __stdcall function_2aaa50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e1bc = { _hs_type_void, 0, function_2aaa50, NULL, 4, { _hs_type_navpoint, _hs_type_team, _hs_type_object, _hs_type_real } };
+extern s_type_f4462a const g_44e1bc = { _hs_type_void, 0, function_2aaa50, NULL, 4, { _hs_type_navpoint, _hs_type_team, _hs_type_object, _hs_type_real } };
 
 /* 640: void (unit, cutscene_flag) */
 // @retail 0x2aaab0
@@ -9378,7 +9378,7 @@ void __stdcall function_2aaab0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e1d4 = { _hs_type_void, 0, function_2aaab0, NULL, 2, { _hs_type_unit, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44e1d4 = { _hs_type_void, 0, function_2aaab0, NULL, 2, { _hs_type_unit, _hs_type_cutscene_flag } };
 
 /* 641: void (unit, object) */
 // @retail 0x2aab10
@@ -9393,7 +9393,7 @@ void __stdcall function_2aab10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e1e8 = { _hs_type_void, 0, function_2aab10, NULL, 2, { _hs_type_unit, _hs_type_object } };
+extern s_type_f4462a const g_44e1e8 = { _hs_type_void, 0, function_2aab10, NULL, 2, { _hs_type_unit, _hs_type_object } };
 
 /* 642: void (team, cutscene_flag) */
 // @retail 0x2aab70
@@ -9408,7 +9408,7 @@ void __stdcall function_2aab70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e1fc = { _hs_type_void, 0, function_2aab70, NULL, 2, { _hs_type_team, _hs_type_cutscene_flag } };
+extern s_type_f4462a const g_44e1fc = { _hs_type_void, 0, function_2aab70, NULL, 2, { _hs_type_team, _hs_type_cutscene_flag } };
 
 /* 643: void (team, object) */
 // @retail 0x2aabc0
@@ -9423,7 +9423,7 @@ void __stdcall function_2aabc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e210 = { _hs_type_void, 0, function_2aabc0, NULL, 2, { _hs_type_team, _hs_type_object } };
+extern s_type_f4462a const g_44e210 = { _hs_type_void, 0, function_2aabc0, NULL, 2, { _hs_type_team, _hs_type_object } };
 
 /* 651: void (real, real, real) */
 // @retail 0x2aac10
@@ -9438,7 +9438,7 @@ void __stdcall function_2aac10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e2a0 = { _hs_type_void, 0, function_2aac10, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e2a0 = { _hs_type_void, 0, function_2aac10, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 inline void point_timer_set_angles(real yaw, real pitch, real roll)
 {
@@ -9460,7 +9460,7 @@ void __stdcall function_2aac70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e2b8 = { _hs_type_void, 0, function_2aac70, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e2b8 = { _hs_type_void, 0, function_2aac70, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 inline void state_502120_set_values(real a, real b)
 {
@@ -9481,7 +9481,7 @@ void __stdcall function_2aace0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e2d0 = { _hs_type_void, 0, function_2aace0, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e2d0 = { _hs_type_void, 0, function_2aace0, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 inline void point_timer_set_value(long value, real seconds)
 {
@@ -9506,7 +9506,7 @@ void __stdcall function_2aad30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e2e4 = { _hs_type_void, 0, function_2aad30, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e2e4 = { _hs_type_void, 0, function_2aad30, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 655: void (real) */
 // @retail 0x2aadb0
@@ -9525,7 +9525,7 @@ void __stdcall function_2aadb0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e2f8 = { _hs_type_void, 0, function_2aadb0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44e2f8 = { _hs_type_void, 0, function_2aadb0, NULL, 1, { _hs_type_real } };
 
 /* 664: void () */
 // @retail 0x2aae20
@@ -9535,7 +9535,7 @@ void __stdcall function_2aae20(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e3ac = { _hs_type_void, 0, function_2aae20, NULL, 0 };
+extern s_type_f4462a const g_44e3ac = { _hs_type_void, 0, function_2aae20, NULL, 0 };
 
 /* 665: void (hud_text_notice) */
 // @retail 0x2aae40
@@ -9550,7 +9550,7 @@ void __stdcall function_2aae40(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e3bc = { _hs_type_void, 0, function_2aae40, NULL, 1, { _hs_type_hud_message } };
+extern s_type_f4462a const g_44e3bc = { _hs_type_void, 0, function_2aae40, NULL, 1, { _hs_type_hud_message } };
 
 /* 666: void (hud_text_notice) */
 // @retail 0x2aae90
@@ -9565,7 +9565,7 @@ void __stdcall function_2aae90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e3d0 = { _hs_type_void, 0, function_2aae90, NULL, 1, { _hs_type_hud_message } };
+extern s_type_f4462a const g_44e3d0 = { _hs_type_void, 0, function_2aae90, NULL, 1, { _hs_type_hud_message } };
 
 /* 667: void (short, short) */
 // @retail 0x2aaee0
@@ -9580,7 +9580,7 @@ void __stdcall function_2aaee0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e3e4 = { _hs_type_void, 0, function_2aaee0, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44e3e4 = { _hs_type_void, 0, function_2aaee0, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
 
 /* 668: void (short, short) */
 // @retail 0x2aaf30
@@ -9597,7 +9597,7 @@ void __stdcall function_2aaf30(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e3f8 = { _hs_type_void, 0, function_2aaf30, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
+extern s_type_f4462a const g_44e3f8 = { _hs_type_void, 0, function_2aaf30, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
 
 __forceinline void hud_set_position(short x, short y, short corner)
 {
@@ -9619,7 +9619,7 @@ void __stdcall function_2aaf90(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e40c = { _hs_type_void, 0, function_2aaf90, NULL, 3, { _hs_type_short_integer, _hs_type_short_integer, _hs_type_hud_corner } };
+extern s_type_f4462a const g_44e40c = { _hs_type_void, 0, function_2aaf90, NULL, 3, { _hs_type_short_integer, _hs_type_short_integer, _hs_type_hud_corner } };
 
 /* 670: void (boolean) */
 // @retail 0x2ab010
@@ -9634,7 +9634,7 @@ void __stdcall function_2ab010(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e424 = { _hs_type_void, 0, function_2ab010, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e424 = { _hs_type_void, 0, function_2ab010, NULL, 1, { _hs_type_boolean } };
 
 /* 671: void (boolean) */
 // @retail 0x2ab060
@@ -9649,7 +9649,7 @@ void __stdcall function_2ab060(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e438 = { _hs_type_void, 0, function_2ab060, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e438 = { _hs_type_void, 0, function_2ab060, NULL, 1, { _hs_type_boolean } };
 
 /* the ticks left on the hud's script timer */
 static inline short hud_timer_ticks_left(const s_hud_timer_view *timer)
@@ -9688,7 +9688,7 @@ void __stdcall function_2ab0a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44e44c = { _hs_type_short_integer, 0, function_2ab0a0, NULL, 0 };
+extern s_type_f4462a const g_44e44c = { _hs_type_short_integer, 0, function_2ab0a0, NULL, 0 };
 
 /* the evaluator of the script functions that do nothing in this build (68
    and some 300 others share it) */
@@ -9698,7 +9698,7 @@ void __stdcall function_2ab130(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b588 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
+extern s_type_f4462a const g_44b588 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
 
 /* 704: void (short, real) */
 // @retail 0x2ab140
@@ -9719,7 +9719,7 @@ void __stdcall function_2ab140(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e6ec = { _hs_type_void, 0, function_2ab140, NULL, 2, { _hs_type_short_integer, _hs_type_real } };
+extern s_type_f4462a const g_44e6ec = { _hs_type_void, 0, function_2ab140, NULL, 2, { _hs_type_short_integer, _hs_type_real } };
 
 /* 705: void (boolean) */
 // @retail 0x2ab1a0
@@ -9743,7 +9743,7 @@ void __stdcall function_2ab1a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e700 = { _hs_type_void, 0, function_2ab1a0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e700 = { _hs_type_void, 0, function_2ab1a0, NULL, 1, { _hs_type_boolean } };
 
 /* 706: void (real, real, real, real, real, real, real) */
 // @retail 0x2ab210
@@ -9758,7 +9758,7 @@ void __stdcall function_2ab210(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e714 = { _hs_type_void, 0, function_2ab210, NULL, 7, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e714 = { _hs_type_void, 0, function_2ab210, NULL, 7, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 inline void timed_effect_start_fade(real seconds, real value)
 {
@@ -9785,7 +9785,7 @@ void __stdcall function_2ab270(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e734 = { _hs_type_void, 0, function_2ab270, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44e734 = { _hs_type_void, 0, function_2ab270, NULL, 1, { _hs_type_real } };
 
 /* 708: void (real, real) */
 // @retail 0x2ab2f0
@@ -9800,7 +9800,7 @@ void __stdcall function_2ab2f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e748 = { _hs_type_void, 0, function_2ab2f0, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e748 = { _hs_type_void, 0, function_2ab2f0, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 709: void () */
 // @retail 0x2ab370
@@ -9816,7 +9816,7 @@ void __stdcall function_2ab370(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e75c = { _hs_type_void, 0, function_2ab370, NULL, 0 };
+extern s_type_f4462a const g_44e75c = { _hs_type_void, 0, function_2ab370, NULL, 0 };
 
 /* 710: void (real) */
 // @retail 0x2ab3b0
@@ -9833,7 +9833,7 @@ void __stdcall function_2ab3b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e76c = { _hs_type_void, 0, function_2ab3b0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44e76c = { _hs_type_void, 0, function_2ab3b0, NULL, 1, { _hs_type_real } };
 
 /* 711: void (real) */
 // @retail 0x2ab400
@@ -9850,7 +9850,7 @@ void __stdcall function_2ab400(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e780 = { _hs_type_void, 0, function_2ab400, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44e780 = { _hs_type_void, 0, function_2ab400, NULL, 1, { _hs_type_real } };
 
 inline void timed_effect_start_blend(real a, real b, real seconds)
 {
@@ -9878,7 +9878,7 @@ void __stdcall function_2ab450(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e794 = { _hs_type_void, 0, function_2ab450, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e794 = { _hs_type_void, 0, function_2ab450, NULL, 3, { _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 713: void (bitmap) */
 // @retail 0x2ab4e0
@@ -9893,7 +9893,7 @@ void __stdcall function_2ab4e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e7ac = { _hs_type_void, 0, function_2ab4e0, NULL, 1, { _hs_type_bitmap } };
+extern s_type_f4462a const g_44e7ac = { _hs_type_void, 0, function_2ab4e0, NULL, 1, { _hs_type_bitmap } };
 
 /* 714: void () */
 // @retail 0x2ab520
@@ -9905,7 +9905,7 @@ void __stdcall function_2ab520(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e7c0 = { _hs_type_void, 0, function_2ab520, NULL, 0 };
+extern s_type_f4462a const g_44e7c0 = { _hs_type_void, 0, function_2ab520, NULL, 0 };
 
 inline void timed_effect_set_colors(real red0, real green0, real blue0, real alpha0, real red1, real green1, real blue1, real alpha1)
 {
@@ -9937,7 +9937,7 @@ void __stdcall function_2ab540(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e7d0 = { _hs_type_void, 0, function_2ab540, NULL, 8, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e7d0 = { _hs_type_void, 0, function_2ab540, NULL, 8, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real } };
 
 /* 716: void () */
 // @retail 0x2ab600
@@ -9949,7 +9949,7 @@ void __stdcall function_2ab600(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44e7f0 = { _hs_type_void, 0, function_2ab600, NULL, 0 };
+extern s_type_f4462a const g_44e7f0 = { _hs_type_void, 0, function_2ab600, NULL, 0 };
 
 /* 718: void (boolean, boolean) */
 // @retail 0x2ab670
@@ -9965,7 +9965,7 @@ void __stdcall function_2ab670(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e818 = { _hs_type_void, 0, function_2ab670, NULL, 2, { _hs_type_boolean, _hs_type_boolean } };
+extern s_type_f4462a const g_44e818 = { _hs_type_void, 0, function_2ab670, NULL, 2, { _hs_type_boolean, _hs_type_boolean } };
 
 /* the evaluator of the script functions with arguments that do nothing in
    this build (27, 81, 300, 319, 323, 579, 719, 723 and 781 share it) */
@@ -9978,7 +9978,7 @@ void __stdcall function_2ab6c0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44b254 = { _hs_type_void, 0, function_2ab6c0, NULL, 1, { _hs_type_string } };
+extern s_type_f4462a const g_44b254 = { _hs_type_void, 0, function_2ab6c0, NULL, 1, { _hs_type_string } };
 
 /* 726: void (boolean) */
 // @retail 0x2ab700
@@ -9993,7 +9993,7 @@ void __stdcall function_2ab700(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e8bc = { _hs_type_void, 0, function_2ab700, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44e8bc = { _hs_type_void, 0, function_2ab700, NULL, 1, { _hs_type_boolean } };
 
 /* 727: boolean () */
 // @retail 0x2ab740
@@ -10004,7 +10004,7 @@ void __stdcall function_2ab740(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-s_type_f4462a const g_44e8d0 = { _hs_type_boolean, 0, function_2ab740, NULL, 0 };
+extern s_type_f4462a const g_44e8d0 = { _hs_type_boolean, 0, function_2ab740, NULL, 0 };
 
 /* 729: long (short) */
 // @retail 0x2ab760
@@ -10016,7 +10016,7 @@ void __stdcall function_2ab760(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, function_2a0960(*(short *)&arguments[0]));
 }
 
-s_type_f4462a const g_44e8f4 = { _hs_type_long_integer, 0, function_2ab760, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44e8f4 = { _hs_type_long_integer, 0, function_2ab760, NULL, 1, { _hs_type_short_integer } };
 
 /* 750: void () */
 // @retail 0x2ab7a0
@@ -10026,7 +10026,7 @@ void __stdcall function_2ab7a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44ea94 = { _hs_type_void, 0, function_2ab7a0, NULL, 0 };
+extern s_type_f4462a const g_44ea94 = { _hs_type_void, 0, function_2ab7a0, NULL, 0 };
 
 void mission_objectives_reveal_through(long index);
 
@@ -10043,7 +10043,7 @@ void __stdcall function_2ab7d0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44eaa4 = { _hs_type_void, 0, function_2ab7d0, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44eaa4 = { _hs_type_void, 0, function_2ab7d0, NULL, 1, { _hs_type_long_integer } };
 
 /* 752: void (long) */
 // @retail 0x2ab810
@@ -10063,7 +10063,7 @@ void __stdcall function_2ab810(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44eab8 = { _hs_type_void, 0, function_2ab810, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44eab8 = { _hs_type_void, 0, function_2ab810, NULL, 1, { _hs_type_long_integer } };
 
 /* 753: void (boolean) */
 // @retail 0x2ab880
@@ -10078,7 +10078,7 @@ void __stdcall function_2ab880(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44eacc = { _hs_type_void, 0, function_2ab880, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44eacc = { _hs_type_void, 0, function_2ab880, NULL, 1, { _hs_type_boolean } };
 
 bool attract_mode_movie_path(char *path, char const *name);
 void function_156090(char const *name, dword flags);
@@ -10095,7 +10095,7 @@ void __stdcall function_2ab8c0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44eca4 = { _hs_type_void, 0, function_2ab8c0, NULL, 0 };
+extern s_type_f4462a const g_44eca4 = { _hs_type_void, 0, function_2ab8c0, NULL, 0 };
 
 /* 780: long_integer () */
 // @retail 0x2ab910
@@ -10104,7 +10104,7 @@ void __stdcall function_2ab910(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, bink_playback_ticks_remaining());
 }
 
-s_type_f4462a const g_44ecb4 = { _hs_type_long_integer, 0, function_2ab910, NULL, 0 };
+extern s_type_f4462a const g_44ecb4 = { _hs_type_long_integer, 0, function_2ab910, NULL, 0 };
 
 /* stops an interpolator; retail function not identified */
 inline long interpolator_stop(long name)
@@ -10130,7 +10130,7 @@ void __stdcall function_2ab980(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f0e0 = { _hs_type_object_list, 0, function_2ab980, NULL, 2, { _hs_type_object, _hs_type_object_definition } };
+extern s_type_f4462a const g_44f0e0 = { _hs_type_object_list, 0, function_2ab980, NULL, 2, { _hs_type_object, _hs_type_object_definition } };
 
 /* sets an interpolator's value; retail function not identified */
 inline long interpolator_set(long name, real value)
@@ -10157,7 +10157,7 @@ void __stdcall function_2ab9c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f1c0 = { _hs_type_long_integer, 0, function_2ab9c0, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44f1c0 = { _hs_type_long_integer, 0, function_2ab9c0, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_real } };
 
 /* 848: long_integer (string_handle, real, real) */
 // @retail 0x2aba10
@@ -10171,7 +10171,7 @@ void __stdcall function_2aba10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f1d8 = { _hs_type_long_integer, 0, function_2aba10, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44f1d8 = { _hs_type_long_integer, 0, function_2aba10, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_real } };
 
 /* 849: long_integer (string_handle) */
 // @retail 0x2aba60
@@ -10185,7 +10185,7 @@ void __stdcall function_2aba60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f1f0 = { _hs_type_long_integer, 0, function_2aba60, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f1f0 = { _hs_type_long_integer, 0, function_2aba60, NULL, 1, { _hs_type_string_id } };
 
 /* 850: long_integer (string_handle) */
 // @retail 0x2abac0
@@ -10199,7 +10199,7 @@ void __stdcall function_2abac0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f204 = { _hs_type_long_integer, 0, function_2abac0, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f204 = { _hs_type_long_integer, 0, function_2abac0, NULL, 1, { _hs_type_string_id } };
 
 /* 851: boolean (string_handle); 852: boolean (string_handle) */
 // @retail 0x2abb00
@@ -10215,8 +10215,8 @@ void __stdcall function_2abb00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f218 = { _hs_type_boolean, 0, function_2abb00, NULL, 1, { _hs_type_string_id } };
-s_type_f4462a const g_44f22c = { _hs_type_boolean, 0, function_2abb00, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f218 = { _hs_type_boolean, 0, function_2abb00, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f22c = { _hs_type_boolean, 0, function_2abb00, NULL, 1, { _hs_type_string_id } };
 
 /* 853: long_integer (string_handle, real) */
 // @retail 0x2abb50
@@ -10231,7 +10231,7 @@ void __stdcall function_2abb50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f240 = { _hs_type_long_integer, 0, function_2abb50, NULL, 2, { _hs_type_string_id, _hs_type_real } };
+extern s_type_f4462a const g_44f240 = { _hs_type_long_integer, 0, function_2abb50, NULL, 2, { _hs_type_string_id, _hs_type_real } };
 
 real scenario_ramp_current_value(long name, bool flag);
 
@@ -10249,7 +10249,7 @@ void __stdcall function_2abbc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f254 = { _hs_type_real, 0, function_2abbc0, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44f254 = { _hs_type_real, 0, function_2abbc0, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
 
 real __stdcall scenario_ramp_evaluate(long index, real value);
 inline real function_xa57cf5(long name, bool flag)
@@ -10281,7 +10281,7 @@ void __stdcall function_2abc10(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f268 = { _hs_type_real, 0, function_2abc10, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44f268 = { _hs_type_real, 0, function_2abc10, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
 
 inline real interpolator_get_target_value(long name, bool flag)
 {
@@ -10312,7 +10312,7 @@ void __stdcall function_2abca0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f27c = { _hs_type_real, 0, function_2abca0, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
+extern s_type_f4462a const g_44f27c = { _hs_type_real, 0, function_2abca0, NULL, 2, { _hs_type_string_id, _hs_type_boolean } };
 
 /* 857: real (string_handle) */
 // @retail 0x2abd30
@@ -10324,7 +10324,7 @@ void __stdcall function_2abd30(short function_index, long thread_index, bool ini
 		hs_return_real(thread_index, scenario_ramp_accumulated_input(arguments[0]));
 }
 
-s_type_f4462a const g_44f290 = { _hs_type_real, 0, function_2abd30, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f290 = { _hs_type_real, 0, function_2abd30, NULL, 1, { _hs_type_string_id } };
 
 real scenario_ramp_progress(long name);
 
@@ -10342,7 +10342,7 @@ void __stdcall function_2abd80(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f2a4 = { _hs_type_real, 0, function_2abd80, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f2a4 = { _hs_type_real, 0, function_2abd80, NULL, 1, { _hs_type_string_id } };
 
 /* 859: real (string_handle) */
 // @retail 0x2abdd0
@@ -10354,7 +10354,7 @@ void __stdcall function_2abdd0(short function_index, long thread_index, bool ini
 		hs_return_real(thread_index, scenario_ramp_start_time(arguments[0]));
 }
 
-s_type_f4462a const g_44f2b8 = { _hs_type_real, 0, function_2abdd0, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f2b8 = { _hs_type_real, 0, function_2abdd0, NULL, 1, { _hs_type_string_id } };
 
 /* 860: real (string_handle) */
 // @retail 0x2abe20
@@ -10366,7 +10366,7 @@ void __stdcall function_2abe20(short function_index, long thread_index, bool ini
 		hs_return_real(thread_index, interpolator_get_end_time(arguments[0]));
 }
 
-s_type_f4462a const g_44f2cc = { _hs_type_real, 0, function_2abe20, NULL, 1, { _hs_type_string_id } };
+extern s_type_f4462a const g_44f2cc = { _hs_type_real, 0, function_2abe20, NULL, 1, { _hs_type_string_id } };
 
 inline real interpolator_convert_value(long name, real value_in, bool flag)
 {
@@ -10397,7 +10397,7 @@ void __stdcall function_2abe70(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f2e0 = { _hs_type_real, 0, function_2abe70, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
+extern s_type_f4462a const g_44f2e0 = { _hs_type_real, 0, function_2abe70, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
 real scenario_ramp_value_at_fraction(long name, real value, bool flag);
 
@@ -10415,7 +10415,7 @@ void __stdcall function_2abf00(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f2f8 = { _hs_type_real, 0, function_2abf00, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
+extern s_type_f4462a const g_44f2f8 = { _hs_type_real, 0, function_2abf00, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
 real scenario_ramp_value_at_time(long name, real value, bool flag);
 
@@ -10433,7 +10433,7 @@ void __stdcall function_2abf60(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f310 = { _hs_type_real, 0, function_2abf60, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
+extern s_type_f4462a const g_44f310 = { _hs_type_real, 0, function_2abf60, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
 real scenario_ramp_value_after(long name, real value, bool flag);
 
@@ -10451,7 +10451,7 @@ void __stdcall function_2abfc0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f328 = { _hs_type_real, 0, function_2abfc0, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
+extern s_type_f4462a const g_44f328 = { _hs_type_real, 0, function_2abfc0, NULL, 3, { _hs_type_string_id, _hs_type_real, _hs_type_boolean } };
 
 /* 865: void () */
 // @retail 0x2ac020
@@ -10461,7 +10461,7 @@ void __stdcall function_2ac020(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f340 = { _hs_type_void, 0, function_2ac020, NULL, 0 };
+extern s_type_f4462a const g_44f340 = { _hs_type_void, 0, function_2ac020, NULL, 0 };
 
 /* 866: void () */
 // @retail 0x2ac040
@@ -10471,7 +10471,7 @@ void __stdcall function_2ac040(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f350 = { _hs_type_void, 0, function_2ac040, NULL, 0 };
+extern s_type_f4462a const g_44f350 = { _hs_type_void, 0, function_2ac040, NULL, 0 };
 
 /* 867: void () */
 // @retail 0x2ac060
@@ -10481,7 +10481,7 @@ void __stdcall function_2ac060(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f360 = { _hs_type_void, 0, function_2ac060, NULL, 0 };
+extern s_type_f4462a const g_44f360 = { _hs_type_void, 0, function_2ac060, NULL, 0 };
 
 /* 869: void (real) */
 // @retail 0x2ac080
@@ -10496,7 +10496,7 @@ void __stdcall function_2ac080(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f384 = { _hs_type_void, 0, function_2ac080, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f384 = { _hs_type_void, 0, function_2ac080, NULL, 1, { _hs_type_real } };
 
 /* 870: void (real) */
 // @retail 0x2ac0c0
@@ -10511,7 +10511,7 @@ void __stdcall function_2ac0c0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f398 = { _hs_type_void, 0, function_2ac0c0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f398 = { _hs_type_void, 0, function_2ac0c0, NULL, 1, { _hs_type_real } };
 
 /* 871: void (real, real) */
 // @retail 0x2ac100
@@ -10526,7 +10526,7 @@ void __stdcall function_2ac100(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f3ac = { _hs_type_void, 0, function_2ac100, NULL, 2, { _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44f3ac = { _hs_type_void, 0, function_2ac100, NULL, 2, { _hs_type_real, _hs_type_real } };
 
 /* 873: void (object, string_handle, string_handle) */
 // @retail 0x2ac150
@@ -10541,7 +10541,7 @@ void __stdcall function_2ac150(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f3d0 = { _hs_type_void, 0, function_2ac150, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_string_id } };
+extern s_type_f4462a const g_44f3d0 = { _hs_type_void, 0, function_2ac150, NULL, 3, { _hs_type_object, _hs_type_string_id, _hs_type_string_id } };
 
 void object_children_reattach(long object_index, long a, long b, long c);
 
@@ -10558,7 +10558,7 @@ void __stdcall function_2ac1a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f3e8 = { _hs_type_void, 0, function_2ac1a0, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_string_id, _hs_type_string_id } };
+extern s_type_f4462a const g_44f3e8 = { _hs_type_void, 0, function_2ac1a0, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_string_id, _hs_type_string_id } };
 
 /* 875: void (boolean) */
 // @retail 0x2ac1f0
@@ -10573,7 +10573,7 @@ void __stdcall function_2ac1f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f400 = { _hs_type_void, 0, function_2ac1f0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f400 = { _hs_type_void, 0, function_2ac1f0, NULL, 1, { _hs_type_boolean } };
 
 void hud_message_show_once(long value);
 
@@ -10590,7 +10590,7 @@ void __stdcall function_2ac230(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f414 = { _hs_type_void, 0, function_2ac230, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44f414 = { _hs_type_void, 0, function_2ac230, NULL, 1, { _hs_type_long_integer } };
 
 /* 877: boolean (long) */
 // @retail 0x2ac270
@@ -10606,7 +10606,7 @@ void __stdcall function_2ac270(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f428 = { _hs_type_boolean, 0, function_2ac270, NULL, 1, { _hs_type_long_integer } };
+extern s_type_f4462a const g_44f428 = { _hs_type_boolean, 0, function_2ac270, NULL, 1, { _hs_type_long_integer } };
 
 struct s_sound_driver_volumes;
 void function_220fd0(s_sound_driver_volumes const *volumes);
@@ -10638,7 +10638,7 @@ void __stdcall function_2ac2f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f43c = { _hs_type_void, 0, function_2ac2f0, NULL, 6, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_long_integer, _hs_type_real } };
+extern s_type_f4462a const g_44f43c = { _hs_type_void, 0, function_2ac2f0, NULL, 6, { _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_real, _hs_type_long_integer, _hs_type_real } };
 
 /* 879: void () */
 // @retail 0x2ac380
@@ -10648,7 +10648,7 @@ void __stdcall function_2ac380(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f458 = { _hs_type_void, 0, function_2ac380, NULL, 0 };
+extern s_type_f4462a const g_44f458 = { _hs_type_void, 0, function_2ac380, NULL, 0 };
 
 /* 880: void () */
 // @retail 0x2ac3a0
@@ -10658,7 +10658,7 @@ void __stdcall function_2ac3a0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f468 = { _hs_type_void, 0, function_2ac3a0, NULL, 0 };
+extern s_type_f4462a const g_44f468 = { _hs_type_void, 0, function_2ac3a0, NULL, 0 };
 
 /* 881: void () */
 // @retail 0x2ac3e0
@@ -10668,7 +10668,7 @@ void __stdcall function_2ac3e0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f478 = { _hs_type_void, 0, function_2ac3e0, NULL, 0 };
+extern s_type_f4462a const g_44f478 = { _hs_type_void, 0, function_2ac3e0, NULL, 0 };
 
 /* 882: void (boolean) */
 // @retail 0x2ac400
@@ -10683,7 +10683,7 @@ void __stdcall function_2ac400(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f488 = { _hs_type_void, 0, function_2ac400, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f488 = { _hs_type_void, 0, function_2ac400, NULL, 1, { _hs_type_boolean } };
 
 /* 883: void (real) */
 // @retail 0x2ac450
@@ -10700,7 +10700,7 @@ void __stdcall function_2ac450(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f49c = { _hs_type_void, 0, function_2ac450, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f49c = { _hs_type_void, 0, function_2ac450, NULL, 1, { _hs_type_real } };
 
 void function_16e510(short bsp_index, long index, bool sections);
 
@@ -10719,7 +10719,7 @@ void __stdcall function_2ac4b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f4b0 = { _hs_type_void, 0, function_2ac4b0, NULL, 2, { _hs_type_render_model, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f4b0 = { _hs_type_void, 0, function_2ac4b0, NULL, 2, { _hs_type_render_model, _hs_type_long_integer } };
 
 /* 885: void (local_9e9b6e, long_integer, boolean) */
 // @retail 0x2ac500
@@ -10734,7 +10734,7 @@ void __stdcall function_2ac500(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f4c4 = { _hs_type_void, 0, function_2ac500, NULL, 3, { _hs_type_structure_bsp, _hs_type_long_integer, _hs_type_boolean } };
+extern s_type_f4462a const g_44f4c4 = { _hs_type_void, 0, function_2ac500, NULL, 3, { _hs_type_structure_bsp, _hs_type_long_integer, _hs_type_boolean } };
 
 void function_16e5a0(short bsp_index, long cluster_index);
 
@@ -10751,7 +10751,7 @@ void __stdcall function_2ac550(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f4dc = { _hs_type_void, 0, function_2ac550, NULL, 2, { _hs_type_structure_bsp, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f4dc = { _hs_type_void, 0, function_2ac550, NULL, 2, { _hs_type_structure_bsp, _hs_type_long_integer } };
 
 /* a bitmap tag's bitmaps (0x74 bytes each) */
 struct s_bitmap_data;
@@ -10783,7 +10783,7 @@ void __stdcall function_2ac5a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f4f0 = { _hs_type_void, 0, function_2ac5a0, NULL, 2, { _hs_type_bitmap, _hs_type_long_integer } };
+extern s_type_f4462a const g_44f4f0 = { _hs_type_void, 0, function_2ac5a0, NULL, 2, { _hs_type_bitmap, _hs_type_long_integer } };
 
 /* 888: long () */
 // @retail 0x2ac600
@@ -10792,7 +10792,7 @@ void __stdcall function_2ac600(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0x37);
 }
 
-s_type_f4462a const g_44f504 = { _hs_type_long_integer, 0, function_2ac600, NULL, 0 };
+extern s_type_f4462a const g_44f504 = { _hs_type_long_integer, 0, function_2ac600, NULL, 0 };
 
 /* 889: void (boolean) */
 // @retail 0x2ac620
@@ -10807,7 +10807,7 @@ void __stdcall function_2ac620(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f514 = { _hs_type_void, 0, function_2ac620, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f514 = { _hs_type_void, 0, function_2ac620, NULL, 1, { _hs_type_boolean } };
 
 /* 890: void (boolean) */
 // @retail 0x2ac660
@@ -10822,7 +10822,7 @@ void __stdcall function_2ac660(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f528 = { _hs_type_void, 0, function_2ac660, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f528 = { _hs_type_void, 0, function_2ac660, NULL, 1, { _hs_type_boolean } };
 
 /* 891: void (real) */
 // @retail 0x2ac6b0
@@ -10837,7 +10837,7 @@ void __stdcall function_2ac6b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f53c = { _hs_type_void, 0, function_2ac6b0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f53c = { _hs_type_void, 0, function_2ac6b0, NULL, 1, { _hs_type_real } };
 
 /* 892: void (real) */
 // @retail 0x2ac700
@@ -10852,7 +10852,7 @@ void __stdcall function_2ac700(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f550 = { _hs_type_void, 0, function_2ac700, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f550 = { _hs_type_void, 0, function_2ac700, NULL, 1, { _hs_type_real } };
 
 /* 893: void (real) */
 // @retail 0x2ac750
@@ -10867,7 +10867,7 @@ void __stdcall function_2ac750(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f564 = { _hs_type_void, 0, function_2ac750, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f564 = { _hs_type_void, 0, function_2ac750, NULL, 1, { _hs_type_real } };
 
 /* 894: void (real) */
 // @retail 0x2ac7a0
@@ -10882,7 +10882,7 @@ void __stdcall function_2ac7a0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f578 = { _hs_type_void, 0, function_2ac7a0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f578 = { _hs_type_void, 0, function_2ac7a0, NULL, 1, { _hs_type_real } };
 
 /* 895: void (real) */
 // @retail 0x2ac7f0
@@ -10897,7 +10897,7 @@ void __stdcall function_2ac7f0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f58c = { _hs_type_void, 0, function_2ac7f0, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f58c = { _hs_type_void, 0, function_2ac7f0, NULL, 1, { _hs_type_real } };
 
 /* 896: void (boolean) */
 // @retail 0x2ac840
@@ -10912,7 +10912,7 @@ void __stdcall function_2ac840(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f5a0 = { _hs_type_void, 0, function_2ac840, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f5a0 = { _hs_type_void, 0, function_2ac840, NULL, 1, { _hs_type_boolean } };
 
 /* 897: void (boolean) */
 // @retail 0x2ac890
@@ -10927,7 +10927,7 @@ void __stdcall function_2ac890(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f5b4 = { _hs_type_void, 0, function_2ac890, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f5b4 = { _hs_type_void, 0, function_2ac890, NULL, 1, { _hs_type_boolean } };
 
 /* 898: void (boolean) */
 // @retail 0x2ac8e0
@@ -10942,7 +10942,7 @@ void __stdcall function_2ac8e0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f5c8 = { _hs_type_void, 0, function_2ac8e0, NULL, 1, { _hs_type_boolean } };
+extern s_type_f4462a const g_44f5c8 = { _hs_type_void, 0, function_2ac8e0, NULL, 1, { _hs_type_boolean } };
 
 /* 899: void (real) */
 // @retail 0x2ac930
@@ -10957,7 +10957,7 @@ void __stdcall function_2ac930(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f5dc = { _hs_type_void, 0, function_2ac930, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f5dc = { _hs_type_void, 0, function_2ac930, NULL, 1, { _hs_type_real } };
 
 /* 900: void (real) */
 // @retail 0x2ac980
@@ -10972,7 +10972,7 @@ void __stdcall function_2ac980(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f5f0 = { _hs_type_void, 0, function_2ac980, NULL, 1, { _hs_type_real } };
+extern s_type_f4462a const g_44f5f0 = { _hs_type_void, 0, function_2ac980, NULL, 1, { _hs_type_real } };
 
 /* 901: void () */
 // @retail 0x2ac9d0
@@ -10982,7 +10982,7 @@ void __stdcall function_2ac9d0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f604 = { _hs_type_void, 0, function_2ac9d0, NULL, 0 };
+extern s_type_f4462a const g_44f604 = { _hs_type_void, 0, function_2ac9d0, NULL, 0 };
 
 /* 902: void () */
 // @retail 0x2ac9f0
@@ -10992,7 +10992,7 @@ void __stdcall function_2ac9f0(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f614 = { _hs_type_void, 0, function_2ac9f0, NULL, 0 };
+extern s_type_f4462a const g_44f614 = { _hs_type_void, 0, function_2ac9f0, NULL, 0 };
 
 /* 906: void () */
 // @retail 0x2aca10
@@ -11002,7 +11002,7 @@ void __stdcall function_2aca10(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f660 = { _hs_type_void, 0, function_2aca10, NULL, 0 };
+extern s_type_f4462a const g_44f660 = { _hs_type_void, 0, function_2aca10, NULL, 0 };
 
 /* 907: void () */
 // @retail 0x2aca30
@@ -11012,7 +11012,7 @@ void __stdcall function_2aca30(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-s_type_f4462a const g_44f670 = { _hs_type_void, 0, function_2aca30, NULL, 0 };
+extern s_type_f4462a const g_44f670 = { _hs_type_void, 0, function_2aca30, NULL, 0 };
 
 /* 45: void (damage) */
 // @retail 0x2a12b0
@@ -11027,7 +11027,7 @@ void __stdcall function_2a12b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44b3bc = { _hs_type_void, 0, function_2a12b0, NULL, 1, { _hs_type_damage } };
+extern s_type_f4462a const g_44b3bc = { _hs_type_void, 0, function_2a12b0, NULL, 1, { _hs_type_damage } };
 
 bool unit_has_weapon_definition(long unit_index, long definition_index); /* units.cpp */
 
@@ -11050,7 +11050,7 @@ void __stdcall function_2a4380(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44c370 = { _hs_type_boolean, 0, function_2a4380, NULL, 2, { _hs_type_unit, _hs_type_object_definition } };
+extern s_type_f4462a const g_44c370 = { _hs_type_boolean, 0, function_2a4380, NULL, 2, { _hs_type_unit, _hs_type_object_definition } };
 
 void function_12b850(short field_0_3);
 
@@ -11067,8 +11067,8 @@ void __stdcall function_2a9580(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44d7e8 = { _hs_type_void, 0, function_2a9580, NULL, 1, { _hs_type_short_integer } };
-s_type_f4462a const g_44d7fc = { _hs_type_void, 0, function_2a9580, NULL, 1, { _hs_type_structure_bsp } };
+extern s_type_f4462a const g_44d7e8 = { _hs_type_void, 0, function_2a9580, NULL, 1, { _hs_type_short_integer } };
+extern s_type_f4462a const g_44d7fc = { _hs_type_void, 0, function_2a9580, NULL, 1, { _hs_type_structure_bsp } };
 
 void looping_sound_definition_request_first_chunks(long definition_index); /* unknown_18a3e0.cpp */
 
@@ -11085,7 +11085,7 @@ void __stdcall function_2aa0b0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44df10 = { _hs_type_void, 0, function_2aa0b0, NULL, 1, { _hs_type_looping_sound } };
+extern s_type_f4462a const g_44df10 = { _hs_type_void, 0, function_2aa0b0, NULL, 1, { _hs_type_looping_sound } };
 
 void function_0204f0(long index, real value, real duration); /* unknown_0204f0.cpp */
 
@@ -11102,7 +11102,7 @@ void __stdcall function_2ab620(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44e800 = { _hs_type_void, 0, function_2ab620, NULL, 3, { _hs_type_long_integer, _hs_type_real, _hs_type_real } };
+extern s_type_f4462a const g_44e800 = { _hs_type_void, 0, function_2ab620, NULL, 3, { _hs_type_long_integer, _hs_type_real, _hs_type_real } };
 
 void function_21f490(long mixbin, long headroom); /* unknown_21e330.cpp */
 
@@ -11119,7 +11119,7 @@ void __stdcall function_2ab930(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44ecd8 = { _hs_type_void, 0, function_2ab930, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
+extern s_type_f4462a const g_44ecd8 = { _hs_type_void, 0, function_2ab930, NULL, 2, { _hs_type_long_integer, _hs_type_long_integer } };
 
 
 /* 908: void (arg_0e6cbc, string_handle) */
@@ -11137,7 +11137,7 @@ void __stdcall function_2aca50(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44f680 = { _hs_type_void, 0, function_2aca50, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
+extern s_type_f4462a const g_44f680 = { _hs_type_void, 0, function_2aca50, NULL, 2, { _hs_type_animation_graph, _hs_type_string_id } };
 
 void function_189a50(long tag_index, long object_index, real scale, long count); /* unknown_189a50.cpp */
 
@@ -11154,4 +11154,4 @@ void __stdcall function_2a9db0(short function_index, long thread_index, bool ini
 	}
 }
 
-s_type_f4462a const g_44de44 = { _hs_type_void, 0, function_2a9db0, NULL, 4, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_long_integer } };
+extern s_type_f4462a const g_44de44 = { _hs_type_void, 0, function_2a9db0, NULL, 4, { _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_long_integer } };

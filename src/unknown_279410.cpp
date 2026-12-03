@@ -170,6 +170,18 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // return false;` 48 (606 B); the second-entity test with `part` first 12; `result` declared at the top 9 (same code);
 // the projected minimum started from the speed (`projected = speed; if (approach < projected) projected = approach;`)
 // 54 (603 B); the projected result as `limit < projected` 9 (same code). Body unchanged.
+// M3 lane 1 r204 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90; the 9 lead rebuilt, 9; frame
+// view: absolute speed 5, speed 4). On the lead: the 0x2002 property read into an unread long local in a block of its
+// own, the absolute speed then counting 3, 188 (575 B: the dead stores are dropped, so the property must go into the
+// length's own object); the speed chosen by a ternary in the kind arm with the copy in an else 103 (608 B); both length
+// helpers writing through `real &` 9 (same code); both taking the quads by value 106; the relative speed as the length
+// of a named difference vector through the one length helper 9 for this body, but the 16-aligned local moves 0x182b90's
+// fourth argument to the stack (0x182b90 164, 0x1cfd10 23, 0x277ec0 106). Body unchanged.
+// Searching for the first matching property by stopping index, saved record, range cursor, or
+// stopping cursor scores 181/163/172/172 by value and 181/163/172/172 through the output. Copying its four bytes
+// scores 155/159. Copying the shared integer lookup's result scores 155/155 (value/output).
+// Clearing the output on absence, before the scan, or after choosing the record scores 173/206/190.
+// The integer lookup reaches a dword store at ESP+0x14. Retail stores at ESP+0x18 on both paths.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

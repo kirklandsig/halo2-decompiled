@@ -1262,6 +1262,15 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // declared ahead of its list local 11 (same code). Aimed at one more integer candidate in the plane test (where only the
 // centre of the pair is referenced): 0x132fd0's outputs built in local bools and stored at its end 334 (0x132fd0 28),
 // 336 on the late store; its two false stores chained 266 (0x132fd0 2), 266 on the late store. Body unchanged.
+// With late/early coverage, the end of the inspected flags or coverage column scored
+// 187/196 each. The last flags cell scored 198/207, the last coverage cell 202/211.
+// Selecting the matching cell then recovering its row scored 218/224 for flags/coverage.
+// Keeping the fallback row alongside the matching cell scored 212/200. The end pointers
+// kept the center in EDI with late coverage but moved the equality result to the stack.
+// Reading the radius twice through its field address scored 109/64 with late/early coverage.
+// Keeping both sphere field addresses at instance lookup gave 253/253, at geometry admission
+// 109/64. The sorted key field, sorted array base or current context each gave 70/10.
+// A separate key field for instance lighting gave 109/64. The 10 keeps the early NONE store.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
