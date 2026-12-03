@@ -905,6 +905,16 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // (retail forms the element pointer and keeps the list in EBX; this build keeps the data pointer and the counter, see
 // the write-summary reading above), and float product sides in the limit blocks (retail multiplies |field_28| by the rate
 // with the field first, and the limit scales vector-first).
+// M3 lane 13 r188 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH; control 705,
+// 188 rows unmatched when the listings are aligned). 0xbadc0's write summary, measured for the whole image: its result
+// stored through a reference bound to its result local (0xbadc0 itself still matches) gives this loop head's retail shape
+// (the list in EBX, the element pointer formed by `shl eax, 3; add`) and 931 here (4240 B; aligned 134, down from 188), but
+// the full check then loses 22 matched callers of 0xbadc0 (among them 0x3d2c0, 0x683a0, 0xd74e0, 0x153d10, 0x265680) and
+// gains none, so retail's 0xbadc0 is no memory-writing function in general; reverted. Left in the head on that form:
+// retail keeps the attached index in EDI across the call and tests it again after it (`cmp edi, -1`). Forms: the
+// attached index in a two-use local 955 (4225 B), with the write summary 936 (aligned 151: the second test is then
+// threaded away); the lookup as an if/else assignment 705 (same code); the result cleared first and set by an `if` 934.
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
