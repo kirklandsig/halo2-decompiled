@@ -408,6 +408,18 @@ __forceinline long portal_path_gain(real distance, real range)
 // order 1; the limit declared before the loop 208; `*indices++` 227; the gain as one ternary 243; a single `& 0x28`
 // test 250; the gain as a single helper (pin in the arm, main's order) 48, its arms swapped 159; the fraction's
 // degenerate arm as `value < lower ? 1.0f : 0.0f` 7, as `value >= lower ? 0.0f : 1.0f` 6.
+// M3 lane 16 r232, HELD again (body back to main; the full diff is kept with the coordinator): lane 13's r188
+// form, applied as it stood to today's tree, is a byte match here and in 0x18dc90 in the fast screen and the plain check
+// (0x14b240, 0x249d60 and 0x222150 MATCH, 0x41640 gained, 0x18ae80 837 -> 913 as in r188), and the image again loses
+// only the layout flipper 0x24cf66 (2: two stack reloads swapped at +0x3bd). Count map of the three flippers
+// (diagnostic, reverted at once): with k empty, called, file-local inline functions added to this file on main, k = 0
+// is clean, 1 to 9 lose 0x24cf66, 10 loses 0x1c4590 instead, 12 loses both, 14 and 16 are clean, 20 loses 0x185be0,
+// 24 and 32 are clean; 0x41640 matches for k = 2 to 14 and reads 4 otherwise. So the flippers follow the number of
+// functions the image instantiates, not this code. This form together with 0x41040's held form stands at 9 on that
+// scale (measured: one or two more functions lose 0x1c4590, three or four lose both, with five or six everything is
+// clean and both twins, 0x41040 and 0x41640 match, seven is clean with 0x41640 at 4, eight loses 0x185be0). The two
+// forms land clean on a tree whose image carries five or six more instantiated functions than today's, or none of
+// their own nine. Two existing accessors used in 0x1e2a90 (already instantiated elsewhere) did not move the scale.
 // @retail 0x18d730
 void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -954,6 +966,9 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 // M3 lane 13 r188, HELD byte match: see 0x18d730's note (the same form for both twins, held as a patch; the full
 // check loses only the layout flipper 0x24cf66). On the way: the two flag tests with the single-test body 4 (from
 // 21), then the side bit or the clamped range named 4 -> MATCH before the gain functions were expanded as retail.
+// M3 lane 16 r232, HELD again (the full diff is kept with the coordinator): see 0x18d730's note. The r188 form
+// re-measured on today's tree is a byte match in both twins, fast screen and plain check; the image loses only the flipper
+// 0x24cf66; that note has the count map of the three flippers and where the form lands clean. Body unchanged.
 // @retail 0x18dc90
 void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)

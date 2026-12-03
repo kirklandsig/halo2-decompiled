@@ -1407,6 +1407,16 @@ long function_40de0(long index, bool first, bool second);
 // expression 189; the kind read as `short` 189; the depth through the existing dot3f 189 (same code each); the handle
 // OR-ing the short index without the word cast 229 (1063 B; 0x44ac0 45, 0x44c90 14, 0x402b0 18, 0x3fdf0 107 lost).
 // Body unchanged; still BLOCKED-BY 0x40e10 and the held form's call line in 0x41640.
+// M3 lane 16 r232, HELD again (body back to main; the full diff is kept with the coordinator). Round 293's form
+// (the long index and kind, no parameter barriers, the delta and depth through the existing vector helpers, `inline`
+// on 0x40e10's definition, NONE at 0x41640's and 0x174420's calls), applied as it stood to today's tree, is a byte
+// match in the fast screen and the plain check, 1089 of 1089 bytes; 0x44ac0, 0x44c90, 0x402b0, 0x3fdf0, 0x40e10, 0x40e30,
+// 0x40de0, 0x174420, 0x156b60 and 0x73360 stay matched and 0x41490 stays 72. The call line in 0x41640 is no longer a
+// contributor's to keep (that claim was released), but two things hold the form now: the image loses the layout
+// flipper 0x24cf66 (2) with this form alone and with the twins' held form at 0x18d730 beside it (that note has the
+// count map: the two forms together land clean with five or six more instantiated functions in the image, where
+// 0x41640 matches as well); and the long index needs the declaration and the call line in 0x44ac0's file, which
+// another lane holds this round.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,

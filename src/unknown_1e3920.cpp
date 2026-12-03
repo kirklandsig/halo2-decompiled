@@ -2438,6 +2438,14 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // 278 (1191 B), on the kept form 267 (1191 B); the maximum fraction named instead 244; both bounds named 262 (listed);
 // the kept form with the minimum rounds (+0x94) named too, three uses, 318 (1219 B); the minimum fraction declared at the
 // top of the pass ahead of the weapon test 256. Body unchanged.
+// M3 lane 16 r232 (fast screen with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, 0xcbd50,
+// 0x1e1f20 and 0x1e1fd0, all MATCH; control 251). The tail's counter through the existing element_502420_get on main's
+// form, postfix or prefix, 251 (1216 B each); through a named element pointer 253; block 1's two slot reads through
+// the existing unit_weapon_view_get fields 251 (listed, re-measured), with that tail 251. Loop diagnostics (reverted
+// at once): three extra conditional stores in the weapon pass leave the short counter reduced to a cursor and a
+// countdown (348, 1259 B, frame 0x18), so the size of the pass is not what keeps retail's index whole; on the `long`
+// counter two, three and five of them 320 / 324 / 431. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body
+// unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
