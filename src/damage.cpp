@@ -6234,6 +6234,13 @@ struct s_damage_object_creation
 // missing-root result. The latter two probe 0x13e4 bytes. A forward traversal scores 227, or 218 if it ends
 // with the last piece. Collecting active bits and then excluding attached nodes scores 225 with a restarted
 // search, 232 with a resumed search and 218 with a forward traversal. Retail restarts at node zero.
+// The section count still goes to EDI at +0x58, where retail uses EAX and then loads the first
+// mask into EDI. The eight-byte choice record with an indexed active bit gives 208.
+// A single cursor through state bytes gives 210, through choice records 222. Discovering
+// the detached bitmap before clearing gives 246, publishing state bytes after the records
+// 229, and subtracting the attached bitmap from active states 245. Scanning active runs
+// gives 255. Isolating the lowest bit per piece gives 219 at 808 bytes after the indexed
+// clear, or 271 after the two-pass clear. Retail scans the bits again for each piece.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
