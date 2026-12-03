@@ -640,6 +640,15 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // (580 B); the default choice read through a const reference 61 (same code). Earlier, not kept: two load arms with one
 // shared request after them (a mode local), each load failure reported in its arm, measured 92 (578 B), and 52 (583 B,
 // retail's frame) only with the variant declared in each half (a declaration moved into the branches). Body unchanged.
+// M3 lane 15 r179 (H2M_FAST; control 61, two load arms 174 at 595 B). Allocator ledger re-read on two load arms: the
+// variant's address is one constant candidate at 104 (default-arm success block 72, selected arm 32) against `this` at 48
+// (58 from references, minus 10 over six blocks where it is live and unused), so the address keeps EBX. Forms: the two
+// halves in the other order (the second half under `selected == NONE || flag && bit 21`, the first after it) 61 on the
+// one-load body and 174 on two arms (same code each); on two arms, the re-read index as a fresh `existing` local 174 (same
+// code), each arm's variant copy ahead of its index store 195 (600 B), the controller index read once at the second
+// half's top for 0x212380 and both requests 174 (589 B), one exit with a `published` flag set in each arm and the failure
+// call under `if (!published)` 174 (same code), the game type bound to a `long const &` for its three uses 174 (same
+// code). Retail never forms a register candidate for &g_54e4a0 (an immediate at every use). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

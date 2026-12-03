@@ -414,6 +414,16 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // Projecting both edges as real loads the retail constants in order but adds an x87 multiply after each trig absolute.
 // NOT kept: the 10-point form repeats the absolute at the gate. The subtraction precedes both
 // square roots, but the entry loads and eight stack-slot operands still differ.
+// Selecting the unscaled divisor by one-count projections, by reciprocal branch, by signed projections,
+// in double, or by a projected point scored 543/536/579/545/576. With angular distances at use those
+// scored 540/536/579/542/573. Selecting by raw, unit-space, or shared product samples with a trig
+// comparison on diagonals scored 672/711/693 with either distance form.
+// A minor radius, radial loss, radial slope, or signed radii computed on admission scored 444/435/435/680,
+// before admission 555/559/559/623. Centered and heading-relative windows scored 621/632, translated
+// sector edges 680, reconstructing the sector heading 607. Range decoding for triggers, unit sticks,
+// boosted sticks, centered samples, signed magnitudes, both inputs, or one device count scored
+// 658/710/728/762/852/836/25; with distances at use 635/710/728/762/852/836/2. NOT kept: the
+// two-point form repeats the angular absolutes and still loads unity before the device quantum.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

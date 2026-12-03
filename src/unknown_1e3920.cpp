@@ -1519,6 +1519,12 @@ void function_1e3b60(long actor_index);
 // second lookup typed as the actor view 25 (same code); the two NONE stores after the clear in the other order 27; the
 // inactive actor as an early exit clearing the global 75; the callee declared with a `long const` parameter 25; the
 // clear sized as 0x24 longs 25. Still BLOCKED-BY 0x262ba0 (stacked actor).
+// Grouping the first three calls, the observation and its successor, or observation through the
+// refreshed actor lookup scored 25/25/25. Returning the refreshed actor from all eight calls scored
+// 148. Returning the admitted actor address before or after observation scored 25/25. Passing
+// the handle paired with that address through or from observation scored 85/73. A scoped actor
+// publication holding the actor address, both address and handle, or the handle scored 25/25/25.
+// Each still passed the actor to 0x262ba0 on the stack, where retail passes it in EAX.
 // M3 lane 5 r279 (fast screen with 0x262ba0, 0x263210, 0x264330 and 0x265680; 25 here in every form; 0x262ba0 control
 // 404 at 1624 B). Retail expands 0x25c820 at its four other callers (0x25d580, 0x25dac0, 0x25c570, 0x263210) and calls
 // it only at 0x262ba0's release block (case 1's call merged into it). In 0x262ba0: the release pair inside case 3's

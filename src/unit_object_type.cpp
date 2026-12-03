@@ -2436,6 +2436,14 @@ struct s_unit_motion
 // Retail's 0xc7840 loads the velocity argument into XMM4 from a stack local and passes the speed outputs to slots
 // apart from the speed inputs; ours pushes the speed from EBP/EBX and passes the input's own address: still
 // BLOCKED-BY 0xc7840. Body unchanged.
+// M3 lane 3 r344 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail's 0xc7840 passes
+// each new speed to a slot of its own (read later for the next direction; the input speeds' slots are reused by the
+// final angles) while the new position goes back to the input's slot. Forms: the accumulator form (each step as
+// `time > motion->field ? motion->field : time`) re-measured 28 at 227 B with every register-masked row equal, still
+// expanded into 0xc7840 (1060, 2840 B; 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost); with 0xc7840's
+// new speeds in locals of their own the same; with the new offsets in their own locals too the same; with compound
+// `+=` updates the same; 0xc7840's separate speed outputs on this body 86 (0xc7840 498, re-measured). BLOCKED-BY the
+// link-time inliner's limit at 0xc7840's two sites (no test or early exit ahead of them in either build). Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -3356,6 +3364,15 @@ void function_c5740(long unit_index, bool start)
 // allocator's first pass ranks the material 27, the unit index 25 and the definition index 11 (its two uses come
 // last, with eight live blocks between), so the material and unit take EBP/EBX where retail keeps the definition index
 // in EBP. A forced-ranking search of 16 single decisions: the search's best 95. Body unchanged.
+// M3 lane 3 r344 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80; control 97): the material
+// parameter typed as 0x188180's material argument (c_type_47f957; needs 0xcf040's call line) 114; with the 0x1012c0
+// own-local pointer diagnostic 88 (material read from the stack as retail, unit index still in EBP); plus a volatile
+// read of unit_index as 0x188180's argument (or at all three calls) 27/27 (aligned 19, masked 4: the unit index leaves
+// EBP, the definition index takes it, and what is left is register choice in the 0x188180 argument setup). Volatile
+// reads without the typed material 104, with the diagnostic only 75, with the typed material only 98. Natural 0x1012c0
+// spellings (the 0x102e10 weapon getter, a definition reference local, a set-if-true result) leave its callers'
+// summary unchanged: 98/98/98 on the typed volatile form (set-if-true also costs 0x1012c0 18). NOT kept: the 27 form
+// needs the diagnostic, volatile reads and 0xcf040's call line. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -7856,6 +7873,14 @@ public:
 // through a const reference 528 (1816 B). The magazine pass as a do-while under its count test 495 (aligned 337, masked
 // 327: the countdown becomes an up-counter with a reloaded bound; a positional gain only, not kept). Body unchanged;
 // BLOCKED-BY 0x106030.
+// M3 lane 4 r298 (h2m fast with 0x106030, 0x1008f0, 0x100b40 and the matched callers; control 508): retail's two
+// refill sites both have 0x1008f0's own-weapon shape (rounds zeroed, then definition or magazine rounds). The slot
+// loop through `function_1008f0(m, *slot, true)` 532 (1815 B; 0x106030 still expanded in it), with the held loop's
+// refill test as a 0x106030 call as well 516 (1810 B, but matched 0x1008f0 0 -> 26); the slot loop's bound as the
+// entry's `magazine_count` 508 (same code); the entry definition read through a fresh `UNIT_GET(weapon_index)` 496
+// (positional only, a second path to the same data: match-only lead), with the 0x1008f0 slot loop 529; the slot's
+// weapon index read once ahead of the magazine loop 496 (1802 B, aligned 331 -> 321, but retail reloads it each pass:
+// a one-use local, match-only lead). Body unchanged; BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8968,6 +8993,12 @@ real function_50650(real cosine);
 // own 12 B: retail keeps the axis in XMM6/XMM0/XMM1), with the early reciprocal 662; the to-frame input read first
 // (retail preloads it) 645 on that form and 621 on this body, both losing all four callers (current becomes a stack
 // argument). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 4 r298 (h2m fast with 0xc7750 (86), 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 (MATCH); control 491):
+// 0xc7750's new speeds into their own locals (retail's EDX slot is apart from the input speed) 498; with the speeds
+// zeroed in an else arm of the speed test 544 (2452 B); the velocity copied into the axis ahead of the speed, the speed
+// read from the copy, 586 (2454 B), with the separate new speeds 581; the done path as if/else (single exit) 491 (same
+// code); the velocity turn through the existing scale helper (velocity, turn, velocity) 491 (same code). Body
+// unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9311,6 +9342,15 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // under the bar, not kept); on that form the shake fraction named 58, the shake maximum named as well (all three shake
 // fields named) 58, the stun block's report scale read once into a two-use local 98, the fraction and the scale 119
 // (1606 B), the unit's +0x13c named once for the 0x15cbf0 test and call 56 (same code). Body unchanged.
+// M3 lane 3 r344 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62). Retail calls
+// 0xbc190 out of line from 0xfaa60, 0xfc330, 0x10b4d0 and 0x242660 but expands it here (the owner block's +0xc4 load
+// first and the +0x13c load ahead of the branch follow from that); our 0xbc190 sits in an /Ob1 file. A `__forceinline`
+// declaration of 0xbc190 in this file with the owner through function_bc190(unit_index, &owner) 474 (1550 B: it stays a
+// call, with or without the 0xc98a0 order; 0xfaa60 1146, 0xfc330 29 and 0x10b4d0/0x242660 MATCH unchanged); the plain
+// declaration the same 474. The shake block read through a `real const *` to the definition's +0x58 (range, minimum,
+// maximum by index) 383 (1614 B), with the 0xc98a0 order 383; the range named and the minimum and maximum through a
+// `real const *` to +0x5c 116 (minimum read twice as in retail; register-masked aligned 21 against 26), with the
+// 0xc98a0 order 110 (masked 19 against 24). 0xc98a0 as (unit_index, type, value, direction) re-measured 56. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

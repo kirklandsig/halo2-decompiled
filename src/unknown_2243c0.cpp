@@ -1134,6 +1134,14 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // tag again from the object, masked `& 0xffff` (the matched 0x224d70 getter's spelling) 152; that re-read on the chain 8;
 // on the chain both aggregates, or the value cache alone, declared just ahead of the cache zeros 8 (same code each); the
 // tag bound as `long const &` to its field 135, with the `& 0xffff` fallback 156. Body unchanged.
+// M3 lane GB r58 (36 fast trials with 0x2243c0, 0x224d90 and 0x173ba0; control 117, body unchanged): rebuilt lane 8 r256's
+// s_lookup + forceinline helper form at 39 (544 B, +0x17a: first 106 and last 20 insns byte-exact, only +0xd8 position
+// differs). On that form with late +0xd8: folding 1-7 unneeded s_lookup fields (fallback_data, records, entry, template,
+// tables, pass_definition, instance) as plain locals or directly into expressions 60-184 (all break 0x224d90 at 36);
+// draw-block cache/stream locals, lookup.cache, lookup.program const &, extra draw const &, vertex_decl in s_lookup, and
+// single-read arg_0 helper 60-133 (0x224d90 36). Two new forms keep arg_0 in EBX (0x224d90 MATCH) with retail's exact late
+// +0xd8 read: helper taking arg_0 with per-arm tag reads 85 (544 B, lines 110-154 exact, loses entry tag load) and
+// delaying `+ 0x1c` to vertex_input_index 81 (551 B, head through +0xaf exact, local_11 spills at fr=0x60).
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

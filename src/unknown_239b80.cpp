@@ -1259,6 +1259,17 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // Ranking read on 119: the count (priority 18, B1..B14) still takes EDX across the pass-loop head; a forced-ranking
 // search over 215 count and hull-count decisions finds nothing under 119, the search's best over all kinds is 115 (the
 // closure's first index in ECX) and 117 (the compaction length in EBX).
+// M3 lane 7 r262 (h2m fast with 0x239d50, 0x239b80, 0x239cb0 and 0x23a6f0, all MATCH, 0x23a6f0 129 throughout; control
+// 119, aligned 33). The heading's zero declared ahead of the lowest scan: right after `current` 117, first in the `== 2`
+// block 114 (aligned 28), ahead of `lowest_x` 114 (match-only: a declaration moved). The compaction as `hull_count = i -
+// j;` with the copy size `sizeof(short) * (short)hull_count` 124 (retail's `shl`, but subtracting sign-extended indices),
+// with `(short)(i - j)` 146. On the 114 base: that compaction 119; `if (indices[0] == current)` 114 (same code); the
+// closure's arguments as (first, current) 110 (aligned 24: retail's colouring, first index in ECX and current in EDX, but
+// first minus current). The equality helper's parameters as (from, to) computing `to - from` like points2d_differ, every
+// call swapped to match (0x23a6f0's listing the same): 107 on 119 (aligned 21) and 102 on the 114 base (aligned 16; left:
+// the count's home reads for `current` and the pass test, the loop entry's jump and padding, the compaction's scratch
+// rotation and the classifier path's zero). Not kept: a parameter order picked by score. On that 102 base the hull count
+// `short` (compaction without the casts) 203 (792 B; 0x239d50 80). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
