@@ -1246,6 +1246,12 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // Filling one or both collected sets scored 22, also with the intersection. Capturing the engine
 // before the stores scored 111/88, between stores 88. Union before either store scored 130/131,
 // before the guard 133 with either saved-width comparison.
+// Comparing the observed low word and upper half separately scored 48/69, testing word
+// representability first 97/113, or combining upper bits with changed low bits 119/109
+// (original/plain presence storage). Folding high teams to one bit in presence or both sets
+// scored 54/75 or 40/60. A separate overflow flag with word or dword rosters scored 113/112,
+// or 142/145 with full playing bits. Moving overflow to the playing comparison scored
+// 102/110, carrying it into publication 101/110, or 102/77 with a playing word.
 // @retail 0x158140
 void function_158140(void)
 {

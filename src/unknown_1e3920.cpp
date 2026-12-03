@@ -1533,6 +1533,10 @@ void function_1e3b60(long actor_index);
 // at each loop use 25 (473 at 1648 B), at the post-loop uses 25 (501 at 1696 B); 0x2641c0's noinline declaration
 // dropped (diagnostic, put back) 25 (509 at 1696 B, the release call still expanded: an expanded 0x2641c0 does not use
 // up the caller's inline allowance). Still BLOCKED-BY 0x262ba0.
+// Looking up terminal state in the admitted row array scored 85, with a separate fresh reset array 71.
+// Reconstructing the admitted row from the reset row ordinal before or after the behavior callbacks
+// scored 128/133. Recovering it from the fresh byte displacement of the row, first reset field or
+// first sentinel scored 103/100, 107/127 or 108/129. The observation call still pushes the handle.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

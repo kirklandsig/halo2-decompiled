@@ -763,6 +763,12 @@ long g_55e6c0;
 // An early parent format saved or stored at admission scored 169/173, from the recorded dimensions
 // before the count clamp 157/158. The size getter after registration, before packing or per child
 // scored 179/199/153. Recorded dimensions for all child or all header uses scored 140/140.
+// Publishing the parent reference from each surface index scored 172. Acquiring all child references
+// during header setup, after registration, or after attachment scored 178/157/156. Clamping total
+// references and using them for the header at setup or completion scored 164/175, or 164/177 with
+// signed packing and a late child count. Acquiring references individually with the biased clamp
+// scored 147 with either packing. Carrying the bounded common word scored 162/179 at setup/completion.
+// The individual updates kept the request in EAX and added an increment and decrement to the clamp.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
