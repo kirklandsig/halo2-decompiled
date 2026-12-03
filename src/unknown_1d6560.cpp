@@ -895,6 +895,13 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // return 0xc; return 1;` 100 (260 B) [0]; case 0 through the existing flag2 bitfield of unknown_0a58d0.h 96 [0] (retail's
 // byte shift, no gain); no rigid-body local, the flags read through the owner at each use 117 (280 B) [122]; case 11 as
 // an if/else-if chain 96 (same code). Body unchanged.
+// M3 lane 2 r183 (fast screen with the caller 0x1d5bf0 and the file's three matched functions, all MATCH; control
+// 96). The one-read lead (object index, absolute index, rigid body, header array, byte type; case 0 through the 0x10a
+// flag view of havok_object_get(component->object_index)) rebuilt 28 at 256 B; only the entry's register permutation
+// is left (retail: header data EDX loaded first, object index ECX, rigid body ESI after a copy of the incoming index;
+// the lead: object index EDX, header data ESI, rigid body kept in ECX). On the lead: the object index through the
+// file's existing component_object_index accessor (declared ahead) 28, case 0 through it 28, both 28; the header
+// array pointer const 28; the absolute index as a dword 28 (same code each). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
