@@ -49,12 +49,12 @@ void function_146de0(void);
 long function_146fd0(void);
 
 bool g_479880;
-long g_479884 = NONE;
+long g_479884;
 long g_47988c;
 long g_479890;
 c_havok_abstract_allocator *g_479894;
 c_havok_abstract_allocator *g_479898;
-long g_4798b4 = 1;
+long g_4798b4;
 bool g_47f05a;
 bool g_47f05b;
 

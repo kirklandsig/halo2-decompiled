@@ -19,7 +19,7 @@ void function_12d520(long address);
 void function_125d60(void);
 
 /* the name of a slot's cache file */
-char const *g_470050 = "n:\\savegame%d.bin";
+char const *g_470050;
 
 bool g_5020d8;
 s_game_state_cache g_game_state_cache;

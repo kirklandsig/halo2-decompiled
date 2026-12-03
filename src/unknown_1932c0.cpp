@@ -46,8 +46,7 @@ struct s_game_variant_globals
 	word state;
 };
 
-/* retail's unknown0 points at the unnamed definition at 0x46dd64 (left zero) */
-s_game_variant_globals g_47d8f4 = { 0, 0, 4, 0 };
+s_game_variant_globals g_47d8f4;
 s_surface_description g_551ae8[16];
 // @retail 0x001932c0
 long function_1932c0(s_surface_description* p)
@@ -409,7 +408,7 @@ bool function_194610(long index)
 	return result;
 }
 
-char const *g_46dd5c = "multiplayer_hopper.dat";
+char const *g_46dd5c;
 
 // @retail 0x193fa0
 void function_193fa0(s_type_acf665 *file)
