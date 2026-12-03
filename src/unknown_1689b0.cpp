@@ -2715,6 +2715,21 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // M3 lane 2 r184 (H2M_FAST with 0x120790 and 0x2469b0, both MATCH; control 551 at 2877 B). The two sums initialised face
 // first 557; the two clearance radii declared face first 551; the squared radius `real const` 551; the arm test written
 // `use_normal != false` 551; the final count tests written `!= 0` 551 (the same code each but the first). Body unchanged.
+// M3 lane 12 r223 (fast screen with 0x120790 and 0x2469b0, both MATCH; control 551, aligned 340, masked 132; kept
+// candidates confirmed plain). HELD LEAD, costs matched 0x24cf66 (a layout flipper: MATCH -> 2 in the same plain build),
+// held as a patch: the existing shared helpers in place of their hand-written bodies, i.e. relative, edge, difference,
+// half and direction through vector3d_from_points3d, the direction's normalization through normalize_inline (the same
+// code alone: retail sums i, k, j and tests 0.0001 then 0.01), the distance through plane_distance_to_point, the
+// projection through vector3f_add_scaled, and `radius * radius` and `0.0f - radius` written at their one use: 525 plain
+// (2884 B, frame 0xb954, first +0x1, aligned 372, masked 131), every function in the file and both callers still
+// matching. The count falls only with the whole set: the five vector3d_from_points3d sites 606 (2890 B), with
+// normalize_inline 606 (same code), with plane_distance_to_point 608; the projection's `0.0f - distance` named once in
+// place of vector3f_add_scaled 524 plain, that without the square in place 574, without the named offset 586, without
+// the distance helper 590, without normalize_inline 594, without the opposite in place 525; the square and opposite in
+// place alone 554; the distance helper, the named offset, the square and the opposite 562 (aligned 316, masked 123,
+// frame unchanged). On the 525 form: the candidate through vector3f_add_scaled 580 (with the named offset 600),
+// magnitude3d(&half) 525 (same code), the three ray fallbacks through vector3f_add 587. Lane 13 r178's two leads
+// rebuilt on this tree: 184 (aligned 128, masked 24) and 294 (aligned 94, masked 23). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
