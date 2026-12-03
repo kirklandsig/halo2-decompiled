@@ -15,7 +15,37 @@ long g_5044b4;
 long g_5044b8;
 long g_5044bc;
 s_animation_output *g_5044c0;
-s_object_type_definition *g_468630[16];
+extern struct s_biped_type_definition_view g_467a78;
+extern struct s_vehicle_type_definition_view g_467b40;
+extern struct s_weapon_type_definition_view g_467cd0;
+extern struct s_equipment_type_definition_view g_467d98;
+extern struct s_garbage_type_definition_view g_467e60;
+extern struct s_object_type_definition_view g_467f28;
+extern struct s_scenery_type_definition g_467ff0;
+extern struct s_machine_type_definition g_468310;
+extern struct s_control_type_definition_view g_4683d8;
+extern struct s_light_fixture_type_definition_view g_4684a0;
+extern struct s_crate_type_definition_view g_468180;
+
+s_object_type_definition *g_468630[16] =
+{
+	(s_object_type_definition *)&g_467a78,
+	(s_object_type_definition *)&g_467b40,
+	(s_object_type_definition *)&g_467cd0,
+	(s_object_type_definition *)&g_467d98,
+	(s_object_type_definition *)&g_467e60,
+	(s_object_type_definition *)&g_467f28,
+	(s_object_type_definition *)&g_467ff0,
+	(s_object_type_definition *)&g_468310,
+	(s_object_type_definition *)&g_4683d8,
+	(s_object_type_definition *)&g_4684a0,
+	NULL,
+	(s_object_type_definition *)&g_468180,
+	NULL,
+	NULL,
+	NULL,
+	NULL
+};
 vector3f *g_4687a8;
 vector3f *g_4687ac;
 vector3f *g_4687b0;
