@@ -1273,6 +1273,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // order 28; `collection` named only after the swap (the slot search, the swap and the first arm's apply given
 // `&watcher->players`) 28; the configuration test as `if (memcmp(...) != 0) { ... }` with no `continue` 28; the last
 // record's machine copied with memcpy 28 (the 28s the same code). All restored.
+// Indexing each record from the opening output suffix scored 294, comparing its endpoints
+// for notification 368. A new suffix for the incoming pass scored 347, for each admitted
+// row 253, after conflict checks 241 and after relocation 220. The scores were the same
+// with the update argument before the alternate slot. The last two kept the 0x90 frame
+// but lengthened the swap and removal path. The occupied key still needs the collection base first.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {
