@@ -305,6 +305,14 @@ void __stdcall function_1fbe00(long clump_index, long source_index, long object_
 // retail reads: (long actor_index, long unit_index, short mode, bool filter, event), in the declarations in
 // unknown_1c95d0.cpp, 1ca130, 1ca690, 1fb7e0 and 20d570. The lane_b stub stays.
 #if 0 // r182, with the stub's signature kept: costs matched 0x1c9500, 0x1ca130, 0x1fb7e0 and 0x20ba60 (fast check; 842 bytes, score 263)
+// r184 (fast check): the cost is a call cycle this body closes, 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 ->
+// 0x25b620 -> 0x1fb7e0. The link's walk enters it at 0x1fb7e0, so 0x1fb7e0 takes /Gr's default convention (ecx, edx, ret 0xc;
+// retail: eax, ecx, edx, ret 8) and its callers follow (0xe3380, 0x1acfd0, 0x1b6930, 0x1bf4e0, 0x25ac00, 0x266540, 0x25c050,
+// whose change costs 0x1c9500; 0x20ba60 also differs). Without the 0x1fbff0 and 0x1fbe00 calls (a probe only) all of them
+// match. Retail must have entered the cycle downstream of 0x1fb7e0: the fix is walk order outside this body. Separately,
+// 0x1ca130 (4: one event-block store scheduled later) stays with the cycle broken; not found. Tried without change: the
+// filter test at its uses (kept below, 831 bytes, 242), a plain bool read for the mode, an opaque call (probe), no
+// 0x1df560 call, no 0x295320 call (probes).
 #include "player_queries.h"
 #include "object_queries.h"
 #include <math.h>
@@ -355,7 +363,6 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 	/* the callers' shared declaration types the mode bool, and the callers that pass mode 2 or 3 cast the call;
 	   the argument's stack slot holds the whole mode (retail reads it as a short) */
 	short mode = *(byte const *)&mode_argument;
-	bool filter = filter_argument != 0;
 	s_object_header_view *headers = (s_object_header_view *)g_4e0300->data;
 	s_slot_object_view *unit = (s_slot_object_view *)headers[unit_index & 0xffff].object;
 	s_actor_view *actor = NULL;
@@ -386,7 +393,7 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 	}
 
 	dword const *clusters = NULL;
-	if (filter && location->cluster_index != NONE)
+	if (filter_argument != 0 && location->cluster_index != NONE)
 		clusters = function_1fb940(location->cluster_index);
 
 	real radius = event->unknown00 != 0 ? 40.0f : 30.0f;
@@ -398,14 +405,14 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
 			if (entry->actor_index != NONE && entry->type == 0 &&
-				(!filter || function_1fba10(entry->actor_index, actor_index, location, event, clusters, &position)))
+				(filter_argument == 0 || function_1fba10(entry->actor_index, actor_index, location, event, clusters, &position)))
 				function_1fbff0(entry->actor_index, actor_index, unit_index, NONE, event);
 		}
 	}
 	else if (mode == 1)
 	{
 		if (actor && actor->unknown07c != NONE)
-			function_1fbe00(actor->unknown07c, actor_index, unit_index, filter, clusters, event);
+			function_1fbe00(actor->unknown07c, actor_index, unit_index, filter_argument != 0, clusters, event);
 	}
 	else if (mode >= 2)
 	{
@@ -424,7 +431,7 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 			real dy = position.y - center->y;
 			real dz = position.z - center->z;
 			if (sqrt(dx * dx + dy * dy + dz * dz) < radius + 6.0)
-				function_1fbe00(iterator.clump_index, actor_index, unit_index, filter, clusters, event);
+				function_1fbe00(iterator.clump_index, actor_index, unit_index, filter_argument != 0, clusters, event);
 		}
 	}
 

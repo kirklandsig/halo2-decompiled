@@ -477,6 +477,16 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `y * edges[1].i` 376 each (same code); the face read through `mesh->faces[face_index]` at each use 374 (1814 B).
 // On this body the face read at each use 395 (1814 B). A forced-ranking search over 30 decisions on the 376 form found
 // nothing below it (an edge-index pick 396, a pick of another value into EDX 391). Body unchanged.
+// M3 lane 14 r191 (h2m fast with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490 and 0x17ed70, MATCH each run;
+// control 387, aligned 131). The Halo CE source of this routine has the same two walks and output loop; its latch runs
+// points, next edge, counter, previous point: that order here 388 (with `iteration++` 388); the count test moved out of
+// the adjacent-face helper to both callers 386; the 0x2b face-flag test as four one-bit tests 385 (aligned 133), with
+// the count test at the callers 384. Re-built the 376 form (a file-local two-point plane helper returning a flag, the
+// 0x17d900 call first, `inline` on 0x120790): 376, aligned 63. Allocator reading on it: the counter's head-and-latch
+// piece is a late web costing 4 (the preheader def, the two head uses and the latch use, less 10 at its edges) and takes
+// EDX, the only free register, while its whole-loop web (cost -8) stays in memory; retail reads the counter's cell at
+// the head, so its late piece must cost nothing or find EDX taken. A forced-ranking search of 24 single decisions on it:
+// best 215 (one pick into EDX) with a longer instruction distance (91 -> 114) and the first difference in the prologue.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

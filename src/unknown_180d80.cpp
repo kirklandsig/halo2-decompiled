@@ -527,6 +527,12 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // reference count); the three entry tests as separate returns re-measured 646 (2665 B); the vertex array declared after
 // the entry guard 91; the colour/vector record declared at the function's top 91 (same code each); the count loop's
 // index as a `dword` 91 (only the exit test turns unsigned).
+// M3 lane 14 r194 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91): the count-loop index as `word` 529,
+// the bound compared through a `(word)` cast 91 (same code); the earlier long-index and short-index leads re-measured 40
+// and 51; on them the centre sums split into an assignment plus `+=` 287 and 298; on the 40 lead the count loop with a
+// short index 51, the bound read into a short const local first 42, the loop run downward from the bound 345. A
+// forced-ranking search shows the centre sums already in retail's order on the 40 lead; left there: the entry guard's
+// early fifth-argument load, the count loop's new-register length cursor, one call's setup register. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
