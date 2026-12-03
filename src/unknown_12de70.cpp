@@ -1005,6 +1005,13 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the group again after that publication scored 129, through the captured table 147. A paired allocator,
 // linked flag or independently tested owner scored 122/132/127. Constructing the indexed group with a
 // base, allocation, physical pool or allocator scored 136/135/118/134, returning those pairs 131/127/127/131.
+// Selecting the physical slot by linkage at the test, cache lookup or clock lookup scored
+// 93/93/93, using it for both release rows 97. Selecting the row displacement there scored
+// 58/58/58/48. Guarding release by the first-page field, physical row or allocator scored
+// 59/51/43 with either the tested or installed group. Selecting the cache owner for release
+// scored 49 from either installation path, for release and unlink 56/56. Selecting the
+// installed geometry field scored 61/64 for release and 67/85 for both phases. The 61 loads
+// the geometry into EDX but tests the installation pointer too.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

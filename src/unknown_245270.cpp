@@ -1251,6 +1251,12 @@ void function_245400(s_source_245400 const *source, long index,
 // order) 165; the equal-materials test as an early return with the body unindented 163 (same code); the material table
 // read first 165; the plane table read after the edge vector 165; the two side bits in the other order 163 (same
 // code). Body unchanged.
+// M3 lane 7 r263 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163, aligned 200,
+// masked 83). The edge rotation through the existing in-place-safe matrix helper of matrix_transform.h on the transform's
+// rotation 266 (832 B); the point transformed ahead of the edge vector 208 (785 B); a material pointer for the final
+// call (0x245400's spelling) 163 (same code); the scale read once into a named local for its test and its use 163 (same
+// code); the transformed point chosen by a conditional as 0x245400 does, after the edge block 163 (same code). 0x142640's
+// file is another lane's this round, so its inlining lead was not re-measured. Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

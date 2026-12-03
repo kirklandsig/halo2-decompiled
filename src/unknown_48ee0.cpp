@@ -590,6 +590,18 @@ extern real g_4c9798[36];
 // one nested conditional expression 172 (same code); the mode started at 2 with the other two cases nested under the
 // negated flag test 289; the inverse as an if/else 172 (same code); the reduced-size test held in a bool for both limits
 // 335 (1487 B); the size clamp as two separate ifs 256. Body unchanged.
+// M3 lane 6 r278 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172). Lane 7 r178's held body forms
+// (long height limit, raw size with one nested conditional clamp, border product in parentheses, near distance at
+// each use, second normal straight into the plane with the dot on the plane) re-measured on today's body: with
+// `inline` on 0x48e70's definition (diagnostic, restored) 143 at 1488 B; without it 247 (1472 B). Read: retail
+// loads the near distance once into XMM0 and keeps the three direction components in registers for the point,
+// then reads the stored normal back for the dot (k, j, i) and scales the read-back registers (normal first). On
+// that body, with/without the inline: the near distance named and the dot taken on the direction 138 (1472 B) /
+// 264; the near point through vector_products.h's vector3f_add_scaled 164 / 248; the mode test as
+// `!(bool)((flags >> 10) & 1)` 292 / 288; the second d as `-(d * scale)` 143 / 247 (same code). On this body: the
+// second plane's normal and dot taken straight from the direction (no normal copy) 342 (1456 B, first +0x2). The
+// first 16 forced decisions of a forced-ranking search on this body found nothing under 172. Still BLOCKED-BY
+// 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

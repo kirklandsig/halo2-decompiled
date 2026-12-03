@@ -1160,6 +1160,13 @@ void __stdcall function_1160c0(real dt)
 // `previous = node->position = position;` 95 (the same code each); the normalized length named and tested 155 (1376 B);
 // a `vector3f const *` to the axis passed to the rotation, declared at the call 95 or beside the axis 95, and a pointer to
 // the offset passed instead 95 (the pointers fold). Body unchanged.
+// M3 lane 1 r199 (H2M_FAST; control 95 at 1371 B). A grid of the rotation's trig arguments, the angle `real` or
+// `double`, sine and cosine each as the cast float overload, sinf/cosf or a double-argument call cast back: with a
+// `real` angle, (cast, cosf) 96, (sinf, cast) 96, (sinf, cosf) 100, (cast, double) 100, (double, cast) 102, (sinf,
+// double) 105, (double, cosf) 107, (double, double) 110 (all 1371 B, first +0x37); with a `double` angle the nine
+// spellings 117 to 130 (1369 B, first +0x27). A colouring trace of the rotation block: the six vector and axis
+// components tie at four references each (priority 352), so the creation order of their loads picks the four that
+// stay in registers; nothing in the caller moved it. Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

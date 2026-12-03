@@ -1664,6 +1664,13 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // step, 169 for separate entry and back-edge step tests, and 292 for a result from the live object.
 // With full-width admission, caller-tested or Boolean outputs scored 211/295. At 5 the first object
 // still enters EDI and moves to ECX. The back edge already loads it into ECX.
+// With compact/native admission, stepping only live links and testing their object scored 300/292,
+// returning the stamp slot and writing the handle 259/240, with a live incoming link 287/255.
+// Returning the handle with a slot output scored 253/219, reading the stored object through
+// a live link member pointer 300/292, and using a nullable object member as the loop bound 162/178.
+// Declaring the object alone or with the cursor at collector, query, leaf-walk or cluster scope,
+// or the object alone before the head lookup, scored 5 each with compact admission. Only the
+// first object moved from EDI to ECX in those forms.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)

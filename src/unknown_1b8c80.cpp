@@ -2538,6 +2538,13 @@ void function_1f86a0(long actor_index);
 // again 244 (868 B); the mask and `same` declared ahead of the loop and assigned in it 123; the actor index read once
 // through its address for the actor lookup 123; the iterator's actor index stored after its two reference fields 123
 // (same code each). Body unchanged.
+// M3 lane 4 r297 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Allocator reading
+// unchanged: the element 200 (ESI), the selection 125 (EBP), the mask 88 takes EBX ahead of the actor 67 (EDI); the
+// entry is split, its loop-top piece 28. Forms: the iterator brace-initialised 123 (its two reference stores swap); the
+// selection formed from the slot's byte address instead of the state view 123; a second entry local for the loop-top
+// read and the accept read 123; the entry read through a `const &` at the loop top 123; the iterator and the loop in a
+// block of their own (the found block then outside the iterator's scope) 123 (same code each but the first). Body
+// unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

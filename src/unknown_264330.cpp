@@ -1184,6 +1184,15 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 404 (same code each: the release call stays expanded); the actor re-read through actor_get at each loop use 473 (1648
 // B), at the post-loop uses 501 (1696 B); 0x2641c0's noinline declaration dropped (diagnostic, put back) 509 at 1696 B,
 // the release call still expanded. Retail expands 0x25c820 at its four other callers. Body unchanged.
+// M3 lane 4 r297 (H2M_FAST with 0x1e34e0 25 each time, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0 MATCH;
+// control 404). Diagnostic (reverted at once): 0x2641c0's noinline declaration dropped with an inline-depth-zero pragma
+// around 0x264210's own call only: 0x264210 and every other caller stay matched, this body expands 0x2641c0 as retail
+// 509 (1696 B), with the release site's 0x25c820 still expanded and the actor index still stacked; so 0x2641c0's
+// expansion can be confined to this caller, and the open part is the release call (a link-time inline decision, not
+// a spelling). Forms: `tracking` and `view` declared at function scope 404; case 3's limit as one conditional
+// initialiser after the weapon lookup 404 (its two constants load in another order); case 3's decrement chosen by an
+// if/else 404; the completion view by an if/else 404; the byte view declared first with the prop record derived from it
+// 404; case 2's `else` after its `goto` dropped 404 (same code each but the second). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
