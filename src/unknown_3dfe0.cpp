@@ -511,6 +511,46 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // = true;` 78; `bool update = false;` right after the zero-elapsed return, then the object lookup, update elapsed and
 // force 187; the clamp written `elapsed <= 0` 22 (jg for jge only); that clamp on the update-first order 219. Body
 // unchanged.
+// Carrying a replacement slot (cache or child, late/early update) gave 241/159/161/224, a forced slot
+// 246/244/239/237, a reusable slot 246/244/239/238. Sampling by slot, a slot per priority tier, blending
+// by slot, sample plus blend, or copying through the replacement slot gave 224/268/218/256/289, with
+// early update 218/265/253/256/278. The forced child slot saves EBX at ESP+0x14 and compares the sample time in memory.
+// The effective visibility byte before/after setting update, the optional flag field in either branch order,
+// or its absence at the query gave 223/225/227/227/250, with early update 167/206/209/209/232. Update from readiness gave 241.
+// At 206 the early zero, ESI/EDI clocks, both homes and the forced EBX reload all agree. The forced arm
+// clears AL and tests it, and the normal arm fetches the visibility byte separately (831 bytes).
+// Testing the bit at the read, short-circuit rejection/admission, or assigning the byte/rejection/admission in
+// both arms gave 207/216/216/207/208/138. Clear byte or predicate by default gave 222/208, reuse arm first 207/207.
+// A bypass outside the flag range (absent, negative, high bit, greater than the maximum, one past) and
+// carrying absence or the high bit into the query gave 210/209/212/121/121/238/243 for a byte and 211/121/215/122/122/238/241 for a word.
+// Alternating age/priority tests starting fast or slow, intersecting the limits fast or slow, and rejecting
+// at the first failed limit gave 220/221/220/221/221, with early update 133/133/133/133/196.
+// On the effective byte, clamping after the flags, after marking update, after admission, or inside the
+// prior-sample test gave 177/222/222/222. A separate clamped age before/after flags or after admission gave 219/187/230.
+// Taking the field address at lookup, at the clamp or in the reuse arm, then reading the flags in the reuse arm,
+// gave 216/216/216/216 for a byte and 216/216/216/216 for a word. Original child lookup and branch retained.
+// M3 lane 14 r197 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Lead 1, not kept (three match-only
+// parts, one row still differs; the fast check agrees): (a) the round 175 diagnostic entry, one variable carrying the
+// current time (`long update_elapsed = g_4ba034; long elapsed = update_elapsed - cache->sample_time; if (!elapsed)
+// return; bool update = false; update_elapsed -= cache->update_time;`), re-measured 208; (b) the force flag and the
+// object pointer as the two fields, in that order, of one local record (`state.force`, `state.object`): the homes
+// are then retail's (force 0x10, object 0x14) whatever their reference counts; (c) `state.object` assigned again from
+// a fresh lookup in the force arm ahead of `update = true`. With all three every instruction is retail's except the
+// force arm's `mov [esp + 0x14], ebx`, where retail has `mov ebx, [esp + 0x14]` (the same bytes but the opcode): our
+// second definition stores the register to the home, retail loads the register from it. Parts alone and other
+// combinations: (b) on the kept order 19 (homes right, the object still loads into EAX and reloads ahead of the
+// force branch), on `bool update = false;` after the zero return 216, on (a) 208; (a)+(c) without the record 5 (homes
+// swapped back); (a)+(b) with the fresh lookup after `update = true` 2, in the else arm after the hidden return 6
+// (the store moves there), in both arms 138 (829 B), the hidden test through a fresh lookup 214; (a) with a plain
+// object local beside the record and `object = state.object` in the force arm 214 (the record's field is forwarded
+// and dropped, frame 0x10). For the load: `__assume(object != NULL)` in the force arm on the after-return order 216,
+// on (a) 208 (same code each); a second pointer for the three position uses set in both arms on (a), from the object
+// and a fresh lookup 140 either way round, from two fresh lookups 140, from the object twice 208; the hidden test
+// through a fresh lookup on (a) 208; on (a)+(b) a one-pointer record nested in the record and read by value through
+// a file-local inline in the force arm, into a plain local, into the position uses, or copied onto itself, 208 each
+// (a by-value copy of a local record's field folds), with the plain local declared at the top 142 / 24. Reading: the
+// row is a piece boundary of the object's register range at the force arm (a second definition gives the boundary but
+// writes the home); no read of the home survives forwarding there. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

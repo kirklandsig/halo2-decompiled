@@ -2918,6 +2918,28 @@ void function_2818e0(void)
 // put the rotation reloads in retail order but grew the scale pass. A scaled vector difference
 // and sum scored 405/400 with native/shared overlay addition. A point difference and scaled
 // addition scored 135/169.
+// With normalized keyframes the shared scale blend scored 39, the decoded scale alone 4.
+// Returning or storing each translation coordinate scored 62, walking the axes 333. Using
+// keys for scale and translation scored 62, in the shared vector blend 62 or 333 by axis,
+// and in both shared blends 62. The scale-only form reverses the translation reloads too.
+// Full scalar SSE interpolation scored 55/63 with a lane store/scalar assignment. Adding the
+// SSE overlay scored 62/76 with a lane store there, 75/89 with an assignment. Only the SSE
+// difference, weighted difference or weighted addition scored 62/71/58, by-value inputs 57.
+// Carrying one interpolant into both writes scored 39 with the native or keyframe helper,
+// 39 each with a low-lane product. Keeping it in SSE for two scalar assignments or two lane
+// stores scored 68/58. The latter keeps XMM0 across the store and fixes the rotation reloads,
+// but materializes field addresses in the scale pass and loses two matched walk users.
+// M3 lane 14 r197 (fast screen with 0x27dff0 and the four matched walk users; control 2). Allocator reading of the
+// pair: the first float pass leaves the three saved frame fractions (one per pass) without a register and frees their
+// three numbers; the constant 1 (the flags test and the two bit masks, three pieces) takes all three, so the count's
+// piece gets a fresh high number and its reload goes out first. With a fourth float value left without a register there
+// (diagnostic: a `* 2.0f` on the method-2 scale) the count's piece takes the lowest freed number and the pair is
+// retail's. Forms aimed at such a value with no code: `__assume(blend fraction <= 1.0f)` ahead of the interpolation in
+// function_288572 357 (1690 B: the pair is retail's, but the mask test's bool no longer folds, three setne/test pairs),
+// with the destination mask tested through BIT_VECTOR_TEST 62 (0x27dff0 2, 0x288570 245: the tests fold again, the pair
+// is back and method 2's translation rows change), the assume on both bounds with the macro 2 (0x288570 243), the macro
+// alone 2 (same code), the assume at function_288571's top 62 (0x288570 120, 0x289580 2), that with the macro 62. All
+// restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

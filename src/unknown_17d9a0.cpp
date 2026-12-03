@@ -275,7 +275,8 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 	}
 }
 
-// score 387 (was 400) in a full build with stand-in SDK headers: retail computes the projection table index (axis *
+// score 387 (was 400): the 0x5c frame and entry registers agree. The secondary count is at ESP+0x18
+// instead of ESP+0x1c. Earlier, in a full build with stand-in SDK headers, retail computes the projection table index (axis *
 // 2 + positive) at each projection, with the side as a by-value bool (0x143-0x161 for the first vertex, 0x180-0x199
 // for the current one); the projection is an inline helper called for both. Left: frame 0x58 against retail's 0x5c,
 // face_index in edi (retail esi), mesh in esi (retail ebx).
@@ -504,6 +505,13 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // the counter's cell), the head's edge-table base in EAX after the scaled index, `reverse` reloaded for the first
 // projection (retail keeps DL), the counter, mode temp and length frame cells, and the v products' operand sides. Body
 // unchanged.
+// An optional clip input scored 414, or 407 when emission used the last published span. Deriving that span
+// from the completed pass scored 425. Selecting between the quad and preceding bank scored 429 with a quad
+// sentinel or 424 with a null sentinel. Deferring the secondary face, its output cell or its count increment
+// scored 381, 386 and 381. Separating the insertion index from the published count scored 418, a cursor 400.
+// Counting only completed clips scored 354 at 1815 bytes. NOT kept: retail increments at the common latch
+// and the original length is exact. Breaking on a degenerate edge, an empty clip or either condition, or
+// advancing only a surviving polygon, each scored 415 at 1767 bytes.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1212,6 +1220,16 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // a lead, the lockstep count rises 2); the matrix read through the preparation's member at each use 867 (3581 B); both
 // 913 (3645 B; aligned 501/434/219); the sequence parameter typed `short` (retail loads it as a word) 838 (3593 B),
 // with the bitmap form 840. Body unchanged; still BLOCKED-BY 0x142570.
+// M3 lane 3 r350 (H2M_FAST with 0x17ee20, 0x17e490, 0x17ed70, 0x12ccf0, 0x17cb00, 0x17d9a0, 0x142390, 0x11d000 and
+// 0x22bbca, all MATCH each run; control 837 at 3592 B). The position, its transform and the nearby-decal block in a
+// scope of their own 837 (same code: the frame stays 0x90 though retail reuses the position's cells for the tangent);
+// the transformed position through real_point3d_set 837 (same code); the second axis's input formed after the first
+// axis's transform 860 (3568 B); the texture block as a call of the existing 0x12360, whose body retail expands here,
+// 902 (3521 B: it stays a call in our link); the scaled copy declared inside the scale branch 1045 (3745 B: the rotate
+// is emitted in each arm). Reading: past the bitmap choice retail reads the bitmap group and the matrix's up row back
+// through the preparation (in EBP from entry) and returns false straight from the texture failure, the shape of an
+// expanded helper taking the preparation; no other retail function touches the recent-decal array, so a fill or check
+// helper would have this one caller. Body unchanged; still BLOCKED-BY 0x142570.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

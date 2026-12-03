@@ -1173,6 +1173,16 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // before the maximum test 81; the entry plus one named once 46; the fill on its own index 46; the fill counted by the
 // extra count 61; open_slots after the fill 85; `party_indices[i] + 1 >= next_party` 47; the maximum as a ternary 46;
 // open_slots from both counts 71; the fill read through a `long const *` to next_party 46. Body unchanged.
+// M3 lane 4 r304 (screened with 0x91e30 MATCH and 0x7e210 871; control 34). Forms aimed at the player count's entry
+// weight (its two entry-block references): the copy bound written `total - extra_count` 72 (first diff +0x0: a
+// parameter moves to the stack and next_party takes EAX with `cmovle`); the fill started at `total - extra_count` 72
+// (+0x0, the same change); both, so the player count is read only for the total, 64 (191 B). On that last form the
+// player count arrives in EAX and the extra count in EDX, retail's roles, which no unforced form in this note had
+// reached; the extra count then becomes a register candidate (copied to EDI) and the copy count is computed apart,
+// hence 64. Lead: lowering the count's entry weight does flip its arrival register; the missing piece is a form with
+// that weight that keeps retail's six uses of the count. On this parameter order, the clamp in one expression
+// without the excess local 45 (192 B); that with the total written `extra_count + player_count` 45 (192 B). Body
+// unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

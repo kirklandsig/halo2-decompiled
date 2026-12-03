@@ -2,6 +2,106 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, 1 lost (`0x24cf66`, a layout flipper already accepted):
+- @coldspear's #1770, #1771, #1772: game engines: the engine pointers and `g_55e4d0`'s starting values as retail's start-up fills them, the markers table's slots 15 and 17 on its class, and the session manager's two searches on their classes; tables `0x459d18`, `0x450b44` and `0x450b68` now hold retail's functions in every slot.
+
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, 1 lost (`0x41640`, a layout coin flip already accepted; its source is unchanged):
+- @coldspear's #1768, @NiceLikeTryce's #1769: game-build data: the three vehicle pointers at `0x468774`, `0x468778` and `0x4687b8` now hold retail's constants, and nine colour constants in `0x4409e0`-`0x440a90` get one home, with 14 colour pointers set to them as retail has them.
+
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2413424 of 2786206 bytes, 86.62%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1767: game-build data: the game variants request table at `0x46dd64` (the hopper file name, its version and the two matched callbacks), which `g_47d8f4` now points at as retail does. No match changes.
+
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2413424 of 2786206 bytes, 86.62%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @coldspear's #1761, @Roasted-Codes's #1758, @NiceLikeTryce's #1752: game-build data (the actor behavior handler table with all 115 of retail's handlers, real network stream classes behind the vtables at `0x450db8` and `0x450dd8`, and the derived game engines' functions moved onto their own engine classes). The three held changes were measured together: nothing is lost, and the layout coin flip `0x41640` matches again.
+
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2412598 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, 1 lost (`0x41640`, a layout coin flip already accepted; its source is unchanged):
+- @NiceLikeTryce's #1744, @NiceLikeTryce's #1753, @coldspear's #1754, @andrewnakas's #1756, @NiceLikeTryce's #1759: game-build data (the particle interface instances, sound class names and damage event handler, the engine objects in retail's slot order, and seven scalar and string globals) and `0x2e540` closer (213 to 3). The layout flipper `0x24cf66` matches again, and `0x41640` flips off (accepted).
+
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2411535 of 2786206 bytes, 86.55%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 469 (#1765): `0x41640` match.
+
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2413180 of 2786206 bytes, 86.61%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 468 (#1760): `0x10ff40` match.
+
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2412512 of 2786206 bytes, 86.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @NiceLikeTryce's #1727, @coldspear's #1750, @andrewnakas's #1719: the full HaloScript dispatch table (#1727), every registry table as retail has it (#1750), and one shared axis-angle rotation builder for `0x22850` and `0x171d90` (#1719: 195 -> 173 and 325 -> 287); the layout-sensitive `0x24cf66` matches again.
+
+## 2026-12-03: 11097 functions match
+
+```
+matched 11097 of 11326 game functions (2410623 of 2786206 bytes, 86.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+5 new matches, none lost:
+- Machine 3's batch 464 (#1751): `0xe4d90`, `0x112e20`, `0x18d730`, `0x18dc90` and `0x209d50` match.
+
+## 2026-12-03: 11093 functions match
+
+```
+matched 11093 of 11326 game functions (2407132 of 2786206 bytes, 86.39%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
+- @coldspear's #1743, @NiceLikeTryce's #1745, @NiceLikeTryce's #1725, @coldspear's #1741, @andrewnakas's #1742, @coldspear's #1748, @coldspear's #1749: `0x41640` and `0x54590` match.
+
 ## 2026-12-03: 11092 functions match
 
 ```

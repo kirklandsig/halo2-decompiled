@@ -894,6 +894,19 @@
 // `inv / 2.0f` 536 (same code); diagnostic, reverted at once: the half inverse's constant changed to 0.4999 643 (2641 B),
 // so the shared 0.5 register is not what keeps retail's xmm7 free; the perspective arm's r and s declared at function
 // scope 536 (same code); the s cross computed ahead of the r cross 641 (2602 B, masked 164). Body unchanged.
+// M3 lane 8 r273 (fast screen with 0x4a1e0, unchanged at 307; control 536 at 2622 B; body unchanged). Retail stores the
+// plain sine unscaled right after its fsin and the mixed wave into a second cell, and scales both in SSE; tested whether a
+// block boundary or a link-time expansion keeps them apart: an empty `do {} while (false);` (a compiled-out check) between
+// the wave values and the scaled adds 536, at every statement boundary of the special arm 536, at the end of the else arm
+// 536 and after the if/else 536 (the same code each: VC drops an empty block in straight-line code and at this join); both
+// wave values from a helper defined in another file with this file's flags, two `real *` outputs, which the link expands,
+// 654 (2590 B, frame 0x58, the mixed wave still evaluated first); the mixed wave alone from such a helper returning `real`
+// 536 (same code: the link's expansion compiles as an in-file one).
+// Testing the source kind around the position adds scores 589 (0x5c frame), around both waves 636, after
+// depth selection 596 and around both special outputs 636. Each still spills both waves to a single slot.
+// Selecting the largest scaled component by address scores 596 for scalars, 590 for vector members and
+// 588 with the winning address retained. Per-row ordinals score 606/600, one descending scan 603/597 and
+// separate scans 605/599, with the two selected values compared directly or by retaining the winning address.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

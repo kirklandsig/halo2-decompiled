@@ -657,6 +657,31 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // allocation moves); the counter global at both the test and the copy with no snapshot 383 (1350 B). A forced-ranking
 // search over that piece's rank (lowest to highest) and the spilled snapshot word's rank: 190 at every setting but
 // the highest (371). Body unchanged.
+// M3 lane 4 r305 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). Both held leads rebuilt on today's file: lane 8 r272's 18 at 1372 B (413 instructions as retail's, three
+// aligned rows off, all in the copy: ours reads the counter global's low word, stores it, reads the high word, stores
+// it; retail loads the snapshot's low word into EDX and its high word into EAX from the stack home, then stores both)
+// and lane 16 r210's 190 at 1369 B. Forms on the 18 lead, the copy reading the snapshot unless said: a const reference
+// local bound at the snapshot's declaration and read at the test and the copy 190, at the copy only 190, at the test
+// only 190; a const pointer local likewise 190; the snapshot filled through an out pointer by a small inline reader
+// 190; a block-scoped named copy of the snapshot inside the test's arm 190 (the plain copy's code each time); a second
+// snapshot of the counter global declared beside the first and read at the copy 388 (1391 B: it gets its own home and
+// the head moves); the whole update (`*counter += step; if (*counter + step <= limit) *counter = limit;`) in a small
+// inline helper with the limit by const pointer or const reference 455 (1294 B: the helper stays a call), and with
+// that helper always inlined (diagnostic) by pointer 185 and by value 185 (1369 B, first +0x31e; by value the second
+// sum runs on copies in EBP and EBX); the snapshot as the counter record with a 64-bit address view at the test and
+// the copy 190, with the record assigned to the field 190, with memcpy 190, the 64-bit snapshot copied as the record
+// 190; the record snapshot with the shift-or spelling at the test and the copy 395 (1369 B, as r272), at the copy only
+// 195 (1374 B: the copy's high word is sign-extended and or-ed), at the test only 405 (1386 B). Two diagnostics, both
+// reverted at once: the snapshot declared volatile 19 at 1369 B (the copy is then retail's row for row, low word into
+// EDX, high word into EAX, two stores; but the entry stores come low word first, the test loads the low word ahead of
+// the high-word compare and the update block keeps the memory add-with-carry), and the snapshot's address stored in a
+// volatile pointer local 356 at 1381 B (the high word is still loaded once into EDX ahead of the compare and stored
+// from EDX in the copy, so the shared load survives an escaped address, which suggests a merged read of the two uses
+// rather than a piece of a register candidate). Reading: retail's copy is one whole 64-bit read of the snapshot (both
+// words loaded, then both stored) that is not merged with the test's read of the high word; every non-volatile
+// spelling of the copy from the snapshot merges the two high-word reads, and that merged value is what turns the
+// update block. Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
