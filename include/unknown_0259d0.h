@@ -103,6 +103,7 @@ static inline real normalize_inline(vector3f *v)
    identity matrix (its rows are the negative axes). g_440b0c is defined in
    unknown_1dacb0.cpp, which has its type; the others in globals.cpp. */
 struct real_quaternion_transform;
+extern color4f const g_4409e0, g_4409f0, g_440a00, g_440a10, g_440a20, g_440a30, g_440a50, g_440a70, g_440a90;
 extern real const g_440af4[6];
 extern real_quaternion_transform const g_440b0c;
 extern transform4x3f const g_440b2c;
