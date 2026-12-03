@@ -10,8 +10,10 @@ struct s_292130
 	vector3f field_10;
 };
 
-real g_55e5b0;
-real g_55e5b4[2];
+// retail sets this at start-up (0x3785d0) from the constant at 0x45e64c
+real g_55e5b0 = 0.052359879f;
+// retail sets these at start-up (0x3785f0) from the constants at 0x45dcd4 and 0x45e650
+real g_55e5b4[2] = { 0.52359879f, 0.959931076f };
 real const g_44af3c[9] = { 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f };
 real const g_44af60[9] = { 0.0f, 0.3f, 0.3f, 0.3f, 0.3f, 1.0f, 1.0f, 1.0f, 1.0f };
 real const g_44af84[9] = { 0.0f, 0.0f, 1.5707963705062866f, 3.1415927410125732f, 4.7123889923095703f, 0.0f, 1.5707963705062866f, 3.1415927410125732f, 4.7123889923095703f };

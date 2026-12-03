@@ -2711,6 +2711,13 @@ struct s_actor_looking_structure_view
 // selected test (8). On the lead: the selected test's dot with forward first 6 (same code); the best score declared ahead
 // of the best index 8; the fraction set after the rotation 124 (927 B); the score against a separate copy of forward
 // taken before the loop 195 (944 B, the copy stays). Restored.
+// The axis j load still follows the copy. Rotation projection through YZ or ZX scored 150/150. Three
+// planar cross products with the spatial, YZ, ZX or XY dot scored 239/270/259/245. Computing the
+// angle and these areas together scored 247/268/267 with spatial/YZ/ZX dots, 263 with reversed areas
+// added. Holding XY, YZ or ZX projections for all three rotation rows scored 158/236/175 with
+// separate trigonometric factors, 172/230/172 in the angle helper. ZX or YZ alignment for ranking
+// scored 30/30, for ranking and acceptance 39/58. With the angle-taking spatial rotation these scored
+// 90/92 and 51/50.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

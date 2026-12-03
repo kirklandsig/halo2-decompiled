@@ -629,6 +629,17 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // 164 (582 B); that with a named count for the name copy and the default request 189 (567 B); with the selected arm
 // first 164; with memcpy copies 164; the one-load body with those two locals and the named count 184 (551 B). Body
 // unchanged.
+// M3 lane 6 r277 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244 and 0x2ba9f4, all MATCH each run; control 61).
+// Allocator ledger on two load arms with the default arm's count named (179, 580 B): the variant's address 104 (the
+// default arm's success block 12 x 6 candidates, the selected arm's 8 x 4) against `this` 63 (73 from its references,
+// minus 10 over six blocks where it is live and unused; the default arm's game-type read sits on a second `this` web),
+// so the address takes EBX and `this` moves to ESI with a spill; no single reference change closes a 41-point gap.
+// Forms on that body: the edited variant bound to a reference local in each arm 179 (580 B); each load result named and
+// read through a const reference 164 (582 B), that with 0x238c69 taking the controller first (definition, both
+// declarations, the three calls) 167 (577 B). On the one-load body: the load result through a const reference 175
+// (580 B); the default choice read through a const reference 61 (same code). Earlier, not kept: two load arms with one
+// shared request after them (a mode local), each load failure reported in its arm, measured 92 (578 B), and 52 (583 B,
+// retail's frame) only with the variant declared in each half (a declaration moved into the branches). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
