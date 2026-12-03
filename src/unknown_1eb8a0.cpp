@@ -1233,6 +1233,13 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // an aggregate copy 744 (caller 22), with the factor argument as well 754. Held as a patch (557): it still needs qr as
 // a whole-point copy. Left on it: d in EBX at entry (retail q), the clamp's xmm numbering, the ramp's up/down products
 // (retail forms both before halving them) and the output stage.
+// Projecting the published sample scored 669, using it for the working sample 672, both 685, and taking one
+// sample copy for all three uses 649. Scaling the steady, early or settling displacement directly from the
+// working vector scored 716/678/607. A common ramp scale scored 772, a separate ramp displacement 738,
+// and converting all three output speeds from the working vector 725. The existing fallback normalizer
+// at activation, refresh or both scored 731/721/795. It stays out of line where retail calls 0x30bf0.
+// With both sites changed the sampled velocity takes EBX and the zero tick selects its fallback with cmove,
+// as in retail. That form shortens the function to 2808 bytes. The opening body keeps the direction in EBX.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -2107,6 +2114,11 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // the existing vector3d_from_points3d with (inherited, velocity, velocity) 323 (same code: the inlined pointers resolve
 // to one base). Lead (a mixed spelling, kept only with a match): only the i subtraction through
 // `*(real *)(output + 0xc)` 316 (the address is shared with `velocity`'s register, the arm is retail's). Body unchanged.
+// The 0xd8 frame and pointer slots agree. The entry still clears the change byte after saving both pointers.
+// Carrying the typed component into the contact scan, reading the inherited Havok vector, or reading the stored
+// contact count on each test scored 399 each. A bounded contact cursor scored 385, a main-body test before the
+// scan 501, and a returning contact predicate 502. Combined horizontal clamps scored 323, direct bounds 533,
+// absolute horizontal bounds 514, and publishing the accumulated rest counter once 409.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {

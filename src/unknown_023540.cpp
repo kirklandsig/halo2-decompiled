@@ -3107,6 +3107,12 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // moves its end past the second set's -1 multiply, and the second set then starts as retail's (the 52). Redundant
 // parentheses add one conversion node per x87 coordinate, two in a row cost a cycle. Left in both sets: each x87
 // coordinate store issues three cycles after its last multiply, retail's four. Body unchanged.
+// The first corner set still issues its x87 store before the SSE subtract at +0x527. Shared 2D cross and dot
+// products give 326, both components before scaling 287, mapping the output pair in place 295. One axis per
+// texture gives 364, a rotated vector from that axis 331, by-value axis 372, four square entries 364, a square
+// walk 371, and named vertical and horizontal components 364. Dot products against two rotation rows give 259
+// with local rows or 304 with caller-owned rows. Only the horizontal cross gives 280, only the vertical dot 256.
+// Even the vertical-only form brings the second cosine 24 instructions after the first sine against retail's 57.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

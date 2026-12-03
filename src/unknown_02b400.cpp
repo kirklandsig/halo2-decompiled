@@ -1194,6 +1194,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // > limit || inside) age = -1; else ++active;`) 832 and as `active = active + 1` 832 (same code each: retail's
 // `mov eax, edx; inc eax` reuses the compare's load because its flag load goes to AL while the count sits in EDX, an
 // allocator pick that follows the state's register). Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, aligned 745 of 856;
+// 0x36b50 stays 242, the others MATCH). Retail reads the structure global three times around the volume scan: once for
+// the count (EBP, with the zero-trip `test ebp, ebp; jle` to the end of both loop versions), and again with the list
+// pointer in the entry of the unrolled version and of the remainder version. The count read once and the list read
+// from the global for each element (`volume = list + i`) 863 (3507 B, aligned 740: both versions then load the list
+// pointer and walk two pointers with the index in memory as retail, but the global is not read again and there is no
+// zero-trip test); the count read in the loop condition too 863 and the count through a structure local 863 (same
+// code); the element fields read through the list expression at each use, no element pointer, 1004 (3603 B). On the
+// 863 form: the admission test as `!inside && active <= limit` 836 (3490 B, aligned 751); the three jitter draws
+// through random_real_range_28580(-1.0f, 1.0f) 884 (3523 B, aligned 687); the volume test as `z*z + y*y + x*x <
+// combined * combined` 878 (aligned 676), that with the jitter draws 899 (3523 B, aligned 623) or with the admission
+// order 851 (3490 B, aligned 687). The 0x38390 call expands in every form and the state stays on the stack. Body
+// unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

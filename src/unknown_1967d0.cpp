@@ -1271,6 +1271,19 @@ static inline long team_score_195ed0(long team)
 // 756 (764 B, the player loop rolls). So the flag order needs the flag and the records in one object, which retail's
 // 0x196470 rules out for a whole-block model (its NONE test keeps an index * 0xa4 counter because records - 0xa4 lies
 // outside the records' own symbol there). Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH each time; control
+// 100, aligned 67 of 341). The player loop's record as a cursor started at the first record and advanced with the
+// index 744 (777 B: the loop is no longer unrolled); the record indexed from the first record
+// (`&((...)input_device(0))[index]`) 100; the record formed ahead of the machine player lookup 100; the pass's copy,
+// 0xff store and team block as a file-local inline helper taking the record and the player 100 (the 100s the same
+// code: the flag load still rises above the copy); the team index read ahead of the flag test (diagnostic) 281; the
+// team-rank loop as `if (ranking.team_count > 0) { rank = 0; do ... while (++rank < ranking.team_count); }` reading
+// the count from the ranking each time 156 (1210 B, as the listed form with a count local); the flag test and the
+// NONE test in one condition 301 (as listed). Reading of retail 0x196470's second player loop, which rules the
+// one-object model out: it keeps three induction values for the one index (EBP the index, a stack counter of index *
+// 0xa4 tested against -0xa4 for the lookup's NONE test, and the device pointer tested `>= 0x511044` for its
+// not-negative test), so retail forms the pointer bound at the first device but not the one 0xa4 below it. Body
+// unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

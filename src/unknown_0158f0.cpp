@@ -429,6 +429,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // the SDK's palette-size type with `if (!palette)` 99 (77); `unsigned long index` 99 (0x1d3f0 69 at 181 B: only the
 // caller moves); the store through `out[0]` with `return created != false;` 79 at 50 B (96: the flag's compare padding,
 // not retail's code). The SDK call stays out of line in each: still BLOCKED by the link-wide threshold.
+// The library creation stays out of line. Testing its allocation-failure status with caller/local output 99/99,
+// separate null exit 103, selected output 99, two values at a shared store 99. Failure predicate across the
+// handoff 86, failure flag set in both arms 77, failure read from the committed slot 99. Testing the Win32
+// error code directly or with a separate null exit 89/87. NOT kept: the 77 adds repeated test/sete tails
+// and ret 4, and the caller rises from 77 to 96.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

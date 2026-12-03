@@ -752,6 +752,12 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `loading` bool for both loading queries 274; both selections on `flags & 0x100` with no `large` local 290 (1087 B);
 // the unknown03 store as one conditional expression 272 (same code). Retail's frame also puts the texture size in the
 // name argument's home and the texture data over the stored 0x100 mask. Body unchanged.
+// Checking and protecting the published block scored 272, or 305 when publishing the shared retry
+// result directly. Publishing inside the admitted branch scored 294 with either an address or a
+// pointer. Handling refusal and timeout at their failure sites scored 281 with a 0x34 frame.
+// Sharing both texture failures after protection scored 272 with either block source, or 305 with
+// the shared retry. A texture-ready flag refreshed after protection scored 281, or 299 with the
+// shared retry. The other frames stay at 0x3c against 0x40.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

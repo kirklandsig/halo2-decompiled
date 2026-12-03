@@ -3110,6 +3110,12 @@ struct s_unit_event
 // alone or at the state update alone scores 625/571/584/560. The same four forms for the permutation score
 // 566/551/575/574, and for both ordinals 648/594/604/575. All remove the region-parameter address read
 // and change the call setup in all four matched callers. The lowest score has a 0x40 frame and returns with ret 0x10.
+// The player request recorder scored 450 with nested or guarded recipients, and 450 with a native request
+// and either callback type. Passing the native request alone scored 420 with either callback type. Clearing
+// just its arguments scored 439. Resolving the optional player, local-user ordinal or history pointer after
+// dispatch scored 690/690/692. These put the region in EBP and first differ at +0x5a, but inline the history
+// write and grow to 2016 bytes. The optional player with the shared recorder scored 677 (2004 bytes).
+// Resolving the occupant object scored 450 with the direct history write and 512 with the player recorder.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4295,6 +4301,10 @@ enum
 // 311; (word)data->unknown7e != 0xffff 310 (mk=20); nested event/info ifs 309/309; DAMAGE_OBJECT in kill block 370
 // (1914 B); definition_tag pointer local 309; object_count before objects[] 309; on r140's 283 lead: object_definition
 // first 294 (1882 B, mk=15), (word)unknown7e + guard 284 (1883 B, al=166, mk=10, 533/533 insns).
+// Carrying the previous ancestor index or slot at pass end scored 466/541, and at entry 520/497.
+// Selecting the optional parent index or slot at the multiplier scored 344/348, or 512 for the
+// index at pass entry. Storing both child exclusions scored 503. Appending the target before its
+// ancestors scored 573, or 577 with a carried parent. The first child-flag store still differs.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6224,6 +6234,13 @@ struct s_damage_object_creation
 // missing-root result. The latter two probe 0x13e4 bytes. A forward traversal scores 227, or 218 if it ends
 // with the last piece. Collecting active bits and then excluding attached nodes scores 225 with a restarted
 // search, 232 with a resumed search and 218 with a forward traversal. Retail restarts at node zero.
+// The section count still goes to EDI at +0x58, where retail uses EAX and then loads the first
+// mask into EDI. The eight-byte choice record with an indexed active bit gives 208.
+// A single cursor through state bytes gives 210, through choice records 222. Discovering
+// the detached bitmap before clearing gives 246, publishing state bytes after the records
+// 229, and subtracting the attached bitmap from active states 245. Scanning active runs
+// gives 255. Isolating the lowest bit per piece gives 219 at 808 bytes after the indexed
+// clear, or 271 after the two-pass clear. Retail scans the bits again for each piece.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
