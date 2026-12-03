@@ -1181,6 +1181,16 @@ real g_55e618 = 0.166666672f;
 // first two products in a paren pair 138 (1543 B); perpendicular and tangent rows interleaved in retail's computation
 // order 68; the placement call taking the field's address instead of the pointer local 26 (same code). On main's
 // body the typed system pointer local 102 (same code). Body unchanged.
+// M3 lane 1 r199 (H2M_FAST with the file's other functions; control 102). Lane 13 r180's 26 lead (held as a patch)
+// re-applied 26 (1538 B). Retail reads v.i through the particle but v.j and v.k through the velocity pointer's
+// register, v.k as the k product's memory operand after a copy of n.k; ours loads v.k through the particle ahead of
+// the pointer. Rank readings on the lead: the perpendicular.i row's dot sets the velocity loads' levels (a paren around
+// its j product lifts v.j two levels; the same paren in the j or k row moves nothing); the position stores in z-y-x or
+// x-z-y order leave every rank as it was. Diagnostic (reverted): K dead initialised locals (0..7) with 0..3 paren pairs
+// on keep's products, best 26 (K = 5..7, no pairs); the j-product paren with three pairs 20 (1537 B, the dot's sum then
+// j, i, k). On the lead: the velocity as a reference 26, the i product with the normal first in each row 26, the
+// normal factor ahead of the dot in each row 26 (same code each); keep declared after the tangent rows 198; the
+// perpendicular started as a copy of the normal and scaled in place 226 (1580 B). Body unchanged.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)

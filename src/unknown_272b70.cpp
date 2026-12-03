@@ -1882,6 +1882,10 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `0x1d + (-(long)(load != false) & 1)` 74 (849 B); `(word)(load ? 0x1e : 0x1d)` 18 (847 B, `dl`/`bl` + `movzx ecx, ax`,
 // NOT kept: width cast + aggregate without match); re-reading `actor_datum_get` at leave 111 (868 B). Still blocked by
 // contributor 0xe68c0's held `(unit_index, type)` parameter order. Body unchanged.
+// M3 lane 11 r202 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the unit lookup and the leave
+// call in a block of their own 32; that with `success` declared first 32; `success` declared ahead of the seat and the
+// unit 32; the unit bound as a `const &` to the looked-up object 32 (the same code each); the chosen seat indexed at
+// each use, no seat local, 159 (879 B). Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
