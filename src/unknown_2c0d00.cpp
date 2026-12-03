@@ -1307,6 +1307,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // true` + direct `ai_object_get` + clean bundle: 407 (3713 B, al=142; 235 consecutive insns `0x2c0e06..0x2c1220` and
 // 204 consecutive insns `0x2c12c0..0x2c151d` byte-exact); + direct `+0x248` 415 (3731 B, al=121, mk=53, 922/921 insns);
 // + `word device_flags` 356 (3731 B, al=149, mk=40; + direct `+0x248` 497 at 3713 B, al=128, mk=48). Body unchanged.
+// M3 lane 8 r271 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): `straight` uninitialised, set true at the top of the actor block and in an else arm of the actor
+// test (each path assigning once) 722: the compiler merges the two equal stores into one store at the top, placed after
+// the other initialisers, and the no-actor store is gone, so retail's two stores need the initialiser plus a store on
+// the no-actor path only; the one-use `combined_flags` local written at its call 863 (3713 B), the one-use
+// `distance_squared` local written in its test 863 (3713 B), both 863; the vehicle block's test on the vehicle actor
+// pointer instead of its index 751. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
