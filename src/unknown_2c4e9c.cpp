@@ -3601,6 +3601,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // named 30; the iterator at function scope with its pool stored ahead of the guard and its two NONE stores inside it 29
 // (layout only, the id still straight into EBX); the walk ended by a selected index in the loop condition 41 (89 B).
 // All restored.
+// Four-byte comparison with the catalogue or saved key first scored 33/33 for immediate
+// selection, 43/43 with a retained datum, 39/32 with the iterator left on a hit, and
+// 41/41 with the matched definition retained. Copying each examined key for a native
+// comparison scored 36 with the current or saved datum, comparing the copied bytes 62/62.
+// The direct byte comparison loaded and tested the preference in EAX but gave it a stack
+// slot at EBP-4 in a 0x14 frame. Retail carries it in EBX in a 0x10 frame.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

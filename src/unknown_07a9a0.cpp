@@ -2074,6 +2074,11 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // party scan and the group-mask test 892 (2772 B); the group/add mask clears moved ahead of the party scan 948 (2716 B,
 // 0x73530 8); the NONE stores and rated-count clear that the opening memset already covers dropped 883 (2768 B).
 // Body unchanged; the inline split above stays the cause.
+// M3 lane 14 r192 (fast with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and 0x91e30; control
+// 871; body unchanged): the opening test setting `result = false` with the type-5 scan as its `else if` and the rest under `if
+// (result)` 963 (2936 B; 0x73530 MATCH -> 8); the scan under `result &&` 988 (2952 B); the rest (the scan keeping its early
+// return) in the opening test's `else` 886 (2768 B); the first form with the player value through 0x63220 933 (2920 B), the
+// third so 1012 (2608 B).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

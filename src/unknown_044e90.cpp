@@ -763,6 +763,13 @@ struct s_visibility_bound_record
 // (1751 B); the state pointer named once for the views and the active flag 434; the plane copy read as `source[j]` in
 // the do-while, without the stepped source pointer, 429 (1760 B); the part centre scaled member by member in place of
 // vector3f_scale 430 (1751 B); the frame transform read first in the frustum loop 436 (1760 B). Body unchanged.
+// M3 lane 2 r188 (H2M_FAST with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH; control 430 at 1751 B): the frustum
+// loop's counter as `short` 440 (1760 B); the plane copy as a `for` over six 2599 (3481 B: the copy is unrolled, so the
+// do-while is what keeps it a loop); the two capacity chains written second-first and fourth-first 430, and as four
+// separate stores 430 (same code each); the parts test computed ahead of the count test 447; the frame transform read
+// first re-measured 436. Reading of the release block: ahead of each test retail reloads the capacities still to be
+// tested in the order second, first, third, fourth, ours third, fourth, first, second; the setup's store order does not
+// move it. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
