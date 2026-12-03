@@ -7,6 +7,15 @@ s_record_pool *g_4e0300;
 s_game_options_view *g_4e6948;
 s_hud_globals_definition *g_510c94;
 s_tag_instance *g_4e3b44;
+color4f const g_4409e0 = { 1.0f, 1.0f, 1.0f, 1.0f };
+color4f const g_4409f0 = { 1.0f, 0.5f, 0.5f, 0.5f };
+color4f const g_440a00 = { 1.0f, 0.0f, 0.0f, 0.0f };
+color4f const g_440a10 = { 1.0f, 1.0f, 0.0f, 0.0f };
+color4f const g_440a20 = { 1.0f, 0.0f, 1.0f, 0.0f };
+color4f const g_440a30 = { 1.0f, 0.0f, 0.0f, 1.0f };
+color4f const g_440a50 = { 1.0f, 1.0f, 1.0f, 0.0f };
+color4f const g_440a70 = { 1.0f, 1.0f, 0.41f, 0.7f };
+color4f const g_440a90 = { 1.0f, 1.0f, 0.5f, 0.0f };
 real const g_440af4[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 transform4x3f const g_440b2c = { 1.0f, { { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } } }, { 0.0f, 0.0f, 0.0f } };
 transform4x3f const g_440b60 = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } } }, { 0.0f, 0.0f, 0.0f } };
@@ -70,7 +79,15 @@ real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
 s_mp_globals *g_4e9ae8;
-c_engine_peer *g_55e4d0[256];
+/* the engines, by engine index: start-up (0x378500) copies them from the engines' pointers */
+class c_game_engine;
+extern c_game_engine *g_470a5c, *g_475af0, *g_475af4, *g_475af8, *g_46dd58, *g_475afc;
+c_engine_peer *g_55e4d0[256] =
+{
+	NULL, (c_engine_peer *)g_470a5c, (c_engine_peer *)g_475af0, (c_engine_peer *)g_475af4,
+	(c_engine_peer *)g_475af8, NULL, NULL, (c_engine_peer *)g_46dd58,
+	(c_engine_peer *)g_475afc, (c_engine_peer *)g_470a5c, NULL
+};
 s_index_table *g_4e8c20;
 s_network_heap_globals g_network_heap;
 real g_45dbd8;
