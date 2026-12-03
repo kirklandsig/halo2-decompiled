@@ -2412,6 +2412,16 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // random_range and element_502420_get 227 (1228 B); the 240 form with the second block's unit looked up at each use 192
 // (1235 B; retail keeps that unit in its frame, so the re-fetch is not retail's). Leads only; still BLOCKED-BY 0x259a0 (its
 // file's no-LTCG flag). Body unchanged.
+// M3 lane 5 r282 (H2M_FAST with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280 and 0x1e3b60, all MATCH;
+// control 251). Not kept (7 points, under the 8-point bar for a non-match; a lead): the weapon pass's minimum fraction
+// (+0x8c) named `minimum_fraction` and read at its two uses, the test and the draw, 244 (1216 B; the named minimum is
+// spilled to a fifth frame word, frame 0x18 where retail has 0x14). Allocator
+// reading: on main the options rank 82 (20 references, cost 56) above the actor's 68 (20 references, cost 38) and take
+// ESI; with the minimum named the options drop to 62 (19 references, cost 52), so the actor is coloured first and takes
+// ESI as retail, and the options take EDI (retail EBP, EDI there holding the pool). Forms: the do-while's index as `long`
+// 278 (1191 B), on the kept form 267 (1191 B); the maximum fraction named instead 244; both bounds named 262 (listed);
+// the kept form with the minimum rounds (+0x94) named too, three uses, 318 (1219 B); the minimum fraction declared at the
+// top of the pass ahead of the weapon test 256. Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
