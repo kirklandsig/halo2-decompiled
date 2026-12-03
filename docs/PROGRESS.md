@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11085 functions match
+
+```
+matched 11085 of 11326 game functions (2400642 of 2786206 bytes, 86.16%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 450 (#1730): `0x3ca90`, `0x16a440` and `0x2294a0` match.
+
+## 2026-12-03: 11082 functions match
+
+```
+matched 11082 of 11326 game functions (2395376 of 2786206 bytes, 85.97%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 449 (#1729): `0xfdfb0` match.
+
+## 2026-12-03: 11081 functions match
+
+```
+matched 11081 of 11326 game functions (2389692 of 2786206 bytes, 85.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1724, @andrewnakas's #1720: game-build link fixes and a closer 0x52040 (805 to 792); no new match, 0 lost.
+
 ## 2026-12-03: 11081 functions match
 
 ```

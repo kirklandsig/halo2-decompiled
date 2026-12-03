@@ -603,6 +603,16 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // as `t <= 0.0f` 66; the group add as `current[i] += value[i]` 64 (same code); the advance count read ahead of the
 // current and target advances 208 (1389 B); the pair check as `||` of negated tests 64 (same code); the last-group test
 // as `group != 5` 337 (1413 B). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 65; lane 4 r275's lead
+// re-measured 6, aligned 6). The older engine's observer update checks the orientation in a second loop over the
+// orientation groups (the cursor reset to the orientation row, forward and up formed from it inside the body, the
+// cursor advanced by the group's count); here that loop runs once, for group 5. On main's body 114 at retail's 1395 B
+// (aligned 50; the forward normalize's first product becomes retail's, the dot and the crosses move); with the
+// explicit time cursor 123 (1413 B); with forward and up locals, the grouped dot and both crosses staged 126 (1408 B),
+// and with the cursor 118 (1403 B); with the lead's tail forms (the vectors written from the loop cursor at each use)
+// 120 (1385 B), with the cursor 108 (1408 B), with an up local 150 (1384 B) or with it and the cursor 106 (1408 B). On the
+// 6 lead: the three tests through a forceinline pair check taking (forward, up) as expressions 120 (1402 B), with the
+// forward local passed 114 (1408 B). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1536,6 +1546,16 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // portal index widened to long inside the plane product 105 (same code); the cluster count step ahead of the head test
 // 104 (aligned 16); the entry's index stored ahead of the volume's cluster and distance 102 (aligned 12); the entry
 // pointer declared `s_pool_entry *const` 105 (same code). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH each run; control 105). The
+// camera pointer local between the volume pointer and the call re-measured 22 (match-only). Allocator reading on it:
+// the key (read twice, one candidate, priority 84) colours while EAX holds the camera (168) and takes ECX, the first
+// free register; the cameras parameter is a candidate too but ranks -74 (live and unreferenced in every other block),
+// so the table stays a scratch load that gets EDX. A forced-ranking search: the key in EDX gives 13, and then only the
+// plane lookup is left (ours loads the portal table into ECX ahead of the index product; retail forms the product in
+// ECX first and loads the table into EAX, whose 5-byte load also explains the filler). On the 22 form the plane lookup
+// with the index product first 22, as a long array `[i * 9 + 1]` 22, with `+ 4` ahead of the product 22, through a
+// portal-table pointer local 22, through a byte-offset local 22 (all the same code: the order follows the scratch
+// rotation, not the spelling). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
