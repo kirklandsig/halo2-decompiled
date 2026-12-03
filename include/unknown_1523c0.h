@@ -69,8 +69,8 @@ public:
 	virtual void v12(byte, dword *, s_engine_settings *);
 	virtual bool v13(byte, s_engine_settings *);
 	virtual void v14(long, s_stats *) {}
-	virtual void v15(long, long *, long) {}
-	virtual bool v16(long, long) { return false; }
+	virtual void v15(dword *, long, long) {}
+	virtual bool v16(dword, long, long) { return false; }
 	virtual void v17(long, long, real *);
 	virtual void v18(short, dword *, long, s_24de80 *);
 	virtual bool v19(short, dword, long, s_player_update *);
