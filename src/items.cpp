@@ -2466,6 +2466,14 @@ struct s_item_flags_view_10b850
 // (4029 B). Frame reading: nine 12-byte vectors; the ray's address goes to the query, so it stays live to its block's
 // end, and the by-value cross adds a 12-byte temporary. Body unchanged; BLOCKED-BY 0x16a040 (kept out of line here,
 // inlined in retail).
+// M3 lane 5 r285 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80 and 0x109a00, all MATCH; control 813).
+// With the second collision-type switch written `case 4:` plus `default: __assume(0)`, named bools for the entry
+// tests keep retail's dead byte stores without a bit-test helper: the active and bit-29 tests in two named bools 873
+// (4069 B); with the flags_c1 test in a third 870 (4077 B: three stores, but in two homes where retail uses one, and
+// the flags dword still read once where retail reads it again after each store); one bool assigned in turn by the
+// three tests 844 (4096 B, only the third store kept); the three named bools with the +0x112 test and the bit-29 set
+// through a fresh item lookup 873 (4121 B: retail's `or dword ptr [item + 4]`, but the lookup is recomputed); with
+// `settled` and the collision record's NONE store declared ahead of the carrier call 873 (4077 B). All restored.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
