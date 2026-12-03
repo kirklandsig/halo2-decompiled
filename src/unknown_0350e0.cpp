@@ -6730,6 +6730,14 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 // into a vector3f local then copied 390; statement order y, x, z 228 (same size; picked by score, not kept), z, x, y
 // 402, x, z, y 401, z, y, x 404, y, z, x 404; vector3f_rotate_into_axes on the scaled offset then the position added
 // (plain, through vector3f_add either way) 681 (2079 B). Nothing gives retail's x row. Body unchanged.
+// coldspear (12-03) helper walk, fast build on r1201: 231 unchanged (1820 B against retail's 1819), body unchanged. The
+// corner helper is already 0x142570's body written out (0x142570 itself is matched: rows up, left, forward, then the
+// position, with the scale test through the parameter's address). Tried: taking the matrix parameter's address in the
+// corner helper, as 0x142570 does (`matrix_reference`), in the hope that four expansions would each keep a four-byte
+// slot and give retail's frame of 0xe0 against ours 0xd0: 407 (1792 B), the frame stays 0xd0 and the code gets
+// shorter. The other levers named above (calling the real 0x142570, the four-channel colour, `inline` on 0x142570)
+// were measured by earlier lanes and are not repeated; no other matched helper in the repo draws a quad from a
+// matrix and a radius (0x3bf20's submit_quad_vertices and 0x3fdf0's passes share nothing with it).
 // @retail 0x32ce0
 void function_32ce0(long object_index, real opacity)
 {
@@ -7145,6 +7153,15 @@ bool __stdcall function_391f0(void *state);
 // the loop guard at 0x36e49; the whole-program build probably knows 0x37260 leaves it alone.
 // coldspear (12-02, review): kept only g_509418 passed at the call (258 -> 242). The state pointers formed
 // before the flag tests and the byte-offset loop are match-only, so they were taken out.
+// coldspear (12-03) helper walk, fast build on r1201: 242 unchanged (1016 B against retail's 1014), body unchanged.
+// Looked for helpers the repo already has: plane_distance_to_point (tried by earlier lanes, same code), the cluster
+// record type s_11c120_cluster / s_11c120_bsp of include/location_zones.h (+0xa0 clusters, 0xb0 stride; it does not
+// name the fog word at +0x76 and would only retype the loads), the visible list (s_masked_list: count word at +4,
+// values at +0xc, as read here) and the tag-block reads (there is no shared tag-block helper). Tried: the camera
+// cluster read through a pointer to the location (`s_location const *location = &g_547f88.location`) at the guard, the
+// current-cluster offset and the loop compare: 242 (same code: the compiler still keeps the cluster word in a slot
+// where retail re-reads it at 0x36ce2). Still differs as before: frame, the zero hoisted to the entry, the loop
+// registers, and the state pointers formed after the flag tests.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -8387,15 +8404,6 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 void __stdcall function_2cbc0(bool enabled);
 void function_222a0();
 void function_4a780();
-PRIVATE __forceinline void shadow_cross_32350(vector3f const &a, vector3f const &b, vector3f *out)
-{
-    real x = a.j * b.k - a.k * b.j;
-    real y = a.k * b.i - a.i * b.k;
-    real z = a.i * b.j - a.j * b.i;
-    out->i = x;
-    out->j = y;
-    out->k = z;
-}
 
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
@@ -8493,6 +8501,21 @@ PRIVATE __forceinline void shadow_cross_32350(vector3f const &a, vector3f const 
 // retail's k, i, j, and each raises the score (1849 B), so none is kept.
 // coldspear (12-02, review): kept the chained origin copy and the ABSOLUTE_32350 macro (415 -> 379). The
 // cross store order in shadow_cross_32350 is match-only, so it was taken out.
+// coldspear (12-03) helper walk, fast build on r1201: 379 -> 370 (1877 B against retail's 1896). Kept: the three cross
+// products (the two light-up arms and the box's left vector, retail 0x32591..0x325cc, 0x325de..0x32623 and the box
+// block from 0x32666) go through the shared cross3f in include/vector_products.h, which also removes the file-local
+// twin shadow_cross_32350 (same arithmetic, written as a different helper). The subtraction operand order of cross3f
+// (b first) lowers the score by nine; the retail arms compute k, j, i and sink the i store after the join, which the
+// stored-before-all-computed cross3f_staged does not give. Tried, same file, scores for 0x32350 (control 379):
+// cross3f_staged at all three sites 453 (1792 B, the arms merge); cross3f_staged at the two arms only 453; cross3f
+// at the arms and cross3f_staged for the box 370 (same code); cross3f at the arms and the old local helper for the box
+// 370; the dot as dot3f(&forward, axis) 370 and dot3f(axis, &forward) 370 (same x87 code, still k, j, i against
+// retail's k, i, j at 0x3256b..0x3258f); the dot as basis_dot_xzy 476 (1787 B); the box centre through
+// vector3f_add_scaled 370 (same code); the box position through vector3d_from_points3d + vector3f_add 452 (1792 B,
+// the arms merge); both 452; the sphere radius as sqrt(length_sq3f(&box.radius)) 370 (same code); no shared
+// displacement 371. Still differs as before: frame 0xb34 against 0xb40, the result byte shared with pass 11's
+// `enabled` slot (0x32970, read back at 0x32a0f/0x32a5a/0x32a72/0x32a98) and the constant 1 held in ebx (0x3292a),
+// both from 0x44370 being expanded with its table folded; 0x4a1e0 takes its arguments in registers in retail.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
@@ -8532,9 +8555,9 @@ bool __stdcall function_32350(long index, real input_alpha)
             vector3f const *axis = g_4687ac;
             vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
             if (fabs(forward.k * axis->k + forward.i * axis->i + forward.j * axis->j) < 0.8999999761581421f)
-                shadow_cross_32350(forward, *axis, &up);
+                cross3f(&forward, axis, &up);
             else
-                shadow_cross_32350(forward, *g_4687b4, &up);
+                cross3f(&forward, g_4687b4, &up);
             function_30bf0(&up);
             byte shape[0x74];
             function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
@@ -8542,7 +8565,7 @@ bool __stdcall function_32350(long index, real input_alpha)
             s_320b0_box box;
             box.matrix.scale = 1.0f;
             box.matrix.forward = forward;
-            shadow_cross_32350(up, forward, &box.matrix.left);
+            cross3f(&up, &forward, &box.matrix.left);
             box.matrix.up = up;
             box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
             box.radius.j = *(real *)(shape + 0x58) * 0.5f;
