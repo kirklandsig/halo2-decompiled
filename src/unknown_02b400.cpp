@@ -1173,6 +1173,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `if (g_4e0348)` also keeps `call 0x38390` out of line without `/Ob1` at 798 (3453 B, al=239, mk=90; not kept:
 // retail does not null-check `g_4e0348`). Clean main combo (alpha + exclusion + volume compare + inline max-speed,
 // no `/Ob1` or guard) 867 (3491 B, 0x38390 still inlined). Body unchanged.
+// M3 lane 11 r204 (fast screen with 0x38390, 0x391f0 and 0x36b50; control 832). One-file link-time builds searching
+// for the smallest inlining threshold that expands the 0x38390 call (as lane 12 r208): 56 on this body; the forms that
+// keep it a call in the full image read 57 (`if (volume_count > 0)` around the volume loop) and 58 (`!inside &&
+// nearby_count > 0`, or a count test around the particle loop), so the image's limit sits between 56 and 57. At 56 (no
+// change): the body under the geometry test, the velocity clamp's two tests nested, the exclusion flag set in a nested
+// if, the admission tests swapped, the structure read without a local, the volume list read from the global inside the
+// scan, an extra test at the top; the exclusion hit with the scan in an else arm 55, a capacity break in the volume
+// loop 55. Retail has a zero-trip `test ebp, ebp; jle` ahead of the unrolled volume loop that this build lacks; the
+// volume-count test reproduces it. Forms: the volume list read from the global inside the scan (no locals; retail
+// re-reads the list pointer in each loop version) 863 (3507 B); the volume-count test alone 951 (3337 B: the call out
+// of line, the state in EBX, `ret 4`); that with the scan in the else arm of the exclusion hit 851 (3491 B, the call
+// expands again); with the plain `j < start + count` loop 974 (3322 B); the vertex position named once for the
+// exclusion test and the scan 832 (same code), with the volume-count test 951. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
