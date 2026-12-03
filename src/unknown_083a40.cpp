@@ -1290,6 +1290,13 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // incoming slot then above scored 349/349, above then below 364/364. The shared membership
 // accessor for machines, the full membership, or a fresh incoming membership each scored
 // 28/32. Requesting just the two table addresses from the live-membership query scored 78/84.
+// Remembering the requested row during the conflict scan scored 272. Clearing that row
+// or its key pointer on conflict scored 293 each. Carrying the observed slot scored 318.
+// Using the lower scan's endpoint for the post-swap key scored 508 by index and 618 by
+// pointer. A two-pass roster loop scored 384 with separate resident tests and 387 with
+// one shared test. The two template walks scored 1158 each. An inlined pass selector
+// scored 284 with a shared test and 28 with separate inputs. The swap argument setup
+// and the order of the three terms in the occupied-key address still differ.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

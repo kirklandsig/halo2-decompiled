@@ -571,6 +571,11 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // +0x24) 609; the reported entry copied by aggregate assignment in place of memcpy 265 (same code). Body unchanged;
 // still BLOCKED-BY 0x262a30 (its /Ob1 file keeps it out of line here) and the sorted-loop 0x2600a0 site (expanded here,
 // called in retail).
+// M3 lane 1 r204 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0 and 0x262a30, all MATCH each run; control 265 fast):
+// `source.unknown4c` stored ahead of 0x270590 alone 262; the range field read at each use in the main loop's test 527,
+// with that store 524; the sorted loop's exit test as two `if (...) break;` statements 265 (same code, the 0x2600a0
+// site stays expanded); `if (selected == NONE) return result;` ahead of the selected block alone 288 (3042 B). Body
+// unchanged; still BLOCKED-BY 0x262a30.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)

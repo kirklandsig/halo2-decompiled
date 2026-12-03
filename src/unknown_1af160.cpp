@@ -609,6 +609,33 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // 19/24, scalar acceptance or rejection refined by point distance 56/85, an admitted prop node 56,
 // a missing-settings exit 19, acceptance assigned on each path 79, shared squared point distance 19.
 // The inlined lookup still swaps both slot pairs and initializes acceptance after the settings call.
+// M3 lane 14 r197 (fast screen with 0x1e1f20, MATCH; control 12). Frame reading: both swapped pairs are density ties
+// in the frame sort (the actor against the offset temporary's cell, which the 0x262b40 result shares, 4 references
+// each; the node against the bool output, 2 each). Lead 8, not kept (a local record made up to order two homes, no
+// match): the bool output and the prop node as the two fields of one local record, bool first (`{ bool local_14;
+// s_prop_node_view *local_1; }`, the 0x261280 argument taking the field's address), puts both at retail's 0x30/0x34
+// with the same code; left the actor/offset pair (8 rows). The fields the other way round 12. Replaying the sort on
+// that cell list, the remaining tie turns only when the 4-byte cells are made in another order (the 0x25d690
+// pointer's ahead of the actor's with the saved reference's ahead of the temporary's, or the actor's after the scratch
+// pointer's), not when the 0x25d690 pointer joins the record or the two byte flags become one cell.
+// Late-block forms for the equal arm's clear: `goto` from the inner else to a block after the return holding the
+// clear and the result store 12, that block ahead of the exit 12, the else first reading the pool's data pointer (or
+// the pool pointer) into a local with the late block storing through it 12, the else keeping `local_5 = false;` 12
+// (same code each: a block reached by one `goto` is merged back in place before the homes are counted). With a bool
+// flag set in the inner else and tested after the if/else, the late block holding the clear and then the result
+// store: the else also reading the pool's data pointer into a local 13 at 974 B, where all four homes and the block
+// order are retail's and the result store follows the clear; left the clear block's registers (ours data pointer EAX,
+// offset ECX; retail EDX, EAX), the release argument load after the result store instead of ahead of it, one step of
+// scratch rotation in the 0x1f4a20 argument block, and the two late exits jumping into the clear block's tail. The
+// same with the offset written first 13, indexed through an actor pointer 13, the pointer carried in the dead
+// 0x1e4be0 local 13, the flag inverted 13 (same code each); the else reading only the pool pointer 31 (EAX for both
+// loads, one byte shorter up to the pad; the 0x1f4a20 argument block then keeps retail's registers); the flag alone
+// 173 (977 B, as before: the empty else sends the block to the end). Reading: a non-empty inner else is what keeps
+// the late block in the else position, and the scratch loads follow a rotation carried from block to block in block
+// order, so a load left in the else shifts the 0x1f4a20 argument block by one step; retail's clear takes ECX, EDX,
+// EAX, which a block numbered after the if/else gets only if the load ahead of it took EAX (ours: the actor reload
+// for the 0x265c30 argument, EDX), and a pointer carried across the two blocks takes EAX whatever it holds. Body
+// unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

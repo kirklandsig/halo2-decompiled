@@ -26,10 +26,10 @@ struct s_marker_player
 /* the constant colors (pointers to white, grey, black, red, blue, yellow) */
 extern point3f *g_468710;
 extern point3f *g_468718;
-color3f *g_468714;
-color3f *g_46871c;
-color3f *g_468724;
-color3f *g_46872c;
+color3f *g_468714 = (color3f *)&g_4409f0.red;
+color3f *g_46871c = (color3f *)&g_440a10.red;
+color3f *g_468724 = (color3f *)&g_440a30.red;
+color3f *g_46872c = (color3f *)&g_440a50.red;
 
 bool g_4c99b8;
 bool g_476fcc;

@@ -3015,6 +3015,11 @@ finish:
 // of the player, mask or both getters scored 157/168/89, or 168 for the mask with the bounded array.
 // Those late selections also changed other getter users. The array and scalar mask still reload in
 // the opposite order after formatting on the two-difference forms.
+// M3 lane 5 r287 (plain checks, the whole image; 0x53610 and every other user of the two lookups MATCH each run;
+// 0xc2d00, this body's image partner, is matched in this image): the players lookup's result local named `players`
+// 2; that with its session pointer named `session` 2; the mask lookup's result named `mask` 2; the two lookups'
+// definitions exchanged 2; both lookups' locals renamed (players/mask, session) 2. Names and definition order do
+// not move the reload pair in this image. Body and lookups unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

@@ -11,6 +11,7 @@
 #include "unknown_0820f0.h"
 #include "data_array.h"
 #include "unknown_08b110.h"
+#include "network_streams.h"
 #include <new>
 #include <string.h>
 
@@ -84,18 +85,7 @@ struct s_network_observer;
 void network_observer_recreate_connections(s_network_observer *observer);
 
 /* a window over sequence numbers, as the streams keep it */
-struct s_stream_window_storage
-{
-	bool valid;
-	long capacity;
-	long newest;
-	long oldest;
-	long size;
-	long head;
-	long count;
-};
-
-static __forceinline void stream_window_construct(s_stream_window_storage *window, long capacity)
+static __forceinline void stream_window_construct(s_sequence_window *window, long capacity)
 {
 	window->head = 0;
 	window->count = 0;
@@ -104,11 +94,9 @@ static __forceinline void stream_window_construct(s_stream_window_storage *windo
 }
 
 /* the reliable stream (0x97c bytes, vtable 0x450dd8; src/network_streams.cpp) */
-class c_reliable_stream_storage
+class c_reliable_stream_storage : public c_network_reliable_stream
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_reliable_stream_storage()
 	{
 		m_acknowledgement_window.size = 0x80;
@@ -118,21 +106,12 @@ public:
 		m_active = false;
 		m_owner = 0;
 	}
-
-	bool m_active;
-	bool m_unknown05;
-	long m_owner;
-	s_stream_window_storage m_acknowledgement_window;
-	s_stream_window_storage m_message_window;
-	byte m_unknown44[0x97c - 0x44];
 };
 
 /* the unreliable stream (0x2850 bytes, vtable 0x450db8; src/network_streams.cpp) */
-class c_unreliable_stream_storage
+class c_unreliable_stream_storage : public c_network_unreliable_stream
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_unreliable_stream_storage()
 	{
 		m_message_window.size = 0x200;
@@ -143,17 +122,6 @@ public:
 		m_owner = 0;
 		m_unknown0c = 0;
 	}
-
-	bool m_active;
-	bool m_unknown05;
-	long m_owner;
-	void *m_unknown0c;
-	s_stream_window_storage m_message_window;
-	byte m_messages[0x1800];
-	s_stream_window_storage m_fragment_window;
-	byte m_fragments[0x1000];
-	long m_message_bytes;
-	long m_fragment_bytes;
 };
 
 /* the two dispatchers of the 0xa0c4 byte object at g_4d87e8 (vtables

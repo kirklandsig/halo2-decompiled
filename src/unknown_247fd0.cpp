@@ -373,8 +373,8 @@ void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition
 				byte const *const &tag_ref = group_bytes;
 				switch (*(dword const *)tag_ref)
 				{
-				case 'prt3': tag_obj = &g_479868; break;
-				case 'PRTM': tag_obj = &g_479874; break;
+				case 'prt3': tag_obj = (c_type_4e7709 *)&g_479868; break;
+				case 'PRTM': tag_obj = (c_type_4e7709 *)&g_479874; break;
 				}
 				if (tag_obj) tag_obj->initialize(system_tag_index);
 				local_12 = (c_247951 *)tag_obj;
