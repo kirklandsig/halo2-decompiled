@@ -1257,6 +1257,12 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // shared key copy scored 328/381/269. Visiting all three kinds with those finishes scored
 // 346/328/290. Following only required kinds and choosing the successor after the swap scored
 // 368/356/338.
+// M3 lane 2 r185 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28), all on the swap order
+// (collection, player, update, other), 32 alone: the first pass as a file-local forceinline helper (watcher, session,
+// machines, count, updates) 32, with the machine fill as a second one 32 (key sort read: the two strength-reduction
+// temporaries stay at 0x1df40/0x1d840 and only `collection` moves, 0x10180 -> 0x10100, so a large inlined body ahead of
+// the second loop does not supply the missing symbols); the machine fill through a named member pointer 32; the first
+// pass's presence test in a named bool 32; `collection` declared after `source` and `player` 32. All restored.
 // Selecting the removal owner before or after the swap scored 337/333, the resident table
 // 345/324, the resident row 243/328 and its key storage 243/328. Sharing one refresh/removal
 // record with the key selected at publication scored 332 by pending arrival, 347 by kind.

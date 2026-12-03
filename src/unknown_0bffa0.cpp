@@ -1437,6 +1437,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // stores change); the depth copy in one to three paren pairs 290 each (a parenthesised leaf adds no node); the depth
 // from the radius local re-measured 531 (2831 B). Forms: the projection's scale test written `1.0f != matrix->scale`
 // 479 (2815 B); the sphere arm's matrix scale stored ahead of the position copy 306. Body unchanged.
+// M3 lane 4 r297 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290). Cone arm forms
+// reading the entry's stored copies or the shape's fields: the scale's divide on the entry's plane offset 562 (2815 B);
+// the depth summed with the entry's plane offset 291; the plane distance's dot with the normal first 315 (2826 B); the
+// plane point offset from the shape's origin instead of the matrix position 600 (2777 B); the plane point scaled by the
+// shape's origin offset instead of the entry's copy 554 (2803 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

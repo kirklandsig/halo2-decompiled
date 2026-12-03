@@ -1259,6 +1259,17 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // Ranking read on 119: the count (priority 18, B1..B14) still takes EDX across the pass-loop head; a forced-ranking
 // search over 215 count and hull-count decisions finds nothing under 119, the search's best over all kinds is 115 (the
 // closure's first index in ECX) and 117 (the compaction length in EBX).
+// M3 lane 7 r262 (h2m fast with 0x239d50, 0x239b80, 0x239cb0 and 0x23a6f0, all MATCH, 0x23a6f0 129 throughout; control
+// 119, aligned 33). The heading's zero declared ahead of the lowest scan: right after `current` 117, first in the `== 2`
+// block 114 (aligned 28), ahead of `lowest_x` 114 (match-only: a declaration moved). The compaction as `hull_count = i -
+// j;` with the copy size `sizeof(short) * (short)hull_count` 124 (retail's `shl`, but subtracting sign-extended indices),
+// with `(short)(i - j)` 146. On the 114 base: that compaction 119; `if (indices[0] == current)` 114 (same code); the
+// closure's arguments as (first, current) 110 (aligned 24: retail's colouring, first index in ECX and current in EDX, but
+// first minus current). The equality helper's parameters as (from, to) computing `to - from` like points2d_differ, every
+// call swapped to match (0x23a6f0's listing the same): 107 on 119 (aligned 21) and 102 on the 114 base (aligned 16; left:
+// the count's home reads for `current` and the pass test, the loop entry's jump and padding, the compaction's scratch
+// rotation and the classifier path's zero). Not kept: a parameter order picked by score. On that 102 base the hull count
+// `short` (compaction without the casts) 203 (792 B; 0x239d50 80). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1972,6 +1983,16 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // then dy): each +4 load in the crossing (the normal's j and the current point's y) weighs 0x8008 and the normal's i
 // 0xa008, against 0x2a0-0x2e0 for the three locals, so `dy * n.j` takes n.j as its destination under any local
 // numbering. A forced-ranking search of 16 decisions on main found nothing below 128. Body unchanged.
+// M3 lane 5 r282 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129): the fraction as `0.f - x / denominator`
+// written as a unary minus 129 (same code); the `!negative` arm's copy ahead of `result = count` 207 (891 B); that arm
+// returning `count` directly after the copy 248 (917 B); the copy ahead of the count with the fraction as an if/else
+// (zero in the else) 42 (888 B, the 42 lead again). On the 42 lead: the deltas as a `vector2f` assigned field by field
+// 42; the fraction declared at function scope as `0.f` 189 (the zero is then made ahead of the first distance, as
+// retail, but in XMM3); the first side test as `0.f <= previous_distance` 42; the y output as `fraction * dy` 42; the
+// denominator as `plane->n.i * dx + plane->n.j * dy` 42 (same code each). Reading of the 42: retail makes the zero at
+// the top of the join block after the alias copy and keeps it in XMM2 for the whole function (dy in XMM0, denominator
+// and fraction sharing XMM1); ours makes it at the first compare in XMM1 (dy XMM2, denominator and fraction XMM0).
+// Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

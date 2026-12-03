@@ -2396,6 +2396,10 @@ void function_27dd10(void)
 // first node. Output transforms and mask bits in the same word scored 442/439, both lookups 521.
 // Eight-node packet coordinates scored 506/520 at the map, 482/487 at the output, and 602 at both.
 // The separate fully inlined mask tests still reload the node count before the rotation flags.
+// M3 lane 2 r185 (fast screen with 0x281b60 and the five matched walk users; control 2): in function_288573's blend-1
+// arms the weight passed as `(real)g_sampling_settings.blend_weight` to the vector blend 2, to the scale blend 2, to
+// the rotation blend 2 (same code each); orientation_scale_blend's product cast `(real)(...)` before the add 2 (0x288570
+// 120, 0x289580 78); the bit test written `(local_2 & 1) == 1` 2 (0x288570 3, 0x289580 78). All restored.
 // Scalar SSE on decoded translation scored 208, on scale in place 69, on the three-axis
 // destination loop 369, on both destination blends 382, one scalar interpolator throughout
 // 456, and indexed decoded translation 378. Packed destination translation scored 234,
@@ -2861,6 +2865,10 @@ void function_2818e0(void)
 // 469 with interpolation afterward, 525 inside the loop. Installing it after the first callback
 // scored 457/538. Restricting the loop to the interpolation arm scored 468/542 and 457/533.
 // The stream-member form keeps the 0x34 frame and the count-first rotation reloads.
+// M3 lane 2 r185 (fast screen with 0x27dff0 and the five matched walk users; control 2), method 2's arms in
+// function_288573: the scale product as `(real)(...)` 2, with the decoded scale cast `(real)` 2 (same code each); the
+// three translation sums as `(real)(...)` 42 (the j row's operands flip; 0x289580 78), with the decoded rows cast
+// `(real)` 2 (same code); the bit test written `(local_2 & 1) == 1` 2 (0x288570 3, 0x289580 78). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

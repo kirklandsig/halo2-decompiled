@@ -3776,8 +3776,8 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // convention on the function (also 139 on main's form: the compiler picks the same stack convention). The kind test
 // ahead of the member fetch 162. The member or the channel renamed (four names) and the member declared at function
 // scope 164 each on the plain cursor form (same code). A shared inline delivery helper taking the channel for both arms'
-// two calls 192 to 197 (457/451 B: the index is read once). Lead, saved as
-// build/r198/lead-0x55e10-70-diagnostic.diff in the m3-lane8 worktree: the s z c p cursor form needs a natural reason
+// two calls 192 to 197 (457/451 B: the index is read once). Lead, held as a
+// patch: the s z c p cursor form needs a natural reason
 // for the channel to outweigh the member (a fifth reload point), then the immediate cursor add and the zero-trip exit.
 // m3 lane 15 r108 (fast with 0x564c0, matched each time; control 139): on the packet-cursor form (re-measured 164, 478 B):
 // the relay arm's three talker calls reading a `long channel_index = channel->index;` named inside the member-bit test
@@ -4116,6 +4116,14 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // form putting `channel` in EBP from entry, spilling `member` to +0x1c, placing `route` in `channel`'s dead +0x24
 // parameter slot and matching the plain arm byte-for-byte; with `czsp` setup 135, with zero-trip guard 161 at 504 B;
 // NOT kept: -7 under 8-pt bar, asymmetric relay/plain payload offset and `add esi, edi` / `lea [esi+0xa]`).
+// M3 lane 1 r199 (H2M_FAST with 0x564c0, MATCH each run; control 139). A colouring trace of the packet-cursor form
+// (re-measured 164 at 478 B) splits the channel into an entry-long web (14: +104 over six referencing blocks, -90 over
+// 19 live, unreferenced blocks, -10 of it in the setup block with ten referenced candidates) and two arm webs (relay 90,
+// plain 72) coloured only after the member (20) has taken EBP. Forms on the cursor form: the member declared `long
+// const` 164 (same code); the stride as `11 + (relay ? 2 : 0)` 162 (478 B); the two kind tests as a two-case switch
+// with the member's NONE test split from it 164; consumed derived from the cursor at the tail (`packet +=
+// packet_size; consumed = packet - data;`) 157 (476 B); the last two together 163 (474 B). On this body the stride
+// spelling 171 (473 B). Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

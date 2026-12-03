@@ -2718,6 +2718,13 @@ struct s_actor_looking_structure_view
 // separate trigonometric factors, 172/230/172 in the angle helper. ZX or YZ alignment for ranking
 // scored 30/30, for ranking and acceptance 39/58. With the angle-taking spatial rotation these scored
 // 90/92 and 51/50.
+// M3 lane 4 r298 (h2m fast with 0x296e60 (24), 0x146320 and 0x24590 (MATCH); control 23): lane 3 r277's merged
+// rotate helper (the dot ahead of the sine and cosine) rebuilt 6; on it a dead read of forward.j ahead of the k clear
+// (diagnostic) 14: the loop score becomes retail's i, k, j, but cross k's first product and the selected-direction dot
+// flip (k, j, i, forward's i loaded first); that with the selected test as dot3f(&forward, best) 14 (same code); on the
+// lead the score written forward-first in retail's i, k, j order 8; the merged helper's parameters as (vector, angle,
+// axis) or (angle, vector, axis) 6 (same code), as (axis, angle, vector) or (angle, axis, vector) 17 (only the
+// vector-before-axis order counts). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
