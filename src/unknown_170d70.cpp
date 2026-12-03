@@ -1587,6 +1587,14 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // one-use local plus a statement order, match-only). Allocator reading of the camera-after form (22): the key ranks
 // 84 and takes ECX, the first free register; no candidate coloured ahead of it holds ECX in the call block, and the
 // camera table stays a scratch load, so retail's key in EDX needs a value there that this source lacks. Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH unless said; control 105): the
+// portal index read at the top of the success arm, ahead of the volume and entry stores, 103 (the read then moves ahead
+// of the distance copy and the plane lookup keeps the table chain first); the plane lookup through a portal byte pointer
+// formed inside the arm 105 (same code); the group head and count updates ahead of the plane lookup 139 (418 B, the
+// caller 2); the entry pointer formed at the top of the loop body, ahead of the volume capacity test, 27 (positional
+// only: the entry address is then scheduled into the capacity test with EBP zeroed first, where retail tests the
+// capacity before forming the entry, and the call setup is unchanged; a moved declaration, not kept); that with a
+// camera pointer local after the volume pointer 127 (427 B, the caller 49). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
