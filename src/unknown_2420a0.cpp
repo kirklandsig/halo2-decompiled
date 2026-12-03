@@ -182,46 +182,13 @@ bool function_138880();
 void function_15fe70(long player_index);
 void function_15b3a0(long team, bool a);
 
-/* ---- the game engine class whose vtable is at 0x459d18 ---- */
+/* ---- the markers engine (its class, vtable 0x459d18, is in unknown_2420a0.h) ---- */
 struct s_marker_update;
 
 struct s_ctf_query
 {
 	byte unknown00[0xc];
 	dword flags;
-};
-
-class c_game_engine_markers : public c_game_engine
-{
-public:
-	virtual long v22();
-	virtual bool v23();
-	virtual bool v26(long index);
-	virtual void v28(long player_index);
-	virtual void v34();
-	virtual void v35(long arg_0);
-	virtual void v36(long arg_0);
-	virtual bool v38(long player_index, long object_index);
-	virtual void v40();
-	virtual real v41(long player_index);
-	virtual long v42(long object_index);
-	virtual void v43(long object_index);
-	virtual void v45(long object_index, long unit_index);
-	virtual void v46(long object_index, long unit_index);
-	virtual long v47(long ticks, bool a, bool b);
-	virtual long v48();
-	virtual void v0(long killer, long victim, bool suicide, long);
-	virtual long v1(long killer, long victim, bool suicide);
-	virtual bool v3(long player_index, long query);
-	virtual bool v4(long value);
-	virtual bool v5(long player_index, long type);
-	virtual void v6(long value);
-	virtual long v7(long player_index, byte *flag);
-	virtual long v9() { return 1; }
-	virtual void v10();
-	virtual void v14(long, s_stats *update);
-	virtual void v15(dword *flags, long, long update);
-	virtual bool v16(dword flags, long, long update);
 };
 
 /* Retail stores this engine object at 0x47f788. */
