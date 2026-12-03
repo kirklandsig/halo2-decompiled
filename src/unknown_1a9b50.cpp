@@ -1107,6 +1107,13 @@ extern point2f *g_468778;
 // call reads the actor as retail, the prop still spilled); the field_12 test inverted with the prop test nested in it
 // 389 (1563 B); the limit's largest-float start after the prop lookup 280, the entry tests as an early `return false` 280, the
 // absent-prop arm's two stores in the other order 280 (the same code each). Body unchanged.
+// M3 lane 5 r281 (screened with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00 in the image; control
+// 280). Lane 12 r217's lead re-measured 394. Forms: the -0.4 dot written actor field first in each product 280 (same
+// code), on the lead 394 (same code); the prop pointer's NULL assigned in the absent-prop arm with no initialiser 266
+// (1561 B: the early clear goes and a store of 0 plus a reload are added in that arm; positional only, aligned one row
+// worse), on the lead 375; on the lead, the -0.4 dot's i term through the facing pointer 401 (the 0.8 arm's identity
+// copy and its sete take retail's registers, but the i read folds back onto the view and the facing pointer is still
+// formed after the dot). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

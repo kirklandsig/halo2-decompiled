@@ -758,6 +758,11 @@ long g_55e6c0;
 // (484 bytes); with `long *header` for the header word and the register call 30 (484); that with the select stored
 // ahead of the header word 46 (483); with the three zero stores ahead of the clamp 36; with the linear flag stored
 // ahead of the packing 46. Body unchanged.
+// Clearing the parent data and lock as a pair scored 156, or 149 with signed packing and a late count.
+// Native parent prefix at reset or common-word setup 179/197, child prefix alone 121, both 204/199.
+// An early parent format saved or stored at admission scored 169/173, from the recorded dimensions
+// before the count clamp 157/158. The size getter after registration, before packing or per child
+// scored 179/199/153. Recorded dimensions for all child or all header uses scored 140/140.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

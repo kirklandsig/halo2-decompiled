@@ -915,6 +915,15 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // attached index in a two-use local 955 (4225 B), with the write summary 936 (aligned 151: the second test is then
 // threaded away); the lookup as an if/else assignment 705 (same code); the result cleared first and set by an `if` 934.
 // Body unchanged.
+// M3 lane 7 r263 (fast screens, single address; control 705 at 4233 B, aligned 228, masked 103). Lane 3 r321's lead
+// re-measured on this body (the element pointer formed from the component's list field at the loop head, the list
+// local declared at the removal; a moved declaration, match-only) 642 at 4242 B (aligned 168, masked 77): the head and
+// the removal are then retail's row for row. On it: the record's bit-1 flag declared ahead of its bit-2 flag 628 (aligned
+// 157, masked 71; a declaration order, match-only); the object type in a `long` local read by both mask tests 705
+// (4241 B, aligned 355); both 692; the bit-26 flag declared ahead of the bit-25 flag 642 (same code); all three 692.
+// Left on the 628 form: the second flag pair's schedule, the `movzx` of the object type, and the float product and sum
+// orders of the limit blocks (the first block's step product, the projection dot, the second block's scale).
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
