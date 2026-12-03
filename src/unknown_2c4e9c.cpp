@@ -3590,6 +3590,11 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // stack. Gating the saved key on pool occupancy or slot extent scored 43/43, checking the preference
 // first 41/41. First-advance and subsequent-advance admission of the requested ID scored 38 with
 // immediate selection, 45 with a saved handle.
+// Scanning live salts with immediate or deferred slot selection scored 37/47 with the saved-map
+// guard and 56/63 with an empty range for NONE. A packed scan for dense pools with a salt-checked
+// sparse path scored 103/114 and 121/132. Resolving the saved key or the first matching list key
+// after traversal scored 42/48 with the iterator handle, 37/37 with its item, 45/47 with a saved
+// handle and 32/34 with a saved item. The saved-item forms kept the 0x10 frame and direct EBX load.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
