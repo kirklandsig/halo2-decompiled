@@ -1800,6 +1800,13 @@ static __forceinline long real_to_long(real value);
 // kept) 508 (the result folds); nested ifs for the three entry tests with the result preset false 495; the result preset
 // false and set true at the end of the then-arm 431; the object velocity bound by a const reference instead of a
 // pointer 382 (same code). Still BLOCKED-BY 0x25d740's expansion under the computed result. Body unchanged.
+// M3 lane 4 r298 (h2m fast with 0x25d740 (MATCH); control 382). On the computed entry result (508, 20 calls): the
+// field_12/field_18 chain as nested ifs with field_12's arm last 514 (1922 B); the null-settings and no-prop paths as
+// early `goto local_7`s 511 (1904 B, 20 calls, frame 0x54); an AI object pointer for the velocity terms 533 (1945 B); a
+// diagnostic extra `&& local_4` on the field_18 arm keeps the getter a call (21 calls, 475, frame 0x54), one branch
+// level colder, as lane 12 r162 found. On this body: that AI object pointer 486 (1924 B). Aligned rows: retail also
+// keeps the actor in ESI across the far arm and forms the actor-position and field_4 addresses early (their x read
+// through them), where ours reloads the actor from the stack. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
