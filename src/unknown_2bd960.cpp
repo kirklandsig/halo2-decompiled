@@ -148,6 +148,8 @@ public:
 
 // Retail stores this engine object at 0x47fc8c.
 c_game_engine_45c948 g_47fc8c;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_475afc = &g_47fc8c;
 
 // @retail 0x2bd960
 void function_2bd960()
