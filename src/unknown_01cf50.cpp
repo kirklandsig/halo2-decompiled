@@ -4083,6 +4083,20 @@ bool g_55e6bc;
 // into a vector local whose components the products read 926 (1243 B: the loop is unrolled); the matrix default as
 // `!projection ? g_48568c : projection` 20; `real const scale` 17; each column scaled by `value *= scale;` before its
 // store 17 (same code each). Still BLOCKED on the held plane-block question. Body unchanged.
+// M3 lane 2 r184 (H2M_FAST with all 28 functions that read the planes or the depth range, the 24 matched ones MATCH each
+// run; control 17). HELD lead (held as a patch; the partial-block question): the two plane globals as two more members
+// of the depth-range record at 0x485ad4 (`lo`, `hi`, then the near and far planes; the old names kept as defines),
+// whose address the matched 0x27960 and 0x2b220 take in their own code: 8 (the far plane's load is then retail's; left:
+// the middle products of columns 0 and 1 and the j and i products of column 3); a one-function image with no reader
+// that takes the address stays 17. On that record: four named axis pointers (forward, left, up, position) declared
+// after `scale` 6 plain-confirmed (columns 0 and 3 retail's; left: column 1's j product and column 2's k / j order),
+// with the j terms spelled row first 6, `value` at function scope 6, `long i` outside the loop 6 (same code each); the
+// pointers ahead of `scale` 8, after `row` / `next` 12; the nested running-index `output[k++]` 16, four `output[k++]`
+// sums on the pointers 16; the axes read as the existing 4x3 transform's fields (`view->forward.i`, no pointers) 6
+// (left: column 0's j product and column 2's k and i products), with `view` declared after `matrix` 6, after `row` /
+// `next` 6, `long i` outside the loop 6; vector-typed pointers taken from the transform 8, cast from the matrix 6. On
+// main's body: the scale computed first 105 (589 B); `scale` after `row` / `next` 17 (same code); `next` initialised
+// from `row` 23. Body unchanged.
 // @retail 0x12d50
 void function_12d50(bool scaled, real const *projection, real *output)
 {
