@@ -8592,6 +8592,15 @@ struct s_vehicle_type_definition_view
 
 extern s_vehicle_type_definition_view g_467b40;
 
+/* the empty callbacks retail's table holds (0x175f40, and 0x72c70's `ret 4`), and the
+   object and unit type definitions the vehicle's type list starts with */
+void function_175f40();
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_unit_type_definition_view;
+extern s_unit_type_definition_view g_4679b0;
+
 s_vehicle_type_definition_view g_467b40 =
 {
 	"vehicle",
@@ -8600,14 +8609,14 @@ s_vehicle_type_definition_view g_467b40 =
 	0x70,
 	0x540078,
 	{
-		NULL, NULL, NULL, NULL,
+		(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40,
 		NULL, NULL, NULL, (void *)function_eeb80,
 		(void *)vehicle_place, NULL, NULL, NULL,
 		(void *)function_efde0, NULL, NULL, (void *)function_f6d10,
 		NULL, NULL, NULL, NULL,
 		NULL, NULL, NULL, (void *)function_f0f50,
 		NULL, NULL, (void *)function_ee9b0, NULL,
-		NULL
+		(void *)function_72c70
 	},
-	{ NULL, NULL, &g_467b40 }
+	{ &g_4678e8, &g_4679b0, &g_467b40 }
 };
