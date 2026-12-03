@@ -557,6 +557,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // arguments 162; as a `for` with the latch in its header 138 (265 B); with the sound through datum_get_absolute_inlined
 // 184 (297 B); main's walk as a `for` forming the next sound in its increment 80 (same code). 0x11bed0 is expanded in
 // all five. Body unchanged.
+// M3 lane 16 r225 (H2M_FAST; control 80): retail's walk in 0x21cf80's spelling (pool local, next_sound_datum, the
+// `index == NONE ? 0 : ...` latch) 161 (281 B), and the same in the full link (plain check) 161: 0x11bed0 is still
+// expanded there too; that walk as a `for` with the latch in its header and `continue` on a non-spatial source 161
+// (same code); with the sound from a new inline accessor testing the index against NONE 151 (271 B: the test is
+// emitted in the loop, 0x11bed0 still expanded); with 0x125920's query into a local location then copied into the
+// sound 170 (286 B). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3458,6 +3464,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `start_sound`+`fade_in` 592, `tracks` base 601, creation `goto` 740, `alt_end` without `stored_source` 560, `tf` + `fi`/
 // `ae`/`ss` 583..586 at fr 0x38, `tf` + `fi` + `ae` 573 at fr 0x40 mk 85, `tf` + outer `start_sound` + `fade_in` 523 at
 // exact 2518 B, fr 0x3c, +0x11c, matching 224 of the first 225 insns and putting `state` in EBX). Body unchanged.
+// M3 lane 16 r226 (fast screen with the eleven callees of r162's list; control 506 at 2504 B). Retail forms the pitch
+// bounds' address with its +8 (`lea eax, [esi + eax*4 + 8]`) and converts the lower bound once, as the file's matched
+// 0x21b940, 0x21b0e0 and 0x21c400 do through an `s_short_bounds *` and a named `lower`: that idiom here 506 (the lea and
+// loads are retail's; the block still runs one instruction off because track sits in a frame home); with
+// `sound_class` stored after the source copy (lane 6 r274's lead, re-measured alone 499) 499; with `track` declared
+// ahead of `track_definition` 612 (2503 B); with `alternate` inside the definition guard 655 (2488 B); with
+// `sound_class` after the copy and `track_alternate` declared first in the track loop 624 (2505 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
