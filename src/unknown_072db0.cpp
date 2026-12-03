@@ -2590,6 +2590,14 @@ bool function_1900a5(long index);
 // member from the key 621; the key filled member by member 619; the identity set from the key ahead of the scan 608;
 // the identity set first and the key copied from it 606. Left on the lead: the request loop's key reload from its
 // stack copy, the type-5 compare against a register and the used-property count in EDI. Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Frame
+// reading: ours packs the property loop's index and both builders' buffers into one cell that sorts just above the
+// 12-byte identity copy, so the copy sits at +0x30; retail keeps the builder's three out-parameters in adjacent cells
+// +0x20, +0x24, +0x28 for both calls, the index at +0x2c and the copy directly under the 0x90-byte buffer (+0x34).
+// Forms: the index declared at the player-loop level 633, at the top of the completed-read block 633; one set of
+// out-parameters for both builder calls at the logon block's top 633; the identity and property copies declared at
+// the group-loop body's top 633 (the same code each); the first builder's out-parameters declared with the used
+// counts 655. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
