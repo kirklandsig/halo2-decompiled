@@ -15,7 +15,50 @@ long g_5044b4;
 long g_5044b8;
 long g_5044bc;
 s_animation_output *g_5044c0;
-s_object_type_definition *g_468630[16];
+struct s_biped_type_definition_view;
+struct s_vehicle_type_definition_view;
+struct s_weapon_type_definition_view;
+struct s_equipment_type_definition_view;
+struct s_garbage_type_definition_view;
+struct s_object_type_definition_view;
+struct s_scenery_type_definition;
+struct s_machine_type_definition;
+struct s_control_type_definition_view;
+struct s_light_fixture_type_definition_view;
+struct s_crate_type_definition_view;
+struct s_sound_emitter_type_definition;
+extern s_biped_type_definition_view g_467a78;
+extern s_vehicle_type_definition_view g_467b40;
+extern s_weapon_type_definition_view g_467cd0;
+extern s_equipment_type_definition_view g_467d98;
+extern s_garbage_type_definition_view g_467e60;
+extern s_object_type_definition_view g_467f28;
+extern s_scenery_type_definition g_467ff0;
+extern s_machine_type_definition g_468310;
+extern s_control_type_definition_view g_4683d8;
+extern s_light_fixture_type_definition_view g_4684a0;
+extern s_crate_type_definition_view g_468180;
+extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
+/* the object types' definitions; retail's table has 13 entries (g_468664
+   follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
+   (src/sound_emitter.cpp), and entry 12 (0x468568) points at a definition
+   that has no name yet (left zero) */
+s_object_type_definition *g_468630[16] =
+{
+	(s_object_type_definition *)&g_467a78,
+	(s_object_type_definition *)&g_467b40,
+	(s_object_type_definition *)&g_467cd0,
+	(s_object_type_definition *)&g_467d98,
+	(s_object_type_definition *)&g_467e60,
+	(s_object_type_definition *)&g_467f28,
+	(s_object_type_definition *)&g_467ff0,
+	(s_object_type_definition *)&g_468310,
+	(s_object_type_definition *)&g_4683d8,
+	(s_object_type_definition *)&g_4684a0,
+	(s_object_type_definition *)&g_sound_emitter_type_definition,
+	(s_object_type_definition *)&g_468180,
+	0
+};
 vector3f *g_4687a8;
 vector3f *g_4687ac;
 vector3f *g_4687b0;
