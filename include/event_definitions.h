@@ -108,6 +108,9 @@ public:
 class c_unit_board_vehicle_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 8; }
+	virtual long v2() { return 4; }
+	virtual long v3() { return 2; }
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
@@ -119,6 +122,9 @@ public:
 class c_unit_exit_vehicle_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 0xb; }
+	virtual long v2() { return 4; }
+	virtual long v3() { return 2; }
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual bool v11(long a, long const *entities, long c, void const *data);
@@ -139,6 +145,9 @@ public:
 class c_unit_enter_vehicle_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 0x18; }
+	virtual long v2() { return 4; }
+	virtual long v3() { return 2; }
 	virtual const char *v1();
 	virtual void v8(long a, long b, long c, long size, char *buffer);
 	virtual bool v11(long a, long const *entities, long c, void const *data);
@@ -147,6 +156,7 @@ public:
 class c_breakable_surface_damage_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 2; }
 	virtual const char *v1();
 	virtual long v2();
 	virtual void v6(void *a, long b, long *size);
@@ -160,6 +170,9 @@ public:
 class c_damage_section_response_event_definition : public c_event_definition
 {
 public:
+	virtual long v0() { return 1; }
+	virtual long v2() { return 0xc; }
+	virtual long v3() { return 1; }
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
@@ -171,6 +184,8 @@ public:
 class c_damage_aftermath_event_definition : public c_event_definition
 {
 public:
+	virtual long v2() { return 0x38; }
+	virtual long v3() { return 2; }
 	virtual const char *v1();
 	virtual void v6(void *a, long b, long *size);
 	virtual void v8(long a, long b, long c, long size, char *buffer);
