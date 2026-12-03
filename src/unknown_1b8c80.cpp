@@ -2551,6 +2551,17 @@ void function_1f86a0(long actor_index);
 // read and the accept read 123; the entry read through a `const &` at the loop top 123; the iterator and the loop in a
 // block of their own (the found block then outside the iterator's scope) 123 (same code each but the first). Body
 // unchanged.
+// M3 lane 4 r300 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Two forced compiles
+// (not source): the entry ranked 100, alone or with the mask ranked 40, 135 each: the loop then has retail's allocation
+// (the entry in EBX, the mask stored to +0x13 at its definition and re-read for the later test), but the first root's
+// result splits the actor in EDI where retail splits the entry, and the head is unchanged; so the loop needs the entry
+// some 44 above its 45 (or the mask that far below its 88). A forced-ranking search (40 single decisions) gave nothing
+// below 123. Forms: the same-root test as a file-local inline predicate on the selection and the element, the decline
+// testing the 0x20 bit again (no mask local) 243 (867 B: the mask is spilled to +0x13 as retail, the shared flags byte
+// takes BL for the 0x40 test; `__forceinline` the same code); that with the mask truth-tested in both places 244 (868
+// B); that with the 0x40 bit read through the slot state view 235 (866 B: the shared 0x20 mask then takes BL); the
+// object headers' data read into a pointer local ahead of the actor lookup 123 (same code); the actor looked up again
+// in the found block 264 (881 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

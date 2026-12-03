@@ -2061,6 +2061,13 @@ long function_2197f0(real gain);
 // with the time sum in two statements, the ambience difference first, 144 (681 B). Diagnostic: the attack arm reading
 // the gain through a cast of its address 87 (same code: the stored release sum is still carried across the join in a
 // register, so a type-punned read does not stop the forwarding). Body unchanged.
+// M3 lane 5 r284 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). The pragma pair that kept
+// the 0x221810 call out of line dropped, now that the callee sits in a file of its own that expands only inline-marked
+// functions: 87 (same code; kept). Reading (operand ranks): arm 1's final add sorts the interpolation (height 0x109)
+// above the gain's home (a leaf), exactly as in arm 2, so no plain spelling of that add gives retail's gain-first order
+// in arm 1 only. Forms: `elapsed` in two statements (`= ambience_fade; -= previous_ambience_fade`) 87 (same code); the
+// clamps of arm 2 and the attack arm passed straight to the interpolation as ternaries 95; the fade record through a
+// pointer for the gain and the flags 172 (682 B, +0x3); the return through a named `long` 87 (same code).
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -2068,10 +2075,7 @@ long function_127010(short class_index)
 
 	if ((byte)~g_502118[class_index].flags & 1)
 	{
-/* retail calls the class lookup out of line here */
-#pragma inline_depth(0)
 		s_sound_promotion_view *sound_class = (s_sound_promotion_view *)function_221810(class_index);
-#pragma inline_depth(255)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 
 		if (sound_system->previous_ambience_index != NONE && sound_system->ambience_index == sound_system->previous_ambience_index)
