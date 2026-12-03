@@ -541,6 +541,23 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // evaluator still expanded there). Diagnostics: a guard on the sorted loop's own count 302 (3053 B, the site stays
 // expanded, so it is not that site's frequency); `inline` on 0x262a30's definition on this base 626 (3182 B, 0x13e2d0
 // expands with it; 0x2623a0 and 0x261280 stay matched). Body unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 2 r183 (fast screen with 0x2600a0, 0x262a30, 0x2623a0 and 0x13e2d0, all MATCH each run; control 265 fast).
+// Both opposite expansions are site-frequency decisions: with `inline` on 0x262a30's definition (held form), four
+// nested `count > 0` guards around the sorted loop and the owner test as `reported_owner && ...` repeated five times
+// (diagnostics, match-only), the sorted-loop site becomes a 0x2600a0 call and 0x13e2d0 stays a call inside the
+// expanded owner lookup: retail's 3077 B, 252; with the random failure as `selected = NONE;` 136; plus `unknown4c`
+// stored before 0x270590 133 (left: result's frame home, the range load after the squares, the expanded 0x11e000's
+// row order, the sorted loop head and two scheduling ties). The owner site needs both (four guards alone 628, the
+// repeated test alone 626). Frame: retail's result sits at +8 below selected, so it has as many packing references
+// as selected (7): `if (selected == NONE) return result;` after the if/else and the tail's 0x56 step as `if
+// (!parameters[0x56]) return result;` with the random failure kept as `return result;` give every home retail's
+// (first difference +0x568, 243 at 3080 B: the random return then keeps its own epilogue); with `selected = NONE;`
+// there 197 (result 6 references, below selected). The count-0 path setting and returning result 197, returning it
+// 769; guards around the whole sorted arm instead 239 (both evaluator sites then calls) or 642; three loop guards
+// 650 (site expanded); the 0x55 normalize loop dropped (diagnostic) 900 or in an always-inlined helper 326, the index
+// fill dropped with two guards 635 or with the sort in an always-inlined helper 326/630: loops ahead of the site do not
+// set its level. Result as a long (diagnostic) 439. Body unchanged; the guards and repeated test are steering, so a
+// natural source shape for the colder sorted path is still open (BLOCKED-BY 0x262a30 for the held inline).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)

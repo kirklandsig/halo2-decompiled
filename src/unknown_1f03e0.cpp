@@ -808,6 +808,12 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // (same code); that with the rows written i, j, k 233 (1239 B); through cross3f with rows i, j, k 233 (1239 B); the
 // staged rotation cross with the first forward pair's second cross through cross3f_staged 235 (same code); rows i, j, k
 // with that forward cross 233 (1239 B). Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0x1e5af0, 0x30bf0, 0x146320 and 0x1f19c0 MATCH; control 235 at 1242 B). The limit
+// rotation through the existing rotate_vector_146320 (declared here as 0x296e60's file does) with the sine and cosine
+// locals 271 (1250 B), with the trig passed straight 233 (1240 B: up then takes XMM4, XMM7, XMM6; two points, under the
+// bar); the three rows computed into named values i, j, k and stored k, i, j 232 (1240 B), stored i, j, k 229 (1237 B,
+// lead: named one-use parts, match-only), on that the trig ahead of the `limited` copy 238, the rotation dot through
+// dot3f(&limited, &axis) 230 (1232 B). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -1912,6 +1918,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // reading state->normal with no `normal` pointer 549; the history copy from `state->input` 198 (same code); the general
 // arm's step declared ahead of the `limited` copy 208; the low-normal arm's first cross from the `forward` copy 379
 // (3053 B). Body unchanged.
+// M3 lane 8 r268 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198):
+// the direct arm's output as three member stores in place of vector3f_assign 545 (retail stores x, then y, then works
+// out and stores z); the general arm's output the same way 562 (3037 B); both 311 (3052 B); the direct arm's rotation
+// through a two-use facing pointer (the low-normal arm's idiom) 494 (3056 B); its rotation reading the input through
+// the existing input pointer 605 (3005 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -2483,6 +2494,16 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // negation through vector3f_scale(normal, -1.0f, &desired) 279; that with the named copy 277. A forced-ranking search
 // (20 single decisions) finds none below 279; the nearest register picks move the contact pointer (EDX to EDI, 365).
 // Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B). Lane 2
+// r145's 279 lead re-measured 279 at 2084 B. Its parts without the switch and the one-use stepping bool (plain count
+// between the NONE stores, the contact count in the first loop's head, the bit-3 helper at both tests, the named `along`,
+// the fallback's minimum/selected set first with its rows times `minimum`) 524 (2096 B, 0x1f19c0 11); with the stepping
+// bool used for the final loop's call and test (two uses) 540 (2098 B); that with the switch 365 (2077 B), the same with
+// the rows times -1 365 (same code). Both stepping subtractions through the existing vector3d_from_points3d(velocity +
+// 0x64, desired, desired): on the lead 277 (2084 B; lead held as a patch, match-only as the lead is), on main 412 (one
+// point, under the bar), the flying arm's only 413, the other arm's only 413; with the two relative-velocity subtractions
+// the same way 412, those alone 413. On the 277 lead the first loop's negation through vector3f_scale(normal, -1.0f,
+// &desired) 279; on main with the subtractions 441 (2105 B). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

@@ -2430,6 +2430,12 @@ struct s_unit_motion
 // zeroed in an else arm 670 (same losses); limits read into four named locals 616 in either link (0x1e5af0 MATCH,
 // 0x1faf80 16, 0x1faa20 259, 0xc60c0 311: velocity then becomes a register parameter, ret 0x10), with the velocity
 // copy as well 606. Still BLOCKED-BY 0xc7840's register parameters and the inliner's limit. Body unchanged.
+// M3 lane 8 r268 (fast screen with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 MATCH; control 86): the clamps
+// as `step > remaining_time`, `step >= remaining_time`, `remaining_time < step` and `step = remaining_time < step ?
+// remaining_time : step;` 86 each; the time parameter used in place (no copy) 89, with `step > remaining_time` 89.
+// Retail's 0xc7840 loads the velocity argument into XMM4 from a stack local and passes the speed outputs to slots
+// apart from the speed inputs; ours pushes the speed from EBP/EBX and passes the input's own address: still
+// BLOCKED-BY 0xc7840. Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -3340,6 +3346,16 @@ void function_c5740(long unit_index, bool start)
 // playback paths 97/97/97. Immutable initial unit and slot 97; definition
 // presence before the weapon gate 115. NOT kept: the 90 forms gain
 // seven, add a field address and leave the entry registers and pool reload different.
+// M3 lane 8 r268 (fast screen with 0x1012c0, 0xcf040, 0x188180 and 0x189060, all MATCH; control 97): the material
+// element named ahead of its +0x64 read 97; the weapon slot index as long 111; the unit looked up at each of its two
+// uses (no unit local) 97; the definition's tag block through a named definition pointer 97. Diagnostic, not keepable:
+// 0x1012c0's result stored through a pointer to its own local, so its callers see a callee that may write memory, 98:
+// the pool header then stays in EDI and its data pointer is read again after that call, with EDI/ESI as retail. Retail's
+// 0x1012c0 is a leaf that writes nothing, so retail's re-read comes from that callee's summary (BLOCKED-BY 0x1012c0),
+// not from 0x188180, whose argument setup matches ours apart from the material's register. Left after it: the
+// allocator's first pass ranks the material 27, the unit index 25 and the definition index 11 (its two uses come
+// last, with eight live blocks between), so the material and unit take EBP/EBX where retail keeps the definition index
+// in EBP. A forced-ranking search of 16 single decisions: the search's best 95. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -5785,6 +5801,14 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // `double cosine` with `(real)` casts 205 (fr=0x54); `local` dot i/j/k 169; `local` rows k/j/i 169 (al=89, mk=33);
 // `if (!looking)` first 174; `pitch` before `yaw` 131 (767 B, rows 214/212, al=73, mk=26: worse aligned/masked, statement
 // order, not kept); `sqrt(local.i*local.i + local.j*local.j)` 169. Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0 and 0x11f0d0, all MATCH; control 169 at 768/767 B,
+// +0x4a; listing 0x11f0d0 clears 0xc60c0's reduced-image difference). up and forward as one two-member local record
+// filled by the 0xb9fc0 call 169 (same code), the record at function scope 177 (+0x2), with forward as its first member
+// (homes flipped, diagnostic) 173: the first cross still loads up.i ahead of the aim copy either way; up and forward
+// declared at function scope 169; `enabled` and `limits` as two conditional expressions 199 (771 B, +0x34); the
+// direction's three components read ahead of the frame call 157 (770 B; retail reads them after the call, so the gain is
+// positional: a statement move, not kept), that with yaw and pitch as s_view_angles 157; the record with s_view_angles
+// 176. Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -9237,6 +9261,11 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // retail's unshared reloads through EAX, but a real lookup where retail copies EDX), with the range named for the test
 // 377, test and computation both through lookups 381 (the loads are shared again); a second pointer with the same
 // lookup initialiser at the top used for the computation 386 (propagated into the definition). Body unchanged.
+// M3 lane 8 r268 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62): 0xc98a0 as
+// (unit_index, type, value, direction) at its definition, declaration and both calls re-measured 56 (a 6-point lead
+// under the bar, not kept); on that form the shake fraction named 58, the shake maximum named as well (all three shake
+// fields named) 58, the stun block's report scale read once into a two-use local 98, the fraction and the scale 119
+// (1606 B), the unit's +0x13c named once for the 0x15cbf0 test and call 56 (same code). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10206,6 +10235,12 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // `unit_weapon_view_get`, `unit_weapon_in_slot(unit_weapon_view_get(...))` with 2 entry lookups, raw-offset aim diagnostic,
 // and boarding `parent_index` local all 127 (same code); 333 form + masked or view lookups 333/333; `unit_get_current_weapon`
 // ahead of `unit` 366 (2219 B, +0x0); `unit_get_current_weapon` after material/point/normal 548 (2202 B). Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH; control 127): the across vector's
+// fallback cross and its normalize as two statements 556 (2265 B); the material index constructed after the point and
+// normal copies 127 (other code: the material's store moves behind the copies); the current slot read into a named short
+// ahead of 0xcbd50 127 (same code); the damage position copied from the record's origin 127 (same code); the weapon and
+// boarding arms swapped with the test negated 517 (2234 B). The entry still follows 0xcbd50's own lookup inside its slot
+// test (a contributor body, BLOCKED-BY 0xcbd50 for the entry). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

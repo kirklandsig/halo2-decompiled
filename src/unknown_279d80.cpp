@@ -2387,6 +2387,10 @@ void function_27dd10(void)
 // the valid high end 657, trimming the physical byte 587. Carrying holes through the decode
 // scored 303 as a byte mask, 278 as a signed stream, 495 clipped to valid nodes, 484 indexed
 // from the packet origin. Stopping when every remaining valid position is a hole scored 553.
+// M3 lane 13 r187 (fast screen with 0x281b60 and the six matched walk users; control 2): the vector blend through three
+// named deltas 123 (0x27f530 182), the scale blend through a named delta 2, both 123; the quaternion blend's asm reading
+// a local copy of its fraction 2; the vector and scale blends as `+=` of the weighted delta 2 / 2 (same code). All
+// restored; the count still reloads ahead of the rotation flags in pass 0.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2834,6 +2838,11 @@ void function_2818e0(void)
 // each relative to its corresponding endpoint 504. A cross-clock offset and primary span
 // scored 427 from the start, 477 from the end. Both clocks as start and advance scored 417;
 // both secondary offsets from the primary start or end scored 418/418.
+// M3 lane 13 r187 (fast screen with 0x27dff0 and the six matched walk users; control 2), method 2's arms: the translation
+// sum through a const pointer to the decoded output 61 (0x289580 78); the scale factor named 2 (same code); the scale
+// product's operands swapped 2 (same code); the rotation through a named pointer to the output's rotation, passed
+// twice, 352 (1685 B); the multiply's sign mask as `{ 0 }` then the last lane set 297 (every walk user regresses). All
+// restored; the pass-0 reload pair is unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

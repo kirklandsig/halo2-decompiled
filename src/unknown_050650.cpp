@@ -1296,6 +1296,19 @@ struct s_collision_result_buffer_1697c0
 // slots; left-mul/best+none/early-norm/header-norm 281; with local `u` 239); `vector3f *axis = &pitch_axis` (4 uses,
 // match-only) 229 (`1423 B`, `+0x3f`, startup zero XMM2; + best/none 227; + GA38 124 lead 273); `vector3f *cand` 318;
 // ray via `direction_scale` 261; `__forceinline` or `(axis, vector)` on `actor_looking_rotate_in_place` 239/239.
+// M3 lane 8 r268 (fast screen with 0x146320 and 0x24590 MATCH; control 24). The shared rotation helper's dot spelled
+// with the vector's j read before its k (i,j,k / j,k,i / j,i,k) 251 each (1427 B, 0x146320 still MATCH), i,j,k on the 16
+// lead 248; spellings that read k before j (axis-first products, i,k,j, k,i,j) 24 each (same code); `k + (j + i)` 272
+// (0x146320 6); the helper's rows stored k,j,i / j,i,k / i,k,j 276/278/267 (0x146320 33/28/18); its cross terms ahead
+// of the dot 283 (0x146320 72); the candidate copied member by member on the 16 lead 295. Diagnostics: 1-12 dead
+// initialised locals at the top of the 16 lead 16 each, 13-16 243 (no count window); a dead read of candidate.j, of .j
+// and .k, of .k after its copy 239/292/250. Rank reading: the candidate's j and k are numbered at their first read (k
+// first, in the rotation's dot) and best_direction's at the tail normaliser (j first), so the clear-path length sums
+// j, k, i where retail sums k, j, i; the yaw dot's j product rank wraps below its k product, so it also needs the up
+// axis's j load on another temporary slot. Lead, not kept (it only moves when the ray is scaled, an evaluation-order
+// form, match-only): the ray scaled inside the collision call's argument list through vector3f_scale's returned
+// pointer, after `collision.result.unknown24 = NONE;`, 20 (the NONE store then lands ahead of the ray stores as in
+// retail; no declaration moved); with best_direction declared ahead of best_fraction as well 16. Body unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2686,6 +2699,18 @@ struct s_actor_looking_structure_view
 // cosine term, cross term, projection term 31 (first difference +0x172: the dot's axis-j-first product and cross k
 // become retail's, so the rows' spelling reaches the dot's ranks; 0x296e60 305 at 1447 B, and that add order is not
 // retail's); its cross terms declared k, j, i 39 (0x296e60 244). Restored.
+// M3 lane 6 r275 (h2m fast with 0x296e60 (24), 0x2967b0, 0x297660, 0x2980d0, 0x24590, 0x297a50 and 0x146320 listed, which
+// reproduces the full build; control 23). 0x296e60 now calls the other file's rotation and no longer uses this file's
+// rotation helpers, so lane 3 r277's merged helper (the dot first, then the sine and cosine) re-measured 6 at 924 B with
+// 0x296e60 unchanged at 24 (held as a patch; a statement order, match-only). Left on it: cross i's `v.k * axis.j` (a rank
+// tie that puts the axis j first) and the score's i, j, k for retail's i, k, j. Rank reading on the lead: the score's
+// products order by forward's member numbers (k at its clear 9, then j 21 and i 22 at the score), and the selected test's
+// dot orders by the same members against best's j and k loads, whose ranks differ by 8 (k above j). Retail's loop needs
+// forward's k numbered after its j, while retail's selected test needs the j after the k, so no numbering of forward's
+// members gives both: a diagnostic mention of forward's j ahead of the clear gives the loop's i, k, j and flips the
+// selected test (8). On the lead: the selected test's dot with forward first 6 (same code); the best score declared ahead
+// of the best index 8; the fraction set after the rotation 124 (927 B); the score against a separate copy of forward
+// taken before the loop 195 (944 B, the copy stays). Restored.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

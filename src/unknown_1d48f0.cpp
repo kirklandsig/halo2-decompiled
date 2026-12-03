@@ -667,6 +667,25 @@ const dword g_455978[81] = {
 // symbols), where retail sorts j above it and i below; the blend through vector3f_add 230 (2087 B) or
 // vector3f_add_scaled 252 (2078 B) leaves both components unread by the caller, and both then sort above it (i just
 // above, j well above), so i and j both load first. Body unchanged.
+// M3 lane 3 r342 (fast screens with 0x11bed0, 0x14a280, 0x279740, 0x1d01c0, 0x1d43d0, 0x1d5120 and 0xc5460, all MATCH;
+// control 246; body unchanged). On lane 14 r186's moved 78 form (the body beside 0x1d01c0's release helper with lane 2
+// r177's set): the object index read into a named local just ahead of the 0x168f40 call and passed in its place 26 at
+// 2083 B, plain check 26 as well: the call setup's index push then precedes the ray end's z store, and the scratch
+// rotation through the 0x182800 block, the transform copy (`this` loaded early) and the 0x11bed0 setup are all retail's.
+// Left on it: the planar normaliser's j row (retail loads j and multiplies it by the reciprocal; here the reciprocal is
+// copied and multiplied by j), the rest of its rows being address-only. Held as a patch (match-only: a moved body, the
+// ray-end copy and a one-use local). Ranking reading (own words): the blend's `+=` rows name the planar components in
+// this function, so both rank below the normaliser's reciprocal; retail needs i below it and j above it. Tried on the
+// 78 form: the planar copy through a file-local aggregate-copy helper 78 and with its k cleared inside it 78 (same code
+// each); the normaliser's scale through vector3f_scale with an early return (diagnostic) 84, or with normalize_inline's
+// length 78; the length test written into the `if` 78. A forced-ranking search over single register picks on the 78
+// form found nothing below 78. On the 26 form: the blend through vector3f_add 256 (2087 B) or vector3f_add_scaled 253;
+// normalize3d, planar_normalize and normalize2d_fast with either 276/262, 253/251 and 252/251; the arg_6 product put in
+// a separate radial vector that the blend reads 25 at 2084 B (the j row is then retail's, but i is loaded first too:
+// unnamed here, both components rank above the reciprocal, i one step above it); on that, normalize3d 271,
+// planar_normalize 239, normalize2d_fast 244, the planar copy through member stores in a helper or vector3f_assign 276
+// each, and 0x29b2e0's planar normaliser copied in (diagnostic) 250: both rows' operand orders are then retail's, but
+// its reciprocal lands in XMM1 and is copied to XMM3 (its file is on this round's Avoid list, so it was not shared).
 bool s_havok_component::function_1d48f0(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
  point3f const *arg_9, long arg_10)

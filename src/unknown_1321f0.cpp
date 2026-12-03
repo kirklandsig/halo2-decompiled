@@ -1193,6 +1193,19 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // 137. Carrying the stamp-hit predicate into the scan or entry exit 197/197, from row zero 122.
 // Named signed candidate 110, full counter subscript 125; key held across row assignment
 // with a signed or full subscript 168/164.
+// M3 lane 13 r187 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11): the late store (`long entry = NONE;`
+// at the top of the visible block) with the named else-arm index re-measured 70; the stamp table's index named as a
+// `short` for the stamp test and the stamp store 24, with the late store 109; the visible test as an early `continue`
+// (`!visible && sign clear`) with the NONE after it 70, without the named index 70. Body unchanged.
+// With the signed duplicate coverage row and late/early initialization, searching the entire
+// key range with std::find scored 175/175, stopping at the fallback row 203/203. Shortening
+// the loop bound on a hit gave 90/99, choosing between a hit and the last visit after the
+// scan 85/94, and walking a signed row to the fallback 126/135. Appending in the two coverage
+// arms scored 334 by flags and 330 by containment. Latching a hit or clearing a search flag
+// on equality gave 79/88 or 81/90. Taking the row from the visit count gave 123/80 with a
+// comparison result or 78/87 with a latched hit. Using the visit count only on a miss gave
+// 138/147. The late latched-count scan puts the center in EDI and stores NONE at admission,
+// but branches to set the hit and reloads the list count inside the search.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

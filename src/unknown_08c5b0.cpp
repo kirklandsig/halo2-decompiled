@@ -544,6 +544,21 @@ static inline long bungienet_user_voice_setting(short kind)
 // with the original request scored 107/107, with the aligned copy 108. Separate native
 // member reads or a word copy before source-specific publication scored 30/30; a word copy
 // with per-source change detection 28, with original or copied reset input 72/72.
+// M3 lane 13 r187 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the controller index read in
+// each arm of a `kind == 1` test in the handler (selection written in the arms): with the existing read 4 (same code: the
+// two loads merge ahead of the branch before registers are chosen), plain 32 (95 B, folded), the plain read with the
+// selector called in the kind arm 4 (a repeated test), the nested availability if/else in the arm, plain, 32 (95 B); the
+// arms inverted (`kind != 1` first), plain, 32; a `switch (kind)` with `case 1` and a default, the index read in each,
+// 10 (95 B: retail's ECX request and EAX kind, but `movsx; dec` for the compare). All restored.
+// An advancing byte cursor copied the ordinary result word and controller at their native
+// widths for 4, retaining the EAX request and CX result. An aligned integer containing the
+// operation, result and controller scored 39, or 45 with the result tested by mask. With a
+// native/copied result word, carrying the header kind on success scored 32/11, the flags
+// on success and an active kind 29/32, the flags on success alone 30/33, and the kind on
+// success with the received flag 32/14. The first two gates with the aligned integer gave
+// 39/44, with the advancing cursor 11/32. With the selector or the active-kind gate, the
+// six-byte integer scored 87/87, word extraction from the aligned integer 47/47, and a
+// three-word reply 54/54. The aligned integer puts the request in ECX but loads a dword.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

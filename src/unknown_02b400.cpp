@@ -501,6 +501,14 @@ struct s_2fd90_projection
 // pointer for right's up reads 208, with the `f` pointer for every forward read 208; right's rows written j, k, i 206
 // (the schedule follows the statement order, so the rows move with the colours); the forward read directly in every
 // row (no pointer) 208.
+// M3 lane 6 r275 (h2m fast with 0x2fb70, 0x141590 and 0x3f660; control 206). A forced-ranking search names the lever:
+// right's i, j and k rank equal (164: 154 from the entry block and 10 from the scaling block) and colour by creation
+// order; one point less for right.i alone (164 -> 163) gives retail's colours (j XMM0, k XMM1, i XMM2) and 182 with the
+// first difference at +0x11e, so the target is a form that drops right.i's weight below j's and k's (one reference
+// fewer, or one block where it is live but not read) without moving the rows' statement order. Forms, none of which
+// moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
+// (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
+// length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -785,6 +793,11 @@ s_28580_view g_4b9a04[5];
 // 21 (855 B: four separate direction loads and [side, cross.i] as retail, but both keep products ahead of the target x
 // store and the y product and x sum the other way); without the cross_y local 13 (same code). On main's body: the
 // planar_scale offset 148 (855 B), with keep named first 152 (842 B).
+// M3 lane 8 r268 (fast screen with 0x2b400; control 151; lane 4 r288's 13 form rebuilt 13 at 855 B, its turn block the
+// only difference: retail forms the negation before side, multiplies side by it, then 1 - turn). On main's body: the
+// blend rows written x + target * blend 151 (same code); the first length's squares y first 151 (same code); the out
+// rows through a two-use speed local 156; the speed lerp spelled speed * (1 - blend) + target * blend 151 (same code);
+// the speed lerp reusing the direction blend's keep and blend locals 183 (834 B). Body unchanged.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
