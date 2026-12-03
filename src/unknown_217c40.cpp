@@ -424,6 +424,14 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // boosted sticks, centered samples, signed magnitudes, both inputs, or one device count scored
 // 658/710/728/762/852/836/25; with distances at use 635/710/728/762/852/836/2. NOT kept: the
 // two-point form repeats the angular absolutes and still loads unity before the device quantum.
+// With stored / at-use snap distances, direct cardinal pairs scored 656/656, unit limiting
+// projection 734/733, separate horizontal and vertical axes 701/701, and centered pairs 572/591.
+// Cardinal unit gain scored 553/595, inverting only nonunit boundaries 550/549, and an unboosted
+// coordinate when its companion is zero 615/615. The extra negative device code, symmetric
+// sample clipping and both travel endpoints scored 588/595, 543/544 and 608/640.
+// The lesser of two signed response ramps, a reflected half ramp, distance from the nearer window
+// edge, and strength from that edge scored 450/601/604/563. The device step still loads after unity
+// in the opening body, and the first angular subtraction follows the two square roots.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
