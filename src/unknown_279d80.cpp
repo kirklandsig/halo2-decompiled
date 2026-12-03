@@ -2420,6 +2420,14 @@ void function_27dd10(void)
 // interpolation scored 77/59 and 68/69. A native blend with only an SSE store scored 62,
 // using SSE for the last add, weight or difference 65/98/91. The store and last-add forms
 // restored the packet flags before the count but reloaded the stored sample and cost three matches.
+// On decoded translation, destination translation, or both, adding a shared weighted difference
+// scored 419/441/446, also 419/441/446 when storing three coordinates together. Adding a scaled
+// delta scored 177/181/180, scaling it in place then adding 177/181/181. Storing three scalar
+// blends together scored 2/183/183. The decoded form still reloads the count first and costs
+// six matched samplers. Unit-interval scale keys scored 4/42/42 for decoded, destination or
+// shared scale. Reading rotation, translation, scale or all channels from the installed decoder
+// output scored 351/169/49/357, a single output pointer for all channels 356, and reading
+// its scale through the key interpolator 49.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

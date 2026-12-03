@@ -541,6 +541,12 @@ bool g_47f05b;
 // code); the fixed base constructor's parameters as (size, buffer) (header) 34 (same code); `g_479888 ? new (block) ...
 // : NULL` 35 (140 B: retail's reload on the constructed arm, the `lea` join and the 1 in EDX, only the abstract vtable
 // store missing; a test the placement's own null check repeats, so a lead only). Body unchanged.
+// M3 lane 14 r195 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH unless
+// given, 0x146e30 120; control 34; header restored each time). Forms: the fixed base's three fields set in a member
+// initializer list (header) 34; the reference-count header's 1 set the same way (header) 34; `block` read after the three
+// global stores 34; the construction under an explicit `if (block)` with NULL in the else arm 34 (the same code each, the
+// abstract allocator's vtable store still dropped); the abstract constructor's three zeros in a loop and its NONE stored
+// after it (header) 33, but 0x146b80 3 and 0x22c3e0 6 (both lost) and 0x146e30 121. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

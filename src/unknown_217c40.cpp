@@ -432,6 +432,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // The lesser of two signed response ramps, a reflected half ramp, distance from the nearer window
 // edge, and strength from that edge scored 450/601/604/563. The device step still loads after unity
 // in the opening body, and the first angular subtraction follows the two square roots.
+// Wide unit-coordinate bearings from the device step or full-travel division scored 552/552,
+// sharing the unit inputs with the boosted output 598/598. Diagonal projection and two-sided
+// cone gates scored 586/599, raw or unit amplitudes 654/572, shared wide inputs 564, and a
+// sine gate 529. Reflecting horizontal counts, boosted or clamped values, both pre-snap
+// axes, or both layout inputs scored 622/565/553/516/332. The two entry loads still differ.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {
