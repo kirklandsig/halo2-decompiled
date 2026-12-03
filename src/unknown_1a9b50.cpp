@@ -1097,6 +1097,13 @@ extern point2f *g_468778;
 // facing call; left: the prop's home, the view in EBX and the facing pointer formed after the dot); on it the first dot
 // as `dot3f(&local_7->unknown2c, &local_0->unknown290)` 362 (1550 B, aligned 191, masked 25) and as
 // `dot3f(local_8, &local_0->unknown290)` 366 (1551 B); no unit-index local, read at both calls, 389 (1563 B). Body unchanged.
+// M3 lane 3 r340 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control 280
+// at 1557 B, aligned 101). Retail keeps the prop pointer in EBX from its NULL to the 0.8 test and the view pointer in
+// EDI; ours spills the prop (its weighted cost falls to zero or below once the first candidates are coloured) and gives
+// EBX to the view. Forms: the unit-index local read ahead of the prop block 417 (1576 B, aligned 76: the field_12 arm's
+// call reads the actor as retail, the prop still spilled); the field_12 test inverted with the prop test nested in it
+// 389 (1563 B); the limit's largest-float start after the prop lookup 280, the entry tests as an early `return false` 280, the
+// absent-prop arm's two stores in the other order 280 (the same code each). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1784,6 +1791,12 @@ static __forceinline long real_to_long(real value);
 // Forms: the alignment weight as a conditional expression 384; the speed count rounded without the product local 382
 // (same code); the last call's tests in the first call's order 385; the field_13 store as an if/else of true and
 // false 469; the 0.8 test as `local_4->unknown28 < 0.8f` 382 (same code). Body unchanged.
+// M3 lane 11 r199 (fast screens with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH; control 382 at 1904 B): lane 6's
+// computed entry result re-measured 508 (1921 B, 0x25d740 expanded). New: the rejection as three `else if` arms each
+// clearing the result, the body in the last else, 527 (1885 B); the true store moved to the end of the then-arm (else arm
+// kept) 508 (the result folds); nested ifs for the three entry tests with the result preset false 495; the result preset
+// false and set true at the end of the then-arm 431; the object velocity bound by a const reference instead of a
+// pointer 382 (same code). Still BLOCKED-BY 0x25d740's expansion under the computed result. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

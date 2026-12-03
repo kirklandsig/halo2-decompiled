@@ -14,6 +14,7 @@
 #include "unknown_1428b0.h"
 #include "object_queries.h"
 #include "object_markers.h"
+#include "object_tag_definitions.h"
 #include <math.h>
 #include <string.h>
 
@@ -949,6 +950,11 @@ struct s_227af0
 // flag scored 341/378/418. Fixed-size copies for the rigid axes, rigid transform, selected axes
 // or both transforms each scored 4. A read-only copied normal for the crosses scored 8 with
 // either rigid-copy form. At 4 the fallback normal.j/axis.i and final normal.i/forward.j still reverse.
+// M3 lane 14 r187 (fast screens with 0x227810 MATCH each run; control 4): axis pointer locals for the first cross
+// (`g_4687b0`) and the fallback (`g_4687a8`), placed first x fallback, all at 1708 B: none x block top 263, none x
+// inside the fallback 6, none x after `normal` 262, block top x none 18, block top x block top 265, block top x inside
+// the fallback 28, block top x after `normal` 264, after `normal` x none 16, after `normal` x block top 265, after
+// `normal` x inside the fallback 26, after `normal` x after `normal` 264. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -1594,9 +1600,9 @@ void impact_material_effects_get_for_component(
 		first_value04, second_value04, first_value, second_value, first_value0c, second_value0c);
 }
 
-PRIVATE __forceinline byte *function_2284c1(long arg_0)
+PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 {
-	return impact_tag_get(impact_object_header_get(havok_component_get(arg_0)->object_index)->object->definition_index);
+	return (s_object_definition *)impact_tag_get(impact_object_header_get(havok_component_get(arg_0)->object_index)->object->definition_index);
 }
 
 // score 81 (was 81): the impact arrives in EAX where retail passes it in ECX, and component_index then takes ECX
@@ -1658,6 +1664,15 @@ PRIVATE __forceinline byte *function_2284c1(long arg_0)
 // s_havok_component pointer locals 94 (280 B); nested if with tag_a/def locals, two-if use_b bool, member-wise or
 // constructed material copies, inline component-select helper, late call-arg locals, impact const ref, and swapped
 // use-b or else material stores all 81 (same code).
+// M3 lane 3 r341 (H2M_FAST with 0x2285d0 and 0x2294a0; control 81). The test's +0x58 reads are now the typed object
+// definition's footstep effect tag index (include/object_tag_definitions.h; same code, 81). Allocator reading
+// unchanged: the impact ranks 104 (72 of it from three references in the 12-candidate call block) against 80 for
+// each lookup temporary (cost 10 in an 8-candidate block), and it gets EAX because nothing else holds EAX while it is
+// live: the normal's EAX argument is formed after its last read. Forms: component_index initialised from component_a
+// at its declaration, the materials still set in both arms, 85 (271 B); the materials initialised at their
+// declarations, component_index set in both arms, 88 (272 B); component_a bound to a `long const &` for the first
+// lookup and the else arm 81; component_b bound the same way for the test, the lookup and the use-b arm 83 (269 B).
+// Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1677,8 +1692,8 @@ void impact_material_effects_get(
 	c_type_47f957 second_material;
 
 	if (impact->component_b != NONE &&
-		*(long *)(function_2284c1(impact->component_a) + 0x58) == NONE &&
-		*(long *)(function_2284c1(impact->component_b) + 0x58) != NONE)
+		function_2284c1(impact->component_a)->footstep_effects.tag_index == NONE &&
+		function_2284c1(impact->component_b)->footstep_effects.tag_index != NONE)
 	{
 		first_material = material_a;
 		second_material = material_b;
@@ -1869,6 +1884,17 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 // (0x226f80 128, 0x2268e0 103); with the named previous type 524 (3005 B); the named previous type alone 495 (same code);
 // `continuing` tested on the `type` local in place of the +0x1f re-read 495 (2981 B); the level read with `type` 518.
 // Still BLOCKED-BY 0x2284c0. Body unchanged.
+// M3 lane 3 r341 (H2M_FAST with 0x2284c0, 0x2285d0, 0x22a0e0, 0x228770, 0x226f80, 0x2268e0 and 0x22a560; control 495).
+// Reading: retail keeps the first read of the active type (+0x1d, the `type != ...` test) in a stack byte across the
+// pending-state stores and both has-sounds calls and reads it back for the continuing check; that is a named value
+// spilled because the link may not re-read the field, i.e. the has-sounds call summarised as writing memory (ours
+// re-reads it). Diagnostic (reverted at once): the callee's result stored back through a pointer to its own local, with
+// a named `previous_type` for the test and the check, 115 at 2992 B (register-masked aligned 26 -> 22; 0x22a0e0 5, the
+// other impacts functions unchanged); with the else block reading impact->type at each use as well 113 (2992 B).
+// Natural spellings of the callee with the named previous type, none of which changes its summary: an if-chain into a
+// result bool 495 (0x22a0e0 17, 0x226f80 137), early returns 495 (0x22a0e0 15, 0x226f80 223), its fields read through
+// an `s_impact const &` 495 (same code). Still BLOCKED-BY 0x2284c0 (and that by 0x2285d0's declared order, held) and by
+// 0x22a0e0's write summary. Body unchanged.
 // @retail 0x2294a0
 void function_2294a0(
 	long impact_index,

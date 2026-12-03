@@ -1155,6 +1155,16 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // counters renamed by role (static count, contact count, impact count, which changes their order by name) 1346; the
 // magnitude helper's snapshot renamed so it sorts first among the vectors 1346 (the same code each: names and
 // declaration order do not move these homes). Body unchanged.
+// M3 lane GB r54 (14 fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1346 at 6243/6238 B, fr=0x5d0, al=1842, mk=888; body unchanged): third-loop hand-inlined release replaced by existing
+// matched impact_release 1347 (exact 6238 B, mk=859, matches retail's release/peak block insn-for-insn; + impact_data_set
+// 1392, + retail third-loop list order 1428); site-7 hand-written magnitude replaced by existing matched magnitude3d 1343
+// (exact 6238 B, -3 under bar; + impact_release 1421, + split local_13 1432, + havok_component_rigid_body_get 1421);
+// site-6 normalizer replaced by normalize_inline 1393 (6243 B, fr=0x5cc, al=1591; + impact_release + magnitude3d 1361 at
+// 6217 B, mk=845); wheel force through vector3f_add_scaled 1375 (6238 B); friction projections through vector3f_add_scaled
+// 1387 (6238 B, al=1624); all helpers together 1385 (6217 B, mk=857); four early-return guards at tail 1347 (6240 B);
+// direct magnitude + impact_release + normalize_inline + magnitude3d + wheel add_scaled + early returns 1579 (6018 B,
+// fr=0x590, mk=836).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

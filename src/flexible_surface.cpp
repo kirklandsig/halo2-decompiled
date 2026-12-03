@@ -1138,6 +1138,18 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // named once 202; the axis bound by const reference to the table entry 187 (848 B); the frame count read once into a
 // local for the test and the store 213 (895 B, matched 0x118140 53); the axis declared, then assigned 130 and the angle
 // written oscillation first 130 (same code each).
+// M3 lane GB r54 (20 fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50, 0x2551f0,
+// 0x1ff360 and 0x26d570, all MATCH unless noted; control 130 at 889/880 B, fr=0x1c, al=139, mk=67; body and header
+// unchanged): cross-TU existing `rotate_direction` + `random_unit_vector` + `s_random_globals *random = g_4e7408` 126
+// (887 B, 209/209 rows, fr=0x1c, al=124, mk=38 -- new lowest masked distance without touching axis_rotation.h, -4 under
+// keep bar; same 126 with `axis` at function scope or `clock` ptr; without `random` ptr 171 at 863 B, on main draws
+// 171; with returned `random_unit_vector` ptr / named sine+cosine before or after / `random` after `definition` 153 at
+// 880 B); cross-TU existing `rotate_vector_146320` on main 171 (864 B), + `random_unit_vector` 153 (880 B, mk=48), +
+// `random` ptr 153; cross-TU `rotate_vector_170d70` + `random_unit_vector` + `random` ptr 162 (880 B);
+// `scale_vector_by_double` 154 (880 B, breaks 0x118140), with `random_unit_vector` + `random` ptr + `function_146650()`
+// 126 (breaks 0x118140; same with `rotate_vector_146320` 126); `function_146650()` alone 130 (same code); `function_259d0`
+// [0,1] on main 154 (880 B), [0,0.15] with `random_unit_vector` + `random` ptr 156 (880 B); `double oscillation` on
+// `random_unit_vector` + `random` ptr 127 (mk=39).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
