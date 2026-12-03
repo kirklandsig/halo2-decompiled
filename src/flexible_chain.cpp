@@ -1179,6 +1179,17 @@ void __stdcall function_1160c0(real dt)
 // users break). `vector3f direction = { 0.f, 0.f, 0.f };` gives a byte match (both branches assign it, so the
 // initialiser emits no code but moves the float registers and the segment/sine slot to retail's); NOT KEPT at
 // review: a dead store kept only to shape the code. Body unchanged.
+// M3 lane 1 r204 (fast screen with 0x116750, 0x1160c0 and 0x17c540, all MATCH each run; control 95). Reading of that
+// match: the frame follows the rotation's colouring (the axis then counts 21 references against 23 here, its density
+// ties the segment cell and the sort puts that cell lowest, as retail), and the colouring follows operand ranks (the
+// length's and the rotation's leaves move five ordinals, one across the 32 threshold). Diagnostics, each reverted: dead
+// stores of only the direction's j and k components ahead of the i == 0 test give the byte match too; i alone, j
+// alone, k alone or i and j 95; one to eight dead initialised longs, three dead floats or an unrelated zero vector at
+// the same place 95. So retail creates the direction's j and k members early, which an aggregate copy does not do.
+// Forms: the direction initialised from the forward vector with the first arm setting only the position 118 (the
+// copy stays ahead of the branch); the first arm copying the direction before the position 104 (the origin and
+// forward homes swap); the delta through vector3d_from_points3d 232 (1368 B); the first arm copying the forward
+// vector member by member 297 (1344 B); the one-use scale written into the add-scaled call 95 (same code). Body unchanged.
 // @retail 0x1161f0
 void __stdcall function_1161f0(s_chain_record *record, s_chain_definition *definition, real dt)
 {

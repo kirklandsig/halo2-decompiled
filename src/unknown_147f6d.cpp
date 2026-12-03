@@ -26,7 +26,7 @@ c_window_manager::c_window_manager()
 {
 }
 
-long g_47ff54;
+long g_47ff54 = NONE;
 
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
