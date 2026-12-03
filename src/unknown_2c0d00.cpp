@@ -1293,6 +1293,20 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `slot_index` at loop head 720; `local_4d3867` in vehicle guard 832; sphere `(j+k)+i` dot + dir-first velocity 723;
 // match-pursuit with `else straight = true`: `switch (type)` 818, scalar object distance + early `enabled` 355 (3731 B,
 // +0x91, mk=187), + bundle 360. Body unchanged.
+// M3 lane GB r59 (31 compiled fast trials across 3 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all 7 matched peers MATCH and 0x29cbb0 378 / 0x2c41b0 675 unchanged;
+// control 718 at 3731/3731 B, +0x4a, al=165, mk=68; body unchanged): expanding `ai_object_get(unit_index)` directly
+// through `g_4e0300->data` (dropping the inline formal parameter) snaps the entire `0x2c0eb6` location copy (`mov edx;
+// mov eax, [edx+0x28]; mov ecx, [edx+0x2c]`), `0x2c0f25` `bb050` argument setup, and `0x2c0f83` loop head to retail's
+// exact scratch registers (alone or all 4 sites 864 at 3713 B, al=153, mk=72; `actor_get`, `havok_component_get`, and
+// the other 3 `ai_object_get` sites individually leave 718; + clean bundle 860, + `actor_get` macro alone + clean
+// bundle 714). Also on 718: `straight = !actor || straight` 912 (breaks 0x29a190), `straight = actor ? straight : true`
+// 544 (+0x91, same code as `else straight = true`), `.data` at all 4 tag lookups 718, post-increment loops 718, `long s`
+// sphere counter 840 (3750 B), scalar sphere `dz/dy/dx` 861 (3713 B; + clean bundle 853), inline sphere squared 862,
+// inline vehicle dot 863 (+ direct `+0x248` 857), inline object `length_sq3f` 863. Match-pursuit with `else straight =
+// true` + direct `ai_object_get` + clean bundle: 407 (3713 B, al=142; 235 consecutive insns `0x2c0e06..0x2c1220` and
+// 204 consecutive insns `0x2c12c0..0x2c151d` byte-exact); + direct `+0x248` 415 (3731 B, al=121, mk=53, 922/921 insns);
+// + `word device_flags` 356 (3731 B, al=149, mk=40; + direct `+0x248` 497 at 3713 B, al=128, mk=48). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
