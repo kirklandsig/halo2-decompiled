@@ -3607,6 +3607,11 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // comparison scored 36 with the current or saved datum, comparing the copied bytes 62/62.
 // The direct byte comparison loaded and tested the preference in EAX but gave it a stack
 // slot at EBP-4 in a 0x14 frame. Retail carries it in EBX in a 0x10 frame.
+// Testing the previous catalogue definition, list entry or salted handle at the loop head
+// scored 33/27/54. Resolving preference and row at one call site scored 62/70/68 by identity
+// and 69/76/69 by key for immediate selection, a saved handle or a saved definition.
+// Resolving after the first advance instead scored 75/83/81 and 97/104/97.
+// NOT kept: the list-entry form gained three at 84 bytes and still loaded the ID into EBX.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

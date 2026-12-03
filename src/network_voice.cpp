@@ -3006,6 +3006,15 @@ finish:
 // A pending identity flag, format or destination scored 2 each. Using the returned message buffer
 // for publication scored 126 for each of three format placements. It restored the post-format
 // player-before-mask reload but moved the comparison loop and grew the body to 595 bytes.
+// Typed player-array and mask getters scored 2 singly and together (plain 2 for both). Holding the membership for
+// both player accesses scored 171, or 2 with a pointer to its bounded array. The typed mask getter
+// gave the same 171/2. Reading the live selection mask scored 336 with the original player source,
+// 333 with the membership owner. The shared bit-vector reader scored 325 with either the player
+// source or the bounded array. Refreshing only changed rows scored 248 with separate copies, 353
+// with a selected source and 288 with separate occupied/vacant masks. Selecting the field at the end
+// of the player, mask or both getters scored 157/168/89, or 168 for the mask with the bounded array.
+// Those late selections also changed other getter users. The array and scalar mask still reload in
+// the opposite order after formatting on the two-difference forms.
 // @retail 0x54590
 void function_54590(void)
 {
