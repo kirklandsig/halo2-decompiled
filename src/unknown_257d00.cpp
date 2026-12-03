@@ -3164,6 +3164,14 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // actor/state exchange); case 4 as `dot3f(&local_2->field_c, &displacement)` 611; case 2's turn vector as an aggregate
 // copy 607 (exchange); `case 13: return 1;` dropped 471 (2400 B); case 20's else arm as `local_3 = b0 == NONE || d1;`
 // 514 (2432 B).
+// M3 lane 5 r282 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, peers MATCH; control 399; body
+// unchanged): case 7/8's flag test written inline with no named bool 463 (2400 B); the tail's planar facing copy declared
+// at the top of the tail block and assigned in place 399 (same code); case 18's selector stored ahead of the +0x20 value
+// (the order retail reads them) 399 (same code); the 0x465 flag as `? 1 : 0` 399 (2420 B, retail's 32-bit mov/xor there);
+// case 4's dot through the existing dot3f on the facing copy 468 (2432 B). Allocator reading: main colours the datum (227,
+// EBP), then the actor (184, EBX) and only in a later pass the state (91, EDI); with case 4 reading the state's facing in
+// place the state is coloured in the actor's pass (192, ahead of the actor's 179), because the case 6 and case 18 blocks
+// then count ten candidates each (six and five on main); a forced decision lifting the actor one step gives 524, not retail.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
