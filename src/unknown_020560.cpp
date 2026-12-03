@@ -1723,6 +1723,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // aligned 251: scan 1 swaps XMM4/XMM5, scan 2 keeps one pointer); the fallback vector declared at the function's top
 // 593 (2082 B); the fallback `const` 418 (same code); the direction blend written base first 418 (same code); scan 2's
 // distance computed ahead of the projection test 668 (2220 B). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418, aligned 205): scan 2's
+// distance from the offset's members summed k, j, i (retail's order) 646 (2039 B: nearest is then spilled in scan 1);
+// `samples` declared at the top of the selection block with scan 1 left on `source->entries` 678 (1996 B); the closest
+// distance declared ahead of `nearest` 416; scan 2's offset declared ahead of the `i != nearest` test 418 (same code);
+// the other distance declared ahead of `opposite` 419. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

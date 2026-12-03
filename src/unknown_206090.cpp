@@ -1182,6 +1182,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1392; magnitude3d at the last magnitude 1343 (6238 B), with the release call 1421, with impact_data_set 1382, all
 // three 1350. Retail pads two joins of the contact pass (0x207420, 0x207640) like loop heads although every branch to
 // them is forward. Body unchanged.
+// M3 lane 7 r267 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; plain-confirmed).
+// Held at review (in batch 460 with 0x1e370's match it turns layout flipper 0x24cf66; measured as a set): the centre
+// (+0x60) typed as a point, and both lever arms (the wheel loop's and the contact loop's) through the
+// existing vector3d_from_points3d in place of its body written out by hand, 1346 -> 1344 (6243 B; 1455 instructions
+// like retail, register-masked aligned rows 1100 -> 1082). Forms: the last magnitude through the existing magnitude3d
+// 1343 (6238 B; not kept: that block then sums k, j, i where retail sums i, k, j, as the written-out form does); the
+// wheel loop's torque cross through cross3f_staged 1373; on the kept form, the release loop through the existing
+// impact_release 1398 (6265 B); the tangent difference (local_58 minus local_61) through vector3d_from_points3d 1346.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

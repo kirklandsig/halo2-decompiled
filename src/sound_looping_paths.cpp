@@ -1213,6 +1213,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // + tag-first 974, all flip 0x24cf66); helper-free with in-place `loop_path_linear` + fade `data_iterator_next_inlined`
 // 976 (mk=278), + `loop_path_pin` 969 (mk=269), + tag-first 976 (mk=263), + `s_loop_path_targets *tp = &targets` 976
 // (all keep 0x24cf66 MATCH). Body unchanged.
+// M3 lane 6 r283 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x219650, 0x2197b0,
+// 0x18d730 and 0x24cf66; control 837): the target count declared short 915 (3301 B); the fade scan's datum index formed
+// inside the type test 848 (3330 B); the record pool read from its global at each use 841; the target loop's lower
+// clamp bounds written `0.0f - step` 837; the inside test written `clusters[0] == cluster` 837. Re-measured: the
+// override target's decibels ahead of its gain 893 (3292 B: its three-store tail is then no longer copied into each
+// decibel outcome, retail's single store block). Allocator reading: no single forced register decision of 16 tried
+// gives below 837. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
