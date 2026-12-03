@@ -1712,7 +1712,7 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 	out->k = in->j * m->m21 + in->k * m->m22 + in->i * m->m20;
 }
 
-// score 287 (was 325; full build): both rotations through the shared matrix3x3_rotation_from_axis_and_angle (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
+// score 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -2072,13 +2072,13 @@ void function_171d90(s_view_setup *view)
 	real angle_a = (real)atan(tan(half) * view->scale_x);
 	real angle_b = (real)atan(tan(half) * view->scale_y);
 
-	matrix3x3_rotation_from_axis_and_angle(&m, g_4687b0, (real)sin(angle_a), (real)cos(angle_a));
+	rotation_from_axis_sine_cosine(&m, g_4687b0, (real)sin(angle_a), (real)cos(angle_a));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
 	cross3f_staged(&view->forward, &view->up, &axis);
-	matrix3x3_rotation_from_axis_and_angle(&m, &axis, (real)sin(angle_b), (real)cos(angle_b));
+	rotation_from_axis_sine_cosine(&m, &axis, (real)sin(angle_b), (real)cos(angle_b));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 

@@ -106,7 +106,7 @@ static __forceinline void scaled_difference3f(real const *first, real const *sec
 
 /* the rotation of an angle about a unit axis, from the angle's sine and cosine
    (shared by 0x22850 and 0x171d90; 0x1544e0 writes the same body out) */
-static inline void matrix3x3_rotation_from_axis_and_angle(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
+static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
 {
 	real ii = axis->i * axis->i;
 	real jj = axis->j * axis->j;

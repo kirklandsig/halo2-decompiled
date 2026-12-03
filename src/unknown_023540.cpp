@@ -374,7 +374,7 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_4e0348 + 8);
 }
 
-// score 173 (was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared matrix3x3_rotation_from_axis_and_angle (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
+// score 173 (was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
 // rotation[5] and [7] use j*(k*complement) with k*complement shared with [2]/[6] (0x22a0e, 0x22a36), was (j*k)*complement.
 // Structure (retail shape): reset loop indexed with a signed bound, stores in retail order (0x22860-0x22889);
@@ -463,7 +463,7 @@ void function_22850(void)
         {
             vector3f const *axis = (vector3f const *)(sample + 0x94);
             matrix3x3 rotation;
-            matrix3x3_rotation_from_axis_and_angle(&rotation, axis, (real)sin(*(real *)(sample + 0xa0)), (real)cos(*(real *)(sample + 0xa0)));
+            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(*(real *)(sample + 0xa0)), (real)cos(*(real *)(sample + 0xa0)));
             real result[9];
             function_143600(result, (real const *)&rotation, (real *)(sample + 0xc), 3);
             memcpy(sample + 0xc, result, sizeof(result));
