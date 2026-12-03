@@ -33,7 +33,7 @@ long player_find_unit_item_of_type(long player_index, long type);
 bool function_15eaf0();
 void function_15b930(long player_index, bool by_team, long counter, long delta);
 
-class c_game_engine_45c7a8 : public c_game_engine
+class c_game_engine_45c7a8 : public c_game_engine_2bcdd0
 {
 public:
 	virtual void v0(long, long, bool, long);

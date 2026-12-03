@@ -77,4 +77,24 @@ public:
 	virtual long v20(long, long, long, long, long);
 };
 
+/* slots 44..46 of the engines at 0x45c6d8 and 0x45c7a8 (unknown_2bcdd0.cpp) */
+class c_game_engine_2bcdd0 : public c_game_engine
+{
+public:
+	virtual void v14(long, s_stats *);
+	virtual void v15(dword *, long, long);
+	virtual bool v16(dword, long, long);
+};
+
+/* the engine at 0x45c6d8 (unknown_2bbf50.cpp; slot 14 is unknown_24dc60.cpp) */
+class c_game_engine_45c6d8 : public c_game_engine_2bcdd0
+{
+public:
+	virtual bool v23();
+	virtual void v27(long);
+	virtual void v28(long);
+	virtual void v31(long, long);
+	virtual void v36(long);
+};
+
 #endif
