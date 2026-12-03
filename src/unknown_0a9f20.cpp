@@ -15,12 +15,12 @@
 // @retail 0xdc370
 c_reference_a9f20::~c_reference_a9f20()
 {
-	if (flags & 0x8000)
-	{
-		flags &= 0x7fff;
-		/* the same object as the library's c_a, whose virtual retail calls directly */
-		((c_a *)(void *)this)->c_a::v2(false);
-	}
+    if (flags & 0x8000)
+    {
+        flags &= 0x7fff;
+        /* the same object as the library's c_a, whose virtual retail calls directly */
+        ((c_a *)(void *)this)->c_a::v2(false);
+    }
 }
 
 c_z_capsule_temp::~c_z_capsule_temp()
