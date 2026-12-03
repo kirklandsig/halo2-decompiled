@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11100 functions match
+
+```
+matched 11100 of 11326 game functions (2414006 of 2786206 bytes, 86.64%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @Roasted-Codes's #1778: game build: the tables `0x450cf4` and `0x450cd0` hold retail's members (`0x98120` in slot 0, and `0x97ab0`, `0x97d80`, `0x97f00` and `0x97f30` in slots 4 to 7) on one class instead of three views of it.
+
+## 2026-12-03: 11098 functions match
+
+```
+matched 11098 of 11326 game functions (2411291 of 2786206 bytes, 86.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, 1 lost (`0x41640`, the link-order coin flip already accepted: score 4, its own source unchanged):
+- @coldspear's #1774, @NiceLikeTryce's #1775: game build: `g_468710` points at retail's white colour constant, and the data allocator pointers `g_468758` and `g_46875c` and the memory source `g_47d924` hold retail's objects.
+
 ## 2026-12-03: 11098 functions match
 
 ```

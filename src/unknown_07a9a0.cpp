@@ -37,9 +37,9 @@ void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
 /* 0x468758: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds 0x479860, an
-   allocator object not modelled yet, so it starts zeroed here like g_46875c. */
-c_data_allocator *g_468758;
+   (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
+extern const void *g_479860;
+c_data_allocator *g_468758 = (c_data_allocator *)&g_479860;
 
 static __inline dword byte_swap_long(dword v)
 {
