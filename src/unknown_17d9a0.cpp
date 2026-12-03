@@ -1230,6 +1230,12 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // through the preparation (in EBP from entry) and returns false straight from the texture failure, the shape of an
 // expanded helper taking the preparation; no other retail function touches the recent-decal array, so a fill or check
 // helper would have this one caller. Body unchanged; still BLOCKED-BY 0x142570.
+// The placement still reserves 0x90 bytes against 0x60. Seeding the victim with slot zero gives 836 at 3591 bytes.
+// Comparing against the selected record gives 906. Finding a free slot before the oldest gives 1206 by index or 899
+// by pointer. Saving the first vacancy while counting gives 865, resolving the victim in that pass 902. Transforming
+// only for a limited placement gives 881, selecting the source or transformed center 946, with vacancy discovery 927,
+// and with a single reservation pass 936. A count bounded by the overlap limit gives 2487 and costs the caller match.
+// One return after admission gives 867. Guarding publication and projection with the admission result gives 850.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1603,6 +1609,12 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // `placement && placement->unknown00 != 4 || query` and the missing-or-type-4 test repeated inside to pick the
 // collision record 368 (1771 B). Lead, match-only forms (the repeated test and the guard's operand order): those
 // two with the bool parameter and the mesh records 282 (1766 B, first difference +0x21, callers MATCH). Restored.
+// Taking the excluded bound and center from the mesh copy scored 365, the saved center as point
+// input 364, both transforms from the selected hit 378, and both search inputs plus center input 386.
+// Saving the world hit before copying scored 390. Carrying the hit kind, classifying the world hit
+// before dispatch, or carrying its record scored 403/380/406. Reusing the initial direction for the
+// mesh ray scored 361, or 406 after copying the ray in. A separately copied ray also scored 406.
+// NOT kept: the two-point gain shares direction buffers that retail keeps apart. The frame stays 0x1178.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

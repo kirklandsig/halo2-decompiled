@@ -3684,6 +3684,11 @@ struct s_ammo_conversion_entry
 // the loop 95 (first +0x2); `source` assigned after the clamp and the flag, both sum operands through
 // `other->magazines[i]`, 60; `*rounds = 0` ahead of the four lookups 201 (first +0x3); the rounds pointer indexed
 // `rounds[0]` at the entry and the call 51 (same code). Body unchanged.
+// Both signed post-debit balances before the stores 209, tested before the stores 208, each balance
+// finished in turn 208. Recording retention after each debit 226. Passing the remaining demand from
+// reserve to loaded 190. Exhaust-or-subtract for reserve, loaded, or both 244/200/247. Testing both
+// narrowed balances before subtracting 197. The two-balance form saves EBP at +0x18, then holds the
+// destination in ESI. Retail loads the destination into EBP there.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;

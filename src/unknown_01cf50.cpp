@@ -4403,6 +4403,13 @@ void function_1eb00()
 // code); both ratios at the top of the body 170; constants as five rows of four 121; the extra clear right after x 121;
 // on the direct bind: the flag global declared bool 136, the alpha-blend value as `true` 136, the flag stored after the
 // reset call 135 (all still hoist the constant 1 into EBX).
+// The two coordinate pairs give 104 with a 0xc0 frame. Translating the right and bottom
+// edges gives 112, including through the rectangle-translation routine. Sparse zero
+// initialization gives 247. Initializing the invariant projection rows gives 96, or 94
+// in an eleven-register buffer. Both separate the dword height loads but store eleven
+// zeros before the subtraction. NOT kept: order. One contiguous buffer alone gives 121,
+// chained equal components 120. With the native program bind the pairs give 199, the
+// invariant rows 165 and the translated rectangle 98 (four word loads, 769 bytes).
 // @retail 0x36580
 void function_36580()
 {
@@ -8335,6 +8342,11 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // from memory as retail, but no stepped input pointer); the view row through a `point2f const *` element pointer used
 // twice 409 (same code), with the strength read at each use 514; the colour products passed straight to the clamps
 // 463; the colour clamps through PIN 409 (same code).
+// A stage loop for all corner coordinates gives 641, grouped signs 618, a point carried
+// around the four corners 759, and paired horizontal and vertical edges 534. Indexed and
+// pointer vertex submission both give 863, with one call site for the four-float vertex
+// where retail has four. A nested texture-attribute loop gives 856. Paired screen edges
+// give 579, both sets of edges 535, and keeping z and w in each vertex gives 503.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
