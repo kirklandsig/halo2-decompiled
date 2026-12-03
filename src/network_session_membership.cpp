@@ -491,7 +491,7 @@ bool s_session_summary::remove_machine(s_session_id *id)
 }
 
 // @retail 0x63550
-bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, const XUID *machine_user, const long *values288, long player_count, XUID *players, const long *values248)
+bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, const XUID *machine_user, long player_count, XUID *players, const long *values288, const long *values248)
 {
     bool local_0 = false;
 	if (summary->player_count + player_count > 16 || summary->machine_count >= 16)

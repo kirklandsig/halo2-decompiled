@@ -777,6 +777,12 @@ long g_55e6c0;
 // after the kind store 153 (484 B; 0x1db10 4, 0x1dc40 1); on the lead the pitch named at the top of the work arm, ahead
 // of the kind store, 155 (495 B); the offset declared after the clamp's store 36; the data pointer stored after the
 // +0x8c clear 31. All restored.
+// With opening/signed pitch packing, recovering the in-range level count from the computed,
+// published or registered format scored 174/176, 162/162 and 156/150. Saturating the encoded
+// nibble with a signed fallback scored 152/150. Sizing the base surface on a nonnegative,
+// positive or capacity-split request scored 142/141, 142/140 and 185/185. Carrying the row
+// count for a nonempty chain scored 165/164. Sizing the whole chain before or after attachment
+// scored 160/160 and 152/152. The 140 takes the raw request in EDX but holds height in EBP.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

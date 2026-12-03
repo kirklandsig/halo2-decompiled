@@ -613,6 +613,12 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // 120 (1385 B), with the cursor 108 (1408 B), with an up local 150 (1384 B) or with it and the cursor 106 (1408 B). On the
 // 6 lead: the three tests through a forceinline pair check taking (forward, up) as expressions 120 (1402 B), with the
 // forward local passed 114 (1408 B). Body unchanged.
+// M3 lane 6 r281 (fast with 0x16fe90 and 0x170d70, MATCH each run; control 64; lane 4 r275's lead rebuilt from its patch,
+// 6 at 1395 B, first +0x34b). Rank reading of the lead (second pass): the dot's i product sorts up.i 0xc008 over forward.i
+// 0xa008; in the first cross each +4/+8 read is its own temporary, so one component's two reads can weigh differently
+// (up.i 0x0008 against forward.j, 0x8008 against forward.k). On the lead: the up length test through the existing 0xa0190
+// 109 (1407 B), the forward one so 109; the second cross through cross3f 119 (1401 B), with both length tests through
+// 0xa0190 120 (1407 B); the dot through the helper with its i product written forward first 6 (same code). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1556,6 +1562,16 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // with the index product first 22, as a long array `[i * 9 + 1]` 22, with `+ 4` ahead of the product 22, through a
 // portal-table pointer local 22, through a byte-offset local 22 (all the same code: the order follows the scratch
 // rotation, not the spelling). Body unchanged.
+// M3 lane 6 r281 (fast with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH each run; control 105, aligned 14).
+// Retail's own call at 0x1733e0 sets up result, identifier (`push 0`), rectangle (`lea ecx`), camera, which is this
+// declaration's order set up last to first, so a camera-first reorder has no retail evidence. Forms: a rectangle
+// pointer local after the camera on the camera-after-volume form 22, before it 22, on the camera-between form 13 and
+// on the offset form 13 (folds each); the volume address passed in the call and the volume pointer named only in the
+// success arm 105; the next-entry step in the loop condition 105 (same code each); on the camera-between form the key
+// named for both uses 106; the camera pointer, then the volume pointer, then the count store 84 (aligned 40: a
+// one-use local plus a statement order, match-only). Allocator reading of the camera-after form (22): the key ranks
+// 84 and takes ECX, the first free register; no candidate coloured ahead of it holds ECX in the call block, and the
+// camera table stays a scratch load, so retail's key in EDX needs a value there that this source lacks. Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
