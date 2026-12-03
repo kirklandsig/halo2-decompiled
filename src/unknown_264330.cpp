@@ -1193,6 +1193,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // initialiser after the weapon lookup 404 (its two constants load in another order); case 3's decrement chosen by an
 // if/else 404; the completion view by an if/else 404; the byte view declared first with the prop record derived from it
 // 404; case 2's `else` after its `goto` dropped 404 (same code each but the second). Body unchanged.
+// M3 lane 13 r191 (h2m fast with 0x1e34e0 (25 throughout), 0x263210, 0x264330, 0x265680, 0x25c820, all MATCH; control
+// 404 at 1624 B with 35 calls), diagnostics, each restored: the release pair under an always-true `index != NONE` test
+// 439 (1620 B, 0x25c820 still expanded); only the 0x25c820 call under it 449 (1640 B, 34 calls as retail: one more
+// enclosing test turns the release site's expansion into retail's call, so that part is link calibration); with the
+// walk through 0x26be00/0x26be30 432 (1628 B); with the walk and `update` at function scope cleared after its use 451
+// (1632 B); the guard with that `update` alone 464. The actor index stays a stack argument in each. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
