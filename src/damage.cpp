@@ -3110,6 +3110,12 @@ struct s_unit_event
 // alone or at the state update alone scores 625/571/584/560. The same four forms for the permutation score
 // 566/551/575/574, and for both ordinals 648/594/604/575. All remove the region-parameter address read
 // and change the call setup in all four matched callers. The lowest score has a 0x40 frame and returns with ret 0x10.
+// The player request recorder scored 450 with nested or guarded recipients, and 450 with a native request
+// and either callback type. Passing the native request alone scored 420 with either callback type. Clearing
+// just its arguments scored 439. Resolving the optional player, local-user ordinal or history pointer after
+// dispatch scored 690/690/692. These put the region in EBP and first differ at +0x5a, but inline the history
+// write and grow to 2016 bytes. The optional player with the shared recorder scored 677 (2004 bytes).
+// Resolving the occupant object scored 450 with the direct history write and 512 with the player recorder.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
