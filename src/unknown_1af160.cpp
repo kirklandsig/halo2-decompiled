@@ -572,6 +572,13 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // 235/235, 200/202, 130/135 with the actor clear at failure/after selection.
 // Carrying the populated path buffer from selection or before dispatch gave 224/225
 // or 258/257 with immediate/deferred actor clearing.
+// Rebasing the failed actor on the current pool scored 307/303 with a row ordinal,
+// 255/228 with the actor displacement and 279/228 with the activity-field displacement
+// (computed at entry/failure). Reusing the old address while the pool agreed scored
+// 325/291/303. Shared squared point distance scored 12. Receiving the range limits as a
+// bounds record or two floats scored 49/25. Separate floats put the node at +0x34
+// but the path output at +0x2c. With separate floats or bounds, the shared tick conversion
+// scored 35/45 straight to the result, 138/157 through the existing integer output.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
