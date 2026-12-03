@@ -11,7 +11,46 @@
 #include "unknown_2cb5b0.h"
 #include <stdlib.h>
 
-dword __stdcall function_2ce7b0(dword checksum, byte const *buffer, dword size);
+#define BASE 65521L /* largest prime smaller than 65536 */
+#define NMAX 5552   /* largest n such that 255n(n+1)/2 + (n+1)(BASE-1) <= 2^32-1 */
+
+#define DO1(buf, i)  { s1 += buf[i]; s2 += s1; }
+#define DO2(buf, i)  DO1(buf, i); DO1(buf, i + 1);
+#define DO4(buf, i)  DO2(buf, i); DO2(buf, i + 2);
+#define DO8(buf, i)  DO4(buf, i); DO4(buf, i + 4);
+#define DO16(buf)    DO8(buf, 0); DO8(buf, 8);
+
+/* computes the Adler-32 checksum of buffer[0..size-1] (or 1L if buffer is NULL) */
+// @retail 0x2ce7b0
+dword __stdcall function_2ce7b0(dword checksum, byte const *buffer, dword size)
+{
+	dword s1 = checksum & 0xffff;
+	dword s2 = (checksum >> 16) & 0xffff;
+	long k;
+
+	if (buffer == NULL)
+		return 1L;
+
+	while (size > 0)
+	{
+		k = size < NMAX ? size : NMAX;
+		size -= k;
+		while (k >= 16)
+		{
+			DO16(buffer);
+			buffer += 16;
+			k -= 16;
+		}
+		if (k != 0) do
+		{
+			s1 += *buffer++;
+			s2 += s1;
+		} while (--k);
+		s1 %= BASE;
+		s2 %= BASE;
+	}
+	return (s2 << 16) | s1;
+}
 
 /* the default allocator of a stream that brings none */
 // @retail 0x2ce780
@@ -150,6 +189,23 @@ long function_2cc8d0(s_inflate_stream *stream, long window_log, char const *vers
 	}
 	function_2cc850(stream);
 	return 0;
+}
+
+/* allocates and initialises a Huffman code-stream decoder */
+// @retail 0x2cfd30
+s_inflate_codes_state *function_2cfd30(dword bl, dword bd, void const *tl, void const *td, s_inflate_stream *stream)
+{
+	s_inflate_codes_state *codes;
+
+	if ((codes = (s_inflate_codes_state *)stream->allocate(stream->opaque, 1, sizeof(s_inflate_codes_state))) != NULL)
+	{
+		codes->mode = 0;
+		codes->lbits = (byte)bl;
+		codes->dbits = (byte)bd;
+		codes->ltree = tl;
+		codes->dtree = td;
+	}
+	return codes;
 }
 
 /* inflates source into destination in one pass; destination_size is the room

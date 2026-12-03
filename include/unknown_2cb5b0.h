@@ -102,16 +102,58 @@ enum
 	_inflate_bad
 };
 
+/* the decoder of a Huffman-coded deflate stream */
+struct s_inflate_codes_state
+{
+	long mode;
+	dword len;
+	union
+	{
+		struct
+		{
+			void *tree;
+			dword need;
+		} code;
+		dword lit;
+		struct
+		{
+			dword get;
+			dword dist;
+		} copy;
+	} sub;
+	byte lbits;
+	byte dbits;
+	void const *ltree;
+	void const *dtree;
+};
+typedef char assert_inflate_codes_state_size[(sizeof(s_inflate_codes_state) == 0x1c) ? 1 : -1];
+
+/* one entry of an inflate Huffman lookup table */
+struct s_inflate_huft
+{
+	byte exop;
+	byte bits;
+	dword base;
+};
+typedef char assert_inflate_huft_size[(sizeof(s_inflate_huft) == 8) ? 1 : -1];
+
 /* the block decoder's modes that own memory */
 enum
 {
 	_block_type = 0,
-	_block_bit_tree = 4,
+	_block_lens,
+	_block_stored,
+	_block_table,
+	_block_bit_tree,
 	_block_distance_tree,
-	_block_codes
+	_block_codes,
+	_block_dry,
+	_block_done,
+	_block_bad
 };
 
 void function_2ce8e0(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
 long function_2cc9d0(s_inflate_stream *stream, long flush);
+s_inflate_codes_state *function_2cfd30(dword bl, dword bd, void const *tl, void const *td, s_inflate_stream *stream);
 
 #endif
