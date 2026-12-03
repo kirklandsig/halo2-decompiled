@@ -2450,6 +2450,16 @@ void function_27dd10(void)
 // scored 4/147 with a referenced or copied weight, 155/155 with scalar coordinate blends,
 // 183 with the point setter and 180 with point difference and offset. The rotation reloads
 // at the counter still put the node count before the packet bits.
+// Two endpoint weights for both scale blends, decoded translation, destination translation or all
+// four blends scored 69/175/185/235. Blending from the second endpoint scored 68/120/191/241.
+// The scale forms correct both reload pairs but add 22 bytes. Selecting unit or inherited height
+// within mapped translations or all translations scored 156/104. Interpolating height with
+// a root predicate before its store, with a selected multiplier, or with a raw store before
+// correction scored 164/180/176. Deriving the bit from the word origin in the map, mask or
+// both scored 397/406/438. Deriving the word from the aligned ordinal scored 428/410/445.
+// Passing the source ordinal and the inheritance selector to finish height before storage, after
+// raw storage, or with a multiplier scored 121/4/159. Passing an optional ordinal scored
+// 121/4/159. Both raw-store ordinal forms reverse the translation reloads as well as rotation.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
