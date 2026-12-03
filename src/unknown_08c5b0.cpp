@@ -598,6 +598,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // registered header and 39/43 through the callback. Callback availability with the fixed payload scored
 // 38/16. Carrying an accepted descriptor for availability and payload scored 31/35, with the request
 // in ECX but a folded memory comparison or a DX completion word.
+// With native/copied completion words, refining only successful receipts to missing scored
+// 11/11. Refining by inactive kind before the commit test scored 36/36, by commit before kind
+// 37/37. Publishing by the refined result scored 11/11. Copying the admitted four-byte setting
+// or zero bytes scored 77/81, with a transfer-sized span 80/87, with a cache-sized span 76/80.
+// Separate success and fallback arms after kind or commit refinement scored 4/7, also 4/7
+// with a distinct payload result. Inactive, missing and delivered states scored 11 with the
+// load at selection or receipt. The 36 form has the ECX request and AX result but retests AX.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

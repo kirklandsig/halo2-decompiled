@@ -4879,6 +4879,14 @@ struct s_weapon_projectile_creation
 // Retail reads the counter limit into CX before the counter (0x104d9d) and stores the incremented counter between the
 // compare and the branch; it also sets the XMM7 zero right at the barrel's +0x10 test (0x104d91), after the 0xb7930
 // call. Body unchanged.
+// M3 lane 6 r282 (fast screens with 0x15cca0, 0x1055b0, 0xb7930 and 0x293130; control 1121; body unchanged). The mark
+// code as a one-byte bit-field record (a six-bit code and a two-bit rest) passed by value to 0x15cca0, which only read
+// its byte back (0x15cca0 then differs, 37; a real change needs the record through 0x15cca0, 0x196ef0, which switches on
+// `code & 0x3f`, and the mark's code field): both fields written 1121, the rest as two one-bit flags 1121, the rest
+// cleared first 1121, a braced initializer 1121 (each folds to `and 0x3f` with a store and reload, as now); only the
+// six-bit field written 1154 (5188 B: retail's xor/and/xor insert, but into a register and then through memory, where
+// retail inserts into the stack byte's value and clears bits 6-7 with a 32-bit and before the push). Retail's own
+// 0x138880 compares the mode as a byte; only its expansion here compares the widened mode.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

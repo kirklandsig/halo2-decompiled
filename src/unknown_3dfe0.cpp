@@ -503,6 +503,14 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // Carrying the reconstructed sample handle into motion testing scored 294/317, recovering
 // it from the 12-byte header displacement 256/261. The separate slot and generation
 // give the initial child load EBX but enlarge the frame to 0x1c.
+// M3 lane 4 r301 (H2M_FAST with 0xd1850 and 0x3db00, both MATCH; control 21). Allocator reading of main: `update` stays
+// a candidate that is never coloured, but EBX is its only free register, so the candidates coloured before it score
+// EBX +800; the object's whole candidate is never coloured and only its piece from the force test onward takes EBX.
+// Forms: `if (force) update = true;` then `if (!update && hidden) return;` 21 (same code); force computed ahead of the
+// object lookup, `if (!force && hidden) return;` right after the lookup, then update, the clamp and `if (force) update
+// = true;` 78; `bool update = false;` right after the zero-elapsed return, then the object lookup, update elapsed and
+// force 187; the clamp written `elapsed <= 0` 22 (jg for jge only); that clamp on the update-first order 219. Body
+// unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
