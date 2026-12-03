@@ -12,99 +12,7 @@
    helper classes sharing one layout; only the slots decompiled so far have
    bodies, the others are placeholders. */
 
-struct s_helper_game
-{
-	byte unknown00[0x18];
-	long l18;
-	byte unknown1c[0x1118 - 0x1c];
-	long l1118;
-	byte unknown111c[0x4994 - 0x111c];
-	long l4994;
-	byte unknown4998[0x741c - 0x4998];
-	long mode;
-};
-
-struct s_helper_source
-{
-	long type;
-	byte unknown04[0x2c];
-	s_helper_game *game;
-	long unknown34;
-	c_class_58d20 *other_game;
-};
-
-struct s_helper_output
-{
-	long l0;
-	long l4;
-	long l8;
-	long lc;
-	long l10;
-	long l14;
-	long l18;
-	long l1c;
-	long l20;
-	long l24;
-	long l28;
-};
-
-
-struct s_online_match_session_info
-{
-	XNKEY key;
-	XNKID session_id;
-	XNADDR address;
-	s_helper_output output;
-};
-
-class c_helper_a
-{
-public:
-	virtual void v0(long a, long b);
-	virtual void v1();
-	virtual void v2();
-	virtual void v3(s_helper_output *out);
-	virtual long v4();
-	virtual long v5(long size, void *data) { return 0; }
-	virtual long v6();
-	virtual bool v7();
-	virtual void v8(long a);
-
-	s_helper_source *source;
-	bool b8;
-	bool b9;
-	bool ba;
-	byte unknownb;
-	long lc;
-	long l10;
-	long l14;
-	long l18;
-	long l1c;
-	long l20;
-	bool listening;
-	byte unknown25[3];
-	long listen_time;
-	long l2c;
-	bool b30;
-	byte unknown31[3];
-	s_online_match_session_info info;
-};
-
-class c_helper_b
-{
-public:
-	virtual void v0(long a, long b) {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3(s_helper_output *out);
-	virtual long v4();
-	virtual long v5(long size, void *data);
-	virtual long v6();
-	virtual bool v7();
-	s_helper_source *source;
-	bool b8;
-	bool b9;
-};
+#include "session_searches.h"
 
 // @retail 0x72db0
 void c_helper_a::v0(long a, long b)
@@ -1075,12 +983,6 @@ void function_731d0(c_helper_a *helper)
 }
 
 bool online_task_get_finished(long task_index, bool *succeeded);
-
-class c_helper_update : public c_helper_a
-{
-public:
-	virtual void v2();
-};
 
 struct s_query_batch
 {
