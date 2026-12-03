@@ -2044,6 +2044,17 @@ long function_2197f0(real gain);
 // retail adds the product into the ambience difference, and a two-leaf difference cannot outrank the product.
 // Diagnostics, not keepable: elapsed spelled out inside the difference flips the add (164 at 690 B, elapsed is then
 // recomputed), elapsed spelled out at every use 184 (710 B, recomputed in each block). Body unchanged.
+// M3 lane GA r60 (35 fast trials across 2 batches with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87 at 684/678 B,
+// +0x22; body unchanged). On the division form (125 at 678 B with 4 B int3 pad; 128 with a fade-out local): naming the
+// fade-out product, the `(elapsed - hold) / fade_in` ramp, or the ambience remainder, splitting `time` into two statements
+// (`time = ambience_fade - elapsed; time += ...`), inlining the ternary clamp into `decibels_interpolate`, or adding
+// `gain.value` directly all fold to identical code (125 without fade-out local, 128 with it); arm 1 interpolation first
+// 150/153 (682 B, frame 0x10); sharing arm 1/2's interpolation or time calculation 205/248 (614/579 B); eager clamp
+// `t = time / fade_in; if (!(1.0f > time / fade_in)) t = 1.0f;` (or `>= 1.0f`, `const` ducking, named interpolation, or
+// `const &` add helper) collapses both divisions to `mulss` at 127/130 (672 B; `!(1.0f > t)` 156 at 669 B). On main (87):
+// arm 4's clamp eager/ternary/direct 93 (684 B), + arm 3 interpolation first 105 (688 B); arm 3 as `if/else` 87 (same code);
+// arm 2 eager clamp 89 (684 B); early returns in every arm 169 (669 B; 188 on division+fade-out); `const &` decibel add
+// helper or raw `long` gain storage 87 (same code each).
 // @retail 0x127010
 long function_127010(short class_index)
 {

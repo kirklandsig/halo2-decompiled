@@ -393,12 +393,13 @@ void function_155b60(long unit_index)
     }
 }
 
+// retail sets every field but [0][0] and [3][4..7] at start-up (0x377420) from the constants at 0x4409d4 (-FLT_MAX), 0x44aed4 (FLT_MAX) and 0x4408a4 (0.075) and immediate values
 dword g_47fca0[4][8] =
 {
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0, 0, 0, 0, 0, 0, 0, 0 },
-    { 0, 0, 0, 0, 0x3f800000, 0, 0, 0 }
+    { 0, 0xff7fffff, 0x7f7fffff, 1, 6, 7, 0xffffffff, 0x3d99999a },
+    { 0, 0xff7fffff, 0x7f7fffff, 0, 1, 0, 0xffffffff, 0x3d99999a },
+    { 0, 0xff7fffff, 0x7f7fffff, 1, 3, 2, 0xffffffff, 0x3d99999a },
+    { 0, 0xff7fffff, 0x7f7fffff, 1, 0x3f800000, 0, 0, 0 }
 };
 
 struct s_camera_slot_155380

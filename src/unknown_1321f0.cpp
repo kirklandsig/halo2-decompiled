@@ -1206,6 +1206,14 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // comparison result or 78/87 with a latched hit. Using the visit count only on a miss gave
 // 138/147. The late latched-count scan puts the center in EDI and stores NONE at admission,
 // but branches to set the hit and reloads the list count inside the search.
+// With coverage initialized on admission, caching the signed count and taking the row from
+// the visit count scored 119 for a latched hit and 66 for direct equality. Accumulating the hit
+// with a saved row or visit count gave 70/123. Retaining the selected key by index or pointer
+// gave 115/134, walking to the end key 171, deriving the row from the next key 91. A promoted
+// bound with a visit count or saved row gave 162/110. Recovering the last row on exhaustion
+// gave 204/84. Advancing a signed row scored 124, saving a full row 110, one-based visits
+// 171/131. The 66 keeps the center in EDI and uses SETE, but decrements the visit count
+// after the loop instead of retaining the signed row during the comparison.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
