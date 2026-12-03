@@ -7807,6 +7807,16 @@ public:
 // lookup's index read into a named absolute index first, or both lookups through one header-array local, 508 each
 // (same code: the pool data temporary still ranks under both index temporaries, where retail's unit lookup is
 // data-first). Body unchanged.
+// M3 lane 3 r343 (fast with its seven matched neighbours, all MATCH; control 508, aligned 330, masked 319): retail's
+// pickup tail keeps the no-engine path on the join (`mov al, bl` before the engine test, `test al, al; mov bl, al`
+// after it) where ours threads it to the 0x1060a0 call: the engine answer in its own flag (`bool allowed = true; if
+// (engine) allowed = ...; result = allowed;`) 509 (aligned 324, masked 313; the same code with `allowed = result`),
+// declared ahead of the engine lookup 510 (1801 B; aligned 322, masked 311; the tail is then retail's instruction for
+// instruction, one row late), not kept as the count rises. Retail reads the held weapon's state byte after the
+// definition flag test (ours before it): with the flag, the state in an else arm 541 (1736 B, the frame changes),
+// through a const reference 528 (1816 B). The magazine pass as a do-while under its count test 495 (aligned 337, masked
+// 327: the countdown becomes an up-counter with a reloaded bound; a positional gain only, not kept). Body unchanged;
+// BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8907,6 +8917,18 @@ real function_50650(real cosine);
 // accumulator form kept out of line (diagnostic, see its note) this body colours limits and velocity to EBX/EBP in the
 // first pass, so they become register parameters and all four callers lose; retail's needs both uncoloured there.
 // Body unchanged.
+// M3 lane 3 r343 (fast with 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 491): the frame (0x8c against retail's
+// 0x80) compared slot by slot with retail's sharing (the wraps byte; one 8-byte cell for magnitude, cosine, predicted
+// angles, offsets, dot and turn; 12 B for the frame-local current, then sine, speeds and final angles; desired angles;
+// current angles, then the new speeds 0xc7750 writes; 12 B for the velocity copy, then a turned copy of the frame-local
+// current, then next; 12 B for desired-in-frame, target and direction; two motions). Yaw/pitch pairs as s_view_angles,
+// speeds zeroed in an else arm, the velocity copy normalised by normalize_inline, a late reciprocal, the target turned
+// in place by matrix_transform_vector and the prediction as the existing axis turn of a copy of the frame-local current
+// 604 (2480 B; aligned 464 -> 406, masked 357 -> 245, frame 0x90); without the predicted pair 658; the prediction on
+// the current itself 634; a separate unit axis ahead of the copy 634 (frame 0x8c, every slot as retail's but the axis's
+// own 12 B: retail keeps the axis in XMM6/XMM0/XMM1), with the early reciprocal 662; the to-frame input read first
+// (retail preloads it) 645 on that form and 621 on this body, both losing all four callers (current becomes a stack
+// argument). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
